@@ -593,6 +593,8 @@ func cancel_request():
 	if plan_account.enabled:plan_account.cancel_request()
 	else:_transport.cancel_request()
 
+# Operations the general model may return per reply. 25 (about 1,500 output
+# tokens) fits the GGUF bridge's 1,840-token and Ollama's 4,096-token budgets.
 func reply_limit() -> int:
 	return 64 if plan_account.enabled or api_provider else 25
 

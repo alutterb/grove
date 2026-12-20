@@ -49,7 +49,7 @@ If a model hides the menu, Grove sends no effort setting and the provider's defa
 
 ## Live progress, review, and revisions
 
-As a connected model works on an edit in Studio, the status bar counts elapsed seconds (`Waiting for ChatGPT · 12 s`, `Waiting for Claude · 12 s`, `Waiting for Gemini · 12 s`, or `Waiting for local model · 12 s`) and a **Cancel** button appears in the prompt bar. Clicking **Cancel** stops the request, keeps your prompt text, and leaves the scene unchanged.
+As a connected model works on an edit in Studio, the status bar counts elapsed seconds (`Waiting for ChatGPT · 12 s`, `Waiting for Claude · 12 s`, `Waiting for Gemini · 12 s`, or `Waiting for local model · 12 s`) and a **Cancel** button appears in the prompt bar. Clicking **Cancel** stops the request, keeps your prompt text, and leaves the scene unchanged. If a general-model change has already finished one or more replies, Grove previews those replies instead.
 
 Above the buttons, Grove formats streamed model output into up to three sections instead of showing raw JSON. Grove omits any section the model does not send:
 
@@ -81,7 +81,7 @@ Clicking **Preview** sends your prompt to the general model with Grove's record 
 - The review shows record counts and links to each zone and goal. **DRAFT NOTES** lists placements, a stopped draft, and goals **Check routes** could not reach. **NOT BUILT** lists parts of your prompt the model says Grove's records cannot express, such as a party the player switches between. Click **Check routes** to test goal logic, and **Play** after applying to check walking and sightlines.
 - Whole-game drafts show **Apply** and **Discard** without **Revise**. **Discard** returns to your original scene and keeps your prompt for another try; **Cancel** exits draft mode.
 
-Each reply is its own request, so the 150 s ChatGPT, 175 s bridge, and 180 s editor limits apply to one reply at a time. Every request also carries the record format and an index of the game so far, which grows with the game. The GGUF bridge refuses prompts over 6,000 tokens, so a GGUF model can draft only a small game.
+Each reply is its own request, so the 150 s ChatGPT, 175 s bridge, and 180 s editor limits apply to one reply at a time. Every request also carries the record format and an index of the game so far, which grows with the game until it reaches 32,768 characters; past that it lists only the most recently built or changed records. The GGUF bridge refuses prompts over 6,000 tokens, so a GGUF model can draft only a small game.
 
 **Apply replaces the current game.** Click **Undo** to restore your previous game. Everything the model built becomes ordinary Grove records: select any item in **SCENE** (for example a lantern), ask `Make it blue.`, confirm **Preview** changes only that object, and use **Revise**, **Apply**, or **Discard** as usual.
 

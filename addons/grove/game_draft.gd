@@ -39,8 +39,9 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 	for part in work.missing: notes.append("Not built, Grove cannot express it: "+part)
 	return {"plan":{"ops":work.operations},"world":work.draft,"replies":replies,"notes":notes}
 
-# Ask until the model sends no note. Returns the number of replies kept, or
-# the first reply's error. A later failure keeps the replies before it.
+# Ask until the model sends no note or Cancel is pressed. Returns the number
+# of replies kept, or the first reply's error. A later failure or Cancel keeps
+# the replies before it.
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable()):
 	var limit = model.reply_limit()
 	var note = ""
