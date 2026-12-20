@@ -2,14 +2,7 @@
 extends "res://addons/grove/plugin.gd"
 
 func _enter_tree():
-	screen = Studio.new()
-	screen.name = "Grove"
-	screen.visible = false
-	EditorInterface.get_editor_main_screen().add_child(screen)
-	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_screen_changed.connect(_on_main_screen_changed)
+	_setup_screen()
 	_run.call_deferred()
 
 func _run():

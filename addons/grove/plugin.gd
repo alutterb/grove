@@ -6,6 +6,9 @@ var screen
 func _enter_tree():
 	# A headless import has no main screen or usable viewport.
 	if DisplayServer.get_name() == "headless": return
+	_setup_screen()
+
+func _setup_screen():
 	screen = Studio.new()
 	screen.name = "Grove"
 	screen.visible = false
