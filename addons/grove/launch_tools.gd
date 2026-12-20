@@ -58,7 +58,7 @@ func open(editor,page):
 	var top=host._box(sheet,false,true)
 	host._label(top,"GROVE  /",host.MINT,15)
 	host._label(top,"Bug report" if page==3 else "AI setup",host.TEXT,21,true)
-	leave_btn=host._button(top,"Back",close)
+	leave_btn=host._button(top,"Back to editor",close)
 	var scroll=host._add(sheet,ScrollContainer.new(),true,true)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var frame=host._box(scroll,false,true,true,0)
@@ -180,7 +180,7 @@ func _working(value:bool):
 	pending=value
 	for node in tabs:node.disabled=value
 	for node in content.find_children("*","BaseButton",true,false):node.disabled=value
-	leave_btn.text="Cancel" if value else "Back"
+	leave_btn.text="Cancel" if value else "Back to editor"
 
 func _continue_login():
 	var client=accounts.get_item_metadata(accounts.selected) if accounts else ""

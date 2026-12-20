@@ -285,12 +285,14 @@ func _pose():
 		camera.position=pivot+Vector3.UP*475
 		camera.far=1000
 		camera.look_at(pivot,Vector3.FORWARD)
+		if editing_enabled and gizmo:gizmo._layout()
 		return
 	camera.projection=Camera3D.PROJECTION_PERSPECTIVE
 	camera.position = pivot + radius*Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	if pivot.y>=0: camera.position.y = maxf(camera.position.y,Terrain.height(terrain_zone,Vector2(camera.position.x,camera.position.z),extent)+0.17)
 	if (camera.position-pivot).length() > 0.01:
 		camera.look_at(pivot,Vector3.UP)
+	if editing_enabled and gizmo:gizmo._layout()
 
 func _gui_input(event):
 	if not camera or not is_inside_tree(): return

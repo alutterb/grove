@@ -8,6 +8,7 @@ const Audit=preload("res://addons/grove/audit.gd")
 var audit_report={}
 const RoomGroup = preload("res://addons/grove/room_group.gd")
 const Review = preload("res://addons/grove/change_review.gd")
+const Placement = preload("res://addons/grove/scene_placement.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const English = preload("res://addons/grove/english.gd")
@@ -136,6 +137,7 @@ var inspector_btn
 var external
 var file_menu
 var force_details = false
+var showing_error = false
 var _filling = false
 var _show_left = true
 
@@ -396,6 +398,11 @@ func _toggle_tree():
 	_layout()
 
 func _toggle_inspector():
+	if showing_error and db.world:
+		force_details=true
+		_layout()
+		_inspect()
+		return
 	if size.x >= 975:
 		details.visible = not details.visible
 		return
@@ -440,19 +447,26 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 		_failure(result.error)
 		return
 	if result.world==db.world:return
+	var alerts=Placement.warnings(result.world,Store.compare(db.world,result.world))
 	var error=db.commit(result.world,db.revision)
 	if error:
 		_failure(error)
 		return
 	_refresh(true)
-	_notify("Moved "+db.world[table][id].name,MINT)
+	if alerts:_notify("Saved · "+" ".join(alerts),AMBER)
+	else:_saved("Saved",db.world[table][id].name)
 
 func _tree_pick():
 	if _filling: return
 	var item = tree.get_selected()
 	if item and item.get_metadata(0):
 		var key = item.get_metadata(0)
-		_select.call_deferred(key.table,key.id)
+		_select_tree_row.call_deferred(key.table,key.id)
+
+func _select_tree_row(table:String,id:String):
+	if busy or request_context:return
+	_select(table,id)
+	if stage.handles.has(table+"."+id):stage.frame_selected()
 
 func _populate():
 	if _world().is_empty(): return
@@ -612,6 +626,7 @@ func _controls():
 	if review: submit_btn.hide()
 
 func _clear(head:String):
+	showing_error=false
 	texture_meter.hide()
 	page_map.hide()
 	preview_voice.stop_line()
@@ -938,6 +953,7 @@ func _on_input_changed():
 
 func _failure(message):
 	_open_right("NEEDS ATTENTION")
+	showing_error=true
 	_text(message,RED,14,2)
 	_text("Nothing changed. Edit your prompt or check the project file.",SOFT,13,2)
 	if not db.world.is_empty(): _link("Offline commands","guide")
@@ -945,12 +961,14 @@ func _failure(message):
 
 func _no_provider_prompt():
 	_open_right("NO AI CONNECTED")
+	showing_error=true
 	_text("Connect ChatGPT or a local model in AI setup before sending prompts.",RED,14,2)
 	_link("Open AI setup","ai_setup")
 	_notify("No AI provider connected. Open AI setup.",AMBER)
 
 func _failure_no_provider(parser_error:String):
 	_open_right("NO AI CONNECTED")
+	showing_error=true
 	_text("No AI connected. Open AI setup to connect ChatGPT or a local model for free-form prompts, or enter an offline command.",RED,14,2)
 	_text("Offline parser: "+parser_error,SOFT,13,2)
 	_link("Open AI setup","ai_setup")
@@ -1312,6 +1330,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 		if old.truncated or changed.truncated:
 			pending.warnings.append("Quest search reached its limit. Some routes remain unverified.")
 	if not replace:
+		pending.warnings.append_array(Placement.warnings(w,diff))
 		for warning in Graph.warnings(w):
 			pending.warnings.append(warning)
 		if db.world.has("lore") or w.has("lore"):
@@ -1530,19 +1549,10 @@ func _placeholder():
 	var n = 1
 	while w.props.has("object_"+str(n)): n += 1
 	var p = stage.pivot
-	var spot = Vector2(p.x,p.z)
-	var spots = []
-	for t in ["props","actors","enemies"]:
-		for obj in w[t].values():
-			if obj.zone == zone:
-				spots.append(Vector2(obj.pos[0],obj.pos[1]))
-	for i in 512:
-		var q = Vector2(p.x,p.z)+Vector2.from_angle(i*2.4)*sqrt(float(i))*0.84
-		q = q.snapped(Vector2(0.1,0.1))
-		if maxf(absf(q.x),absf(q.y)) > stage.extent-1: continue
-		if spots.all(func(pt):return pt.distance_to(q)>1.25):
-			spot = q
-			break
+	var spot=Placement.free_spot(w,zone,Vector2(p.x,p.z),stage.extent)
+	if spot==Vector2.INF:
+		_notify("No free space for a box here. Pan to an open area and try again.",AMBER)
+		return
 	var id = "object_"+str(n)
 	var result = Store.apply(w,{"ops":[{"op":"put","table":"props","id":id,"value":{
 		"name":"Object "+str(n),"pos":[spot.x,spot.y],"zone":zone,"kind":"box"}}]})

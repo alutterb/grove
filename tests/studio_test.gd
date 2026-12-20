@@ -82,6 +82,8 @@ func run():
 	s.input.text = "Make it shimmer like wet sea glass"
 	s._submit()
 	check(s.pending.is_empty() and "AI setup" in s.info.get_parsed_text(),"Unparsed free-form prompt guides to AI setup")
+	s.inspector_btn.pressed.emit()
+	check(s.details.visible and s.db.world.props.rations.name in s.info.get_parsed_text() and not s.showing_error,"Details returns from the error to the selection")
 	s.no_provider_mode = Studio.NoProviderMode.BLOCK_AND_PROMPT
 	s.input.text = "Color it red."
 	s._submit()

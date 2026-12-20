@@ -85,6 +85,8 @@ func exercise():
 	if not check(s.focus.get("id")=="object_1" and stage.editing_enabled,"New cube selected"):return
 	await hold("cube")
 	var id=s.focus.id
+	var lift=stage.gizmo.buttons.Lift
+	check(lift.position.x>8 and lift.end.x<center(id).x and not lift.intersects(stage.gizmo.buttons.Height),"Vertical handles sit beside the box")
 	var original=s.db.world.props[id].pos.duplicate()
 	var old_yaw=stage.yaw
 	var pivot=stage.pivot
@@ -169,6 +171,13 @@ func exercise():
 	check(s.db.world.props[item].room_id==id,"Undo detach")
 	s._placeholder()
 	var second=s.focus.id
+	var added=s.db.world.props[second]
+	check(absf(added.pos[0]-moved[0])>6.5 or absf(added.pos[1]-moved[1])>5.5,"The entire new box clears the first room")
+	var shifted=s.db.world.duplicate(true)
+	shifted.props[second].pos=moved
+	s._preview(shifted)
+	check("Object 2 overlaps room Art Classroom" in s.info.get_parsed_text(),"Warn before moving a box into a room")
+	s._discard()
 	s._prepare_external("Turn this cube into a research lab.","structures")
 	s.external.find_child("Reply",true,false).text=JSON.stringify({"room":{"type":"lab","items":[{"kind":"desk"},{"kind":"box","name":"Mast","size":[1,6,1]},{"kind":"chair"}]}})
 	s.focus={"table":"props","id":id}
@@ -179,9 +188,13 @@ func exercise():
 	if check(s.pending.has("world"),"External response compiled "+s.note.text):
 		check(Group.members(s.pending.world,second).size()==2 and Group.members(s.pending.world,id)==members,"Distinct second room")
 		check("Mast" in s.info.get_parsed_text() and "taller than the room" in s.info.get_parsed_text(),"Review names the skipped prop and cause")
+		check("overlaps room Art Classroom" in s.info.get_parsed_text(),"Warn before applying overlapping rooms")
 		s._discard()
 	if ask("Resize it to 2.44 by 1.56 by 1."):
 		s._accept()
 		var detail=s.info.get_parsed_text()
 		check("Box size (W × H × D)" in detail and "2.44 × 1.56 × 1.00 m" in detail,"Label and round box dimensions")
 		check("X %.2f m   Z %.2f m"%s.db.world.props[second].pos in detail,"Round position and label axes")
+	s.row_index["props."+item].select(0)
+	await process_frame
+	check(s.focus.id==item and stage.pivot.is_equal_approx(stage.handles["props."+item].box.get_center()),"Tree selection frames the furnishing")
