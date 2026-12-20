@@ -1,14 +1,14 @@
-# Make your first game in Grove
+# Welcome guide
 
-Choose **Guide** in the Studio toolbar or **Project → Welcome guide**. In English mode you can also enter `Show the guide.` and select **Preview**.
+Open **Project -> Help -> Welcome guide** in Studio. With no AI connected, you can also enter `Show the guide.` and click **Preview**.
 
-A fresh installation opens the guide once for the untouched starter project. The scene marked **Example** runs in a separate viewport. Choose **Show empty sky** to compare it with your project. **Open empty sky** takes you straight to Studio and leaves your world empty. You can start there with **+ Object**, click the box and enter `Make it a teal lantern named Beacon.`
+On a fresh install with an untouched empty scene, Grove opens this guide once on first launch. The preview marked **Example** runs in its own viewport without changing your project. Click **Show empty scene** to compare it with your blank world, or click **Open empty scene** to go to the editor and start from scratch with **+ Object**.
 
-If you already have a project, the guide opens on your saved work. You can play or edit it without loading an example. For the tutorial from scratch, use a separate fresh copy of Grove.
+If your project already contains a scene, the guide opens on your saved work so you can play or edit it without loading Firefly Grove. Use a separate clean copy of Grove to run the starter tutorial from an empty scene.
 
 ## 1. Create a scene and goal
 
-The guide uses Grove's offline English mode. It needs no model, account or download. Start with these editable instructions.
+The guide runs offline with no account, model, or download. Start with these editable lines:
 
 ```text
 Name the game Firefly Grove.
@@ -20,17 +20,17 @@ Add a teal lantern named Beacon at (0, 0).
 Add a goal named First light: use Beacon.
 ```
 
-Try **Noir** or **Dreamlike**. These shortcuts edit the mood line and change the lighting in the example. Use **Restore text** to bring back the starter instructions. Select **Preview scene** to see the result of your complete request.
+Click **Cozy**, **Noir**, or **Dreamlike** to rewrite the mood line and preview lighting changes. Click **Reset text** to restore the starter lines. Click **Preview scene** to build a preview of your full request.
 
-- **Apply & save** writes the preview as a new project revision.
-- **Discard** removes the preview so you can edit your instructions.
-- **Review in editor** opens the same proposal in Studio to inspect individual changes and warnings before deciding.
+- **Apply & save** writes the preview as a saved revision.
+- **Discard** clears the preview so you can revise the lines.
+- **Review in editor** opens the same proposal in Studio to inspect individual changes and warnings.
 
-The guide uses the same version check as Studio. If another window saved newer work, discard your preview and reload the project before trying again.
+The guide checks the file revision on disk. If another window saved changes, discard your preview and reload the project before applying.
 
 ## 2. Refine one object
 
-Click Beacon in the view or choose it from **Object**. Grove interprets “it” using this selection. Try the suggested instructions together.
+Click **Beacon** in the 3D view or pick it in the **Object** menu. The word `it` refers to that selected object. Try these lines together:
 
 ```text
 Give it a gold metal finish.
@@ -38,28 +38,28 @@ Set the scale of it to 1.4.
 Set the text of it to "The path is lit.".
 ```
 
-Choose **Preview edit**. Compare **Show saved** with **Show preview**, then **Apply & save**. The surrounding trees and goal stay in place. Try dragging to orbit or scrolling to zoom. **Reset view** changes the camera only.
+Click **Preview edit**. Toggle **Show saved** and **Show preview** to compare before and after, then click **Apply & save**. The trees and goal stay intact. Drag to orbit, scroll to zoom, and click **Reset view** to re-center the camera.
 
-To try a different kind of game, edit the scene or goal as you would any project. For example, change the lantern to a console by selecting it and entering `Make it a blue console.` The goal still references that object.
+To swap the object type while keeping the goal link, select **Beacon** and enter `Make it a blue console.`
 
 ## 3. Play and share
 
-Choose **Play game**. Move with **WASD**, look around with the mouse, approach Beacon and press **E**. The interaction completes **First light**. Press **F5** to save game progress and **F9** to load it. Project revisions and player progress are separate.
+Click **Play game**. Move with **WASD**, look around with the mouse, walk up to **Beacon**, and press **E** to complete **First light**. Press **F5** to save game progress and **F9** to load it. Player saves stay separate from project revisions.
 
-Use **Undo** in Studio to revisit an earlier edit in the current session. For a repeatable playtest, open **Project → Game checks** and run `Complete First light within 30 seconds.` against the saved world.
+Use **Undo** in Studio to reverse edits made in the current session. To save a repeatable check, open **Project -> Tools -> Game checks** and test `Complete First light within 30 seconds.` against your saved scene.
 
-## Tools and help
+## Shortcuts at the bottom of the guide
 
-Apply or discard an open proposal before switching tools. Reopen **Guide** at any time to use these shortcuts.
+Apply or discard any open preview before opening another tool from **Project -> Help -> Welcome guide**.
 
-| Control | Use it for |
+| Button | Purpose |
 | --- | --- |
-| **AI setup** | Configure an optional model for less structured prompts. |
-| **Backups** | Review recovery options and earlier project snapshots. |
-| **Export game** | Package the saved game for another player. |
-| **Docs** | Open the local guide in your browser. |
-| **Support** | Open the support tools. |
+| **AI setup** | Connect ChatGPT, Ollama, or the GGUF bridge, or switch to offline commands. |
+| **Backups** | Inspect earlier snapshots and recover interrupted writes. |
+| **Export game** | Build a standalone desktop folder for your saved game. |
+| **Docs** | Open the local HTML handbook in your browser. |
+| **Support** | Open the bug report form. |
 
-**Ctrl+Enter** or **Cmd+Enter** previews instructions. **Esc** discards an open preview in the guide, or closes the guide when there is no preview.
+Press **Ctrl+Enter** or **Cmd+Enter** to preview. Press **Esc** to discard an open preview, or to close the guide when no preview is open.
 
-See [English phrases](PHRASES.md) and [saved game checks](CHECKS_STUDIO.md). To rerun the walkthrough in a disposable project, use `godot --headless --script tests/welcome_test.gd` from the project directory. The test exercises the playable goal in the game runtime. It intercepts window launches and tool shortcuts at the Studio boundary. For screenshots, start a graphical session and append `-- --capture /absolute/output/directory` to the same command without `--headless`, using a pre-existing directory.
+See [Offline commands](PHRASES.md) and [Game checks in Studio](CHECKS_STUDIO.md). To run the automated welcome walkthrough in a temporary workspace, execute `godot --headless --script tests/welcome_test.gd` from the project root. Omit `--headless` and append `-- --capture /absolute/output/directory` in a desktop session to capture screenshots.

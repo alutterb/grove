@@ -1,10 +1,10 @@
-# Keep a promise about your game
+# Game checks in Studio
 
-The **Walk** and **Landings** examples cover [multilevel player routes](LEVEL_ROUTES.md).
+Open **Project -> Tools -> Game checks** in the full editor (with no AI connected, you can also enter `Review game checks.` and click **Preview**). If you are in Focused editor, switch to **Project -> Full editor** first. Enter one expectation per line. Game checks run offline without calling an AI model.
 
-Open **Project → Game checks** or type `Review game checks.` in **English** and select **Preview**. In focused editing, choose `Use full editing.` first. Write one expectation per line. This works offline.
+See [multilevel player routes](LEVEL_ROUTES.md) for the **Walk** and **Landings** route checks.
 
-## Start on an empty sky
+## Start on an empty scene
 
 ```text
 Check the world.
@@ -12,13 +12,13 @@ Keep exactly 1 zone.
 Keep at most 20 props.
 ```
 
-Select **Run checks** or press Ctrl or Cmd + Enter. Grove tests the saved world. The current list remains a draft. Select **Save checks** to publish that list beside the project, then **Back to scene**. Later, enter `Run game checks.` in English to test the saved list against the current saved project.
+Click **Run checks** (or press **Ctrl+Enter** / **Cmd+Enter**). Grove runs your draft list against the saved scene. Click **Save checks** to write `world/checks.txt`, then click **Back** to return to the scene. Later, with no AI connected, enter `Run game checks.` and click **Preview** to run the saved list against your current scene.
 
-The **+ Prop budget** shortcut uses the current number of props across all scenes, with a minimum of one. Use **+ Add goal** for an existing goal and adjust the deadline to suit your design. Type a quest stage directly if you need one. See [available checks](GAME_CHECKS.md) for the full vocabulary.
+**+ Prop budget** inserts the current prop count across all zones (minimum 1). **+ Add goal** picks an existing goal and adds a 60-second completion line you can edit. Type quest stages (`quest.stage`) by hand when needed. See [Game checks reference](GAME_CHECKS.md) for the full vocabulary.
 
 ## Catch a failure
 
-For a three-scene exercise, begin with an empty project and apply the [Return Signal plan](PLANNING.md). Open **Game checks** and replace the list with these lines.
+In a scene with a playable goal (for example, a scene built from the [Return Signal plan](PLANNING.md)), open **Project -> Tools -> Game checks** and replace the lines with:
 
 ```text
 Check the world.
@@ -27,17 +27,16 @@ Keep at most 12 props.
 Complete Return Signal within 1 second.
 ```
 
-Run the list. The player cannot reach the first gate within one second. The result shows the failed request, the reason and how far the player moved. Choose **Line 4** to select the relevant text and change `1 second` to `60 seconds`. Run again. The player can now reach both destinations and return home. Check the route and elapsed game time before saving.
+Click **Run checks**. The player cannot reach the first gate in one second, so the right panel reports the failing line, reason, and distance traveled. Click **Line 4** to jump to that line, change `1 second` to `60 seconds`, and run again. Check the route and simulated time before clicking **Save checks**.
 
-A failing check can be useful when tracking a regression. Choose **Save checks** and then **Save anyway** to keep a deliberate failure. Invalid instructions cannot be saved. **Stop test** or Esc cancels a running check. Leaving unsaved edits requires a second choice, **Discard edits**.
+To keep a known failing check as a regression tracker, click **Save checks**, then **Save anyway**. Grove refuses to save syntax errors. Click **Stop test** or press **Esc** to cancel a running check. Leaving with unsaved edits asks you to confirm **Discard edits**.
 
-## What gets saved
+## What saves to disk
 
-The list lives in `world/checks.txt` beside `world/game.json`. Saving writes the tested text and leaves game content, game saves and world undo history alone. The list applies to the project. Replacing or importing a different game in that project may require new checks.
+Saving writes `world/checks.txt` beside `world/game.json` without changing the scene, player saves, or world undo history. Checks belong to the project folder; importing or creating a different scene can break earlier check lines.
 
-A change to either file invalidates the pending save. Copy your unsaved instructions, close the panel, reload the world if necessary and reopen **Game checks**. Review what changed before testing again. The panel checks the saved revision before and after a run and verifies it again when publishing.
+If another window alters `world/game.json` or `world/checks.txt` while the panel is open, saving stops. Copy your unsaved lines, close the panel, reload the project, and reopen **Project -> Tools -> Game checks**.
 
-Tests check supported rules, scene records and player movement. They cannot determine if a game is enjoyable or if a successful interaction looks right. The travel clock measures simulated time. Use a rendered hardware test for frame rates.
+Checks verify supported rules, scene records, and simulated traversal at fixed physics steps; they do not measure visual polish or hardware frame rate.
 
-The [Studio test](../tests/checks_studio_test.gd) constructs this example in a disposable folder. It exercises a failed and a successful run, explicit publication, reopening, cancellation, stale changes, file size limits and an empty project.
-
+Run `godot --headless --fixed-fps 60 --script tests/checks_studio_test.gd` (or `python3 tools/verify.py --only checks_studio_test`) to exercise passing and failing checks, saving, reopening, cancellation, stale-file detection, and size limits in a disposable project.

@@ -1,28 +1,28 @@
 # Getting help with Grove
 
-For the first launch, see the [CP10 guide](docs/CP10-Guide.html). To try a short test session, follow the [playtest guide](docs/PLAYTEST.md). For a problem in a game you bought or downloaded, contact its creator first. Include the game title and build number.
+For first-time setup and walkthroughs, see [README.md](README.md) and the [Welcome guide](docs/WELCOME.md). For a structured ten-minute trial, see the [playtest guide](docs/PLAYTEST.md). If you hit an issue inside a standalone game you downloaded or bought, contact that game's creator first with the game title and build details.
 
-## Prepare a report in Studio
+## Prepare a bug report in Studio
 
-1. Choose **Project → Feedback and bug reports** or enter `Report a bug.` in English mode.
-2. Describe what you wanted to make, the steps you took, what you expected and what happened. Including system and rendering details is optional.
-3. Check **Review before sharing**, then choose **Copy report**. This places text on your clipboard. Grove does not submit a report for you.
-4. Paste it into a local text editor. Remove names, private paths, sign-in codes, account details, model replies and unpublished game content. Check screenshots for notifications and other windows.
-5. Mention the editing mode and how often the problem occurs. If Studio cannot start, describe the last visible step and your operating system.
+1. Open **Project -> Help -> Bug report** (with no AI connected, you can also enter `Report a bug.` in the prompt box and click **Preview**).
+2. Fill in the four template sections: **What I wanted to do**, **Steps to reproduce**, **Expected**, and **Actual**. Check **Include OS, CPU architecture, and renderer** if you want system lines added.
+3. Review the **Report text** box, then click **Copy report** to copy it to your clipboard. Grove does not upload reports.
+4. Paste the text into a local editor and strip any personal names, private file paths, OAuth callback URLs, account details, model replies, or unreleased scene content. Inspect screenshots for other windows or notifications.
+5. Note which provider was active (offline commands, ChatGPT, Ollama, or GGUF bridge), whether you used the full editor or Focused editor, and how often the issue occurs. If Studio fails to open, state the last visible step and your operating system.
 
-For a problem that may affect a saved project, back it up before retrying. Use a disposable project for an example. You can often demonstrate a movement problem using just a ramp, a deck and one actor.
+Back up your project before reproducing an issue that might affect saved files, or use a disposable copy. Many movement issues reproduce with a single ramp, deck, and character.
 
-## Where to send it
+## Where to send your report
 
-| You need | Choose |
+| Need | Channel |
 | --- | --- |
-| A fix for unexpected behavior | A bug report in the project’s issue tracker, if available |
-| A new capability | A feature request with one example sentence and the outcome you want |
-| Help designing something or interpreting a result | A question in the project’s discussion area, if available |
-| A private playtest debrief | The person who invited you, using the agreed private channel |
-| Help with a possible vulnerability, exposed secret or private file | The [security reporting procedure](SECURITY.md) |
-| Help with harassment or abusive behavior | The [community conduct guide](CODE_OF_CONDUCT.md) |
+| Unexpected behavior or crash | Bug report in the project's issue tracker, if available |
+| New capability | Feature request with one example prompt and the expected diff |
+| Design help or clarifying a diff | Question in the project's discussion area, if available |
+| Private playtest debrief | Private channel agreed with the person who invited you |
+| Vulnerability, exposed secret, or private file | [Security policy](SECURITY.md) |
+| Harassment or abusive conduct | [Code of conduct](CODE_OF_CONDUCT.md) |
 
-If the project has no public tracker or discussions, send the reviewed text to the person who supplied your copy. Never attach keys, model weights, complete project archives, player saves or raw logs to a public post.
+If no public tracker is available, send your reviewed report to the person who supplied your copy. Keep keys, model weights, complete project archives, player saves, and raw logs out of public posts.
 
-For setup details, see [working with local models](docs/MODELS.md), [game checks](docs/CI.md) and [commercial release guidance](docs/LICENSING.md).
+See [Local models](docs/MODELS.md), [ChatGPT plan and AI setup](docs/CP10-AI.md), [Check the game after an edit](docs/CI.md), and [Licensing](docs/LICENSING.md) for setup and distribution details.
