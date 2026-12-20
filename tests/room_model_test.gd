@@ -25,7 +25,7 @@ class Local extends Model:
 class Cloud:
 	var enabled=true
 	var sent=[]
-	func ask(_node,system:String,query:String)->Dictionary:
+	func ask(_node,system:String,query:String,_effort:="")->Dictionary:
 		sent.append([system,query])
 		return {"raw":JSON.stringify(RESPONSE)}
 

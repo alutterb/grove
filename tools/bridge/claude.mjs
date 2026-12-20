@@ -8,21 +8,32 @@ async function client() {
   return new Anthropic()
 }
 
+// The Models API reports the effort levels each model accepts. Anthropic's effort
+// docs give the default: medium on Opus 5.5 and Haiku 5.5, high on every other model.
+// https://platform.claude.com/docs/en/build-with-claude/effort
 export async function models() {
-  const ids = []
-  for await (const model of (await client()).models.list()) ids.push(model.id)
-  return ids
+  const rows = []
+  for await (const model of (await client()).models.list()) {
+    const levels = model.capabilities?.effort
+    const efforts = ['low', 'medium', 'high', 'xhigh', 'max'].filter(level => levels?.supported && levels[level]?.supported)
+    const effort = ['claude-opus-5-5', 'claude-haiku-5-5'].includes(model.id) ? 'medium' : 'high'
+    rows.push({ id: model.id, efforts, effort })
+  }
+  return rows
 }
 
 // Streams summarized thinking and reply text as they arrive. Returns the reply text.
-export async function plan(model, prompt, signal, system, onTextChunk, onThinking) {
-  const stream = (await client()).messages.stream({
+// effort is the level picked in AI setup, sent as output_config.effort.
+export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
+  const request = {
     model,
     max_tokens: 64000,
     system,
     thinking: { type: 'adaptive', display: 'summarized' },
     messages: [{ role: 'user', content: prompt }]
-  }, { signal })
+  }
+  if (effort) request.output_config = { effort }
+  const stream = (await client()).messages.stream(request, { signal })
   if (onThinking) stream.on('thinking', delta => onThinking(delta))
   if (onTextChunk) stream.on('text', delta => onTextChunk(delta))
   const message = await stream.finalMessage()

@@ -44,17 +44,23 @@ async function provider(t, respond) {
 }
 
 // Streams one plan through the bridge and returns its NDJSON rows.
-async function streamed(t, route, model) {
+async function streamed(t, route, model, extra = {}) {
   const base = await listen(t, serve([], {claude, gemini}))
   const reply = await fetch(base + route, {method:'POST',
     headers:{'x-grove-client':'editor','content-type':'application/json'},
-    body:JSON.stringify({model, prompt:'Write a sign.', system:'Writing', stream:true})})
+    body:JSON.stringify({model, prompt:'Write a sign.', system:'Writing', stream:true, ...extra})})
   return (await reply.text()).trim().split('\n').map(JSON.parse)
 }
 
 test('Claude adapter streams summarized thinking and reply text', {skip: await missing('@anthropic-ai/sdk')}, async t => {
   const api = await provider(t, (request, res) => {
-    if (request.url.startsWith('/v1/models')) return json(res, 200, {data:[{id:'claude-opus-5-5', type:'model'}], has_more:false})
+    if (request.url.startsWith('/v1/models')) return json(res, 200, {data:[
+      {id:'claude-opus-5-5', type:'model', capabilities:{effort:{supported:true, low:{supported:true}, medium:{supported:true},
+        high:{supported:true}, xhigh:{supported:true}, max:{supported:true}}}},
+      {id:'claude-sonnet-4-6', type:'model', capabilities:{effort:{supported:true, low:{supported:true}, medium:{supported:true},
+        high:{supported:true}, xhigh:null, max:{supported:true}}}},
+      {id:'claude-haiku-4-5', type:'model', capabilities:{effort:{supported:false, low:{supported:false}, medium:{supported:false},
+        high:{supported:false}, xhigh:null, max:{supported:false}}}}], has_more:false})
     const model = request.body.model
     if (model === 'no-credits') return json(res, 400, {type:'error', error:{type:'invalid_request_error',
       message:'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'}})
@@ -78,11 +84,20 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
   })
   process.env.ANTHROPIC_BASE_URL = api.url
   process.env.ANTHROPIC_API_KEY = 'unit-test-only'
-  assert.deepEqual(await claude.models(), ['claude-opus-5-5'])
+  assert.deepEqual(await claude.models(), [
+    {id:'claude-opus-5-5', efforts:['low', 'medium', 'high', 'xhigh', 'max'], effort:'medium'},
+    {id:'claude-sonnet-4-6', efforts:['low', 'medium', 'high', 'max'], effort:'high'},
+    {id:'claude-haiku-4-5', efforts:[], effort:'high'}])
   assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5'),
     [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
   assert.deepEqual(api.requests.at(-1).body, {model:'claude-opus-5-5', max_tokens:64000, system:'Writing',
     thinking:{type:'adaptive', display:'summarized'}, messages:[{role:'user', content:'Write a sign.'}], stream:true})
+  for (const effort of ['low', 'max']) {
+    assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5', {effort}),
+      [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+    assert.deepEqual(api.requests.at(-1).body.output_config, {effort})
+    assert.deepEqual(api.requests.at(-1).body.thinking, {type:'adaptive', display:'summarized'})
+  }
   assert.equal(await claude.plan('claude-opus-5-5', 'Write a sign.', undefined, 'Writing'), '{"text":"Open"}')
   const reason = async model => claude.problem(await claude.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
   assert.match(await reason('refuses'), /declined/)
@@ -100,6 +115,7 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   const api = await provider(t, (request, res) => {
     if (request.url.startsWith('/v1/models')) return json(res, 200, {models:[
       {name:'models/gemini-helium', supportedGenerationMethods:['generateContent', 'countTokens']},
+      {name:'models/gemini-2.5-flash-lite', supportedGenerationMethods:['generateContent']},
       {name:'models/gemini-embedding-2', supportedGenerationMethods:['embedContent']}]})
     const model = request.body.model
     if (model === 'bad-key') return json(res, 400, {error:{code:400, message:'API key not valid. Please pass a valid API key.', status:'INVALID_ARGUMENT'}})
@@ -121,7 +137,9 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   })
   process.env.GOOGLE_GEMINI_BASE_URL = api.url
   process.env.GEMINI_API_KEY = 'unit-test-only'
-  assert.deepEqual(await gemini.models(), ['gemini-helium'])
+  assert.deepEqual(await gemini.models(), [
+    {id:'gemini-helium', efforts:['minimal', 'low', 'medium', 'high', 'xhigh'], effort:'high'},
+    {id:'gemini-2.5-flash-lite', efforts:[], effort:''}])
   assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium'),
     [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
   const sent = api.requests.at(-1)
@@ -129,6 +147,11 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   assert.equal(sent.headers['x-goog-api-key'], 'unit-test-only')
   assert.deepEqual(sent.body, {model:'gemini-helium', input:'Write a sign.', system_instruction:'Writing',
     generation_config:{thinking_summaries:'auto'}, store:false, stream:true})
+  for (const effort of ['minimal', 'xhigh']) {
+    assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium', {effort}),
+      [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+    assert.deepEqual(api.requests.at(-1).body.generation_config, {thinking_summaries:'auto', thinking_level:effort})
+  }
   assert.equal(await gemini.plan('gemini-helium', 'Write a sign.', undefined, 'Writing'), '{"text":"Open"}')
   const reason = async model => gemini.problem(await gemini.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
   assert.match(await reason('long'), /output limit/)

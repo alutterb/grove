@@ -1735,10 +1735,11 @@ func _configured_provider()->String:
 	if ai_backend in ["ollama","gguf","local","claude","gemini"]: return ai_backend
 	return ""
 
-func _set_ai(backend:String,chosen_model:String=""):
+func _set_ai(backend:String,chosen_model:String="",effort:String=""):
 	ai_backend = backend
 	ai_model = chosen_model
 	model.api_provider = backend if backend in ["claude","gemini"] else ""
+	model.effort = effort
 	_input_mode = ""
 	_ai_changed()
 

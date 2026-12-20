@@ -139,16 +139,43 @@ static func has_grant(scope)->bool:
 	var scopes=scope.split(" ",false)
 	return "chatgpt.tokens.use.direct" in scopes and "resource.invoke" in scopes
 
+# Each model's default reasoning effort and the levels it accepts, from OpenAI's
+# model pages (https://developers.openai.com/api/docs/models/<slug>) and, for
+# gpt-6.3-astra's default, https://developers.openai.com/api/docs/guides/reasoning.
+# The plan's model list carries no levels. Models whose pages do not give both
+# the levels and the default get no effort choice.
+const EFFORTS={
+	"gpt-5.2":{"effort":"none","efforts":["none","low","medium","high","xhigh"]},
+	"gpt-5.4":{"effort":"none","efforts":["none","low","medium","high","xhigh"]},
+	"gpt-5.4-mini":{"effort":"none","efforts":["none","low","medium","high","xhigh"]},
+	"gpt-5.4-pro":{"effort":"medium","efforts":["medium","high","xhigh"]},
+	"gpt-5.5":{"effort":"medium","efforts":["none","low","medium","high","xhigh"]},
+	"gpt-5.5-pro":{"effort":"high","efforts":["medium","high","xhigh"]},
+	"gpt-5.6-luna":{"effort":"medium","efforts":["none","low","medium","high","xhigh","max"]},
+	"gpt-5.6-sol":{"effort":"medium","efforts":["none","low","medium","high","xhigh","max"]},
+	"gpt-5.6-terra":{"effort":"medium","efforts":["none","low","medium","high","xhigh","max"]},
+	"gpt-6-luna":{"effort":"medium","efforts":["none","low","medium","high","xhigh","max"]},
+	"gpt-6-sol":{"effort":"medium","efforts":["none","low","medium","high","xhigh","max"]},
+	"gpt-6.1-sol":{"effort":"medium","efforts":["low","medium","high","xhigh","max"]},
+	"gpt-6.1-terra":{"effort":"medium","efforts":["none","low","medium","high","xhigh","max"]},
+	"gpt-6.3-astra":{"effort":"medium","efforts":["low","medium","high","xhigh","max"]},
+}
+
 static func models(doc:Dictionary)->Array:
 	var out=[]
 	if doc.get("models") is Array:
 		for m in doc.models:
 			if m is Dictionary and m.get("visibility")=="list" and m.get("slug") is String and m.slug and m.get("display_name") is String:
-				out.append({"slug":m.slug,"label":m.display_name})
+				var row={"slug":m.slug,"label":m.display_name}
+				row.merge(EFFORTS.get(m.slug,{}))
+				out.append(row)
 	return out
 
-static func request(model:String,instruction:String,prompt:String)->Dictionary:
-	return {"model":model,"instructions":instruction,"input":[{"role":"user","content":prompt}],"store":false,"stream":true}
+# effort is the level picked in AI setup, sent as reasoning.effort.
+static func request(model:String,instruction:String,prompt:String,effort:="")->Dictionary:
+	var body={"model":model,"instructions":instruction,"input":[{"role":"user","content":prompt}],"store":false,"stream":true}
+	if effort:body.reasoning={"effort":effort}
+	return body
 
 # Use the same SSE decoder for incremental reads and recorded responses.
 static func completion(stream:String)->Dictionary:

@@ -196,13 +196,15 @@ func other_providers(expected:Dictionary):
 	account.catalog=[{"slug":"coast"}]
 	for backend in ["ollama","chatgpt"]:
 		account.enabled=backend=="chatgpt"
-		screen._set_ai(backend,"coast")
+		screen._set_ai(backend,"coast","high")
 		screen._file_command(61)
 		screen._submit()
 		check(screen.busy and screen.live_reply.visible and not screen.pending,backend+" streams before Preview")
 		await process_frame
 		var call=provider.calls.back()
 		check(call.url.ends_with("/responses" if account.enabled else "/api/chat") and call.body.model=="coast",backend+" uses configured model")
+		var effort=call.body.get("reasoning",{}).get("effort") if account.enabled else call.body.get("think")
+		check(effort=="high",backend+" game draft sends the saved effort")
 		check(screen.pending.get("world")==expected,backend+" preview matches the local bridge")
 		screen._discard()
 	account.enabled=false

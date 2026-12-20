@@ -17,6 +17,7 @@ class MockLocal:
 	extends Node
 	var _busy=false
 	var api_provider=""
+	var effort=""
 	var requested=""
 	var model_name=""
 	func _ask(_cfg,model_id,query):
