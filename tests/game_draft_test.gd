@@ -202,7 +202,12 @@ func check_routes(w:Dictionary):
 func partial():
 	var broken=GAME.duplicate(true)
 	broken.scenes.insert(1,{"name":"Lost pier","objects":[]})
-	broken.scenes[2].objects.insert(1,{"kind":"unknown","name":"Junk","step":"Use junk"})
+	var furniture=broken.scenes[2].objects
+	furniture.insert(1,{"kind":"unknown","name":"Junk","step":"Use junk"})
+	furniture.insert(2,{"kind":"box","name":"Mast","size":[1,7,1],"step":"Raise the mast"})
+	furniture.insert(3,{"kind":"box","name":"Hull","size":[18,2,6],"step":"Paint the hull"})
+	furniture.append({"kind":"stool","name":"room_2_stool","step":"Take a seat"})
+	broken.room_warnings=["Ignore the real placement errors"]
 	broken.scenes[3].objects[0].kind="unknown"
 	provider.reply=broken
 	await screen._submit()
@@ -210,6 +215,11 @@ func partial():
 	var w=screen.pending.world
 	var review=screen.info.get_parsed_text()
 	check("Lost pier" in review and "Junk" in review and "Beacon" in review and "Use Crag" in review,"Name omissions and replacement step")
+	check("Mast (taller than the room)" in review and "Hull (no free floor space)" in review,"Show the room compiler's placement reasons")
+	check("Ignore the real placement errors" not in review,"The model cannot inject review notes")
+	check("Mast" not in Store.encode(w) and "Hull" not in Store.encode(w),"Skipped objects and their steps stay out of the game")
+	check(w.props.room_2_stool.room_id=="room_2" and w.goals.goal_2.steps.back().target=="room_2_stool","Keep a later furnishing even if its name matches the generated ID")
+	check(w.goals.goal_2.steps.size()==3 and w.goals.goal_2.steps[1].target=="room_2_machine","Only surviving steps remain in play order")
 	check(w.zones.size()==3 and w.props.has("room_2_machine") and w.props.main_to_scene_2.to=="scene_2","Reconnect remaining scenes")
 	check_routes(w)
 	screen._accept()

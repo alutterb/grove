@@ -230,8 +230,10 @@ func _room(world:Dictionary,id:String,room:Dictionary,objects:Array) -> Dictiona
 	var design = {"name":name,"style":style,"doors":["front","back"],"items":[]}
 	for obj in objects:
 		design.items.append(obj.spec)
-	var plan = Room.plan(world,{"table":"props","id":id},design)
+	var plan = Model.RoomModel.plan({"room":design},world,{"table":"props","id":id})
 	if plan.has("error"): return plan
+	for warning in plan.get("room_warnings",[]):
+		repairs.append(name+" · "+warning)
 	# The compiler can reorder seats and skip furniture. Bind only actual
 	# child IDs and keep goal steps in the player's original order.
 	var placed = {}
