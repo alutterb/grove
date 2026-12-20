@@ -1,6 +1,6 @@
 # Local models (Ollama and GGUF)
 
-For **AI setup** and connecting a ChatGPT plan, see [Connect ChatGPT or another AI provider](CP10-AI.md). This guide covers running local models on your own computer.
+For **AI setup**, connecting a ChatGPT plan, and Claude or Gemini through the bridge, see [Connect ChatGPT or another AI provider](CP10-AI.md). This guide covers running local models on your own computer.
 
 You can build, preview, play, and export without any model. Offline commands handle structured instructions, while a connected local model interprets free-form prose and proposes edits in Grove's JSON schema. Grove ships no model weights, tokens, or background downloads.
 
@@ -21,7 +21,7 @@ In **AI setup -> Ollama**, click **Test connection**, pick a model, and click **
 
 ## Option B: GGUF bridge
 
-The optional Node.js bridge requires Node.js 22.13 or newer, a compatible native build of `node-llama-cpp`, and your own GGUF instruction weights. Run these commands from the project root and leave the bridge running while editing:
+The optional Node.js bridge requires Node.js 22.13 or newer, a compatible native build of `node-llama-cpp`, and your own GGUF instruction weights. `npm install` also fetches the official Claude and Gemini SDKs. Run these commands from the project root and leave the bridge running while editing:
 
 ```sh
 cd tools/bridge
@@ -29,7 +29,7 @@ npm install
 node bridge.mjs --gguf /models/writer.gguf --gguf /models/artist.gguf
 ```
 
-Substitute your actual `.gguf` paths. Each file needs a unique basename. Loaded models stay in memory, and each request gets a fresh context. Stop any other service using port `4389` first. The bridge listens on `127.0.0.1:4389`, streams JSON deltas to Grove, accepts loaded filenames only, and serves no Godot project data.
+Substitute your actual `.gguf` paths. Without `--gguf`, `node bridge.mjs` serves only the [Claude and Gemini routes](CP10-AI.md#use-claude-or-gemini). Each file needs a unique basename. Loaded models stay in memory, and each request gets a fresh context. Stop any other service using port `4389` first. The bridge listens on `127.0.0.1:4389`, streams JSON deltas to Grove, accepts loaded filenames only, and serves no Godot project data.
 
 In **AI setup -> GGUF bridge**, click **Test connection**, pick a loaded `.gguf` file, and click **Use model** for the current session, or click **Use grove.agents.json defaults** for per-role GGUF assignments.
 

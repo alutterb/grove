@@ -8,6 +8,8 @@ signal thinking_delta(text:String)
 
 var _transport = preload("res://addons/grove/model_http.gd").new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
+# "claude" or "gemini" when AI setup picks that provider. Its requests go through the bridge.
+var api_provider := ""
 const CONFIG = "res://grove.agents.json"
 const OLLAMA = "http://127.0.0.1:11434"
 const BRIDGE = "http://127.0.0.1:4389"
@@ -525,6 +527,7 @@ static func _compact(text:String,w:Dictionary,focus:Dictionary,role:String,cfg:D
 
 # Ollama terminates NDJSON with done=true. The bridge sends deltas and
 # finishes with the same raw result as older, single-response bridges.
+# Claude and Gemini rows through the bridge can also carry thinking text.
 class LocalReply:
 	var _bridge:bool
 	var _on_delta:Callable
@@ -578,16 +581,16 @@ class LocalReply:
 			_result = {"message":{"content":"".join(_parts)}}
 
 	func finish()->Dictionary:
-		if not _result: return {"error":"Local model stopped before finishing."}
+		if not _result: return {"error":"The model stopped before finishing."}
 		return _result
 
 func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var headers = PackedStringArray(["Content-Type: application/json","X-Grove-Client: editor"])
-	var failure = {"error":"Check the local GGUF bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
-	var reader = LocalReply.new(url.ends_with("/api/plan"),text_delta.emit,thinking_delta.emit) if body.get("stream",false) else null
+	var failure = {"error":"Check the local Grove bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
+	var reader = LocalReply.new(url.begins_with(BRIDGE),text_delta.emit,thinking_delta.emit) if body.get("stream",false) else null
 	var payload = "" if body.is_empty() else JSON.stringify(body)
 	var res = await _transport.request(self,url,headers,payload,6 if body.is_empty() else 180,2097152,reader)
-	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The local model timed out. Try a shorter request."}
+	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The model timed out. Try a shorter request."}
 	if res[0] != HTTPRequest.RESULT_SUCCESS: return failure
 	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
 	var doc = JSON.new()
@@ -612,6 +615,8 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	var system = cfg.system + "\n" + SYSTEM
 	if plan_account.enabled:
 		return await plan_account.ask(self,system,query)
+	if api_provider:
+		return await _http(BRIDGE+"/api/"+api_provider+"/plan",{"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()})
 	if bridge:
 		if model.is_empty(): return {"error":"Enter a loaded GGUF filename or configure one in grove.agents.json."}
 		return await _http(BRIDGE+"/api/plan",{"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()})
