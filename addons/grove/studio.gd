@@ -1288,6 +1288,12 @@ func _submit():
 		_show_plan(Brief.compile(s,db.world,focus),false)
 		return
 	if active != "":
+		# A whole-game request is a game draft, never a record edit.
+		if GameDraft.wants(s):
+			_input_mode = "game"
+			_update_placeholder(_world())
+			await _design(s)
+			return
 		await _model_preview({"text":s})
 		return
 	var plan = English.plan(s,db.world,focus)

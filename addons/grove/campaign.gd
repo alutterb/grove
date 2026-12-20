@@ -197,7 +197,7 @@ static func query(text:String,w:Dictionary,focus:Dictionary,role:String)->String
 static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)->Dictionary:
 	if reply.size()!=1 or not reply.get("command") is String or "\n" in reply.command or reply.command.length()>4096:
 		return {"error":"The specialist must supply one English command."}
-	var plan=English.plan(reply.command,w,focus)
+	var plan=model_commands([reply.command],w,focus)
 	if plan.has("error"): return plan
 	# English may auto-enable simulation. A specialist cannot authorize that
 	# additional project change on behalf of the simulation specialist.
@@ -205,6 +205,16 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 		return {"error":"Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first."}
 	var error=scope(plan,focus,role)
 	return {"error":error} if error else plan
+
+# Commands from a model are its reply, not the author's lines. Show a question
+# instead of compiling it, and say who wrote a line Grove can't use.
+static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionary:
+	for line in lines:
+		if line.strip_edges().ends_with("?"):
+			return {"error":"The model asked: “%s” Add the answer to your request and preview again. Nothing changed."%line.strip_edges()}
+	var plan=English.plan("\n".join(lines),w,focus)
+	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands. Nothing changed.\n"+plan.error}
+	return plan
 
 static func external(role:String)->String:
 	match role:

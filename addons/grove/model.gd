@@ -329,7 +329,7 @@ static func structure_plan(reply:Dictionary,w:Dictionary,scope:Dictionary={},tex
 		for line in lines:
 			if not line is String or not line.strip_edges() or line.length()>8192:
 				return {"error":"Each structure command must be a nonempty string up to 8,192 characters."}
-		plan=preload("res://addons/grove/english.gd").plan("\n".join(lines),w,scope)
+		plan=Campaign.model_commands(lines,w,scope)
 		if plan.has("error"):return plan
 	var error=authorize(plan,"structures")
 	if not error:error=check_scope(plan,scope,w,"structures")

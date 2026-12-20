@@ -74,6 +74,8 @@ Offline commands, sample imports, plan reviews, and **Project -> Draft game from
 
 With a model connected in **AI setup**, choose **Project -> Draft game from prompt...** and describe a short game in two to eight scenes. Name the places, the objects the player uses, and the goal in each scene. For instance, try `Open a museum at midnight. Read the caretaker's note in the courtyard. In a furnished gallery, inspect a sculpture and switch on the lights. End in a garden where the player finds a message under a lantern.`
 
+A prompt in the chat box that asks to build, make, create, design or draft a game or RPG, such as `Build a horror RPG on a resort island.`, opens the same draft instead of editing the selected record.
+
 Clicking **Preview** sends one request to your configured model with your prompt and Grove's scene-drafting instructions. Grove starts from an empty world and sends no records from your current game. As the model streams, the prompt bar shows **Thinking** (if emitted) and **Edits** as scenes arrive; click **Cancel** to drop the draft without changing your game. Once the model finishes, Grove builds the scenes, assigns IDs, coordinates, portals, and goal rules, checks routes, and opens the review panel.
 
 - Each scene becomes a **zone** selectable from the zone list above the viewport. A zone can contain a furnished room or outdoor objects and up to two character guides.
