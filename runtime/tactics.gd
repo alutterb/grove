@@ -63,7 +63,7 @@ static func weapon(state)->Dictionary:
 	return state.world.items.get(state.data.equipped.weapon,{}).get("weapon",{})
 
 static func reach(spec:Dictionary)->float:
-	return float(spec.get("range",2.8 if spec.get("type")=="blade" else 18))
+	return float(spec.get("range",2.8 if spec.get("type")=="blade" else 18.0))
 
 var reload_left := 0.0
 var loading := ""

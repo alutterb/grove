@@ -3,7 +3,18 @@ extends RefCounted
 ## One provider request. Keep HTTPRequest's result format for HTTP diagnostics.
 ## Only inference with a reader needs incremental access to the response body.
 
+var _buffered:HTTPRequest
+var _cancelled=false
+
+func cancel_request():
+	_cancelled=true
+	if is_instance_valid(_buffered):
+		# HTTPRequest.cancel_request() does not wake the suspended caller.
+		_buffered.cancel_request()
+		_buffered.request_completed.emit(HTTPRequest.RESULT_CONNECTION_ERROR,0,PackedStringArray(),PackedByteArray())
+
 func request(node:Node, url:String, headers:PackedStringArray, payload:String, timeout:int, limit:int, reader=null) -> Array:
+	_cancelled=false
 	if reader:
 		return await _stream(node,url,headers,payload,timeout,limit,reader.line)
 	var client := HTTPRequest.new()
@@ -15,7 +26,9 @@ func request(node:Node, url:String, headers:PackedStringArray, payload:String, t
 	if client.request(url,headers,method,payload)!=OK:
 		client.queue_free()
 		return [HTTPRequest.RESULT_CONNECTION_ERROR]
+	_buffered=client
 	var reply = await client.request_completed
+	_buffered=null
 	client.queue_free()
 	return reply
 
@@ -49,6 +62,9 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 	var pending := PackedByteArray()
 	var received := 0
 	while is_instance_valid(node) and node.is_inside_tree():
+		if _cancelled:
+			client.close()
+			return failure
 		if Time.get_ticks_msec()>=expires: return [HTTPRequest.RESULT_TIMEOUT]
 		if client.poll()!=OK: return failure
 		if client.get_status()==HTTPClient.STATUS_CONNECTED and not sent:

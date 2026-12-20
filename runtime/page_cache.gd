@@ -25,10 +25,10 @@ class ReadPage:
 			for item in value: freeze(item)
 			value.make_read_only()
 
-	static func load_records(path: String, entry: Dictionary) -> Dictionary:
-		var result := Parts.load_page(path, entry)
-		if result.has("records"): freeze(result.records)
-		return result
+	static func load_records(file_path: String, descriptor: Dictionary) -> Dictionary:
+		var page := Parts.load_page(file_path, descriptor)
+		if page.has("records"): freeze(page.records)
+		return page
 
 var failure := ""
 var _path := ""

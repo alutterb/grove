@@ -226,8 +226,8 @@ static func _trunk(b,c,base):
 					_box(b,side*0.482,y,edge*0.218,0.019,height-0.12,0.032,c.metal)
 		if b.detail==2:
 			for t in [0.14,0.34,0.72,0.91]:
-				var point=Vector3(side*band,base+height*t,0.286)
-				b.rod(point,point+Vector3.BACK*0.011,0.016,c.paper,8,0.009)
+				var rivet=Vector3(side*band,base+height*t,0.286)
+				b.rod(rivet,rivet+Vector3.BACK*0.011,0.016,c.paper,8,0.009)
 			var point=Vector3(side*0.459,spring+0.053,0)
 			b.rod(point,point+Vector3.RIGHT*side*0.021,0.049,c.metal,8,0.032)
 	_box(b,0,spring-0.039,0.272,0.138,0.255,0.045,c.deep,0.012)

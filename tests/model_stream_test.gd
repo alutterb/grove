@@ -124,6 +124,31 @@ func exercise(provider:String,interrupted=false):
 	await completed()
 	peer.disconnect_from_host()
 
+func cancel_wait(provider:String,partial:bool,stream:=true):
+	configure(provider)
+	var prompt=screen.input.text
+	screen._submit()
+	var peer=await connection(stream)
+	if not peer:return
+	check(screen.cancel_plan.visible and not screen.cancel_plan.disabled and "0 s" in screen.note.text,"Can cancel before the first token")
+	if partial:
+		peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+		chunk(peer,delta(provider,RAW).to_utf8_buffer())
+		await displayed(RAW,provider)
+	screen.request_started-=3000
+	for i in 70:await process_frame
+	check("0 s" not in screen.note.text and "Waiting for" in screen.note.text,"Elapsed time updates while the provider stalls")
+	screen.cancel_plan.pressed.emit()
+	await completed()
+	check(screen.input.text==prompt and screen.input.editable and screen.submit_btn.visible and not screen.pending,"Keep the prompt and discard any partial result")
+	check(not screen.cancel_plan.visible and screen.request_clock.is_stopped() and "cancelled" in screen.note.text,"Stop the clock on cancellation")
+	for i in 60:
+		await process_frame
+		peer.poll()
+		if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED:break
+	check(peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED,"Close the provider connection")
+	peer.disconnect_from_host()
+
 func run():
 	var path = "user://model-stream-%s.json"%Time.get_ticks_usec()
 	var world = Store.blank()
@@ -152,11 +177,15 @@ func run():
 	configure("Ollama")
 	screen.input.text = "Write a line on this sign."
 	screen.model.text_delta.disconnect(screen._stream_text)
+	await cancel_wait("Ollama",false,false)
 	await single({"message":{"content":RAW},"done":true},false)
 	var expected = screen.pending.get("world",{})
 	check(expected.get("props",{}).get("sign",{}).get("text")=="Café [b]open[/b]","Ordinary preview")
 	screen._discard()
 	screen.model.text_delta.connect(screen._stream_text)
+	await cancel_wait("ChatGPT",false)
+	await cancel_wait("ChatGPT",true)
+	await cancel_wait("GGUF",true)
 	configure("GGUF")
 	await single({"raw":RAW},true)
 	check(screen.pending.get("world")==expected,"Older bridge ignores stream and returns one JSON document")

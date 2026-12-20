@@ -58,6 +58,16 @@ func exercise():
 	var edited=Store.apply(blank,English.plan(RECIPE,blank))
 	if not expect(edited.has("world"),str(edited.get("error","No world"))):return
 	var w=edited.world
+	var stored=Components.initial(w)
+	stored.knob.speed=0.05
+	expect(not Components.valid(w,stored),"Reject saved speed below 0.1")
+	stored.knob.speed=0.1
+	expect(Components.valid(w,stored),"Allow the minimum saved speed")
+	var trial=w.components.clockwork.duplicate(true)
+	trial.tests=[{"dt":0.000001,"expect":{"time":0}}]
+	expect(not Components.test_component(trial).passed,"Reject a time step below 0.00001")
+	trial.tests[0].dt=0.00001
+	expect(Components.test_component(trial).passed,"Allow the minimum time step")
 	var suite=await Checks.run(root,w,SUITE)
 	expect(suite.passed,"Saved test suite "+JSON.stringify(suite).right(770))
 	var bad=SUITE.replace("dwell is 0.2","dwell is 0.25")

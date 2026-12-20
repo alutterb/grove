@@ -26,7 +26,8 @@ static func key(spec:Dictionary,size:int)->String:
 	var tint:Color=Color.from_string(spec.get("tint",""),Finish.PALETTE[spec.pattern])
 	var canonical=[VERSION,size,spec.pattern,int(spec.get("seed",41)),tint.to_html(false)]
 	for field in ["roughness","metallic"]:
-		canonical.append(float(spec[field]) if spec.has(field) else null)
+		if spec.has(field):canonical.append(float(spec[field]))
+		else:canonical.append(null)
 	return JSON.stringify(canonical,"",true,true).sha256_text()
 
 static func _hash(buffer:PackedByteArray)->PackedByteArray:

@@ -549,8 +549,8 @@ func _skyline(root:Node3D, dice:RandomNumberGenerator, extent:float) -> void:
 			for k in [0.72,.86,.98]:
 				_tube(blocks,chimney+UP*high*k,1.04,.74,RUST if k<.94 else FLAME,8)
 
-static func footprint(prop:Dictionary)->Vector3:
-	return Vector3(prop.pos[0],prop.pos[1],Levels.radius(prop) if prop.get("kind")=="level" else Architecture.radius(prop))
+static func footprint(obj:Dictionary)->Vector3:
+	return Vector3(obj.pos[0],obj.pos[1],Levels.radius(obj) if obj.get("kind")=="level" else Architecture.radius(obj))
 
 func environment(parent: Node3D, style: String, theme: Dictionary, extent: float = 45.0, zone:Dictionary={}, buildings:Array=[]) -> void:
 	var root = _part(parent,"Landscape")
@@ -589,8 +589,8 @@ func environment(parent: Node3D, style: String, theme: Dictionary, extent: float
 			if extent>45: center += Z*(-extent+45-20)
 			_mesa(bg,center,mesa[2],mesa[3],Color("9e5440"),dice)
 	var rim = _part(root,"Hinterland")
-	_utility(rim,Vector3(-45,0,-extent-3 if extent>45 else -28),6.8,7,industrial)
-	_utility(rim,Vector3(-30,0,extent+4 if extent>45 else 33),5.4,5,industrial)
+	_utility(rim,Vector3(-45,0,-extent-3 if extent>45 else -28.0),6.8,7,industrial)
+	_utility(rim,Vector3(-30,0,extent+4 if extent>45 else 33.0),5.4,5,industrial)
 	for i in 48:
 		var a = i*TAU/48
 		var ray = Vector3(sin(a),0,cos(a))

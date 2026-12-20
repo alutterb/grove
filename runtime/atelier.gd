@@ -23,13 +23,13 @@ const MAX_SHARED=512
 static var _costs={}
 static var _shared={}
 
-static func recipe(kind:String,seed:int,palette:String)->Dictionary:
+static func recipe(kind:String,asset_seed:int,palette:String)->Dictionary:
 	if kind=="assembly":
-		return {"profile":"atelier","kind":kind,"seed":seed,"palette":palette,"size":[1.0,1.0,1.0],
+		return {"profile":"atelier","kind":kind,"seed":asset_seed,"palette":palette,"size":[1.0,1.0,1.0],
 			"collection":"","slot":0,"locked":false,"design":{"title":"Assembly","parts":[]}}
 	if not FAMILIES.has(kind):return {}
-	return {"profile":"atelier","kind":kind,"seed":seed,"palette":palette,
-		"size":FAMILIES[kind].size_for(posmod(seed,4)).duplicate(),"collection":"","slot":0,"locked":false}
+	return {"profile":"atelier","kind":kind,"seed":asset_seed,"palette":palette,
+		"size":FAMILIES[kind].size_for(posmod(asset_seed,4)).duplicate(),"collection":"","slot":0,"locked":false}
 
 static func title(spec:Dictionary)->String:
 	if spec.kind=="assembly":return spec.design.title
@@ -141,6 +141,7 @@ static func collision_faces(spec:Dictionary)->PackedVector3Array:
 	return out
 
 class Builder:
+	@warning_ignore("shadowed_global_identifier") # Shared field used by the geometry builders.
 	var seed:int
 	var form:int
 	var detail:int

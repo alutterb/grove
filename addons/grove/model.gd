@@ -633,6 +633,11 @@ func _request_json(cfg:Dictionary,query:String,model_override:String) -> Diction
 	_busy=false
 	return reply
 
+func cancel_request():
+	if not _busy:return
+	if plan_account.enabled:plan_account.cancel_request()
+	else:_transport.cancel_request()
+
 func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="") -> Dictionary:
 	if _busy: return {"error":"Wait for the current model request."}
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
