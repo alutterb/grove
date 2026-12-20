@@ -100,6 +100,7 @@ var stage = Stage.new()
 var tree = Tree.new()
 var filter = LineEdit.new()
 var input = TextEdit.new()
+var live_reply = RichTextLabel.new()
 var provider = OptionButton.new()
 var specialist = OptionButton.new()
 var model_id = LineEdit.new()
@@ -328,6 +329,13 @@ func _ready():
 	input.custom_minimum_size.y = 72
 	input.gui_input.connect(_shortcut)
 	input.text_changed.connect(_route)
+	_add(bar,live_reply,true)
+	live_reply.custom_minimum_size.y = 54
+	live_reply.add_theme_font_size_override("normal_font_size",13)
+	live_reply.add_theme_color_override("default_color",MINT)
+	live_reply.scroll_following = true
+	live_reply.hide()
+	model.text_delta.connect(_stream_text)
 	var tools = _box(bar)
 	for s in ["English","Local LLM","External","Brief","AI team","Plan & test","Plan + local AI"]: provider.add_item(s)
 	_style_button(_add(tools,provider))
@@ -579,7 +587,16 @@ func _refresh(relist=false):
 	if pending.is_empty(): _inspect()
 	else: _review()
 
+func _stream_text(delta:String):
+	if not busy: return
+	# Plain text only. Keep a short tail here while the model builds the full proposal.
+	live_reply.text = (live_reply.text + delta).right(2048)
+	live_reply.show()
+
 func _controls():
+	if not busy:
+		live_reply.hide()
+		live_reply.text = ""
 	var review = not pending.is_empty()
 	var waiting = not request_context.is_empty()
 	var lock = busy or review or waiting
