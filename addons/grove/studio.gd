@@ -119,6 +119,9 @@ var zone_pick = OptionButton.new()
 var focus = {}
 var zone = ""
 var busy = false
+var request_clock=Timer.new()
+var request_started=0
+var request_cancelled=false
 var pending = {}
 var request_context = {}
 var active_examples = []
@@ -339,8 +342,10 @@ func _ready():
 	manage_usage.hide()
 	_add(tools,Control.new(),true)
 	submit_btn = _button(tools,"Preview",_submit,true,"Ctrl or Cmd + Enter")
-	cancel_plan = _button(tools,"Cancel",_stop_planning)
+	cancel_plan = _button(tools,"Cancel",_cancel_work)
 	cancel_plan.hide()
+	add_child(request_clock)
+	request_clock.timeout.connect(_waiting)
 	dismiss_btn = _button(tools,"Discard",_discard)
 	apply_btn = _button(tools,"Apply",_accept,true)
 	details = _card(work,PANEL,12,false,true)
@@ -595,7 +600,7 @@ func _update_placeholder(w:Dictionary):
 		input.placeholder_text = "Describe what to add or change..."
 
 func _stream_text(delta:String):
-	if not busy: return
+	if not busy or request_cancelled: return
 	# Plain text only. Keep a short tail here while the model builds the full proposal.
 	live_reply.text = (live_reply.text + delta).right(2048)
 	live_reply.show()
@@ -616,8 +621,8 @@ func _controls():
 	route_button.disabled=busy or waiting
 	input.editable = not lock
 	submit_btn.disabled = busy
-	submit_btn.visible = not review and not waiting
-	cancel_plan.visible=planning_active
+	submit_btn.visible = not review and not waiting and (not busy or planning_active)
+	cancel_plan.visible=busy
 	apply_btn.disabled=review and pending.summary.get("planning",{}).get("blocked",false)
 	apply_btn.visible = review
 	dismiss_btn.visible = review or waiting
@@ -985,6 +990,19 @@ func _plan_example():
 	input.grab_focus()
 	_notify("Sample loaded. Edit it if needed, then click Plan & test.")
 
+func _waiting():
+	var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
+	_notify(("Waiting for ChatGPT" if _cloud() else "Waiting for local model")+" · %d s"%elapsed,AMBER)
+
+func _cancel_work():
+	if planning_active:
+		_stop_planning()
+	elif busy:
+		request_cancelled=true
+		cancel_plan.disabled=true
+		request_clock.stop()
+		model.cancel_request()
+
 func _stop_planning():
 	stop_plan=true
 	cancel_plan.disabled=true
@@ -1233,11 +1251,20 @@ func _submit():
 		return
 	if active != "":
 		busy = true
+		request_cancelled=false
+		cancel_plan.disabled=false
+		request_started=Time.get_ticks_msec()
 		_controls()
-		_notify("Waiting for ChatGPT..." if _cloud() else "Waiting for local model...",AMBER)
+		_waiting()
+		request_clock.start(1.0)
 		plan = await model.request(s,db.world,focus,"auto",ai_model)
+		request_clock.stop()
 		busy = false
 		_controls()
+		if request_cancelled:
+			request_cancelled=false
+			_notify("Request cancelled. Nothing changed.")
+			return
 		if version != db.revision:
 			_failure("Project changed while waiting for the model.")
 			return

@@ -217,6 +217,9 @@ func test_connection(node)->Dictionary:
 	_working=false
 	return result
 
+func cancel_request():
+	if _working:_transport.cancel_request()
+
 func ask(node,system:String,query:String)->Dictionary:
 	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}
 	if _working:return {"error":"Wait for the active model request."}
