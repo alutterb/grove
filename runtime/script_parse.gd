@@ -14,6 +14,7 @@ const MAX_BLOCKS = 8
 const MAX_EXPR = 20
 const MAX_NEST = 96
 const MAX_TEXT = 1000
+const LIMIT = 1e15
 # Keys Grove leaves free during play: WASD move, E interacts, R reloads,
 # G toggles hints, I opens the pack and J the journal.
 const KEYS = "123456789bcfhklmnopqtuvxyz"
@@ -33,7 +34,7 @@ const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"ite
 const GUIDE = """scripts: name, source. Write a script only for behavior these records cannot express, such as a party the player switches between. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
 var party = ["Mara", "Ilo"]  (top-level vars keep their values and go into saves)
 func name(a, b):  on start:  on tick:  on fall:  on key "1":  on use PROP_ID:  on talk ACTOR_ID:  on defeat ENEMY_ID:  on enter ZONE_ID:
-Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list or range(n), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not in. List + list joins lists; text + text joins text, use str(n) for numbers.
+Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list, range(n) or a dictionary (its keys in sorted order), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not in. List + list joins lists; text + text joins text, use str(n) for numbers.
 Helpers: len, range, min, max, abs, floor, ceil, round, clamp, str, int.
 Game functions, the only way to reach the game: hp(), xp(), zone(), dt() (seconds since the last tick), flag(id), item_count(item_id), defeated(enemy_id), set_hp(0..100), set_flag(id, true), give(item_id, n) and take(item_id, n) return false when they cannot, add_xp(n), move_to(zone_id, x, z), say(text) shows a short message, status(text) sets one HUD line that stays.
 on tick runs 20 times a second. on fall runs when health reaches 0; set health above 0 there to keep playing. Keys 1-9 and the letters b c f h k l m n o p q t u v x y z are free. Lists and dictionaries copy when you assign or pass them and hold at most 256 values. There is no . access, no other names and no files, nodes or engine calls.
@@ -120,6 +121,7 @@ func _scan(text:String) -> Array:
 			var number = text.substr(begin, i-begin)
 			if number.length() > 20 or not number.is_valid_float() or number.ends_with("."):
 				_fail("Write numbers as digits with an optional decimal part.", line)
+			elif number.to_float() > LIMIT: _fail("Write numbers up to %d." % int(LIMIT), line)
 			out.append({"kind":"num","text":number,"line":line})
 		elif _letter(c):
 			var begin = i

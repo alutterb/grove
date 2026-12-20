@@ -52,7 +52,7 @@ Scripts look like GDScript and use tab or space indentation.
 | --- | --- |
 | Top level | `var name = value` keeps its value for the whole game and goes into saves. `func name(a, b):` defines a function. `on EVENT:` handles an event. |
 | Events | `on start` (a new game), `on tick` (20 times a second during play), `on fall` (health reached 0, from a hit or a script's `set_hp`), `on key "1"`, `on use PROP_ID`, `on talk ACTOR_ID`, `on defeat ENEMY_ID`, `on enter ZONE_ID` (through a portal or `move_to`) |
-| Statements | `var`, `=`, `+=`, `-=`, `list[i] = x`, `if`/`elif`/`else`, `for x in list` or `range(n)`, `while`, `break`, `continue`, `return`, `pass`, a call on its own line |
+| Statements | `var`, `=`, `+=`, `-=`, `list[i] = x`, `if`/`elif`/`else`, `for x in list` or `range(n)`, `for key in dictionary` (keys in sorted order, so a loaded game loops the same way), `while`, `break`, `continue`, `return`, `pass`, a call on its own line |
 | Values | numbers, `"text"`, `true`, `false`, `[lists]`, `{"key": value}` with text keys |
 | Operators | `+ - * / %`, `== != < <= > >=`, `and or not`, `in`. `+` joins two lists or two texts. Use `str(n)` to add a number to text. |
 | Helpers | `len`, `range`, `min`, `max`, `abs`, `floor`, `ceil`, `round`, `clamp`, `str`, `int` |
@@ -83,7 +83,7 @@ Grove checks a script when it enters the world (a model reply, your edit, or loa
 
 - A script holds at most 16,384 characters and 400 lines, blocks nest at most 8 deep, and an expression nests at most 20 deep.
 - One event may run at most 20,000 steps, and functions call each other at most 16 deep.
-- A list or dictionary holds at most 256 values, counted through nested ones, and nests at most 8 deep. Text holds at most 1,000 characters.
+- A list or dictionary holds at most 256 values, counted through nested ones, and nests at most 8 deep. Text holds at most 1,000 characters. Numbers, written or computed, stay between -1,000,000,000,000,000 and 1,000,000,000,000,000.
 
 A script that breaks a limit while running, or makes an error such as reading past the end of a list, stops the game. Grove undoes that event's changes and shows the script, line and reason. Fix the script in Studio and play again.
 

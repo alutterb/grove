@@ -833,10 +833,9 @@ func _life(dt: float) -> void:
 				moving = true
 			elif cd <= 0 and _grace <= 0:
 				cd = 1.3
-				var previous = state.data.hp
-				state.hurt(int(def.get("damage", 10)))
+				var dealt = state.hurt(int(def.get("damage", 10)))
 				fx.cue("hurt")
-				hud.damage(previous - state.data.hp)
+				hud.damage(dealt)
 				if state.data.hp <= 0:
 					open_panel("death")
 					return
@@ -1331,6 +1330,8 @@ func quickload(path: String = SLOT) -> String:
 	if partition_error: return partition_error
 	var err = state.load_game(path)
 	if err == "":
+		state.scripts.take_messages()
+		state.scripts.moved = false
 		_goal = ""
 		_pin = ""
 		saves.reset(state,save_prefix)

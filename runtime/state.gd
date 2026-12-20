@@ -470,12 +470,16 @@ func attack(id: String, damage_override: int = -1, position: Array = []) -> Stri
 	data.enemy_hp[id] = remaining
 	return ""
 
-func hurt(amount: int) -> void:
-	if amount > 0 and Modules.enabled(world, "combat"):
-		data.hp = maxi(0, data.hp - maxi(1, amount - armor_rating()))
-		if data.hp == 0:
-			data.talk = ""
-			run_scripts([["fall"]])
+## Returns the damage dealt, before any on fall handler changes health.
+func hurt(amount: int) -> int:
+	if amount <= 0 or not Modules.enabled(world, "combat"):
+		return 0
+	var dealt = mini(data.hp, maxi(1, amount - armor_rating()))
+	data.hp -= dealt
+	if data.hp == 0:
+		data.talk = ""
+		run_scripts([["fall"]])
+	return dealt
 
 func _valid_point(point: Variant) -> bool:
 	if not point is Array or point.size() != 2:

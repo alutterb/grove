@@ -94,6 +94,8 @@ func rejects():
 	nested += "\t".repeat(11) + "pass"
 	check(Parse.parse(nested).get("error","").contains("Nest blocks"), "Rejected deep blocks")
 	check(Parse.parse("on start:\n\tpass\n".repeat(400)).get("error","").contains("lines"), "Rejected a long script")
+	var big = Parse.parse("var best = 1000000000000000\nvar worst = 9999999999999999")
+	check(big.get("error","").begins_with("Line 2:") and big.error.contains("up to 1000000000000000"), "Rejected a number past the limit · " + str(big.get("error","accepted")))
 
 func play(source:String, w:=Store.blank()) -> State:
 	w.scripts = {"probe":{"name":"Probe","source":source}}
@@ -197,6 +199,16 @@ func values():
 	check(state.script_error.contains("say returns no value"), "Using a game function without a result stops · " + state.script_error)
 	state = play("var n = 0\non start:\n\tif n > 0:\n\t\tvar msg = \"x\"\n\telse:\n\t\tmsg = \"y\"\n\t\tn = 1")
 	check(state.script_error == "" and state.data.scripts.probe == {"n":1.0} and state._valid_data(state.data), "A name set without var stays local and the game still saves · " + str(state.data.scripts))
+	var source = "var party = {\"Mara\": true, \"Ilo\": true, \"Bren\": true}\nvar order = []\non key \"1\":\n\torder = []\n\tfor name in party:\n\t\torder += [name]"
+	state = play(source)
+	var path = "user://script-order-%d.json" % Time.get_ticks_usec()
+	check(state.save_game(path) == "", "Save a dictionary")
+	var loaded = play(source)
+	check(loaded.load_game(path) == "", "Load the dictionary")
+	state.run_scripts([["key","1"]])
+	loaded.run_scripts([["key","1"]])
+	check(state.data.scripts.probe.order == ["Bren", "Ilo", "Mara"] and loaded.data.scripts.probe.order == state.data.scripts.probe.order, "A dictionary loop walks sorted keys before and after a load · " + str(loaded.data.scripts.probe.order))
+	for file in [path, path + ".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 func world_checks():
 	var w = Store.blank()

@@ -14,7 +14,7 @@ const STEPS = 20000
 const MAX_CALLS = 16
 const MAX_VALUES = 256
 const MAX_NESTING = 8
-const LIMIT = 1e15
+const LIMIT = Parse.LIMIT
 # Runtime event names as scripts write them.
 const NAMES = {"interact":"use","talk":"talk","defeat":"defeat","enter":"enter","start":"start","tick":"tick","fall":"fall","key":"key"}
 static var _id_rule = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
@@ -42,6 +42,8 @@ func setup(w:Dictionary) -> String:
 	keys = {}
 	used = {}
 	listened = {}
+	_messages = []
+	moved = false
 	var ids = w.get("scripts", {}).keys()
 	ids.sort()
 	for id in ids:
@@ -173,7 +175,9 @@ func _statement(s:Dictionary, locals:Dictionary) -> String:
 			if not (over is Array or over is Dictionary):
 				_fail(s.line, "for needs a list, a dictionary or range(n).")
 				return "error"
-			for item in (over.duplicate() if over is Array else over.keys()):
+			var items = over.duplicate() if over is Array else over.keys()
+			if over is Dictionary: items.sort()
+			for item in items:
 				locals[s.name] = _stored(item)
 				var flow = _block(s.body, locals)
 				if flow == "break": break

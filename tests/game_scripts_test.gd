@@ -210,14 +210,14 @@ func play(w:Dictionary):
 	check(state.script_error=="" and state.data.script_status.begins_with("Mara 100   Ilo 100"),"on start shows the party · "+state.script_error)
 	state.run_scripts([["key","2"]])
 	check(party.call().lead==1 and state.data.hp==100,"Key 2 switches to Ilo")
-	state.hurt(40)
-	check(state.data.hp==60,"Ilo takes a hit")
+	check(state.hurt(40)==40 and state.data.hp==60,"Ilo takes a hit of 40")
 	state.run_scripts([["key","3"]])
 	check(party.call().lead==2 and state.data.hp==100 and party.call().health[1]==60,"Bren takes over with full health and Ilo keeps 60")
 	state.run_scripts([["key","2"]])
 	check(state.data.hp==60,"Ilo returns with 60")
-	state.hurt(500)
+	var dealt = state.hurt(500)
 	check(state.data.hp==100 and party.call().lead==0 and party.call().alive==[true,false,true,true],"Ilo falls for good and Mara takes the lead")
+	check(dealt==60,"The hit counts Ilo's 60 health, not Mara's · "+str(dealt))
 	check("Ilo (fallen)" in state.data.script_status,"The HUD line shows the fallen hero")
 	var lines = state.scripts.take_messages()
 	check(lines.size()>=2 and "Ilo has fallen for good." in lines,"Messages for the HUD · "+str(lines))
@@ -236,6 +236,8 @@ func play(w:Dictionary):
 	check(not loaded._valid_data(tampered),"A save with unknown script variables is refused")
 	for i in 3: loaded.hurt(500)
 	check(loaded.data.hp==0 and loaded.data.script_status.count("(fallen)")==4,"When every hero falls the game ends")
+	loaded.reset(w)
+	check(loaded.scripts.take_messages().is_empty(),"A new run drops the last run's messages")
 	var renamed = w.duplicate(true)
 	renamed.scripts.party.source = PARTY.replace("lead","leader")
 	check(Migration.prepare(w,renamed).get("error","").contains("variable names"),"Saves cannot carry over renamed script variables")
@@ -262,11 +264,19 @@ func live(w:Dictionary):
 		_key(KEY_T)
 		for i in 2: await physics_frame
 		check(g.state.data.zone=="camp" and g.region.name=="Region_camp","move_to takes the player to the camp")
+		check(g.quicksave(game_path+".slot")=="","Save in play")
 		for i in 3: g.state.hurt(500)
 		for i in 2: await physics_frame
 		check(g.panel=="death","The death panel opens when the whole party has fallen")
+		g.quickload(game_path+".slot")
+		for i in 2: await physics_frame
+		for i in 3: g.state.hurt(500)
+		g.open_panel("death")
+		g.quickload(game_path+".slot")
+		for i in 2: await physics_frame
+		check(g.panel=="" and g.hud.message=="Game restored","A load drops messages from before it · "+g.hud.message)
 	g.free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
+	for file in [game_path,game_path+".slot",game_path+".slot.bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 # A script error stops the game with the script, line and reason, even behind
 # the death panel, and a world file holding an escaping script never boots.
