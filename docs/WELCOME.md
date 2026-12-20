@@ -44,7 +44,7 @@ To swap the object type while keeping the goal link, select **Beacon** and enter
 
 ## 3. Play and share
 
-Click **Play game**. Move with **WASD**, look around with the mouse, walk up to **Beacon**, and press **E** to complete **First light**. Press **F5** to save game progress and **F9** to load it. Player saves stay separate from project revisions.
+Click **Play game**. Move with **WASD**, look around with the mouse (or turn with **Left/Right** and tilt with **Page Up/Down**), walk up to **Beacon**, and press **E** to complete **First light**. Press **F5** to save game progress and **F9** to load it. Player saves stay separate from project revisions.
 
 Use **Undo** in Studio to reverse edits made in the current session. To save a repeatable check, open **Project -> Tools -> Game checks** and test `Complete First light within 30 seconds.` against your saved scene.
 
@@ -54,7 +54,7 @@ Apply or discard any open preview before opening another tool from **Project -> 
 
 | Button | Purpose |
 | --- | --- |
-| **AI setup** | Connect ChatGPT, Ollama, or the GGUF bridge, or switch to offline commands. |
+| **AI setup** | Connect ChatGPT, Claude, Gemini, Ollama, or the GGUF bridge, or switch to offline commands. |
 | **Backups** | Inspect earlier snapshots and recover interrupted writes. |
 | **Export game** | Build a standalone desktop folder for your saved game. |
 | **Docs** | Open the local HTML handbook in your browser. |

@@ -2,7 +2,7 @@
 
 Offline commands run inside Grove with no account, internet access, or AI model. Make sure the prompt bar reads `No AI · offline commands` (if a model is active, click **AI setup** and choose **No AI (offline)**). Paste one instruction per line, click **Preview** (or press **Ctrl+Enter** / **Cmd+Enter**), review the proposed diff, and click **Apply** to save or **Discard** to cancel. Click **Play** to test your saved scene.
 
-For free-form descriptions outside these patterns, connect [ChatGPT](CP10-AI.md) or a [local model](MODELS.md) in **AI setup**.
+For free-form descriptions outside these patterns, connect [ChatGPT, Claude, or Gemini](CP10-AI.md) or a [local model](MODELS.md) in **AI setup**.
 
 ## Additional command sets
 

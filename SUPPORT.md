@@ -8,7 +8,7 @@ For first-time setup and walkthroughs, see [README.md](README.md) and the [Welco
 2. Fill in the four template sections: **What I wanted to do**, **Steps to reproduce**, **Expected**, and **Actual**. Check **Include OS, CPU architecture, and renderer** if you want system lines added.
 3. Review the **Report text** box, then click **Copy report** to copy it to your clipboard. Grove does not upload reports.
 4. Paste the text into a local editor and strip any personal names, private file paths, OAuth callback URLs, account details, model replies, or unreleased scene content. Inspect screenshots for other windows or notifications.
-5. Note which provider was active (offline commands, ChatGPT, Ollama, or GGUF bridge), whether you used the full editor or Focused editor, and how often the issue occurs. If Studio fails to open, state the last visible step and your operating system.
+5. Note which provider was active (offline commands, ChatGPT, Claude, Gemini, Ollama, or GGUF bridge), whether you used the full editor or Focused editor, and how often the issue occurs. If Studio fails to open, state the last visible step and your operating system.
 
 Back up your project before reproducing an issue that might affect saved files, or use a disposable copy. Many movement issues reproduce with a single ramp, deck, and character.
 
@@ -25,4 +25,4 @@ Back up your project before reproducing an issue that might affect saved files, 
 
 If no public tracker is available, send your reviewed report to the person who supplied your copy. Keep keys, model weights, complete project archives, player saves, and raw logs out of public posts.
 
-See [Local models](docs/MODELS.md), [ChatGPT plan and AI setup](docs/CP10-AI.md), [Check the game after an edit](docs/CI.md), and [Licensing](docs/LICENSING.md) for setup and distribution details.
+See [Local models](docs/MODELS.md), [AI setup (ChatGPT, Claude, Gemini)](docs/CP10-AI.md), [Check the game after an edit](docs/CI.md), and [Licensing](docs/LICENSING.md) for setup and distribution details.
