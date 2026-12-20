@@ -154,6 +154,9 @@ func start():
 	var token = (db.revision+"\n"+Store.encode(w)+proof).sha256_text()
 	var report = {"saved":false,"preview":token,"revision":db.revision,"changes":Store.compare(db.world,w),
 		"warnings":Graph.warnings(w),"quest_check":Explorer.explore(w).lines}
+	if plan.has("room_warnings"):
+		report.warnings.append_array(plan.room_warnings)
+		plan.erase("room_warnings")
 	if summary: report["design"]=summary
 	if "--keep-saves" in opts: report["compatible_with"]=Migration.fingerprint(db.world)
 	if "--apply" in opts:

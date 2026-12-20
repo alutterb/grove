@@ -159,7 +159,7 @@ func exercise():
 	s._placeholder()
 	var second=s.focus.id
 	s._prepare_external("Turn this cube into a research lab.","structures")
-	s.external.find_child("Reply",true,false).text=JSON.stringify({"room":{"type":"lab","items":[{"kind":"desk"},{"kind":"chair"}]}})
+	s.external.find_child("Reply",true,false).text=JSON.stringify({"room":{"type":"lab","items":[{"kind":"desk"},{"kind":"box","name":"Mast","size":[1,6,1]},{"kind":"chair"}]}})
 	s.focus={"table":"props","id":id}
 	s._receive()
 	check(not s.pending and not s.request_context.is_empty(),"Reject stale model response")
@@ -167,4 +167,5 @@ func exercise():
 	s._receive()
 	if check(s.pending.has("world"),"External response compiled "+s.note.text):
 		check(Group.members(s.pending.world,second).size()==2 and Group.members(s.pending.world,id)==members,"Distinct second room")
+		check("Mast" in s.info.get_parsed_text() and "taller than the room" in s.info.get_parsed_text(),"Review names the skipped prop and cause")
 		s._discard()
