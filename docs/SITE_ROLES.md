@@ -43,7 +43,7 @@ Give Vessel detail distances of 8 and 24 meters.
 
 ## Revise one target
 
-Select Haven and choose **Local LLM → Architecture** to request a new entrance or a painted roof. **Auto** uses wording to pick a role. Pin the role for an ambiguous request. For several related changes to the same field, use a single **Brief** with commands such as `Paint the roof of Haven red. Paint the trim of Haven white.` Two AI assignments that replace the same field can conflict.
+Select Haven and start the prompt with `@architecture` to request a new entrance or a painted roof, as in `@architecture Add a new entrance.` A prompt without a leading `@name` goes to the general model. For several related changes to the same field, use a single **Brief** with commands such as `Paint the roof of Haven red. Paint the trim of Haven white.` Two AI assignments that replace the same field can conflict.
 
 Architecture needs a walkable building. Detail needs a procedural mesh with at least 12 sides. To create either object, use English or Brief first. The three specialists cannot create records, change another selection, move a prop or write project settings.
 

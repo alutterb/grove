@@ -344,6 +344,7 @@ Allowed permissions override all examples and schemas above: %s.
 		if key: task+="Use only the nested "+key+" field. Include all existing settings within that field. "+Production.SCHEMA[key]+"\n"
 	elif role=="general":
 		task+="Optional fields on actors: rig, voice. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
+		task+="You have at most 256 operations, so build the most important parts first.\n"
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
 		task+=_floors(text,w,_target(w,scope,role))

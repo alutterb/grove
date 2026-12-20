@@ -96,7 +96,7 @@ Elevation accepts −128 to 256 meters. Literal zero means world zero, even abov
 
 ## Use a model
 
-Choose **Structures** to interpret free-form requests about playable architecture. Configure `agents.structures` in `grove.agents.json` as described in [Models](MODELS.md). The local model and pasted JSON use the same compiler. A model can return a proposal like this one.
+Start the prompt with `@structures` to interpret free-form requests about playable architecture. Without it, the general model handles the prompt. Configure `agents.structures` in `grove.agents.json` as described in [Models](MODELS.md). The local model and pasted JSON use the same compiler. A model can return a proposal like this one.
 
 ```json
 {
