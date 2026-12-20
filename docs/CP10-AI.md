@@ -1,53 +1,55 @@
-# Choose how Grove understands you
+# Connect ChatGPT or another AI provider
 
-Every project works offline. Grove understands the [documented commands](PHRASES.md) without an account. For free-form prompts, open **Project → AI setup** in the full editor. Grove sends prompts to the model you choose there.
+Grove projects work offline. With no provider connected, the prompt bar shows `No AI · offline commands` and runs [built-in offline commands](PHRASES.md). To use free-form prompts, click **AI setup** in the prompt bar, open **Project -> AI setup**, or click **AI setup** inside **Project -> Help -> Welcome guide**. With no AI connected, you can also enter `Connect ChatGPT.` or `AI setup.` and click **Preview** to open the same screen. Typing a command opens settings without authorizing an account.
 
-| Route | Where your request goes | What you need |
+| Option in AI setup | Where requests go | Requirements |
 | --- | --- | --- |
-| English | The editor on your computer | The built-in command vocabulary |
-| ChatGPT plan · preview | OpenAI, for eligible text requests | Your own eligible account, permission for plan usage and internet access |
-| Ollama or GGUF bridge | A model server on this computer | A running [local service and model](MODELS.md) |
+| No AI (offline) | Your computer | Built-in [offline commands](PHRASES.md); no account or model |
+| ChatGPT | OpenAI | Eligible ChatGPT Plus or Pro account, browser sign-in, and internet access |
+| Ollama | Local server (`127.0.0.1:11434`) | [Running Ollama with an installed local model](MODELS.md) |
+| GGUF bridge | Local bridge (`127.0.0.1:4389`) | [Running `tools/bridge` with a local `.gguf` file](MODELS.md) |
 
-## Connect your own ChatGPT plan
+## Connect your ChatGPT plan
 
-1. In **AI setup → ChatGPT plan**, choose **Continue with ChatGPT**. Your system browser opens OpenAI’s authorization page. Review the account and the requested permissions. Return to Grove after completing consent. Do not paste passwords, browser cookies, API keys or sign-in links into Studio or a bug report.
-2. **Enable plan usage** appears if you signed in without permission to run a model. You can leave it off. The model list depends on the account and permissions. OpenAI documents eligible ChatGPT Plus and Pro accounts. Grove never asks for a separate OpenRouter or OpenAI API key.
-3. **Test connection** refreshes that list without sending project data. Choose an available model. **Try one prompt** optionally asks it for a tiny JSON reply. This uses one generation from your plan without sending a scene. It leaves the editor’s previous provider in place.
-4. Choose **Use ChatGPT plan** and check the model name under the prompt box. Select an object and ask `Give this beacon the worn copper finish of a lighthouse that has weathered a century of salt spray.` Choose **Preview**, review the proposed changes, then choose **Apply** or **Discard**.
-5. To work offline, choose **No AI (offline)** in **AI setup**. For local AI, choose the model in **Ollama** or **GGUF bridge** and choose **Use model**. For a full disconnect, choose **Sign out** in AI setup. After signing out, choose a saved account by its eight-character label or select **Add another account** and continue.
+1. Open **AI setup** and select the **ChatGPT** tab. Click **Continue with ChatGPT**. Your browser opens OpenAI's consent page. Review the account and requested permissions, finish sign-in, and return to Grove. Keep passwords, browser cookies, API keys, and callback URLs out of Studio and bug reports.
+2. If you signed in without model permission, **Enable plan usage** appears. You can leave it off. Available models depend on your account and permissions. OpenAI documents eligible ChatGPT Plus and Pro accounts; Grove asks for no OpenAI or OpenRouter API key.
+3. Click **Test connection** to refresh the model list without sending scene data. Pick a model from the menu. Click **Test one prompt** to send one small JSON check with no scene data; this uses one generation from your plan and leaves your current editor provider unchanged.
+4. Click **Use ChatGPT plan**. In the editor, the prompt bar shows `ChatGPT · <model>` alongside a **Manage usage** button. Select an object and enter a prompt such as `Give this beacon the worn copper finish of a lighthouse that has weathered a century of salt spray.` Grove selects a specialist role for your selection and prompt, streams reply text into the prompt bar, and displays the proposed diff. Review the preview, then click **Apply** or **Discard**.
+5. The selected model serves all specialist roles for that editor session. Each specialist receives its own instructions and scoped scene context. Check **Manage usage** before large sessions.
+6. To return to offline commands, open **AI setup** and click **No AI (offline)**. To switch to a local backend, open the **Ollama** or **GGUF bridge** tab, test the connection, choose a model, and click **Use model** (or **Use grove.agents.json defaults**). To disconnect your account, click **Sign out** in the **ChatGPT** tab. After signing out, saved accounts appear by an eight-character label (`ChatGPT · <hash>`) alongside **Add another account**. Entering **Project -> Tools -> Focused editor** disconnects ChatGPT; choose **Project -> Full editor** to reconnect.
 
 ## Draft a game
 
-Choose **Project → Draft game from prompt...** and describe a short game in two to eight scenes. Name the places, the objects the player uses and the goal in each scene. For instance, try `Open a museum at midnight. Read the caretaker's note in the courtyard. In a furnished gallery, inspect a sculpture and switch on the lights. End in a garden where the player finds a message under a lantern.`
+With a model connected in **AI setup**, choose **Project -> Draft game from prompt...** and describe a short game in two to eight scenes. Name the places, the objects the player uses, and the goal in each scene. For instance, try `Open a museum at midnight. Read the caretaker's note in the courtyard. In a furnished gallery, inspect a sculpture and switch on the lights. End in a garden where the player finds a message under a lantern.`
 
-**Preview** sends one request to the model in **AI setup**. It includes your prompt and design instructions. Grove starts from an empty world and leaves the current game out of the request. You can watch the reply arrive. Review starts once the model finishes and Grove checks the routes.
+Clicking **Preview** sends one streaming request to your configured model with your prompt and Grove's scene-drafting instructions. Grove starts from an empty world and sends no records from your current game. Reply text streams into the prompt bar while the model works; click **Cancel** to abort. Once the model finishes, Grove builds the scenes, assigns IDs, coordinates, portals, and goal rules, checks routes, and opens the review panel.
 
-- Each scene becomes a **zone**. Use the zone list above the viewport to switch places. A zone can contain a furnished room or outdoor objects and characters.
-- Each zone has a goal with one to four steps. Use objects or talk to characters in order to open the next portal. Return portals stay open. **Check routes** tests the goal logic. Use **Play** after applying to check walking and sightlines.
-- Review lists anything Grove skipped. If a scene fails, Grove connects the remaining scenes in order. If a goal loses every step, Grove proposes an interaction with the first remaining object. **Discard** keeps the prompt for another try. **Cancel** leaves the draft prompt.
+- Each scene becomes a **zone** selectable from the zone list above the viewport. A zone can contain a furnished room or outdoor objects and up to two character guides.
+- Each zone gets one goal with one to four steps. Completing a zone's goal unlocks the forward portal to the next zone; return portals stay open. Click **Check routes** in the review to test goal logic, and click **Play** after applying to check walking and sightlines.
+- **DRAFT NOTES** in the review lists any scene, item, or step Grove skipped or repaired. If one scene fails, Grove connects the surviving scenes in order; if a goal loses all steps, Grove adds an interaction with the first remaining object. **Discard** returns to your original scene and keeps your prompt for another try; **Cancel** exits draft mode.
 
-**Apply replaces the current game.** Use **Undo** to restore it. To refine the draft, select a zone, goal, character, room or furnishing in **World** and describe a change. For example, select the lantern and ask `Make it blue.` Check that **Preview** changes only the lantern, then choose **Apply**.
+**Apply replaces the current game.** Click **Undo** to restore your previous game. All drafted zones, rooms, furnishings, characters, and goals become ordinary Grove records: select any item in **SCENE** (for example a lantern), ask `Make it blue.`, confirm **Preview** changes only that object, and click **Apply**.
 
-## Data, usage and access
+## Data, usage, and access
 
-- Grove sends the selected specialist’s instructions, your prompt and relevant project data to OpenAI when you request cloud inference. A large brief can include multiple scene records and project guidance. Use local tools for private work you cannot share. Keep credentials and personal data out of prompts. Review each model proposal before applying. Exported games have no dependency on a Studio login.
-- This free open-source desktop client uses the browser’s OAuth consent page and a temporary loopback callback. It requests identity, refresh and plan permissions. It verifies the sign-in and checks plan access separately. Grove holds session tokens in memory. It retains a device identifier, client registrations and their hashed account identifiers in local user data at `user://grove_registration.cfg`. Reopening Studio requires sign-in. Signing out requests refresh-token revocation and clears the local session. If revocation cannot be confirmed, disconnect the app in ChatGPT settings.
-- Model discovery uses OpenAI’s model list. Generation uses the streaming Responses API with `store` set to `false`. This setting alone makes no guarantee about provider retention. Grove requests text proposals. This integration does not include hosted tools, image generation or arbitrary third-party model subscriptions.
-- Plan limits or available credits apply. If requests stop, check **Manage usage**. Grove does not switch to a metered API key or another provider on failure. Each creator authorizes their own access. Before selling a hosted or paid editor based on this integration, confirm the appropriate program with OpenAI. Selling a standalone game exported without the integration is separate.
+- Sending a prompt with ChatGPT active sends the assigned specialist's instructions, your prompt, and relevant scene records to OpenAI. Use a [local model](MODELS.md) or offline commands for private work you cannot share. Keep credentials and personal data out of prompts. Review each proposal before applying. Exported games contain no Studio login or ChatGPT code.
+- Grove uses your browser's OAuth consent page and a temporary loopback callback on `127.0.0.1`. It requests identity, refresh, and plan permissions, verifies the ID token, and checks plan access. Session tokens stay in memory only. Disk storage at `user://grove_registration.cfg` holds a device identifier, client registrations, and hashed account identifiers. Reopening Godot requires signing in again. Clicking **Sign out** requests refresh-token revocation and clears the memory session; if revocation fails, disconnect the app in ChatGPT settings.
+- Model discovery calls OpenAI's model list. Generation uses the streaming Responses API with `store` set to `false` (this setting makes no guarantee about provider retention). Grove requests text JSON proposals; it does not use hosted tools, image generation, or third-party subscriptions.
+- Your ChatGPT plan limits or available credits govern usage. If requests stop, click **Manage usage**. Grove does not fall back to an API key or another provider on failure. Each designer authorizes their own account. Before selling a hosted or paid editor built on this integration, confirm program requirements with OpenAI. Selling an exported standalone game without the editor integration is separate.
 
-## If something goes wrong
+## Troubleshooting
 
-| What you see | What to do |
+| Symptom | Action |
 | --- | --- |
-| Browser cannot return | Use a browser on the computer running Grove. Keep the editor open. Retry if the login timed out. |
-| Could not verify a sign-in | Confirm your computer clock and connection. Start a new sign-in. Never share the callback URL. |
-| Reauthentication requested or HTTP 401 | Sign out first, then select your account and sign in again. |
-| Permission denied or HTTP 403 | Check the account, workspace and plan grant. You can continue in English. |
-| Usage limit or HTTP 429 | Check the usage screen and wait for availability. |
-| No models or an invalid response | Refresh the model list, try the optional single prompt or switch to local tools. A failed proposal should leave your design unchanged. |
+| Browser cannot return | Use a browser on the same machine as Grove, keep Godot open, and retry if login timed out. |
+| Could not verify a sign-in | Check your system clock and internet connection, then start a fresh sign-in. Do not share callback URLs. |
+| Reauthentication requested or HTTP 401 | Open **AI setup**, click **Sign out**, select your account, and sign in again. |
+| Permission denied or HTTP 403 | Check your account, workspace, and plan grant, or click **No AI (offline)** to continue offline. |
+| Usage limit or HTTP 429 | Open **Manage usage** and wait for plan capacity to reset. |
+| No models listed or invalid reply | Click **Test connection**, try **Test one prompt**, or switch to a local model. Failed proposals leave your scene unchanged. |
 
-## Verification boundary
+## Verification scope
 
-CP10 exercised the browser callback on loopback, test identities, signature checks, authorization failures, token handling, usage errors, streaming replies, model selection and proposal routing with test data. No real account or paid request was used. A successful live sign-in, model request, reviewed edit and sign-out remain release checks. For that trial use a disposable game, record only the outcome, and omit all credentials and project data from shared reports.
+Automated tests (`tests/plan_connection_test.gd`, `tests/creator_setup_test.gd`, `tests/model_stream_test.gd`, `tests/game_draft_test.gd`) cover the loopback callback, test identities, token validation, authorization failures, usage errors, streaming replies, model selection, one-prompt game drafting, and routing against test fixtures. Those tests use no real account or paid inference. Live sign-in, live ChatGPT inference, and live sign-out require a manual check with a disposable scene, recording only outcomes and omitting credentials and project data from shared reports.
 
-OpenAI’s [eligibility guide](https://developers.openai.com/siwc/quickstart), [open-source flow](https://developers.openai.com/siwc/token-sharing-open-source), [registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) and [session guidance](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) describe current service requirements.
+OpenAI documents current service rules in its [eligibility guide](https://developers.openai.com/siwc/quickstart), [open-source flow](https://developers.openai.com/siwc/token-sharing-open-source), [registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), and [session guidance](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions).

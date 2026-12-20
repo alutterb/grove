@@ -1,53 +1,53 @@
 # Share a desktop game
 
-1. Apply your changes. If you are editing a single partition, return to the full editor.
-2. In **English**, enter **Build a standalone game.** You can also use **Project → Build standalone game…**.
-3. Pick a parent folder outside the Grove project. Grove creates a new folder named for the title, operating system and processor. If that name already exists, move the older build or choose a different parent.
-4. Open the game and test it, then send the **entire new folder**. Preserve permissions when archiving. A player needs compatible hardware, operating system and graphics drivers. Grove, a separate Godot installation, model access and internet access are unnecessary for playback.
+1. Apply pending edits. If you are in Focused editor, return to **Project -> Full editor** first.
+2. Choose **Project -> Build standalone game...** (with no AI connected, you can also enter `Build a standalone game.` and click **Preview**).
+3. Pick a parent folder outside the Grove project. Grove creates a new folder named `<Title>-<OS>-<Arch>`. If a folder with that name already exists, move the older build or pick a different parent folder.
+4. Launch the exported game and test it, then share the entire new folder. Keep executable permissions when zipping or archiving. Players need compatible hardware, OS, and graphics drivers; they need no Grove, Godot install, AI model, or internet connection.
 
-| Build host | Open | Where the game data lives |
+| Build host | Launch file | Game data path |
 | --- | --- | --- |
-| Linux | `Game` or `./Game` in the folder | `Game.pck` beside the player |
-| Windows | `Game.exe` | `Game.pck` beside the player |
+| Linux | `Game` or `./Game` | `Game.pck` beside `Game` |
+| Windows | `Game.exe` | `Game.pck` beside `Game.exe` |
 | macOS | `Game.app` | `Game.app/Contents/Resources/Game.pck` |
 
-Build on the target system with the matching Studio package. Processor architecture follows the running editor. This command produces a portable folder for that desktop. It does not install the game, cross-compile, publish to a store or produce a mobile or browser version.
+Build on the target operating system using the matching desktop template; CPU architecture matches the running editor. This exporter creates a portable desktop folder for that platform. It does not create installers, cross-compile across operating systems, upload to stores, or export mobile or browser builds.
 
-Press **Esc** to open the menu. **F5** saves and **F9** loads. Saves go under `GroveGames/<title hash>` in the player's user-data directory. Two games with identical titles share that location. Changing the title selects a different location.
+In the exported game, press **Esc** for the menu, **F5** to save, and **F9** to load. Player saves live under `GroveGames/<title hash>` inside the player's user-data directory. Two games with the same title share one save folder; changing the title selects a separate folder.
 
-## Before sending a build
+## Before sharing a build
 
-- Test the exported copy on the target machine. Use an archive that preserves executable permissions on Linux and macOS. On Linux, if your own extracted copy lost execute permission, use `chmod +x Game` in the game folder.
-- Keep `LICENSE` and `THIRD_PARTY_NOTICES.txt` with the game. `ASSET_CREDITS.txt` lists credits recorded for imported meshes and materials. Check the actual terms for art, voices, recordings, fonts and any other content you supply. Add required credits or notices before distributing.
-- The macOS build uses local ad hoc signing with `/usr/bin/codesign`. It has no Developer ID signature or notarization. Windows builds are unsigned. Public distribution may require additional signing, testing and platform-specific packaging. See Godot's guides for [macOS](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_macos.html) and [Windows](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html).
-- The pack contains gameplay data, its referenced pages, runtime scripts, the runtime graph validator, generated settings, notices and applicable baked assets. Authoring memory, lore notes, theme instructions, component tests, model settings, credentials, history, backups and other project files are excluded from the build. Content put into public game fields such as signs or dialogue will ship. PCK is an archive and can be inspected.
-- A voice-enabled project must have the required recordings or the tools to generate them on the build computer. Use **Prepare voices** before building. An unavailable recording can stop export. Voice-generation tools are unnecessary on the player's computer.
+- Test the exported folder on the target platform. Use an archive format that keeps execute permissions on Linux and macOS (on Linux, run `chmod +x Game` if extraction drops the execute bit).
+- Ship `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `PLAY.txt`, and `ASSET_CREDITS.txt` inside the folder. `ASSET_CREDITS.txt` lists attributions recorded for imported meshes and materials. Verify license terms for any art, voices, audio, fonts, or content you supply and include required notices.
+- macOS exports use local ad hoc signing with `/usr/bin/codesign` (no Developer ID signature or notarization). Windows exports are unsigned. Public releases can require platform signing and packaging; see Godot's [macOS](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_macos.html) and [Windows](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_windows.html) export docs.
+- `Game.pck` includes gameplay data, referenced partition pages, runtime scripts, the graph validator, generated settings, notices, and baked assets. Project memory, lore notes, theme notes, component tests, model configs, credentials, undo history, and backups stay out of the export. Text placed in public fields (such as signs or dialogue) ships inside the pack, and anyone can inspect a `.pck` archive.
+- Voice-enabled games need generated recordings before export. Run **Project -> Prepare voices** first. Missing audio stops the build; players need no speech tools.
 
 ## For developers
 
-The public desktop bundles provide an official Godot **4.8-stable** release template for the host. The player binary is separate from the editor. A source checkout can use an existing installation. The exporter checks these locations in order.
+Packaged desktop bundles include the official Godot **4.8-stable** release player for the host platform. A source checkout can supply the release template binary in one of three locations (checked in order):
 
-1. An explicit `GROVE_TEMPLATES` override, an absolute directory containing the raw template binaries.
-2. `Templates` beside the Grove project directory.
+1. `GROVE_TEMPLATES` environment variable pointing to an absolute directory containing the raw template binary.
+2. A `Templates` directory beside the Grove project folder.
 3. `Grove Studio/CP10/Templates` inside Godot's `OS.get_data_dir()`.
 
-A configured override or existing adjacent folder takes precedence. A missing or modified template fails the build. Restore the matching template from the Studio distribution or the [official 4.8-stable export archive](https://github.com/godotengine/godot/releases/tag/4.8-stable). Verify the download using the published `SHA512-SUMS.txt`. The exporter verifies the copied player against pinned SHA-256 values before publishing.
+Grove verifies the copied player binary against pinned SHA-256 digests and stops on missing or altered files. Download the [Godot 4.8-stable export templates archive](https://github.com/godotengine/godot/releases/tag/4.8-stable) and check it against `SHA512-SUMS.txt`.
 
 | Host | File inside `Godot_v4.8-stable_export_templates.tpz` |
 | --- | --- |
 | Linux | `templates/linux_release.x86_64` or `templates/linux_release.arm64` |
 | Windows | `templates/windows_release_x86_64.exe` or `templates/windows_release_arm64.exe` |
-| macOS | Inside `templates/macos.zip`, use `macos_template.app/Contents/MacOS/godot_macos_release.arm64` or `godot_macos_release.x86_64` |
+| macOS | Inside `templates/macos.zip`: `macos_template.app/Contents/MacOS/godot_macos_release.arm64` or `godot_macos_release.x86_64` |
 
-Use the unmodified file with its original basename. The archive contains other platforms and debug builds that Grove does not require. The exporter writes to a new staging folder, verifies the copied player, signs locally on macOS, then renames the folder. Failures leave existing builds untouched.
+Keep the unmodified file and its exact basename. Grove stages files into a temporary directory, verifies the player digest, signs on macOS, and renames the directory on success. Errors leave existing builds untouched.
 
-For a command-line build, start in the project directory. Pass an existing absolute parent directory and optionally an absolute path to a saved Grove JSON game. Without the last argument, the project’s current saved world is used.
+To build from the command line, run from the project directory with an existing absolute parent directory and an optional absolute path to a Grove JSON world (omitting the second path exports the project's current saved world):
 
 ```sh
 godot --headless --script tools/standalone.gd -- "/absolute/output" "/absolute/game.json"
 godot --headless --fixed-fps 60 --script tests/standalone_test.gd
 ```
 
-The test exercises folder selection, stale edits, corrupt templates, overwrite protection, runtime pack privacy and material credits. It uses a real native template when one is available and explicitly reports when only the underlying pack can be tested. On Linux it also starts the release binary and checks the runtime scene loads.
+`tests/standalone_test.gd` tests folder validation, stale edits, corrupt templates, overwrite guards, pack privacy, and asset credits. If a native template is available, it runs the real template; on Linux it boots the release binary and checks scene load.
 
-For distributing data alone, **Build playable pack…** produces a `.pck` that requires a separate compatible Godot executable. Ship the license and notice files alongside it. See [Godot exports](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html), [Linux distribution](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html) and [license guidance](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html).
+To export game data alone, choose **Project -> Build playable pack...** to build a `.pck` file that runs with a matching Godot 4.8 binary (`godot --main-pack "YourGame.pck"`), and include `LICENSE` and `THIRD_PARTY_NOTICES.txt`. See [Godot exports](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html), [Linux distribution](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html), and [license compliance](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html).
