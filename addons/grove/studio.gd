@@ -7,6 +7,7 @@ const Lore=preload("res://runtime/lore.gd")
 const Audit=preload("res://addons/grove/audit.gd")
 var audit_report={}
 const RoomGroup = preload("res://addons/grove/room_group.gd")
+const Review = preload("res://addons/grove/change_review.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const English = preload("res://addons/grove/english.gd")
@@ -406,6 +407,10 @@ func _notify(msg:String,color=SOFT):
 	note.tooltip_text = msg
 	note.add_theme_color_override("font_color",color)
 
+func _saved(action:String,label:String):
+	_notify(action+" · "+label,MINT)
+	note.tooltip_text=note.text.strip_edges()+"\nRevision "+db.revision
+
 func _shortcut(event:InputEvent):
 	if focused or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER and event.is_command_or_control_pressed():
@@ -632,7 +637,10 @@ func _link(s:String,meta):
 	info.pop()
 
 func _follow(meta):
-	if meta is Dictionary and meta.has("review_offset") and pending:
+	if meta is Dictionary and meta.has("toggle_json") and pending:
+		pending.show_json=not pending.get("show_json",false)
+		_review(meta.toggle_json)
+	elif meta is Dictionary and meta.has("review_offset") and pending:
 		_review(meta.review_offset)
 	elif meta is Dictionary and meta.has("table"):
 		_select(meta.table,meta.id)
@@ -757,7 +765,7 @@ func _inspect():
 		var room=t=="props" and RoomGroup.is_room(obj)
 		if room:
 			var spec=obj.level
-			_text("%s × %s m    ·    %s m high"%[spec.width,spec.depth,spec.rise],TEXT,14)
+			_text(Review.dimensions(spec),TEXT,14)
 			var sides=", ".join(spec.get("doors",["front","back"]))
 			_text("Doors    "+(sides if sides else "None"),SOFT,13)
 			for key in ["floor_finish","wall_finish"]:
@@ -775,8 +783,15 @@ func _inspect():
 			if room and field in ["level","scale","kind"]:continue
 			if obj.has(field):
 				var v = obj[field]
-				_text(field.capitalize()+"   ",SOFT,13,0)
-				_text(str(v) if v is String else JSON.stringify(v),TEXT,13)
+				if field=="box_size":
+					_text("Box size (W × H × D)",SOFT,13)
+					_text("%.2f × %.2f × %.2f m"%v,TEXT,13)
+				elif field=="pos":
+					_text("Position   ",SOFT,13,0)
+					_text("X %.2f m   Z %.2f m"%v,TEXT,13)
+				else:
+					_text(field.capitalize()+"   ",SOFT,13,0)
+					_text(Review.detail(v),TEXT,13)
 		if t=="props" and (obj.has("level") or obj.has("elevation")):_link("Floor inspector","floors")
 		if t=="props" and obj.kind not in ["portal","pickup","level"]:
 			var custom=w.get("bindings",{}).get(id,{}).get("component","")
@@ -786,11 +801,11 @@ func _inspect():
 			_link("Inspect actor route","travel")
 			for entry in obj.get("schedule",[]):
 				_text(Settings.time_text(entry.at)+"   "+entry.activity,AMBER,14)
-				_link(w.zones[entry.zone].name+"  "+str(entry.pos),{"table":"zones","id":entry.zone})
+				_link(w.zones[entry.zone].name+"  "+Review.detail(entry.pos),{"table":"zones","id":entry.zone})
 			if obj.has("reaction"):
 				var e = obj.reaction
 				_text("When "+e.flag+" is "+str(e.value)+"   →   "+e.activity,AMBER,14)
-				_link(w.zones[e.zone].name+"  "+str(e.pos),{"table":"zones","id":e.zone})
+				_link(w.zones[e.zone].name+"  "+Review.detail(e.pos),{"table":"zones","id":e.zone})
 		if t in ["actors","factions"]: _link("Simulation preview","time")
 		for field in ["dialogue","item","faction","to","speaker"]:
 			if obj.get(field,"") == "": continue
@@ -1284,6 +1299,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 		_notify("Nothing to change.",AMBER)
 		return
 	pending = {"world":w,"revision":db.revision,"old_focus":focus,"old_zone":zone,
+		"description":Review.describe(db.world,diff),
 		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":warnings}
 	# Loss of a reachable route can be a deliberate rewrite. Show the impact
 	# alongside the diff so the author can decide before committing.
@@ -1328,6 +1344,8 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 
 func _review(offset:=0):
 	_open_right("REVIEW  /  %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
+	_text(pending.description.text,TEXT,15,2)
+	for warning in pending.warnings:_text(warning,AMBER,13)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
 		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
@@ -1373,8 +1391,8 @@ func _review(offset:=0):
 			_text("\nCompatible saves load after this edit.",MINT,13)
 			_link("Undo save compatibility","carry")
 		else:
-			_text("\nSaves stay tied to the previous version.",SOFT,13)
-			_link("Keep compatible saves","carry")
+			_text("\nPlayers may need to start over after this edit.",SOFT,13)
+			_link("Let players load compatible saves","carry")
 		if pending.has("carry_error"): _text(pending.carry_error,AMBER,13)
 	if sumup:
 		_text("\nDESIGN TASKS",MINT,12)
@@ -1382,9 +1400,6 @@ func _review(offset:=0):
 			_text(item.role.capitalize()+"   ·   "+str(item.edits),TEXT,13)
 			_text(item.task,SOFT,12)
 		_text("\nCHANGES",MINT,12)
-	if not pending.warnings.is_empty():
-		_text("\nCHANGE IMPACT",AMBER,13)
-		for warning in pending.warnings: _text(warning,AMBER,13,1)
 	if not pending.notes.is_empty():
 		_text("\nIMPORT NOTES",AMBER,13)
 		for message in pending.notes: _text(message,AMBER,12,2)
@@ -1396,7 +1411,13 @@ func _review(offset:=0):
 		if offset>0: _link("Previous changes",{"review_offset":maxi(0,offset-PAGE)})
 		if stop<pending.diff.size(): _link("Next changes",{"review_offset":stop})
 	var previous = ""
-	for change in pending.diff.slice(offset,stop):
+	var page=pending.diff.slice(offset,stop)
+	var structured=page.any(func(d):
+		if d.record=="World" and d.field in ["memory","migrations","components","bindings","lore"]:return false
+		return d.before is Dictionary or d.after is Dictionary or d.before is Array or d.after is Array)
+	if structured:
+		_link("Hide JSON" if pending.get("show_json",false) else "Show JSON",{"toggle_json":offset})
+	for change in page:
 		if change.record=="World" and change.field in ["components","bindings"]:
 			var prior=change.before if change.before else {}
 			var draft=change.after if change.after else {}
@@ -1434,6 +1455,10 @@ func _review(offset:=0):
 		if change.record=="World" and change.field=="migrations":
 			_text("Save history   /   "+str(change.after.size() if change.after else 0)+" approved steps",SOFT,13)
 			continue
+		if structured and not pending.get("show_json",false):
+			if pending.diff.size()>PAGE or pending.description.more:
+				_text("%s · %s"%[change.record,change.field.capitalize()],SOFT,13)
+			continue
 		if previous != change.record:
 			_text("\n"+change.record,MINT,15)
 			previous = change.record
@@ -1455,6 +1480,7 @@ func _accept():
 			return
 		if plan_board:plan_board.dismiss()
 	var recovered=pending.has("backup")
+	var description=pending.description.label
 	var err = db.restore_backup(pending.revision,pending.backup) if recovered else db.commit(pending.world,pending.revision)
 	if err:
 		_failure(err)
@@ -1466,7 +1492,7 @@ func _accept():
 		if _enter_focus():return
 	_refresh(true)
 	if recovered: _notify("Backup restored. Undo history cleared.",MINT)
-	else: _notify("Saved ("+db.revision.left(8)+")",MINT)
+	else: _saved("Saved",description)
 
 func _discard():
 	if plan_board:plan_board.dismiss()
@@ -1488,12 +1514,15 @@ func _discard():
 	_notify("Preview discarded")
 
 func _history(back):
+	var old=db.world
 	var err = db.travel(back)
 	if err:
 		_failure(err)
 		return
 	_refresh(true)
-	_notify("Restored "+db.revision.left(8),MINT)
+	var before=db.world if back else old
+	var after=old if back else db.world
+	_saved("Undid" if back else "Redid",Review.describe(before,Store.compare(before,after)).label)
 
 func _placeholder():
 	var w = db.world
@@ -1827,6 +1856,7 @@ func _carry():
 			pending.uncarried = pending.world
 			pending.world = migrated.world
 	pending.diff = Store.compare(db.world,pending.world)
+	pending.description = Review.describe(db.world,pending.diff)
 	_review()
 
 

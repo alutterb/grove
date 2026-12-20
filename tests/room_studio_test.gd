@@ -102,11 +102,19 @@ func exercise():
 	check(s.focus.id==id and Group.is_room(s.pending.world.props[id]),"Preview keeps original ID")
 	check(not stage.editing_enabled,"No pointer writes during preview")
 	check(s.db.revision==saved and s.db.world.props.size()==1,"Preview is reversible")
+	var preview=s.info.get_parsed_text()
+	check(preview.begins_with("Turn Object 1 into room Art Classroom") and "12 × 10 m" in preview and "Chair 4" in preview,"Plain room review names the room, size and contents")
+	check("Show JSON" in preview and "mesh" not in preview and "start over" in preview,"Fold details and explain saves")
+	s._follow({"toggle_json":0})
+	check("Hide JSON" in s.info.get_parsed_text() and "mesh" in s.info.get_parsed_text(),"Expand raw room records")
+	s._follow({"toggle_json":0})
+	check(s.info.get_parsed_text()==preview and s.db.revision==saved,"Folding does not change the proposal")
 	await hold("preview")
 	s._discard()
 	check(stage.editing_enabled and stage.pivot==pivot and s.db.world.props.size()==1,"Discard restores cube, camera and controls")
 	if not ask(ASK):return
 	s.apply_btn.pressed.emit()
+	check("Saved · Room Art Classroom" in s.note.text and s.db.revision.left(8) not in s.note.text and s.db.revision in s.note.tooltip_text,"Saved room name and revision tooltip")
 	var members=Group.members(s.db.world,id)
 	if not check(members.size()==5,"Five independently identified props, got "+str(members)):return
 	check(s.db.world.props[id].pos==moved,"Conversion retains cursor placement")
@@ -116,7 +124,9 @@ func exercise():
 	await hold("room")
 	s._history(true)
 	check(s.db.world.props.size()==1 and s.db.world.props[id].kind=="box","Single undo for entire conversion")
+	check("Undid · Room Art Classroom" in s.note.text and s.db.revision in s.note.tooltip_text,"Name the undone room")
 	s._history(false)
+	check("Redid · Room Art Classroom" in s.note.text,"Name the redone room")
 	check(Group.members(s.db.world,id)==members,"Same IDs after redo")
 	var item=""
 	for key in members:
@@ -132,6 +142,7 @@ func exercise():
 	drag(pixel,Vector2(14,5))
 	check(s.db.world.props[item].pos!=previous.props[item].pos,"Drag a child")
 	if not ask("Color it red."):return
+	check("Color" in s.info.get_parsed_text() and "#cd4135" in s.info.get_parsed_text(),"Keep a simple color diff visible")
 	s._accept()
 	await hold("child")
 	check(s.db.world.props[item].get("color")!=previous.props[item].get("color"),"Natural language changes selected color")
@@ -169,3 +180,8 @@ func exercise():
 		check(Group.members(s.pending.world,second).size()==2 and Group.members(s.pending.world,id)==members,"Distinct second room")
 		check("Mast" in s.info.get_parsed_text() and "taller than the room" in s.info.get_parsed_text(),"Review names the skipped prop and cause")
 		s._discard()
+	if ask("Resize it to 2.44 by 1.56 by 1."):
+		s._accept()
+		var detail=s.info.get_parsed_text()
+		check("Box size (W × H × D)" in detail and "2.44 × 1.56 × 1.00 m" in detail,"Label and round box dimensions")
+		check("X %.2f m   Z %.2f m"%s.db.world.props[second].pos in detail,"Round position and label axes")
