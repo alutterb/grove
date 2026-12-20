@@ -351,21 +351,27 @@ func sync(spec:Dictionary):
 	check(reason=="" and host.db.world.props.twin.mesh.sha256!=before and host.db.world.props.twin.mesh.size[1]==12,"a stretch at 12 m stays inside the limit: "+reason)
 	host.free()
 
-# More props share one scene than one batch of edits can hold.
+# More props share one scene than one batch of edits can hold, and they use
+# two older copies. Only the final world has to fit the zone budget.
 func crowd(spec:Dictionary):
 	var path=folder+"/crowd.json"
+	save_scene(spec.source,Vector3(1,2,0.5),Vector3.ZERO,_sphere(32))
+	var dense=attach(spec.source).mesh
 	var w=world_with(spec)
 	for i in 2100: w.props["tree_%d"%i]={"name":"Tree","kind":"box","zone":"main","pos":[i%80-40,i/80-20],"mesh":spec}
+	for i in 100: w.props["wild_%d"%i]={"name":"Wild","kind":"box","zone":"main","pos":[i%80-40,i/80+10],"mesh":dense}
+	w.zones.main.triangle_limit=2102*int(spec.triangles)+100*int(dense.triangles)
 	var saved=Store.export_world(w,path)
-	check(saved=="","save a world with 2,102 props on one scene: "+saved)
+	check(saved=="","save a world with 2,202 props on one scene: "+saved)
 	var host=Host.new()
 	host.db=Store.new(path)
 	host.db.open()
-	save_scene(spec.source,Vector3(1,1.5,0.5))
-	var sha=FileAccess.get_sha256(spec.source)
-	pins[sha]=true
+	save_scene(spec.source,Vector3(1,2,0.5),Vector3.ZERO,_sphere(4))
+	var light=attach(spec.source).mesh
+	check(int(spec.triangles)<int(light.triangles) and 2202*int(light.triangles)<=w.zones.main.triangle_limit,"the new copy fits the budget only after every prop moves")
 	var reason=SceneSync.boundary(host)
-	check(reason=="" and host.db.world.props.tree_2099.mesh.sha256==sha and host.db.world.props.lamp.mesh.sha256==sha and host.db.history.size()==1,"every one of 2,102 props moves in one undo entry: "+reason)
+	var props=host.db.world.props
+	check(reason=="" and props.tree_2099.mesh.sha256==light.sha256 and props.wild_99.mesh.sha256==light.sha256 and props.lamp.mesh.sha256==light.sha256 and host.db.history.size()==1,"every one of 2,202 props moves in one undo entry: "+reason)
 	host.free()
 
 func _sphere(segments:=8)->MeshInstance3D:

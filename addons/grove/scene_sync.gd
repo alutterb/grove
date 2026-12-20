@@ -32,7 +32,7 @@ static func boundary(screen)->String:
 		if scene.has("error"):
 			notes.append("%s kept its approved version. %s"%[source.get_file(),scene.error])
 			continue
-		var ops=[]
+		var copy=next.duplicate(true)
 		for id in changed[source]:
 			var mesh=scene.mesh.duplicate(true)
 			var old=next.props[id].mesh
@@ -43,11 +43,8 @@ static func boundary(screen)->String:
 			if boxes[old.sha256] is Vector3:
 				var size=Vector3(mesh.size[0],mesh.size[1],mesh.size[2])*(Vector3(old.size[0],old.size[1],old.size[2])/boxes[old.sha256])
 				mesh.size=[snappedf(size.x,0.0001),snappedf(size.y,0.0001),snappedf(size.z,0.0001)]
-			ops.append({"op":"patch","table":"props","id":id,"value":{"mesh":mesh}})
-		var result={"world":next}
-		for start in range(0,ops.size(),2048):
-			result=Store.apply(result.world,{"ops":ops.slice(start,start+2048)})
-			if result.has("error"): break
+			Store.merge_record(copy.props[id],"props",{"mesh":mesh})
+		var result=Store.verify(copy)
 		if result.has("error"):
 			notes.append("%s kept its approved version. %s"%[source.get_file(),result.error])
 			continue
