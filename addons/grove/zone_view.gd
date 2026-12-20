@@ -11,6 +11,7 @@ extends RefCounted
 const Store=preload("res://addons/grove/workspace.gd")
 const Placement=preload("res://addons/grove/scene_placement.gd")
 const RoomGroup=preload("res://addons/grove/room_group.gd")
+const RoomDesign=preload("res://addons/grove/room_design.gd")
 const Stage=preload("res://addons/grove/stage.gd")
 const Art=preload("res://runtime/art.gd")
 const Terrain=preload("res://runtime/terrain.gd")
@@ -201,27 +202,65 @@ static func _edits(view:Dictionary,found:Dictionary)->Array:
 		if change: edits.append({"table":t,"id":id,"label":"%s (%s)"%[base[t][id].name,key],"change":change})
 	return edits
 
-# Nodes the designer added, copied or deleted in Godot. For now Grove keeps
-# its records as they are: build() puts a deleted handle back, and copies and
-# added nodes stay in the view only. Returns notes for the designer.
-static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)->Array:
-	var notes=[]
-	for t in TABLES:
-		for id in view.base.get(t,{}):
-			var obj=view.base[t][id]
-			if obj.zone==view.zone and not found.nodes.has(t+"."+id) and w[t].has(id):
-				notes.append("%s (%s.%s) was deleted in Godot and put back. Delete objects in Grove."%[obj.name,t,id])
+# Nodes the designer added, copied or deleted in Godot. A plain copy of a
+# handle becomes a Grove put of a copy of its record, with a fresh ID, where
+# the copy sits. A deleted handle becomes a Grove remove. Grove's own checks
+# decide in _apply: build() puts back the handle of a record Grove keeps, and
+# a refused copy stays in the view only. Added nodes, changed types and
+# scripts stay in the view only. Returns {"ops":[], "copies":[], "notes":[]};
+# copies pairs each copy node with its put.
+static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)->Dictionary:
+	var base=view.base
+	var result={"ops":[],"copies":[],"notes":[]}
+	var taken=RoomDesign._taken(w)
+	# Puts go before removes, so removing a room shell also clears the room_id
+	# of a copied member.
 	for node in found.copies:
+		var key=str(node.get_meta(KEY))
+		var t=key.get_slice(".",0)
+		var id=key.get_slice(".",1)
 		if node.get_class()!="Node3D":
-			notes.append("%s changed type. It stays in the Godot view only; Grove keeps the original."%node.name)
-		else:
-			notes.append("%s is a copy. It stays in the Godot view only. Add objects in Grove."%node.name)
+			result.notes.append("%s changed type. It stays in the Godot view only; Grove keeps the original."%node.name)
+			continue
+		if not found.nodes.has(key) or not base.get(t,{}).has(id) or base[t][id].zone!=view.zone:
+			result.notes.append("%s is a copy of a node that is gone. It stays in the Godot view only."%node.name)
+			continue
+		var obj=base[t][id]
+		var now=relative(node,view.root)
+		var ground=Terrain.height(base.zones[view.zone],Vector2(now.origin.x,now.origin.z),Settings.extent(base))
+		var change=placement(t,obj,placed(base,t,id),now,ground)
+		if change.has("error"):
+			result.notes.append("%s, a copy of %s (%s), %s It stays in the Godot view only."%[node.name,obj.name,key,change.error])
+			continue
+		var value=obj.duplicate(true)
+		value.merge(change.get("value",{}),true)
+		var copy_id=RoomDesign._unique(taken,id,true)
+		value.name=RoomDesign._unique(taken,obj.name)
+		var op={"op":"put","table":t,"id":copy_id,"value":value}
+		result.ops.append(op)
+		result.copies.append({"node":node,"op":op})
+	# A copy that carries the key of a missing handle means a cut and paste
+	# or a type change, not a delete.
+	var carried={}
+	for node in found.copies: carried[str(node.get_meta(KEY))]=true
+	for t in TABLES:
+		for id in base.get(t,{}):
+			var key=t+"."+id
+			var was=base[t][id]
+			if was.zone!=view.zone or found.nodes.has(key) or not w[t].has(id): continue
+			var label="%s (%s)"%[was.name,key]
+			if carried.has(key):
+				result.notes.append(label+" was replaced by another node in Godot. Grove kept the object and put its node back.")
+			elif Parts._canonical(w[t][id])!=Parts._canonical(was):
+				result.notes.append(label+" was deleted in Godot and changed in Grove. Grove kept it.")
+			else:
+				result.ops.append({"op":"remove","table":t,"id":id})
 	for node in found.other:
-		notes.append("%s exists only in Godot and is not part of the game."%node.name)
+		result.notes.append("%s exists only in Godot and is not part of the game."%node.name)
 	for key in found.nodes:
 		if found.nodes[key].get_script():
-			notes.append("%s has a script. Grove does not store scripts, so it stays in the Godot view only."%key)
-	return notes
+			result.notes.append("%s has a script. Grove does not store scripts, so it stays in the Godot view only."%key)
+	return result
 
 # A room shell patch also moves, turns and lifts the room's members
 # (room_group.gd). Apply shells first, and give each edited member of a moved
@@ -243,7 +282,7 @@ static func _rooms_first(ops:Array,w:Dictionary)->Array:
 	return shells+rest
 
 # Apply the batch. If Grove refuses it, apply the edits one at a time, keep the
-# ones that pass and note the rest.
+# ones that pass and note the rest with Grove's reason.
 static func _apply(ops:Array,w:Dictionary,report:Dictionary)->Dictionary:
 	var whole=Store.apply(w,{"ops":ops})
 	if not whole.has("error"):
@@ -253,16 +292,21 @@ static func _apply(ops:Array,w:Dictionary,report:Dictionary)->Dictionary:
 	for op in ops:
 		var one=Store.apply(next,{"ops":[op]})
 		if one.has("error"):
-			report.notes.append("Grove refused a Godot edit: "+one.error.get_slice("\n",0))
+			var reason=one.error.get_slice("\n",0)
+			match op.op:
+				"remove": report.notes.append("%s (%s.%s) was deleted in Godot, but Grove kept it: %s"%[w[op.table][op.id].name,op.table,op.id,reason])
+				"put": report.notes.append("Grove did not add %s, a copy made in Godot: %s The copy stays in the Godot view only."%[op.value.name,reason])
+				_: report.notes.append("Grove refused a Godot edit: "+reason)
 		else:
 			next=one.world
 			report.ops.append(op)
 	return next
 
 # One editor boundary. Three-way check of each handle against base and the
-# current world: Godot's placement edits commit as one Grove history entry,
-# Grove wins when both sides moved the same object, and anything Grove cannot
-# store snaps back with a note. Then the scene is rebuilt from the world.
+# current world: Godot's placement edits, deletes and copies commit as one
+# Grove history entry, Grove wins when both sides changed the same object, and
+# anything Grove cannot store snaps back with a note. Then the scene is
+# rebuilt from the world.
 # idle is false while Studio is busy, reviewing a change or focused.
 static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 	var report={"ops":[],"notes":[],"committed":false,"rebuilt":false,"held":false,"has_native_only":false}
@@ -288,9 +332,10 @@ static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 			report.notes.append(edit.label+" was also moved in Grove. Grove kept its own placement.")
 			continue
 		ops.append({"op":"patch","table":edit.table,"id":edit.id,"value":edit.change.value})
-	report.notes.append_array(added_copied_deleted(view,found,w))
-	if ops:
-		var next=_apply(_rooms_first(ops,w),w,report)
+	var changes=added_copied_deleted(view,found,w)
+	report.notes.append_array(changes.notes)
+	if ops or changes.ops:
+		var next=_apply(_rooms_first(ops,w)+changes.ops,w,report)
 		if report.ops:
 			report.notes.append_array(Placement.warnings(next,Store.compare(w,next)))
 			var err=db.commit(next,db.revision)
@@ -300,6 +345,11 @@ static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 				return report
 			report.committed=true
 			w=db.world
+			# build() makes a handle for each new record, so a committed copy goes.
+			for copy in changes.copies:
+				if report.ops.has(copy.op):
+					found.copies.erase(copy.node)
+					copy.node.free()
 	# Read these before build() frees handles of removed records.
 	var nested=found.nodes.values().any(func(n): return n.get_parent()!=view.root)
 	report.has_native_only=not found.copies.is_empty() or not found.other.is_empty() or found.nodes.values().any(func(n): return n.get_script()!=null)

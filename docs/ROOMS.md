@@ -90,9 +90,12 @@ Grove stores position, height, a turn around the up axis and one even size. It p
 
 - tilt, stretch or mirror an object;
 - turn or resize a character or enemy, or lift an enemy;
-- move an object that Grove also moved since the last sync (Grove keeps its own placement);
-- delete an object's node (delete objects in Grove).
+- move an object that Grove also moved since the last sync (Grove keeps its own placement).
 
-Copies, scripts and nodes you add in Godot stay in the view scene and never ship with the game. While Grove is busy or shows a preview, or after another editor changes the world file, Grove keeps your moves in the view, and **F5** refuses to start the game until Grove can save them.
+Delete an object's node in Godot and Grove deletes the object in the same **Undo** step as your moves. Grove keeps the object, puts its node back and names the reason when a goal, quest, dialogue line or other record still needs it, or when Grove also changed it since the last sync. Deleting a room shell keeps the objects inside the room.
+
+Duplicate a node in Godot and Grove adds a copy of the object with a new ID and a numbered name, such as `crate_2` and "Crate 2", where the copy sits. Grove then replaces the copied node with its own node for the new object. A copy of a room shell copies the shell only, and a copy of an object in a room joins the same room. A copy that Grove refuses, for example one that goes over the zone's triangle budget or one you tilted, stays in the view scene only, with a note.
+
+Scripts and nodes you add in Godot, such as a light or an empty node, stay in the view scene and never ship with the game. While Grove is busy or shows a preview, or after another editor changes the world file, Grove keeps your moves in the view, and **F5** refuses to start the game until Grove can save them.
 
 Run the game with **F5**, not **F6**: the view scene holds only placement nodes. Grove rebuilds the view from the world, so git ignores the file. **Open in Godot** stays off in the focused editor.

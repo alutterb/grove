@@ -5,6 +5,7 @@ extends "res://addons/grove/plugin.gd"
 ## plugin.cfg here:  godot --headless --no-header --editor
 ## It replaces world/game.json with its own fixture.
 const Store = preload("res://addons/grove/workspace.gd")
+const Limits = preload("res://addons/grove/limits.gd")
 var checks = 0
 var failures = 0
 
@@ -21,6 +22,7 @@ func _enter_tree():
 	w.props.stone = {"name":"Stone","kind":"rock","zone":"yard","pos":[3,0]}
 	w.actors.ada = {"name":"Ada","zone":"main","pos":[0,4]}
 	w.enemies.drone1 = {"name":"Drone","zone":"main","pos":[-6,6],"hp":3,"damage":1,"range":4}
+	w.goals = {"light":{"name":"Light","steps":[{"on":"interact","target":"beacon","label":"Light the beacon"}]}}
 	var f = FileAccess.open(Store.WORLD, FileAccess.WRITE)
 	f.store_string(Store.encode(w))
 	f.close()
@@ -96,6 +98,7 @@ func _run():
 	await test_conflict()
 	await test_undo()
 	await test_native_nodes()
+	test_records()
 	await test_rooms()
 	await test_terrain()
 	await test_partitioned()
@@ -229,6 +232,10 @@ func test_native_nodes():
 	ur.add_do_property(light, "owner", view.root)
 	ur.add_undo_method(view.root, "remove_child", light)
 	ur.commit_action()
+	var marker = Node3D.new()
+	marker.name = "Marker"
+	view.root.add_child(marker)
+	marker.owner = view.root
 	var crate = handle("props.crate")
 	var copy = crate.duplicate()
 	view.root.add_child(copy)
@@ -237,22 +244,97 @@ func test_native_nodes():
 	copy.position += Vector3(5, 0, 0)
 	edit("props.crate", moved("props.crate", Vector3(0, 0, 1)))
 	var spot = [crate.position.x, crate.position.z]
+	var copy_spot = [copy.position.x, copy.position.z]
+	var undo_count = screen.db.history.size()
+	var count = world().props.size()
 	screen.godot_view_pressed.emit() # Sync Godot
 	check(world().props.crate.pos == spot and handle("props.crate") == crate, "A copy above its original cannot take over the ID")
-	check("Glow exists only in Godot" in notes() and "is a copy" in notes(), "Copies and added nodes get notes")
-	check(is_instance_valid(light) and light.get_parent() == view.root, "Native-only nodes survive a rebuild")
+	var c = world().props.get("crate_2", {})
+	check(c.get("name") == "Crate 2" and c.get("pos") == copy_spot and c.get("yaw") == 45.0 and c.get("kind") == "crate", "A copy becomes a new record with a fresh ID where it sits: %s" % [c])
+	check(screen.db.history.size() == undo_count + 1 and world().props.size() == count + 1, "The move and the copy make one Grove history entry")
+	check(not is_instance_valid(copy) and handle("props.crate_2").get_parent() == view.root, "Grove's own handle replaces the copy node")
+	check("Glow exists only in Godot" in notes() and "Marker exists only in Godot" in notes(), "Added nodes get notes")
+	check(is_instance_valid(light) and light.get_parent() == view.root and marker.get_parent() == view.root, "Added nodes survive a rebuild")
 	check(unsaved() and not godot_history().has_undo(), "With native-only nodes the view stays unsaved and Godot history is cleared")
 	light.free()
-	copy.free()
-	view.root.remove_child(crate)
-	screen.godot_view_pressed.emit()
-	check(world().props.has("crate") and "Crate (props.crate) was deleted in Godot and put back" in notes(), "A deleted handle keeps its record")
-	check(handle("props.crate") != crate and handle("props.crate").get_parent() == view.root, "The deleted handle is rebuilt")
-	crate.free()
+	marker.free()
 	var lamp = handle("props.lamp")
 	lamp.reparent(handle("props.beacon"))
 	screen.godot_view_pressed.emit()
 	check(lamp.get_parent() == view.root and world().props.lamp.pos == [10.0, 10.0], "A reparented handle returns to the root unmoved")
+
+func delete(key: String):
+	var node = handle(key)
+	view.root.remove_child(node)
+	node.free()
+
+func copy_of(key: String, by: Vector3) -> Node3D:
+	var node = handle(key).duplicate()
+	view.root.add_child(node)
+	node.owner = view.root
+	node.position += by
+	return node
+
+func test_records():
+	var undo_count = screen.db.history.size()
+	delete("props.crate_2")
+	screen.godot_view_pressed.emit()
+	check(not world().props.has("crate_2") and not view.known.has("props.crate_2"), "A deleted node removes its record")
+	check(screen.db.history.size() == undo_count + 1, "The delete is one Grove history entry")
+	screen._history(true)
+	screen.godot_view_pressed.emit()
+	check(world().props.has("crate_2") and handle("props.crate_2").get_parent() == view.root, "Grove Undo brings the object back in Grove and the view")
+
+	undo_count = screen.db.history.size()
+	delete("props.beacon")
+	screen.godot_view_pressed.emit()
+	check(world().props.has("beacon") and screen.db.history.size() == undo_count, "Grove keeps an object a goal needs")
+	check("Beacon (props.beacon) was deleted in Godot, but Grove kept it: goals.light" in notes(), "The note names the reason: " + notes())
+	check(handle("props.beacon").get_parent() == view.root, "The kept object's node comes back")
+
+	var crate = handle("props.crate")
+	var swap = Marker3D.new()
+	swap.set_meta(ZoneView.KEY, "props.crate")
+	crate.replace_by(swap)
+	swap.owner = view.root
+	crate.free()
+	screen.godot_view_pressed.emit()
+	check(world().props.has("crate") and "Crate (props.crate) was replaced by another node" in notes() and "changed type" in notes(), "A type change is not a delete")
+	check(handle("props.crate").get_parent() == view.root and swap.get_parent() == view.root, "Grove rebuilds the handle and leaves the changed node")
+	swap.free()
+
+	var before = world()
+	edit("props.crate", moved("props.crate", Vector3(0, 0, 1)))
+	var copy = copy_of("props.beacon", Vector3(0, 0, -3))
+	delete("props.crate_2")
+	screen.godot_view_pressed.emit()
+	var p = world().props
+	check(p.crate.pos != before.props.crate.pos and p.has("beacon_2") and not p.has("crate_2") and screen.db.history.size() == undo_count + 1, "A move, a copy and a delete make one Grove history entry")
+	check(p.beacon_2.name == "Beacon 2" and p.beacon_2.yaw == 390 and not p.beacon_2.has("elevation") and p.beacon_2.pos == [3.5, -1.0], "The copy keeps the original's fields and takes the copy's spot")
+	check(not is_instance_valid(copy) and view.known.has("props.beacon_2"), "The copy node gives way to Grove's handle")
+	screen._history(true)
+	check(Store.compare(before, world()).is_empty(), "One Grove Undo reverts the move, the copy and the delete")
+	screen.godot_view_pressed.emit()
+	check(view.known.has("props.crate_2") and not view.known.has("props.beacon_2"), "The view follows that Undo")
+
+	var w = world().duplicate(true)
+	w.zones.main.triangle_limit = 1000000000
+	var meter = Limits.new(w)
+	for id in w.props: meter.count(id, w.props[id])
+	grove_edit([patch("zones", "main", {"triangle_limit":meter.totals.main})])
+	undo_count = screen.db.history.size()
+	var full = copy_of("props.beacon", Vector3(0, 0, -3))
+	var tilted = copy_of("props.crate", Vector3(0, 0, -3))
+	tilted.rotate_x(0.3)
+	screen.godot_view_pressed.emit()
+	check(not world().props.has("beacon_2") and not world().props.has("crate_3") and screen.db.history.size() == undo_count, "Grove refuses both copies")
+	check("Grove did not add Beacon 2, a copy made in Godot: Main uses" in notes() and "The copy stays in the Godot view only." in notes(), "The over-budget copy gets Grove's reason")
+	check("a copy of Crate (props.crate), was tilted" in notes(), "The tilted copy gets a note")
+	check(full.get_parent() == view.root and tilted.get_parent() == view.root, "Refused copies stay in the view")
+	full.free()
+	tilted.free()
+	screen._history(true)
+	check(not world().zones.main.has("triangle_limit"), "The budget is undone")
 
 func test_rooms():
 	edit("props.shell", handle("props.shell").transform.rotated_local(Vector3.UP, deg_to_rad(90)))
@@ -263,6 +345,20 @@ func test_rooms():
 	check(p.shell.yaw == 90.0 and p.lamp.pos == [10.0, 11.0] and p.lamp.yaw == 0 and p.lamp.elevation == 0, "A co-edited member lands where Godot showed it")
 	check(is_equal_approx(p.chair.yaw, 90.0) and Vector2(p.chair.pos[0], p.chair.pos[1]).is_equal_approx(Vector2(12, 8)), "An untouched member follows the room")
 	check("Crate overlaps room Hall." in notes(), "Room overlap warning")
+	var shell_copy = copy_of("props.shell", Vector3(0, 0, -20))
+	var lamp_copy = copy_of("props.lamp", Vector3(1, 0, 0))
+	screen.godot_view_pressed.emit()
+	p = world().props
+	check(p.has("shell_2") and p.lamp_2.room_id == "shell" and Store.RoomGroup.members(world(), "shell_2").is_empty(), "A shell copy is an empty room and a member copy joins the original room")
+	check(not is_instance_valid(shell_copy) and not is_instance_valid(lamp_copy), "Both copies give way to Grove's handles")
+	screen._history(true)
+	delete("props.shell")
+	screen.godot_view_pressed.emit()
+	p = world().props
+	check(not p.has("shell") and p.has("lamp") and p.has("chair") and not p.lamp.has("room_id"), "Deleting a shell keeps its members outside any room")
+	screen._history(true)
+	screen.godot_view_pressed.emit()
+	check(world().props.lamp.room_id == "shell" and view.known.has("props.shell"), "Grove Undo restores the room")
 
 func test_terrain():
 	screen._select("zones", "yard")
