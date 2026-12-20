@@ -13,6 +13,7 @@ const BRIDGE = "http://127.0.0.1:4389"
 const TABLES = ["zones","actors","props","dialogue","quests","items","factions","enemies","goals"]
 const AssemblyModel=preload("res://addons/grove/assembly_model.gd")
 const RoomModel=preload("res://addons/grove/room_model.gd")
+const Store=preload("res://addons/grove/workspace.gd")
 const Production = preload("res://addons/grove/production.gd")
 const Lore = preload("res://runtime/lore.gd")
 const Decisions = preload("res://addons/grove/memory_english.gd")
@@ -184,7 +185,7 @@ static func _permitted(permissions:Array, table:String, field:String) -> bool:
 static func authorize(plan:Dictionary, role:String) -> String:
 	var cfg = _config(role)
 	if cfg.has("error"): return cfg.error
-	if plan.size() != 1 or not plan.get("ops") is Array or plan.ops.is_empty() or plan.ops.size() > 256:
+	if not Store.valid_plan(plan,256):
 		return "Expected a JSON object containing 1–256 operations in ops."
 	var allowed = cfg.permissions
 	for op in plan.ops:
