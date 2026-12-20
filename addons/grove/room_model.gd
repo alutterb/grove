@@ -85,4 +85,4 @@ static func plan(reply:Dictionary,w:Dictionary,scope:Dictionary)->Dictionary:
 		var patch=Design.item_patch(prop,items[0])
 		if patch.has("error"):return patch
 		return {"ops":[{"op":"patch","table":"props","id":scope.id,"value":patch}]}
-	return Design.plan(w,scope,room)
+	return Design.plan(w,scope,room,true)

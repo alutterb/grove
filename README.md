@@ -44,6 +44,12 @@ Click **AI setup** in the prompt bar (or open **Project -> AI setup**).
 
 After you connect a provider, prompts in the chat box go straight to that model. Grove picks a specialist role for your selection and wording, streams reply text into the prompt bar while working, and shows the proposed diff for review before saving. To return to offline commands, open **AI setup** and click **No AI (offline)**.
 
+## Draft a game from one prompt
+
+With a model connected in **AI setup**, choose **Project -> Draft game from prompt...**. Describe what the player does in each place, then click **Preview**. For example, try `Relight a coastal beacon. Ask a keeper at the harbor for directions, repair the dynamo in a furnished workshop, then light the lantern on the cliff.`
+
+Click a scene or goal in the review to inspect it. **Discard** keeps your prompt for another try, and **Cancel** exits draft mode. **Apply replaces the current game** (click **Undo** to restore it). After applying, select a furnishing in **SCENE**, ask `Color it purple.`, and check that **Preview** changes only that object. See [Draft a game](docs/CP10-AI.md#draft-a-game) for how scenes, goals, and portals work.
+
 ## Export a desktop game
 
 1. Copy the [Godot 4.8 release template for your platform](docs/STANDALONE.md#for-developers) into a `Templates` folder beside the project folder.
@@ -56,7 +62,7 @@ After you connect a provider, prompts in the chat box go straight to that model.
 - [Welcome guide](docs/WELCOME.md) for the built-in Firefly Grove tutorial.
 - [Your first game in Grove](docs/FIRST_GAMES.md) for three ten-minute starter games (Tin Orchard, Paper Moon, Bell Sprint).
 - [Offline commands](docs/PHRASES.md) for the built-in command syntax.
-- [ChatGPT plan and AI setup](docs/CP10-AI.md) for browser OAuth sign-in, data handling, and error recovery.
+- [ChatGPT plan and AI setup](docs/CP10-AI.md) for browser OAuth sign-in, game drafting, data handling, and error recovery.
 - [Local models](docs/MODELS.md) for Ollama, the GGUF bridge, and `grove.agents.json` specialist roles.
 - [Share a desktop game](docs/STANDALONE.md) for standalone builds, templates, and `.pck` export.
 - [Backups and recovery](docs/RECOVERY.md) for restoring earlier versions and handling interrupted writes.

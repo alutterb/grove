@@ -102,10 +102,17 @@ static func merge_record(record:Dictionary,tab:String,patch:Dictionary):
 	for key in REMOVABLE.get(tab,[]):
 		if patch.has(key) and patch[key]==null:record.erase(key)
 
+# Only the local room compiler adds a PackedStringArray. JSON replies decode
+# to ordinary Arrays and must still contain just the operations.
+static func valid_plan(plan:Dictionary, limit:int) -> bool:
+	if plan.size()!=1 and not (plan.size()==2 and plan.get("room_warnings") is PackedStringArray):
+		return false
+	return plan.get("ops") is Array and not plan.ops.is_empty() and plan.ops.size()<=limit
+
 static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 	if plan.has("error"):
 		return {"error":str(plan.error)}
-	if plan.size() != 1 or not plan.get("ops") is Array or plan.ops.is_empty() or plan.ops.size() > 2048:
+	if not valid_plan(plan,2048):
 		return {"error":"Expected between 1 and 2,048 operations in an ops array."}
 	var w = base.duplicate(true)
 	var n = 0

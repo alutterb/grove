@@ -74,6 +74,7 @@ func _run():
 	if proposal.has("world"):
 		await _edits(local,w,proposal.world,result)
 	await _other_settings(local,w)
+	await _crowded_room(local,w)
 	await _bad_replies(local,w)
 	check(w==before,"requests never write to the source")
 	local.free()
@@ -156,6 +157,34 @@ func _other_settings(local:Local,w:Dictionary):
 		check(first.mesh.inks==shape.inks and first.mesh.design.title==first.name,"named assembly with its own colors")
 		check(not Model.AssemblyModel.Atelier.collision_faces(first.mesh).is_empty(),"custom mesh has fitted collision")
 		check(props[plan.ops[3].id].box_size==[2.0,.2,1.0],"additional sized block remains editable")
+
+func _crowded_room(local:Local,w:Dictionary):
+	var response={"room":{"name":"Stargazer","width":4,"depth":4,"rise":2.6,"items":[
+		{"kind":"desk","pos":[0,-1]},
+		{"kind":"box","name":"Atlases","pos":[0,-1]},
+		{"kind":"box","name":"Mast","size":[.5,3,.5]},
+		{"kind":"box","name":"Cabinet","size":[5,2,1]},
+		{"kind":"stool"}]}}
+	local.replies=[response]
+	var plan=await local.request(REQUEST,w,FOCUS)
+	var result=Store.apply(w,plan)
+	check(result.has("world") and plan.get("ops",[]).size()==3,"Keep the desk and the later stool")
+	var warnings="\n".join(plan.get("room_warnings",[]))
+	check("Atlases" in warnings and "floor space" in warnings and "Cabinet" in warnings,"Report blocked and oversized footprints")
+	check("Mast" in warnings and "taller than the room" in warnings,"Report excessive height")
+	if result.has("world"):
+		check(result.world.props.has("object_1_desk") and result.world.props.has("object_1_stool"),"Keep editable IDs")
+		check("Atlases" not in JSON.stringify(result.world),"Review warnings stay out of the world")
+	local.replies=[response]
+	var team=await Brief.team("@structures props.object_1: "+REQUEST,w,{},local)
+	check(team.get("world")==result.get("world") and team.get("repairs",[]).size()==3,"Team reports each omission without a retry")
+	response.room.items=[{"kind":"box","name":"Mast","size":[1,3,1]}]
+	plan=Model.structure_plan(response,w,FOCUS,REQUEST)
+	check(plan.get("ops",[]).size()==1 and plan.get("room_warnings",[]).size()==1,"Keep the shell if nothing fits")
+	response.room.items.append({"kind":"box","color":"bad"})
+	check(Model.structure_plan(response,w,FOCUS,REQUEST).has("error"),"Malformed items still reject the whole room")
+	var forged={"ops":plan.get("ops",[]),"room_warnings":["forged"]}
+	check(Model.authorize(forged,"structures")!="" and Store.apply(w,forged).has("error"),"Reject warnings supplied in JSON")
 
 func _bad_replies(local:Local,w:Dictionary):
 	var unrelated={"ops":[{"op":"remove","table":"props","id":"object_1_planter"}]}
