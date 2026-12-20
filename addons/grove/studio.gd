@@ -36,6 +36,7 @@ const Brief = preload("res://addons/grove/brief.gd")
 const GameDraft = preload("res://addons/grove/game_draft.gd")
 const Forge=preload("res://runtime/forge.gd")
 const Imported=preload("res://addons/grove/import_mesh.gd")
+const SceneSync=preload("res://addons/grove/scene_sync.gd")
 const Finish=preload("res://runtime/finish.gd")
 const Builds=preload("res://runtime/builds.gd")
 const Speech=preload("res://runtime/speech.gd")
@@ -2202,8 +2203,10 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 		elif spec.profile=="scene":
 			_text("Made in Godot   ·   "+spec.source,TEXT,13)
 			_text("SHA-256  "+spec.sha256.left(16)+"…",SOFT,12)
-			if not FileAccess.file_exists(spec.source): _text("The source scene is gone. The approved copy stays in the game.",AMBER,13)
-			elif FileAccess.get_sha256(spec.source)!=spec.sha256: _text("The source has edits that are not in the game yet. Grove takes them when you switch to Grove or 3D, save or run.",AMBER,13)
+			var sha=FileAccess.get_sha256(spec.source) if FileAccess.file_exists(spec.source) else ""
+			if sha=="": _text("The source scene is gone. The approved copy stays in the game.",AMBER,13)
+			elif sha!=spec.sha256 and sha!=SceneSync.seen.get(spec.source): _text("The source has edits that are not in the game yet. Grove takes them when you switch to Grove or 3D, save or run.",AMBER,13)
+			elif sha!=spec.sha256: _text("This approved version stays in the game. Grove takes the source's next edit when you switch to Grove or 3D, save or run.",AMBER,13)
 		else: _text("%d sides    %d flutes    %s° twist"%[spec.sides,spec.flutes,str(spec.twist)],SOFT,13)
 	if obj.has("finish"):
 		var spec=obj.finish

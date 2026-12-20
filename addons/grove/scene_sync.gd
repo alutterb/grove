@@ -16,11 +16,11 @@ static var seen={}
 # also shows in Studio's note line. plugin.gd's _build cancels the run on a
 # reason and names it in its toast.
 static func boundary(screen)->String:
-	if not is_instance_valid(screen) or screen.db.failure or screen.db.revision=="" or screen.focused: return ""
+	if not is_instance_valid(screen) or screen.db.failure or screen.db.revision=="": return ""
 	var changed=_changed(screen.db.world)
 	if changed.is_empty(): return ""
-	if screen.busy or screen.pending or screen.request_context:
-		return _report(screen,"Apply or discard the open review first. Grove has not taken the edited Godot scenes.")
+	if screen.focused or screen.busy or screen.pending or screen.request_context:
+		return _report(screen,"Apply or discard the open review, or leave focused mode. Grove has not taken the edited Godot scenes.")
 	var issue=screen.db.check_disk()
 	if issue: return _report(screen,issue)
 	var next=screen.db.world
@@ -37,7 +37,7 @@ static func boundary(screen)->String:
 			var old=SceneArt.instance(next.props[id].mesh)
 			if old.has("node"):
 				var size=Vector3(mesh.size[0],mesh.size[1],mesh.size[2])*old.node.scale
-				mesh.size=[size.x,size.y,size.z]
+				mesh.size=[snappedf(size.x,0.0001),snappedf(size.y,0.0001),snappedf(size.z,0.0001)]
 				old.node.free()
 			ops.append({"op":"patch","table":"props","id":id,"value":{"mesh":mesh}})
 		var result=Store.apply(next,{"ops":ops})

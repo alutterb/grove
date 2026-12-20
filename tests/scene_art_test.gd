@@ -179,6 +179,9 @@ func schema(spec:Dictionary):
 	copy.props.lamp.to="main"
 	check("requires a single solid prop" in "\n".join(Graph.errors(copy)),"refuse scene art on a portal")
 	check(not Production.public_record(w.props.lamp).mesh.has("source"),"keep the file path out of model requests")
+	var focus={"table":"props","id":"lamp","record":w.props.lamp}
+	check(spec.source not in Production.query("make it smaller",w,focus,"mesh"),"keep the file path out of specialist requests")
+	check("size of a Godot scene" in Production.plan({"triangles":6},w,focus,"mesh").get("error",""),"the specialist changes only a scene's size")
 	check(Geometry.triangles("props",w.props.lamp,w)==12,"count the pinned triangles")
 	w.zones.main.triangle_limit=20
 	check("over by 4" in Limits.full(w),"charge both placements against the zone budget")
@@ -288,6 +291,9 @@ func sync(spec:Dictionary):
 	host.pending={"x":1}
 	check("open review" in SceneSync.boundary(host) and host.db.world.props.lamp.mesh.sha256==spec.sha256,"wait for an open review")
 	host.pending={}
+	host.focused={"table":"props","id":"lamp"}
+	check("focused mode" in SceneSync.boundary(host) and host.db.world.props.lamp.mesh.sha256==spec.sha256,"wait for focused mode")
+	host.focused=null
 	check(SceneSync.boundary(host)=="","take the edited scene")
 	var next=host.db.world.props.lamp.mesh
 	pins[next.sha256]=true
@@ -328,6 +334,20 @@ func sync(spec:Dictionary):
 	pins[FileAccess.get_sha256(spec.source)]=true
 	var edited=host.db.world.props.lamp.mesh
 	check(SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh.sha256==FileAccess.get_sha256(spec.source) and host.db.world.props.lamp.mesh.sha256!=edited.sha256,"a later edit is taken")
+	# A prop stretched to the 12 m limit stays inside it across a re-pin.
+	save_scene(spec.source,Vector3(1,1.34,0.5))
+	pins[FileAccess.get_sha256(spec.source)]=true
+	check(SceneSync.boundary(host)=="","take a 1.34 m tall version")
+	var tall=host.db.world.duplicate(true)
+	tall.props.twin.mesh.size[1]=12
+	check(host.db.commit(tall,host.db.revision)=="","stretch the twin to 12 m")
+	var pivot=Node3D.new()
+	pivot.name="Pivot"
+	save_scene(spec.source,Vector3(1,1.34,0.5),Vector3.ZERO,pivot)
+	pins[FileAccess.get_sha256(spec.source)]=true
+	var before=host.db.world.props.twin.mesh.sha256
+	reason=SceneSync.boundary(host)
+	check(reason=="" and host.db.world.props.twin.mesh.sha256!=before and host.db.world.props.twin.mesh.size[1]==12,"a stretch at 12 m stays inside the limit: "+reason)
 	host.free()
 
 func _sphere(segments:=8)->MeshInstance3D:

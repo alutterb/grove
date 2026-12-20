@@ -88,6 +88,7 @@ static func _acting_field(text:String)->String:
 static func query(text:String,w:Dictionary,focus:Dictionary,key:String)->String:
 	var old=current(w,focus,key).duplicate()
 	old.erase("data")
+	if key=="mesh": old=public_record({"mesh":old}).mesh
 	var schema=SCHEMA[key]
 	var lower=text.to_lower()
 	if key=="expression":
@@ -145,8 +146,8 @@ static func plan(changes:Dictionary,w:Dictionary,focus:Dictionary,key:String,tex
 		if issue: return {"error":issue}
 	if key=="voice" and value.is_empty(): value.profile="warm"
 	if key=="mesh":
-		if value.get("profile")=="glb":
-			if changes.keys()!=["size"]: return {"error":"Only size may be changed on an imported model. Use the import tool to replace the source."}
+		if value.get("profile") in ["glb","scene"]:
+			if changes.keys()!=["size"]: return {"error":"Only size may be changed on an imported model. Use the import tool to replace the source." if value.profile=="glb" else "Grove can change the size of a Godot scene. Change its art in Godot."}
 		elif changes.get("profile")=="glb":
 			return {"error":"Use Import GLB to attach an external file."}
 		elif value.is_empty() or (changes.has("profile") and value.get("profile")!=changes.profile):
