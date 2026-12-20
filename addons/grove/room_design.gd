@@ -219,7 +219,7 @@ static func _seats(kind:String,at:Vector2,dims:Vector3,yaw:float)->Array:
 	for o in offsets:seats.append([at+Vector2(o[0],o[1]).rotated(-deg_to_rad(yaw)),yaw+o[2]])
 	return seats
 
-static func plan(world:Dictionary,scope:Dictionary,design:Dictionary)->Dictionary:
+static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,allow_omissions:=false)->Dictionary:
 	var id=scope.get("id","")
 	var p=world.get("props",{}).get(id,{})
 	if scope.get("table")!="props" or not eligible(p):
@@ -264,6 +264,7 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary)->Dictionar
 		if not defaults and item is Dictionary and item.get("kind") in SEATS:sitting.append(item)
 		else:ordered.append(item)
 	ordered.append_array(sitting)
+	var warnings=PackedStringArray()
 	var n=0
 	for item in ordered:
 		var child=_item(item)
@@ -295,7 +296,13 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary)->Dictionar
 		var at=_place(half,span,used,target,item.has("pos"))
 		if at==Vector2.INF or dims.y>spec.rise+.001:
 			if defaults:continue
-			return {"error":"No clear space for %s. Move it, reduce its size or enlarge the room."%item.get("name",item.kind)}
+			var label=item.get("name",item.kind.capitalize()).strip_edges()
+			if not allow_omissions:
+				return {"error":"No clear space for %s. Move it, reduce its size or enlarge the room."%label}
+			var reason="no free floor space at that spot" if item.has("pos") else "no free floor space"
+			if dims.y>spec.rise+.001:reason="taller than the room"
+			warnings.append("Skipped %s (%s)."%[label,reason])
+			continue
 		if not defaults and item.kind in SURFACES:seats.append(_seats(item.kind,at,dims,yaw))
 		used.append(Rect2(at-span*.5,span))
 		var pos=origin+at.rotated(-turn)
@@ -306,7 +313,7 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary)->Dictionar
 			"name":_unique(taken,item.get("name",item.kind.capitalize()).strip_edges())})
 		ops.append({"op":"put","table":"props","id":key,"value":child})
 		n+=1
-	return {"ops":ops}
+	return {"ops":ops,"room_warnings":warnings} if warnings else {"ops":ops}
 
 # Offline authoring. This parser only supplies design data: local placement
 # and all persistence rules are shared with the model path.

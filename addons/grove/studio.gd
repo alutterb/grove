@@ -1305,10 +1305,10 @@ func _propose(plan:Dictionary):
 	for e in plan.ops:
 		if e.op in ["put","patch"] and r.world[e.table].has(e.id):
 			last = {"table":e.table,"id":e.id}
-	_preview(r.world,last)
+	_preview(r.world,last,[],false,{},Array(plan.get("room_warnings",[])))
 
 
-func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
+func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]):
 	var res = Store.verify(w)
 	if res.has("error"):
 		_failure(res.error)
@@ -1318,7 +1318,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
 		_notify("Nothing to change.",AMBER)
 		return
 	pending = {"world":w,"revision":db.revision,"old_focus":focus,"old_zone":zone,
-		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":[]}
+		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":warnings}
 	# Loss of a reachable route can be a deliberate rewrite. Show the impact
 	# alongside the diff so the author can decide before committing.
 	if not replace and (db.world.quests or db.world.get("goals",{})):
