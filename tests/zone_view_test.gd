@@ -256,8 +256,7 @@ func test_native_nodes():
 	check("Glow exists only in Godot" in notes() and "Marker exists only in Godot" in notes(), "Added nodes get notes")
 	check(is_instance_valid(light) and light.get_parent() == view.root and marker.get_parent() == view.root, "Added nodes survive a rebuild")
 	check(unsaved() and not godot_history().has_undo(), "With native-only nodes the view stays unsaved and Godot history is cleared")
-	light.free()
-	marker.free()
+	for n in [light, marker]: n.free()
 	var lamp = handle("props.lamp")
 	lamp.reparent(handle("props.beacon"))
 	screen.godot_view_pressed.emit()
@@ -272,6 +271,7 @@ func copy_of(key: String, by: Vector3, tilt := 0.0) -> Node3D:
 	var node = handle(key).duplicate()
 	view.root.add_child(node)
 	node.owner = view.root
+	ZoneView._own_visuals(ZoneView._model(node), view.root) # Godot's Duplicate gives the scene root the copied meshes
 	node.position += by
 	if tilt: node.rotate_x(tilt)
 	return node
@@ -319,7 +319,7 @@ func test_records():
 	var p = world().props
 	check(p.crate.pos != before.props.crate.pos and p.has("beacon_2") and not p.has("crate_2") and screen.db.history.size() == undo_count + 1, "A move, a copy and a delete make one Grove history entry")
 	check(p.beacon_2.name == "Beacon 2" and p.beacon_2.yaw == 390 and not p.beacon_2.has("elevation") and p.beacon_2.pos == [3.5, -1.0], "The copy keeps the original's fields and takes the copy's spot")
-	check(not is_instance_valid(copy) and view.known.has("props.beacon_2"), "The copy node gives way to Grove's handle")
+	check(not is_instance_valid(copy) and view.known.has("props.beacon_2") and not "exists only in Godot" in notes(), "The copy node gives way to Grove's handle, with no notes for its meshes: " + notes())
 	screen._history(true)
 	check(Store.compare(before, world()).is_empty(), "One Grove Undo reverts the move, the copy and the delete")
 	screen.godot_view_pressed.emit()

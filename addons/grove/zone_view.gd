@@ -86,13 +86,18 @@ static func placement(table:String,obj:Dictionary,before:Transform3D,now:Transfo
 
 # Sort the view's nodes. A node counts as a record's handle only if it is the
 # node Grove built for it (known), so a copy dragged above its original in
-# the Scene dock cannot take over the original's ID.
+# the Scene dock cannot take over the original's ID. Godot's Duplicate gives
+# the scene root the meshes inside a copy's Grove model; they are Grove's art,
+# not added nodes.
 static func handles(root:Node,known:Dictionary)->Dictionary:
 	var found={"nodes":{},"copies":[],"other":[]}
 	for node in root.find_children("*","",true,false):
 		if node.owner!=root: continue
 		var key=str(node.get_meta(KEY,""))
-		if key=="": found.other.append(node)
+		if key=="":
+			var at=node.get_parent()
+			while at!=root and not at.has_meta(ART): at=at.get_parent()
+			if at==root: found.other.append(node)
 		elif is_same(known.get(key),node): found.nodes[key]=node
 		else: found.copies.append(node)
 	return found
