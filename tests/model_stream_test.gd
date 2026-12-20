@@ -8,6 +8,8 @@ const LAST = ' [b]open[/b]"}'
 const RAW = FIRST + LAST
 const EDIT_FIRST = 'Edits\nSet Sign text to "Café"'
 const EDIT_LAST = 'Edits\nSet Sign text to "Café [b]open[/b]"'
+# The effort AI setup saves for each provider. The GGUF bridge has no effort control.
+const EFFORT = {"ChatGPT":"high","Claude":"xhigh","Gemini":"minimal","Ollama":"low","GGUF":""}
 
 # Route only these test instances to loopback. Providers still build and
 # handle their own requests, including ChatGPT status and event checks.
@@ -54,13 +56,21 @@ func connection(stream:bool):
 		sent = body
 		check(body.get("stream")==stream,"Requested streaming only with an active listener")
 		if parts[0].begins_with("POST /responses "):
-			check("Accept: text/event-stream" in parts[0] and body.store==false and not body.has("reasoning"),"Responses stream without storage or added reasoning settings")
+			check("Accept: text/event-stream" in parts[0] and body.store==false,"Responses stream without storage")
 		else:
 			check("X-Grove-Client: editor" in parts[0] and "authorization:" not in parts[0].to_lower(),"Local request headers")
 		peer.set_no_delay(true)
 		return peer
 	check(false,"Received model request")
 	return null
+
+# Reads the effort from the field each provider documents.
+func effort_sent(provider:String):
+	match provider:
+		"ChatGPT": return sent.get("reasoning",{}).get("effort","")
+		"Claude", "Gemini": return sent.get("effort","")
+		"Ollama": return sent.get("think","")
+	return "" if not sent.has("effort") and not sent.has("think") else "unexpected"
 
 func chunk(peer,bytes:PackedByteArray):
 	peer.put_data(("%x\r\n"%bytes.size()).to_ascii_buffer()+bytes+"\r\n".to_ascii_buffer())
@@ -122,11 +132,11 @@ func single(doc:Dictionary,stream:bool,status="200 OK"):
 func configure(provider:String):
 	screen.model.plan_account.enabled = provider=="ChatGPT"
 	match provider:
-		"ChatGPT": screen._set_ai("chatgpt","test")
+		"ChatGPT": screen._set_ai("chatgpt","test",EFFORT.ChatGPT)
 		"GGUF": screen._set_ai("gguf","test.gguf")
-		"Claude": screen._set_ai("claude","claude-opus-5-5")
-		"Gemini": screen._set_ai("gemini","gemini-helium")
-		_: screen._set_ai("ollama","test")
+		"Claude": screen._set_ai("claude","claude-opus-5-5",EFFORT.Claude)
+		"Gemini": screen._set_ai("gemini","gemini-helium",EFFORT.Gemini)
+		_: screen._set_ai("ollama","test",EFFORT.Ollama)
 
 func exercise(provider:String,interrupted=false):
 	configure(provider)
@@ -143,6 +153,7 @@ func exercise(provider:String,interrupted=false):
 		screen._submit()
 	var peer = await connection(true)
 	if not peer: return
+	check(effort_sent(provider)==EFFORT[provider],provider+(" revision" if previous else "")+" sends the saved effort")
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
 	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 	if provider in ["Claude","Gemini"]:
@@ -162,11 +173,13 @@ func exercise(provider:String,interrupted=false):
 	await completed()
 	peer.disconnect_from_host()
 
-func exercise_thinking(provider:String,expected_world:Dictionary):
+func exercise_thinking(provider:String,expected_world:Dictionary,effort:=""):
 	configure(provider)
+	if effort: screen.model.effort = effort
 	screen._submit()
 	var peer = await connection(true)
 	if not peer: return
+	check(effort_sent(provider)==(effort if effort else EFFORT[provider]),provider+" Thinking request sends its effort")
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
 	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 	chunk(peer,thinking_chunk(provider,"Check [b]sign[/b] wording.").to_utf8_buffer())
@@ -348,6 +361,9 @@ func run():
 	screen._discard()
 	for provider in ["Ollama","ChatGPT","GGUF","Claude","Gemini"]:
 		await exercise_thinking(provider,expected)
+	# The level only changes the request. Thinking streams the same at both ends of each range.
+	for pair in [["ChatGPT","none"],["ChatGPT","max"],["Claude","low"],["Claude","max"],["Gemini","xhigh"],["Ollama","high"]]:
+		await exercise_thinking(pair[0],expected,pair[1])
 	await exercise_room_and_ops()
 	configure("ChatGPT")
 	screen._select("props","sign")

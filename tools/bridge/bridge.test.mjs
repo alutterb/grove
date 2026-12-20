@@ -77,8 +77,8 @@ test('hosted providers stream thinking and reply rows and report their own error
   const calls = []
   const claude = {
     async models() { return ['claude-opus-5-5'] },
-    async plan(model, prompt, signal, system, onTextChunk, onThinking) {
-      calls.push({model, prompt, system})
+    async plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
+      calls.push({model, prompt, system, effort})
       if (prompt === 'fail') throw Error('not signed in')
       onThinking?.('Check the sign.')
       onTextChunk?.('{"text":')
@@ -116,5 +116,7 @@ test('hosted providers stream thinking and reply rows and report their own error
   assert.deepEqual(await failed.json(),{error:'Claude: not signed in'})
   assert.deepEqual(await rows(await post('/api/claude/plan',{prompt:'late',stream:true})),
     [{thinking:'Check the sign.'}, {delta:'{"text":'}, {error:'Claude: connection dropped'}])
-  assert.deepEqual(calls[0],{model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing'})
+  assert.deepEqual(calls[0],{model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing',effort:undefined})
+  await post('/api/claude/plan',{effort:'high'})
+  assert.equal(calls.at(-1).effort,'high')
 })
