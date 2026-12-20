@@ -130,4 +130,4 @@ static func instance(spec:Dictionary)->Dictionary:
 	holder.scale=Vector3(spec.size[0],spec.size[1],spec.size[2])/measured(box)
 	art.scene.position-=Vector3(box.get_center().x,box.position.y,box.get_center().z)
 	holder.add_child(art.scene)
-	return {"node":holder}
+	return {"node":holder,"box":measured(box)}

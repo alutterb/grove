@@ -26,6 +26,7 @@ static func boundary(screen)->String:
 	var next=screen.db.world
 	var notes=PackedStringArray()
 	var taken={}
+	var boxes={}
 	for source in changed:
 		var scene=Imported.read_scene(source)
 		if scene.has("error"):
@@ -34,13 +35,19 @@ static func boundary(screen)->String:
 		var ops=[]
 		for id in changed[source]:
 			var mesh=scene.mesh.duplicate(true)
-			var old=SceneArt.instance(next.props[id].mesh)
-			if old.has("node"):
-				var size=Vector3(mesh.size[0],mesh.size[1],mesh.size[2])*old.node.scale
+			var old=next.props[id].mesh
+			if not boxes.has(old.sha256):
+				var art=SceneArt.instance(old)
+				boxes[old.sha256]=art.get("box")
+				if art.has("node"): art.node.free()
+			if boxes[old.sha256] is Vector3:
+				var size=Vector3(mesh.size[0],mesh.size[1],mesh.size[2])*(Vector3(old.size[0],old.size[1],old.size[2])/boxes[old.sha256])
 				mesh.size=[snappedf(size.x,0.0001),snappedf(size.y,0.0001),snappedf(size.z,0.0001)]
-				old.node.free()
 			ops.append({"op":"patch","table":"props","id":id,"value":{"mesh":mesh}})
-		var result=Store.apply(next,{"ops":ops})
+		var result={"world":next}
+		for start in range(0,ops.size(),2048):
+			result=Store.apply(result.world,{"ops":ops.slice(start,start+2048)})
+			if result.has("error"): break
 		if result.has("error"):
 			notes.append("%s kept its approved version. %s"%[source.get_file(),result.error])
 			continue
