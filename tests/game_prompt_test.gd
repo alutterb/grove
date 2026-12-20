@@ -105,7 +105,7 @@ func whole_game(original:Dictionary):
 	check(call.body.get("reasoning",{}).get("effort")=="max","Saved effort")
 	check("Build what the request describes" in call.payload and "ONE Grove English sentence" not in call.payload,"The prompt reaches the general model, not the archivist")
 	check("builds" in call.payload and "rig" in call.payload,"The general model sees optional record fields without a keyword")
-	check("at most 128 operations in each reply" in call.payload and "If the request needs more" in call.payload,"The general model is told its reply size and how to continue")
+	check("at most 64 operations in each reply" in call.payload and "If the request needs more" in call.payload,"The general model is told its reply size and how to continue")
 	var shown = screen.info.get_parsed_text()
 	check("couldn't parse" not in shown,"No reply is read as an instruction")
 	if not check(screen.pending.has("world"),"Preview the drafted records. "+shown.left(300)): return
@@ -158,6 +158,16 @@ func continued(original:Dictionary):
 	while screen.busy: await process_frame
 	var crate = screen.pending.get("world",{}).get("props",{}).get("crate",{})
 	check(crate.get("color")=="#aa2222" and crate.has("pos") and "Falling rain" not in screen.info.get_parsed_text(),"Revise places a new object again and drops old missing parts")
+	screen._discard()
+	var coins = []
+	for reply in 9:
+		coins.append({"next":"More coins.","ops":[]})
+		for i in 228: coins[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+	coins.back().erase("next")
+	provider.queue=coins
+	screen.input.text="Fill the vault with coins."
+	await screen._submit()
+	check(screen.pending.get("world",{}).get("items",{}).size()==2052,"A prompt-box change past 2,048 operations previews every reply. "+screen.info.get_parsed_text().left(300))
 	screen._discard()
 	provider.reply=GAME
 	check(screen.db.world==original,"Discard leaves the project unchanged")

@@ -37,18 +37,15 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 	if replies is String: return {"error":replies}
 	var notes = work.repairs.duplicate()
 	for part in work.missing: notes.append("Not built, Grove cannot express it: "+part)
-	return {"plan":{"ops":work.operations},"replies":replies,"notes":notes}
+	return {"plan":{"ops":work.operations},"world":work.draft,"replies":replies,"notes":notes}
 
 # Ask until the model sends no note. Returns the number of replies kept, or
 # the first reply's error. A later failure keeps the replies before it.
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable()):
-	var limit = model.reply_limit("general",model_id) if model.has_method("reply_limit") else 128
+	var limit = model.reply_limit()
 	var note = ""
 	var replies = 0
 	while true:
-		if cancelled.is_valid() and cancelled.call():
-			if not replies: return "Cancelled."
-			break
 		if notify.is_valid():
 			notify.call("Building the game · reply %d · %d edits so far"%[replies+1,operations.size()])
 		var progress = rules%limit
@@ -57,6 +54,10 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		# Only the first reply can be revised, so only it records the proposal.
 		var review = request if not replies else {}
 		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
+		if cancelled.is_valid() and cancelled.call():
+			if not replies: return "Cancelled."
+			repairs.append("Cancelled during reply %d. Grove kept the replies before it."%(replies+1))
+			break
 		var issue = str(plan.error) if plan.has("error") else _take(plan,review)
 		if issue:
 			if not replies: return issue
@@ -164,10 +165,12 @@ func _game(replies:int) -> Dictionary:
 		var unreachable = _missing(report)
 		if unreachable: repairs.append("Check routes found no way to reach "+", ".join(unreachable)+".")
 	var w = source
-	for start in range(0, operations.size(), 2048):
-		var output = Store.apply(w, {"ops": operations.slice(start, start + 2048)})
+	var start = 0
+	for reply in logbook:
+		var output = Store.apply(w,{"ops":operations.slice(start,start+reply.edits)})
 		if output.has("error"): return output
 		w = output.world
+		start += reply.edits
 	if w!=draft: return {"error":"The combined replies diverged from the checked game."}
 	return {"plan":{"ops":operations},"world":draft,"tasks":logbook,"repairs":repairs,
 		"routes":report.paths,"visited":report.visited,"game":{"replies":replies,"missing":missing}}

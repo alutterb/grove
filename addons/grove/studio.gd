@@ -1335,6 +1335,7 @@ func _model_preview(request:Dictionary):
 	_waiting()
 	request_clock.start(1.0)
 	var plan
+	var world = {}
 	var notes = []
 	var replies = 1
 	var target = previous.get("old_focus",focus)
@@ -1345,6 +1346,7 @@ func _model_preview(request:Dictionary):
 		# The general model may take several replies.
 		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested)
 		plan = built.get("plan",built)
+		world = built.get("world",{})
 		notes = built.get("notes",[])
 		replies = built.get("replies",1)
 	else:
@@ -1358,7 +1360,7 @@ func _model_preview(request:Dictionary):
 	if version != db.revision:
 		_failure("Project changed while waiting for the model.")
 		return
-	_propose(plan,notes)
+	_propose(plan,notes,world)
 	if is_same(previous,pending): return
 	# Revise rewrites one reply, so a change built over several has no Revise.
 	if replies==1: pending.model_request = request
@@ -1417,8 +1419,8 @@ func _close_external():
 	input.show()
 	_controls()
 
-func _propose(plan:Dictionary,notes:=[]):
-	var r = Store.apply(db.world,plan)
+func _propose(plan:Dictionary,notes:=[],world:={}):
+	var r = {"world":world} if world else Store.apply(db.world,plan)
 	if r.has("error"):
 		_failure(r.error)
 		return
