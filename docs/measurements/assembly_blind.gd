@@ -1,6 +1,8 @@
 extends "res://docs/measurements/assembly_gallery.gd"
 ## First drafts from two independent language agents, both supplied only with
 ## the brief, format constraints and the same two English manuals.
+const Brief=preload("res://addons/grove/brief.gd")
+
 func _run():
 	var args=OS.get_cmdline_user_args()
 	if not args:return failed("Choose a new output directory, optionally with --render.")

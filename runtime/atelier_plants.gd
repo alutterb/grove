@@ -107,10 +107,10 @@ static func _rosette(b, origin:Vector3, phase:float):
 		var radial=_rad(phase+TURN*i)
 		var distance=b.rng.randf_range(0.43,0.50)*(1.0-pow(t,1.7)*0.94)
 		var height=0.145+0.34*t+b.rng.randf_range(-0.028,0.035)
-		var start=origin+UP*t*0.12+radial*0.048*(1.0-t)
+		var leaf_base=origin+UP*t*0.12+radial*0.048*(1.0-t)
 		var deep=jade.darkened(0.52-0.44*t)
 		var tips=Color("b7d875").lerp(Color("73e1bb"),t)
-		_blade(b,start,radial*distance+UP*height,UP*(0.032+t*0.024)-radial*0.054,UP.cross(radial),0.155-0.095*t,deep,tips,0.73,i%3==0)
+		_blade(b,leaf_base,radial*distance+UP*height,UP*(0.032+t*0.024)-radial*0.054,UP.cross(radial),0.155-0.095*t,deep,tips,0.73,i%3==0)
 	# Offset spire of coral buds.
 	var lean=_rad(phase+0.2)*0.24
 	var start=origin+UP*0.08

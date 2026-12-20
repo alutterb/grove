@@ -45,7 +45,7 @@ static func _fields(value:Variant)->String:
 	var n=int(value.resolution)
 	for key in MAPS:
 		var text=value.source[key]
-		if not text is String or text.length()<76 or text.length()%4!=0 or text.length()>_cap(n)*4/3+4:
+		if not text is String or text.length()<76 or text.length()%4!=0 or text.length()>floori(_cap(n)*4.0/3.0)+4:
 			return "Invalid or oversized "+key+" map."
 	return ""
 

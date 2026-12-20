@@ -192,10 +192,10 @@ class Kit extends Architecture.Shell:
 				box(at,Vector3(width-0.48,0.055,0.25),wood)
 				box(at-UP*0.032,Vector3(width*0.42,0.018,0.1),lantern,"Lamps")
 		if c.shape=="stairs":
-			var n=ceili(rise/0.18)
-			var tread=depth/n
-			var step=rise/n
-			for i in n:
+			var step_count=ceili(rise/0.18)
+			var tread=depth/step_count
+			var step=rise/step_count
+			for i in step_count:
 				var pt=Vector3(0,step*(i+1),depth*0.5-tread*(i+0.5))
 				box(pt-UP*(step*0.5+0.026),Vector3(width,step+0.052,tread),outer.darkened(0.09+0.025*(i%2)),"Surface")
 				var nose=pt+FRONT*(tread*0.5-0.035)
