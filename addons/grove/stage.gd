@@ -50,6 +50,8 @@ var preview_clip = ""
 var preview_world={}
 var preview_audio
 var cam_spawn = Vector2(0,7)
+const MOVE_KEYS = [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]
+var held = {}
 
 func _ready():
 	stretch = true
@@ -208,17 +210,18 @@ func _local_box(node:Node3D) -> AABB:
 
 func _process(delta:float):
 	if not is_visible_in_tree() or not land: return
-	if has_focus() and camera:
-		var move := Vector3.ZERO
-		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
-		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move += fwd
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move -= fwd
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move += right
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move -= right
-		if move.length_squared() > 0.0:
-			pivot += move.normalized() * maxf(radius * 0.9, 4.0) * delta
-			_pose()
+	for key in held.keys():
+		if not Input.is_physical_key_pressed(key): held.erase(key)
+	var move := Vector3.ZERO
+	var fwd := Vector3.FORWARD if plan_view else Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3.RIGHT if plan_view else Vector3(cos(yaw), 0.0, -sin(yaw))
+	if held.has(KEY_W) or held.has(KEY_UP): move += fwd
+	if held.has(KEY_S) or held.has(KEY_DOWN): move -= fwd
+	if held.has(KEY_D) or held.has(KEY_RIGHT): move += right
+	if held.has(KEY_A) or held.has(KEY_LEFT): move -= right
+	if move.length_squared() > 0.0:
+		pivot += move.normalized() * maxf(radius * 0.9, 4.0) * delta
+		_pose()
 	if textures:textures.tick(camera.position,{})
 	clock += delta
 	for k in handles:
@@ -336,6 +339,12 @@ func _gui_input(event):
 			pitch = clampf(pitch+event.relative.y*0.006,-0.8,1.48)
 		_pose()
 		accept_event()
+	elif event is InputEventKey and event.physical_keycode in MOVE_KEYS and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+		if event.pressed: held[event.physical_keycode] = true
+		accept_event()
+
+func _notification(what):
+	if what == NOTIFICATION_FOCUS_EXIT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: held.clear()
 
 func _hit(pixel:Vector2)->Dictionary:
 	if size.x * size.y < 1: return {}

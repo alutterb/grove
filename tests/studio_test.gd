@@ -22,6 +22,15 @@ func check(ok,what):
 		errors += 1
 		push_error(what)
 
+func key(code:int,pressed:bool,ctrl:bool=false):
+	var ev = InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	ev.ctrl_pressed = ctrl
+	Input.parse_input_event(ev)
+	await process_frame
+
 func run():
 	var file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(FileAccess.get_file_as_string("res://examples/last_relay.json"))
@@ -173,26 +182,34 @@ func run():
 	s._accept()
 	s._select("actors","mara")
 	var rev_before = s.db.revision
+	var note_before = s.note.text
 	s._follow("delete")
-	check(s.db.world.actors.has("mara") and s.db.revision==rev_before and not s.note.text.is_empty(),"Refused delete keeps object and shows notice")
-	s.input.grab_focus()
+	check(s.db.world.actors.has("mara") and s.db.revision==rev_before and s.note.text!=note_before and "mara" in s.note.text,"Refused delete keeps object and shows notice")
 	s.stage.yaw = 0.0
-	var p0 = s.stage.pivot
-	var ev_w = InputEventKey.new()
-	ev_w.keycode = KEY_W
-	ev_w.pressed = true
-	Input.parse_input_event(ev_w)
-	await process_frame
-	s.stage._process(0.1)
-	check(s.stage.pivot == p0,"Stage ignores movement keys without focus")
+	s.input.grab_focus()
+	await key(KEY_W,true)
 	s.stage.grab_focus()
+	var p0 = s.stage.pivot
 	await process_frame
 	s.stage._process(0.1)
-	check(s.stage.pivot.z < p0.z,"Stage moves forward on W when focused")
-	var ev_w_up = InputEventKey.new()
-	ev_w_up.keycode = KEY_W
-	ev_w_up.pressed = false
-	Input.parse_input_event(ev_w_up)
+	check(s.stage.pivot == p0,"Stage ignores a key pressed while typing")
+	await key(KEY_W,false)
+	await key(KEY_UP,true)
+	s.stage._process(0.1)
+	check(s.stage.has_focus() and s.stage.pivot.z < p0.z,"Arrow key moves the focused stage and keeps focus")
+	await key(KEY_UP,false)
+	var p1 = s.stage.pivot
+	await key(KEY_W,true,true)
+	s.stage._process(0.1)
+	check(s.stage.pivot == p1,"Modified keys do not move the stage")
+	await key(KEY_W,false,true)
+	s.stage.plan_view = true
+	s.stage.yaw = 1.18
+	await key(KEY_D,true)
+	s.stage._process(0.1)
+	check(s.stage.pivot.x > p1.x and is_equal_approx(s.stage.pivot.z,p1.z),"Plan view moves along screen axes")
+	await key(KEY_D,false)
+	s.stage.plan_view = false
 	s.free()
 	await process_frame
 	for suffix in ["",".bak",".grove-tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
