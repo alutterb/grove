@@ -164,9 +164,12 @@ class Completion:
 	var _ended=false
 	var _rejected=false
 	var _on_delta:Callable
+	var _on_thinking:Callable
+	var _saw_thinking=false
 
-	func _init(on_delta:Callable=Callable()):
+	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable()):
 		_on_delta=on_delta
+		_on_thinking=on_thinking
 
 	func line(value:String):
 		if _rejected or _ended:return
@@ -187,6 +190,14 @@ class Completion:
 		if not data.has("type"):return false
 		match data.type:
 			"error","response.failed","response.incomplete","response.cancelled","response.refusal.delta","response.refusal.done":return false
+			"response.reasoning_summary_part.added":
+				if _done:return false
+				if _saw_thinking and _on_thinking.is_valid():_on_thinking.call("\n")
+			"response.reasoning_summary_text.delta","response.reasoning_text.delta":
+				if _done or not data.get("delta") is String:return false
+				if data.delta:
+					_saw_thinking=true
+					if _on_thinking.is_valid():_on_thinking.call(data.delta)
 			"response.output_text.delta":
 				if _done or not data.get("delta") is String:return false
 				_text+=data.delta

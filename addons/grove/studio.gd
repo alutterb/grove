@@ -8,6 +8,7 @@ const Audit=preload("res://addons/grove/audit.gd")
 var audit_report={}
 const RoomGroup = preload("res://addons/grove/room_group.gd")
 const Review = preload("res://addons/grove/change_review.gd")
+const LiveStream = preload("res://addons/grove/live_stream.gd")
 const Placement = preload("res://addons/grove/scene_placement.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Graph = preload("res://addons/grove/graph.gd")
@@ -111,6 +112,7 @@ var tree = Tree.new()
 var filter = LineEdit.new()
 var input = TextEdit.new()
 var live_reply = RichTextLabel.new()
+var live_stream = LiveStream.new()
 var info = RichTextLabel.new()
 var note = Label.new()
 var heading = Label.new()
@@ -329,12 +331,9 @@ func _ready():
 	input.gui_input.connect(_shortcut)
 	input.text_changed.connect(_on_input_changed)
 	_add(bar,live_reply,true)
-	live_reply.custom_minimum_size.y = 54
-	live_reply.add_theme_font_size_override("normal_font_size",13)
-	live_reply.add_theme_color_override("default_color",MINT)
-	live_reply.scroll_following = true
-	live_reply.hide()
+	live_stream.attach(live_reply)
 	model.text_delta.connect(_stream_text)
+	model.thinking_delta.connect(_stream_thinking)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
 	ai_button=_button(tools,"AI setup",_ai_setup)
@@ -609,14 +608,15 @@ func _update_placeholder(w:Dictionary):
 
 func _stream_text(delta:String):
 	if not busy or cancel_requested: return
-	# Plain text only. Keep a short tail here while the model builds the full proposal.
-	live_reply.text = (live_reply.text + delta).right(2048)
-	live_reply.show()
+	live_stream.add_text(delta,_world(),{} if _input_mode=="game" else focus)
+
+func _stream_thinking(delta:String):
+	if not busy or cancel_requested: return
+	live_stream.add_thinking(delta)
 
 func _controls():
 	if not busy:
-		live_reply.hide()
-		live_reply.text = ""
+		live_stream.clear()
 	var review = not pending.is_empty()
 	var waiting = not request_context.is_empty()
 	var lock = busy or review or waiting
