@@ -15,13 +15,14 @@ const EFFORT = {"ChatGPT":"high","Claude":"xhigh","Gemini":"minimal","Ollama":"l
 # handle their own requests, including ChatGPT status and event checks.
 class Loopback extends "res://addons/grove/model_http.gd":
 	var base:String
+	var short_timeout = false
 	var urls = []
 	func request(node:Node,url:String,headers:PackedStringArray,payload:String,timeout:int,limit:int,reader=null) -> Array:
 		urls.append(url)
 		if url.ends_with("/api/tags"):
 			return [HTTPRequest.RESULT_SUCCESS,200,[],'{"models":[{"name":"test"}]}'.to_utf8_buffer()]
 		var path = "/responses" if url.ends_with("/responses") else "/api/"+url.get_file()
-		return await super.request(node,base+path,headers,payload,timeout,limit,reader)
+		return await super.request(node,base+path,headers,payload,1 if short_timeout else timeout,limit,reader)
 
 var server = TCPServer.new()
 var screen = Studio.new()
@@ -93,7 +94,9 @@ func terminal(provider:String,raw:=RAW,with_reasoning:=false) -> String:
 	match provider:
 		"ChatGPT":
 			var output = []
-			if with_reasoning: output.append({"type":"reasoning","summary":[{"type":"summary_text","text":"checked"}]})
+			if with_reasoning:
+				output.append({"type":"reasoning","summary":[{"type":"summary_text","text":"checked"}]})
+				output.append({"type":"message","phase":"commentary","content":[{"type":"output_text","text":"Checking the sign."}]})
 			output.append({"type":"message","content":[{"type":"output_text","text":raw}]})
 			var full = {"status":"completed","output":output}
 			return "data: "+JSON.stringify({"type":"response.completed","response":full})+"\n\ndata: [DONE]\n\n"
@@ -184,10 +187,14 @@ func exercise_thinking(provider:String,expected_world:Dictionary,effort:=""):
 	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 	chunk(peer,thinking_chunk(provider,"Check [b]sign[/b] wording.").to_utf8_buffer())
 	await displayed("Thinking\nCheck [b]sign[/b] wording.",provider+" shows Thinking alone first")
+	var expected_thought = "Check [b]sign[/b] wording."
 	if provider=="ChatGPT":
 		chunk(peer,thinking_chunk(provider,"Keep the accent.",true).to_utf8_buffer())
 		await displayed("Thinking\nCheck [b]sign[/b] wording.\nKeep the accent.",provider+" separates summary parts")
-	var expected_thought = "Check [b]sign[/b] wording.\nKeep the accent." if provider=="ChatGPT" else "Check [b]sign[/b] wording."
+		chunk(peer,'data: {"type":"response.output_item.added","item":{"type":"message","id":"progress","phase":"commentary"}}\n\n'.to_utf8_buffer())
+		chunk(peer,'data: {"type":"response.output_text.delta","item_id":"progress","delta":"Checking the sign."}\n\n'.to_utf8_buffer())
+		expected_thought += "\nKeep the accent.\nChecking the sign."
+		await displayed("Thinking\n"+expected_thought,"Interim messages stay out of the JSON reply")
 	chunk(peer,delta(provider,FIRST).to_utf8_buffer())
 	await displayed("Thinking\n"+expected_thought+"\n\n"+EDIT_FIRST,provider+" shows Thinking and partial Edit")
 	chunk(peer,delta(provider,LAST).to_utf8_buffer())
@@ -299,6 +306,102 @@ func cancel_wait(provider:String,partial:bool,stream:=true,thinking_only:=false)
 	check(peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED,"Close the provider connection")
 	peer.disconnect_from_host()
 
+func exercise_long_draft():
+	var plan = screen.model.plan_account
+	plan.enabled = true
+	plan.selected = "gpt-6.3-astra"
+	plan.catalog = [{"slug":plan.selected}]
+	screen._set_ai("chatgpt",plan.selected,"max")
+	screen.file_menu.get_popup().id_pressed.emit(61)
+	screen.input.text = "Build an island RPG with a treasure collection."
+	screen._submit()
+	for turn in 2:
+		var peer = await connection(true)
+		if not peer: return
+		check(sent.model==plan.selected and sent.reasoning=={"effort":"max","summary":"auto"},"Ask Astra for a summary at max effort")
+		check("at most 64 operations" in sent.input[0].content,"Hosted game reply size")
+		if turn:
+			check("coin_0_63" in sent.input[0].content,"Continuation includes the first reply")
+			check("reply 2" in screen.note.text and not screen.live_reply.visible,"Clear the last reply while waiting for the next")
+		else:
+			screen.request_started -= 3000
+			for frame in 70: await process_frame
+			check("Waiting for ChatGPT" in screen.note.text and "0 s" not in screen.note.text and "reply 1" in screen.note.text,"Show elapsed time during a silent draft")
+		peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+		if turn==0:
+			chunk(peer,thinking_chunk("ChatGPT","Planning the island.").to_utf8_buffer())
+			await displayed("Thinking\nPlanning the island.","Reasoning before any edits")
+			chunk(peer,'data: {"type":"response.web_search_call.in_progress","item_id":"ws1"}\n\n'.to_utf8_buffer())
+			chunk(peer,'data: {"type":"response.web_search_call.searching","item_id":"ws1"}\n\n'.to_utf8_buffer())
+			await displayed("Thinking\nPlanning the island.\nTool · web search","Search activity appears once")
+			chunk(peer,'data: {"type":"response.output_item.added","item":{"type":"function_call","name":"map_island","arguments":"private"}}\n\n'.to_utf8_buffer())
+			await displayed("Thinking\nPlanning the island.\nTool · web search\nTool · map island","Show the tool without its arguments")
+			# Only SSE comments arrive for longer than the one-second test timeout.
+			for i in 4:
+				chunk(peer,": keepalive\n\n".to_utf8_buffer())
+				for frame in 5: await process_frame
+				OS.delay_msec(300)
+			await process_frame
+			if not check(screen.busy,"Wait while reasoning and keepalives arrive"): return
+		var doc = {"ops":[]}
+		if turn==0: doc.next = "Add the remaining coins."
+		for i in 64:
+			doc.ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[turn,i],"value":{"name":"Coin","kind":"misc"}})
+		var raw = JSON.stringify(doc)
+		for start in range(0,raw.length(),500):
+			chunk(peer,delta("ChatGPT",raw.substr(start,500)).to_utf8_buffer())
+		chunk(peer,terminal("ChatGPT",raw).to_utf8_buffer())
+		peer.put_data("0\r\n\r\n".to_ascii_buffer())
+		for frame in 300:
+			await process_frame
+			if not screen.busy or server.is_connection_available(): break
+		peer.disconnect_from_host()
+	await completed()
+	check(screen.pending.get("world",{}).get("items",{}).size()==128,"Preview both completed replies")
+	check(screen.request_clock.is_stopped(),"Stop timing the completed draft")
+	screen._discard()
+
+func exercise_transport_errors():
+	configure("ChatGPT")
+	for failure in ["start","idle","drop","status","limit","chunked"]:
+		screen._submit()
+		var peer = await connection(true)
+		if not peer: return
+		var header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+		if failure=="start":
+			OS.delay_msec(1100)
+		elif failure=="limit":
+			peer.put_data((header+"Content-Length: 4194305\r\n\r\n").to_ascii_buffer())
+		elif failure=="status":
+			peer.put_data("HTTP/1.1 429 Too Many Requests\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+			chunk(peer,"private".to_ascii_buffer())
+			for frame in 10: await process_frame
+			peer.disconnect_from_host()
+		elif failure=="chunked":
+			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+			var comment = (":"+"x".repeat(8190)+"\n").to_ascii_buffer()
+			for i in 512:
+				chunk(peer,comment)
+				await process_frame
+			check(screen.busy,"Accept exactly 4 MiB across many chunks")
+			chunk(peer,"x".to_ascii_buffer())
+		else:
+			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
+			await displayed(EDIT_LAST,"Partial reply before "+failure)
+			if failure=="idle": OS.delay_msec(1100)
+			else: peer.disconnect_from_host()
+		await completed()
+		var message = screen.info.get_parsed_text()
+		match failure:
+			"start": check("150 seconds" in message and "start replying" in message,"Explain the wait for a response")
+			"idle": check("150 seconds" in message and "more data" in message,"Explain the idle timeout")
+			"drop": check("dropped" in message,"Explain the lost connection")
+			"status": check("HTTP 429" in message and "dropped" in message and "private" not in message,"Keep the status when the error body cuts off")
+			"limit","chunked": check("4 MiB" in message,"Name the reply limit")
+		check(not screen.pending,"Reject partial reply after "+failure)
+		peer.disconnect_from_host()
+
 func run():
 	var path = "user://model-stream-%s.json"%Time.get_ticks_usec()
 	var world = Store.blank()
@@ -370,6 +473,9 @@ func run():
 	screen.input.text = "@writing Write a line on this sign."
 	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
+	mock.short_timeout = true
+	await exercise_transport_errors()
+	await exercise_long_draft()
 	check(screen.db.world==before and FileAccess.get_sha256(path)==revision,"No edit before Apply")
 	screen.free()
 	server.stop()

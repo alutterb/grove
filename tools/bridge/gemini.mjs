@@ -64,6 +64,10 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
     if (event.event_type === 'error') throw Error(event.error?.message || 'Gemini request failed.')
     // The SDK continues long replies itself. Only the last completed event has the final status.
     if (event.event_type === 'interaction.completed') status = event.interaction.status
+    if (event.event_type === 'step.start' && event.step.type.endsWith('_call')) {
+      const name = event.step.name || event.step.type.slice(0, -5)
+      onThinking?.('\nTool · ' + name.replaceAll('_', ' ') + '\n')
+    }
     if (event.event_type !== 'step.delta') continue
     if (event.delta.type === 'thought_summary' && event.delta.content?.type === 'text') onThinking?.(event.delta.content.text)
     if (event.delta.type === 'text') {

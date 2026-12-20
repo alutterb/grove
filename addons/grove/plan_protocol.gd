@@ -174,7 +174,9 @@ static func models(doc:Dictionary)->Array:
 # effort is the level picked in AI setup, sent as reasoning.effort.
 static func request(model:String,instruction:String,prompt:String,effort:="")->Dictionary:
 	var body={"model":model,"instructions":instruction,"input":[{"role":"user","content":prompt}],"store":false,"stream":true}
-	if effort:body.reasoning={"effort":effort}
+	if effort:
+		body.reasoning={"effort":effort}
+		if effort!="none":body.reasoning.summary="auto"
 	return body
 
 # Use the same SSE decoder for incremental reads and recorded responses.
@@ -193,6 +195,8 @@ class Completion:
 	var _on_delta:Callable
 	var _on_thinking:Callable
 	var _saw_thinking=false
+	var _commentary_id=""
+	var _last_tool_id=""
 
 	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable()):
 		_on_delta=on_delta
@@ -214,21 +218,36 @@ class Completion:
 		var json=JSON.new()
 		if json.parse(body)!=OK or not json.data is Dictionary:return false
 		var data=json.data
-		if not data.has("type"):return false
+		if not data.get("type") is String:return false
+		var tool=""
+		var item_id=data.get("item_id","")
 		match data.type:
 			"error","response.failed","response.incomplete","response.cancelled","response.refusal.delta","response.refusal.done":return false
 			"response.reasoning_summary_part.added":
 				if _done:return false
 				if _saw_thinking and _on_thinking.is_valid():_on_thinking.call("\n")
-			"response.reasoning_summary_text.delta","response.reasoning_text.delta":
+			"response.output_item.added":
+				var item=data.get("item")
+				if not item is Dictionary or not item.get("type") is String:return false
+				item_id=item.get("id","")
+				# An interim message uses the same text events as the final answer.
+				if item.get("phase")=="commentary":
+					_commentary_id=item_id
+					if _saw_thinking and _on_thinking.is_valid():_on_thinking.call("\n")
+				if item.type.ends_with("_call"):
+					tool=item.get("name",item.type.trim_suffix("_call"))
+			"response.web_search_call.in_progress","response.web_search_call.searching":tool="web_search"
+			"response.file_search_call.in_progress","response.file_search_call.searching":tool="file_search"
+			"response.code_interpreter_call.in_progress","response.code_interpreter_call.interpreting":tool="code_interpreter"
+			"response.reasoning_summary_text.delta","response.reasoning_text.delta","response.output_text.delta":
 				if _done or not data.get("delta") is String:return false
-				if data.delta:
+				if not data.delta:return true
+				if data.type=="response.output_text.delta" and (not item_id or item_id!=_commentary_id):
+					_text+=data.delta
+					if _on_delta.is_valid():_on_delta.call(data.delta)
+				else:
 					_saw_thinking=true
 					if _on_thinking.is_valid():_on_thinking.call(data.delta)
-			"response.output_text.delta":
-				if _done or not data.get("delta") is String:return false
-				_text+=data.delta
-				if data.delta and _on_delta.is_valid():_on_delta.call(data.delta)
 			"response.completed":
 				if _done or not data.get("response") is Dictionary:return false
 				var response=data.response
@@ -237,6 +256,7 @@ class Completion:
 				if response.get("output") is Array:
 					for item in response.output:
 						if not item is Dictionary or item.get("type")!="message":continue
+						if item.get("phase")=="commentary":continue
 						if not item.get("content") is Array:return false
 						for part in item.content:
 							if not part is Dictionary or part.get("type")!="output_text" or not part.get("text") is String:return false
@@ -245,6 +265,11 @@ class Completion:
 					if _text and _text!=full:return false
 					_text=full
 				_done=true
+		# A tool can send both an output item and progress events for the same call.
+		# Show its name once. Arguments and results never enter the proposal.
+		if tool is String and tool and _on_thinking.is_valid() and (not item_id or item_id!=_last_tool_id):
+			_last_tool_id=item_id
+			_on_thinking.call("\nTool · "+tool.left(80).replace("_"," ")+"\n")
 		return true
 
 	func finish()->Dictionary:

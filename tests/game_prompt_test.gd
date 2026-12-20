@@ -32,6 +32,10 @@ class Provider extends "res://addons/grove/model_http.gd":
 		calls.append({"url":url,"body":Store.parse(payload),"payload":payload})
 		var next = queue.pop_front() if queue else reply
 		var raw = next if next is String else JSON.stringify(next)
+		# Leave one quiet frame before any progress from this reply.
+		await node.get_tree().process_frame
+		reader.line('data: {"type":"response.reasoning_summary_text.delta","delta":"Planning the next edits."}')
+		reader.line("")
 		reader.line("data: "+JSON.stringify({"type":"response.output_text.delta","delta":raw}))
 		reader.line("")
 		await node.get_tree().process_frame
@@ -124,7 +128,15 @@ func continued(original:Dictionary):
 	var second = {"missing":["A party the player switches between: Grove has one player character."],"ops":GAME.ops.slice(4)}
 	provider.queue=[first,second]
 	screen.input.text=REQUEST
-	await screen._submit()
+	screen._submit()
+	await process_frame
+	var live = screen.live_reply.get_parsed_text()
+	check(screen.live_reply.visible and "Thinking" in live and "Edits" in live,"Show the first reply before it finishes")
+	screen.request_started -= 3000
+	await process_frame
+	check(screen.busy and not screen.live_reply.visible and screen.live_reply.text=="","Clear the first reply while the second is quiet")
+	check("0 s · Building the game · reply 2 · 4 edits so far" in screen.note.text,"Restart the clock and show progress on the second reply")
+	while screen.busy: await process_frame
 	if not check(provider.calls.size()==2,"Two replies"): return
 	var later = provider.calls[1].payload
 	check("Your note on what is left: Add the cast, the hatch and the goal." in later and "host_intro" in later,"The second reply sees its note and the records added so far")
@@ -145,7 +157,9 @@ func continued(original:Dictionary):
 	provider.calls.clear()
 	provider.reply={"ops":[{"op":"project","value":{"title":"Short"}}]}
 	screen.input.text="Rename the game Short."
-	await screen._submit()
+	screen._submit()
+	check(screen.note.text.strip_edges()=="Waiting for ChatGPT · 0 s","A short edit keeps the plain waiting label after a continued request")
+	while screen.busy: await process_frame
 	check(provider.calls.size()==1 and screen.pending.world.title=="Short" and screen.revision.button.visible,"A short edit is one request and keeps Revise")
 	screen._discard()
 	provider.reply={"missing":["Falling rain"],"ops":[{"op":"put","table":"props","id":"crate","value":{"name":"Crate","zone":"main","kind":"crate"}}]}

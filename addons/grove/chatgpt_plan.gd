@@ -4,6 +4,7 @@ extends RefCounted
 ## The persisted registration contains no OAuth tokens, prompt or email.
 const P=preload("res://addons/grove/plan_protocol.gd")
 const REG="user://grove_registration.cfg"
+const MAX_REPLY_MIB=4
 var _transport=preload("res://addons/grove/model_http.gd").new()
 var enabled=false
 var selected=""
@@ -62,7 +63,7 @@ func _register(host:String,client:String,key:String)->bool:
 	return cfg.save(registration_path)==OK
 
 static func problem(status:int)->Dictionary:
-	var msg="ChatGPT connection failed. Check the internet connection and try again."
+	var msg="ChatGPT returned an unexpected response."
 	match status:
 		401:msg="Open AI setup, sign out and sign in again to renew this session."
 		403:msg="This workspace or plan does not allow this request. Review plan access in AI setup."
@@ -73,7 +74,7 @@ static func problem(status:int)->Dictionary:
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
-	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return problem(0)
+	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return {"error":"Grove blocked an unknown ChatGPT address."}
 	if api!=bool(bearer.length()) or "\n" in bearer or "\r" in bearer:return problem(401)
 	var headers=PackedStringArray()
 	if api:headers.append("Authorization: Bearer "+bearer)
@@ -82,8 +83,22 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	if url.ends_with("/responses"):
 		headers.append("Accept: text/event-stream")
 		reader=P.Completion.new(node.text_delta.emit,node.thinking_delta.emit)
-	var reply=await _transport.request(node,url,headers,payload,150 if reader else 25,4194304,reader)
-	if reply[0]!=HTTPRequest.RESULT_SUCCESS:return problem(0)
+	var timeout=150 if reader else 25
+	var reply=await _transport.request(node,url,headers,payload,timeout,MAX_REPLY_MIB*1024*1024,reader)
+	if reply[0]!=HTTPRequest.RESULT_SUCCESS:
+		var status=reply[1] if reply.size()>1 else 0
+		var msg="The connection to ChatGPT dropped before the reply finished."
+		match reply[0]:
+			HTTPRequest.RESULT_TIMEOUT:
+				if not reader:msg="The ChatGPT account request timed out after %d seconds."%timeout
+				elif status:msg="Grove waited %d seconds for more data from ChatGPT."%timeout
+				else:msg="Grove waited %d seconds for ChatGPT to start replying."%timeout
+			HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:msg="The ChatGPT reply exceeded Grove's %d MiB limit."%MAX_REPLY_MIB
+			HTTPRequest.RESULT_CANT_RESOLVE:msg="Grove could not resolve the ChatGPT server address."
+			HTTPRequest.RESULT_CANT_CONNECT:msg="Grove could not connect to the ChatGPT server."
+			HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:msg="Grove could not establish a secure connection to ChatGPT."
+		if status and status!=200:msg=problem(status).error+" "+msg
+		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
 		var issue=problem(reply[1])
 		for h in reply[2]:

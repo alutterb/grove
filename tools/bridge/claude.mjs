@@ -34,7 +34,15 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
   }
   if (effort) request.output_config = { effort }
   const stream = (await client()).messages.stream(request, { signal })
-  if (onThinking) stream.on('thinking', delta => onThinking(delta))
+  if (onThinking) {
+    stream.on('thinking', delta => onThinking(delta))
+    stream.on('streamEvent', event => {
+      if (event.type !== 'content_block_start') return
+      const block = event.content_block
+      if (block.type === 'server_tool_use' || block.type === 'tool_use')
+        onThinking('\nTool · ' + block.name.replaceAll('_', ' ') + '\n')
+    })
+  }
   if (onTextChunk) stream.on('text', delta => onTextChunk(delta))
   const message = await stream.finalMessage()
   if (message.stop_reason === 'refusal') throw Error('Claude declined this request. Nothing changed.')
