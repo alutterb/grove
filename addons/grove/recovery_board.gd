@@ -15,7 +15,7 @@ var cards={}
 static func show_for(editor):
 	if editor.busy or editor.request_context or editor.focused:return
 	if editor.pending:
-		editor._notify("Apply or discard your current proposal before opening backups.",editor.AMBER)
+		editor._notify("Apply or discard the preview before opening backups.",editor.AMBER)
 		return
 	if editor.get_node_or_null("GroveRecovery"):return
 	var board=preload("res://addons/grove/recovery_board.gd").new()
@@ -42,9 +42,9 @@ func open(editor):
 	var page=host._box(sheet,true,true,true,12)
 	var header=host._box(page,false,true,false,12)
 	host._label(header,"GROVE",host.MINT,16)
-	host._label(header,"/    Backups and recovery",host.TEXT,20,true)
+	host._label(header,"/ Backups and recovery",host.TEXT,20,true)
 	host._button(header,"Refresh",refresh)
-	var back=host._button(header,"Back to scene",dismiss,false,"Esc")
+	var back=host._button(header,"Back",dismiss,false,"Esc")
 	var scroller=host._add(page,ScrollContainer.new(),true,true)
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroller.follow_focus=true
@@ -67,7 +67,7 @@ func _cancel():
 	selected={}
 	cancel.hide()
 	action.hide()
-	_notice("Choose Review to see what an earlier version will replace.",host.SOFT)
+	_notice("Click Review to inspect a backup.",host.SOFT)
 
 func refresh():
 	_cancel()
@@ -78,7 +78,7 @@ func refresh():
 	report=host.db.recovery_status()
 	var current=_section(host.PANEL)
 	_label(current,"ACTIVE PROJECT",host.MINT,13)
-	_label(current,"Unable to open the project" if host.db.failure else str(host.db.world.get("title","Untitled")),host.TEXT,23)
+	_label(current,"Cannot open project" if host.db.failure else str(host.db.world.get("title","Untitled")),host.TEXT,23)
 	_label(current,report.status,host.AMBER if host.db.failure or report.busy else host.TEXT)
 	_label(current,report.migration,host.SOFT,14)
 	if report.interrupted:
@@ -86,16 +86,16 @@ func refresh():
 		var row=host._box(warning,false,true,false,10)
 		host._label(row,"Interrupted write",host.AMBER,19,true)
 		host._button(row,"Review interruption",_interrupted,true)
-		_label(warning,"Close any other Grove editor using this project. Review the interruption before saving or restoring.",host.TEXT)
+		_label(warning,"Close any other Grove window using this project, then finish recovery.",host.TEXT)
 	elif report.busy:
-		_notice("A writer or an unavailable lock is blocking changes. Close the other editor, then refresh.",host.AMBER)
+		_notice("Another editor holds the file lock. Close it and click Refresh.",host.AMBER)
 	_label(body,"Earlier versions",host.TEXT,21)
-	_label(body,"Grove keeps five verified versions on this computer. Each includes the world, its pages and the saved checks. Player saves stay separate.",host.SOFT,14)
+	_label(body,"Grove keeps the last five backups (scene, pages, and checks). Player saves stay separate.",host.SOFT,14)
 	if report.backups.is_empty():
 		var empty=_section(host.PANEL)
 		_label(empty,"No backups yet",host.TEXT,18)
-		_label(empty,"Your first edit or change to game checks will save a copy of the previous version.",host.SOFT)
-		_notice("Backups are stored beside the world file.",host.SOFT)
+		_label(empty,"Grove saves a backup the first time you apply an edit or update checks.",host.SOFT)
+		_notice("Grove stores backups next to the scene file.",host.SOFT)
 	for backup in report.backups:
 		var card=_section(host.PANEL)
 		cards[backup.id]=card.get_parent()
@@ -120,10 +120,10 @@ func _review(row:Dictionary):
 	selected=row
 	cards[row.id].add_theme_stylebox_override("panel",host._skin(host.PANEL,0,15,15,host.MINT))
 	var change="This version has no saved checks."
-	if row.id=="legacy":change="The current checks stay in place."
-	elif row.checks:change="The saved checks will also be restored."
-	elif FileAccess.file_exists(host.db.Recovery.checks_path(host.db.path)):change="This will remove the current checks.txt."
-	_notice("Restore “%s” (%s)? %s This clears Undo."%[row.title,row.revision.left(10),change],host.AMBER)
+	if row.id=="legacy":change="Current checks stay as they are."
+	elif row.checks:change="Saved checks also restore."
+	elif FileAccess.file_exists(host.db.Recovery.checks_path(host.db.path)):change="Removes current checks.txt."
+	_notice("Restore \"%s\" (%s)? %s Clears undo history."%[row.title,row.revision.left(10),change],host.AMBER)
 	cancel.show()
 	action.text="Restore version"
 	action.show()
@@ -131,7 +131,7 @@ func _review(row:Dictionary):
 
 func _interrupted():
 	selected={"id":"interrupted"}
-	_notice("Confirm all other editors are closed. Grove will finish any pending restore and release the writer lock.",host.AMBER)
+	_notice("Close any other editors first. Grove finishes the pending write and clears the lock.",host.AMBER)
 	cancel.show()
 	action.text="Finish recovery"
 	action.show()
@@ -147,7 +147,7 @@ func _commit():
 		return
 	if host.db.failure:
 		refresh()
-		_notice("The interrupted write was cleared. Choose a verified version to restore.",host.AMBER)
+		_notice("Cleared the interrupted write. Pick a backup to restore.",host.AMBER)
 		return
 	dismiss()
 	host._recovered()

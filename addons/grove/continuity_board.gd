@@ -43,9 +43,9 @@ func open(editor,text:String,result:Dictionary={}):
 	var frame=host._box(sheet,true,true,true,12)
 	var bar=host._box(frame,false,true,false,12)
 	host._label(bar,"GROVE",host.MINT,16)
-	host._label(bar,"/    Continuity",host.TEXT,20,true)
+	host._label(bar,"/ Continuity",host.TEXT,20,true)
 	status=host._label(bar,"DRAFT" if host.pending else "SAVED",host.AMBER if host.pending else host.MINT,13)
-	host._button(bar,"Back to review" if host.pending else "Back to scene",dismiss,false,"Esc")
+	host._button(bar,"Back to review" if host.pending else "Back",dismiss,false,"Esc")
 	var tools=host._box(frame)
 	go_back=host._button(tools,"Previous",_back)
 	command=host._add(tools,LineEdit.new(),true)
@@ -84,7 +84,7 @@ func open(editor,text:String,result:Dictionary={}):
 	var actions=host._box(right)
 	trace=host._button(actions,"Trace from here",_trace)
 	jump=host._button(actions,"Open record",_jump,true)
-	host._label(frame,"Read-only   /   "+("Return to review to apply or discard your changes." if host.pending else "Explore links without editing the world. Select a result to follow its path."),host.SOFT,13,true)
+	host._label(frame,"Read-only. "+("Return to review to apply or discard." if host.pending else "Select a result to inspect its links."),host.SOFT,13,true)
 	resized.connect(_layout)
 	_layout()
 	run(text,result)
@@ -127,7 +127,7 @@ func run(text:String,result:Dictionary={},back=false):
 	command.text=text if not text.contains("\n") else ""
 	command.placeholder_text="Return to the scene to edit a rehearsal." if text.contains("\n") else "Trace impact of props.ledger up to 5 steps."
 	if not result:result=Query.query(text,host._world(),host.focus,host.db.world if host.pending else {})
-	if not result:result={"error":"Enter a review query. Use the scene editor for changes."}
+	if not result:result={"error":"Enter a query. Edit objects in the scene editor."}
 	report=result
 	for key in buttons:host._style_button(buttons[key],key==report.get("kind",""))
 	title.text=report.get("title","Check the request")
@@ -197,7 +197,7 @@ func _render():
 		elif row.depth>0:host._label(strip,"%d step%s"%[row.depth,"" if row.depth==1 else "s"],host.SOFT,12)
 		_ignore(strip)
 	if not data:
-		_wrap(rows,"Try “Recall project memory.” or trace a record by its ID." if report.has("error") else "No matching entries in this view.",host.SOFT,15)
+		_wrap(rows,"Try \"Recall project memory.\" or enter a record ID." if report.has("error") else "No matching entries.",host.SOFT,15)
 	select(start if data else -1)
 
 func _ignore(node):
@@ -231,8 +231,8 @@ func select(index:int):
 	trace.disabled=true
 	jump.disabled=true
 	if index<0:
-		_wrap(details,"Choose a starting point",host.TEXT,21)
-		_wrap(details,"Select a record in the scene, then trace its impact here. You can also ask about a record directly using its stable ID.",host.SOFT,15)
+		_wrap(details,"Select an entry",host.TEXT,21)
+		_wrap(details,"Select an object in the scene or enter a record ID to trace links.",host.SOFT,15)
 		if host.focus:host._button(details,"Trace selection",run.bind("Trace impact of it."))
 		return
 	var row=report.rows[index]

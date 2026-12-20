@@ -26,8 +26,7 @@ func _run() -> void:
 	await _hold(180)
 	var first=desk.info.get_parsed_text()
 	desk._accept()
-	desk.provider.select(0)
-	desk._mode(0)
+	desk._reset_input_mode()
 	desk.input.text="Give Bloom a deadline of 6 seconds."
 	await _hold(103)
 	await desk._submit()

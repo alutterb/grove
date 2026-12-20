@@ -90,7 +90,7 @@ func exercise():
 	check(screen.db.revision==revision and not screen.db.world.props and not screen.pending,"Browsing is private")
 	choose(board.sample_menu,0)
 	board.part_send.emit_signal("pressed")
-	check(not screen.atelier_board and screen.provider.selected==0 and screen.input.text.sha256_text()==data.designs.orbit.source,"All recipe lines drafted in English")
+	check(not screen.atelier_board and screen._input_mode=="" and screen.input.text.sha256_text()==data.designs.orbit.source,"All recipe lines drafted in English")
 	await hold("instructions",44)
 	await screen._submit()
 	if not check(screen.pending.get("world",{}).get("props",{}).has("orbit"),"Orbit preview available"):return

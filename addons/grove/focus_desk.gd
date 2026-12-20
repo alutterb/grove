@@ -32,8 +32,7 @@ var info=RichTextLabel.new()
 var tree=Tree.new()
 var search=LineEdit.new()
 var input=TextEdit.new()
-var model_id=LineEdit.new()
-var provider=OptionButton.new()
+var ai_label=Label.new()
 var place=OptionButton.new()
 var hint=Label.new()
 var status=Label.new()
@@ -155,17 +154,11 @@ func _ready():
 	host._style_button(samples)
 	samples.get_popup().id_pressed.connect(_example)
 	input.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
-	input.placeholder_text="Focus on an object or describe a change…"
+	input.placeholder_text="Focus on an object or describe a change..."
 	host._entry(host._add(control,input,true))
 	input.gui_input.connect(_shortcut)
 	var bar=host._box(control)
-	host._add(bar,provider)
-	host._style_button(provider)
-	for option in ["English","Local · Object","Local · Editor"]:provider.add_item(option)
-	provider.item_selected.connect(func(i): model_id.visible=i!=0)
-	host._entry(host._add(bar,model_id,true))
-	model_id.placeholder_text="Default model"
-	model_id.hide()
+	host._label(bar,"",SOFT,12,false,ai_label)
 	host._label(bar,"",SOFT,12,true,hint)
 	send=host._button(bar,"Preview",_submit,true)
 	discard=host._button(bar,"Discard",_discard)
@@ -194,7 +187,7 @@ func _initialize():
 	atlas.set_world(lens)
 	_find("")
 	_view(0 if lens.world.zones.size()>1 else 1)
-	_report("Choose a zone or search all objects. No object pages opened yet." if source=="" else "This preview has not replaced your current project.",AMBER if source else SOFT)
+	_report("Pick a zone or search objects. No pages loaded yet." if source=="" else "Preview only. Current project is unchanged.",AMBER if source else SOFT)
 
 func _layout():
 	if not desk_ready:return
@@ -205,7 +198,7 @@ func _layout():
 	title.visible=size.x>=834
 	usage.visible=size.x>=840 and session.options.stats
 	input.custom_minimum_size.y=86 if size.y>674 else 60
-	hint.visible=size.x>=1060 and provider.selected==0
+	hint.visible=size.x>=1060
 	undo.visible=size.x>=680
 	redo.visible=undo.visible
 
@@ -274,15 +267,18 @@ func _details():
 	send.visible=not commit.visible
 	send.disabled=locked
 	input.editable=not hold
-	provider.disabled=hold
-	model_id.editable=not hold
 	place.disabled=locked or is_draft
 	search.editable=not locked and not is_draft
 	samples.disabled=hold
+	var local_ai = host._configured_provider() if host else ""
+	if local_ai in ["ollama","gguf","local"]:
+		ai_label.text = host.ai_label.text
+	else:
+		ai_label.text = "Offline commands" if host.no_provider_mode == host.NoProviderMode.OFFLINE_FALLBACK else "No local AI"
 	hint.text="Ctrl / Cmd + Enter" if not hold else ""
-	nameplate.text="REVIEW IMPORT" if importing else ("REVIEW CHANGE" if is_draft else "FOCUSED EDITING")
-	scope.text="Import a separate editable copy" if importing else ("Object   /   "+id if id else "Local view   /   "+lens.world.zones[session.zone].name)
-	input.placeholder_text="Try “Color it amber” or “Make it a blue lantern”" if id else "Find an object by name, then describe your edit."
+	nameplate.text="REVIEW IMPORT" if importing else ("REVIEW CHANGE" if is_draft else "FOCUSED EDITOR")
+	scope.text="Import editable copy" if importing else ("Object / "+id if id else "Zone / "+lens.world.zones[session.zone].name)
+	input.placeholder_text="Try \"Color it amber\" or \"Make it a blue lantern\"" if id else "Find an object by name, then describe your edit."
 	var popup=samples.get_popup()
 	popup.clear()
 	for phrase in _phrases():popup.add_item(phrase)
@@ -292,7 +288,7 @@ func _details():
 		_text(error+"\n",WHITE,13)
 	if importing:
 		_text(lens.world.title,WHITE,20)
-		_text("Use copy replaces the active world. The source stays intact. Cancel keeps your current project.\n",AMBER,14)
+		_text("Use copy replaces your active project. Cancel keeps it unchanged.\n",AMBER,14)
 	if is_draft:
 		_text("%d changed field%s"%[session.pending.diff.size(),"" if session.pending.diff.size()==1 else "s"],WHITE,18)
 		for change in session.pending.diff:
@@ -300,7 +296,7 @@ func _details():
 			_text(change.field.capitalize(),MINT,14)
 			if change.before!=null:_text("− "+host._short_value(change.before),RED,13)
 			if change.after!=null:_text("+ "+host._short_value(change.after),WHITE,13)
-		_text("\nApply checks all pages one at a time. Content changes produce a new game revision. For save migration, discard this edit and use the full editor.",AMBER,13)
+		_text("\nApply checks pages one at a time. Switch to Full editor for save migration.",AMBER,13)
 	elif session.selected:
 		var obj=session.mounted.get(session.selected,lens.world.props[session.selected])
 		_text(obj.name,WHITE,19)
@@ -349,8 +345,6 @@ func _phrases()->Array:
 
 func _example(i:int):
 	input.text=_phrases()[i]
-	provider.select(0)
-	model_id.hide()
 	input.grab_focus()
 
 func _find(text:String):
@@ -460,27 +454,35 @@ func _shortcut(event):
 
 func _submit():
 	if locked or source or session.pending:return
-	await _run(input.text.strip_edges(),provider.selected)
+	var channel = 1 if host._configured_provider() in ["ollama","gguf","local"] else 0
+	await _run(input.text.strip_edges(),channel)
 
 func _run(text:String,channel=0):
 	if locked or source or session.pending:return
 	error=""
 	var result={}
-	if not text:_report("Choose Examples for an English instruction.");return
+	if not text:_report("Pick an example or enter a command.");return
 	var parsed={}
+	if channel==0 and host._configured_provider() == "" and host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT:
+		_fail("No local AI connected. Switch to Full editor to open AI setup.")
+		return
+	if channel==1:
+		var offline_cmd=Words.parse(text)
+		if not offline_cmd.has("error") and offline_cmd.ops.all(func(op):return op.kind!="edit"):
+			channel=0
 	if channel:
 		locked=true
-		_report("Waiting for the local model…",AMBER)
+		_report("Waiting for local model...",AMBER)
 		_details()
 		if channel==2:
-			parsed=await Words.translate(host.model,text,model_id.text.strip_edges())
+			parsed=await Words.translate(host.model,text,host.ai_model)
 		else:
 			var ctx=Plan.context(lens,session.selected)
 			if ctx.has("error"):
 				locked=false
 				_fail(ctx.error)
 				return
-			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",model_id.text.strip_edges())
+			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",host.ai_model)
 			result=Plan.propose(lens,session.selected,plan)
 		locked=false
 		var stale=lens.check_revision()
@@ -517,10 +519,10 @@ func _run(text:String,channel=0):
 		_details()
 	if error:return
 	if pref:_report(pref,AMBER)
-	elif session.pending:_report("Review the proposed object. Apply saves it. Discard keeps the original.",AMBER)
-	elif result.get("cleared",false):_report("Editor cache cleared. Visible models stay in the preview.")
-	elif result.get("find",false):_report("Search uses the index. Choose a matching object to load its details.")
-	else:_report("View updated. Your game is unchanged.",MINT)
+	elif session.pending:_report("Preview ready. Apply to save, or Discard.",AMBER)
+	elif result.get("cleared",false):_report("Cleared editor cache.")
+	elif result.get("find",false):_report("Select a match to load it.")
+	else:_report("View updated.",MINT)
 
 func _create():
 	if source or locked or session.pending:return
@@ -528,7 +530,7 @@ func _create():
 	var issue=session.add_box()
 	if issue:_fail(issue);return
 	_view(2,true)
-	_report("Apply to create the object, then describe it in English.",AMBER)
+	_report("Apply to create the box, then describe changes.",AMBER)
 
 func _discard():
 	if locked:return
@@ -538,13 +540,13 @@ func _discard():
 	session.pending={}
 	error=""
 	_view(2,true)
-	if not error:_report("Discarded the proposal. Your game is unchanged.")
+	if not error:_report("Preview discarded.")
 
 func _accept():
 	if locked or (not source and not session.pending):return
 	error=""
 	locked=true
-	_report("Verifying pages and saving the new revision…",AMBER)
+	_report("Verifying pages and saving...",AMBER)
 	_details()
 	# Update feedback before the synchronous storage transaction.
 	if DisplayServer.get_name()!="headless": await RenderingServer.frame_post_draw
@@ -630,5 +632,5 @@ func check_disk():
 
 
 func dispose_unattached():
-	for view in [atlas,grid,stage,info,tree,search,input,model_id,provider,place,hint,status,title,results,scope,usage,nameplate]:view.free()
+	for view in [atlas,grid,stage,info,tree,search,input,ai_label,place,hint,status,title,results,scope,usage,nameplate]:view.free()
 	free()

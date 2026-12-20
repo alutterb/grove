@@ -35,8 +35,7 @@ func _run():
 		expect(not s.pending and s.db.revision==old,"inspect without mutation")
 		if query.begins_with("Find"): expect("Stillwater" in s.info.get_parsed_text(),"inspect using English")
 		else: expect(not "error" in s.audit_report and "Campaign audit" in s.info.get_parsed_text(),"show "+query)
-	s.provider.select(0)
-	s._mode(0)
+	s._reset_input_mode()
 	s.input.text='Set the text of Log to "The tide has turned."'
 	await s._submit()
 	expect(s.pending and "Stale source" in str(s.pending.warnings),"preview shows source drift")

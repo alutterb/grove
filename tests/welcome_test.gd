@@ -156,7 +156,7 @@ func exercise():
 		guide.show_guide()
 		guide.tools[key].pressed.emit()
 		check(not guide.visible and screen.used==key,"Studio action "+key)
-	guide.entry.pressed.emit()
+	screen._file_command(54)
 	guide.secondary.pressed.emit()
 	check(guide.step==1,"Edit existing project")
 	guide.source.text="Paint it blue."
@@ -165,7 +165,7 @@ func exercise():
 	check(not screen.pending.is_empty() and screen.full_screen.visible and not guide.visible,"Transfer proposal to full review")
 	screen._discard()
 	check(FileAccess.get_sha256(project)==current and screen.input.text=="Give it a red metal finish.","Keep project and unfinished editor prompt")
-	guide.entry.pressed.emit()
+	screen._file_command(54)
 	guide.secondary.pressed.emit()
 	guide.source.text="Paint it blue."
 	guide.primary.pressed.emit()

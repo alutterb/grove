@@ -50,8 +50,8 @@ var source
 var source_copy
 var control
 var entry
-var provider
-var model_id
+var ai_label
+var ai_button
 var shared
 var prepare
 var starter
@@ -111,9 +111,9 @@ func open(editor_host):
 	frame=host._box(sheet,true,true,true,11)
 	var bar=host._box(frame,false,true,false,12)
 	host._label(bar,"GROVE",host.MINT,16)
-	host._label(bar,"/    Component lab",host.TEXT,20,true)
+	host._label(bar,"/ Component lab",host.TEXT,20,true)
 	badge=host._label(bar,"",host.MINT,13)
-	close_button=host._button(bar,"Back to scene",dismiss,false,"Esc")
+	close_button=host._button(bar,"Back",dismiss,false,"Esc")
 	toolbar=host._add(frame,BoxContainer.new(),true)
 	toolbar.add_theme_constant_override("separation",11)
 	var targeting=host._box(toolbar,false,true)
@@ -176,14 +176,11 @@ func open(editor_host):
 	report=host._label(right,"",host.SOFT,13,true)
 	editor=host._box(frame,true,true,false,7)
 	control=host._box(editor)
-	provider=_choice(control,["English","Local LLM","External"],"Authoring mode",false)
-	provider.custom_minimum_size.x=135
-	provider.item_selected.connect(func(_i):_mode())
-	model_id=_line(control,"Model ID or local .gguf")
-	model_id.text=host.model_id.text
+	ai_label=host._label(control,"",host.SOFT,12)
+	ai_button=host._button(control,"AI setup",func(): host._ai_setup())
 	shared=host._add(control,CheckBox.new())
 	shared.text="Edit shared"
-	shared.tooltip_text="Allow the model to revise this definition for all of its attached objects."
+	shared.tooltip_text="Apply changes to all objects sharing this component."
 	starter=host._button(control,"Try a sample",_sample)
 	unsent=host._label(control,"",host.SOFT,13,true)
 	back_to_editor=host._button(control,"Edit request",_cancel_prompt)
@@ -225,7 +222,7 @@ func _load():
 	var draft=not host.pending.is_empty()
 	host._font(badge,13,host.AMBER if draft else host.MINT)
 	badge.text="DRAFT" if draft else "SAVED"
-	close_button.text="Back to review" if draft else "Back to scene"
+	close_button.text="Back to review" if draft else "Back"
 	editor.visible=not draft
 	if not _eligible(target):target=""
 	_targets()
@@ -273,7 +270,7 @@ func _targets():
 		target_picker.set_item_tooltip(i,"props."+id)
 		if i==128:break
 	target_picker.select(1 if target else 0)
-	search.tooltip_text="Search name, ID or scene. The first 128 matches are listed."
+	search.tooltip_text="Search by name, ID, or zone (shows first 128 matches)."
 
 func _choose_target(index):
 	target=target_picker.get_item_metadata(index)
@@ -292,11 +289,11 @@ func _choose_definition(index):
 func _focus():
 	if not target:return {}
 	var result_focus={"table":"props","id":target}
-	if shared.visible and shared.button_pressed:result_focus.shared=true
+	if shared.button_pressed and scene.get("bindings",{}).get(target,{}).get("component","")!="":result_focus.shared=true
 	return result_focus
 
 func _sample():
-	if provider.selected!=0:
+	if host._configured_provider() != "":
 		_fill("Give this object a charge meter. Each use adds one charge. At three charges signal ready and change the glow from blue to gold. The next use resets it. Test all four uses.")
 		return
 	var name="Prism"
@@ -314,7 +311,7 @@ func _sample():
 func _fill(s):
 	if entry.text.strip_edges() and entry.text!=s and waiting_for_replace!=s:
 		waiting_for_replace=s
-		_say("This will replace your unsent text. Select the same action again to confirm.",host.AMBER)
+		_say("Click again to replace your draft text.",host.AMBER)
 		return
 	waiting_for_replace=""
 	entry.text=s
@@ -327,8 +324,6 @@ func _attach():
 	if current!=selected:
 		if text:text+="\n"
 		text+="Attach "+selected+" to props."+target+"."
-	provider.select(0)
-	_mode()
 	_fill(text)
 
 
@@ -358,28 +353,28 @@ func _inspect():
 		result=System.test_component(definition,compiled)
 		pages.GDScript=compiled.get("source","")
 		pages.Shader=compiled.get("shader","")
-		if not pages.Shader:pages.Shader="No shader. This component leaves the original materials in place."
+		if not pages.Shader:pages.Shader="No shader. Keeps the object's existing materials."
 		pages.Rules=_rules(definition,parameters,refs)
 		pages.Tests=_test_text()
 	else:
-		pages.Rules="""A component adds behavior or a live surface to an object.
+		pages.Rules="""Components add scripted behavior or shaders to objects.
 
-1    Pick an object or keep Standalone.
-2    Try a sample or describe the interaction to a model.
-3    Preview the change and try the controls on the left.
+1. Pick an object or keep Standalone.
+2. Try a sample or describe the behavior below.
+3. Preview and test with the controls on the left.
 
-You can attach the same component to several objects. Each object keeps its own state."""
+Multiple objects can share one component with separate state."""
 	pages.Changes=_changes()
-	report.text="Choose a mode below to start." if not selected else _score()
+	report.text="Describe a component below or click Try a sample." if not selected else _score()
 	report.tooltip_text=report.text
 	host._font(report,13,host.MINT if result.get("checks",0)>0 and result.get("passed",false) else host.SOFT)
 	if not pages.has(tab):tab="Rules"
 	show_tab(tab)
 	_reset()
 	_mode()
-	if host.pending:_say("Trial only. Back to review returns to the full change list, where you can apply or discard the proposal.",host.AMBER)
-	elif selected and not assigned and target:_say("Previewing "+selected+" on props."+target+". Choose "+attach.text+" to change its attachment.",host.AMBER)
-	else:_say("Drag to rotate or scroll to zoom. The trial uses one object with its own flags and player state.",host.SOFT)
+	if host.pending:_say("Preview only. Return to review to apply or discard.",host.AMBER)
+	elif selected and not assigned and target:_say("Previewing "+selected+" on props."+target+". Click "+attach.text+" to update.",host.AMBER)
+	else:_say("Drag to rotate, scroll to zoom. Tests run in an isolated sandbox.",host.SOFT)
 
 func _rules(definition,overrides,refs):
 	var lines=PackedStringArray()
@@ -557,7 +552,7 @@ func _reset():
 	for b in [use_button,run_button,reset_button,distance_slider]:b.visible=(selected!="")
 	distance_slider.get_parent().visible=(selected!="")
 	if not selected:
-		readout.text="Your isolated trial will appear here. Start with the sample to see a color cycle driven by interaction."
+		readout.text="Test state appears here. Click Try a sample to load an example."
 		return
 	var stored=scene.get("bindings",{}).get(target,{})
 	var binding=stored if stored.get("component","")==selected else {"component":selected}
@@ -598,32 +593,33 @@ func _display():
 
 func _mode():
 	var waiting=not pending_prompt.is_empty()
-	var mode=provider.selected
+	var active=host._configured_provider()
+	var has_ai=active != ""
 	var attached=scene.get("bindings",{}).get(target,{}).get("component","")
-	shared.visible=mode>0 and (attached!="") and not waiting
-	provider.disabled=busy or waiting
+	ai_label.text=host.ai_label.text
+	ai_button.disabled=busy or waiting
+	shared.visible=has_ai and (attached!="") and not waiting
 	close_button.disabled=busy
 	for btn in [target_picker,attach,shared,starter]:btn.disabled=busy or waiting
 	chooser.disabled=busy or waiting or not selected
 	search.editable=not busy and not waiting
-	model_id.editable=not busy
 	entry.editable=not busy
 	prepare.disabled=busy
-	model_id.visible=mode==1
 	starter.visible=not waiting
 	back_to_editor.visible=waiting
 	chips.visible=not waiting
 	if not waiting:
-		entry.placeholder_text="Create a component in English. Put one instruction on each line." if mode==0 else "Describe what this object should do or how it should look."
-		prepare.text="Working…" if busy else ["Preview","Generate","Prepare request"][mode]
-		unsent.text="One English command per line" if mode==0 else "Free-form request"
-		if mode>0:
-			unsent.text=("Edit   "+attached if attached else "Create for   "+target) if target else "Create an unbound definition"
+		entry.placeholder_text="Describe what this object should do or how it should look." if has_ai else ("Connect an AI in AI setup." if host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT else "Enter component commands (one per line) or connect an AI.")
+		prepare.text="Working..." if busy else ("Generate" if has_ai else "Preview")
+		if has_ai:
+			unsent.text=("Edit "+attached if attached else "Create for "+target) if target else "Create reusable component"
+		else:
+			unsent.text=""
 		unsent.tooltip_text=unsent.text
 	else:
-		entry.placeholder_text="Paste the JSON object returned by your model."
+		entry.placeholder_text="Paste the JSON object from your model."
 		prepare.text="Review reply"
-		unsent.text="Check the context before sharing it"
+		unsent.text="Review context before sharing"
 		source_copy.text="Copy request"
 
 func _cancel_prompt():
@@ -633,57 +629,69 @@ func _cancel_prompt():
 	_inspect()
 	entry.grab_focus()
 
+func prepare_external(text:String):
+	if busy or closed or host.pending:return
+	var body=text.strip_edges()
+	if not body:return
+	var context=_focus()
+	var prompt=Specialist.prompt(body,scene,context)
+	if not prompt.contains("\n"):
+		_say(prompt,host.RED)
+		return
+	request_text=body
+	prepared_focus=context
+	pending_prompt=prompt
+	_mode()
+	origin.text="EXTERNAL REQUEST"
+	source.syntax_highlighter=null
+	source.text=prompt
+	source.scroll_vertical=0
+	report.text="Review the context before copying."
+	report.tooltip_text=report.text
+	entry.clear()
+	entry.grab_focus()
+	_say("Copy the request to your model, then paste its JSON reply below.",host.SOFT)
+
 func submit():
 	if busy or closed or host.pending:return
 	var text=entry.text.strip_edges()
 	if not text:
-		_say("Paste the model reply first." if pending_prompt else "Describe a component or choose Try a sample.",host.AMBER)
+		_say("Paste the model reply first." if pending_prompt else "Describe a component or click Try a sample.",host.AMBER)
 		return
 	if version!=host.db.revision or host.db.check_disk():
-		_say("The saved project changed. Reload it before making a new proposal.",host.RED)
+		_say("Project changed on disk. Reload before making a new edit.",host.RED)
 		return
 	var context=_focus()
 	var plan={}
-	if provider.selected==0:plan=English.plan(text,scene,context)
-	elif provider.selected==1:
+	var active=host._configured_provider()
+	if pending_prompt:
+		var raw=text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
+		plan=Specialist.accept(raw,scene,prepared_focus)
+	elif active != "":
 		busy=true
 		_mode()
-		_say("Generating a component with the configured local model…",host.AMBER)
-		plan=await Specialist.request(host.model,text,scene,context,model_id.text.strip_edges())
+		_say("Waiting for ChatGPT..." if active=="chatgpt" else "Waiting for local model...",host.AMBER)
+		plan=await Specialist.request(host.model,text,scene,context,host.ai_model)
 		if not is_instance_valid(host) or not is_inside_tree():return
 		busy=false
 		_mode()
 		if version!=host.db.revision or host.pending or host.db.check_disk():
-			_say("The project changed during generation. Reload it and try again.",host.RED)
+			_say("Project changed while waiting for the model. Reload and try again.",host.RED)
 			return
-	elif not pending_prompt:
-		request_text=text
-		prepared_focus=context
-		var prompt=Specialist.prompt(text,scene,context)
-		if not prompt.contains("\n"):
-			_say(prompt,host.RED)
-			return
-		pending_prompt=prompt
-		_mode()
-		origin.text="EXTERNAL REQUEST"
-		source.syntax_highlighter=null
-		source.text=prompt
-		source.scroll_vertical=0
-		report.text="Only copy the context you want to share."
-		report.tooltip_text=report.text
-		entry.clear()
-		entry.grab_focus()
-		_say("Copy the request to a model of your choice. Paste its JSON reply below for review.",host.SOFT)
-		return
 	else:
-		var raw=text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
-		plan=Specialist.accept(raw,scene,prepared_focus)
+		if host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT:
+			_say("No AI provider connected. Click AI setup first.",host.AMBER)
+			return
+		plan=English.plan(text,scene,context)
 	var trial=Store.apply(scene,plan)
 	if trial.has("error"):
-		_say(str(trial.error),host.RED)
+		var msg=str(trial.error)
+		if active == "" and not pending_prompt:
+			msg="No AI connected. Open AI setup for free-form prompts. ("+msg+")"
+		_say(msg,host.RED)
 		return
 	if not Store.compare(scene,trial.world):
-		_say("The request leaves your project unchanged.",host.AMBER)
+		_say("Nothing changed.",host.AMBER)
 		return
 	if target and not trial.world.props.has(target):context={}
 	context.erase("shared")
@@ -696,7 +704,7 @@ func submit():
 				break
 	host._preview(proposed,context)
 	if not host.pending:
-		_say("No proposal was created. Check your request and try again.",host.RED)
+		_say("No changes proposed. Check your request.",host.RED)
 		return
 	pending_prompt=""
 	tab="Rules"
