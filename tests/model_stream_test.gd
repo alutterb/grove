@@ -97,9 +97,15 @@ func single(doc:Dictionary,stream:bool,status="200 OK"):
 	await completed()
 	peer.disconnect_from_host()
 
-func exercise(provider:String,interrupted=false):
+func configure(provider:String):
 	screen.model.plan_account.enabled = provider=="ChatGPT"
-	screen.model_id.text = "test.gguf" if provider=="GGUF" else "test"
+	match provider:
+		"ChatGPT": screen._set_ai("chatgpt","test")
+		"GGUF": screen._set_ai("gguf","test.gguf")
+		_: screen._set_ai("ollama","test")
+
+func exercise(provider:String,interrupted=false):
+	configure(provider)
 	screen._submit()
 	var peer = await connection(true)
 	if not peer: return
@@ -143,9 +149,7 @@ func run():
 	screen._select("props","sign")
 	var before = screen.db.world.duplicate(true)
 	var revision = FileAccess.get_sha256(path)
-	screen.provider.select(1)
-	screen._mode(1)
-	screen.model_id.text = "test"
+	configure("Ollama")
 	screen.input.text = "Write a line on this sign."
 	screen.model.text_delta.disconnect(screen._stream_text)
 	await single({"message":{"content":RAW},"done":true},false)
@@ -153,7 +157,7 @@ func run():
 	check(expected.get("props",{}).get("sign",{}).get("text")=="Café [b]open[/b]","Ordinary preview")
 	screen._discard()
 	screen.model.text_delta.connect(screen._stream_text)
-	screen.model_id.text = "test.gguf"
+	configure("GGUF")
 	await single({"raw":RAW},true)
 	check(screen.pending.get("world")==expected,"Older bridge ignores stream and returns one JSON document")
 	screen._discard()

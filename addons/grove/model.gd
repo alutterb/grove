@@ -558,7 +558,7 @@ class LocalReply:
 			elif row.get("done")==true and not row.has("message"):
 				delta = ""
 		if not delta is String:
-			_result = {"error":"Invalid model response."}
+			_result = {"error":"Local provider returned an unexpected response."}
 			return
 		if delta:
 			if not _bridge: _parts.append(delta)
@@ -567,7 +567,7 @@ class LocalReply:
 			_result = {"message":{"content":"".join(_parts)}}
 
 	func finish()->Dictionary:
-		if not _result: return {"error":"The local model response was interrupted."}
+		if not _result: return {"error":"Local model stopped before finishing."}
 		return _result
 
 func _http(url:String,body:Dictionary={}) -> Dictionary:
@@ -612,7 +612,7 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 		"messages":[{"role":"system","content":system},{"role":"user","content":query}]}
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response
-	if response.get("done") == false: return {"error":"The local model response was interrupted."}
+	if response.get("done") == false: return {"error":"Local model stopped before finishing."}
 	if response.get("done_reason") == "length": return {"error":"Model reply exceeded its token budget. Split this change."}
 	if not response.get("message") is Dictionary: return {"error":"Ollama returned no message."}
 	return {"raw":response.message.get("content")}

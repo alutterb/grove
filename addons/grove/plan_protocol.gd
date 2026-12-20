@@ -212,5 +212,5 @@ class Completion:
 	func finish()->Dictionary:
 		line("")
 		if _rejected or not _done or not _text.strip_edges():
-			return {"error":"The model response was interrupted or refused. No changes were applied."}
+			return {"error":"The model stopped before finishing or refused the request. Nothing changed."}
 		return {"raw":_text.strip_edges()}
