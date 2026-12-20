@@ -28,12 +28,12 @@ static func prepare(text:String,model,model_id:String,notify:=Callable(),cancell
 
 # The prompt box: the general model adds to the current game. A short edit
 # takes one reply; a larger request continues over more.
-static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:String,request:Dictionary,cancelled:=Callable()) -> Dictionary:
+static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:String,request:Dictionary,cancelled:=Callable(),notify:=Callable()) -> Dictionary:
 	var work = new()
 	work.source = base
 	work.draft = base
 	work.active = focus
-	var replies = await work._replies(text,model,model_id,CONTINUE,request,Callable(),cancelled)
+	var replies = await work._replies(text,model,model_id,CONTINUE,request,notify,cancelled)
 	if replies is String: return {"error":replies}
 	var notes = work.repairs.duplicate()
 	for part in work.missing: notes.append("Not built, Grove cannot express it: "+part)
@@ -47,7 +47,8 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var note = ""
 	var replies = 0
 	while true:
-		if notify.is_valid():
+		# The prompt box keeps its plain waiting label until a reply asks to continue.
+		if notify.is_valid() and (fresh or replies>0):
 			notify.call("Building the game · reply %d · %d edits so far"%[replies+1,operations.size()])
 		var progress = rules%limit
 		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"

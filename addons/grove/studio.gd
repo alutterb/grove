@@ -1044,6 +1044,13 @@ func _waiting():
 	var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
 	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
 
+func _draft_reply_started(message:String):
+	live_stream.clear()
+	draft_progress=" · "+message
+	request_started=Time.get_ticks_msec()
+	_waiting()
+	request_clock.start(1.0)
+
 func _cancel_work():
 	cancel_requested=true
 	cancel_plan.disabled=true
@@ -1085,13 +1092,7 @@ func _design(s:String):
 	_controls()
 	var answer:Dictionary
 	if game:
-		var progress=func(message):
-			live_stream.clear()
-			draft_progress=" · "+message
-			request_started=Time.get_ticks_msec()
-			_waiting()
-			request_clock.start(1.0)
-		answer=await GameDraft.prepare(s,model,ai_model,progress,func():return cancel_requested)
+		answer=await GameDraft.prepare(s,model,ai_model,_draft_reply_started,func():return cancel_requested)
 		request_clock.stop()
 		draft_progress=""
 	else:
@@ -1352,7 +1353,8 @@ func _model_preview(request:Dictionary):
 		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
 	elif named.role=="general":
 		# The general model may take several replies.
-		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested)
+		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested,_draft_reply_started)
+		draft_progress=""
 		plan = built.get("plan",built)
 		world = built.get("world",{})
 		notes = built.get("notes",[])
