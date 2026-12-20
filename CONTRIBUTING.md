@@ -1,30 +1,30 @@
 # Contributing to Grove
 
-A small reproducible example, a clearer sentence in the guide or a test that catches a broken route is a useful contribution. Start with the [CP10 guide](docs/CP10-Guide.html) or [playtest guide](docs/PLAYTEST.md). Follow the [code of conduct](CODE_OF_CONDUCT.md).
+Reproducible bug examples, clearer docs, and tests that catch broken routes are all welcome contributions. Start with [README.md](README.md), [Place and edit objects](docs/ROOMS.md), or the [playtest guide](docs/PLAYTEST.md), and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Report a problem or propose an idea
+## Report a problem or propose a feature
 
-Search existing issues and discussions where available. [Support](SUPPORT.md) explains how to copy and review a local report. Send security concerns [privately](SECURITY.md).
+Check existing issues and discussions first. [SUPPORT.md](SUPPORT.md) shows how to prepare and sanitize a local bug report. Send security reports via [SECURITY.md](SECURITY.md).
 
-For a feature, describe what a creator should be able to ask for, which object or scene is selected, and what should change. State what should stay untouched. For example, a request to move a platform should specify what happens to actors standing on it. A second example in a different genre helps show which rules belong in the engine.
+For feature requests, name what the designer asks for, which record or scene you select, what should change, and what should stay untouched. For instance, a request to move a platform should specify what happens to characters standing on it. Adding a second example in a different genre clarifies which rules belong in the engine.
 
-## Work on a change
+## Develop and test a change
 
-1. Use a clean, trusted source checkout and a spare project. Keep private worlds, recordings, credentials, weights, editor caches and generated builds out of your patch.
-2. Open `project.godot` in desktop Godot 4.8 stable. Try your example in Grove. Distinguish a problem in the offline English parser from one in a model’s proposal or the runtime.
-3. Keep the change focused. For an authoring feature, include the English request, preview, applied result and a regression check. For saved data changes, test an older project and document migration behavior.
-4. Use the smallest relevant test group. The [verification guide](docs/TESTING.md) covers optional dependencies, live models and larger suites. The [game checks guide](docs/CI.md) covers a specific saved world.
+1. Work in a clean checkout and a spare project. Keep private worlds, recordings, credentials, model weights, editor caches, and build outputs out of your commit.
+2. Open `project.godot` in desktop Godot 4.8 stable and test your scenario in Grove. Identify whether a bug happens in offline commands, a connected model's proposal, or the game runtime.
+3. Keep each change scoped. Authoring changes need the request, preview diff, applied state, and a regression test. Format changes need migration tests against an older world and updated docs.
+4. Run the smallest relevant test group first. See [Verification and tests](docs/TESTING.md) for optional dependencies, live local models, and scale suites, and [Check the game after an edit](docs/CI.md) for saved world checks.
 
-With Python 3 and `godot` on the command path, run the Studio test from the project root.
+With Python 3 and `godot` on your `PATH`, run the Studio suite from the project root:
 
 ```sh
 python3 tools/verify.py --only studio_test
 ```
 
-The runner discovers `tests/*_test.gd`. New tests should print a summary containing `checks` and exit with a nonzero status on failure. Keep automated cases repeatable without a paid model. Describe any optional live-model trial separately.
+`tools/verify.py` discovers `tests/*_test.gd`. New tests must print a summary containing `checks` and return a nonzero exit status on failure. Keep default tests repeatable offline without paid models, and document optional live-model checks apart from the offline suite.
 
-## Share your work
+## Submit your work
 
-If pull requests are available, summarize the user-visible change, the reproduction steps, what you ran and any untested platforms. For visual changes, use a cropped screenshot of a disposable example. Otherwise share a small patch through the channel agreed with the maintainer.
+In your pull request, state the user-visible change, reproduction steps, commands you ran, and any platforms you did not test. Use cropped screenshots of disposable scenes for visual changes.
 
-Submit only material you have the right to contribute under the [MIT license](LICENSE). Preserve applicable third-party notices and document the source and terms of new dependencies or assets. Review [licensing](docs/LICENSING.md) before including samples. Your game project can stay private.
+Contribute only material you have the right to license under the [MIT license](LICENSE). Keep third-party notices intact, document the source and license of any new dependencies or assets, and review [docs/LICENSING.md](docs/LICENSING.md) before adding samples. Your own game projects can stay private.

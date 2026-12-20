@@ -1,75 +1,71 @@
 # Check the game after an edit
 
-Open **Project → Game checks**. Type what should stay true in your world, one request per line. Test a proposed list, review the results and select **Save checks**. Run the saved list later with `Run game checks.` in the English editor.
+Open **Project -> Tools -> Game checks**. Enter one expectation per line, click **Run checks**, review the results, and click **Save checks**. With no AI connected, you can also enter `Run game checks.` in the prompt box and click **Preview** to run your saved list.
 
-A project starts with one check, `Check the world.` It ensures that Grove can load and validate the current saved game. A blank world can pass this check. You decide what counts as a regression for your design.
+A new project starts with `Check the world.` in `world/checks.txt`, which confirms Grove can load and validate the saved scene (even a blank scene passes this baseline). Add your own lines to catch broken rooms, missing props, or broken routes.
 
-| What you want to protect | Example instruction |
+| Goal | Example check |
 | --- | --- |
-| A landmark in an exhibition | `Expect a lantern named Dawn in Hall.` |
-| A limit in a puzzle room | `Keep at most 12 props in Gallery.` |
-| A race through a world | `Complete Circuit within 45 seconds.` |
-| A particular story outcome | `Complete low_water.done within 90 seconds.` |
+| Keep a landmark in place | `Expect a lantern named Dawn in Hall.` |
+| Enforce a prop limit | `Keep at most 12 props in Gallery.` |
+| Test a timed route | `Complete Circuit within 45 seconds.` |
+| Test a quest outcome | `Complete low_water.done within 90 seconds.` |
 
-Use the [Studio instructions](CHECKS_STUDIO.md) for a complete example and the [language reference](GAME_CHECKS.md) for matching, scope and limits. Grove understands a defined set of English patterns offline. It does not send game checks to an AI model. Check targets are part of your game, so creating a project from scratch or importing another world can make earlier checks fail.
+See [Game checks in Studio](CHECKS_STUDIO.md) for a walkthrough and [Game checks reference](GAME_CHECKS.md) for the full syntax and limits. Game checks run offline without calling an AI model. Because checks target records in your saved scene, starting a new scene or importing another world can make old checks fail.
 
-## Run without opening the editor
+## Run checks from the command line
 
-From the folder containing `project.godot`, run one of these commands. Pick a new output directory each time.
+From the directory containing `project.godot`, pick a fresh output folder for each run:
 
 ```sh
 python3 tools/ci.py --game-only --output ../first-run
 python3 tools/ci.py --output ../full-run
 ```
 
-Both run your saved instructions on an isolated copy of `world/game.json`, the active pages in `world/game.json.parts` if present, and `world/checks.txt`. Commit those inputs together. Missing files, excessive inputs and unsupported requests stop the check. The CI driver does not read player save slots or use model weights. A script run requires a trusted checkout.
+Both commands copy `world/game.json`, active pages in `world/game.json.parts` (if partitioned), and `world/checks.txt` into an isolated workspace. Commit those files together. Missing files, oversized inputs, or unsupported check lines fail the run. The CI runner ignores player save slots and AI model weights, and requires a trusted checkout.
 
-The second command runs Grove’s engine suite after the game passes. The engine groups get private example fixtures. They include large worlds, CLI approvals, the local bridge tests, a sustained encounter and pack launches. Use desktop Godot 4.8, Python 3 and Node.js. Set `GODOT` to the executable path if needed. The full speech tests also need FFmpeg with Flite. [Live model tests](TESTING.md) run separately.
+`--game-only` tests your saved game checks. Omitting `--game-only` runs the full offline Grove engine test suite after your game checks pass, using Godot 4.8, Python 3, and Node.js (set `GODOT` if `godot` is not on your PATH; full speech synthesis tests also need FFmpeg with Flite). [Live model tests](TESTING.md) run as a separate command.
 
-## See the result
+## Inspect the report
 
-Open `index.html` in the result folder. It identifies which English instruction failed and why. The report is a local file. It contains no network code.
+Open `index.html` inside the output folder to see which line passed or failed and why. The report is local HTML with no network requests.
 
-| File | Evidence |
+| File | Contents |
 | --- | --- |
-| `summary.json` | Original verdict, reproduction outcome, runtime versions, input and report fingerprints |
-| `game.json` in the report folder | Test results, diagnostics, movement and interaction traces. This file contains results only. Keep it separate from your world. |
-| `results.xml` | JUnit results for build dashboards |
-| `engine.json` | Engine group outputs when those checks ran |
-| `replayed.json` | Automatic or requested reproduction of a failure |
+| `summary.json` | Verdict, replay status, runtime versions, and SHA-256 digests of inputs and reports |
+| `game.json` | Game check results, diagnostics, movement and interaction traces (separate from `world/game.json`) |
+| `results.xml` | JUnit XML report for CI dashboards |
+| `engine.json` | Engine test suite output (when you omit `--game-only`) |
+| `replayed.json` | Replay output when reproducing a failure |
 
-The original verdict remains failed even if a second attempt passes. A different trace or diagnostic is worth investigating. Setup errors may prevent testing or leave an incomplete report. Output includes the wording of your checks and test logs, so keep it private when it contains unreleased names or story details.
+If an original check failed, the verdict stays failed even if a second run passes. Because reports include check text and logs, keep them private if they contain unreleased names or story lines.
 
-## Reproduce after another change
+## Reproduce a failure
 
-Preserve the failing revision in Git and retain the report separately. Restore the same trusted checkout, binaries and environment. From that checkout, point Grove at the original results directory.
+Keep the failing Git commit and its report folder. Check out that revision with the same binaries and environment, then point `tools/ci.py` at the original report directory:
 
 ```sh
 python3 tools/ci.py --replay ../first-run --output ../repeat
 ```
 
-The driver checks the Grove test inputs, game, suite, referenced page bytes, CI driver and runtime versions. It also checks the result files against their recorded digests. Digests detect inconsistent files. They do not establish the origin of a checkout. The driver never runs a command from a report.
-
-Game reproduction runs every original instruction and compares the full result. Engine reproduction runs the failed group alone and compares its exact command details and output. Timings embedded in engine logs can cause a mismatch. If a prior failure is no longer repeatable, preserve both results. A changed checkout needs a fresh run.
+The runner checks input, world, checks, partition page, driver, and runtime digests before replaying, and does not execute commands read from a report. Game replay reruns each check line and compares full results; engine replay reruns the failed group. Any changed source requires a fresh run without `--replay`.
 
 | Command | Exit 0 | Exit 1 | Exit 2 |
 | --- | --- | --- | --- |
-| Check game or full project | Checks passed | Original check failed, including a reproduced failure | Setup or argument error |
-| Replay | Same failure reproduced | Different result | Refused or could not run |
+| Check game or full project | Checks passed | Check failed (including reproduced failure) | Setup or argument error |
+| Replay | Original failure reproduced | Different outcome | Refused or could not run |
 
-A replay that exits successfully confirms the old failure. Open a fresh result directory for the corrected revision.
+## Continuous testing
 
-## Make it continuous
+- [Private Git worker](GIT_CI.md) watches a local bare repository you control and runs checks on each push in clean checkouts (requires leaving the watcher process running; no hosted account required).
+- The optional [GitHub Actions workflow](../.github/workflows/verify.yml) keeps artifacts for seven days and calls no external AI service. Automatic pushes to `main` stay off until you set the repository variable `GROVE_ENABLE_CI` to `true`; manual workflow dispatch works on demand. GitHub-hosted runs were not verified against a live remote repository during CP10.
 
-- [Private Git worker](GIT_CI.md) watches a bare repository you control. An opt-in worker runs new revisions in clean checkouts and retains each result separately. A terminal process must stay running to watch pushes. No subscription is required.
-- The included [GitHub Actions workflow](../.github/workflows/verify.yml) is optional. Its contents belong at the repository root. It retains results for seven days, including failures. The job uses no external model service. Automatic owner pushes to `main` require the repository variable `GROVE_ENABLE_CI` set to `true`. Manual dispatch remains available. Check your hosting plan and permissions before enabling runs. No repository was connected or published during this release.
+## Recorded verification
 
-## What was verified
+- [Local Git worker and replay](measurements/05J-git-ci.json): tested a 1-second failure, reproduced it from a Git bundle after fixing to 60 seconds, and confirmed the fix.
+- [Full worker run](measurements/05J-worker.json): ran an empty project and the full offline engine suite from a detached checkout.
+- [Engine defect replay](measurements/05J-engine-replay.json): caught a deliberate off-by-one prop budget defect and verified single-group replay.
+- [Error-path review](CI_REVIEW.md): verified missing landmarks, missing partition pages, altered reports, and mismatched revisions.
+- [Workflow syntax check](measurements/05J-workflow.json): parsed workflow YAML and checked shell steps on a local host (live GitHub checkout and artifact upload remain unverified).
 
-- [Two pushes and an archived replay](measurements/05J-git-ci.json). A private local Git worker tested an impossible one-second trip, reproduced the failure, then tested a 60-second deadline on the same world. A separate checkout restored the failed commit from a Git bundle after the correction and reproduced it again.
-- [Full worker run](measurements/05J-worker.json). A separate detached checkout checked a new empty project and ran the complete offline engine suite. A disposable test worker was used. This release does not leave a background service running.
-- [Engine defect](measurements/05J-engine-replay.json). A deliberate off-by-one change in a private copy caused a zero-prop world to exceed a zero-prop budget. The runner reproduced the failure in a single group. The restored code passed a fresh check.
-- [Independent review](CI_REVIEW.md). A missing exhibition lantern, a missing partition page, altered artifacts and inconsistent revisions exercised the error paths.
-- [Workflow harness](measurements/05J-workflow.json). The local test parsed the YAML, syntax-checked the shell steps, ran the failure command and checked summary output. GitHub scheduling, remote installation, checkout and artifact upload remain unverified.
-
-These results concern logic and simulated player travel. They do not establish a real device’s frame rate, memory headroom or rendering quality.
+These runs test logic and simulated player traversal, not GPU frame rate or hardware memory limits.

@@ -49,6 +49,11 @@ func _run():
 	check(plan.has("ops") and plan.ops.size()==1 and plan.ops[0].id=="switch" and plan.ops[0].value.keys()==["mesh"],"selected mesh only")
 	var made=Store.apply(w,plan).world
 	var m=made.props.switch.mesh
+	var thin=m.duplicate(true)
+	thin.design.parts[1].size[0]=0.0005
+	check("0.001" in Atelier.validate(thin),"Reject a part below the minimum thickness")
+	thin.design.parts[1].size[0]=0.001
+	check(Atelier.validate(thin)=="","Allow the minimum thickness")
 	check(m.kind=="assembly" and m.design.parts.size()==2 and m.design.title=="Switch","named design")
 	check(made.props.switch.kind=="console" and w==orig and made.props.unrelated==w.props.unrelated,"retain identity and project state")
 	for level in 3:

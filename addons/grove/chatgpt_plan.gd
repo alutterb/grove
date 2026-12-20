@@ -81,7 +81,7 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var reader
 	if url.ends_with("/responses"):
 		headers.append("Accept: text/event-stream")
-		reader=P.Completion.new(node.text_delta.emit)
+		reader=P.Completion.new(node.text_delta.emit,node.thinking_delta.emit)
 	var reply=await _transport.request(node,url,headers,payload,150 if reader else 25,4194304,reader)
 	if reply[0]!=HTTPRequest.RESULT_SUCCESS:return problem(0)
 	if reply[1]!=200:
@@ -216,6 +216,9 @@ func test_connection(node)->Dictionary:
 	var result=await _models(node)
 	_working=false
 	return result
+
+func cancel_request():
+	if _working:_transport.cancel_request()
 
 func ask(node,system:String,query:String)->Dictionary:
 	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}

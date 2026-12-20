@@ -114,7 +114,7 @@ func exercise():
 	screen.input.text="Color Post red. Test Return Signal."
 	screen._submit()
 	check(screen.planning_active,"Cancellable")
-	screen._stop_planning()
+	screen.cancel_plan.pressed.emit()
 	for i in 1000:
 		if not screen.busy:break
 		await process_frame

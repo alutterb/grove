@@ -4,6 +4,7 @@ extends Node
 # The editor calls this adapter only after a model is explicitly requested.
 # This script never writes to the world and never runs generated code.
 signal text_delta(text:String)
+signal thinking_delta(text:String)
 
 var _transport = preload("res://addons/grove/model_http.gd").new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
@@ -527,12 +528,14 @@ static func _compact(text:String,w:Dictionary,focus:Dictionary,role:String,cfg:D
 class LocalReply:
 	var _bridge:bool
 	var _on_delta:Callable
+	var _on_thinking:Callable
 	var _parts := PackedStringArray()
 	var _result := {}
 
-	func _init(bridge:bool,on_delta:Callable):
+	func _init(bridge:bool,on_delta:Callable,on_thinking:Callable=Callable()):
 		_bridge = bridge
 		_on_delta = on_delta
+		_on_thinking = on_thinking
 
 	func line(value:String):
 		if value.strip_edges().is_empty() or _result.has("error"): return
@@ -549,13 +552,20 @@ class LocalReply:
 			if row.get("raw") is String:
 				_result = {"raw":row.raw}
 				return
+			if row.get("thinking") is String:
+				if row.thinking and _on_thinking.is_valid(): _on_thinking.call(row.thinking)
+				return
 			delta = row.get("delta")
 		else:
 			if row.get("done_reason")=="length":
 				_result = {"error":"Model reply exceeded its token budget. Split this change."}
 				return
 			if row.get("message") is Dictionary:
+				var thinking = row.message.get("thinking")
+				if thinking is String and thinking and _on_thinking.is_valid():
+					_on_thinking.call(thinking)
 				delta = row.message.get("content")
+				if delta == null and thinking is String: delta = ""
 			elif row.get("done")==true and not row.has("message"):
 				delta = ""
 		if not delta is String:
@@ -574,7 +584,7 @@ class LocalReply:
 func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var headers = PackedStringArray(["Content-Type: application/json","X-Grove-Client: editor"])
 	var failure = {"error":"Check the local GGUF bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
-	var reader = LocalReply.new(url.ends_with("/api/plan"),text_delta.emit) if body.get("stream",false) else null
+	var reader = LocalReply.new(url.ends_with("/api/plan"),text_delta.emit,thinking_delta.emit) if body.get("stream",false) else null
 	var payload = "" if body.is_empty() else JSON.stringify(body)
 	var res = await _transport.request(self,url,headers,payload,6 if body.is_empty() else 180,2097152,reader)
 	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The local model timed out. Try a shorter request."}
@@ -632,6 +642,11 @@ func _request_json(cfg:Dictionary,query:String,model_override:String) -> Diction
 	var reply=await _ask(cfg,model_override,query)
 	_busy=false
 	return reply
+
+func cancel_request():
+	if not _busy:return
+	if plan_account.enabled:plan_account.cancel_request()
+	else:_transport.cancel_request()
 
 static func revision_query(query:String,review:Dictionary) -> String:
 	if not review.has("proposal"): return query

@@ -434,7 +434,7 @@ func rebuild_zone() -> void:
 	for id in _zone_index[d.zone].props:
 		var prop = w.props[id]
 		if prop.kind in ["building", "level"]:
-			building_sites.append(art.footprint(prop))
+			building_sites.append(Art.footprint(prop))
 			if prop.kind == "building" and prop.building.get("occlusion",true): cull = true
 	get_viewport().use_occlusion_culling = cull or _initial_occlusion
 	_terrain_angle = deg_to_rad(zone.terrain.get("slope",40.0)) if zone.has("terrain") else PI/4

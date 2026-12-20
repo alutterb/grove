@@ -33,6 +33,7 @@ var tree=Tree.new()
 var search=LineEdit.new()
 var input=TextEdit.new()
 var revision=preload("res://addons/grove/revision.gd").new()
+var live_stream=preload("res://addons/grove/live_stream.gd").new()
 var live_reply:RichTextLabel
 var ai_label=Label.new()
 var place=OptionButton.new()
@@ -159,7 +160,8 @@ func _ready():
 	input.placeholder_text="Focus on an object or describe a change..."
 	host._entry(host._add(control,input,true))
 	input.gui_input.connect(_shortcut)
-	live_reply=host._reply_label(control)
+	live_reply=host._add(control,RichTextLabel.new(),true)
+	live_stream.attach(live_reply)
 	var bar=host._box(control)
 	host._label(bar,"",SOFT,12,false,ai_label)
 	host._label(bar,"",SOFT,12,true,hint)
@@ -269,9 +271,7 @@ func _details():
 	commit.disabled=locked
 	discard.disabled=locked
 	revision.sync(session.pending,locked)
-	if not locked:
-		live_reply.hide()
-		live_reply.text=""
+	if not locked:live_stream.clear()
 	send.visible=not commit.visible
 	send.disabled=locked
 	input.editable=not hold
@@ -491,7 +491,12 @@ func _run(text:String,channel=0,review:Dictionary={}):
 				_fail(ctx.error)
 				return
 			if not review:review={"text":text}
+			var stream=live_stream.add_text.bind(ctx.world,ctx.focus)
+			host.model.text_delta.connect(stream)
+			host.model.thinking_delta.connect(live_stream.add_thinking)
 			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",host.ai_model,review)
+			host.model.text_delta.disconnect(stream)
+			host.model.thinking_delta.disconnect(live_stream.add_thinking)
 			result=Plan.propose(lens,session.selected,plan)
 		locked=false
 		var stale=lens.check_revision()

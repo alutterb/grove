@@ -387,10 +387,10 @@ func _refresh():
 			var first=steps[0] if steps else {}
 			if first.get("target")=="beacon" and first.get("on")=="interact" and game.props.has("beacon"):
 				_text(inline_actions,"Find "+game.props.beacon.name+" and press E to complete "+goals.first_light.name+".",16,LEAF,true)
-			for binding in [["W A S D","Move"],["Mouse","Look around"],["E","Interact"],["F5 / F9","Save / Load"]]:
+			for binding in [["W A S D","Move"],["Mouse","Look around"],["Left / Right","Turn"],["Page Up / Down","Tilt the camera"],["E","Interact"],["F5 / F9","Save / Load"]]:
 				var row=host._box(inline_actions,false,true,false,12)
 				var key=_text(row,binding[0],15,WHITE)
-				key.custom_minimum_size.x=78
+				key.custom_minimum_size.x=128
 				_text(row,binding[1],15,MUTED,true)
 			_message("Export packages the saved scene. Backups restore earlier versions.")
 			primary.text="Play game"

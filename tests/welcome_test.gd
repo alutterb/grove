@@ -135,6 +135,9 @@ func exercise():
 	await hold("change")
 	guide.primary.pressed.emit()
 	if not check(guide.step==2 and host_ready(),"Apply the object edit"):return
+	var keys=guide.inline_actions.find_children("*","Label",true,false).map(func(item):return item.text)
+	check("Left / Right" in keys and "Page Up / Down" in keys,"Guide includes keyboard camera controls")
+	check(guide.exit_button.text=="Back to editor","Guide exit matches AI setup")
 	await hold("play")
 	guide.primary.pressed.emit()
 	check(not guide.visible and screen.used=="Firefly Grove","Play the saved project")

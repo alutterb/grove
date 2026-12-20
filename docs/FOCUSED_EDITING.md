@@ -1,14 +1,14 @@
-# Edit one object in a large world
+# Focused editor for large partitioned worlds
 
-In the Grove tab, open **Project → Focused object editor** or enter `Use focused editing.` in English. If your current design is a single file, review and apply the storage conversion first. Your game starts in the same place and uses the same gameplay settings.
+Open **Project -> Tools -> Focused editor** in Studio (or with no AI connected, enter `Use focused editing.` and click **Preview**). If your scene is still a single file, Grove proposes turning on world partitioning first; click **Apply** to convert storage and enter Focused editor. Your start position and gameplay settings stay unchanged.
 
-**Focus** opens the shared records, the object index and the zone atlas. Each dot comes from the index. A gold dot represents a portal. You can inspect zones, open their cell maps and search the entire project without opening a single object page. The 3D view loads actual objects near the selection, subject to the radius and count you choose.
+Focused editor opens the shared tables, object index, and zone **Atlas** without loading object pages (gold dots mark portals). You can browse zones, inspect cell grids, and search across the whole project before loading any object page. The **3D** view loads objects near your selection within the preview radius and object cap you configure.
 
-## A 96-station walkthrough
+## Walkthrough on Weather Archive
 
-1. In a fresh project choose **Project → Scale example · Weather Archive**. The preview offers **Use copy** and **Cancel**. Use copy replaces your current design with an independent copy. Export any current work you want to keep before replacing it.
-2. Click a station in the **Atlas** to view its **Cells**. Enter `Find gauge 047 00.` and choose **Preview**. The result list searches every zone. With duplicate names, hover for each full ID and location.
-3. Enter the following brief and choose **Preview**.
+1. In a spare project, choose **Project -> Import JSON...** and open `weather-trial/Weather-Archive.json`. Because that partitioned world exceeds 4 MiB, Grove opens it in Focused editor import review with **Use copy** and **Cancel**. Export any work you want to keep before clicking **Use copy**.
+2. Click a station in **Atlas** to inspect its **Cells**. Enter `Find gauge 047 00.` and click **Preview** to search across all zones. Hover over a match in **OBJECTS** to see its full ID and zone.
+3. Paste these view commands and click **Preview**:
 
    ```text
    Cache 3 editor pages.
@@ -17,40 +17,41 @@ In the Grove tab, open **Project → Focused object editor** or enter `Use focus
    Focus on props.gauge_047_00.
    ```
 
-4. The 3D view frames the instrument. Drag to orbit, Shift-drag to pan, and scroll to zoom. Choose **Frame** to center it again. The strip at the bottom reports how many editor pages are currently cached. The preview keeps visible models separately.
-5. Enter `Make it a gold lantern named Northlight.` and press **Preview**. Review the name, shape and color. **Discard** abandons the proposal. **Apply** saves it. Northlight retains its object ID and readable chart, so the original goal can still refer to it.
-6. Use `Undo.` and `Redo.` to revisit the two saved revisions. Try `Focus on props.gauge_095_00.` then `Focus on Northlight.` to check that the object survived the trip.
-7. Choose **Project → Export editable copy** and a fresh JSON filename. Keep the exported JSON and its adjacent pages directory together. Choose **Play** to run your current saved world, or enter `Use full editing.` before building a playable pack.
+4. The **3D** view frames the object. Drag to orbit, Shift-drag to pan, scroll to zoom, and click **Frame** to center the selection. The bottom bar tracks cached editor pages, reads, and evictions.
+5. Enter `Make it a gold lantern named Northlight.` and click **Preview**. Inspect the diff, then click **Apply** to save or **Discard** to cancel. Northlight keeps its object ID and data, so existing goals still point to it.
+6. Use `Undo.` and `Redo.` (or the **Undo** / **Redo** buttons) to step through revisions. Enter `Focus on props.gauge_095_00.` and then `Focus on Northlight.` to verify the saved change.
+7. Choose **Project -> Export editable copy…** to save a copy to a new JSON path (keep the exported JSON and its `.parts` folder together). Click **Play** to test, or choose **Project -> Full editor** (or enter `Use full editing.`) before building a standalone game or playable pack.
 
-A new object's **+ Object** button previews a box near the current location. Apply it, then describe the selected object. You can also create it in English in one step. The [object guide](FOCUS_EDITS.md) covers placement relative to a second object, links, materials and deletion.
+Clicking **+ Object** in Focused editor previews a new box near your current focus; click **Apply** to save it, then describe edits. See [focused object edits](FOCUS_EDITS.md) for relative placement, links, materials, and removal.
 
-## Which editor opens
+## When each editor opens
 
-| Action | Behavior |
+| Situation | Behavior |
 | --- | --- |
-| Open a new empty sky or a small world | The full editor is the initial default. |
-| Open a partitioned world at least 4 MiB in encoded size | The focused editor is the initial default. The threshold includes the root, index, shared records and object pages. |
-| Change mode, cache, radius, object limit or counter visibility | Grove remembers these preferences locally for the active project path. They stay out of exported games and save identities. |
-| Import a partitioned world of at least 4 MiB | Inspect its index before copying it. Cancel leaves the previous workspace in place. The old workspace remains available during import review. |
-| Edit one prop, including a building or a portal | Focus loads the selected record, validates a proposal against the index and renders a local object preview. Other objects can be referenced. The proposal can change only one object. |
-| Edit actors, game systems, terrain, world storage or multiple objects, approve save migration or build a game pack | Choose **Project → Full editor** or type `Use full editing.` The full editor expands the entire design. If an object proposal is pending, apply or discard it first. |
+| New empty scene or small world | Opens in the full editor by default. |
+| Partitioned world of at least 4 MiB encoded size | Opens in Focused editor by default (threshold counts root, index, shared records, and pages). |
+| Local view preferences (mode, cache, radius, limit, stats) | Saved per project path in `user://grove-focus.cfg` and excluded from exports and save identities. |
+| Importing a partitioned world of at least 4 MiB | Opens in Focused editor preview; **Cancel** leaves your existing workspace untouched. |
+| Editing one prop (including a building or portal) | Focused editor loads the selected record, validates against the index, previews nearby props, and edits that one object. |
+| Editing rooms, actors, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview first. |
 
-Use **English** for predictable commands, **Local · Editor** for a model-assisted view instruction and **Local · Object** for a proposal from a game-design specialist. The first option works offline without any setup. Configure the optional local model through [specialists](MODELS.md). Editor controls take effect on the local view. A change to game data always has a separate Apply step.
+## AI providers in Focused editor
 
-## What consumes memory
+View, search, cache, and mode commands run offline. Object edits use offline commands by default, or your configured local model (`Ollama`, `GGUF bridge`, or `grove.agents.json` defaults) if you connected one in **AI setup** before entering Focused editor. Entering Focused editor disconnects ChatGPT; switch to **Project -> Full editor** to open **AI setup** or reconnect ChatGPT. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
 
-The cache defaults to four decoded pages. A local preview defaults to 24 props within 20 m. These controls are independent of runtime streaming. The page count does not bound all editor memory. The shared tables and index grow with the design. The preview retains the selected object, visible records, generated meshes, materials and rendering resources. A large model can cost more than many small props. `Clear editor cache.` frees cached pages and keeps the current preview.
+## Memory and storage behavior
 
-Apply checks every source page for integrity. The writer decodes one page at a time and uses temporary storage for the canonical records. Changed pages and index data also require space. The operation is synchronous and can pause the editor. Older immutable files remain available for undo, backups and running games. Undo or redo keeps at most 24 revisions. On switching into Focus only contiguous partitioned snapshots transfer. Export your work before converting if you need a separate flat copy.
+The editor cache defaults to 4 decoded pages, and the local 3D preview defaults to 24 props within 20 m (separate from runtime streaming). Shared tables, the index, loaded meshes, materials, and rendering buffers consume memory outside the page cache. Run `Clear editor cache.` to drop cached pages while keeping the current preview.
 
-Storage-only changes preserve the gameplay fingerprint. A content change creates a new revision. If existing saves must continue after a content change, use the full editor's [migration workflow](MIGRATION.md) before applying that edit.
+**Apply** verifies source pages, writes changed pages and index data via temporary storage, and can pause the editor on large scenes. Immutable older pages remain available for Undo (up to 24 revisions), backups, and running games. Switching into Focused editor carries contiguous partitioned history snapshots only.
 
-## Evidence and reference
+Storage-only layout changes preserve save compatibility; content edits create a new revision. Use **Project -> Full editor** and [save migration](MIGRATION.md) if existing player saves must carry across a content change.
 
-- [English controls and optional local interpretation](FOCUS_LANGUAGE.md)
-- [Index, payload cache and integrity checks](PAGE_LENS.md)
-- [Page verification and temporary data](PAGE_WRITER.md)
-- [Publishing, history and recovery](FOCUS_HISTORY.md)
-- [Paired memory and timing results](FOCUS_BENCHMARK.md)
-- [Game runtime partition controls](WORLD_PARTITIONING.md)
+## Further reading
 
+- [Focused editor commands and local model translation](FOCUS_LANGUAGE.md)
+- [Index, page cache, and integrity checks](PAGE_LENS.md)
+- [Page writer and atomic commits](PAGE_WRITER.md)
+- [History and recovery in Focused editor](FOCUS_HISTORY.md)
+- [Memory and timing benchmarks](FOCUS_BENCHMARK.md)
+- [Runtime world partitioning](WORLD_PARTITIONING.md)

@@ -80,14 +80,33 @@ func _layout():
 	var count=tools.size()-vertical_count
 	var width=minf(82.0,floor((size.x-12.0)/count))
 	var x=floor((size.x-width*count)*0.5)
-	var y=floor((size.y-vertical_count*32)*0.5)
+	var side=_beside_selection(width,vertical_count)
 	for tool in tools:
 		if tool in ["Lift","Height"]:
-			buttons[tool]=Rect2(8,y,width-2,28)
-			y+=32
+			buttons[tool]=Rect2(side,Vector2(width-2,28))
+			side.y+=32
 		else:
 			buttons[tool]=Rect2(x+1,8,width-2,28)
 			x+=width
+
+func _beside_selection(width:float,count:int)->Vector2:
+	var bounds:AABB=stage.handles[stage.selected].box
+	var low=Vector2.INF
+	var high=-low
+	for i in 8:
+		var corner=bounds.get_endpoint(i)
+		if stage.camera.is_position_behind(corner):continue
+		var pixel=stage.camera.unproject_position(corner)*size/Vector2(stage.vp.size)
+		low=low.min(pixel)
+		high=high.max(pixel)
+	if low==Vector2.INF:
+		low=size*0.5
+		high=low
+	var x=low.x-width-10
+	if x<6 and high.x+width+16<size.x:x=high.x+10
+	var y=(low.y+high.y-count*32)*0.5
+	var bottom=size.y-count*32+4
+	return Vector2(clampf(x,6,size.x-width-6),clampf(y,minf(38,bottom),bottom)).floor()
 
 func _label(rect:Rect2,text:String,tint:Color,highlight:bool=false):
 	var panel=StyleBoxFlat.new()

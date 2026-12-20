@@ -17,7 +17,7 @@ class Provider extends Studio.Model:
 		if url != BRIDGE+"/api/plan": return {"error":"Unexpected provider"}
 		sent.append(body)
 		var raw = JSON.stringify(reply)
-		text_delta.emit(raw.left(8))
+		text_delta.emit(raw)
 		await get_tree().process_frame
 		return {"raw":raw}
 
@@ -103,7 +103,7 @@ func room():
 	check(sent.model=="shop.gguf" and sent.stream,"Use the configured streaming provider")
 	check(original_query in sent.prompt and JSON.stringify(ROOM) in sent.prompt and field.text in sent.prompt,"Send the original request, current room and note")
 	check("Change only" in sent.prompt and "Keep everything else" in sent.prompt,"Ask for a targeted revision")
-	check(screen.live_reply.visible and is_same(first,screen.pending),"Keep preview during streaming")
+	check("Turn Cube into room Print shop" in screen.live_reply.get_parsed_text() and is_same(first,screen.pending),"Stream the original target while inspecting a child")
 	check(screen.apply_btn.disabled and screen.dismiss_btn.disabled and field.button.disabled,"Lock review controls while waiting")
 	await process_frame
 	var expected = first.world.duplicate(true)
@@ -183,7 +183,7 @@ func focused():
 	desk.revision.button.pressed.emit()
 	desk.revision.text = "Say closed."
 	desk.revision.text_submitted.emit(desk.revision.text)
-	check(desk.live_reply.visible and desk.commit.disabled,"Focused revision streams before review")
+	check('Set Sign text to "Closed"' in desk.live_reply.get_parsed_text() and desk.commit.disabled,"Focused revision streams before review")
 	await process_frame
 	check(desk.session.pending.edits.sign.text=="Closed" and not desk.live_reply.visible,"Replace the focused preview")
 	desk._discard()

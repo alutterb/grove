@@ -1,14 +1,16 @@
 extends SceneTree
-## A loopback provider holds the next HTTP chunk until the editor displays the last one.
+## A loopback provider holds each HTTP chunk until the editor renders the readable view.
 const Studio = preload("res://addons/grove/studio.gd")
 const Store = Studio.Store
 const P = preload("res://addons/grove/plan_protocol.gd")
 const FIRST = '{"text":"Café'
 const LAST = ' [b]open[/b]"}'
 const RAW = FIRST + LAST
+const EDIT_FIRST = 'Edits\nSet Sign text to "Café"'
+const EDIT_LAST = 'Edits\nSet Sign text to "Café [b]open[/b]"'
 
-# Route only these test instances to loopback. The providers still build and
-# handle their own requests, including the ChatGPT status and event checks.
+# Route only these test instances to loopback. Providers still build and
+# handle their own requests, including ChatGPT status and event checks.
 class Loopback extends "res://addons/grove/model_http.gd":
 	var base:String
 	func request(node:Node,url:String,headers:PackedStringArray,payload:String,timeout:int,limit:int,reader=null) -> Array:
@@ -48,7 +50,7 @@ func connection(stream:bool):
 		if not body: continue
 		check(body.get("stream")==stream,"Requested streaming only with an active listener")
 		if parts[0].begins_with("POST /responses "):
-			check("Accept: text/event-stream" in parts[0] and body.store==false,"Responses stream without storage")
+			check("Accept: text/event-stream" in parts[0] and body.store==false and not body.has("reasoning"),"Responses stream without storage or added reasoning settings")
 		else:
 			check("X-Grove-Client: editor" in parts[0] and "authorization:" not in parts[0].to_lower(),"Local request headers")
 		peer.set_no_delay(true)
@@ -63,25 +65,38 @@ func delta(provider:String,text:String) -> String:
 	match provider:
 		"ChatGPT": return "event: response.output_text.delta\r\ndata: "+JSON.stringify({"type":"response.output_text.delta","delta":text})+"\r\n\r\n"
 		"GGUF": return JSON.stringify({"delta":text})+"\n"
-	return JSON.stringify({"message":{"content":text,"thinking":"private"},"done":false})+"\n"
+	return JSON.stringify({"message":{"content":text},"done":false})+"\n"
 
-func terminal(provider:String,raw:String) -> String:
+func thinking_chunk(provider:String,text:String,second_part:=false) -> String:
 	match provider:
 		"ChatGPT":
-			var full = {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":raw}]}]}
+			var prefix = 'event: response.reasoning_summary_part.added\r\ndata: {"type":"response.reasoning_summary_part.added","summary_index":1}\r\n\r\n' if second_part else ""
+			return prefix+"event: response.reasoning_summary_text.delta\r\ndata: "+JSON.stringify({"type":"response.reasoning_summary_text.delta","delta":text})+"\r\n\r\n"
+		"GGUF": return JSON.stringify({"thinking":text})+"\n"
+	return JSON.stringify({"message":{"role":"assistant","thinking":text},"done":false})+"\n"
+
+func terminal(provider:String,raw:=RAW,with_reasoning:=false) -> String:
+	match provider:
+		"ChatGPT":
+			var output = []
+			if with_reasoning: output.append({"type":"reasoning","summary":[{"type":"summary_text","text":"checked"}]})
+			output.append({"type":"message","content":[{"type":"output_text","text":raw}]})
+			var full = {"status":"completed","output":output}
 			return "data: "+JSON.stringify({"type":"response.completed","response":full})+"\n\ndata: [DONE]\n\n"
 		"GGUF": return JSON.stringify({"raw":raw})+"\n"
 	return '{"message":{"content":""},"done":true}\n'
 
-func displayed(expected:String,provider:String,previous:Dictionary):
+func displayed(expected:String,label:String,previous:Dictionary={}):
 	for frame in 120:
 		await process_frame
 		if screen.live_reply.visible and screen.live_reply.get_parsed_text()==expected: break
-	check(screen.live_reply.visible and screen.live_reply.get_parsed_text()==expected,provider+" displayed "+expected)
+	var shown = screen.live_reply.get_parsed_text()
+	check(screen.live_reply.visible and shown==expected,label+" (got: "+shown+")")
+	check("{" not in shown and '"text"' not in shown,label+" never shows raw JSON")
 	if previous:
-		check(screen.busy and is_same(screen.pending,previous) and screen.apply_btn.disabled,provider+" keeps the prior preview locked")
+		check(screen.busy and is_same(screen.pending,previous) and screen.apply_btn.disabled,label+" keeps the prior preview locked")
 	else:
-		check(screen.busy and screen.pending.is_empty() and not screen.apply_btn.visible,provider+" cannot apply partial text")
+		check(screen.busy and screen.pending.is_empty() and not screen.apply_btn.visible,label+" cannot apply partial text")
 
 func completed():
 	for frame in 300:
@@ -111,11 +126,13 @@ func exercise(provider:String,interrupted=false):
 	configure(provider)
 	var previous = screen.pending
 	var last = LAST
+	var edit = EDIT_LAST
 	if previous:
 		screen.revision.button.pressed.emit()
 		screen.revision.text = "Change open to closed."
 		screen.revision.text_submitted.emit(screen.revision.text)
 		last = LAST.replace("open","closed")
+		edit = EDIT_LAST.replace("open","closed")
 	else:
 		screen._submit()
 	var peer = await connection(true)
@@ -127,18 +144,144 @@ func exercise(provider:String,interrupted=false):
 	chunk(peer,first.slice(0,split))
 	await process_frame
 	chunk(peer,first.slice(split))
-	await displayed(FIRST,provider,previous)
+	await displayed(EDIT_FIRST,provider+" first edit without Thinking",previous)
 	chunk(peer,delta(provider,last).to_utf8_buffer())
-	await displayed(FIRST+last,provider,previous)
+	await displayed(edit,provider+" final edit without Thinking",previous)
 	if not interrupted: chunk(peer,terminal(provider,FIRST+last).to_utf8_buffer())
 	peer.put_data("0\r\n\r\n".to_ascii_buffer())
 	await completed()
+	peer.disconnect_from_host()
+
+func exercise_thinking(provider:String,expected_world:Dictionary):
+	configure(provider)
+	screen._submit()
+	var peer = await connection(true)
+	if not peer: return
+	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
+	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+	chunk(peer,thinking_chunk(provider,"Check [b]sign[/b] wording.").to_utf8_buffer())
+	await displayed("Thinking\nCheck [b]sign[/b] wording.",provider+" shows Thinking alone first")
+	if provider=="ChatGPT":
+		chunk(peer,thinking_chunk(provider,"Keep the accent.",true).to_utf8_buffer())
+		await displayed("Thinking\nCheck [b]sign[/b] wording.\nKeep the accent.",provider+" separates summary parts")
+	var expected_thought = "Check [b]sign[/b] wording.\nKeep the accent." if provider=="ChatGPT" else "Check [b]sign[/b] wording."
+	chunk(peer,delta(provider,FIRST).to_utf8_buffer())
+	await displayed("Thinking\n"+expected_thought+"\n\n"+EDIT_FIRST,provider+" shows Thinking and partial Edit")
+	chunk(peer,delta(provider,LAST).to_utf8_buffer())
+	await displayed("Thinking\n"+expected_thought+"\n\n"+EDIT_LAST,provider+" updates Edit while keeping Thinking")
+	chunk(peer,terminal(provider,RAW,provider=="ChatGPT").to_utf8_buffer())
+	peer.put_data("0\r\n\r\n".to_ascii_buffer())
+	await completed()
+	peer.disconnect_from_host()
+	check(screen.pending.get("world")==expected_world and screen.apply_btn.visible,provider+" thinking never enters the proposal")
+	screen._discard()
+
+func exercise_room_and_ops():
+	configure("ChatGPT")
+	screen._select("props","box")
+	screen.input.text = "Turn this cube into an observatory named Stargazer with a star chart table and a stool."
+	screen._submit()
+	var peer = await connection(true)
+	if not peer: return
+	peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+	var part1 = '{"room":{"name":"Stargazer","style":"gallery","width":10,"depth":8,"rise":4,"doors":["front"],'
+	var part2 = '"items":[{"kind":"desk","name":"Star chart table"},{"kind":"stool","name":"Stool"}]}}'
+	chunk(peer,delta("ChatGPT",part1).to_utf8_buffer())
+	await displayed("Edits\nTurn Object 1 into room Stargazer (10 × 8 m, 4 m high)","Room shell streams through shared formatter")
+	chunk(peer,delta("ChatGPT",part2).to_utf8_buffer())
+	await displayed("Edits\nTurn Object 1 into room Stargazer (10 × 8 m, 4 m high) with Star chart table, Stool","Room furnishings append in live view")
+	chunk(peer,terminal("ChatGPT",part1+part2).to_utf8_buffer())
+	peer.put_data("0\r\n\r\n".to_ascii_buffer())
+	await completed()
+	peer.disconnect_from_host()
+	check("Turn Object 1 into room Stargazer (10 × 8 m, 4 m high) with Star chart table, Stool" in screen.info.get_parsed_text(),"Live room summary matches final review")
+	screen._discard()
+
+	# Multi-op stream (put + patch) via Ollama.
+	configure("Ollama")
+	screen._select("zones","main")
+	screen.input.text = "Add a box named Desk and paint Chair 2 red."
+	screen._submit()
+	peer = await connection(true)
+	if not peer: return
+	peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+	var ops1 = '{"ops":[{"op":"put","table":"props","id":"desk","value":{"name":"Desk","zone":"main","kind":"box","pos":[2,2]}},'
+	var ops2 = '{"op":"patch","table":"props","id":"chair_2","value":{"color":"#ff4943"}}]}'
+	chunk(peer,delta("Ollama",ops1).to_utf8_buffer())
+	await displayed("Edits\nAdd Desk","First op streams as Add Desk")
+	chunk(peer,delta("Ollama",ops2).to_utf8_buffer())
+	await displayed("Edits\nAdd Desk\nColor Chair 2 #ff4943","Second op streams with target name")
+	chunk(peer,terminal("Ollama").to_utf8_buffer())
+	peer.put_data("0\r\n\r\n".to_ascii_buffer())
+	await completed()
+	peer.disconnect_from_host()
+	check(screen.pending.has("world") and screen.pending.world.props.has("desk") and screen.pending.world.props.chair_2.color=="#ff4943","Multi-op preview applies cleanly")
+	screen._discard()
+
+	# Command steps stream via GGUF.
+	configure("GGUF")
+	screen._select("props","box")
+	screen.input.text = "Build a 10 by 8 gallery room named Hall at (0, -8)."
+	screen._submit()
+	peer = await connection(true)
+	if not peer: return
+	peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+	var cmd_raw = '{"commands":["Build a 10 by 8 gallery room named Hall at (0, -8)."]}'
+	chunk(peer,delta("GGUF",cmd_raw).to_utf8_buffer())
+	await displayed("Steps\nBuild a 10 by 8 gallery room named Hall at (0, -8).","Command proposal streams under Steps")
+	chunk(peer,terminal("GGUF",cmd_raw).to_utf8_buffer())
+	peer.put_data("0\r\n\r\n".to_ascii_buffer())
+	await completed()
+	peer.disconnect_from_host()
+	check(screen.pending.has("world") and screen.pending.world.props.has("hall"),"Command steps produce preview")
+	screen._discard()
+
+func cancel_wait(provider:String,partial:bool,stream:=true,thinking_only:=false):
+	configure(provider)
+	var prompt=screen.input.text
+	var previous=screen.pending
+	if previous:
+		screen.revision.button.pressed.emit()
+		screen.revision.text="Change open to closed."
+		screen.revision.text_submitted.emit(screen.revision.text)
+	else:
+		screen._submit()
+	var peer=await connection(stream)
+	if not peer:return
+	check(screen.cancel_plan.visible and not screen.cancel_plan.disabled and "0 s" in screen.note.text,"Can cancel before the first token")
+	if partial:
+		var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
+		peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+		if thinking_only:
+			chunk(peer,thinking_chunk(provider,"Working out the wording.").to_utf8_buffer())
+			await displayed("Thinking\nWorking out the wording.",provider+" cancel during Thinking",previous)
+		else:
+			chunk(peer,delta(provider,RAW).to_utf8_buffer())
+			await displayed(EDIT_LAST,provider+" cancel during Edits",previous)
+	screen.request_started-=3000
+	for i in 70:await process_frame
+	check("0 s" not in screen.note.text and "Waiting for" in screen.note.text,"Elapsed time updates while the provider stalls")
+	screen.cancel_plan.pressed.emit()
+	await completed()
+	if previous:
+		check(is_same(screen.pending,previous) and not screen.apply_btn.disabled,"Cancel keeps the last valid preview")
+		check(screen.revision.editable and screen.revision.text=="Change open to closed.","Keep the revision note after cancellation")
+	else:
+		check(screen.input.text==prompt and screen.input.editable and screen.submit_btn.visible and not screen.pending,"Keep the prompt and discard any partial result")
+	check(not screen.cancel_plan.visible and screen.request_clock.is_stopped() and "cancelled" in screen.note.text,"Stop the clock on cancellation")
+	for i in 60:
+		await process_frame
+		peer.poll()
+		if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED:break
+	check(peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED,"Close the provider connection")
 	peer.disconnect_from_host()
 
 func run():
 	var path = "user://model-stream-%s.json"%Time.get_ticks_usec()
 	var world = Store.blank()
 	world.props.sign = {"name":"Sign","kind":"sign","pos":[0,0],"zone":"main"}
+	world.props.box = {"name":"Object 1","kind":"box","pos":[4,0],"zone":"main","box_size":[2,2,2]}
+	world.props.chair_2 = {"name":"Chair 2","kind":"crate","pos":[-2,0],"zone":"main"}
 	if not check(server.listen(0,"127.0.0.1")==OK and not Store.export_world(world,path),"Loopback fixture"):
 		quit(1)
 		return
@@ -163,11 +306,16 @@ func run():
 	configure("Ollama")
 	screen.input.text = "Write a line on this sign."
 	screen.model.text_delta.disconnect(screen._stream_text)
+	await cancel_wait("Ollama",false,false)
 	await single({"message":{"content":RAW},"done":true},false)
 	var expected = screen.pending.get("world",{})
 	check(expected.get("props",{}).get("sign",{}).get("text")=="Café [b]open[/b]","Ordinary preview")
 	screen._discard()
 	screen.model.text_delta.connect(screen._stream_text)
+	await cancel_wait("ChatGPT",false)
+	await cancel_wait("ChatGPT",true)
+	await cancel_wait("Ollama",true,true,true)
+	await cancel_wait("GGUF",true)
 	configure("GGUF")
 	await single({"raw":RAW},true)
 	check(screen.pending.get("world")==expected,"Older bridge ignores stream and returns one JSON document")
@@ -185,6 +333,15 @@ func run():
 		screen._discard()
 		await exercise(provider,true)
 		check(not screen.pending and not screen.apply_btn.visible,provider+" rejects valid JSON without a final record")
+	await exercise("ChatGPT")
+	await cancel_wait("ChatGPT",true,true,true)
+	screen._discard()
+	for provider in ["Ollama","ChatGPT","GGUF"]:
+		await exercise_thinking(provider,expected)
+	await exercise_room_and_ops()
+	configure("ChatGPT")
+	screen._select("props","sign")
+	screen.input.text = "Write a line on this sign."
 	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
 	check(screen.db.world==before and FileAccess.get_sha256(path)==revision,"No edit before Apply")

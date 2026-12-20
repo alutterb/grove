@@ -1,25 +1,72 @@
 # Grove
 
-##  Setup
-1. Install [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/).
-2. [Download the source ZIP](https://github.com/alutterb/grove/archive/refs/heads/main.zip) and extract it, or run `git clone https://github.com/alutterb/grove.git`.
-3. In Godot’s Project Manager, click **Import**, select `project.godot` in the extracted folder and open the project.
-4. Select **Grove** in the top toolbar.
+Grove is a Godot 4.8 plugin for building 3D games with AI staff. You direct the design, select one object, room, or rule at a time, and have connected models make targeted edits inside Godot. Grove shows each proposal as a 3D preview and diff before saving. Built-in offline commands work with no account or model.
 
-## Connect your LLM
-Open **Project → AI setup**.
-- **ChatGPT** — Choose **Continue with ChatGPT**, authorize in your browser, select a model and click **Use ChatGPT plan**.
-- **Local model** — Start [Ollama or the GGUF bridge](docs/MODELS.md), select it in Grove, click **Test connection**, choose a model and click **Use model**.
+## Setup
+
+1. Install [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/), or download a packaged desktop bundle using [the install guide](docs/INSTALL.md).
+2. [Download the source ZIP](https://github.com/alutterb/grove/archive/refs/heads/main.zip) and extract it, or run `git clone https://github.com/alutterb/grove.git`.
+3. Open Godot's Project Manager, click **Import**, select `project.godot` in that folder, and open the project.
+4. Click **Grove** in Godot's top toolbar.
+
+On a fresh empty scene, Grove opens the [Welcome guide](docs/WELCOME.md) with a three-step starter project (Firefly Grove). Click **Preview scene**, then **Apply & save** to follow that tutorial, or click **Open empty scene** to go to the editor.
+
+## Build a first scene and playable goal
+
+With no AI connected, the prompt bar reads `No AI · offline commands` and runs built-in commands.
+
+1. Click **+ Object** in the **SCENE** panel to place and select a box (`Object 1`).
+2. Enter `Make it a red lantern named Beacon.` and click **Preview** (or press **Ctrl+Enter** / **Cmd+Enter**).
+3. Review the 3D preview and change list, then click **Apply** to save or **Discard** to cancel.
+4. With **Beacon** selected, enter `Give it a gold metal finish.` Click **Preview**, then **Apply**.
+5. Enter `Add a goal named First light: use Beacon.` Click **Preview**, then **Apply**.
+6. Click **Play** in the top toolbar. Move with **WASD** (hold **Shift** to sprint), look with the mouse (or **Left/Right** and **Page Up/Down**), approach **Beacon**, and press **E** to complete the goal.
+7. Press **F8** in Godot to stop the game.
+
+## Turn a box into a room
+
+Continue in the same scene, or start clean with **Project -> New empty scene**, then **Apply**.
+
+1. Click **+ Object**. Hold **Shift** and left-drag the box into place.
+2. Drag **Width**, **Depth**, **Height**, **Turn**, or **Lift** in the viewport to shape the box. Hold **Ctrl** to snap. Press **Esc** or right-click to cancel a drag.
+3. With the box selected, enter `Turn this cube into an art classroom with a table and four chairs.` Click **Preview**, then **Apply**.
+4. Select one chair in the viewport, or expand the room under **SCENE -> Objects** (double-click an item or click **Frame** to center the camera). Enter `Color it red.` Click **Preview**, then **Apply**.
+5. Select the room to move or turn the room and its attached items as a group. Shift-drag one item to move it on its own. Click **Undo** to reverse the last saved change.
+
+See [Place and edit objects](docs/ROOMS.md) for camera controls, object IDs, and room commands.
+
+## Connect an AI model
+
+Click **AI setup** in the prompt bar (or open **Project -> AI setup**).
+
+- **ChatGPT**: click **Continue with ChatGPT**, finish sign-in in your browser, pick a model, and click **Use ChatGPT plan**. See [ChatGPT plan and AI setup](docs/CP10-AI.md).
+- **Local model**: start Ollama or the GGUF bridge, open the **Ollama** or **GGUF bridge** tab, click **Test connection**, pick a model, and click **Use model** (or **Use grove.agents.json defaults** for per-role assignments). See [Local models](docs/MODELS.md).
+
+After you connect a provider, prompts in the chat box go straight to that model. Grove picks a specialist role for your selection and wording, streams reply text into the prompt bar while working, and shows the proposed diff for review before saving. To return to offline commands, open **AI setup** and click **No AI (offline)**.
 
 ## Draft a game from one prompt
 
-Choose **Project → Draft game from prompt...**. Describe what the player does in each place, then click **Preview**. For example, try `Relight a coastal beacon. Ask a keeper at the harbor for directions, repair the dynamo in a furnished workshop, then light the lantern on the cliff.`
+With a model connected in **AI setup**, choose **Project -> Draft game from prompt...**. Describe what the player does in each place, then click **Preview**. For example, try `Relight a coastal beacon. Ask a keeper at the harbor for directions, repair the dynamo in a furnished workshop, then light the lantern on the cliff.`
 
-Click a scene or goal in the review to inspect it. **Discard** keeps the prompt for another try. **Apply replaces the current game.** After applying, select a furnishing in **World**, ask `Color it purple.` and check that **Preview** changes just that object. [How scenes, goals and travel work](docs/CP10-AI.md#draft-a-game).
+Click a scene or goal in the review to inspect it. **Discard** keeps your prompt for another try, and **Cancel** exits draft mode. **Apply replaces the current game** (click **Undo** to restore it). After applying, select a furnishing in **SCENE**, ask `Color it purple.`, and check that **Preview** changes only that object. See [Draft a game](docs/CP10-AI.md#draft-a-game) for how scenes, goals, and portals work.
 
 ## Export a desktop game
-1. Copy the [Godot 4.8 release template for your platform](docs/STANDALONE.md#for-developers) into a `Templates` folder beside the project folder.
-2. In Grove, choose **Project → Build standalone game…** and select an output folder outside the project.
-3. Run `Game.exe` on Windows, `Game.app` on macOS or `./Game` on Linux. Share the entire output folder, including the license files.
 
-[English commands](docs/PHRASES.md) · [Example games](docs/FIRST_GAMES.md) · [AI setup](docs/CP10-AI.md) · [Restore a backup](docs/RECOVERY.md)
+1. Copy the [Godot 4.8 release template for your platform](docs/STANDALONE.md#for-developers) into a `Templates` folder beside the project folder.
+2. Choose **Project -> Build standalone game...** and pick an output folder outside the project.
+3. Run `Game.exe` on Windows, `Game.app` on macOS, or `./Game` on Linux. Share the entire output folder, including `LICENSE`, `THIRD_PARTY_NOTICES.txt`, and `ASSET_CREDITS.txt`.
+
+## Guides
+
+- [Place and edit objects](docs/ROOMS.md) for handles, camera controls, object IDs, and room commands.
+- [Welcome guide](docs/WELCOME.md) for the built-in Firefly Grove tutorial.
+- [Your first game in Grove](docs/FIRST_GAMES.md) for three ten-minute starter games (Tin Orchard, Paper Moon, Bell Sprint).
+- [Offline commands](docs/PHRASES.md) for the built-in command syntax.
+- [ChatGPT plan and AI setup](docs/CP10-AI.md) for browser OAuth sign-in, game drafting, data handling, and error recovery.
+- [Local models](docs/MODELS.md) for Ollama, the GGUF bridge, and `grove.agents.json` specialist roles.
+- [Share a desktop game](docs/STANDALONE.md) for standalone builds, templates, and `.pck` export.
+- [Backups and recovery](docs/RECOVERY.md) for restoring earlier versions and handling interrupted writes.
+- [Check the game after an edit](docs/CI.md) for saved game checks and CI runs.
+- [Install desktop bundles](docs/INSTALL.md) for packaged archives and project paths.
+- [Verification and tests](docs/TESTING.md) for running the test suite.
+- [Support](SUPPORT.md) and [Contributing](CONTRIBUTING.md).

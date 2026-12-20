@@ -82,6 +82,14 @@ func run():
 	s.input.text = "Make it shimmer like wet sea glass"
 	s._submit()
 	check(s.pending.is_empty() and "AI setup" in s.info.get_parsed_text(),"Unparsed free-form prompt guides to AI setup")
+	s.input.text = "Make it look like an antique brass telescope on a tripod, pointed at the sky."
+	s._submit()
+	var message=s.info.get_parsed_text()
+	check("Line 1" in message and "offline command" in message and "Unknown reference" not in message and "Create it first" not in message,"No invented object name in the offline error")
+	check("Open AI setup" in message and "Offline commands" in message,"Keep the setup and command links")
+	check("Unknown reference" in s.English.plan("Color Missing Lamp red.",s.db.world,s.focus).get("error",""),"Real name lookup errors remain specific")
+	s.inspector_btn.pressed.emit()
+	check(s.details.visible and s.db.world.props.rations.name in s.info.get_parsed_text() and not s.showing_error,"Details returns from the error to the selection")
 	s.no_provider_mode = Studio.NoProviderMode.BLOCK_AND_PROMPT
 	s.input.text = "Color it red."
 	s._submit()
