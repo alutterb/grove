@@ -41,7 +41,7 @@ export async function loadGGUF(file) {
   let busy = false
   return {
     name,
-    async plan(prompt, signal, system) {
+    async plan(prompt, signal, system, onTextChunk) {
       if (busy) throw Error('A generation is already running.')
       signal?.throwIfAborted()
       const systemPrompt = groveSystem(system)
@@ -54,7 +54,7 @@ export async function loadGGUF(file) {
         ctx = await model.createContext({contextSize:Math.max(1024,n+(compact ? 700 : 2200)), threads:4})
         signal?.throwIfAborted()
         session = new LlamaChatSession({contextSequence:ctx.getSequence(), systemPrompt})
-        return await session.prompt(prompt, {grammar, temperature:0, maxTokens:compact ? 250 : 1840, seed:42, signal})
+        return await session.prompt(prompt, {grammar, temperature:0, maxTokens:compact ? 250 : 1840, seed:42, signal, onTextChunk})
       } finally {
         try { session?.dispose() }
         finally {

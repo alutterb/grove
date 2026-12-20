@@ -9,12 +9,16 @@ function serve(models) {
   const registry = new Map(models.map(model => [model.name, model]))
   if (!registry.size || registry.size !== models.length) throw Error('Supply unique GGUF filenames.')
   return createServer({ requestTimeout: 10000, headersTimeout: 6000 }, async (req, res) => {
-    function send(status, payload) {
-      if (res.destroyed || res.writableEnded) return
+    function start(status, type) {
       res.writeHead(status, {
-        'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin'
       })
+    }
+    function send(status, payload) {
+      if (res.destroyed || res.writableEnded) return
+      if (res.headersSent) return res.end(JSON.stringify(payload) + '\n')
+      start(status, 'application/json')
       res.end(JSON.stringify(payload))
     }
     const fail = (status, error) => send(status, {error})
@@ -46,8 +50,15 @@ function serve(models) {
     const abort = new AbortController()
     res.once('close', () => abort.abort())
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(175000)])
+    // Keep normal JSON errors until the first token. Once streaming, end
+    // with exactly one raw result or error record, even if generation fails.
+    const onTextChunk = data.stream === true ? delta => {
+      if (!delta || signal.aborted || res.destroyed || res.writableEnded) return
+      if (!res.headersSent) start(200, 'application/x-ndjson')
+      res.write(JSON.stringify({delta}) + '\n')
+    } : undefined
     try {
-      const raw = await registry.get(model).plan(prompt, signal, system)
+      const raw = await registry.get(model).plan(prompt, signal, system, onTextChunk)
       send(200, {raw})
     } catch (e) {
       const context = e.message?.includes('local context')

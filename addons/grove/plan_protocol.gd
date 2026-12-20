@@ -150,39 +150,67 @@ static func models(doc:Dictionary)->Array:
 static func request(model:String,instruction:String,prompt:String)->Dictionary:
 	return {"model":model,"instructions":instruction,"input":[{"role":"user","content":prompt}],"store":false,"stream":true}
 
+# Use the same SSE decoder for incremental reads and recorded responses.
 static func completion(stream:String)->Dictionary:
-	var rejected={"error":"The model response was interrupted or refused. No changes were applied."}
-	var text=""
-	var done=false
-	for event in stream.replace("\r\n","\n").split("\n\n",false):
-		var raw=[]
-		for line in event.split("\n"):
-			if line.begins_with("data:"):raw.append(line.substr(5).strip_edges())
-		if not raw:continue
-		var body="\n".join(raw)
-		if body=="[DONE]":break
-		var data=parse(body)
-		if not data.has("type"):return rejected
+	var reader=Completion.new()
+	for line in stream.split("\n"):
+		reader.line(line.trim_suffix("\r"))
+	return reader.finish()
+
+class Completion:
+	var _data=PackedStringArray()
+	var _text=""
+	var _done=false
+	var _ended=false
+	var _rejected=false
+	var _on_delta:Callable
+
+	func _init(on_delta:Callable=Callable()):
+		_on_delta=on_delta
+
+	func line(value:String):
+		if _rejected or _ended:return
+		if value.begins_with("data:"):
+			_data.append(value.substr(5).strip_edges())
+		elif value.is_empty() and not _data.is_empty():
+			var body="\n".join(_data)
+			_data.clear()
+			if body=="[DONE]":
+				_ended=true
+				return
+			_rejected=not _event(body)
+
+	func _event(body:String)->bool:
+		var json=JSON.new()
+		if json.parse(body)!=OK or not json.data is Dictionary:return false
+		var data=json.data
+		if not data.has("type"):return false
 		match data.type:
-			"error","response.failed","response.incomplete","response.cancelled","response.refusal.delta","response.refusal.done":return rejected
+			"error","response.failed","response.incomplete","response.cancelled","response.refusal.delta","response.refusal.done":return false
 			"response.output_text.delta":
-				if done or not data.get("delta") is String:return rejected
-				text+=data.delta
+				if _done or not data.get("delta") is String:return false
+				_text+=data.delta
+				if data.delta and _on_delta.is_valid():_on_delta.call(data.delta)
 			"response.completed":
-				if done or not data.get("response") is Dictionary:return rejected
+				if _done or not data.get("response") is Dictionary:return false
 				var response=data.response
-				if response.get("status")!="completed" or response.get("error"):return rejected
+				if response.get("status")!="completed" or response.get("error"):return false
 				var full=""
 				if response.get("output") is Array:
 					for item in response.output:
 						if not item is Dictionary or item.get("type")!="message":continue
-						if not item.get("content") is Array:return rejected
+						if not item.get("content") is Array:return false
 						for part in item.content:
-							if not part is Dictionary or part.get("type")!="output_text" or not part.get("text") is String:return rejected
+							if not part is Dictionary or part.get("type")!="output_text" or not part.get("text") is String:return false
 							full+=part.text
 				if full:
-					if text and text!=full:return rejected
-					text=full
-				done=true
-	if not done or not text.strip_edges():return rejected
-	return {"raw":text.strip_edges()}
+					if _text and _text!=full:return false
+					_text=full
+				_done=true
+		return true
+
+	func finish()->Dictionary:
+		line("")
+		if _rejected or not _done or not _text.strip_edges():
+			return {"error":"The model response was interrupted or refused. No changes were applied."}
+		return {"raw":_text.strip_edges()}

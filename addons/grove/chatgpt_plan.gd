@@ -4,6 +4,7 @@ extends RefCounted
 ## The persisted registration contains no OAuth tokens, prompt or email.
 const P=preload("res://addons/grove/plan_protocol.gd")
 const REG="user://grove_registration.cfg"
+var _transport=preload("res://addons/grove/model_http.gd").new()
 var enabled=false
 var selected=""
 var catalog=[]
@@ -74,21 +75,14 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
 	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return problem(0)
 	if api!=bool(bearer.length()) or "\n" in bearer or "\r" in bearer:return problem(401)
-	var req=HTTPRequest.new()
-	req.max_redirects=0
-	req.timeout=150 if url.ends_with("/responses") else 25
-	req.body_size_limit=4194304
-	node.add_child(req)
 	var headers=PackedStringArray()
 	if api:headers.append("Authorization: Bearer "+bearer)
 	if payload:headers.append("Content-Type: "+("application/json" if api else "application/x-www-form-urlencoded"))
-	if url.ends_with("/responses"):headers.append("Accept: text/event-stream")
-	var start=req.request(url,headers,HTTPClient.METHOD_POST if payload else HTTPClient.METHOD_GET,payload)
-	if start!=OK:
-		req.queue_free()
-		return problem(0)
-	var reply=await req.request_completed
-	req.queue_free()
+	var reader
+	if url.ends_with("/responses"):
+		headers.append("Accept: text/event-stream")
+		reader=P.Completion.new(node.text_delta.emit)
+	var reply=await _transport.request(node,url,headers,payload,150 if reader else 25,4194304,reader)
 	if reply[0]!=HTTPRequest.RESULT_SUCCESS:return problem(0)
 	if reply[1]!=200:
 		var issue=problem(reply[1])
@@ -98,9 +92,8 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		if details is Dictionary and details.get("code") is String and P.safe(details.code):issue.code=details.code.left(100)
 		return issue
 	if url==P.REVOKE:return {"revoked":true}
-	var raw=reply[3].get_string_from_utf8()
-	if url.ends_with("/responses"):return P.completion(raw)
-	var data=P.parse(raw)
+	if reader:return reader.finish()
+	var data=P.parse(reply[3].get_string_from_utf8())
 	if not data or data.has("error"):return problem(0)
 	return data
 
