@@ -204,16 +204,18 @@ static func _edits(view:Dictionary,found:Dictionary)->Array:
 
 # Nodes the designer added, copied or deleted in Godot. A plain copy of a
 # handle becomes a Grove put of a copy of its current record, with a fresh ID,
-# where the copy sits. A deleted handle becomes a Grove remove. Grove's own
-# checks decide in _apply: build() puts back the handle of a record Grove
-# keeps, and reconcile() turns a copy Grove does not add into a plain node that
-# stays in the view only. Added nodes, changed types and scripts stay in the
-# view only. Returns {"ops":[], "copies":[], "notes":[]}; copies pairs each
-# copy node with its put.
+# where the copy sits; a room member copied with its room joins the room's
+# copy. A deleted handle becomes a Grove remove. Grove's own checks decide in
+# _apply: build() puts back the handle of a record Grove keeps, and
+# reconcile() turns a copy Grove does not add into a plain node that stays in
+# the view only. Added nodes, changed types and scripts stay in the view only.
+# Returns {"ops":[], "copies":[], "notes":[]}; copies pairs each copy node
+# with its put.
 static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)->Dictionary:
 	var base=view.base
 	var result={"ops":[],"copies":[],"notes":[]}
 	var taken=RoomDesign._taken(w)
+	var rooms={}
 	# Puts go before removes, so removing a room shell also clears the room_id
 	# of a copied member.
 	for node in found.copies:
@@ -240,8 +242,11 @@ static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)-
 		var copy_id=RoomDesign._unique(taken,id,true)
 		value.name=RoomDesign._unique(taken,value.name)
 		var op={"op":"put","table":t,"id":copy_id,"value":value}
+		if RoomGroup.is_room(value): rooms[id]=copy_id
 		result.ops.append(op)
 		result.copies.append({"node":node,"op":op})
+	for op in result.ops:
+		if op.value.get("room_id") in rooms: op.value.room_id=rooms[op.value.room_id]
 	# A copy that carries the key of a missing handle means a cut and paste
 	# or a type change, not a delete.
 	var carried={}
