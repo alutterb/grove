@@ -6,6 +6,7 @@ extends SceneTree
 const Parse = preload("res://runtime/script_parse.gd")
 const State = preload("res://runtime/state.gd")
 const Store = preload("res://addons/grove/workspace.gd")
+const Explorer = preload("res://addons/grove/explorer.gd")
 
 # Each line runs inside "on start:".
 const ESCAPES = [
@@ -67,6 +68,9 @@ func check(ok:bool,label:String) -> bool:
 func run():
 	rejects()
 	limits()
+	game_functions()
+	events()
+	values()
 	world_checks()
 	tripwire()
 	print("Script containment · %d checks, %d failures"%[checks,failures])
@@ -91,8 +95,7 @@ func rejects():
 	check(Parse.parse(nested).get("error","").contains("Nest blocks"), "Rejected deep blocks")
 	check(Parse.parse("on start:\n\tpass\n".repeat(400)).get("error","").contains("lines"), "Rejected a long script")
 
-func play(source:String) -> State:
-	var w = Store.blank()
+func play(source:String, w:=Store.blank()) -> State:
 	w.scripts = {"probe":{"name":"Probe","source":source}}
 	var state = State.new()
 	state.reset(w)
@@ -126,6 +129,75 @@ func limits():
 	state = play("var log = []\non start:\n\tvar x = [1, 2][5]")
 	check(state.script_error.contains("no entry"), "Stopped an index outside the list")
 
+# Each game function, called from a script, reads or changes the game state.
+func game_functions():
+	var w = Store.blank()
+	w.zones.camp = {"name":"Camp","style":"empty"}
+	w.items.coin = {"name":"Coin","kind":"key"}
+	w.enemies.wight = {"name":"Wight","zone":"main","pos":[6,-6]}
+	var state = play("""var seen = []
+on start:
+	set_hp(40)
+	set_flag("gate", true)
+	add_xp(15)
+	seen = [give("coin", 3), take("coin", 1), take("coin", 9), item_count("coin")]
+	seen += [flag("gate"), defeated("wight"), hp(), xp(), zone(), dt()]
+	say("Hello")
+	status("Day 1")
+	move_to("camp", 2, 3)
+	seen += [zone()]""", w)
+	var d = state.data
+	check(state.script_error == "" and d.scripts.probe.seen == [true, true, false, 2.0, true, false, 40.0, 15.0, "main", 0.0, "camp"], "Read functions report the game · " + state.script_error + str(d.get("scripts")))
+	check(d.hp == 40 and d.flags.gate == true and d.xp == 15 and d.inventory.coin == 2, "set_hp, set_flag, add_xp, give and take change the game")
+	check(state.scripts.take_messages() == ["Hello"] and d.script_status == "Day 1", "say and status reach the HUD")
+	check(d.zone == "camp" and d.pos == [2.0, 3.0] and state.scripts.moved, "move_to moves the player")
+	var covered = ["hp","xp","zone","dt","flag","item_count","defeated","set_hp","set_flag","give","take","add_xp","move_to","say","status"]
+	check(covered.size() == Parse.GAME.size() and Parse.GAME.has_all(covered), "Every game function is covered above")
+
+func events():
+	var w = Store.blank()
+	w.props.altar = {"name":"Altar","zone":"main","kind":"console","pos":[0,3]}
+	var state = play("on use altar:\n\tset_hp(55)", w)
+	var error = state.interact("altar")
+	check(error == "" and state.data.hp == 55, "Using a plain prop runs its on use handler · " + error)
+	state = play("var falls = 0\non key \"1\":\n\tset_hp(0)\non key \"2\":\n\tset_hp(0)\non fall:\n\tfalls += 1\n\tif falls == 1:\n\t\tset_hp(30)\n\telse:\n\t\tset_hp(0)")
+	state.run_scripts([["key","1"]])
+	check(state.data.hp == 30 and state.data.scripts.probe.falls == 1, "set_hp(0) runs on fall, which can bring the player back")
+	state.run_scripts([["key","2"]])
+	check(state.script_error == "" and state.data.hp == 0 and state.data.scripts.probe.falls == 2, "set_hp(0) inside on fall does not run on fall again")
+	w = Store.blank()
+	w.zones.camp = {"name":"Camp","style":"empty"}
+	w.goals = {"trip":{"name":"Trip","steps":[{"on":"enter","target":"camp","label":"Arrive"}],"effects":{"flags":{"arrived":true}}}}
+	state = play("var greeted = false\non key \"1\":\n\tmove_to(\"camp\", 0, 0)\non enter camp:\n\tgreeted = true", w)
+	state.run_scripts([["key","1"]])
+	check(state.data.zone == "camp" and state.data.goals.trip == 1 and state.data.flags.get("arrived", false) and state.data.scripts.probe.greeted, "move_to into another zone runs goal steps and on enter")
+	state = play("on key \"1\":\n\tmove_to(\"camp\", 0, 0)\non enter camp:\n\tmove_to(\"main\", 0, 0)\non enter main:\n\tmove_to(\"camp\", 0, 0)", w)
+	error = state.run_scripts([["key","1"]])
+	check(error.contains("steps") and state.data.zone == "main", "Moves that bounce between zones stop at the step limit · " + error)
+	state = play("var count = 0\non key \"1\":\n\tcount += 1")
+	var snapshot = state.data
+	state.data = snapshot.duplicate()
+	state.run_scripts([["key","1"]])
+	check(state.data.scripts.probe.count == 1 and snapshot.scripts.probe.count == 0, "A handler leaves an earlier snapshot's variables alone")
+	w = Store.blank()
+	w.actors.guard = {"name":"Guard","zone":"main","pos":[2,0]}
+	w.props.bell = {"name":"Bell","zone":"main","kind":"console","pos":[0,3]}
+	w.goals = {"talk":{"name":"Talk","steps":[{"on":"talk","target":"guard","label":"Talk"}]},
+		"ring":{"name":"Ring","steps":[{"on":"interact","target":"bell","label":"Ring"}]}}
+	w.scripts = {"probe":{"name":"Probe","source":"var names = []\non talk guard:\n\tsay(names[0])"}}
+	var report = Explorer.explore(w)
+	check(report.paths.has("goal.ring") and not report.paths.has("goal.talk"), "A script error fails only its own route · " + str(report.lines))
+
+# Values are only numbers, booleans, text, lists and dictionaries, and only
+# declared variables reach a save.
+func values():
+	var state = play("func first():\n\tpass\non start:\n\tvar x = first()")
+	check(state.script_error.contains("line 4: first returns no value"), "Using a function without a result stops · " + state.script_error)
+	state = play("on start:\n\tvar x = say(\"hi\")")
+	check(state.script_error.contains("say returns no value"), "Using a game function without a result stops · " + state.script_error)
+	state = play("var n = 0\non start:\n\tif n > 0:\n\t\tvar msg = \"x\"\n\telse:\n\t\tmsg = \"y\"\n\t\tn = 1")
+	check(state.script_error == "" and state.data.scripts.probe == {"n":1.0} and state._valid_data(state.data), "A name set without var stays local and the game still saves · " + str(state.data.scripts))
+
 func world_checks():
 	var w = Store.blank()
 	w.scripts = {"thief":{"name":"Thief","source":"on start:\n\tOS.execute(\"rm\", [])"}}
@@ -133,6 +205,9 @@ func world_checks():
 	check(verdict.get("error","").contains("scripts.thief.source Line 2"), "The world check rejects an escaping script · " + str(verdict.get("error","")))
 	w.scripts = {"door":{"name":"Door","source":"on use missing_lever:\n\tsay(\"Click\")"}}
 	check(Store.verify(w).get("error","").contains("missing props.missing_lever"), "A handler must name an existing record")
+	w.scripts = {"healer":{"name":"Healer","source":"on start:\n\tgive(\"healing_potion\", 1)\n\tif defeated(\"ghost\"):\n\t\tmove_to(\"crypt\", 0, 0)"}}
+	var error = Store.verify(w).get("error","")
+	check(error.contains("missing items.healing_potion") and error.contains("missing enemies.ghost") and error.contains("missing zones.crypt"), "Record IDs written in game calls must exist · " + error)
 	var plan = {"ops":[{"op":"put","table":"scripts","id":"clock","value":{"name":"Clock","source":"on start:\n\tstatus(\"Day 1\")"}}]}
 	var applied = Store.apply(Store.blank(), plan)
 	check(applied.has("world") and applied.world.scripts.clock.name == "Clock", "A put adds the scripts table")
@@ -145,8 +220,8 @@ func tripwire():
 	const FORBIDDEN = [".call(", "callv", "Expression", "load(", "str_to_var", "bytes_to_var", "GDScript.", "ClassDB",
 		"Engine", "OS.", "FileAccess", "DirAccess", "HTTP", "get_tree", "get_node", "Callable", "instantiate", "JavaScript",
 		"ResourceLoader", "set_script", ".set(", "emit_signal", "connect(", "Object", "Node"]
-	const ALLOWED = ['preload("res://runtime/script_parse.gd")', 'preload("res://runtime/settings.gd")']
-	for path in ["res://runtime/script_parse.gd", "res://runtime/script_run.gd"]:
+	const ALLOWED = ['preload("res://runtime/script_parse.gd")', 'preload("res://runtime/settings.gd")', 'preload("res://runtime/script_helpers.gd")']
+	for path in ["res://runtime/script_parse.gd", "res://runtime/script_run.gd", "res://runtime/script_helpers.gd"]:
 		var lines = FileAccess.get_file_as_string(path).split("\n")
 		var found = []
 		for i in lines.size():
@@ -155,6 +230,3 @@ func tripwire():
 			for word in FORBIDDEN:
 				if code.contains(word): found.append("%d %s" % [i+1, word])
 		check(found.is_empty(), path.get_file() + " names no engine API · " + ", ".join(found))
-	var runner = FileAccess.get_file_as_string("res://runtime/script_run.gd")
-	for name in Parse.GAME:
-		check(runner.contains('"%s"' % name), "The interpreter handles game function " + name)

@@ -8,6 +8,7 @@ const Store = Studio.Store
 const State = preload("res://runtime/state.gd")
 const Game = preload("res://runtime/game.gd")
 const Pack = preload("res://addons/grove/pack.gd")
+const Migration = preload("res://runtime/migration.gd")
 const REQUEST = "A barrow raid with a party of four. The player switches between them with the number keys, and a hero who falls is gone for good."
 const PARTY = """# Four heroes. Keys 1 to 4 pick the leader. A hero who falls stays dead.
 var names = ["Mara", "Ilo", "Bren", "Sefa"]
@@ -87,6 +88,14 @@ const SECOND = {"missing":["Portraits for each hero: Grove has no character art 
 	{"op":"put","table":"props","id":"camp_sign","value":{"name":"Camp sign","zone":"camp","kind":"sign","pos":[0,-3],"text":"Rest here."}}
 ]}
 
+# Records the world error the game would show, without the load failure line
+# the suite reads as a failure.
+class Probe:
+	extends "res://runtime/game.gd"
+	var message := ""
+	func _world_error(reason: String) -> void:
+		message = reason
+
 class Provider extends "res://addons/grove/model_http.gd":
 	var calls = []
 	var replies = []
@@ -134,6 +143,7 @@ func run():
 		await edit(w)
 		play(screen.db.world)
 		await live(screen.db.world)
+	await stops()
 	check("runtime/script_parse.gd" in Pack.CONTENT and "runtime/script_run.gd" in Pack.CONTENT,"Exported games carry the interpreter")
 	screen.free()
 	for file in [path,path+".bak",path+".grove-tmp",slot,slot+".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
@@ -158,6 +168,10 @@ func draft() -> Dictionary:
 	check("Listens for   start, key 1, key 2, key 3, key 4, fall" in review,"The review says what a script listens for")
 	check("Changes   HUD messages, health, HUD status" in review and "Changes   player position" not in review,"The review says what a script changes · "+review.substr(review.find("Changes"),80))
 	check(review.find("SCRIPTS") < review.find("NOT BUILT") and "Portraits for each hero" in review,"Scripts sit above what stays not built")
+	screen._select("scripts","party")
+	check("switch_to(0)" in screen.info.get_parsed_text() and "Edit script" not in screen.info.get_parsed_text(),"A script in a preview is read-only")
+	screen._follow({"edit_script":"party"})
+	check(not is_instance_valid(screen.external) or screen.external.find_child("Source",true,false) == null,"Editing waits for Apply")
 	screen._accept()
 	check(screen.db.world==w and Store.read_world(path).world.scripts.party.source==PARTY,"Apply saves the scripts")
 	return w
@@ -222,6 +236,12 @@ func play(w:Dictionary):
 	check(not loaded._valid_data(tampered),"A save with unknown script variables is refused")
 	for i in 3: loaded.hurt(500)
 	check(loaded.data.hp==0 and loaded.data.script_status.count("(fallen)")==4,"When every hero falls the game ends")
+	var renamed = w.duplicate(true)
+	renamed.scripts.party.source = PARTY.replace("lead","leader")
+	check(Migration.prepare(w,renamed).get("error","").contains("variable names"),"Saves cannot carry over renamed script variables")
+	var reworded = w.duplicate(true)
+	reworded.scripts.party.source = PARTY.replace("takes the lead.","steps up.")
+	check(Migration.prepare(w,reworded).has("world"),"Saves carry over a script edit that keeps its variables")
 
 func live(w:Dictionary):
 	var game_path = "user://game-scripts-play-%s.json"%Time.get_ticks_usec()
@@ -245,6 +265,36 @@ func live(w:Dictionary):
 		for i in 3: g.state.hurt(500)
 		for i in 2: await physics_frame
 		check(g.panel=="death","The death panel opens when the whole party has fallen")
+	g.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
+
+# A script error stops the game with the script, line and reason, even behind
+# the death panel, and a world file holding an escaping script never boots.
+func stops():
+	var w = Store.blank()
+	w.enemies.wight = {"name":"Wight","zone":"main","pos":[20,-20]}
+	w.scripts = {"probe":{"name":"Probe","source":"var names = []\non fall:\n\tsay(names[0])"}}
+	var game_path = "user://game-scripts-stop-%s.json"%Time.get_ticks_usec()
+	check(Store.export_world(w,game_path)=="","Publish a game whose on fall fails")
+	var g = Probe.new()
+	g._world_path = game_path
+	root.add_child(g)
+	for i in 4: await physics_frame
+	g.state.hurt(500)
+	g.open_panel("death")
+	for i in 2: await physics_frame
+	check(g.state.data.hp == 0 and "scripts.probe line 3" in g.message,"A failing on fall stops the game behind the death panel · "+g.message)
+	g.free()
+	w.scripts = {"thief":{"name":"Thief","source":"on start:\n\tOS.execute(\"rm\", [])"}}
+	var file = FileAccess.open(game_path,FileAccess.WRITE)
+	file.store_string(JSON.stringify(w))
+	file.close()
+	check("scripts.thief.source Line 2" in Store.read_world(game_path).get("error",""),"Loading a world file with an escaping script fails its check")
+	g = Probe.new()
+	g._world_path = game_path
+	root.add_child(g)
+	await physics_frame
+	check(not g._active and "scripts.thief.source Line 2" in g.message,"An exported game refuses that world at load · "+g.message)
 	g.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
 

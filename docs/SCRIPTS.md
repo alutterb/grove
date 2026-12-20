@@ -51,7 +51,7 @@ Scripts look like GDScript and use tab or space indentation.
 | Part | Forms |
 | --- | --- |
 | Top level | `var name = value` keeps its value for the whole game and goes into saves. `func name(a, b):` defines a function. `on EVENT:` handles an event. |
-| Events | `on start` (a new game), `on tick` (20 times a second during play), `on fall` (health reached 0), `on key "1"`, `on use PROP_ID`, `on talk ACTOR_ID`, `on defeat ENEMY_ID`, `on enter ZONE_ID` (through a portal) |
+| Events | `on start` (a new game), `on tick` (20 times a second during play), `on fall` (health reached 0, from a hit or a script's `set_hp`), `on key "1"`, `on use PROP_ID`, `on talk ACTOR_ID`, `on defeat ENEMY_ID`, `on enter ZONE_ID` (through a portal or `move_to`) |
 | Statements | `var`, `=`, `+=`, `-=`, `list[i] = x`, `if`/`elif`/`else`, `for x in list` or `range(n)`, `while`, `break`, `continue`, `return`, `pass`, a call on its own line |
 | Values | numbers, `"text"`, `true`, `false`, `[lists]`, `{"key": value}` with text keys |
 | Operators | `+ - * / %`, `== != < <= > >=`, `and or not`, `in`. `+` joins two lists or two texts. Use `str(n)` to add a number to text. |
@@ -71,13 +71,15 @@ Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries
 | `set_flag(id, true)` | Sets or clears a flag, as a dialogue effect does |
 | `give(item_id, n)`, `take(item_id, n)` | Adds or removes items. Returns false when the pack is full or holds too few. |
 | `add_xp(n)` | Adds experience |
-| `move_to(zone_id, x, z)` | Moves the player inside a zone |
+| `move_to(zone_id, x, z)` | Moves the player to a point in a zone. Moving to another zone counts as entering it, as a portal does. |
 | `say(text)` | A short HUD message |
 | `status(text)` | One HUD line that stays until the script changes it |
 
+`set_hp`, `set_flag`, `add_xp`, `move_to`, `say` and `status` return no value, and neither does a function that reaches its end or a bare `return`. Using such a result, for example in `var x = say("hi")`, stops the game. When a handler takes health to 0 with `set_hp`, the `on fall` handlers run after it finishes. A `set_hp(0)` inside `on fall` does not run `on fall` again.
+
 ## Limits
 
-Grove checks a script when it enters the world (a model reply, your edit, or loading the project or an exported game). The first problem stops the check, and the review or world check shows it with its line number. A script with a problem never runs.
+Grove checks a script when it enters the world (a model reply, your edit, or loading the project or an exported game). Every record ID a handler names, and every ID written as text in `give`, `take`, `item_count`, `defeated` or `move_to`, must exist. The first problem stops the check, and the review or world check shows it with its line number. A script with a problem never runs.
 
 - A script holds at most 16,384 characters and 400 lines, blocks nest at most 8 deep, and an expression nests at most 20 deep.
 - One event may run at most 20,000 steps, and functions call each other at most 16 deep.
@@ -87,7 +89,7 @@ A script that breaks a limit while running, or makes an error such as reading pa
 
 ## Saves and exported games
 
-Each save keeps every script's variables and the HUD status line. Loading checks that the variable names match the scripts and that each value fits the limits. Changing a script changes the world, so Grove treats saves made before the change the way it treats saves after any other world edit. See [named saves](SAVES.md).
+Each save keeps every script's variables and the HUD status line. Loading checks that the variable names match the scripts and that each value fits the limits. Changing a script changes the world, so Grove treats saves made before the change the way it treats saves after any other world edit. See [named saves](SAVES.md). Saves cannot carry over an edit that adds or removes a script or changes its variable names. Start a new run after such an edit.
 
 Exported games carry their scripts like every other record, and the interpreter ships with the game. The exported game checks each script again when it loads.
 

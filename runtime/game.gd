@@ -215,9 +215,11 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 			if step.on == "interact":
 				_triggers[step.target] = true
 	state.reset(w, fingerprint)
-	if state.component_error:
-		_world_error(state.component_error)
+	var stopped = state.component_error if state.component_error else state.script_error
+	if stopped:
+		_world_error(stopped)
 		return
+	for id in state.scripts.used: _triggers[id] = true
 	saves.reset(state,save_prefix)
 	hud.language=Locales.current(w)
 	hud.languages=Locales.available(w)
@@ -633,6 +635,9 @@ func _after_scripts() -> void:
 
 func _physics_process(dt: float) -> void:
 	if not _active:
+		return
+	if state.script_error:
+		_world_error(state.script_error)
 		return
 	if _pages:
 		_pages.tick(state.data.zone, Vector2(player.position.x, player.position.z))
@@ -1121,7 +1126,7 @@ func interact_id(id: String, table: String = "") -> void:
 			_log_entry = note
 			open_panel("note")
 		elif state.data.talk == "":
-			var advanced = bound or before != state.data.get("goals", {}) or timers != state.data.get("timers",{}) or memories != state.data.get("memories",{})
+			var advanced = bound or state.scripts.used.has(id) or before != state.data.get("goals", {}) or timers != state.data.get("timers",{}) or memories != state.data.get("memories",{})
 			hud.tell(def.name + ("   /   Activated" if advanced else "   /   No change"), 1.6)
 			fx.cue("confirm" if advanced else "locked")
 	if is_station: station = {"table":table,"id":id}

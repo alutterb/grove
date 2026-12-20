@@ -292,14 +292,19 @@ func _stage_event(mutable: Array = [], force: bool = false) -> Dictionary:
 
 func _dispatch(before: Dictionary, events: Array, position: Array = []) -> String:
 	if not before.is_empty():
-		var error = Goals.fire_many(self, events)
+		var error = progress(events, before.zone, before.pos, position)
 		if not error.is_empty():
 			data = before
 			return error
-		if data.has("memories"):
-			Residents.observe(self,events,before.zone,before.pos,position)
-			Diplomacy.sync(world,data)
 	return run_scripts(events)
+
+## Goal steps and the residents who witness these events.
+func progress(events: Array, zone: String, pos: Array, position: Array = []) -> String:
+	var error = Goals.fire_many(self, events)
+	if error.is_empty() and data.has("memories"):
+		Residents.observe(self,events,zone,pos,position)
+		Diplomacy.sync(world,data)
+	return error
 
 ## Script handlers for these events. A script error stops the game, so it
 ## stays in script_error for the controller to show.
@@ -414,7 +419,7 @@ func interact(prop_id: String) -> String:
 			data.yaw = 0.0
 			events.append(["enter", prop.to])
 		_:
-			if not bound and talk.is_empty() and prop.get("text", "").is_empty() and not Goals.targets(world, "interact", prop_id) and not Exchange.has_station(world,"props",prop_id) and not Residents.targets(world,prop_id):
+			if not bound and talk.is_empty() and prop.get("text", "").is_empty() and not Goals.targets(world, "interact", prop_id) and not Exchange.has_station(world,"props",prop_id) and not Residents.targets(world,prop_id) and not scripts.used.has(prop_id):
 				return "Nothing to interact with."
 	data.talk = talk
 	return _dispatch(before, events)

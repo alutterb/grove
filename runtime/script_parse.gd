@@ -25,6 +25,8 @@ const GAME = {"hp":0,"xp":0,"zone":0,"dt":0,"flag":1,"item_count":1,"defeated":1
 	"set_hp":1,"set_flag":2,"give":2,"take":2,"add_xp":1,"move_to":3,"say":1,"status":1}
 const KEYWORDS = ["var","func","on","if","elif","else","for","in","while","break","continue","return","pass","and","or","not","true","false"]
 const COMPARE = ["==","!=","<","<=",">",">=","in"]
+# Game functions whose first argument names a record, checked like any reference.
+const RECORDS = {"item_count":"items","defeated":"enemies","give":"items","take":"items","move_to":"zones"}
 # What the review shows a game function changes.
 const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"items","add_xp":"XP","move_to":"player position","say":"HUD messages","status":"HUD status"}
 
@@ -475,6 +477,8 @@ func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, pr
 			elif node.args.size() != arity:
 				_fail("%s takes %d argument%s." % [node.name, arity, "" if arity == 1 else "s"], node.line)
 			program.calls[node.name] = true
+			if RECORDS.has(node.name) and node.args and node.args[0].get("is") == "value" and node.args[0].value is String:
+				program.refs.append([RECORDS[node.name], node.args[0].value])
 			for arg in node.args: _check_expression(arg, globals, scope, program)
 		"op":
 			_check_expression(node.left, globals, scope, program)

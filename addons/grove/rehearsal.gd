@@ -144,9 +144,11 @@ func _step(op:String,args:PackedStringArray)->String:
 				if reason:return "Still locked · "+reason
 				# A consumed item or decoration is not an available interaction.
 				var previous=sim.data
+				var stopped=sim.script_error
 				sim.data=previous.duplicate(true)
 				var blocked=sim.interact(id)
 				sim.data=previous
+				sim.script_error=stopped
 				if blocked:return blocked
 				detail="Available"
 		"choose","leave","dialogue","variant","text":

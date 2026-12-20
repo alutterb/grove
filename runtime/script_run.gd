@@ -1,13 +1,15 @@
 @tool
 extends RefCounted
 ## Runs Grove scripts that script_parse.gd has checked. A script's values are
-## numbers, booleans, text, lists and dictionaries that this file builds. The
-## only way from a script to the game is _game below, which changes the game
-## state through the checks dialogue effects already use. Nothing here looks
-## up a method, class, file or node by a name taken from a script.
+## numbers, booleans, text, lists and dictionaries that this file and
+## script_helpers.gd build. The only way from a script to the game is _game
+## below, which changes the game state through the checks dialogue effects
+## already use. Nothing here looks up a method, class, file or node by a name
+## taken from a script.
 
 const Parse = preload("res://runtime/script_parse.gd")
 const Settings = preload("res://runtime/settings.gd")
+const Helpers = preload("res://runtime/script_helpers.gd")
 const STEPS = 20000
 const MAX_CALLS = 16
 const MAX_VALUES = 256
@@ -18,12 +20,15 @@ const NAMES = {"interact":"use","talk":"talk","defeat":"defeat","enter":"enter",
 static var _id_rule = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 
 var programs = {}
-# Free keys some script listens for, and every event name any script uses.
+# Free keys and props some script listens for, and every event name any
+# script uses.
 var keys = {}
+var used = {}
 var listened = {}
 # move_to ran: the game rebuilds the zone around the new position.
 var moved = false
 var _messages = []
+var _queue = []
 var _state
 var _id = ""
 var _steps = 0
@@ -35,6 +40,7 @@ var _returned = null
 func setup(w:Dictionary) -> String:
 	programs = {}
 	keys = {}
+	used = {}
 	listened = {}
 	var ids = w.get("scripts", {}).keys()
 	ids.sort()
@@ -45,6 +51,7 @@ func setup(w:Dictionary) -> String:
 		for handler in program.events:
 			listened[handler.event] = true
 			if handler.event == "key": keys[handler.target] = true
+			if handler.event == "use": used[handler.target] = true
 	return ""
 
 # A new game: each script's variables take their starting values in order,
@@ -65,26 +72,31 @@ func begin(state) -> String:
 # Run the handlers for these events, such as [["interact", "lever"]] or
 # [["tick"]]. All handlers of one call commit together or not at all.
 func fire(state, events:Array, dt:=0.0) -> String:
-	var wanted = []
-	for event in events:
-		if listened.has(NAMES.get(event[0], "")): wanted.append(event)
-	if wanted.is_empty(): return ""
+	_queue = events.filter(func(event): return listened.has(NAMES.get(event[0], "")))
+	if _queue.is_empty(): return ""
 	var before = state.data.duplicate()
-	before.scripts = state.data.scripts.duplicate(true)
+	state.data.scripts = before.scripts.duplicate(true)
+	state.data.equipped = before.equipped.duplicate()
 	_open(state)
 	_dt = dt
-	for event in wanted:
-		var target = event[1] if event.size() > 1 else null
-		for id in programs:
-			for handler in programs[id].events:
-				if handler.event != NAMES[event[0]] or handler.get("target") != target: continue
-				_id = id
-				_calls = 0
-				_block(handler.body, {})
-				if _error:
-					state.data = before
-					return _error
-	return ""
+	while _queue and not _error:
+		var event = _queue.pop_front()
+		_run(NAMES[event[0]], event[1] if event.size() > 1 else null)
+	if _error: state.data = before
+	return _error
+
+# Every handler for one event. A handler that takes health to 0 runs the
+# on fall handlers when it finishes, unless it is one of them.
+func _run(event:String, target) -> void:
+	for id in programs:
+		for handler in programs[id].events:
+			if handler.event != event or handler.get("target") != target: continue
+			var alive = _state.data.hp > 0
+			_id = id
+			_calls = 0
+			_block(handler.body, {})
+			if _error: return
+			if alive and _state.data.hp <= 0 and event != "fall": _run("fall", null)
 
 func take_messages() -> Array:
 	var lines = _messages
@@ -143,7 +155,7 @@ func _statement(s:Dictionary, locals:Dictionary) -> String:
 		"set":
 			_assign(s, locals)
 		"call":
-			_eval(s.call, locals)
+			if _spend(s.line): _call(s.call, locals)
 		"return":
 			_returned = null if s.value == null else _eval(s.value, locals)
 			if not _error: return "return"
@@ -186,8 +198,9 @@ func _assign(s:Dictionary, locals:Dictionary) -> void:
 	value = _stored(value)
 	var target = s.target
 	if target.is == "name":
-		if locals.has(target.name): locals[target.name] = value
-		else: _state.data.scripts[_id][target.name] = value
+		var values = _state.data.scripts[_id]
+		if values.has(target.name): values[target.name] = value
+		else: locals[target.name] = value
 		return
 	var container = _eval(target.target, locals)
 	var key = _eval(target.key, locals)
@@ -248,14 +261,19 @@ func _eval(node:Dictionary, locals:Dictionary):
 			if _error: return null
 			return _binary(node.op, a, b, node.line)
 		"call":
-			var args = []
-			for arg in node.args:
-				args.append(_eval(arg, locals))
-				if _error: return null
-			if programs[_id].funcs.has(node.name): return _user(programs[_id].funcs[node.name], args, node.line)
-			if Parse.HELPERS.has(node.name): return _helper(node.name, args, node.line)
-			return _game(node.name, args, node.line)
+			var result = _call(node, locals)
+			if result == null and not _error: _fail(node.line, "%s returns no value." % node.name)
+			return result
 	return null
+
+func _call(node:Dictionary, locals:Dictionary):
+	var args = []
+	for arg in node.args:
+		args.append(_eval(arg, locals))
+		if _error: return null
+	if programs[_id].funcs.has(node.name): return _user(programs[_id].funcs[node.name], args, node.line)
+	if Parse.HELPERS.has(node.name): return Helpers.run(self, node.name, args, node.line)
+	return _game(node.name, args, node.line)
 
 func _name(name:String, line:int, locals:Dictionary):
 	if locals.has(name): return locals[name]
@@ -379,43 +397,6 @@ func _binary(op:String, a, b, line:int):
 				"%": return _number(fmod(a, b), line)
 	return null
 
-func _helper(name:String, args:Array, line:int):
-	var x = args[0] if args else null
-	var numbers = args.all(func(v): return v is float or v is int)
-	match name:
-		"len":
-			if x is Array or x is Dictionary or x is String: return float(x.size() if not x is String else x.length())
-			_fail(line, "len needs a list, a dictionary or text.")
-			return null
-		"str":
-			var text = _text_of(x)
-			if text.length() > Parse.MAX_TEXT: _fail(line, "Text holds at most %d characters." % Parse.MAX_TEXT)
-			return text
-		"int":
-			if x is String and x.is_valid_float(): x = x.to_float()
-			if x is float or x is int: return _number(float(int(x)), line)
-			_fail(line, "int needs a number or text with a number.")
-			return null
-	if not numbers:
-		_fail(line, "%s needs numbers." % name)
-		return null
-	match name:
-		"range":
-			if x != floorf(x) or x < 0 or x > MAX_VALUES:
-				_fail(line, "range needs a whole number from 0 to %d." % MAX_VALUES)
-				return null
-			var items = []
-			for i in int(x): items.append(float(i))
-			return items
-		"min": return minf(args[0], args[1])
-		"max": return maxf(args[0], args[1])
-		"abs": return absf(x)
-		"floor": return floorf(x)
-		"ceil": return ceilf(x)
-		"round": return roundf(x)
-		"clamp": return clampf(args[0], args[1], args[2])
-	return null
-
 # The game functions. Each one checks its arguments and goes through the
 # same state checks as dialogue effects.
 func _game(name:String, args:Array, line:int):
@@ -451,12 +432,17 @@ func _game(name:String, args:Array, line:int):
 		"move_to":
 			var extent = Settings.extent(world)
 			if _record("zones", args[0], line) and _whole(args[1], -extent, extent, line, false) and _whole(args[2], -extent, extent, line, false):
+				var entered = args[0] != data.zone
 				data.zone = args[0]
 				data.pos = [float(args[1]), float(args[2])]
 				data.yaw = 0.0
 				if data.has("components"): data.component_phase = 0.0
 				_state._arrive(data, null)
 				moved = true
+				if entered:
+					var issue = _state.progress([["enter", args[0]]], args[0], data.pos)
+					if issue: _fail(line, issue)
+					_queue.append(["enter", args[0]])
 		"say":
 			if _text(args[0], line): _messages.append(args[0])
 		"status":

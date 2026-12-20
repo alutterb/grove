@@ -24,7 +24,11 @@ static func review(host, before:Dictionary, after:Dictionary) -> void:
 
 static func inspect(host, record:Dictionary, id:String) -> void:
 	_show(host, record, "")
-	host._link("Edit script", {"edit_script":id})
+	if _editable(host): host._link("Edit script", {"edit_script":id})
+
+# Edits start from the applied world, like every other edit in Studio.
+static func _editable(host) -> bool:
+	return not (host.busy or host.pending or host.request_context or host.focused)
 
 static func _show(host, record:Dictionary, state:String) -> void:
 	var program = Parse.parse(record.source)
@@ -43,6 +47,7 @@ static func _show(host, record:Dictionary, state:String) -> void:
 # The source in an editable box. Preview edit checks it, then opens the usual
 # review, so Apply saves it with undo.
 static func edit(host, id:String) -> void:
+	if not _editable(host): return
 	var record = host.db.world.scripts[id]
 	host._close_external()
 	host._open_right("SCRIPT   /   " + record.name.to_upper())
