@@ -7,7 +7,7 @@ You can build, preview, play, and export without any model. Offline commands han
 ## Try a local edit
 
 1. Open **Project -> Open sample (Last Relay)** and click **Apply**.
-2. Click **AI setup** in the prompt bar (or open **Project -> AI setup**). Select **Ollama** or **GGUF bridge**, click **Test connection**, pick a loaded model, and click **Use model** (or click **Use grove.agents.json defaults** to use your per-role config).
+2. Click **AI setup** in the prompt bar (or open **Project -> AI setup**). Select **Ollama** or **GGUF bridge**, click **Test connection**, pick a loaded model (and an **Effort** level if shown for Ollama), and click **Use model** (or click **Use grove.agents.json defaults** to use your per-role config).
 3. Switch the zone menu to **Glass Basin** and select **Drum**. Enter `Set texture to rust.` and click **Preview**. Grove routes the request to the Textures specialist. As the model works, the prompt bar shows elapsed time, a **Cancel** button, and a live summary grouped into **Thinking** (for Ollama thinking models), **Steps**, and **Edits**. Once finished, **Details** shows a plain-English summary of the change to `props.drum.texture` (click **Show JSON** on structured edits to inspect raw fields). Click **Revise** beside **Discard** and **Apply**, type a follow-up note, and press **Enter** to adjust the preview (if you click **Cancel** or the retry fails, Grove keeps the last valid preview and your note). Click **Apply** to save the final result as one **Undo** step, or **Discard** to cancel.
 4. Switch back to **Relay 09**, select **Mara Vale**, and enter `Set the dialogue to "The lock remembers."` Click **Preview**. The Writing specialist updates `dialogue.hello.text` while keeping her choices, rewards, and conditions intact. Shared dialogue nodes update all speakers linked to them.
 
@@ -17,7 +17,7 @@ Grove chooses a specialist from your selection and prompt wording. Selecting an 
 
 Start your local Ollama service on loopback port `11434` (`http://127.0.0.1:11434`) with at least one local chat or instruction model installed (`ollama list`). Grove reads `/api/tags` and sends streaming requests to `/api/chat`. It skips remote entries and cloud-tagged models. Ollama thinking models (such as Qwen3 or DeepSeek-R1) stream reasoning into the **Thinking** section of Studio's live view; non-thinking models omit that section.
 
-In **AI setup -> Ollama**, click **Test connection**, pick a model, and click **Use model** to use that tag for the current session. If you choose **Use grove.agents.json defaults**, each role uses its `model` entry in `grove.agents.json`, or the first eligible installed Ollama tag if `model` is blank. Pick a chat or instruction model that outputs valid JSON; embedding models cannot propose scene edits. Local models also support live streaming and **Revise** in [Focused editor](FOCUSED_EDITING.md) and **Component lab**.
+In **AI setup -> Ollama**, click **Test connection**, pick a model, and click **Use model** to use that tag for the current session. For models whose `/api/show` metadata reports named thinking levels (such as `low`, `medium`, and `high` on gpt-oss models), **AI setup** shows an **Effort** menu beside the model at its default and sends that level in `think` for the session. Models with boolean on/off thinking and older Ollama versions without `thinking` metadata in `/api/show` hide the menu. If you choose **Use grove.agents.json defaults**, each role uses its `model` entry in `grove.agents.json`, or the first eligible installed Ollama tag if `model` is blank (with no session effort override). Pick a chat or instruction model that outputs valid JSON; embedding models cannot propose scene edits. Local models also support live streaming and **Revise** in [Focused editor](FOCUSED_EDITING.md) and **Component lab**.
 
 ## Option B: GGUF bridge
 
@@ -31,7 +31,7 @@ node bridge.mjs --gguf /models/writer.gguf --gguf /models/artist.gguf
 
 Substitute your actual `.gguf` paths. Without `--gguf`, `node bridge.mjs` serves only the [Claude and Gemini routes](CP10-AI.md#use-claude-or-gemini). Each file needs a unique basename. Loaded models stay in memory, and each request gets a fresh context. Stop any other service using port `4389` first. The bridge listens on `127.0.0.1:4389`, streams JSON deltas into Studio's **Steps** and **Edits** live view (GGUF models omit **Thinking**), accepts loaded filenames only, and serves no Godot project data.
 
-In **AI setup -> GGUF bridge**, click **Test connection**, pick a loaded `.gguf` file, and click **Use model** for the current session, or click **Use grove.agents.json defaults** for per-role GGUF assignments.
+In **AI setup -> GGUF bridge**, click **Test connection**, pick a loaded `.gguf` file, and click **Use model** for the current session, or click **Use grove.agents.json defaults** for per-role GGUF assignments. The GGUF bridge has no effort control, so **AI setup** hides the **Effort** menu for GGUF models.
 
 ## Configure specialist roles
 
