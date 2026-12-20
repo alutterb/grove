@@ -268,11 +268,12 @@ func delete(key: String):
 	view.root.remove_child(node)
 	node.free()
 
-func copy_of(key: String, by: Vector3) -> Node3D:
+func copy_of(key: String, by: Vector3, tilt := 0.0) -> Node3D:
 	var node = handle(key).duplicate()
 	view.root.add_child(node)
 	node.owner = view.root
 	node.position += by
+	if tilt: node.rotate_x(tilt)
 	return node
 
 func test_records():
@@ -331,8 +332,7 @@ func test_records():
 	grove_edit([patch("zones", "main", {"triangle_limit":meter.totals.main})])
 	undo_count = screen.db.history.size()
 	var full = copy_of("props.beacon", Vector3(0, 0, -3))
-	var tilted = copy_of("props.crate", Vector3(0, 0, -3))
-	tilted.rotate_x(0.3)
+	var tilted = copy_of("props.crate", Vector3(0, 0, -3), 0.3)
 	screen.godot_view_pressed.emit()
 	check(not world().props.has("beacon_2") and not world().props.has("crate_3") and screen.db.history.size() == undo_count, "Grove refuses both copies")
 	check("Grove did not add Beacon 2, a copy made in Godot: Main uses" in notes() and "The copy stays in the Godot view only and Grove will not add it later." in notes(), "The over-budget copy gets Grove's reason")
@@ -371,24 +371,25 @@ func test_rooms():
 	check(p.shell.yaw == 90.0 and p.lamp.pos == [10.0, 11.0] and p.lamp.yaw == 0 and p.lamp.elevation == 0, "A co-edited member lands where Godot showed it")
 	check(is_equal_approx(p.chair.yaw, 90.0) and Vector2(p.chair.pos[0], p.chair.pos[1]).is_equal_approx(Vector2(12, 8)), "An untouched member follows the room")
 	check("Crate overlaps room Hall." in notes(), "Room overlap warning")
-	var lamp_copy = copy_of("props.lamp", Vector3(1, 0, -20))
-	var shell_copy = copy_of("props.shell", Vector3(0, 0, -20))
+	var both = [copy_of("props.lamp", Vector3(1, 0, -20)), copy_of("props.shell", Vector3(0, 0, -20))]
 	delete("props.beacon")
 	screen.godot_view_pressed.emit()
-	p = world().props
-	check(p.has("beacon") and p.has("shell_2") and p.get("lamp_2", {}).get("room_id") == "shell_2" and Store.RoomGroup.members(world(), "shell_2") == ["lamp_2"], "In a refused batch a room copied with one of its objects still keeps that object's copy")
-	check(not is_instance_valid(shell_copy) and not is_instance_valid(lamp_copy), "Both copies give way to Grove's handles")
+	check(world().props.has("beacon") and world().props.has("shell_2") and world().props.get("lamp_2", {}).get("room_id") == "shell_2" and Store.RoomGroup.members(world(), "shell_2") == ["lamp_2"], "In a refused batch a room copied with one of its objects still keeps that object's copy")
+	check(not both.any(func(n): return is_instance_valid(n)), "Both copies give way to Grove's handles")
 	screen._history(true)
-	var lamps = [-20, -40].map(func(z): return copy_of("props.lamp", Vector3(0, 0, z)))
+	var plain = [-20, -40].map(func(z): return copy_of("props.lamp", Vector3(0, 0, z)))
 	for z in [-20, -40]: copy_of("props.shell", Vector3(0, 0, z))
 	screen.godot_view_pressed.emit()
-	check(world().props.has("shell_3") and (Store.RoomGroup.members(world(), "shell_2") + Store.RoomGroup.members(world(), "shell_3")).is_empty() and not world().props.has("lamp_2") and "room copied more than once" in notes() and lamps.all(func(n): return is_instance_valid(n) and n.get_parent() == view.root and not n.has_meta(ZoneView.KEY)), "A room copied twice lands two empty copies; its objects' copies stay in the view only without a Grove ID, with a note")
-	for n in lamps: n.free()
-	screen._history(true)
+	check(world().props.has("shell_3") and (Store.RoomGroup.members(world(), "shell_2") + Store.RoomGroup.members(world(), "shell_3")).is_empty() and not world().props.has("lamp_2") and "room copied more than once" in notes() and plain.all(func(n): return is_instance_valid(n) and n.get_parent() == view.root and not n.has_meta(ZoneView.KEY)), "A room copied twice lands two empty copies; its objects' copies stay in the view only without a Grove ID, with a note")
+	copy_of("props.shell", Vector3(0, 0, -20))
+	plain += [copy_of("props.lamp", Vector3(0, 0, -20)), copy_of("props.shell", Vector3(0, 0, -40), 0.3)]
+	screen.godot_view_pressed.emit()
+	check(world().props.has("shell_4") and not world().props.has("shell_5") and not world().props.has("lamp_2") and "room copied more than once" in notes() and plain.all(func(n): return is_instance_valid(n) and not n.has_meta(ZoneView.KEY)), "A room copied twice with one copy tilted still declines its objects' copies")
+	for n in plain.filter(func(x): return is_instance_valid(x)): n.free()
+	for i in 2: screen._history(true)
 	delete("props.shell")
 	screen.godot_view_pressed.emit()
-	p = world().props
-	check(not p.has("shell") and p.has("lamp") and p.has("chair") and not p.lamp.has("room_id"), "Deleting a shell keeps its members outside any room")
+	check(not world().props.has("shell") and world().props.has("lamp") and world().props.has("chair") and not world().props.lamp.has("room_id"), "Deleting a shell keeps its members outside any room")
 	screen._history(true)
 	screen.godot_view_pressed.emit()
 	check(world().props.lamp.room_id == "shell" and view.known.has("props.shell"), "Grove Undo restores the room")

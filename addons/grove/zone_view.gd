@@ -230,6 +230,8 @@ static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)-
 			result.notes.append("%s is a copy of a node or object that is gone. It stays in the Godot view only and Grove will not add it later."%node.name)
 			continue
 		var obj=base[t][id]
+		var copy_id=RoomDesign._unique(taken,id,true)
+		if RoomGroup.is_room(w[t][id]): rooms[id]=rooms.get(id,[])+[copy_id]
 		var now=relative(node,view.root)
 		var ground=Terrain.height(base.zones[view.zone],Vector2(now.origin.x,now.origin.z),Settings.extent(base))
 		var change=placement(t,obj,placed(base,t,id),now,ground)
@@ -240,12 +242,9 @@ static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)-
 		for field in PLACEMENT:
 			if obj.has(field): value[field]=obj[field]
 		value.merge(change.get("value",{}),true)
-		var copy_id=RoomDesign._unique(taken,id,true)
 		value.name=RoomDesign._unique(taken,value.name)
 		var copy={"node":node,"op":{"op":"put","table":t,"id":copy_id,"value":value}}
-		if RoomGroup.is_room(value):
-			rooms[id]=rooms.get(id,[])+[copy_id]
-			result.copies.append(copy)
+		if RoomGroup.is_room(value): result.copies.append(copy)
 		else: rest.append(copy)
 	for copy in rest:
 		var room=rooms.get(copy.op.value.get("room_id"),[])
