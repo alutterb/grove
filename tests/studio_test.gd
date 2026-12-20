@@ -181,10 +181,22 @@ func run():
 	s._file_command(1)
 	s._accept()
 	s._select("actors","mara")
+	check("Delete object" in s.info.get_parsed_text(),"Stage object offers delete")
 	var rev_before = s.db.revision
 	var note_before = s.note.text
 	s._follow("delete")
 	check(s.db.world.actors.has("mara") and s.db.revision==rev_before and s.note.text!=note_before and "mara" in s.note.text,"Refused delete keeps object and shows notice")
+	s._select("quests","water")
+	note_before = s.note.text
+	s._follow("delete")
+	check(not "Delete object" in s.info.get_parsed_text() and s.db.world.quests.has("water") and s.db.revision==rev_before and s.note.text!=note_before,"Delete is offered only for Stage objects")
+	s._select("props","rations")
+	s.input.text = "Give it a rusty metal texture"
+	s._submit()
+	note_before = s.note.text
+	s._follow("delete")
+	check(not s.pending.is_empty() and s.db.world.props.has("rations") and s.db.revision==rev_before and s.note.text!=note_before,"Delete during a preview keeps the world and shows notice")
+	s._discard()
 	s.stage.yaw = 0.0
 	s.input.grab_focus()
 	await key(KEY_W,true)

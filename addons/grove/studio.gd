@@ -470,13 +470,15 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 	else:_saved("Saved",db.world[table][id].name)
 
 func _delete_selected():
-	if busy or pending or request_context or focused: return
-	if focus.is_empty() or focus.table == "zones": return
-	var table: String = focus.table
-	var id: String = focus.id
-	var w = _world()
-	if not w.has(table) or not w[table].has(id): return
-	var label = str(w[table][id].get("name", id))
+	if busy or pending or request_context or focused:
+		_notify("Apply or discard the preview, or wait for the current request, before deleting.", AMBER)
+		return
+	var table: String = focus.get("table", "")
+	var id: String = focus.get("id", "")
+	if not table in ["props", "actors", "enemies"] or not db.world[table].has(id):
+		_notify("Select an object in the Stage to delete.", AMBER)
+		return
+	var label = str(db.world[table][id].get("name", id))
 	var result = Store.apply(db.world, {"ops": [{"op": "remove", "table": table, "id": id}]})
 	if result.has("error"):
 		_notify(str(result.error), AMBER)
@@ -899,7 +901,7 @@ func _inspect():
 		if t=="props" and (obj.has("building") or obj.has("lod")): _link("Inspect terrain and buildings","sites")
 		_link("Trace impact","trace")
 		_link("View record data","data")
-		_link("Delete object","delete")
+		if t in ["props","actors","enemies"]: _link("Delete object","delete")
 	if not pending.is_empty(): _link("Review changes","changes")
 
 func _guide():
