@@ -203,12 +203,13 @@ static func _edits(view:Dictionary,found:Dictionary)->Array:
 	return edits
 
 # Nodes the designer added, copied or deleted in Godot. A plain copy of a
-# handle becomes a Grove put of a copy of its record, with a fresh ID, where
-# the copy sits. A deleted handle becomes a Grove remove. Grove's own checks
-# decide in _apply: build() puts back the handle of a record Grove keeps, and
-# a refused copy stays in the view only. Added nodes, changed types and
-# scripts stay in the view only. Returns {"ops":[], "copies":[], "notes":[]};
-# copies pairs each copy node with its put.
+# handle becomes a Grove put of a copy of its current record, with a fresh ID,
+# where the copy sits. A deleted handle becomes a Grove remove. Grove's own
+# checks decide in _apply: build() puts back the handle of a record Grove
+# keeps, and reconcile() turns a copy Grove does not add into a plain node that
+# stays in the view only. Added nodes, changed types and scripts stay in the
+# view only. Returns {"ops":[], "copies":[], "notes":[]}; copies pairs each
+# copy node with its put.
 static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)->Dictionary:
 	var base=view.base
 	var result={"ops":[],"copies":[],"notes":[]}
@@ -220,22 +221,24 @@ static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)-
 		var t=key.get_slice(".",0)
 		var id=key.get_slice(".",1)
 		if node.get_class()!="Node3D":
-			result.notes.append("%s changed type. It stays in the Godot view only; Grove keeps the original."%node.name)
+			result.notes.append("%s changed type. Grove keeps the original; the node stays in the Godot view only and Grove will not add it later."%node.name)
 			continue
-		if not found.nodes.has(key) or not base.get(t,{}).has(id) or base[t][id].zone!=view.zone:
-			result.notes.append("%s is a copy of a node that is gone. It stays in the Godot view only."%node.name)
+		if not found.nodes.has(key) or not base.get(t,{}).has(id) or base[t][id].zone!=view.zone or not w[t].has(id) or w[t][id].zone!=view.zone:
+			result.notes.append("%s is a copy of a node or object that is gone. It stays in the Godot view only and Grove will not add it later."%node.name)
 			continue
 		var obj=base[t][id]
 		var now=relative(node,view.root)
 		var ground=Terrain.height(base.zones[view.zone],Vector2(now.origin.x,now.origin.z),Settings.extent(base))
 		var change=placement(t,obj,placed(base,t,id),now,ground)
 		if change.has("error"):
-			result.notes.append("%s, a copy of %s (%s), %s It stays in the Godot view only."%[node.name,obj.name,key,change.error])
+			result.notes.append("%s, a copy of %s (%s), %s It stays in the Godot view only and Grove will not add it later."%[node.name,obj.name,key,change.error])
 			continue
-		var value=obj.duplicate(true)
+		var value=_look(w[t][id])
+		for field in PLACEMENT:
+			if obj.has(field): value[field]=obj[field]
 		value.merge(change.get("value",{}),true)
 		var copy_id=RoomDesign._unique(taken,id,true)
-		value.name=RoomDesign._unique(taken,obj.name)
+		value.name=RoomDesign._unique(taken,value.name)
 		var op={"op":"put","table":t,"id":copy_id,"value":value}
 		result.ops.append(op)
 		result.copies.append({"node":node,"op":op})
@@ -295,7 +298,7 @@ static func _apply(ops:Array,w:Dictionary,report:Dictionary)->Dictionary:
 			var reason=one.error.get_slice("\n",0)
 			match op.op:
 				"remove": report.notes.append("%s (%s.%s) was deleted in Godot, but Grove kept it: %s"%[w[op.table][op.id].name,op.table,op.id,reason])
-				"put": report.notes.append("Grove did not add %s, a copy made in Godot: %s The copy stays in the Godot view only."%[op.value.name,reason])
+				"put": report.notes.append("Grove did not add %s, a copy made in Godot: %s The copy stays in the Godot view only and Grove will not add it later."%[op.value.name,reason])
 				_: report.notes.append("Grove refused a Godot edit: "+reason)
 		else:
 			next=one.world
@@ -313,7 +316,13 @@ static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 	var found=handles(view.root,view.known)
 	var edits=_edits(view,found)
 	if not idle:
-		if edits:
+		var pending=not edits.is_empty()
+		for node in found.copies:
+			if node.get_class()=="Node3D" and found.nodes.has(str(node.get_meta(KEY))): pending=true
+		for t in TABLES:
+			for id in view.base.get(t,{}):
+				if view.base[t][id].zone==view.zone and not found.nodes.has(t+"."+id): pending=true
+		if pending:
 			report.held=true
 			report.notes.append("Grove kept your Godot edits in the view because it is busy, reviewing a change or in focused mode.")
 		return report
@@ -334,22 +343,26 @@ static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 		ops.append({"op":"patch","table":edit.table,"id":edit.id,"value":edit.change.value})
 	var changes=added_copied_deleted(view,found,w)
 	report.notes.append_array(changes.notes)
-	if ops or changes.ops:
-		var next=_apply(_rooms_first(ops,w)+changes.ops,w,report)
-		if report.ops:
-			report.notes.append_array(Placement.warnings(next,Store.compare(w,next)))
-			var err=db.commit(next,db.revision)
-			if err:
-				report.notes.append("Grove could not save your Godot edits. "+err)
-				report.held=true
-				return report
-			report.committed=true
-			w=db.world
-			# build() makes a handle for each new record, so a committed copy goes.
-			for copy in changes.copies:
-				if report.ops.has(copy.op):
-					found.copies.erase(copy.node)
-					copy.node.free()
+	var next=_apply(_rooms_first(ops,w)+changes.ops,w,report) if ops or changes.ops else w
+	var added=changes.copies.filter(func(c): return report.ops.has(c.op)).map(func(c): return c.node)
+	for node in found.copies:
+		if not node in added: node.remove_meta(KEY)
+	if report.ops:
+		report.notes.append_array(Placement.warnings(next,Store.compare(w,next)))
+		var err=db.commit(next,db.revision)
+		if err:
+			report.notes.append("Grove could not save your Godot edits. "+err)
+			report.held=true
+			return report
+		report.committed=true
+		w=db.world
+		# build() makes a handle for each new record, so a committed copy goes.
+		for node in added:
+			if not is_instance_valid(node): continue
+			for child in node.get_children():
+				if child.owner==view.root: child.reparent(view.root)
+			found.copies.erase(node)
+			node.free()
 	# Read these before build() frees handles of removed records.
 	var nested=found.nodes.values().any(func(n): return n.get_parent()!=view.root)
 	report.has_native_only=not found.copies.is_empty() or not found.other.is_empty() or found.nodes.values().any(func(n): return n.get_script()!=null)
