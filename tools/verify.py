@@ -186,6 +186,11 @@ class Suite:
             cfg = self.project / "addons/grove/plugin.cfg"
             cfg.write_text(cfg.read_text(encoding="utf-8").replace('script="plugin.gd"', 'script="../../tests/disk_check_probe.gd"'), encoding="utf-8")
             self.command(["godot", "--headless", "--no-header", "--editor"], marker="PASS disk_check: 1 checks")
+        elif name == "zone_view_test":
+            # An editor plugin test, run in the editor like disk_check.
+            cfg = self.project / "addons/grove/plugin.cfg"
+            cfg.write_text(cfg.read_text(encoding="utf-8").replace('script="plugin.gd"', 'script="../../tests/zone_view_test.gd"'), encoding="utf-8")
+            self.command(["godot", "--headless", "--no-header", "--editor"], marker="PASS zone_view_test", timeout=180)
         elif name == "samples":
             self.command(script("tools/sample_packs.gd", [str(self.root)]), marker="Packed Relay Arena")
             for sample in ("Sun-Archive", "Relay-Arena", "Signal-Atlas", "Prism-Garden", "Ridge-House", "Sky-Post", "First-Light", "Glaze-Study", "Night-Signal"):
