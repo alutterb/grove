@@ -26,8 +26,10 @@ static func operations(diff:Array)->Array:
 	for change in diff:
 		var path=change.record
 		if not records.has(path):
-			if path=="World":records[path]={"op":"project","value":{}}
-			else:records[path]={"op":"patch","table":path.get_slice(".",0),"id":path.get_slice(".",1),"value":{}}
+			if path=="World":
+				records[path]={"op":"project","value":{}}
+			else:
+				records[path]={"op":"patch","table":path.get_slice(".",0),"id":path.get_slice(".",1),"value":{}}
 		var op=records[path]
 		match change.field:
 			"Add":
@@ -53,8 +55,10 @@ static func _edit(fields:Dictionary,original:String,label:String)->String:
 			"name":return "Rename %s to %s"%[original,label]
 			"pos","box_size":
 				if value is Array and value.all(func(n):return n is int or n is float):
-					if key=="pos" and value.size()==2:return "Move %s to X %.2f m, Z %.2f m"%[label,value[0],value[1]]
-					if key=="box_size" and value.size()==3:return "Resize %s to %.2f × %.2f × %.2f m"%[label,value[0],value[1],value[2]]
+					if key=="pos" and value.size()==2:
+						return "Move %s to X %.2f m, Z %.2f m"%[label,value[0],value[1]]
+					if key=="box_size" and value.size()==3:
+						return "Resize %s to %.2f × %.2f × %.2f m"%[label,value[0],value[1],value[2]]
 			"yaw":
 				if value is int or value is float:return "Rotate %s to %s°"%[label,String.num(value,2).trim_suffix(".0")]
 			"finish":
@@ -81,11 +85,17 @@ static func lines(ops:Array,before:Dictionary={})->PackedStringArray:
 			contents[owner].append(_name(op.value,op.id))
 	for op in ops:
 		if not op is Dictionary or op.get("op") not in ["put","patch","remove","project"]:continue
-		if op.op!="project" and (not op.get("table") is String or not op.get("id") is String):continue
-		var table=op.table if op.op!="project" else ""
-		var id=op.id if op.op!="project" else ""
+		if op.op=="project":
+			if op.get("value") is Dictionary and op.value:
+				result.append(_edit(op.value,"the game","the game"))
+			continue
+		if not op.get("table") is String or not op.get("id") is String:continue
+		var table=op.table
+		var id=op.id
 		var records=before.get(table)
-		var old=records.get(id,{}) if records is Dictionary and records.get(id) is Dictionary else {}
+		var old={}
+		if records is Dictionary and records.get(id) is Dictionary:
+			old=records[id]
 		var original=_name(old,id)
 		if op.op=="remove":
 			result.append("Remove "+original)
@@ -103,8 +113,10 @@ static func lines(ops:Array,before:Dictionary={})->PackedStringArray:
 				line+=" (%s)"%dimensions(spec)
 			if contents.has(id):line+=" with "+", ".join(contents[id])
 			result.append(line)
-		elif op.op=="put":result.append("Add "+label)
-		else:result.append(_edit(fields,original,"the game" if op.op=="project" else label))
+		elif op.op=="put":
+			result.append("Add "+label)
+		else:
+			result.append(_edit(fields,original,label))
 	return result
 
 static func describe(before:Dictionary,diff:Array)->Dictionary:
@@ -116,7 +128,8 @@ static func describe(before:Dictionary,diff:Array)->Dictionary:
 		if op.get("table")!="props":continue
 		var record=op.get("value",{})
 		if record.get("level") is Dictionary and record.level.get("shape")=="room":
-			label="Room "+record.get("name",before.get("props",{}).get(op.id,{}).get("name",op.id))
+			var saved=before.get("props",{}).get(op.id,{})
+			label="Room "+record.get("name",_name(saved,op.id))
 			break
 	if summary.size()>1:label+=" (+%d)"%(summary.size()-1)
 	var more=summary.size()>4
