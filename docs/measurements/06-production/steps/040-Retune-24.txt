@@ -1,0 +1,4 @@
+Set the text of props.score231 to "Movement 24 / Second Dawn.".
+Change fact phrase231 to "Second Dawn".
+Confirm source for fact phrase231.
+Repair fact phrase231.

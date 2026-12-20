@@ -1,0 +1,4 @@
+Set the text of props.score71 to "Movement 8 / Deep Cistern.".
+Change fact phrase71 to "Deep Cistern".
+Confirm source for fact phrase71.
+Repair fact phrase71.

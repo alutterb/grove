@@ -1,0 +1,84 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "backend": "OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)",
+  "probe_sha256": "1eae5814f11a5914c43adcc7f5d21907bdcf02ff59131724382dcdc8145670a6",
+  "result": {
+    "checks": 28,
+    "draws": 646,
+    "events": {
+      "blue": 455,
+      "brass": 546,
+      "defer": 204,
+      "fit": 300,
+      "inspect": 59,
+      "limit": 156,
+      "play": 444,
+      "reduce": 254,
+      "restore": 356,
+      "review": 4
+    },
+    "failures": 0,
+    "meter": {
+      "blue": [
+        9,
+        4,
+        0,
+        699040,
+        1048576
+      ],
+      "brass": [
+        9,
+        5,
+        0,
+        873800,
+        1048576
+      ],
+      "initial": [
+        9,
+        4,
+        0,
+        699040,
+        2097152
+      ],
+      "limited": [
+        3,
+        2,
+        2,
+        349520,
+        393216
+      ],
+      "reduced": [
+        9,
+        4,
+        0,
+        174752,
+        393216
+      ],
+      "restored": [
+        9,
+        4,
+        0,
+        699040,
+        1048576
+      ],
+      "review": [
+        9,
+        4,
+        0,
+        699040,
+        2097152
+      ]
+    }
+  },
+  "frames": {
+    "blue": {
+      "frame": 515,
+      "sha256": "86dd89cf26e7fa7606743be93fdaa3c515b62ba5f3f40e8c904cb77a04b5c7aa"
+    },
+    "brass": {
+      "frame": 606,
+      "sha256": "3a89d265f2f447bc585d6de924ef9eaf1f2a6c3d4b952c38e215bf359c4e193b"
+    }
+  },
+  "source_sha256": "48d14feaeab4962dbbbdc9734a537425fa39c2889a986f9fc42e6384be2e9b43"
+}

@@ -1,0 +1,9 @@
+For each number from 1 to 240:
+Add a line named Note{n} for actors.keeper{n}: "Reed {n}. Will you sound the floor or the ceiling?"
+Add a choice "Play the low note." to dialogue.note{n} then set played{n} true and set high{n} false.
+Add a choice "Play the high note." to dialogue.note{n} then set played{n} true and set high{n} true.
+End repeat.
+For each number from 2 to 239:
+Add variant Echo to dialogue.note{n} when high{previous} is true: "The roof still hums with your note from reed {previous}. Shall I pass it on?"
+End repeat.
+Add variant First to dialogue.note240 when high1 is true: "After all this time the very first note still shivers in the glass. Take the east door."

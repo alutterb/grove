@@ -1,0 +1,81 @@
+Call the game "Tides".
+Disable combat, inventory, journal and progression.
+Set the theme to dreamlike, standard, poetic.
+Set the style of Main to oasis.
+Set the description of Main to "Walk under the bridge. Turn right at the trees. Follow the amber lamps to the pearl."
+Start in Main at (0, 11).
+Enable world partitioning.
+Set partition size to 8 meters.
+Cache 14 world pages.
+Prefetch 1 partition ring.
+Enable streaming.
+Set cell size to 12 meters.
+Set active radius to 2 cells.
+Prefetch 3 rings.
+Load 8 models per frame.
+
+Build a 6 by 4 tunnel named Passage in Main at (0, 0) at elevation 0.
+Set the style of Passage to gallery.
+Disable roof on Passage.
+Build a 4 by 6.5 staircase named Steps in Main at (4.75, -10) from elevation 0 to 4 facing east.
+Set the style of Steps to lodge.
+Build a 4 by 4 deck named Sunrise in Main at (10, -10) at elevation 4.
+Disable rails on Sunrise.
+Build a 4 by 6 footbridge named Promenade in Main at (10, -5) at elevation 4.
+Set the style of Promenade to lodge.
+Build a 4 by 4 deck named Lookout in Main at (10, 0) at elevation 4.
+Disable rails on Lookout.
+Build a 4 by 16 footbridge named Crossing in Main at (0, 0) at elevation 4 facing west.
+Set the style of Crossing to lodge.
+Build a 10 by 10 room named Archive in Main at (-13, 0) at elevation 0.
+Disable roof on Archive.
+Set the style of Archive to studio.
+Build a 10 by 10 room named Observatory in Main at (-13, 0) at elevation 4.
+Add a right door to Observatory.
+Remove the back door from Observatory.
+Remove the front door from Observatory.
+Set the style of Observatory to gallery.
+
+Create component Moon with phase=0.
+For Moon set state high=0.
+On use of Moon set flag_hightide=true, high=1.
+On tick of Moon set high=mix(high,flag_hightide,saturate(dt*5)).
+For Moon set shader red=0.04+0.87*(1-high)+0.18*sin(15*y+4*sin(6*z+time)+time*2+phase), green=0.29+0.55*high+0.15*sin(16*y+4*sin(6*z+time)+time*2+phase), blue=0.09+0.9*high, glow=0.7+1.5*pow(0.5+0.5*cos(16*y+4*sin(6*z+time)+time*2+phase),5), lift=0.36+0.19*sin(time*2+phase), roughness=0.16.
+Test Moon after 1 use expect high=1, flag_hightide=true.
+Add a sphere named Pearl in Main at (-13.8, 0) at elevation 4.
+Scale Pearl to 1.6.
+Attach Moon to Pearl.
+Add a sphere named Ebb in Main at (-13.8, -1.8) at elevation 4.
+Scale Ebb to 0.75.
+Attach Moon to Ebb with phase=2.
+Add a sphere named Flow in Main at (-13.8, 1.8) at elevation 4.
+Scale Flow to 0.75.
+Attach Moon to Flow with phase=4.
+Add a goal named Call the tide: use Pearl.
+Add an amber lantern named Harbor at (3.1, -12.5).
+Add an amber lantern named Ash at (3.1, -7.5).
+Add an amber lantern named Signal at (11.4, -11.4) at elevation 4.
+Add an amber lantern named SignalWest at (11.4, 1.4) at elevation 4.
+Add an amber lantern named Beacon at (0, -1.6) at elevation 4.
+Add an amber lantern named Flare at (0, 1.6) at elevation 4.
+Add an amber lantern named Eastlight at (-15, -3.4) at elevation 4.
+Add an amber lantern named Westlight at (-15, 3.4) at elevation 4.
+Add a tower named Watch at (-20, -8).
+Add a tower named Landing at (16, 0).
+Add a tower named Wharf at (-8, -18).
+Add a tree named Mist at (-4.6, 6).
+Add a tree named Dew at (4.9, 6).
+Add a tree named Grove at (0, -15).
+Scale Grove to 1.8.
+Add a tree named Foam at (-3, -12).
+Add a tree named Rockpool at (13.7, -12).
+Add a tree named Sandbar at (13.9, 2.3).
+Add a tree named Seabed at (7, 7).
+Add a tree named Delta at (2, 17).
+Add a tree named Isle at (-7, 11).
+Add a tree named Pool at (-10, 8).
+Add a tree named Current at (7, -15).
+Add a tree named Cove at (-12, -9).
+Add a tree named Fjord at (14, -6).
+Add a tree named Reed at (12, -14.5).
+Add a tree named Kelp at (-18, 8.5).

@@ -1,0 +1,40 @@
+Call the game "Bell Sprint".
+Disable combat, inventory, journal and progression.
+Set the theme to noir, standard graphics, minimal.
+Set the style of Main to industrial.
+Set the description of Main to "Use the left console. Run uphill, turn right and ring the bell. Retry at the right lantern."
+Start in Main at (0, 15).
+
+Build a 4 by 10 ramp named Rise at (0, 5) from elevation 0 to 4 facing north.
+Build a 6 by 6 deck named Turn at (0, -3) at elevation 4.
+Disable rails on Turn.
+Build a 4 by 10 footbridge named Dash at (8, -3) at elevation 4 facing east.
+Build a 6 by 6 deck named Podium at (16, -3) at elevation 4.
+Disable rails on Podium.
+
+Add a teal console named Go at (-1.7, 12).
+Add a gold lantern named Retry at (1.7, 12).
+Add a fluted vase named Bell at (17, -3).
+Place Bell on Podium at (17, -3).
+Set the mesh size of Bell to (1.6, 2.3, 1.6).
+Finish Bell with brushed brass.
+Set the text of Bell to "The city answers. That's a clean run!"
+Add a goal named Ring: use Bell.
+Give Ring a deadline of 14 seconds.
+Start Ring at Go.
+Restart Ring at Retry.
+When Ring expires set late true.
+When Ring restarts set late false.
+When Ring is complete set winner true.
+When winner is true finish Bell with polished jade marble.
+
+Add a teal lantern named Left at (-2.4, -5.2) at elevation 4.
+Add a teal lantern named Right at (2.4, -5.2) at elevation 4.
+Add a gold lantern named North at (17, -5.2) at elevation 4.
+Add a gold lantern named South at (17, -0.8) at elevation 4.
+Add a red tower named Pylon at (-5, -5).
+Add a red tower named Mast at (21, -4).
+Add a teal antenna named Wire at (4, 6).
+Add a teal antenna named Arc at (-4, 6).
+Add a metal barrel named Drum at (-3.2, 10).
+Add a metal barrel named Keg at (3.2, 10).

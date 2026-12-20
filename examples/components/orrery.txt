@@ -1,0 +1,55 @@
+Call the game "The Orrery".
+Disable combat, inventory, journal and progression.
+Set the theme to dreamlike, standard, poetic.
+Set the style of Main to industrial.
+Add an oasis zone named Dawn.
+Start in Main at (0, 6.7).
+Enable world partitioning.
+Set partition size to 8 meters.
+Cache 3 world pages.
+Prefetch 0 partition rings.
+Add a sphere named Sun in Main at (0, 0).
+Scale Sun to 1.72.
+Add an amber portal named Daybreak in Main at (2.7, -5.5) to Dawn at (0, 6).
+Require aligned is true for Daybreak.
+Add a portal named Return in Dawn at (0, 10) to Main at (0, 6.7).
+Add a goal named Relight the sun: use Sun then use Sun then use Sun then enter Dawn.
+Create component Orrery with power=0.42, drain=0.08.
+For Orrery set state charge=0.
+On use of Orrery set charge=min(1, charge + power), flag_aligned=flag_aligned or charge + power >= 1.
+On tick of Orrery set charge=choose(flag_aligned, 1, max(0,charge - dt * drain)).
+For Orrery set shader red=0.04 + (1-charge)*0.79 + 0.36*pow(0.5+0.5*cos(25*y+7*x+4*sin(6*z+time)+time*3),6), green=0.025 + charge * 0.56 + 0.4*pow(0.5+0.5*cos(25*y+7*x+4*sin(6*z+time)+time*3),6), blue=0.07 + charge * charge * 0.82, glow=0.32 + 1.68*pow(0.5+0.5*cos(25*y+7*x+4*sin(6*z+time)+time*3),6), lift=0.34 + 0.06*sin(time*2), roughness=0.18.
+Test Orrery after 1 use and 20 ticks of 0.05 seconds expect charge=0.34, flag_aligned=false.
+Test Orrery after 3 uses and 100 ticks of 0.05 seconds expect charge=1, flag_aligned=true.
+Attach Orrery to Sun.
+Create component Satellite with phase=0, orbit=0.7.
+For Satellite set state lit=0.
+On tick of Satellite set lit=flag_aligned.
+For Satellite set shader red=0.07 + 0.48*(1-lit), green=0.065 + 0.75*lit, blue=0.18 + 0.82*lit, glow=0.55+0.3*cos(6*x+15*y+time*3), lift=orbit + 0.35*sin(time*1.5 + phase), roughness=0.2.
+Add a sphere named Io in Main at (-1.95, -0.4).
+Scale Io to 0.82.
+Attach Satellite to Io with phase=1, orbit=1.5.
+Add a sphere named Europa in Main at (1.75, -1.8).
+Scale Europa to 0.52.
+Attach Satellite to Europa with phase=4, orbit=0.7.
+Add a sphere named Amalthea in Main at (-2.4, -2.3).
+Scale Amalthea to 0.55.
+Attach Satellite to Amalthea with phase=5, orbit=0.3.
+Add an amber lantern named East in Main at (4.7, -4.5).
+Add an amber lantern named West in Main at (0.7, -4.5).
+Add an amber lantern named North in Main at (-5.3, -4.5).
+Add an amber lantern named Low in Main at (-4.2, 1.2).
+Add an amber lantern named High in Main at (4.2, 1.2).
+Add a sphere named Star in Dawn at (0, -4).
+Scale Star to 3.5.
+Attach Orrery to Star.
+Add a sphere named Near in Dawn at (-2.7, 0).
+Scale Near to 1.15.
+Attach Satellite to Near with phase=2, orbit=1.35.
+Add a sphere named Far in Dawn at (2.7, -1).
+Scale Far to 1.35.
+Attach Satellite to Far with phase=4, orbit=0.45.
+Add a tree named Cedar in Dawn at (-5, -1).
+Add a tree named Pine in Dawn at (5, -1).
+Add a tree named Spruce in Dawn at (7, -4).
+Add a tree named Elm in Dawn at (-7, -6).

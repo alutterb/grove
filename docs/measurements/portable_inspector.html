@@ -1,0 +1,181 @@
+<style>
+#surface-lab{color:#edf5ef;border:1px solid #3a525c;border-radius:14px;background:#13242b;overflow:hidden}
+#surface-lab .pad{padding:clamp(12px,2vw,20px)}
+#surface-lab .bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#surface-lab :is(button,select,textarea){font:inherit;font-size:14px;color:#eaf5ef;background:#1b323d;border:1px solid #45606a;border-radius:7px;padding:8px 11px;max-width:100%;min-width:0}
+#surface-lab button{cursor:pointer}
+#surface-lab button:hover{border-color:var(--mint)}
+#surface-lab :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#surface-lab button[aria-pressed=true],#surface-lab #mat-copy{background:var(--mint);color:#10282b;font-weight:650;border-color:var(--mint)}
+#surface-lab .left{background:#0e1c23;border-radius:9px 9px 0 0}
+#surface-lab .layout{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:20px;align-items:start}
+#surface-lab .photo{position:relative;aspect-ratio:128/100;overflow:hidden;border-radius:9px}
+#surface-lab .photo img{position:absolute;inset:0;width:100%;height:auto;display:block}
+#surface-lab .photo input{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+#surface-lab .photo:focus-within{outline:2px solid var(--gold)}
+#mat-divider{position:absolute;top:0;bottom:0;width:2px;background:#fdfffa;pointer-events:none}
+#mat-divider:before{content:"↔";position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;text-align:center;background:#fff;color:#13222c;font:700 22px/30px system-ui;box-shadow:0 2px 9px #14243388}
+#surface-lab .info{margin:0 0 6px;font-size:25px;letter-spacing:-.03em;color:#f2f5ee}
+#surface-lab .labels{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:14px;background:#203640;padding:9px 11px;margin:6px 0;border-radius:6px}
+#surface-lab .labels span+span{color:var(--mint);font-weight:600}
+#surface-lab .note{color:var(--mist);font-size:14px}
+#surface-lab h3{margin-top:14px}
+#surface-lab p{font-size:15px}
+#surface-lab .entry{border-top:1px solid var(--rule)}
+#surface-lab .entry h3{margin:0 0 8px}
+#surface-lab .entry label{font-size:13px;color:var(--mist);flex:1 1 110px}
+#surface-lab select{display:block;width:100%;margin-top:4px}
+#surface-lab textarea{display:block;resize:vertical;width:100%;min-height:74px;margin:10px 0;background:#0d1b21;color:#deefe9;font:14px/1.6 ui-monospace,monospace}
+#surface-lab .swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+#surface-lab .swatches img{display:block;width:100%;border-radius:8px;margin-bottom:7px}
+#surface-lab figure{margin:0;color:var(--mist);font-size:14px}
+#surface-lab .bar small{font-size:14px}
+#surface-lab .top{padding-bottom:0}
+#surface-lab .views{margin-top:12px}
+#surface-lab .views button{font-size:13px;padding:6px 9px}
+#surface-lab #mat-tip{margin-top:9px}
+#surface-lab [hidden]{display:none!important}
+#surface-lab video{display:block;width:100%;height:auto;aspect-ratio:8/5;border-radius:9px;background:#0c1519}
+#surface-lab .seek{margin:12px 0}
+@media(max-width:735px){#surface-lab .layout{grid-template-columns:100%;gap:10px}#surface-lab .swatches figure{font-size:12px}#surface-lab .top button{flex:1 1 26%}#surface-lab .entry label{flex:1 1 142px}}
+</style>
+<h2 id="surfaces">How does a finish change the design?</h2>
+<section id="surface-lab">
+<div class="pad top bar" id="mat-designs" role="group" aria-label="Select a restored design"></div>
+<div class="pad layout">
+<div>
+<div class="photo">
+<img id="mat-under" width="1280" height="1000" alt="">
+<img id="mat-over" width="1280" height="1000" alt="">
+<div id="mat-divider"></div>
+<input aria-label="Reveal more of the original palette" id="mat-split" type="range" min="0" max="100" value="25">
+</div>
+<div id="mat-views" class="bar views" role="group" aria-label="Display mode">
+<button data-view="compare">Compare</button><button data-view="pbr">Materials</button><button data-view="detail">Close up</button><button data-view="shell">Collision</button>
+</div>
+<p id="mat-tip" class="note"></p>
+</div>
+<div aria-live="polite">
+<div class="info" id="mat-title"></div>
+<div id="mat-count" class="note"></div>
+<h3>Material assignments</h3><div id="mat-slots"></div>
+<h3>Fitted collision</h3><p id="mat-fit"></p>
+</div>
+</div>
+<div class="pad entry">
+<h3>Try it in your own project</h3>
+<p>In an empty project, preview and apply <strong>Import designs from Studio.zip.</strong> in English. Then use this builder to draft a separate edit. Preview the change in Grove.</p>
+<div class="bar">
+<label>Change<select id="mat-op"><option value="coat">Apply material</option><option value="inspect">Inspect surfaces</option><option value="fit">Fit collision</option><option value="box">Use one box</option><option value="omit">Exclude a part</option><option value="look">Inspect collision</option></select></label>
+<label id="mat-scope-wrap">Target<select id="mat-scope"></select></label>
+<label id="mat-style-wrap">Material<select id="mat-style"></select></label>
+<label id="mat-level-wrap" hidden>Collision detail<select id="mat-level"><option>near</option><option>mid</option><option>far</option></select></label>
+</div>
+<textarea id="mat-command" aria-label="English to paste into Grove" spellcheck="false"></textarea>
+<div class="bar"><button id="mat-copy">Copy English</button><small id="mat-status" role="status"></small></div>
+</div>
+<details style="margin:0;border:none;border-radius:0;border-top:1px solid var(--rule)">
+<summary><span>Inside the Filigree material</span><em>Three PNGs</em></summary>
+<div class="panel">
+<div class="swatches"><figure><img width="256" style="height:auto" src="<!--albedo-->" alt="Gold lines over teal enamel">Base color</figure><figure><img width="256" style="height:auto" src="<!--normal-->" alt="Normal vectors around ridges">Surface normals</figure><figure><img width="256" style="height:auto" src="<!--orm-->" alt="Packed channels for occlusion, roughness and metallic response">Occlusion, roughness, metallic</figure></div>
+<p>The narrow inlays between the marble flutes use this original repeating tile. The normal map gives the filigree a raised edge under light. The painted ridges do not change the physical shape.</p>
+<small>256 × 256 px each · Included under imports/Filigree with its source credit</small>
+</div></details>
+<div class="pad entry" id="arcade-run">
+<h3>Walk the gateway</h3>
+<p>Keyboard input moved the player through the opening in both directions in the standalone Godot game. Holding forward at each column stopped the player for 40 consecutive physics ticks.</p>
+<video id="mat-video" controls muted playsinline preload="metadata" aria-label="First-person walk through the gateway and into both columns" src="<!--movie-->"></video>
+<div class="bar seek" id="mat-seek"></div>
+<small id="mat-position" aria-live="off"></small>
+<p class="note">The recording covers 30.90 m over 629 physics ticks. Rendering used software. The recording speed gives no indication of frame rate on your device.</p>
+</div></section>
+<script type="application/json" id="mat-data"><!--scene-data--></script>
+<script>
+(()=>{
+const el=k=>document.getElementById('mat-'+k), {entries,patterns,walk}=JSON.parse(el("data").textContent)
+const num=n=>n.toLocaleString("en-US"), title=s=>s[0].toUpperCase()+s.slice(1)
+let row=entries[0],mode="compare"
+const choose=(label,run)=>{const b=document.createElement("button");b.textContent=label;b.onclick=run;return b}
+const split=el("split"), line=el("divider"), upper=el("over")
+function divide(){
+ const x=split.value
+ upper.style.clipPath=`inset(0 `+(100-x)+`% 0 0)`
+ line.style.left=x+"%"
+ split.setAttribute("aria-valuetext",x+"% original palette")
+}
+split.oninput=divide
+function view(next){
+ mode=next
+ for(const b of el("views").children)b.setAttribute("aria-pressed",b.dataset.view===mode)
+ el("under").src=row.images[mode==="compare"?"pbr":mode]
+ el("under").alt=row.name+" · "+({pbr:"finished design",compare:"original colors at left, new materials at right",detail:"material close-up",shell:"triangles used for collision"})[mode]
+ upper.src=row.images.plain
+ split.hidden=line.hidden=upper.hidden=mode!=="compare"
+ el("tip").textContent=({compare:"Drag the divider. The original palette is on the left and the new materials are on the right.",pbr:"Godot render of the design after it was imported into an empty project.",detail:"Close-up under the same lighting. Review seams and surface scale before approval.",shell:"These are the triangles used by the static physics shape. Empty space stays open."})[mode]
+ divide()
+}
+for(const b of el("views").children)b.onclick=()=>view(b.dataset.view)
+for(const key of patterns)el("style").add(new Option(title(key),key))
+el("style").add(new Option("Filigree","Filigree"))
+el("style").value="leather"
+function phrase(){
+ const name=row.name, target=el("scope").value, mat=el("style").value
+ const scope=target?target+" of "+name:name
+ const options={coat:mat==="Filigree"?"Import material from Filigree onto "+scope+".":"Apply "+mat+" material to "+scope+" with seed 18 and tiles 3.",fit:"Use fitted collision for "+name+" at "+el("level").value+" detail.",box:"Use box collision for "+name+".",omit:"Exclude "+target+" from collision on "+name+".",look:"Show collision of "+name+".",inspect:"Inspect surfaces of "+name+"."}
+ el("command").value=options[el("op").value]
+ el("status").textContent=""
+}
+function scope(){
+ const op=el("op").value
+ el("scope-wrap").hidden=!(op==="coat"||op==="omit")
+ el("style-wrap").hidden=op!=="coat"
+ el("level-wrap").hidden=op!=="fit"
+ const dest=el("scope")
+ dest.replaceChildren()
+ if(op==="coat"){
+  dest.add(new Option("Whole object",""))
+  for(const c of ["body","trim","accent","light","dark"])dest.add(new Option(title(c)+" channel","the "+c))
+ }
+ for(const name of row.parts)if(op!=="omit"||!row.exclude.includes(name.toLowerCase()))dest.add(new Option(name,"part "+name))
+ if(op==="coat")dest.value="the trim"
+ phrase()
+}
+function show(item){
+ row=item
+ for(const b of el("designs").children)b.setAttribute("aria-pressed",b.textContent===row.name)
+ el("title").textContent=row.name
+ el("count").textContent=row.parts.length+" parts  ·  "+num(row.counts[0])+" visible triangles"
+ el("slots").replaceChildren()
+ for(const [key,material] of Object.entries(row.bindings)){
+  const div=document.createElement("div");div.className="labels"
+  const part=key.slice(5)
+  const name=key==="all"?"Whole object":key.startsWith("part:")?row.parts.find(n=>n.toLowerCase()===part):title(key)+" channel"
+  for(const text of [name,title(material)]){const span=document.createElement("span");span.textContent=text;div.append(span)}
+  el("slots").append(div)
+ }
+ el("fit").textContent=["Far","Mid","Near"][row.level]+" detail · "+num(row.faces)+" triangles. "+(row.exclude.length?"Excluded "+row.exclude.join(", ")+".":"Includes the faces of every part present at this level.")
+ el("level").value=row.level===2?"mid":"near"
+ view(mode);scope()
+}
+for(const r of entries)el("designs").append(choose(r.name,()=>show(r)))
+el("op").onchange=scope
+for(const field of ["scope","style","level"])el(field).onchange=phrase
+el("command").oninput=()=>el("status").textContent=""
+el("copy").onclick=async()=>{
+ const text=el("command")
+ try{await navigator.clipboard.writeText(text.value);el("status").textContent="Copied"}
+ catch{ text.focus();text.select();el("status").textContent=document.execCommand("copy")?"Copied":"Selected. Copy the text to continue."}
+}
+show(row)
+const movie=el("video")
+function position(){
+ const t=Math.round(movie.currentTime*60)
+ const at=walk.find(s=>s.end_tick>=t)||walk[walk.length-1]
+ el("position").textContent=at.label+"   ·   "+at.key+"   ·   "+at.meters.toFixed(2)+" m in this segment"
+}
+for(const [i,label] of [[0,"Cross"],[1,"Return"],[3,"Left column"],[6,"Right column"]]){
+ el("seek").append(choose(label,()=>{movie.currentTime=i?walk[i-1].end_tick/60:0;movie.play().catch(()=>{});position()}))
+}
+movie.addEventListener("timeupdate",position);position()
+})()
+</script>

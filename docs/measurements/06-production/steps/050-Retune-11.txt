@@ -1,0 +1,4 @@
+Set the text of props.score101 to "Movement 11 / Lake Mirror.".
+Change fact phrase101 to "Lake Mirror".
+Confirm source for fact phrase101.
+Repair fact phrase101.

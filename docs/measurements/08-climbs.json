@@ -1,0 +1,5046 @@
+{
+	"engine": "4.8-stable (official)",
+	"passed": true,
+	"results": {
+		"gallery-1": {
+			"height": 0.001,
+			"legs": 2,
+			"meters": 21.961,
+			"passed": true,
+			"props": 2,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray 1",
+					587,
+					0.0,
+					0.001,
+					-0.01
+				]
+			],
+			"signature": "77756db39655c9e78e519327b095d31f5602576d0ce390f6317d81914958b947",
+			"source": "Build a 1-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray 1 within 120 seconds.",
+			"ticks": 587,
+			"world_hash": "d333251f02ab5f64a978646e33dcfaf870e85c4e22a4fcc7fe4ca2b6ca5d31be"
+		},
+		"gallery-10": {
+			"height": 36.001,
+			"legs": 20,
+			"meters": 237.814,
+			"passed": true,
+			"props": 47,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.0,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4767,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray 10",
+					5280,
+					0.02,
+					36.001,
+					0.0
+				]
+			],
+			"signature": "0f425f5ec030272034f347807a936603387dcacde8c23dc1089309fc3a71b405",
+			"source": "Build a 10-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray 10 within 120 seconds.",
+			"ticks": 5280,
+			"world_hash": "f2ec82a2e0f6e7fbcfa90c02f433c79992eda416445e8e831ab736748be61d0f"
+		},
+		"gallery-11": {
+			"height": 40.001,
+			"legs": 22,
+			"meters": 261.797,
+			"passed": true,
+			"props": 52,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5547,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray 11",
+					5805,
+					0.0,
+					40.001,
+					-0.02
+				]
+			],
+			"signature": "c2d8106a93e84e0b6af3589610ab8056383ab210f376a1be610d3b41216ad8a0",
+			"source": "Build a 11-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray 11 within 120 seconds.",
+			"ticks": 5805,
+			"world_hash": "fd1fbb5b36005345c0b4e2ce52882ca650ccecbe393dd92c92385207b48a2643"
+		},
+		"gallery-12": {
+			"height": 44.001,
+			"legs": 24,
+			"meters": 285.778,
+			"passed": true,
+			"props": 57,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2932,
+					12.0,
+					19.999,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3198,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5546,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray corner 11",
+					5812,
+					-11.98,
+					44.001,
+					-12.0
+				],
+				[
+					"Ray landing 12",
+					6070,
+					-12.0,
+					44.001,
+					-0.02
+				],
+				[
+					"Ray 12",
+					6327,
+					-0.02,
+					44.001,
+					0.0
+				]
+			],
+			"signature": "bd083ee944e50d5b44ea6959bb7454417ed617cdf89b3838516784e9a34cbea9",
+			"source": "Build a 12-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray corner 11 then Ray landing 12 then Ray 12 within 120 seconds.",
+			"ticks": 6327,
+			"world_hash": "95026a0d991a4af2aacd3e3b10624da2e20dd010d61c21784bce17096627cded"
+		},
+		"gallery-2": {
+			"height": 4.001,
+			"legs": 4,
+			"meters": 45.947,
+			"passed": true,
+			"props": 7,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray 2",
+					1095,
+					0.02,
+					4.001,
+					0.0
+				]
+			],
+			"signature": "554ce556abeaaee7df6c6dc8580632f67f128761575bfb6b1094dc62c00cc1b7",
+			"source": "Build a 2-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray 2 within 120 seconds.",
+			"ticks": 1095,
+			"world_hash": "15eafdf8ea7bf766b8d7de54cc3ac2e3778c8f745604b38bd6136c7378986921"
+		},
+		"gallery-3": {
+			"height": 8.001,
+			"legs": 6,
+			"meters": 69.931,
+			"passed": true,
+			"props": 12,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray 3",
+					1620,
+					0.0,
+					8.001,
+					-0.02
+				]
+			],
+			"signature": "ffd6b39575942875a2afd5744bfd533b070bc931e77ba5ab182875f77ec4b61f",
+			"source": "Build a 3-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray 3 within 120 seconds.",
+			"ticks": 1620,
+			"world_hash": "2a42640a3b703897ddefe9bfbb552ade2a02747df727702d03ee028579f95ba5"
+		},
+		"gallery-4": {
+			"height": 12.001,
+			"legs": 8,
+			"meters": 93.915,
+			"passed": true,
+			"props": 17,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray 4",
+					2143,
+					-0.02,
+					12.001,
+					0.0
+				]
+			],
+			"signature": "b1c0fbe7ecf370a6140926609c25f8e5b326966ac49aaaf231eb4290463add03",
+			"source": "Build a 4-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray 4 within 120 seconds.",
+			"ticks": 2143,
+			"world_hash": "a36ef13172d65fea56818236937879cf4b2a544eee201cabe159340cd4fee4ff"
+		},
+		"gallery-5": {
+			"height": 16.001,
+			"legs": 10,
+			"meters": 117.899,
+			"passed": true,
+			"props": 22,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray 5",
+					2668,
+					0.0,
+					16.001,
+					0.01
+				]
+			],
+			"signature": "00e16a19716893b94fa3919ef326d83630d84b635737174bb95a1de0a4118fcf",
+			"source": "Build a 5-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray 5 within 120 seconds.",
+			"ticks": 2668,
+			"world_hash": "0fb81624e8338d68b64e35e20ce8e80ccfda81c85620772426849c7eb02765cd"
+		},
+		"gallery-6": {
+			"height": 20.001,
+			"legs": 12,
+			"meters": 141.884,
+			"passed": true,
+			"props": 27,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					7.998,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray 6",
+					3190,
+					0.01,
+					20.001,
+					0.0
+				]
+			],
+			"signature": "5d3aac572eba147b528abd427e071b26f291ef48f8b316b8375facaaa888916c",
+			"source": "Build a 6-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray 6 within 120 seconds.",
+			"ticks": 3190,
+			"world_hash": "53bf607fa1b2cd3272bafff40e559a10e475efbcbbf15f8216068b64b6de9c25"
+		},
+		"gallery-7": {
+			"height": 24.001,
+			"legs": 14,
+			"meters": 165.864,
+			"passed": true,
+			"props": 32,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2934,
+					12.0,
+					20.001,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3200,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3458,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray 7",
+					3714,
+					0.0,
+					24.001,
+					-0.02
+				]
+			],
+			"signature": "43d7ead6af20ff2fc359c64ac1a5eab8d98b0fea34946b2a9bdc5197f1a34e7e",
+			"source": "Build a 7-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray 7 within 120 seconds.",
+			"ticks": 3714,
+			"world_hash": "b3aec7664835c3fab38fac16ff2d9b9f19dde5d00366bb393f2ae24cc93247d8"
+		},
+		"gallery-8": {
+			"height": 28.0,
+			"legs": 16,
+			"meters": 189.849,
+			"passed": true,
+			"props": 37,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3457,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3723,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray 8",
+					4235,
+					-0.02,
+					28.0,
+					0.0
+				]
+			],
+			"signature": "98f3a2d198d96de408516e38305d3a98a6db0f63524f6126b58fb17dd9a4d941",
+			"source": "Build a 8-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray 8 within 120 seconds.",
+			"ticks": 4235,
+			"world_hash": "54bec63aa002a9a2eeb398e5a56d1b127b32faa75d8f4ebacd2dbb7d762a3138"
+		},
+		"gallery-9": {
+			"height": 32.001,
+			"legs": 18,
+			"meters": 213.833,
+			"passed": true,
+			"props": 42,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray 9",
+					4758,
+					0.0,
+					32.001,
+					0.02
+				]
+			],
+			"signature": "6b4df6d5ede41d29e410b4eefaca78ac4a7b9511c1ea604f0b6a2d31632ce3c0",
+			"source": "Build a 9-story gallery building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray 9 within 120 seconds.",
+			"ticks": 4758,
+			"world_hash": "0af241e8e04ba0895c3766d795c0747d9270e36c609c32769902048b8cef3282"
+		},
+		"lodge-1": {
+			"height": 0.001,
+			"legs": 2,
+			"meters": 21.961,
+			"passed": true,
+			"props": 2,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray 1",
+					587,
+					0.0,
+					0.001,
+					-0.01
+				]
+			],
+			"signature": "77756db39655c9e78e519327b095d31f5602576d0ce390f6317d81914958b947",
+			"source": "Build a 1-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray 1 within 120 seconds.",
+			"ticks": 587,
+			"world_hash": "14118d2376172a8196a124b26ec564e4e3a149ed4b05506046333879684a7a31"
+		},
+		"lodge-10": {
+			"height": 36.001,
+			"legs": 20,
+			"meters": 237.814,
+			"passed": true,
+			"props": 47,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.0,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4767,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray 10",
+					5280,
+					0.02,
+					36.001,
+					0.0
+				]
+			],
+			"signature": "0f425f5ec030272034f347807a936603387dcacde8c23dc1089309fc3a71b405",
+			"source": "Build a 10-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray 10 within 120 seconds.",
+			"ticks": 5280,
+			"world_hash": "11512bb7e36ef1a175ab6209fcfa6c04c3982db7005291de9d125987028a89f7"
+		},
+		"lodge-11": {
+			"height": 40.001,
+			"legs": 22,
+			"meters": 261.797,
+			"passed": true,
+			"props": 52,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5547,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray 11",
+					5805,
+					0.0,
+					40.001,
+					-0.02
+				]
+			],
+			"signature": "c2d8106a93e84e0b6af3589610ab8056383ab210f376a1be610d3b41216ad8a0",
+			"source": "Build a 11-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray 11 within 120 seconds.",
+			"ticks": 5805,
+			"world_hash": "474fd02c6e80418c4a0effec3f766d701647c9ba6722a4352d6c9be433d48013"
+		},
+		"lodge-12": {
+			"height": 44.001,
+			"legs": 24,
+			"meters": 285.778,
+			"passed": true,
+			"props": 57,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2932,
+					12.0,
+					19.999,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3198,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5546,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray corner 11",
+					5812,
+					-11.98,
+					44.001,
+					-12.0
+				],
+				[
+					"Ray landing 12",
+					6070,
+					-12.0,
+					44.001,
+					-0.02
+				],
+				[
+					"Ray 12",
+					6327,
+					-0.02,
+					44.001,
+					0.0
+				]
+			],
+			"signature": "bd083ee944e50d5b44ea6959bb7454417ed617cdf89b3838516784e9a34cbea9",
+			"source": "Build a 12-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray corner 11 then Ray landing 12 then Ray 12 within 120 seconds.",
+			"ticks": 6327,
+			"world_hash": "4e7ddd1bc349b34285ad4399a2a8443d64a1ef28d14a785c097131ee2793dbd2"
+		},
+		"lodge-2": {
+			"height": 4.001,
+			"legs": 4,
+			"meters": 45.947,
+			"passed": true,
+			"props": 7,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray 2",
+					1095,
+					0.02,
+					4.001,
+					0.0
+				]
+			],
+			"signature": "554ce556abeaaee7df6c6dc8580632f67f128761575bfb6b1094dc62c00cc1b7",
+			"source": "Build a 2-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray 2 within 120 seconds.",
+			"ticks": 1095,
+			"world_hash": "2bae1d35cb1ea46dd5efa3c16bfdb382af5f5e94ff05d16409028315664539e4"
+		},
+		"lodge-3": {
+			"height": 8.001,
+			"legs": 6,
+			"meters": 69.931,
+			"passed": true,
+			"props": 12,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray 3",
+					1620,
+					0.0,
+					8.001,
+					-0.02
+				]
+			],
+			"signature": "ffd6b39575942875a2afd5744bfd533b070bc931e77ba5ab182875f77ec4b61f",
+			"source": "Build a 3-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray 3 within 120 seconds.",
+			"ticks": 1620,
+			"world_hash": "0e047c39c13bb43c5bb75e958ba38d866da70f081b42d800abb11ace4898f0c2"
+		},
+		"lodge-4": {
+			"height": 12.001,
+			"legs": 8,
+			"meters": 93.915,
+			"passed": true,
+			"props": 17,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray 4",
+					2143,
+					-0.02,
+					12.001,
+					0.0
+				]
+			],
+			"signature": "b1c0fbe7ecf370a6140926609c25f8e5b326966ac49aaaf231eb4290463add03",
+			"source": "Build a 4-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray 4 within 120 seconds.",
+			"ticks": 2143,
+			"world_hash": "0a055e4a79e11579cbaf889d9c2e56fe9d7c9d6f8df29a483a11f36f77e568db"
+		},
+		"lodge-5": {
+			"height": 16.001,
+			"legs": 10,
+			"meters": 117.899,
+			"passed": true,
+			"props": 22,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray 5",
+					2668,
+					0.0,
+					16.001,
+					0.01
+				]
+			],
+			"signature": "00e16a19716893b94fa3919ef326d83630d84b635737174bb95a1de0a4118fcf",
+			"source": "Build a 5-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray 5 within 120 seconds.",
+			"ticks": 2668,
+			"world_hash": "7b25e7b29804c6330cb6bdd4afd71743ce02c84d0f3738874ad7256fba51474d"
+		},
+		"lodge-6": {
+			"height": 20.001,
+			"legs": 12,
+			"meters": 141.884,
+			"passed": true,
+			"props": 27,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					7.998,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray 6",
+					3190,
+					0.01,
+					20.001,
+					0.0
+				]
+			],
+			"signature": "5d3aac572eba147b528abd427e071b26f291ef48f8b316b8375facaaa888916c",
+			"source": "Build a 6-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray 6 within 120 seconds.",
+			"ticks": 3190,
+			"world_hash": "f2ed83fd33878805d118dbfb639c077a7999a13db800238c5c305e7db88dafdd"
+		},
+		"lodge-7": {
+			"height": 24.001,
+			"legs": 14,
+			"meters": 165.864,
+			"passed": true,
+			"props": 32,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2934,
+					12.0,
+					20.001,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3200,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3458,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray 7",
+					3714,
+					0.0,
+					24.001,
+					-0.02
+				]
+			],
+			"signature": "43d7ead6af20ff2fc359c64ac1a5eab8d98b0fea34946b2a9bdc5197f1a34e7e",
+			"source": "Build a 7-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray 7 within 120 seconds.",
+			"ticks": 3714,
+			"world_hash": "38422b7e63f6a782168eb35aa769b4496ab2bb8e5dd3680fc50e2c118ed1f841"
+		},
+		"lodge-8": {
+			"height": 28.0,
+			"legs": 16,
+			"meters": 189.849,
+			"passed": true,
+			"props": 37,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3457,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3723,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray 8",
+					4235,
+					-0.02,
+					28.0,
+					0.0
+				]
+			],
+			"signature": "98f3a2d198d96de408516e38305d3a98a6db0f63524f6126b58fb17dd9a4d941",
+			"source": "Build a 8-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray 8 within 120 seconds.",
+			"ticks": 4235,
+			"world_hash": "09967bdab98a926ee66ecbb832166cf2e074ca5abb9ae51992a0a46d6d861015"
+		},
+		"lodge-9": {
+			"height": 32.001,
+			"legs": 18,
+			"meters": 213.833,
+			"passed": true,
+			"props": 42,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray 9",
+					4758,
+					0.0,
+					32.001,
+					0.02
+				]
+			],
+			"signature": "6b4df6d5ede41d29e410b4eefaca78ac4a7b9511c1ea604f0b6a2d31632ce3c0",
+			"source": "Build a 9-story lodge building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray 9 within 120 seconds.",
+			"ticks": 4758,
+			"world_hash": "9508b69183e6959f90a987310ae326ee41996debbdf1232d42eec6c22d5001e5"
+		},
+		"studio-1": {
+			"height": 0.001,
+			"legs": 2,
+			"meters": 21.961,
+			"passed": true,
+			"props": 2,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray 1",
+					587,
+					0.0,
+					0.001,
+					-0.01
+				]
+			],
+			"signature": "77756db39655c9e78e519327b095d31f5602576d0ce390f6317d81914958b947",
+			"source": "Build a 1-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray 1 within 120 seconds.",
+			"ticks": 587,
+			"world_hash": "d208c09435bb0ea2b70c0efb5cd60b993821ce72b69ecb58ab316c44885c0707"
+		},
+		"studio-10": {
+			"height": 36.001,
+			"legs": 20,
+			"meters": 237.814,
+			"passed": true,
+			"props": 47,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.0,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4767,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray 10",
+					5280,
+					0.02,
+					36.001,
+					0.0
+				]
+			],
+			"signature": "0f425f5ec030272034f347807a936603387dcacde8c23dc1089309fc3a71b405",
+			"source": "Build a 10-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray 10 within 120 seconds.",
+			"ticks": 5280,
+			"world_hash": "f6dfc223e9586d602f351c5ab0c695ae903784847f30d5c13a072e1ea4ea3439"
+		},
+		"studio-11": {
+			"height": 40.001,
+			"legs": 22,
+			"meters": 261.797,
+			"passed": true,
+			"props": 52,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5547,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray 11",
+					5805,
+					0.0,
+					40.001,
+					-0.02
+				]
+			],
+			"signature": "c2d8106a93e84e0b6af3589610ab8056383ab210f376a1be610d3b41216ad8a0",
+			"source": "Build a 11-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray 11 within 120 seconds.",
+			"ticks": 5805,
+			"world_hash": "04cc4a7b23b105a790a22318c370a422bbc732d8adc1b8d7de2cb28d7d5c19d7"
+		},
+		"studio-12": {
+			"height": 44.001,
+			"legs": 24,
+			"meters": 285.778,
+			"passed": true,
+			"props": 57,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2932,
+					12.0,
+					19.999,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3198,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5546,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray corner 11",
+					5812,
+					-11.98,
+					44.001,
+					-12.0
+				],
+				[
+					"Ray landing 12",
+					6070,
+					-12.0,
+					44.001,
+					-0.02
+				],
+				[
+					"Ray 12",
+					6327,
+					-0.02,
+					44.001,
+					0.0
+				]
+			],
+			"signature": "bd083ee944e50d5b44ea6959bb7454417ed617cdf89b3838516784e9a34cbea9",
+			"source": "Build a 12-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray corner 11 then Ray landing 12 then Ray 12 within 120 seconds.",
+			"ticks": 6327,
+			"world_hash": "cc60174bcaaefbd34e8b3dad717a730e49c07432e3a8f6c0a924d2f3567c7816"
+		},
+		"studio-2": {
+			"height": 4.001,
+			"legs": 4,
+			"meters": 45.947,
+			"passed": true,
+			"props": 7,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray 2",
+					1095,
+					0.02,
+					4.001,
+					0.0
+				]
+			],
+			"signature": "554ce556abeaaee7df6c6dc8580632f67f128761575bfb6b1094dc62c00cc1b7",
+			"source": "Build a 2-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray 2 within 120 seconds.",
+			"ticks": 1095,
+			"world_hash": "1363fd664c9e3ecf6632e5d90d277fc2a16673e7824d04b6eeb01ebcb4415dd2"
+		},
+		"studio-3": {
+			"height": 8.001,
+			"legs": 6,
+			"meters": 69.931,
+			"passed": true,
+			"props": 12,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray 3",
+					1620,
+					0.0,
+					8.001,
+					-0.02
+				]
+			],
+			"signature": "ffd6b39575942875a2afd5744bfd533b070bc931e77ba5ab182875f77ec4b61f",
+			"source": "Build a 3-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray 3 within 120 seconds.",
+			"ticks": 1620,
+			"world_hash": "5127c6e5b0a7e8fd1d366728fa3a72ba489f7e6e4ee018809cc019b8296eaf26"
+		},
+		"studio-4": {
+			"height": 12.001,
+			"legs": 8,
+			"meters": 93.915,
+			"passed": true,
+			"props": 17,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray 4",
+					2143,
+					-0.02,
+					12.001,
+					0.0
+				]
+			],
+			"signature": "b1c0fbe7ecf370a6140926609c25f8e5b326966ac49aaaf231eb4290463add03",
+			"source": "Build a 4-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray 4 within 120 seconds.",
+			"ticks": 2143,
+			"world_hash": "438ba45f6a25c1568d58ac56ab7701553973cbd259a3f4c26e95283ccc0e3cce"
+		},
+		"studio-5": {
+			"height": 16.001,
+			"legs": 10,
+			"meters": 117.899,
+			"passed": true,
+			"props": 22,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray 5",
+					2668,
+					0.0,
+					16.001,
+					0.01
+				]
+			],
+			"signature": "00e16a19716893b94fa3919ef326d83630d84b635737174bb95a1de0a4118fcf",
+			"source": "Build a 5-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray 5 within 120 seconds.",
+			"ticks": 2668,
+			"world_hash": "9d298eac28bcdcb1c76d6719d53d4d10fc36398119a793c07b0e7451d646edec"
+		},
+		"studio-6": {
+			"height": 20.001,
+			"legs": 12,
+			"meters": 141.884,
+			"passed": true,
+			"props": 27,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					7.998,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray 6",
+					3190,
+					0.01,
+					20.001,
+					0.0
+				]
+			],
+			"signature": "5d3aac572eba147b528abd427e071b26f291ef48f8b316b8375facaaa888916c",
+			"source": "Build a 6-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray 6 within 120 seconds.",
+			"ticks": 3190,
+			"world_hash": "e8bfe58965f229ba142489be8564917588963c635b45654027afb4d0b87f028f"
+		},
+		"studio-7": {
+			"height": 24.001,
+			"legs": 14,
+			"meters": 165.864,
+			"passed": true,
+			"props": 32,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2934,
+					12.0,
+					20.001,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3200,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3458,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray 7",
+					3714,
+					0.0,
+					24.001,
+					-0.02
+				]
+			],
+			"signature": "43d7ead6af20ff2fc359c64ac1a5eab8d98b0fea34946b2a9bdc5197f1a34e7e",
+			"source": "Build a 7-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray 7 within 120 seconds.",
+			"ticks": 3714,
+			"world_hash": "34798aade067f355e20054e9900f6502176043bf2a4da70d181d2444c101a4c3"
+		},
+		"studio-8": {
+			"height": 28.0,
+			"legs": 16,
+			"meters": 189.849,
+			"passed": true,
+			"props": 37,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3457,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3723,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray 8",
+					4235,
+					-0.02,
+					28.0,
+					0.0
+				]
+			],
+			"signature": "98f3a2d198d96de408516e38305d3a98a6db0f63524f6126b58fb17dd9a4d941",
+			"source": "Build a 8-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray 8 within 120 seconds.",
+			"ticks": 4235,
+			"world_hash": "937fbb61fcc0df8ea006991f225b3b58e456b0b19164f2e4c613a7b3f1a9dc7f"
+		},
+		"studio-9": {
+			"height": 32.001,
+			"legs": 18,
+			"meters": 213.833,
+			"passed": true,
+			"props": 42,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray 9",
+					4758,
+					0.0,
+					32.001,
+					0.02
+				]
+			],
+			"signature": "6b4df6d5ede41d29e410b4eefaca78ac4a7b9511c1ea604f0b6a2d31632ce3c0",
+			"source": "Build a 9-story studio building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray 9 within 120 seconds.",
+			"ticks": 4758,
+			"world_hash": "e4b2f4cac25bb3d1665a97b843cbc405625b8b5f3b7d3b6cd954abbbabe72004"
+		},
+		"workshop-1": {
+			"height": 0.001,
+			"legs": 2,
+			"meters": 21.961,
+			"passed": true,
+			"props": 2,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray 1",
+					587,
+					0.0,
+					0.001,
+					-0.01
+				]
+			],
+			"signature": "77756db39655c9e78e519327b095d31f5602576d0ce390f6317d81914958b947",
+			"source": "Build a 1-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray 1 within 120 seconds.",
+			"ticks": 587,
+			"world_hash": "162f5d01216118b8aac0456d1f0252268db0735068d6448ba3094ac9d2708351"
+		},
+		"workshop-10": {
+			"height": 36.001,
+			"legs": 20,
+			"meters": 237.814,
+			"passed": true,
+			"props": 47,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.0,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4767,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray 10",
+					5280,
+					0.02,
+					36.001,
+					0.0
+				]
+			],
+			"signature": "0f425f5ec030272034f347807a936603387dcacde8c23dc1089309fc3a71b405",
+			"source": "Build a 10-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray 10 within 120 seconds.",
+			"ticks": 5280,
+			"world_hash": "ab90f432c26c5aa21e234595adc936938b88ab2dc05115acce72b14d38d05e2b"
+		},
+		"workshop-11": {
+			"height": 40.001,
+			"legs": 22,
+			"meters": 261.797,
+			"passed": true,
+			"props": 52,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5547,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray 11",
+					5805,
+					0.0,
+					40.001,
+					-0.02
+				]
+			],
+			"signature": "c2d8106a93e84e0b6af3589610ab8056383ab210f376a1be610d3b41216ad8a0",
+			"source": "Build a 11-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray 11 within 120 seconds.",
+			"ticks": 5805,
+			"world_hash": "e9d942aa5be668cdba98387e6ea85c61b70e48b480b1e1ad1bd0edf185169ca3"
+		},
+		"workshop-12": {
+			"height": 44.001,
+			"legs": 24,
+			"meters": 285.778,
+			"passed": true,
+			"props": 57,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2932,
+					12.0,
+					19.999,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3198,
+					12.0,
+					23.999,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3978,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4244,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4500,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray corner 9",
+					4766,
+					11.98,
+					36.001,
+					12.0
+				],
+				[
+					"Ray landing 10",
+					5023,
+					12.0,
+					36.001,
+					0.02
+				],
+				[
+					"Ray corner 10",
+					5289,
+					12.0,
+					40.001,
+					-11.98
+				],
+				[
+					"Ray landing 11",
+					5546,
+					0.02,
+					40.001,
+					-12.0
+				],
+				[
+					"Ray corner 11",
+					5812,
+					-11.98,
+					44.001,
+					-12.0
+				],
+				[
+					"Ray landing 12",
+					6070,
+					-12.0,
+					44.001,
+					-0.02
+				],
+				[
+					"Ray 12",
+					6327,
+					-0.02,
+					44.001,
+					0.0
+				]
+			],
+			"signature": "bd083ee944e50d5b44ea6959bb7454417ed617cdf89b3838516784e9a34cbea9",
+			"source": "Build a 12-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray corner 9 then Ray landing 10 then Ray corner 10 then Ray landing 11 then Ray corner 11 then Ray landing 12 then Ray 12 within 120 seconds.",
+			"ticks": 6327,
+			"world_hash": "f8c1d277ca99de2088f16e7be4f478db4a1b9a575c7b0efd285d1055258d6c9b"
+		},
+		"workshop-2": {
+			"height": 4.001,
+			"legs": 4,
+			"meters": 45.947,
+			"passed": true,
+			"props": 7,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray 2",
+					1095,
+					0.02,
+					4.001,
+					0.0
+				]
+			],
+			"signature": "554ce556abeaaee7df6c6dc8580632f67f128761575bfb6b1094dc62c00cc1b7",
+			"source": "Build a 2-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray 2 within 120 seconds.",
+			"ticks": 1095,
+			"world_hash": "0f250831744435a9718327ca11cc51f5e2960469255ea6f944add1395c100c9a"
+		},
+		"workshop-3": {
+			"height": 8.001,
+			"legs": 6,
+			"meters": 69.931,
+			"passed": true,
+			"props": 12,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray 3",
+					1620,
+					0.0,
+					8.001,
+					-0.02
+				]
+			],
+			"signature": "ffd6b39575942875a2afd5744bfd533b070bc931e77ba5ab182875f77ec4b61f",
+			"source": "Build a 3-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray 3 within 120 seconds.",
+			"ticks": 1620,
+			"world_hash": "c01b9cdd68005629268295b9a76ee888218556e7ed22f2c61b5db59edd64ee95"
+		},
+		"workshop-4": {
+			"height": 12.001,
+			"legs": 8,
+			"meters": 93.915,
+			"passed": true,
+			"props": 17,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray 4",
+					2143,
+					-0.02,
+					12.001,
+					0.0
+				]
+			],
+			"signature": "b1c0fbe7ecf370a6140926609c25f8e5b326966ac49aaaf231eb4290463add03",
+			"source": "Build a 4-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray 4 within 120 seconds.",
+			"ticks": 2143,
+			"world_hash": "8ba97b2f71566955246cb18da1dbee160d8b9f2952f3680ebad3d6eb514f84c6"
+		},
+		"workshop-5": {
+			"height": 16.001,
+			"legs": 10,
+			"meters": 117.899,
+			"passed": true,
+			"props": 22,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray 5",
+					2668,
+					0.0,
+					16.001,
+					0.01
+				]
+			],
+			"signature": "00e16a19716893b94fa3919ef326d83630d84b635737174bb95a1de0a4118fcf",
+			"source": "Build a 5-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray 5 within 120 seconds.",
+			"ticks": 2668,
+			"world_hash": "38a2b259e4c3fbac02e2b4cc62a7585c902627c6181d55f9f2936ac035298be3"
+		},
+		"workshop-6": {
+			"height": 20.001,
+			"legs": 12,
+			"meters": 141.884,
+			"passed": true,
+			"props": 27,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					7.998,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray 6",
+					3190,
+					0.01,
+					20.001,
+					0.0
+				]
+			],
+			"signature": "5d3aac572eba147b528abd427e071b26f291ef48f8b316b8375facaaa888916c",
+			"source": "Build a 6-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray 6 within 120 seconds.",
+			"ticks": 3190,
+			"world_hash": "4bcf8c47b87a47583f283d76a0edbe4a565ba924f0291c8f4470ae50f5520a07"
+		},
+		"workshop-7": {
+			"height": 24.001,
+			"legs": 14,
+			"meters": 165.864,
+			"passed": true,
+			"props": 32,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2410,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2676,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2934,
+					12.0,
+					20.001,
+					0.02
+				],
+				[
+					"Ray corner 6",
+					3200,
+					12.0,
+					24.001,
+					-11.98
+				],
+				[
+					"Ray landing 7",
+					3458,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray 7",
+					3714,
+					0.0,
+					24.001,
+					-0.02
+				]
+			],
+			"signature": "43d7ead6af20ff2fc359c64ac1a5eab8d98b0fea34946b2a9bdc5197f1a34e7e",
+			"source": "Build a 7-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray 7 within 120 seconds.",
+			"ticks": 3714,
+			"world_hash": "3224dc507b79f0efb0c6a5cf77221d6683fc09da5ffcf8b801cfde9000e92072"
+		},
+		"workshop-8": {
+			"height": 28.0,
+			"legs": 16,
+			"meters": 189.849,
+			"passed": true,
+			"props": 37,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.001,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3457,
+					0.02,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3723,
+					-11.98,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray 8",
+					4235,
+					-0.02,
+					28.0,
+					0.0
+				]
+			],
+			"signature": "98f3a2d198d96de408516e38305d3a98a6db0f63524f6126b58fb17dd9a4d941",
+			"source": "Build a 8-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray 8 within 120 seconds.",
+			"ticks": 4235,
+			"world_hash": "09f0b0fd7ff70a025c51337669c0890ab5ea24f38b75e03f8fd170017be16595"
+		},
+		"workshop-9": {
+			"height": 32.001,
+			"legs": 18,
+			"meters": 213.833,
+			"passed": true,
+			"props": 42,
+			"route": [
+				[
+					"Ray landing 1",
+					283,
+					0.0,
+					0.001,
+					11.98
+				],
+				[
+					"Ray corner 1",
+					581,
+					12.0,
+					4.001,
+					12.0
+				],
+				[
+					"Ray landing 2",
+					838,
+					12.0,
+					4.001,
+					0.02
+				],
+				[
+					"Ray corner 2",
+					1104,
+					12.0,
+					8.001,
+					-11.98
+				],
+				[
+					"Ray landing 3",
+					1362,
+					0.02,
+					8.001,
+					-12.0
+				],
+				[
+					"Ray corner 3",
+					1628,
+					-11.98,
+					12.001,
+					-12.0
+				],
+				[
+					"Ray landing 4",
+					1886,
+					-12.0,
+					12.001,
+					-0.02
+				],
+				[
+					"Ray corner 4",
+					2152,
+					-12.0,
+					16.001,
+					11.98
+				],
+				[
+					"Ray landing 5",
+					2409,
+					-0.02,
+					16.001,
+					12.0
+				],
+				[
+					"Ray corner 5",
+					2675,
+					11.98,
+					20.001,
+					12.0
+				],
+				[
+					"Ray landing 6",
+					2933,
+					12.0,
+					20.0,
+					0.01
+				],
+				[
+					"Ray corner 6",
+					3199,
+					12.0,
+					24.001,
+					-11.99
+				],
+				[
+					"Ray landing 7",
+					3456,
+					0.01,
+					24.001,
+					-12.0
+				],
+				[
+					"Ray corner 7",
+					3722,
+					-11.99,
+					28.001,
+					-12.0
+				],
+				[
+					"Ray landing 8",
+					3979,
+					-12.0,
+					28.001,
+					-0.02
+				],
+				[
+					"Ray corner 8",
+					4245,
+					-12.0,
+					32.001,
+					11.98
+				],
+				[
+					"Ray landing 9",
+					4501,
+					-0.02,
+					32.001,
+					12.0
+				],
+				[
+					"Ray 9",
+					4758,
+					0.0,
+					32.001,
+					0.02
+				]
+			],
+			"signature": "6b4df6d5ede41d29e410b4eefaca78ac4a7b9511c1ea604f0b6a2d31632ce3c0",
+			"source": "Build a 9-story workshop building named Ray at (0, 0).\nStart in Main at (0, 2).",
+			"suite": "Check the landings.\nWalk to Ray landing 1 then Ray corner 1 then Ray landing 2 then Ray corner 2 then Ray landing 3 then Ray corner 3 then Ray landing 4 then Ray corner 4 then Ray landing 5 then Ray corner 5 then Ray landing 6 then Ray corner 6 then Ray landing 7 then Ray corner 7 then Ray landing 8 then Ray corner 8 then Ray landing 9 then Ray 9 within 120 seconds.",
+			"ticks": 4758,
+			"world_hash": "7a8796267fbd8c3a1dc2dc79064dc4120d9d2901a795ed25e43cde038d02416e"
+		}
+	}
+}

@@ -1,0 +1,518 @@
+{
+  "actors": 240,
+  "after_sha256": "1dceabde46341d0536b55aeaad1f5929dad87aee00cf1ae9f45f9a2be388f5d3",
+  "before_sha256": "febe8d2ff2c1a40506f3515fd5bb241eefd9443835188307d2dc318e67c6326c",
+  "broken_gate": {
+    "lost_zones": 122,
+    "reachable": 121,
+    "repair": "Require played120 is true for props.onward120.",
+    "request": "Require played121 is true for props.onward120.",
+    "restored": true
+  },
+  "changed_by_table": {
+    "actors": 240,
+    "dialogue": 24,
+    "props": 444,
+    "zones": 186
+  },
+  "changed_records": 894,
+  "checks": 3780,
+  "choices": 480,
+  "commits": 53,
+  "dependent_texts": 48,
+  "dialogue": 240,
+  "elapsed_ms": 30721,
+  "errors": [],
+  "facts": 24,
+  "failures": 0,
+  "gates": 265,
+  "instructions": 6331,
+  "issues": [
+    {
+      "finding": "Contradiction · phrase1 (shared, Bell Buoy) and counter (shared, Silence) disagree on zones.reed1 / motif during days 0–999999. Sources props.score1.text and props.rumor1.text.",
+      "request": "Record fact counter: zones.reed1's motif is \"Silence\" from props.rumor1.text."
+    },
+    {
+      "finding": "Stale source · phrase1 [shared] cites props.score1.text. Review the source before confirming it.",
+      "request": "Set the text of props.score1 to \"A different movement.\""
+    },
+    {
+      "finding": "Manual edit · phrase1 [shared] expects dialogue.note2.text to say “You have entered Bell Buoy. Which note shall I carry?”.",
+      "request": "Set the text of dialogue.note2 to \"I want this line in my own words.\""
+    }
+  ],
+  "operations": 6643,
+  "passed": true,
+  "portals": 484,
+  "props": 2647,
+  "protected_sha256": "eb3ec7715a56a07f6f4395a2d1465e08a8e78ccfca31ea421ffbe92aa772711a",
+  "protected_uses": 24,
+  "records": 3370,
+  "redos": 24,
+  "rejections": [
+    {
+      "error": "Line 2 · Contradiction between phrase1 and counter. Resolve the value, dates, branch or exception first.",
+      "request": "Record fact counter: zones.reed1's motif is \"Silence\" from props.rumor1.text.\nRepair fact phrase1."
+    },
+    {
+      "error": "Line 2 · Check props.score1.text first. After review, use Confirm source for fact phrase1.",
+      "request": "Set the text of props.score1 to \"A different movement.\"\nRepair fact phrase1."
+    },
+    {
+      "error": "Line 2 · Manual edit at dialogue.note2.text. Protect the field or explicitly refresh it before repair.",
+      "request": "Set the text of dialogue.note2 to \"I want this line in my own words.\"\nRepair fact phrase1."
+    },
+    {
+      "error": "dialogue.note89.speaker points to missing actors.keeper89.",
+      "request": "Remove actors.keeper89."
+    },
+    {
+      "error": "Line 2 · repeat 241 · Unknown or incompatible reference “props.pipe241”.",
+      "request": "For each number from 239 to 241:\nColor props.pipe{n} teal.\nEnd repeat."
+    }
+  ],
+  "reopens": 53,
+  "revisions": 48,
+  "scripts": {
+    "docs/measurements/06-Channels.txt": "e0c99a2ed3bd283a211a95ee19c0939e06fe81813e35bbc500fa7c792a1ddbca",
+    "docs/measurements/06-Movements.txt": "9fab3fcff207014a50c77723d8dcf431863cf00d2eba123cb1a4ec76442e7004",
+    "docs/measurements/06-Reeds.txt": "e1c0d237ee92fba38ca5921d0393ddc364e3c3d66e13c82b01198501be4efa1d",
+    "docs/measurements/06-Resonators.txt": "173bdbb2b47bc3076aa993c2be7da4b986f28a9954e3fe124e48186e8e634b6e",
+    "docs/measurements/06-Voices.txt": "131054c01e510cac3f2f09d707e61e2b1ce0eb56abd93efb76452f37e206e10f",
+    "docs/measurements/long_world.gd": "261eb13a7b8ed9a8b6578e04372bb7f20a9502fb8a1ad2cb454a8bd3aa4e6e76"
+  },
+  "stale_message": "The project changed. Rebuild the preview first.",
+  "steps": [
+    {
+      "file": "steps/001-Reeds.txt",
+      "instructions": 1455,
+      "ms": 691,
+      "operations": 1455,
+      "revision": "75baa42b1fda20a1cdfed6222704be6825e34612c82cb5903c5884cd76ed8c3d",
+      "sha256": "e1c0d237ee92fba38ca5921d0393ddc364e3c3d66e13c82b01198501be4efa1d"
+    },
+    {
+      "file": "steps/002-Channels.txt",
+      "instructions": 725,
+      "ms": 443,
+      "operations": 725,
+      "revision": "a4d3527e792627ff49765947080ad344bdcf7326490bb8237b5aa159d254460a",
+      "sha256": "e0c99a2ed3bd283a211a95ee19c0939e06fe81813e35bbc500fa7c792a1ddbca"
+    },
+    {
+      "file": "steps/003-Voices.txt",
+      "instructions": 959,
+      "ms": 492,
+      "operations": 1199,
+      "revision": "4fd84370db8196261595978b67e054998c11394b9eabf86dbec507e75eff3446",
+      "sha256": "131054c01e510cac3f2f09d707e61e2b1ce0eb56abd93efb76452f37e206e10f"
+    },
+    {
+      "file": "steps/004-Resonators.txt",
+      "instructions": 1680,
+      "ms": 1000,
+      "operations": 1680,
+      "revision": "07b1620c164c7ca4922a0d8f890628535c606099e4d7c8feca98183fee33a523",
+      "sha256": "173bdbb2b47bc3076aa993c2be7da4b986f28a9954e3fe124e48186e8e634b6e"
+    },
+    {
+      "file": "steps/005-Movements.txt",
+      "instructions": 216,
+      "ms": 494,
+      "operations": 264,
+      "revision": "febe8d2ff2c1a40506f3515fd5bb241eefd9443835188307d2dc318e67c6326c",
+      "sha256": "9fab3fcff207014a50c77723d8dcf431863cf00d2eba123cb1a4ec76442e7004"
+    },
+    {
+      "file": "steps/006-Retune-01.txt",
+      "instructions": 4,
+      "ms": 357,
+      "operations": 5,
+      "revision": "64ee51ba6e044ce6dc247a3ae9f61dd242e258603cf9f1467719b8692e106e2a",
+      "sha256": "a10b93f0180d106c9db57f8982a049c0ca7d1f942b5cd26d8aa9f49ca8564582"
+    },
+    {
+      "file": "steps/007-Register-14.txt",
+      "instructions": 50,
+      "ms": 416,
+      "operations": 50,
+      "revision": "3628d061af3e3b1cb8927fa7f158833c7a93f97f3dd59a52f564c9337286293b",
+      "sha256": "3ae379a9c65fb1d57e1d7a089167c9bcb32c03a6c8d5a9be509e3b6cee47f1f1"
+    },
+    {
+      "file": "steps/008-Retune-08.txt",
+      "instructions": 4,
+      "ms": 516,
+      "operations": 5,
+      "revision": "857c8fc1bb727255b3a16c90e5b14f81cb01622306cf845cc673081a45e683f2",
+      "sha256": "b0720544efff044a91a54c2b71309d40b67fef168cc09ab1c55117b96830a2f2"
+    },
+    {
+      "file": "steps/009-Register-19.txt",
+      "instructions": 50,
+      "ms": 372,
+      "operations": 50,
+      "revision": "b7f44ade61cfa0d53868b39d1e76cce96f0a1541bafab6742711a8976608bb68",
+      "sha256": "bedaa133827f91d9e8dd812eee281aad96df92706a782e71031b279a6b741854"
+    },
+    {
+      "file": "steps/010-Retune-15.txt",
+      "instructions": 4,
+      "ms": 327,
+      "operations": 5,
+      "revision": "2e23cd6adfa78673e9a101922ba0c7218a4f7fd75ab6604c2339d1e8a0b6fb84",
+      "sha256": "dec903e98039129c57dd4006857947b08c0fc3a0296de1b3411121e418f91481"
+    },
+    {
+      "file": "steps/011-Register-24.txt",
+      "instructions": 50,
+      "ms": 357,
+      "operations": 50,
+      "revision": "16e2b3da78ebe5c26e8fe12356c006d2c731be3eacb8c3df2b6cb419b5d81271",
+      "sha256": "ebdd741b721dae000e9935cf6eb1fbcb77b5f1df6856321fd15933dcbda577c9"
+    },
+    {
+      "file": "steps/012-Retune-22.txt",
+      "instructions": 4,
+      "ms": 347,
+      "operations": 5,
+      "revision": "2498306d17d1c277735fce5e2e01d460b5e441fd1a805c195e1327f63c004ad9",
+      "sha256": "88349429eb13b6e2a60291b0809a6c40c53b8252f42b4cf270955512aac20338"
+    },
+    {
+      "file": "steps/013-Register-05.txt",
+      "instructions": 50,
+      "ms": 456,
+      "operations": 50,
+      "revision": "b95643408e9e70210010487bd8818056288f8890410faf886259207183cff570",
+      "sha256": "a163065923df51e64581628f1130ec46ea8df63eaa7d30aaf18e7ee112b7b7e0"
+    },
+    {
+      "file": "steps/014-Retune-05.txt",
+      "instructions": 4,
+      "ms": 370,
+      "operations": 5,
+      "revision": "b7687230afbbe846016d96d94038815102223ffcc20f4e05b5f84f22ddd16240",
+      "sha256": "6029b226e6c7a50de2cce6c552c3d10a46b3d79ed22ef67307d713dd3acba65e"
+    },
+    {
+      "file": "steps/015-Register-10.txt",
+      "instructions": 50,
+      "ms": 394,
+      "operations": 50,
+      "revision": "e67d126156caa159ebc6ef24a3004dc765c9e7f9304ffccee789269cde8a086b",
+      "sha256": "5ba9480891101c3d758d3698330985207d4b0c2228d1fbadd909c91753c9c3f4"
+    },
+    {
+      "file": "steps/016-Retune-12.txt",
+      "instructions": 4,
+      "ms": 434,
+      "operations": 5,
+      "revision": "6e69d9b8397fc25aef59aded203722e738f1f016cb981dc9bbe4b1e2ce6531d0",
+      "sha256": "521964b9f2229919717bdf3552c6d88f93b9d77c53ce32ea58ab94d4fbbac447"
+    },
+    {
+      "file": "steps/017-Register-15.txt",
+      "instructions": 50,
+      "ms": 508,
+      "operations": 50,
+      "revision": "6bafc240e67aeec6d280085dad59551f9a453d19e45a3034c1a2c01e4658e70b",
+      "sha256": "3ed42b33a4226706013698b11f22fa0e8300a180fcf920b77e47524aa377169f"
+    },
+    {
+      "file": "steps/018-Retune-19.txt",
+      "instructions": 4,
+      "ms": 488,
+      "operations": 5,
+      "revision": "2c49d8686f5ee4d64ad02aa9ce9434879e0d57b9de45872617dfbf9d8d8ee268",
+      "sha256": "a94075230d421957eb0938dbab66ab0ce3ceaed39ed8560c35926d09c1ad1998"
+    },
+    {
+      "file": "steps/019-Register-20.txt",
+      "instructions": 50,
+      "ms": 524,
+      "operations": 50,
+      "revision": "f0e75ba20443ddb44fa9c8e3517a129baeb153a1f13b9e2189ada1e1908a9af0",
+      "sha256": "1e9a5e4d669a67c8dfebf2768c0e1d3dab15bc38faf947b9adec0faa4a76ba61"
+    },
+    {
+      "file": "steps/020-Retune-02.txt",
+      "instructions": 4,
+      "ms": 384,
+      "operations": 5,
+      "revision": "832ce3b20725e282b5a95adb09ed51282504c5b0a8a0224b3805e3abc79c3add",
+      "sha256": "a3cc89952c57b6c2f5c7b6a20f877e8be965cce9e7f75634a14d07aaf26d5569"
+    },
+    {
+      "file": "steps/021-Register-01.txt",
+      "instructions": 50,
+      "ms": 362,
+      "operations": 50,
+      "revision": "2ee7a632f549d91e0b4f53f7663a4ef8c6a2eb65f3d2fe08c924dcedd2dcaf82",
+      "sha256": "22d153fe96d3f8a1db86eeae2952f06aa19f24499e79c70ae70276bbc8ae5cb2"
+    },
+    {
+      "file": "steps/022-Retune-09.txt",
+      "instructions": 4,
+      "ms": 465,
+      "operations": 5,
+      "revision": "a83640b193efa2805045e8829601f54862568b5859915413f99b48e441aeacc8",
+      "sha256": "e9bb9a43330fbc783a0729036f431969bb516d16802671fa31b8c538ade21500"
+    },
+    {
+      "file": "steps/023-Register-06.txt",
+      "instructions": 50,
+      "ms": 469,
+      "operations": 50,
+      "revision": "e0ff6d2d16d93fbe4266cdd86e2df5d5588857a7f180a056526db268bcead06c",
+      "sha256": "0c597fd464a77d96e40d88e53a1df7316a706dfceb69983826e4489fe8645039"
+    },
+    {
+      "file": "steps/024-Retune-16.txt",
+      "instructions": 4,
+      "ms": 388,
+      "operations": 5,
+      "revision": "9deab121d7fc0678c8b94691e63b90339d8134e08667c83959bbc06ef8498d3f",
+      "sha256": "af704c9462ae868b752c87027dcb7b1a0e47513d4bbe8f269f69321526b0067d"
+    },
+    {
+      "file": "steps/025-Register-11.txt",
+      "instructions": 50,
+      "ms": 406,
+      "operations": 50,
+      "revision": "d05e96e261a031f8d16b885ca5fe04efc68a729e2cc0f1c56f0d4d1202bab033",
+      "sha256": "4ab3cd3f4cd69be14aba3595a14dddc70207f8d677870557533ef96678faf0d0"
+    },
+    {
+      "file": "steps/026-Retune-23.txt",
+      "instructions": 4,
+      "ms": 513,
+      "operations": 5,
+      "revision": "aa07730544d2cb6654f8c494adf4c76fbc5fb234fd3cd6058d39322a46ebbad7",
+      "sha256": "4cace7292dd10e48f1cb1e70f267b24a01d873555d9c63904c4416d3a5c452e8"
+    },
+    {
+      "file": "steps/027-Register-16.txt",
+      "instructions": 50,
+      "ms": 577,
+      "operations": 50,
+      "revision": "dc0c37b88d8174bd0d7bfc7e82f63ad5ea88322e6d16457ef7ac5dfdfe72e320",
+      "sha256": "17911a8c987de7edfe2a8df82f41f4d596fb16c0d378a087a9aae73fda26ff3c"
+    },
+    {
+      "file": "steps/028-Retune-06.txt",
+      "instructions": 4,
+      "ms": 448,
+      "operations": 5,
+      "revision": "a8b29f6aae70c1195cb16055a013b557db7d7a1b7b4ae5755c39d72b73505a67",
+      "sha256": "ab479a797747e21a507e87128ce3a0003f58b0b9a4526553f6b3f19ecdc8181f"
+    },
+    {
+      "file": "steps/029-Register-21.txt",
+      "instructions": 50,
+      "ms": 515,
+      "operations": 50,
+      "revision": "ecf824a18331210e2f2e2bda4746156dfa980888042eba22be15c458ee2e1197",
+      "sha256": "c8f1f5b60ee02942190b53d60ae63896d78ad1fd98a6f5bd30e21601696c0d5a"
+    },
+    {
+      "file": "steps/030-Retune-13.txt",
+      "instructions": 4,
+      "ms": 442,
+      "operations": 5,
+      "revision": "2bb0c92ccd406d41baf9a5506bcb3a99d73c56bf06df1e4f638621240827601b",
+      "sha256": "4f0ab32415f18a8d45c68a50183ec7389ad74249956ab914ed35af520446e829"
+    },
+    {
+      "file": "steps/031-Register-02.txt",
+      "instructions": 50,
+      "ms": 459,
+      "operations": 50,
+      "revision": "ed47108d7abe1953b060fe0938c109e657b7aa07d9e521ac095861f1efb9dd66",
+      "sha256": "7f63d9106d3e87255ed839e342d20f39a2e26a383b102eb3b48b84ddf78a5033"
+    },
+    {
+      "file": "steps/032-Retune-20.txt",
+      "instructions": 4,
+      "ms": 488,
+      "operations": 5,
+      "revision": "c836eba711a50df42a8a5e1f4768a3a414668d4f429a6bebd052130753b86012",
+      "sha256": "397b9574e54ec25d5db6943e2869dd51924b364213a1f2898c9afd95ae6401f5"
+    },
+    {
+      "file": "steps/033-Register-07.txt",
+      "instructions": 50,
+      "ms": 393,
+      "operations": 50,
+      "revision": "a6e4154b0dbf8a45c89db49a5aabfb61c1b4e030b647307cac53c33eca358efe",
+      "sha256": "f162543d7783998f20756aa62dffb619501958780bac8a4e974ed7b0c8e2512b"
+    },
+    {
+      "file": "steps/034-Retune-03.txt",
+      "instructions": 4,
+      "ms": 352,
+      "operations": 5,
+      "revision": "a3f534af74d05c634705c512a04691956d8c2faf52f1325c86034408f7680903",
+      "sha256": "f71eb073dcbdb8fe1334571f1f60f32380be805498a856a290106fa2a5e9fc2b"
+    },
+    {
+      "file": "steps/035-Register-12.txt",
+      "instructions": 50,
+      "ms": 424,
+      "operations": 50,
+      "revision": "701ad2fda0063ab137f3e7f029c18b2a11d88352e48ea0f83d939eabe6b75e09",
+      "sha256": "85481705b6783bea2cd77fec9215994dcf4deca92bce047f150683a813b482ca"
+    },
+    {
+      "file": "steps/036-Retune-10.txt",
+      "instructions": 4,
+      "ms": 540,
+      "operations": 5,
+      "revision": "d915c3609deb6eaf20e70967ce2ae638cd268462efd3bddbdfdd48a23524d0e6",
+      "sha256": "77247297300a273aa07f15af9567925047e7c32037814904a6d5313dfa7b5f0e"
+    },
+    {
+      "file": "steps/037-Register-17.txt",
+      "instructions": 50,
+      "ms": 437,
+      "operations": 50,
+      "revision": "efba4e201aa0b0be6f9e1cccb42d5cb8455b6b6c8a4ea4f0274cbd3c0259c8be",
+      "sha256": "c5bd38275b6160ef12bcfe9f1144b9e54e2ebb7ede76290a750591b59d1e6e68"
+    },
+    {
+      "file": "steps/038-Retune-17.txt",
+      "instructions": 4,
+      "ms": 379,
+      "operations": 5,
+      "revision": "dba459bc4d9b14230607ba68420ac727844db89fade1b287a6df90080681ab0c",
+      "sha256": "50421fe94c97767e0614d72ae84d23fcaf0225e63502dfa1ad6120bb617c8387"
+    },
+    {
+      "file": "steps/039-Register-22.txt",
+      "instructions": 50,
+      "ms": 446,
+      "operations": 50,
+      "revision": "4d5729492b1f163047cfda5d3f1365af3be0326ae8a0f11464e30f08b27b3525",
+      "sha256": "39919fe38622030ffca2fc84e36f71f8ba4d6cf1a7dd5252a95e89ce8246607f"
+    },
+    {
+      "file": "steps/040-Retune-24.txt",
+      "instructions": 4,
+      "ms": 428,
+      "operations": 5,
+      "revision": "334f9a1054ec35bd23d63ef61bd904190ccc1f45404afa1701e0c7a6d4d0dc59",
+      "sha256": "bf5dbe6e0b2d7dda2580d14bc0a2d6725aac588626713bd05054bb7086a05d7d"
+    },
+    {
+      "file": "steps/041-Register-03.txt",
+      "instructions": 50,
+      "ms": 437,
+      "operations": 50,
+      "revision": "ff494a825a8eba2f0f861c0174497f0477b1bb4b2b8fad4325239dbe2e09d6e7",
+      "sha256": "d9a3d2c11ee00c1ee7fe82eadc9de68a9cc7162424a8e2160d0d671bcea575dc"
+    },
+    {
+      "file": "steps/042-Retune-07.txt",
+      "instructions": 4,
+      "ms": 444,
+      "operations": 5,
+      "revision": "33d54e2f21eacbcd032d5ff60248da7346bfdbceb0231c1bc898e5c04310bbb7",
+      "sha256": "8290ea97ac0292b9964857d87d0989920a42216350d5d115043cb765e794db66"
+    },
+    {
+      "file": "steps/043-Register-08.txt",
+      "instructions": 50,
+      "ms": 493,
+      "operations": 50,
+      "revision": "407a1e962b280e33ae351646b06b3d70224ac02d6a4f1605559d54ab27d3d433",
+      "sha256": "9ee6b1eae59cfd5a2ad907db972c4749ceb3d401fbe97eb1184f40df902696f3"
+    },
+    {
+      "file": "steps/044-Retune-14.txt",
+      "instructions": 4,
+      "ms": 370,
+      "operations": 5,
+      "revision": "a4d7a240426995f69f2a5482f5f5ce56d671ffd2ad7f1f675d01a0611d99ffd1",
+      "sha256": "3357276124cf1e9f5200c569e05620b26f1cab2b9a8c86ad0fc74f181e820277"
+    },
+    {
+      "file": "steps/045-Register-13.txt",
+      "instructions": 50,
+      "ms": 368,
+      "operations": 50,
+      "revision": "d3db0e10aee00bb9fadcf950ddff942515b1247fbbda18fcda5ab3094b350362",
+      "sha256": "658d04d5deccef39c72775eb88f209c8ddfcb0a1ec4ec7aaabce13aa19fdbf8d"
+    },
+    {
+      "file": "steps/046-Retune-21.txt",
+      "instructions": 4,
+      "ms": 347,
+      "operations": 5,
+      "revision": "40cf29c8560f5817a2af61d3521e2fdbcbb6460c21d0bdc7aadb8190e840a7a1",
+      "sha256": "999ea023cb2371e5d06eec8fce3b22d2b943fb928dd8d430087dccacbd4f4bcd"
+    },
+    {
+      "file": "steps/047-Register-18.txt",
+      "instructions": 50,
+      "ms": 356,
+      "operations": 50,
+      "revision": "fa610ef72d910f11ae47270efad87e79ca367ec7805589576ab2998524cf78ab",
+      "sha256": "58da87c350413fd2ab2fa67f2dcbc31d89f1447c4934d055876272dda023cc13"
+    },
+    {
+      "file": "steps/048-Retune-04.txt",
+      "instructions": 4,
+      "ms": 341,
+      "operations": 5,
+      "revision": "6610eb454f789eefea8d4a7fde5edf74d8fc755fd18b40743a03832db967d6a6",
+      "sha256": "c40c74d1896b1d5fcc12c2a0bfa69228a0a9fd2e94e692720ef7dd5ecaf74798"
+    },
+    {
+      "file": "steps/049-Register-23.txt",
+      "instructions": 50,
+      "ms": 382,
+      "operations": 50,
+      "revision": "51458b6d0c764f0617b18e8cca14482f4e50ba5a33d4d306da90ad8c2909e152",
+      "sha256": "95f45a2c6119b8e8698f50af893803b7a7afe1f5a07e4149f43af3cfda841c38"
+    },
+    {
+      "file": "steps/050-Retune-11.txt",
+      "instructions": 4,
+      "ms": 482,
+      "operations": 5,
+      "revision": "48a1d3a034958ab65b55b0b6e9de6b2214df60d7fec5983850ec148d1e33e053",
+      "sha256": "e5040198442b03cdb9b9c0770bb2c0e3db18aaee5f4a4c8669531373aadec1d7"
+    },
+    {
+      "file": "steps/051-Register-04.txt",
+      "instructions": 50,
+      "ms": 397,
+      "operations": 50,
+      "revision": "39b6c814914a8e2aeeb5a539bec49401136d60ee81e127002f985e48774b04d3",
+      "sha256": "011f188c9472a6c390c5c80c5e1a73bb2926b2cdc016924b048e16a2204a9225"
+    },
+    {
+      "file": "steps/052-Retune-18.txt",
+      "instructions": 4,
+      "ms": 377,
+      "operations": 5,
+      "revision": "ca6458f61e95806ddf2e9ca0862948b85aac001172fb7aa6279a47d415887bbc",
+      "sha256": "66a67c55251316511a59447e567f0c3144320aaf0e3d98078c4213082ef02be6"
+    },
+    {
+      "file": "steps/053-Register-09.txt",
+      "instructions": 50,
+      "ms": 450,
+      "operations": 50,
+      "revision": "1dceabde46341d0536b55aeaad1f5929dad87aee00cf1ae9f45f9a2be388f5d3",
+      "sha256": "763825cf78343a4ed74829f639f20bcc17815f56521daf8c5002ef5cfe2b266f"
+    }
+  ],
+  "unchanged_records": 2476,
+  "unchanged_sha256": "bb5f32699cf8dc4fe84f8a9fb14a725f99e46abcdc1ee4a451eed27a3e19d641",
+  "undos": 24,
+  "variants": 239,
+  "zones": 243,
+  "source_sha256": "4a6d35593182c19382a6e635bd501e5f50e6357225d3d18b73e005266f08a55d",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

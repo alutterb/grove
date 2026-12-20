@@ -1,0 +1,4 @@
+Set the text of props.score31 to "Movement 4 / Ink Crossing.".
+Change fact phrase31 to "Ink Crossing".
+Confirm source for fact phrase31.
+Repair fact phrase31.

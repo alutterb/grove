@@ -1,0 +1,20 @@
+Call the game "Relay Arena". Enable combat, inventory and progression. Disable journal.
+Set the theme to noir, standard graphics, poetic. Set the style of Main to industrial.
+Start in Main at (0, 7). Start the clock at 16:30. Freeze time. Enable navigation.
+Set the build budget to 4 points. Set each level to 50 XP.
+Add a build named Pilot with 3 combat and 1 repair. Add a build named Warden with 2 combat and 2 repair.
+At level 1 give Pilot a perk named Surge for 2 damage. At level 1 give Warden a perk named Shield for 3 armor.
+At level 2 give Pilot a perk named Resolve for 1 armor. At level 2 give Warden a perk named Spark for 2 damage.
+Add a weapon called Arc worth 18. Make Arc a bolt weapon. Set Arc's magazine to 4. Set Arc's reserve to 24.
+Set Arc's reload time to 1.2 seconds. Set Arc's bolt speed to 28 meters per second. Set Arc's stun duration to 0.4 seconds.
+Add a pickup named Armory at (0, 4) for Arc. Add a goal named Arm: collect Armory.
+When Arm is complete give 50 xp.
+Add a drone named Scout at (0, -7). Add a drone named Kite at (6, -10).
+Give Scout cover tactics. Assign Scout to squad Amber. Set Scout's field of view to 140 degrees.
+Set Scout's attack interval to 1.8 seconds. Set the health of Scout to 44. Set the range of Scout to 11. Set the damage of Scout to 7.
+Give Kite flank tactics. Assign Kite to squad Amber. Set Kite's attack reach to 8 meters. Set the range of Kite to 10. Set the health of Kite to 36. Set the damage of Kite to 5.
+Add a metal wall named Baffle at (-3, -5). Add a teal antenna named Relay at (-7, -11).
+Add a gold lantern named Signal at (0, -12). Add a metal tower named Tower at (8, -15).
+Add a metal wall named Screen at (5, -6). Add a blue lantern named West at (-5, 3). Add a red lantern named East at (5, 3).
+Add a goal named Sweep: defeat Scout. Add a goal named Patrol: defeat Kite.
+Rename zones.main to Switchyard. Set the description of zones.main to "Take Arc. Open the pack and equip it. Advance toward the towers and press R to reload."

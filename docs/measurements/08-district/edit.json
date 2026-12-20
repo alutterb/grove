@@ -1,0 +1,79 @@
+{
+  "checked_props": 8481,
+  "edits": [
+    {
+      "id": "salon0",
+      "lens": {
+        "bytes": 613,
+        "bytes_read": 613,
+        "capacity": 2,
+        "catalog_bytes": 1627348,
+        "evictions": 0,
+        "failures": 0,
+        "hits": 0,
+        "manifest_bytes": 386831,
+        "objects": 8481,
+        "peak": 1,
+        "peak_bytes": 613,
+        "reads": 1,
+        "resident": 1,
+        "revision_checks": 1,
+        "total_pages": 3090
+      },
+      "prompt": "Set the style of Salon0 to gallery.\nPaint Salon0 #569d99.\nDisable windows on Salon0.",
+      "revision": "127a48e7c47059b6b7e05445b9f43d50dc710886fdc6af5acc256ae6451c581c",
+      "writer": {
+        "affected_cells": 1,
+        "payload_bytes": 1120983,
+        "payload_reads": 3090,
+        "peak_page_bytes": 983,
+        "peak_pages": 1,
+        "reused_payload_pages": 3089,
+        "scratch_bytes": 998150,
+        "written_payload_pages": 1
+      }
+    },
+    {
+      "id": "sconce0",
+      "lens": {
+        "bytes": 630,
+        "bytes_read": 630,
+        "capacity": 2,
+        "catalog_bytes": 1627365,
+        "evictions": 0,
+        "failures": 0,
+        "hits": 0,
+        "manifest_bytes": 386831,
+        "objects": 8481,
+        "peak": 1,
+        "peak_bytes": 630,
+        "reads": 1,
+        "resident": 1,
+        "revision_checks": 1,
+        "total_pages": 3090
+      },
+      "prompt": "Move Sconce0 onto Salon0 at (2, 54).",
+      "revision": "329092b97b9d21ce19712e8f01ac28f6833a3c8b70f6b95b74990ef8121d1e59",
+      "writer": {
+        "affected_cells": 1,
+        "payload_bytes": 1121000,
+        "payload_reads": 3090,
+        "peak_page_bytes": 983,
+        "peak_pages": 1,
+        "reused_payload_pages": 3089,
+        "scratch_bytes": 998167,
+        "written_payload_pages": 1
+      }
+    }
+  ],
+  "passed": true,
+  "redo": [
+    "127a48e7c47059b6b7e05445b9f43d50dc710886fdc6af5acc256ae6451c581c",
+    "329092b97b9d21ce19712e8f01ac28f6833a3c8b70f6b95b74990ef8121d1e59"
+  ],
+  "source": "27ff63d4ad7cd85098f98319669f945d4415fd51c64e8208753a42515d6aab45",
+  "undo": [
+    "127a48e7c47059b6b7e05445b9f43d50dc710886fdc6af5acc256ae6451c581c",
+    "27ff63d4ad7cd85098f98319669f945d4415fd51c64e8208753a42515d6aab45"
+  ]
+}

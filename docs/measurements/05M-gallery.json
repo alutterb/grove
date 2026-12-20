@@ -1,0 +1,165 @@
+{
+  "archive_sha256": "5a6dbef64042669d47319f6f74eb6b4aa3780884787a0104c525df3ee5b61665",
+  "brief_sha256": "2c52c224f309755283525d6e7eca9f661688ef42fc388c238882f3ac3fabbec5",
+  "files": 18,
+  "frames": 24,
+  "imported": 6,
+  "items": [
+    {
+      "counts": [
+        3488,
+        1216,
+        992
+      ],
+      "faces": 3488,
+      "id": "arcade",
+      "level": 2,
+      "parts": 45,
+      "surfaces": [
+        6,
+        6,
+        6
+      ],
+      "images": {
+        "plain": "2929ea7d98f7fb6ea52f3a2efeeb5dfa253b5024a9c5f98d8ea80776a10d9536",
+        "pbr": "99f6235ba548ff0450a7df4aeeed64f72797e6c64f50a43a355fd70fc965ea2f",
+        "detail": "aee0563365f48d391c0108ba33d79878159e8d3f3c1f4a9284f4fd7e64c971a8",
+        "shell": "8bb5084895f8d7b3619b45c1ef607b551e6d3e3f2748a95124d99bdb870f2a96"
+      }
+    },
+    {
+      "counts": [
+        4864,
+        1784,
+        832
+      ],
+      "faces": 1784,
+      "id": "lens",
+      "level": 1,
+      "parts": 32,
+      "surfaces": [
+        5,
+        5,
+        5
+      ],
+      "images": {
+        "plain": "b988542cc533f30980ca10ee50cd5420ed35f657e954c72607f4226d150bdbda",
+        "pbr": "2dcc93dab035a4390bae4dad0e4600fa80d34f74a64cd0b80c1aa485d5a19bbd",
+        "detail": "d63417680cd74a02841b5040ad911dfcdf65751b91a7daf7fda746de17d7e32f",
+        "shell": "6be8fcf7f1619a5d8120036610fac25e364b4ebb920b75629a7e93f5089abb1e"
+      }
+    },
+    {
+      "counts": [
+        5640,
+        2752,
+        1448
+      ],
+      "faces": 5640,
+      "id": "lyra",
+      "level": 2,
+      "parts": 53,
+      "surfaces": [
+        5,
+        5,
+        5
+      ],
+      "images": {
+        "plain": "d00abe55d48d47db7d307deb1d1771935edbb29bf3b891ec58a42f39a7644ba1",
+        "pbr": "dd3d0575d624be6c75ab6550b1ab87e179e0b52090a213da0a40ed7f1f5f707d",
+        "detail": "24c3f1f76a9739620d090e1e17ee6c015d63f8c743e5da98eee7d24a54bf0cad",
+        "shell": "0bdf3fd7b5448f2175492ee6293c41635ab175cf3d8001b430ed5372ed294303"
+      }
+    },
+    {
+      "counts": [
+        5772,
+        2404,
+        1220
+      ],
+      "faces": 2404,
+      "id": "haven",
+      "level": 1,
+      "parts": 33,
+      "surfaces": [
+        5,
+        5,
+        5
+      ],
+      "images": {
+        "plain": "ce3142ff0cee37aa74371b50568a717e4a790b66122ba6de25d6fff8e3d6b1b0",
+        "pbr": "cbeec8ce7b75e35d107a1796b985e2f8ba6c8796e1db39b8e973c93e6557c75f",
+        "detail": "45b469e164aaf39699c5e57452127d9c8160072534b17b35fe7af4d95805a885",
+        "shell": "2d40989a8b4704f6b23d7e93de1b152d4a7128e2778b42eb77775ca9eb28f0f6"
+      }
+    },
+    {
+      "counts": [
+        6564,
+        2768,
+        1384
+      ],
+      "faces": 5892,
+      "id": "orbit",
+      "level": 2,
+      "parts": 25,
+      "surfaces": [
+        4,
+        4,
+        4
+      ],
+      "images": {
+        "plain": "99b0f7a1dc1b60b177e26b01ddbca8add7b828813bd14544fc96fcdb60bd2a40",
+        "pbr": "66975e7f40d139715e948460657e7470f1acb182eab54115020e3d2c9f9e47b8",
+        "detail": "2ed85d6095c02563bd4d0230c89b7caf3646679b9dcf252def7f3edf48fe41ac",
+        "shell": "f38abe7b5771adc9135339a738bfca0780fbc11a0af42c94716559428f5aabc8"
+      }
+    },
+    {
+      "counts": [
+        6184,
+        1500,
+        924
+      ],
+      "faces": 888,
+      "id": "tide",
+      "level": 0,
+      "parts": 40,
+      "surfaces": [
+        5,
+        5,
+        5
+      ],
+      "images": {
+        "plain": "323dccb5969e5da5344e31dd7eda823eb27f6e78e4bf2ae6711cac62b5ca67e8",
+        "pbr": "a6b4dda052f66a26efe1201cf0b7f964e06920344ec3113bdb248f0d9e763cc8",
+        "detail": "f8b6f6d633837850549ab3cf032f23c3f984014ac355584d50f775bed7d7ca81",
+        "shell": "df175071d51e60a5475ef9e0ab98c1579833b1930fe638759064f0782c47eb51"
+      }
+    }
+  ],
+  "pack_sha256": "24ff48b830e87cdf365d45cc7f147f1ccecced7d5f3091dcb3e14677c1698f1b",
+  "passed": true,
+  "world_sha256": "049f45dd166cd07660a9647203fddd3cc75a70f017ac992b42601c7a65b44f03",
+  "render_archive_sha256": "7a724557da2f983b79e96a909ac20be2b6fc17f3c2614cc406d01c0c5621572a",
+  "matched_entries": true,
+  "scripts": {
+    "docs/measurements/portable_gallery.gd": "70690997f1fa37e2c3b3fa38dc7bc873c4727395989b9ceb16df9a041f471ba3",
+    "docs/measurements/assembly_gallery.gd": "371c885d7ac7e180b1891034f048f8f881e46d96defb7c9d70ed147c043858c0",
+    "docs/measurements/filigree.gd": "cbab9ac5231ae74e6e47b3b65d3ca929c511529fa827bbb7df4a5189504183c4",
+    "docs/measurements/arcade.txt": "9221d27656012da32239a8c8a786bd5eaa6480309f39cccff3e4bccc225e8787",
+    "docs/measurements/finishes.txt": "c61bc003001073b379dce12e86361a9cf0ce587b00aa0def4066652f8a61beac",
+    "docs/measurements/05L-lyra-first.txt": "d367e146d234b2c583a968d1d4de072896e9ce78bff71c91bd3f554d3ac18b9a",
+    "docs/measurements/05L-lens-first.txt": "6e6079c4dcd63a59f470d1781d9ce1ea496b86f1e54691d9c9457683e552351f",
+    "addons/grove/patterns/orbit.txt": "df8441b5a50bf4535455767efa5c57bac3cede94c8076e02ea6bf18419a636d5",
+    "addons/grove/patterns/haven.txt": "3807a53f1b0155e852f5f0f65e69d2c2f78683416bfc3bc1bd62aee9d6d77ecc",
+    "addons/grove/patterns/tide.txt": "74527b0e0e625a63fb9f255720ec4063e97abf2293cceba0bfb9690fb0459866",
+    "imports/Filigree/albedo.png": "9fde3969441c3b0be3de6b97d1dfbbb66bdcd4478b8a6fa9b4466b639be03724",
+    "imports/Filigree/normal.png": "914820a9b75fd2ae6d334d641272bd6b726a6310e9e3254b56014e58cd8259cc",
+    "imports/Filigree/orm.png": "78438e5626f4f3a0bd80be07b149f3a908265560dfc557bfbc14d93bbb513efe",
+    "imports/Filigree/credit.txt": "5a31f6a2654b57ca39b8fcdc7fccd224ff6eca5fd16ffbd38152421bfcb6e780",
+    "addons/grove/portable.gd": "172950ce032baa9bb6f86a88a9c0157c8b8df4478ff176ba666da0ae93223aa3"
+  },
+  "source_sha256": "12d79e3114c9c4cef92e08560a1c9a6b0f49e7df744b806ec3870e24a2ada04a",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

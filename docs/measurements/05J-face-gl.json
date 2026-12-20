@@ -1,0 +1,22 @@
+{
+  "results": {
+    "face_rig": {
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nRendered pixel differences · [1483, 1673, 1514, 0]\nFace rig · 735 checks, 0 failures · 378 poses, max gap error 0.000172 mm, max blend error 0.000120 mm\n",
+      "probe_sha256": "6cc2496a7f411078c092b96c62a4111807c952055c008c26bcdbc2730d1a62d1"
+    },
+    "performance_trial": {
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nPERFORMANCE_TRIAL {\"checks\":96,\"contacts\":246,\"failures\":0,\"fits\":6,\"live_shape_checks\":8,\"max_unsupported_frames\":0,\"peak_axis_error\":0.0,\"peak_face_error\":0.0000000593196547438168,\"peak_penetration_mm\":0.0,\"peak_slide_mm\":{\"start\":0.3102,\"still\":0.4619,\"stop\":0.4619,\"straight\":0.3858,\"turn\":0.3298},\"peak_socket_mm\":0.0,\"phones\":147,\"poses\":4824,\"route_m_per_fit\":10.29,\"shapes\":[\"rest\",\"round\",\"teeth\",\"pucker\",\"wide\",\"tongue\",\"hiss\",\"open\",\"closed\"],\"starts_per_fit\":7,\"tracks\":3}\n",
+      "probe_sha256": "0e1fa47b8c8445df845a9fe51e26b4a7bd9aef8429c2f5e3234b48bcba8d08f1"
+    }
+  },
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "options": [
+    "--rendering-method",
+    "gl_compatibility",
+    "--resolution",
+    "480x300",
+    "--fixed-fps",
+    "60"
+  ],
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9"
+}

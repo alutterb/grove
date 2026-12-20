@@ -1,0 +1,4 @@
+Set the text of props.score1 to "Movement 1 / Bell Buoy.".
+Change fact phrase1 to "Bell Buoy".
+Confirm source for fact phrase1.
+Repair fact phrase1.

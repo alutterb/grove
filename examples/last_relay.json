@@ -1,0 +1,731 @@
+{
+	"actors": {
+		"ivo": {
+			"color": "#3e9188",
+			"dialogue": "runner",
+			"faction": "union",
+			"name": "Ivo Reed",
+			"patrol": [
+				[
+					-1.4,
+					2.9
+				],
+				[
+					-2.9,
+					1.6
+				]
+			],
+			"pos": [
+				-1.4,
+				2.9
+			],
+			"role": "Clinic runner",
+			"zone": "basin"
+		},
+		"mara": {
+			"color": "#d0813d",
+			"dialogue": "hello",
+			"faction": "keepers",
+			"name": "Mara Vale",
+			"pos": [
+				-0.65,
+				2.6
+			],
+			"role": "Switch keeper",
+			"zone": "relay"
+		}
+	},
+	"dialogue": {
+		"both_end": {
+			"choices": [],
+			"speaker": "mara",
+			"text": "The switch needs a hand on it every hour. I'll take the first watch. Wake me if it sticks."
+		},
+		"canal_end": {
+			"choices": [],
+			"speaker": "mara",
+			"text": "I'll pack light. When you see my sister, ask if she still has room on her floor."
+		},
+		"hello": {
+			"choices": [
+				{
+					"effects": {
+						"flags": {
+							"assigned": true
+						},
+						"quests": {
+							"water": "find"
+						}
+					},
+					"label": "Give me the release code. I'll find your fuse.",
+					"next": "job",
+					"requires": {
+						"quests": {
+							"water": "none"
+						}
+					}
+				},
+				{
+					"effects": {
+						"quests": {
+							"ledger": "inspect"
+						}
+					},
+					"label": "Where did the maintenance crew go?",
+					"next": "warning",
+					"requires": {
+						"quests": {
+							"ledger": "none"
+						}
+					}
+				},
+				{
+					"label": "Tell me how to reach the spare.",
+					"next": "walk",
+					"requires": {
+						"quests": {
+							"water": "find"
+						}
+					}
+				},
+				{
+					"effects": {
+						"quests": {
+							"water": "choose"
+						}
+					},
+					"label": "I have the fuse. We need to talk.",
+					"next": "return_line",
+					"requires": {
+						"items": {
+							"fuse": 1
+						},
+						"quests": {
+							"water": "find"
+						}
+					}
+				},
+				{
+					"label": "I've made up my mind.",
+					"next": "return_line",
+					"requires": {
+						"quests": {
+							"water": "choose"
+						}
+					}
+				},
+				{
+					"label": "How are the tanks?",
+					"next": "hill_end",
+					"requires": {
+						"quests": {
+							"water": "ridge"
+						}
+					}
+				},
+				{
+					"label": "Is your sister safe?",
+					"next": "canal_end",
+					"requires": {
+						"quests": {
+							"water": "canal"
+						}
+					}
+				},
+				{
+					"label": "I'll cover the next watch.",
+					"next": "both_end",
+					"requires": {
+						"quests": {
+							"water": "shared"
+						}
+					}
+				},
+				{
+					"label": "Leave the station."
+				}
+			],
+			"speaker": "mara",
+			"text": "You're the courier? Hold your canteen under this tap. Hear that click? That's all the water nine families got today."
+		},
+		"hill_end": {
+			"choices": [],
+			"speaker": "mara",
+			"text": "Hear the pipes knocking? My father would wake me up for that sound. I'll go down to the clinic myself."
+		},
+		"hope": {
+			"choices": [],
+			"speaker": "ivo",
+			"text": "I'll knock on every door before nightfall. You'll have your crew."
+		},
+		"job": {
+			"choices": [],
+			"speaker": "mara",
+			"text": "A spare fuse is sitting in Glass Basin. Take the coilgun from the case on your right. The lift is under the mast. I'll leave it open."
+		},
+		"log": {
+			"choices": [
+				{
+					"effects": {
+						"quests": {
+							"ledger": "learned"
+						},
+						"skills": {
+							"repair": 1
+						},
+						"xp": 15
+					},
+					"label": "Trace the switching diagram.",
+					"requires": {
+						"quests": {
+							"ledger": "inspect"
+						},
+						"skills": {
+							"repair": 1
+						}
+					}
+				},
+				{
+					"label": "Close the log."
+				}
+			],
+			"speaker": "logbook",
+			"text": "NIGHT SHIFT  •  Isolate the load. Wait sixty seconds. Move the lever. If the contact sings, pull it back. Repeat every hour."
+		},
+		"reason": {
+			"choices": [
+				{
+					"label": "Back to the switch.",
+					"next": "return_line"
+				}
+			],
+			"speaker": "mara",
+			"text": "The clinic has twenty beds. My sister sleeps in one of them. You think I haven't counted?"
+		},
+		"return_line": {
+			"choices": [
+				{
+					"label": "What happens to the clinic?",
+					"next": "reason"
+				},
+				{
+					"effects": {
+						"items": {
+							"fuse": -1
+						},
+						"quests": {
+							"water": "ridge"
+						},
+						"rep": {
+							"keepers": 3,
+							"union": -2
+						},
+						"xp": 40
+					},
+					"label": "Fill the hill tanks.",
+					"next": "hill_end",
+					"requires": {
+						"items": {
+							"fuse": 1
+						}
+					}
+				},
+				{
+					"effects": {
+						"items": {
+							"fuse": -1
+						},
+						"quests": {
+							"water": "canal"
+						},
+						"rep": {
+							"keepers": -2,
+							"union": 3
+						},
+						"xp": 40
+					},
+					"label": "Open the canal to the clinic.",
+					"next": "canal_end",
+					"requires": {
+						"items": {
+							"fuse": 1
+						}
+					}
+				},
+				{
+					"effects": {
+						"items": {
+							"fuse": -1
+						},
+						"quests": {
+							"water": "shared"
+						},
+						"rep": {
+							"keepers": 2,
+							"union": 2
+						},
+						"xp": 80
+					},
+					"label": "Alternate the lines. I'll recruit the second crew.",
+					"next": "both_end",
+					"requires": {
+						"items": {
+							"fuse": 1
+						},
+						"skills": {
+							"repair": 2,
+							"speech": 2
+						}
+					}
+				},
+				{
+					"label": "Keep the fuse out for now."
+				}
+			],
+			"speaker": "mara",
+			"text": "Once that fuse goes in, the switch locks. Are you sure which line you want?"
+		},
+		"runner": {
+			"choices": [
+				{
+					"effects": {
+						"flags": {
+							"promised": true
+						},
+						"rep": {
+							"union": 1
+						},
+						"skills": {
+							"speech": 1
+						}
+					},
+					"label": "Can I count on you if we share the line?",
+					"next": "secret",
+					"requires": {
+						"flags": {
+							"promised": false
+						}
+					}
+				},
+				{
+					"label": "Tell me about the second crew.",
+					"next": "hope",
+					"requires": {
+						"flags": {
+							"promised": true
+						}
+					}
+				},
+				{
+					"label": "I'll come back."
+				}
+			],
+			"speaker": "ivo",
+			"text": "We signed away the water when they built that station. My thumbprint's still on the brass plate. My daughter was born three days later."
+		},
+		"secret": {
+			"choices": [],
+			"speaker": "ivo",
+			"text": "I used to work the night shift. The switch locks under load. Give me one minute in the dark and I'll turn it by hand. Tell Mara I can put a crew together."
+		},
+		"walk": {
+			"choices": [],
+			"speaker": "mara",
+			"text": "North through the lift, past the yellow sentry. The white case sits between the pumps. The return lift is behind you when you arrive."
+		},
+		"warning": {
+			"choices": [],
+			"speaker": "mara",
+			"text": "There used to be a night crew. One night they took a screwdriver to the log station and left. Ask Ivo what happened."
+		}
+	},
+	"enemies": {
+		"watcher": {
+			"damage": 9.0,
+			"drops": {
+				"wrap": 1
+			},
+			"hp": 42.0,
+			"name": "Watcher",
+			"pos": [
+				2.0,
+				-5.0
+			],
+			"range": 7.0,
+			"zone": "basin"
+		}
+	},
+	"factions": {
+		"keepers": {
+			"name": "The Keepers"
+		},
+		"union": {
+			"name": "The Canal Union"
+		}
+	},
+	"items": {
+		"coilgun": {
+			"description": "A survey rifle repurposed for clearing machines. Equip to fire at range.",
+			"kind": "weapon",
+			"name": "Coilgun",
+			"value": 24
+		},
+		"fuse": {
+			"description": "A brass filament under cracked white ceramic. Good for one high-current start.",
+			"kind": "key",
+			"name": "Ceramic fuse",
+			"value": 1
+		},
+		"vest": {
+			"kind": "armor",
+			"name": "Copper vest",
+			"value": 4
+		},
+		"wrap": {
+			"description": "Sterile linen and cooling gel. Restores 35 health.",
+			"kind": "heal",
+			"name": "Field wrap",
+			"value": 35
+		}
+	},
+	"props": {
+		"back": {
+			"arrival": [
+				-1.0,
+				-9.6
+			],
+			"kind": "portal",
+			"name": "Return lift",
+			"pos": [
+				0.0,
+				11.0
+			],
+			"to": "relay",
+			"zone": "basin"
+		},
+		"beacon": {
+			"kind": "lantern",
+			"name": "Beacon",
+			"pos": [
+				1.0,
+				-10.6
+			],
+			"zone": "basin"
+		},
+		"bloom": {
+			"kind": "cactus",
+			"name": "Bloom",
+			"pos": [
+				-6.2,
+				3.6
+			],
+			"zone": "relay"
+		},
+		"cache": {
+			"count": 1,
+			"item": "fuse",
+			"kind": "pickup",
+			"name": "White ceramic",
+			"pos": [
+				1.0,
+				-9.0
+			],
+			"zone": "basin"
+		},
+		"drum": {
+			"kind": "barrel",
+			"name": "Drum",
+			"pos": [
+				3.0,
+				-10.0
+			],
+			"zone": "basin"
+		},
+		"drum_b": {
+			"kind": "barrel",
+			"name": "Drum two",
+			"pos": [
+				-1.3,
+				-10.0
+			],
+			"zone": "basin"
+		},
+		"flint": {
+			"kind": "rock",
+			"name": "Flint",
+			"pos": [
+				-5.0,
+				4.0
+			],
+			"zone": "relay"
+		},
+		"guardrail": {
+			"kind": "fence",
+			"name": "Guardrail",
+			"pos": [
+				4.6,
+				-3.0
+			],
+			"zone": "relay"
+		},
+		"gun_case": {
+			"count": 1,
+			"item": "coilgun",
+			"kind": "pickup",
+			"name": "Survey case",
+			"pos": [
+				1.1,
+				3.4
+			],
+			"zone": "relay"
+		},
+		"lamp": {
+			"kind": "lantern",
+			"name": "Oil light",
+			"pos": [
+				-1.8,
+				1.6
+			],
+			"zone": "relay"
+		},
+		"lattice": {
+			"kind": "fence",
+			"name": "Lattice",
+			"pos": [
+				-4.4,
+				-2.0
+			],
+			"zone": "basin"
+		},
+		"lift": {
+			"arrival": [
+				0.0,
+				7.0
+			],
+			"kind": "portal",
+			"name": "Freight lift",
+			"pos": [
+				-1.0,
+				-13.0
+			],
+			"requires": {
+				"flags": {
+					"assigned": true
+				}
+			},
+			"text": "Mara holds the release code.",
+			"to": "basin",
+			"zone": "relay"
+		},
+		"locker": {
+			"count": 1,
+			"item": "vest",
+			"kind": "pickup",
+			"name": "Crew locker",
+			"pos": [
+				2.3,
+				3.6
+			],
+			"zone": "basin"
+		},
+		"logbook": {
+			"color": "#51bca0",
+			"dialogue": "log",
+			"kind": "console",
+			"name": "Log station",
+			"pos": [
+				2.1,
+				0.4
+			],
+			"zone": "relay"
+		},
+		"mast": {
+			"kind": "tower",
+			"name": "Relay mast",
+			"pos": [
+				4.0,
+				-9.0
+			],
+			"texture": "rust",
+			"zone": "relay"
+		},
+		"med_case": {
+			"count": 1,
+			"item": "wrap",
+			"kind": "pickup",
+			"name": "Medical pouch",
+			"pos": [
+				-3.2,
+				0.6
+			],
+			"zone": "relay"
+		},
+		"milepost": {
+			"kind": "sign",
+			"name": "Milepost",
+			"pos": [
+				1.3,
+				-11.0
+			],
+			"text": "Freight to Glass Basin. Keep the yellow line clear.",
+			"zone": "relay"
+		},
+		"notice": {
+			"kind": "sign",
+			"name": "Notice",
+			"pos": [
+				-2.0,
+				9.0
+			],
+			"text": "Walk south to return to Relay 09.",
+			"zone": "basin"
+		},
+		"pumpworks": {
+			"kind": "house",
+			"name": "Pumpworks",
+			"pos": [
+				-7.1,
+				-6.0
+			],
+			"zone": "basin"
+		},
+		"railing": {
+			"kind": "fence",
+			"name": "Railing",
+			"pos": [
+				-5.0,
+				-10.0
+			],
+			"zone": "relay"
+		},
+		"rations": {
+			"kind": "crate",
+			"name": "Rations",
+			"pos": [
+				-3.8,
+				0.0
+			],
+			"texture": "wood",
+			"zone": "relay"
+		},
+		"repeater": {
+			"kind": "antenna",
+			"name": "Repeater",
+			"pos": [
+				-5.3,
+				-10.0
+			],
+			"zone": "relay"
+		},
+		"shale": {
+			"kind": "rock",
+			"name": "Shale",
+			"pos": [
+				5.0,
+				4.0
+			],
+			"zone": "basin"
+		},
+		"station": {
+			"kind": "house",
+			"name": "Station house",
+			"pos": [
+				-6.0,
+				-4.0
+			],
+			"yaw": 18.0,
+			"zone": "relay"
+		},
+		"stores": {
+			"kind": "crate",
+			"name": "Stores",
+			"pos": [
+				4.0,
+				0.0
+			],
+			"texture": "metal",
+			"zone": "basin"
+		},
+		"tall": {
+			"kind": "cactus",
+			"name": "Tall saguaro",
+			"pos": [
+				6.8,
+				-2.0
+			],
+			"zone": "relay"
+		},
+		"tank": {
+			"kind": "barrel",
+			"name": "Tank",
+			"pos": [
+				-3.1,
+				-1.8
+			],
+			"zone": "relay"
+		},
+		"tower_b": {
+			"kind": "tower",
+			"name": "Pressure tower",
+			"pos": [
+				7.0,
+				-11.0
+			],
+			"zone": "basin"
+		}
+	},
+	"quests": {
+		"ledger": {
+			"description": "",
+			"end": [
+				"learned"
+			],
+			"name": "The night ledger",
+			"stages": {
+				"inspect": "Read the green terminal at Relay 09. Learn to alternate the lines.",
+				"learned": "You recovered the missing switching procedure. Repair increased."
+			}
+		},
+		"water": {
+			"description": "One fuse survives. Two stations have a claim on it.",
+			"end": [
+				"ridge",
+				"canal",
+				"shared"
+			],
+			"name": "A debt of water",
+			"stages": {
+				"canal": "The clinic opened. Mara is counting how many families can leave before noon.",
+				"choose": "Return through the lift. Tell Mara at Relay 09 where to send the water.",
+				"find": "Take the freight lift beyond Mara. Find the ceramic fuse in Glass Basin.",
+				"ridge": "The hill tanks filled. Below, a line of empty jars stretches around the clinic.",
+				"shared": "Two watch crews walk the switch every hour. Both settlements have water."
+			}
+		}
+	},
+	"spawn": [
+		0.0,
+		7.0
+	],
+	"start": "relay",
+	"theme": {
+		"graphics": "ps2",
+		"mood": "desert",
+		"notes": "",
+		"voice": "philosophical"
+	},
+	"title": "The Last Relay",
+	"version": 1,
+	"zones": {
+		"basin": {
+			"description": "A flooded turbine yard. The salvage crew left the sentries running.",
+			"name": "Glass Basin",
+			"style": "industrial"
+		},
+		"relay": {
+			"description": "An old weather station where two water lines share a single switch.",
+			"name": "Relay 09",
+			"style": "desert"
+		}
+	}
+}

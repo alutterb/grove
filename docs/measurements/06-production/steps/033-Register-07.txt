@@ -1,0 +1,7 @@
+For each number from 61 to 70:
+Set the style of zones.reed{n} to empty.
+Set the role of actors.keeper{n} to "Tuner {n} / register 7".
+Color props.pipe{n} #965938.
+Rotate props.pipe{n} to 84 degrees.
+Move props.droplet{n} to (-4, -3).
+End repeat.

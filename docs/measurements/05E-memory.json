@@ -1,0 +1,794 @@
+{
+  "architecture": "x86_64",
+  "browse": {
+    "cache": {
+      "bytes": 221341,
+      "bytes_read": 5312244,
+      "capacity": 4,
+      "catalog_bytes": 1030570,
+      "evictions": 92,
+      "failures": 0,
+      "hits": 96,
+      "manifest_bytes": 52285,
+      "objects": 6241,
+      "peak": 4,
+      "peak_bytes": 221366,
+      "reads": 96,
+      "resident": 4,
+      "revision_checks": 192,
+      "total_pages": 385
+    },
+    "objects": 192,
+    "phases": {
+      "browse": {
+        "cache": {
+          "bytes": 221341,
+          "bytes_read": 5312244,
+          "capacity": 4,
+          "catalog_bytes": 1030570,
+          "evictions": 92,
+          "failures": 0,
+          "hits": 96,
+          "manifest_bytes": 52285,
+          "objects": 6241,
+          "peak": 4,
+          "peak_bytes": 221366,
+          "reads": 96,
+          "resident": 4,
+          "revision_checks": 192,
+          "total_pages": 385
+        },
+        "ms": 156.629,
+        "peak_rss_bytes": 130482176,
+        "peak_static_bytes": 86300622,
+        "rss_bytes": 130482176,
+        "static_bytes": 66473026
+      },
+      "search": {
+        "cache": {
+          "bytes": 0,
+          "bytes_read": 0,
+          "capacity": 4,
+          "catalog_bytes": 1030570,
+          "evictions": 0,
+          "failures": 0,
+          "hits": 0,
+          "manifest_bytes": 52285,
+          "objects": 6241,
+          "peak": 0,
+          "peak_bytes": 0,
+          "reads": 0,
+          "resident": 0,
+          "revision_checks": 0,
+          "total_pages": 385
+        },
+        "ms": 238.423,
+        "peak_rss_bytes": 130465792,
+        "peak_static_bytes": 86300622,
+        "rss_bytes": 130465792,
+        "static_bytes": 65437974
+      }
+    },
+    "visits": 96
+  },
+  "engine": "4.8.stable.official.6b1d9928d",
+  "fixture": {
+    "bytes": 22519407,
+    "objects": 6241,
+    "payload_pages": 385,
+    "root_sha256": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+    "zones": 96
+  },
+  "format": "grove-focus-memory-1",
+  "pairs": [
+    {
+      "focused": {
+        "fingerprint": "49c84f0e61fcb5eda6f1610f386ebd6e7926d8d4c47fff22b2f71cd8e05537ee",
+        "mode": "focused",
+        "phases": {
+          "apply": {
+            "cache": {
+              "bytes": 0,
+              "bytes_read": 0,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 0,
+              "peak_bytes": 0,
+              "reads": 0,
+              "resident": 0,
+              "revision_checks": 0,
+              "total_pages": 385
+            },
+            "ms": 1787.67,
+            "peak_rss_bytes": 139505664,
+            "peak_static_bytes": 87719830,
+            "rss_bytes": 139505664,
+            "static_bytes": 65751690
+          },
+          "baseline": {
+            "ms": 0.001,
+            "peak_rss_bytes": 130015232,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130015232,
+            "static_bytes": 53476230
+          },
+          "open": {
+            "cache": {
+              "bytes": 0,
+              "bytes_read": 0,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 0,
+              "peak_bytes": 0,
+              "reads": 0,
+              "resident": 0,
+              "revision_checks": 0,
+              "total_pages": 385
+            },
+            "ms": 197.024,
+            "peak_rss_bytes": 130416640,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130416640,
+            "static_bytes": 65437054
+          },
+          "preview": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 1,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 2,
+              "total_pages": 385
+            },
+            "ms": 80.871,
+            "peak_rss_bytes": 130527232,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130527232,
+            "static_bytes": 65704146
+          },
+          "reopen": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 1,
+              "total_pages": 385
+            },
+            "ms": 143.778,
+            "peak_rss_bytes": 139505664,
+            "peak_static_bytes": 87719830,
+            "rss_bytes": 139505664,
+            "static_bytes": 65707958
+          },
+          "select": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 1,
+              "total_pages": 385
+            },
+            "ms": 1.665,
+            "peak_rss_bytes": 130424832,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130424832,
+            "static_bytes": 65698958
+          }
+        },
+        "request": "Color it red.",
+        "revision": "df94feb067af57ef3dd68d8fcebd6d32b1857d7d9d292d9a48d8db757df21a07",
+        "source_revision": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+        "target": "gauge_047_00",
+        "write": {
+          "affected_cells": 1,
+          "payload_bytes": 21436552,
+          "payload_reads": 385,
+          "peak_page_bytes": 222628,
+          "peak_pages": 1,
+          "reused_payload_pages": 384,
+          "scratch_bytes": 21336314,
+          "written_payload_pages": 1
+        }
+      },
+      "full": {
+        "fingerprint": "49c84f0e61fcb5eda6f1610f386ebd6e7926d8d4c47fff22b2f71cd8e05537ee",
+        "mode": "full",
+        "phases": {
+          "apply": {
+            "ms": 2324.506,
+            "peak_rss_bytes": 556388352,
+            "peak_static_bytes": 559599802,
+            "rss_bytes": 342532096,
+            "static_bytes": 159776770
+          },
+          "baseline": {
+            "ms": 0.002,
+            "peak_rss_bytes": 130011136,
+            "peak_static_bytes": 86300614,
+            "rss_bytes": 130011136,
+            "static_bytes": 53476198
+          },
+          "open": {
+            "ms": 2279.909,
+            "peak_rss_bytes": 534966272,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 320995328,
+            "static_bytes": 153427894
+          },
+          "preview": {
+            "ms": 1262.624,
+            "peak_rss_bytes": 534966272,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 321122304,
+            "static_bytes": 159486830
+          },
+          "reopen": {
+            "ms": 1127.87,
+            "peak_rss_bytes": 556388352,
+            "peak_static_bytes": 559599802,
+            "rss_bytes": 319631360,
+            "static_bytes": 153432418
+          },
+          "select": {
+            "ms": 0.008,
+            "peak_rss_bytes": 534966272,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 320995328,
+            "static_bytes": 153428682
+          }
+        },
+        "request": "Color it red.",
+        "revision": "df94feb067af57ef3dd68d8fcebd6d32b1857d7d9d292d9a48d8db757df21a07",
+        "source_revision": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+        "target": "gauge_047_00"
+      },
+      "order": [
+        "full",
+        "focused"
+      ],
+      "verified": true
+    },
+    {
+      "focused": {
+        "fingerprint": "49c84f0e61fcb5eda6f1610f386ebd6e7926d8d4c47fff22b2f71cd8e05537ee",
+        "mode": "focused",
+        "phases": {
+          "apply": {
+            "cache": {
+              "bytes": 0,
+              "bytes_read": 0,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 0,
+              "peak_bytes": 0,
+              "reads": 0,
+              "resident": 0,
+              "revision_checks": 0,
+              "total_pages": 385
+            },
+            "ms": 1757.754,
+            "peak_rss_bytes": 139620352,
+            "peak_static_bytes": 87719830,
+            "rss_bytes": 139620352,
+            "static_bytes": 65751690
+          },
+          "baseline": {
+            "ms": 0.001,
+            "peak_rss_bytes": 130056192,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130056192,
+            "static_bytes": 53476230
+          },
+          "open": {
+            "cache": {
+              "bytes": 0,
+              "bytes_read": 0,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 0,
+              "peak_bytes": 0,
+              "reads": 0,
+              "resident": 0,
+              "revision_checks": 0,
+              "total_pages": 385
+            },
+            "ms": 152.815,
+            "peak_rss_bytes": 130457600,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130457600,
+            "static_bytes": 65437054
+          },
+          "preview": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 1,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 2,
+              "total_pages": 385
+            },
+            "ms": 81.549,
+            "peak_rss_bytes": 130568192,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130568192,
+            "static_bytes": 65704146
+          },
+          "reopen": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 1,
+              "total_pages": 385
+            },
+            "ms": 148.927,
+            "peak_rss_bytes": 139620352,
+            "peak_static_bytes": 87719830,
+            "rss_bytes": 139620352,
+            "static_bytes": 65707958
+          },
+          "select": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 1,
+              "total_pages": 385
+            },
+            "ms": 1.423,
+            "peak_rss_bytes": 130465792,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130465792,
+            "static_bytes": 65698958
+          }
+        },
+        "request": "Color it red.",
+        "revision": "df94feb067af57ef3dd68d8fcebd6d32b1857d7d9d292d9a48d8db757df21a07",
+        "source_revision": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+        "target": "gauge_047_00",
+        "write": {
+          "affected_cells": 1,
+          "payload_bytes": 21436552,
+          "payload_reads": 385,
+          "peak_page_bytes": 222628,
+          "peak_pages": 1,
+          "reused_payload_pages": 384,
+          "scratch_bytes": 21336314,
+          "written_payload_pages": 1
+        }
+      },
+      "full": {
+        "fingerprint": "49c84f0e61fcb5eda6f1610f386ebd6e7926d8d4c47fff22b2f71cd8e05537ee",
+        "mode": "full",
+        "phases": {
+          "apply": {
+            "ms": 1891.085,
+            "peak_rss_bytes": 556421120,
+            "peak_static_bytes": 559599802,
+            "rss_bytes": 342536192,
+            "static_bytes": 159776770
+          },
+          "baseline": {
+            "ms": 0.002,
+            "peak_rss_bytes": 130007040,
+            "peak_static_bytes": 86300614,
+            "rss_bytes": 130007040,
+            "static_bytes": 53476198
+          },
+          "open": {
+            "ms": 1332.969,
+            "peak_rss_bytes": 534982656,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 320999424,
+            "static_bytes": 153427894
+          },
+          "preview": {
+            "ms": 1036.838,
+            "peak_rss_bytes": 534982656,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 321126400,
+            "static_bytes": 159486830
+          },
+          "reopen": {
+            "ms": 1055.852,
+            "peak_rss_bytes": 556421120,
+            "peak_static_bytes": 559599802,
+            "rss_bytes": 319627264,
+            "static_bytes": 153432418
+          },
+          "select": {
+            "ms": 0.007,
+            "peak_rss_bytes": 534982656,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 320999424,
+            "static_bytes": 153428682
+          }
+        },
+        "request": "Color it red.",
+        "revision": "df94feb067af57ef3dd68d8fcebd6d32b1857d7d9d292d9a48d8db757df21a07",
+        "source_revision": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+        "target": "gauge_047_00"
+      },
+      "order": [
+        "focused",
+        "full"
+      ],
+      "verified": true
+    },
+    {
+      "focused": {
+        "fingerprint": "49c84f0e61fcb5eda6f1610f386ebd6e7926d8d4c47fff22b2f71cd8e05537ee",
+        "mode": "focused",
+        "phases": {
+          "apply": {
+            "cache": {
+              "bytes": 0,
+              "bytes_read": 0,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 0,
+              "peak_bytes": 0,
+              "reads": 0,
+              "resident": 0,
+              "revision_checks": 0,
+              "total_pages": 385
+            },
+            "ms": 1691.718,
+            "peak_rss_bytes": 139481088,
+            "peak_static_bytes": 87719830,
+            "rss_bytes": 139481088,
+            "static_bytes": 65751690
+          },
+          "baseline": {
+            "ms": 0.002,
+            "peak_rss_bytes": 129990656,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 129990656,
+            "static_bytes": 53476230
+          },
+          "open": {
+            "cache": {
+              "bytes": 0,
+              "bytes_read": 0,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 0,
+              "peak_bytes": 0,
+              "reads": 0,
+              "resident": 0,
+              "revision_checks": 0,
+              "total_pages": 385
+            },
+            "ms": 219.995,
+            "peak_rss_bytes": 130387968,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130387968,
+            "static_bytes": 65437054
+          },
+          "preview": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 1,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 2,
+              "total_pages": 385
+            },
+            "ms": 79.939,
+            "peak_rss_bytes": 130498560,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130498560,
+            "static_bytes": 65704146
+          },
+          "reopen": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 1,
+              "total_pages": 385
+            },
+            "ms": 156.407,
+            "peak_rss_bytes": 139481088,
+            "peak_static_bytes": 87719830,
+            "rss_bytes": 139481088,
+            "static_bytes": 65707958
+          },
+          "select": {
+            "cache": {
+              "bytes": 55355,
+              "bytes_read": 55355,
+              "capacity": 4,
+              "catalog_bytes": 1030570,
+              "evictions": 0,
+              "failures": 0,
+              "hits": 0,
+              "manifest_bytes": 52285,
+              "objects": 6241,
+              "peak": 1,
+              "peak_bytes": 55355,
+              "reads": 1,
+              "resident": 1,
+              "revision_checks": 1,
+              "total_pages": 385
+            },
+            "ms": 2.181,
+            "peak_rss_bytes": 130396160,
+            "peak_static_bytes": 86300626,
+            "rss_bytes": 130396160,
+            "static_bytes": 65698958
+          }
+        },
+        "request": "Color it red.",
+        "revision": "df94feb067af57ef3dd68d8fcebd6d32b1857d7d9d292d9a48d8db757df21a07",
+        "source_revision": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+        "target": "gauge_047_00",
+        "write": {
+          "affected_cells": 1,
+          "payload_bytes": 21436552,
+          "payload_reads": 385,
+          "peak_page_bytes": 222628,
+          "peak_pages": 1,
+          "reused_payload_pages": 384,
+          "scratch_bytes": 21336314,
+          "written_payload_pages": 1
+        }
+      },
+      "full": {
+        "fingerprint": "49c84f0e61fcb5eda6f1610f386ebd6e7926d8d4c47fff22b2f71cd8e05537ee",
+        "mode": "full",
+        "phases": {
+          "apply": {
+            "ms": 1798.721,
+            "peak_rss_bytes": 556318720,
+            "peak_static_bytes": 559599802,
+            "rss_bytes": 342499328,
+            "static_bytes": 159776770
+          },
+          "baseline": {
+            "ms": 0.002,
+            "peak_rss_bytes": 129982464,
+            "peak_static_bytes": 86300614,
+            "rss_bytes": 129982464,
+            "static_bytes": 53476198
+          },
+          "open": {
+            "ms": 1243.214,
+            "peak_rss_bytes": 534867968,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 320974848,
+            "static_bytes": 153427894
+          },
+          "preview": {
+            "ms": 1014.362,
+            "peak_rss_bytes": 534867968,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 321101824,
+            "static_bytes": 159486830
+          },
+          "reopen": {
+            "ms": 1118.312,
+            "peak_rss_bytes": 556318720,
+            "peak_static_bytes": 559599802,
+            "rss_bytes": 319602688,
+            "static_bytes": 153432418
+          },
+          "select": {
+            "ms": 0.006,
+            "peak_rss_bytes": 534867968,
+            "peak_static_bytes": 536742500,
+            "rss_bytes": 320974848,
+            "static_bytes": 153428682
+          }
+        },
+        "request": "Color it red.",
+        "revision": "df94feb067af57ef3dd68d8fcebd6d32b1857d7d9d292d9a48d8db757df21a07",
+        "source_revision": "2192d7e4d855459d4a771dba5f4b6768824829c11f2b40fb54bfa8a6286065c1",
+        "target": "gauge_047_00"
+      },
+      "order": [
+        "full",
+        "focused"
+      ],
+      "verified": true
+    }
+  ],
+  "passed": true,
+  "platform": "Linux",
+  "repetitions": 3,
+  "scripts": {
+    "addons/grove/architecture_english.gd": "6b06d781b9b75199c4be9d97b2555fc7e0958bdcdbedc3758b0b9a55ad8186ff",
+    "addons/grove/brief.gd": "fefaf3673f76024574d0c74fc58c01d3f7642da9bdecf65d775da6548e95c8bf",
+    "addons/grove/builds_english.gd": "2f903e7b33a524c3c8112484a57f14338d786afa699104f64b2a4b0055ef194d",
+    "addons/grove/campaign.gd": "3c831e224a2fce530d23e66cf4cf072b08d043c1beb9e5798801817fdcfeed7f",
+    "addons/grove/deadlines_english.gd": "9ff5542af68b310dc8c7ba0709007195261d95abb215efa080e60b6a2bb7f493",
+    "addons/grove/diplomacy_english.gd": "4a81054090570b9e892ab45d27b46391525a485e0b157bb911e5f0eff5e33ff4",
+    "addons/grove/english.gd": "ff7bc23b239359e05c36948c4e05aec164d02b2d109a455ec0adc213d53cd677",
+    "addons/grove/exchange_english.gd": "629fe6b148b67dd894dba99ac5bfb1157364001aa6bd25855af7ad5aa0a50699",
+    "addons/grove/explorer.gd": "18e39f8dd6ec04c08601012aa8ee6a0b7ced01e7d1f2eede348db5abb024ce10",
+    "addons/grove/finish_english.gd": "0696708e2b21b81d1c45624677a85a2d380b959364d1c6ca6f1b77ef5a973a27",
+    "addons/grove/focus_plan.gd": "55bb7a532235a5a7b5d3778b717431ae2f9e4fb7bf216c12e8f6460e55c0f685",
+    "addons/grove/focus_store.gd": "ceb9e9779036b12952650cbaa832c9826d7d39aeea7c9637357be751e717798a",
+    "addons/grove/forge_english.gd": "d042f466a44d16290bf96b34c7e0487b16b5ae9ce3b709d1f3c1f19a8240053a",
+    "addons/grove/graph.gd": "0df25a53ee5d8a5d4fa6b19205c9e2f8d9ee9760d6a3a22d041ba53f021a74a6",
+    "addons/grove/import_mesh.gd": "8f86c3171bc9f4aec8f4642eb45d829389e3ae626ad897f7b36479f67a6babf1",
+    "addons/grove/locale_english.gd": "b6a48c61896c2e8719c0e0f175e30da7da85a07fe23e8278d0479edded65bbe3",
+    "addons/grove/lod_english.gd": "9f5c0d8a30b39d260fa348fb087412be5bde61aaca38fc1224b7801b44aec090",
+    "addons/grove/lore_english.gd": "4f8a29131e8e83587109acceaeb7e618d7294d7aa063d6bc85c4b3e03db46be0",
+    "addons/grove/model.gd": "7c202f64bed3d70138ae056a33471c3047ff413e67f04bc4c78f333cb1c8bce3",
+    "addons/grove/page_lens.gd": "997b445a5882efd472a88fe65723f4025f17b45d0d1444bcb3aae8c9c9343334",
+    "addons/grove/page_writer.gd": "d5b8921e101f5b7f8a0feeefc16ca3bf9450192afb5cd9e7826f453fcec02642",
+    "addons/grove/partition_english.gd": "8d048c66d10dfcf098c6e9f93f0ac30b22142ddf419396134de3a1c0d5d6d3f1",
+    "addons/grove/production.gd": "b106c964d5a7aa616b321b174c4b74f26b691062e42523d4176dcaceefab5c4d",
+    "addons/grove/residents_english.gd": "dec2e3d2b890d9565cdffe5755ec86dc98012d5f359bdfad039c65e38bd763f3",
+    "addons/grove/rig_english.gd": "6e6dcf297afd1c9e7b20f21e32e5db30ea8427d014d101fad14320b79c53cde9",
+    "addons/grove/saves_english.gd": "f50f236729e870c5e35b507fcccb0a3001351b9f2c552d8121c8c99883bca1bc",
+    "addons/grove/speech_english.gd": "6a7622cae5ba0d483d8420a4ae1f776753eaf31f26dc0e1c496889435b502739",
+    "addons/grove/tactics_english.gd": "6bce48b3f98fdb587dd606c12025d042f56509a7b7cc40370580b77470c1d611",
+    "addons/grove/terrain_english.gd": "48d03e3fce17ddfdb0cf47fcdbabda7aa38f82b5fa10eb43d14fd284b72ea49f",
+    "addons/grove/trail.gd": "cddf1413ee4326fc22e0dac902e15e6f5f5370451fae05e252194565f7b86365",
+    "addons/grove/workspace.gd": "592762df485ae7079ad8da9a431163ff756349bde81236468ad2984251bc49fd",
+    "docs/measurements/focus_probe.gd": "a1b5bd023c5490b15eebe47d01ca8208fd90fc2f8db5f9ee58d98eef3716863b",
+    "project.godot": "d154ea063b5df06d41c40c3a105eebf9584374a0dfadbe7b8859344e28425a4e",
+    "runtime/architecture.gd": "cb163131613263033b9d067fa40f4caae95d32fbddd109af732182176ae582a7",
+    "runtime/builds.gd": "e746415e8b78c0ef0eb0d8b2dce203a7a6e1a3d15ff2e9283a80901c16467b67",
+    "runtime/deadlines.gd": "4696be8cfe5d5fe71852650b8917b4cd76115cd80a8b2155f5e678994e06063b",
+    "runtime/diplomacy.gd": "7e6573168dd6338e0563b9c93caa4399d9625ac71b3a91eb1170d6bf5e66768e",
+    "runtime/exchange.gd": "3f36aaad39f70724bf1b91daa3702dbca24595cbe5d8f02389b9675d91faeeda",
+    "runtime/finish.gd": "35d94da370259b2c254a9437e8a4472f1b458e461054c22f03c41deac34ff807",
+    "runtime/finish.gdshader": "81a3748433745ed362bbd09885726b65f9ddd72c00312ec96cf76a454e9e97df",
+    "runtime/forge.gd": "dfca6ef632dfd446103f244eb3190888fe4b093fac83d247eb0e528c4b656a19",
+    "runtime/goals.gd": "520f6ce46ce3b90ee0b8fa013c924470e79407d10744806b0033fdbfb7650684",
+    "runtime/locales.gd": "692091b1cea96bcac4de63ac1f5ee198c9b15bda7834dfea8e01e456245d547b",
+    "runtime/lod.gd": "ca94457483def743ff489c7e91afd618dca042c298b22ab6c498a9282a2cc97e",
+    "runtime/lore.gd": "9443c25ace8a466a3485200c9ca14216b53072a24391e60fe22ce6d9bf3c9c69",
+    "runtime/migration.gd": "c6703c08515861627425199fcea5722f6a4adeeb8fb7c12836275fd23a174937",
+    "runtime/modules.gd": "8e292c10c08262fb56238f243453931d87b3ee695eaf209689c7cc251b27151a",
+    "runtime/navigation.gd": "bfda5c88063c0827f5cd688efb55b4f043dc1f319c24912e8df3b6e73fe41b5d",
+    "runtime/page_cache.gd": "900d45bfddb43c32097c271e37289a0ff988710b2aa9a8db3a64dadb08a50668",
+    "runtime/partitions.gd": "7fef21e4372e7f8791ff87382395a05f3b04098f6c372e96d86596d3862b4011",
+    "runtime/residents.gd": "011af155da0b2d13bcacb7fba85f60b7095f30589eb4dd962f2bb7d98593f72b",
+    "runtime/rig.gd": "6e29aaae3a4518999e8f51d791759a853872a2e1a1aa7ebf0abdbdfe997166b4",
+    "runtime/saves.gd": "ab229b59c563aa4d73d2feafad161dfbeef02b5bca847bfc077e78a908af77fb",
+    "runtime/settings.gd": "b8980e8dfc8ed0ee170dfefa5a6f7b76ccfeefc667d6584124ebcc1c5b7da10d",
+    "runtime/speech.gd": "9b6d2f316d3f1d25cffd44c5b03a843d95a3975c1e7c0db2bb26af56bb7b1d07",
+    "runtime/state.gd": "3e18ff85b420dbf6c61bc27c46871378518360d438f4111cca48d938729c0ff0",
+    "runtime/tactics.gd": "41966c5f1f3bb0e0e2ab702c171dceac4afe7645269f7fd8255c9b7cd39e5a1d",
+    "runtime/terrain.gd": "1df7d1577a828d31df3b06b8c50a2c2e27fa354189db6b2f9bf74519af3b7dfb",
+    "runtime/terrain.gdshader": "11620e526ce3ca92d5f016dbed9f0d4a0351dca840b57ef03843f9ee0ed60ac9",
+    "tools/focus_benchmark.py": "d66d0ca0b1707da4cf99201596ecdfd23b31f69781fc5ef4f346f308a58e49a9"
+  },
+  "start_utc": "2026-12-19T03:31:16.505523+00:00",
+  "summary": {
+    "focused": {
+      "apply_ms": 1757.754,
+      "baseline_rss_bytes": 130015232,
+      "open_ms": 197.024,
+      "open_rss_bytes": 130416640,
+      "peak_rss_bytes": 139505664,
+      "peak_static_bytes": 87719830,
+      "preview_ms": 80.871,
+      "reopen_ms": 148.927,
+      "select_ms": 1.665
+    },
+    "full": {
+      "apply_ms": 1891.085,
+      "baseline_rss_bytes": 130007040,
+      "open_ms": 1332.969,
+      "open_rss_bytes": 320995328,
+      "peak_rss_bytes": 556388352,
+      "peak_static_bytes": 559599802,
+      "preview_ms": 1036.838,
+      "reopen_ms": 1118.312,
+      "select_ms": 0.007
+    },
+    "peak_reduction_percent": 74.93
+  }
+}

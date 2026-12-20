@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "engine": "4.8.stable.official.6b1d9928d",
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9",
+  "probe_sha256": "3a4afa271f51df2e709de894f8e8d663bbeee4ad7cae2b200956acf784908cc9",
+  "ci_sha256": "60f1822aae694f2433e5ef5c9125d916be8ca2a67e6ffbb3bb97491c31c6ecd6",
+  "first": {
+    "commands": [
+      {
+        "argv": [
+          "godot",
+          "--headless",
+          "--no-header",
+          "--fixed-fps",
+          "60",
+          "--script",
+          "tests/000_boundary_test.gd"
+        ],
+        "cwd": "project",
+        "exit": 1,
+        "expected_exit": 0,
+        "timeout": 120
+      }
+    ],
+    "output": "Budget regression · an empty sky must fit a zero-prop budget.\nValueError: Expected exit 0, received 1.",
+    "passed": false,
+    "test": "000_boundary_test"
+  },
+  "first_groups": [
+    "rebuild",
+    "000_boundary_test"
+  ],
+  "replayed_groups": [
+    "000_boundary_test"
+  ],
+  "automatic": {
+    "passed_on_repeat": false,
+    "status": "matched"
+  },
+  "manual": {
+    "passed_on_repeat": false,
+    "status": "matched"
+  },
+  "failure_sha256": "1999ecc2dfe7a48eaeb7915be5bbabdd7e1a10fd53764b94a77bdbea6be9c21e",
+  "stale": {
+    "status": "refused"
+  },
+  "after_fix": [
+    "PASS 000_boundary_test Boundary · 1 checks, 0 failures",
+    "Passed 1 groups."
+  ]
+}

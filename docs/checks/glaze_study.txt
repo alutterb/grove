@@ -1,0 +1,4 @@
+Check the world.
+Expect a box named Bloom in Sun Court.
+Keep at most 16 props.
+Complete Fire within 30 seconds.

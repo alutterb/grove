@@ -1,0 +1,306 @@
+{
+  "summary": {
+    "engine_groups": 0,
+    "failed_group": "",
+    "format": "grove-ci-1",
+    "game_checks": 4,
+    "inputs": {
+      "checks": "32ec6c2ce343787f9e47c15177ffbed921811e311feba0350aa5cbd0f3093c9c",
+      "ci": "60f1822aae694f2433e5ef5c9125d916be8ca2a67e6ffbb3bb97491c31c6ecd6",
+      "engine_source": "65b57622e38a7e5614a83f9428d0195aa74fc2b3b6fdb27c8464b6f9878bd51c",
+      "inputs": "56ba03cfb56d416dce5a8bd2c91e35ecfc6a6f0cc4a7f5a9d757bcc80b22a86e",
+      "pages": 22,
+      "world": "aa3343f00e0dd72f7bd56a892aa44353f50b7c7af5b5567cbbeeb8b2910e924f"
+    },
+    "mode": "game",
+    "passed": true,
+    "replay": {
+      "status": "not_needed"
+    },
+    "reports": {
+      "game.json": "2cc2bffa584b69b45c04b731d3af334062c47cb0720dfe6688c57d582da7c733",
+      "index.html": "414d9b33807581da19c24e28789273d377db173dace1e0de8a7c6f83ab0fb7b5",
+      "results.xml": "bb7a3462958a386e6de7309c0c0ddbcbf358e239f8aea47c0e24aa2e7b00e883"
+    },
+    "runtime": {
+      "godot": "4.8.stable.official.6b1d9928d",
+      "machine": "x86_64",
+      "node": "v24.24.0",
+      "python": "3.12.16",
+      "system": "Linux"
+    },
+    "source_sha256": "9046cf7bbfe96eba956838b10fd77658f437cf490e88c65947d9d2fcbbb069af"
+  },
+  "game": {
+    "passed": true,
+    "results": [
+      {
+        "detail": "World validated \u00b7 Zones 1 \u00b7 Props 37",
+        "kind": "world",
+        "line": 1,
+        "passed": true,
+        "reason": "",
+        "request": "Check the world."
+      },
+      {
+        "detail": "Start and portal arrivals passed the floor and clearance check.",
+        "kind": "landings",
+        "line": 2,
+        "passed": true,
+        "reason": "",
+        "request": "Check the landings."
+      },
+      {
+        "detail": "moon \u00b7 2 component expectations passed",
+        "kind": "component",
+        "line": 3,
+        "passed": true,
+        "reason": "",
+        "request": "Check component Moon."
+      },
+      {
+        "detail": "22.13 of 35 s \u00b7 62.02 m across 8 stops \u00b7 4.00 m elevation",
+        "events": [
+          {
+            "action": {
+              "name": "Passage",
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 206,
+              "x": 0.0,
+              "y": 0.001,
+              "z": -0.01,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 12,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 11.0,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "(0, -10) at elevation 0",
+              "x": 0.0,
+              "y": 0.0,
+              "z": -10.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 383,
+              "x": 0.0,
+              "y": 0.001,
+              "z": -9.99,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 206,
+              "x": 0.0,
+              "y": 0.001,
+              "z": -0.01,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "Steps",
+              "x": 4.75,
+              "y": 2.0,
+              "z": -10.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 545,
+              "x": 4.69,
+              "y": 2.012,
+              "z": -10.0,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 383,
+              "x": 0.0,
+              "y": 0.001,
+              "z": -9.99,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "Sunrise",
+              "x": 10.0,
+              "y": 4.0,
+              "z": -10.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 672,
+              "x": 10.01,
+              "y": 4.001,
+              "z": -10.0,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 545,
+              "x": 4.69,
+              "y": 2.012,
+              "z": -10.0,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "Promenade",
+              "x": 10.0,
+              "y": 4.0,
+              "z": -5.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 814,
+              "x": 10.0,
+              "y": 4.001,
+              "z": -5.02,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 672,
+              "x": 10.01,
+              "y": 4.001,
+              "z": -10.0,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "Lookout",
+              "x": 10.0,
+              "y": 4.0,
+              "z": 0.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 910,
+              "x": 10.0,
+              "y": 4.001,
+              "z": 0.03,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 814,
+              "x": 10.0,
+              "y": 4.001,
+              "z": -5.02,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "Crossing",
+              "x": 0.0,
+              "y": 4.0,
+              "z": 0.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 1134,
+              "x": -0.03,
+              "y": 4.001,
+              "z": 0.0,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 910,
+              "x": 10.0,
+              "y": 4.001,
+              "z": 0.03,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "(-11, 0) at elevation 4",
+              "x": -11.0,
+              "y": 4.0,
+              "z": 0.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "pearl",
+              "tick": 1328,
+              "x": -10.98,
+              "y": 4.001,
+              "z": 0.0,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 1134,
+              "x": -0.03,
+              "y": 4.001,
+              "z": 0.0,
+              "zone": "main"
+            }
+          }
+        ],
+        "input_changes": 110,
+        "kind": "walk",
+        "legs": 8,
+        "limit": 35,
+        "line": 4,
+        "meters": 62.019,
+        "objective": "walk",
+        "passed": true,
+        "reason": "",
+        "request": "Walk to Passage then (0, -10) at elevation 0 then Steps then Sunrise then Promenade then Lookout then Crossing then (-11, 0) at elevation 4 within 35 seconds.",
+        "signature": "25965bb3e6b213a28273c17cd32aa0f769bc7fa56b719f8a9a1663368d7b0620",
+        "ticks": 1328
+      }
+    ],
+    "revision": "aa3343f00e0dd72f7bd56a892aa44353f50b7c7af5b5567cbbeeb8b2910e924f",
+    "world_hash": "d5a32efd4a81f82c03cab46970ccda9bbb0869e385fea5f1f6603efab23f956a"
+  }
+}

@@ -1,0 +1,9 @@
+# Release and migration tests compare byte hashes, including text fixtures.
+# Prevent platform checkout settings from rewriting project data or scripts.
+* -text
+*.zip binary
+*.pck binary
+*.webm binary
+*.webp binary
+*.png binary
+*.glb binary

@@ -1,0 +1,268 @@
+<style>
+#prod{--sea:#88ddbf;--rain:#85c6f8;--glass:#ffca80;--dim:#9db2bc;--border:1px solid #365158;overflow-wrap:anywhere}
+#prod *{min-width:0}
+#prod .sheet{border:var(--border);border-radius:13px;background:#15232a;overflow:hidden}
+#prod .pad{padding:clamp(13px,3vw,24px)}
+#prod .eyebrow{color:var(--sea);font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.10em;text-transform:uppercase}
+#prod .split{display:grid;grid-template-columns:1.16fr 1fr;gap:18px;align-items:start}
+#prod .strip{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#prod .strip.between{justify-content:space-between}
+#prod .pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+#prod button,#prod select{color:#d6e6e7;font:500 14px/1.35 system-ui;border:1px solid #425b64;background:#16272e;padding:10px 11px;border-radius:7px;cursor:pointer;text-align:left}
+#prod select{width:100%;padding-right:5px}
+#prod :is(button,select):hover{background:#233b43}
+#prod button[aria-pressed=true]{color:#b8ffe6;background:#22423f;border-color:#76cdae}
+#prod button:focus-visible,#prod select:focus-visible,#prod input:focus-visible{outline:2px solid var(--glass);outline-offset:2px}
+#prod output{font-weight:600;color:var(--sea)}
+#prod p{font-size:15px}
+#prod h3{margin:0 0 8px;color:#eef7f8;text-transform:none;font-size:clamp(22px,3vw,28px);letter-spacing:-.035em;line-height:1.16}
+#prod .quote{font:400 clamp(19px,2.4vw,25px)/1.35 Georgia,serif;letter-spacing:-.012em;color:#f7eedc;margin:10px 0}
+#prod .rule{border-top:var(--border)}
+#prod .routeinfo{background:#101c22;border:1px solid #324951;padding:15px;border-radius:9px}
+#prod .result{color:var(--glass);font-size:23px;letter-spacing:-.02em}
+#prod .rain{color:var(--rain)}
+#prod .warn{color:#ffb191}
+#prod .bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;margin-top:13px;align-items:end}
+#prod .bars button{display:grid;grid-template-columns:repeat(10,1fr);gap:1px;height:62px;align-items:center;background:#0f1a20;padding:0;border:0;border-top:2px solid transparent;border-radius:2px;overflow:hidden}
+#prod .bars button[aria-pressed=true]{background:#284348;border-color:#ccfff0}
+#prod .bars button:hover{background:#365158}
+#prod .bars i{display:block;height:24px;min-width:1px;background:var(--rain);border-radius:2px;transform:translateY(8px)}
+#prod .bars i.hi{transform:translateY(-6px);height:31px;background:var(--glass)}
+#prod .bars button.off i{background:#44545e;height:8px;transform:none}
+#prod .bars .pin{background:white!important;height:100%!important;transform:none!important}
+#prod input[type=range]{display:block;padding:0;cursor:pointer;accent-color:#88ddbf;width:100%;height:30px;margin:2px 0;border:0;background:transparent}
+#prod .marks{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;color:var(--dim)}
+#prod .record{margin:14px 0 0;color:#c7d9df;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+#prod .record>div{border-left:2px solid #41626a;padding:2px 0 2px 14px}
+#prod .record>div+div{border-left-color:var(--sea)}
+#prod .record p{margin:2px 0}
+#prod .numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+#prod .numbers strong{display:block;font-size:clamp(23px,3vw,30px);letter-spacing:-.045em;line-height:1.25}
+#prod .strip code,#prod .step{font:13px/1.5 ui-monospace,monospace}
+#prod .caption{line-height:1.5;color:var(--dim);font-size:14px;margin:9px 0 0}
+#prod video,#prod img{display:block;border-radius:8px;width:100%;height:auto;aspect-ratio:8 / 5;background:#10181c}
+#prod .scene{grid-template-columns:1.55fr 1fr;gap:20px}
+#prod .scene button{width:100%;margin:3px 0;display:flex;justify-content:space-between;align-items:center}
+#prod .filmstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+#prod .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#prod label{display:block;font-size:14px;color:#c0d4db}
+#prod label select{margin-top:6px}
+#prod textarea{box-sizing:border-box;display:block;width:100%;height:142px;margin:.85rem 0;font:14px/1.55 ui-monospace,monospace;resize:vertical;background:#0e191f;color:#d2f4e6;border:var(--border);border-radius:7px;padding:13px}
+#prod details .panel{padding:0 14px 14px}
+#prod #p-broken[aria-pressed=true]{color:#ffd5c0;border-color:#e89b78;background:#49302c}
+@media(max-width:730px){
+ #prod .split,#prod .scene{grid-template-columns:1fr;gap:12px}
+ #prod .bars button{gap:0}
+ #prod .bars{gap:2px}
+ #prod .filmstrip,#prod .pick{grid-template-columns:1fr 1fr}
+ #prod .scene .targets{display:flex;flex-wrap:wrap;gap:5px}
+ #prod .targets button{width:auto;flex:1 1 47%;margin:0}
+ #prod .targets small{display:none}
+}
+@media(max-width:520px){
+ #prod .record,#prod .controls{grid-template-columns:1fr}
+ #prod .bars{gap:1px}
+ #prod .bars i{min-width:0}
+ #prod .numbers{gap:6px}
+ #prod .numbers small{font-size:12px;display:block}
+ #prod .pick button,#prod button{font-size:13px;padding:9px 8px}
+ #prod .strip code{font-size:12px}
+}
+</style>
+<section id="prod">
+<h2 id="production">Which note decides the ending?</h2>
+<div class="sheet">
+<div class="pad">
+<div class="strip between"><span class="eyebrow">The Rain Organ · 240 chambers</span><small>Recorded outcomes · Godot 4.8</small></div>
+<p>The city is a submerged instrument. Each keeper asks for a high or low note. Compare <b>All low</b> with <b>First high only</b>. Both finish on low, 239 choices later.</p>
+<div class="split">
+<div>
+<div class="pick" id="p-paths" role="group" aria-label="Choice pattern">
+<button data-route="low">All low</button><button data-route="first_high">First high only</button><button data-route="odd">High on odd</button>
+<button data-route="high">All high</button><button data-route="first_low">First low only</button><button data-route="even">High on even</button>
+</div>
+<p class="caption" id="p-count"></p>
+</div>
+<div class="routeinfo" aria-live="polite"><div class="strip between"><b id="p-end" class="result"></b><small id="p-first"></small></div>
+<div class="quote" id="p-last"></div><small id="p-sign"></small></div>
+</div>
+<div class="bars" id="p-bars" role="group" aria-label="Jump to a movement"></div>
+<input type="range" id="p-pos" aria-label="Reed chamber" min="1" max="240" value="2">
+<div class="marks"><span>1</span><span>60</span><span>120</span><span>180</span><span>240</span></div>
+<div class="strip between" style="margin-top:18px"><span class="eyebrow" id="p-stop"></span><div class="strip"><button data-at="1">First</button><button data-at="120">Gate 120</button><button data-at="240">Last</button></div></div>
+<div class="quote" id="p-line"></div>
+<p class="caption" id="p-reason"></p>
+</div>
+<div class="pad rule">
+<div class="strip between"><h3>Break one connection</h3><div class="strip" role="group" aria-label="Gate 120"><button id="p-broken">Break gate</button><button id="p-repaired">Working gate</button></div></div>
+<p id="p-explain" aria-live="polite"></p>
+<div class="strip"><code id="p-command"></code></div>
+<div class="numbers"><div><strong id="p-zones"></strong><small>Scenes reachable</small></div><div><strong id="p-dialogue"></strong><small>Lines reachable</small></div><div><strong id="p-checks"></strong><small>Checks passed</small></div></div>
+<p class="caption" id="p-changes"></p>
+<details><summary><span>Why the gate can lock itself</span></summary><div class="panel"><p>Grove traced this loop in the edited world. The full rehearsal then tried the route and stopped on the failed action.</p><div class="step" id="p-cycle"></div></div></details>
+</div>
+<div class="pad rule">
+<span class="eyebrow" id="p-edition"></span>
+<h3 style="margin-top:6px">One line changes, another stays</h3>
+<p>Move the slider to inspect a different ten-room movement. Each motif appears in a keeper’s greeting and on a first-edition sign. The author marked the sign as a deliberate exception.</p>
+<div class="record"><div><small id="p-previous"></small><p id="p-old"></p></div><div><small id="p-current"></small><p id="p-new"></p></div></div>
+<p class="caption" id="p-protected"></p>
+<button id="p-source">See this edit in English</button>
+</div>
+</div>
+<p class="caption">This viewer reads six tested paths and two saved project versions. The gate comparison uses the two complete rehearsals. Other paths share the same gate. The example uses repeated scenes and explicit English instructions. Artistic quality and the behavior of untested branches still call for playtesting.</p>
+<h2 id="restore">Watch two old saves reach different cities</h2>
+<div class="sheet pad split scene">
+<video id="p-video" controls playsinline preload="metadata" aria-label="Recorded player route and two older saves" poster="<!--production-cover-->" src="<!--production-film-->"></video>
+<div><span class="eyebrow">Standalone game · 22.8 s</span>
+<p id="p-now" style="min-height:3em"></p>
+<div class="targets" id="p-clips"><button data-event="spawn">Start the walk <small>00:00</small></button><button data-event="echo">Hear the echo <small>00:07</small></button><button data-event="rain_restore">Low first <small>00:09</small></button><button data-event="glass_restore">High first <small>00:16</small></button></div>
+<p class="caption">Recorded keyboard input covers six scenes. The jumps to the final chamber load old saves after migration. Silent video.</p></div>
+</div>
+<h2 id="author">Try the same edits in Grove</h2>
+<div class="sheet pad">
+<div class="controls">
+<label>Choose a request<select id="p-commands"></select></label>
+<label>Or inspect a step from the build<select id="p-edits"></select></label>
+</div>
+<textarea id="p-text" readonly spellcheck="false" aria-label="Selected English text"></textarea>
+<div class="strip"><button id="p-copy">Copy English</button><small role="status" id="p-message"></small></div>
+<p class="caption" id="p-tip"></p>
+</div>
+<details id="p-model"><summary><span>Did the model use a saved decision?</span><em>Unscored</em></summary>
+<div class="panel"><div class="eyebrow">Same lamp · same request · two saved colors</div>
+<div class="quote" id="p-question"></div>
+<p>We defined the signal color as violet, then revised the decision to orange. Each model saw the selected lamp and the relevant decision. We kept the original lamp unchanged between requests.</p>
+<div class="record" id="p-answers"></div><p class="caption">Four local proposals. The larger model used both colors. The smaller one omitted them. Both added an unrequested stone texture. These observations are separate from the automatic checks. You decide which proposals to keep.</p></div></details>
+<details id="p-ui"><summary><span>See the Studio controls in a smaller project</span><em>The Last Ferry</em></summary>
+<div class="panel"><div class="filmstrip" id="p-frames"></div>
+<img width="1280" height="800" loading="lazy" id="p-image" alt="Continuity board">
+<p id="p-frame-label"></p></div></details>
+</section>
+<script>
+(()=>{
+ const d=<!--production-data-->, el=id=>document.getElementById("p-"+id), put=(id,value)=>{el(id).textContent=value};
+ const group=id=>Array.from(el(id).querySelectorAll("button"));
+ const press=(b,on)=>b.setAttribute("aria-pressed",String(on));
+ let path="first_high", broken=false;
+ const note=i=>d.paths[path].notes[i-1]?"high":"low";
+ for(let j=0;j<24;j++){
+  const b=document.createElement("button");
+  b.type="button";
+  b.title="Movement "+(j+1)+" · "+d.revisions[j][1];
+  b.setAttribute("aria-label",b.title);
+  for(let i=0;i<10;i++)b.append(document.createElement("i"));
+  b.onclick=()=>move(10*j+1);
+  el("bars").append(b);
+ }
+ function refresh(){
+  const p=d.paths[path],n=Number(el("pos").value),j=Math.floor((n-1)/10),r=d.revisions[j],room=d.rooms[n-1];
+  group("paths").forEach(b=>press(b,b.dataset.route===path));
+  group("bars").forEach((b,k)=>{
+   press(b,k===j);
+   b.classList.toggle("off",broken&&k>=12);
+   Array.from(b.children).forEach((bar,i)=>{
+    const t=k*10+i;
+    bar.className=(p.notes[t]?"hi":"")+(n===t+1?" pin":"");
+   });
+  });
+  const end=p.ending==="rain"?"Rain":"Glass",gone=broken&&n>120;
+  put("end",broken?"Stopped at Reed 120":end);
+  el("end").className="result "+(broken?"warn":end==="Rain"?"rain":"");
+  put("first",broken?"Exit locked":"First "+note(1)+" · Last "+note(240));
+  put("last",broken?"The next door needs an action on the other side.":"“"+d.endings[p.ending]+"”");
+  put("sign",broken?"Both saved rehearsals stop on action 361.":"flags.high1 → props."+p.ending+"gate");
+  put("count",broken?"Gray bars mark chambers beyond the locked door. The planned notes are still saved.":p.actions+" actions · "+p.echoes+" alternate greetings. Gold bars are high notes and blue bars are low. Select a group or move the slider.");
+  const s=room[2], alt=s&&note(s)==="high";
+  put("stop","Reed "+n+" / 240 · "+room[3]+(gone?" · Unreachable":""));
+  put("line","“"+(alt?room[1]:room[0])+"”");
+  put("reason",(gone?"Planned dialogue only. ":"")+(s?"Reed "+s+" was "+note(s)+", so Keeper"+n+" uses the "+(alt?"alternate":"original")+" greeting. ":"The first answer selects a final gate. ")+"Your "+(gone?"planned ":"")+"note here is "+note(n)+".");
+  const v=broken?d.bad:d.good;
+  press(el("broken"),broken);press(el("repaired"),!broken);
+  put("repaired",broken?"Repair gate":"Working gate");
+  put("command",d.commands[broken?7:8][1]);
+  put("explain",broken?"To enter Reed 121, the player must already have played there. The editor accepts this change and reports its consequences.":"The gate in Reed 120 opens once its own keeper has heard a note. Try requiring a note from the next room instead.");
+  put("zones",v.reachable_zones+" / 243");
+  put("dialogue",v.reachable_lines+" / 240");
+  put("checks",(v.game_checks-v.failed.length)+" / "+v.game_checks);
+  put("changes",broken?v.findings+" findings. The gate blocks 120 chambers and both endings. Continuity and both rehearsals fail.":"Glass passes "+v.steps[0]+" steps. Rain passes "+v.steps[1]+". The measured repair restored the original project byte for byte.");
+  put("edition","Movement "+(j+1)+" · Reeds "+(10*j+1)+"–"+(10*j+10));
+  put("previous","Before · "+r[0]);put("current","After · "+r[1]);
+  put("old",r[2]);put("new",r[3]);put("protected","Protected in both versions · “"+r[4]+"”");
+  el("source").onclick=()=>{
+   const ix=d.edits.findIndex(e=>e[0].endsWith("Retune-"+String(j+1).padStart(2,"0")));
+   choose(true,ix);
+   document.querySelector("#author").scrollIntoView();
+   el("edits").focus({preventScroll:true});
+  };
+ }
+ function move(n){el("pos").value=n;refresh()}
+ for(const b of group("paths"))b.onclick=()=>{path=b.dataset.route;refresh()};
+ for(const b of document.querySelectorAll("#prod [data-at]"))b.onclick=()=>move(b.dataset.at);
+ el("pos").oninput=refresh;
+ el("broken").onclick=()=>{broken=true;move(120)};
+ el("repaired").onclick=()=>{broken=false;refresh()};
+ put("cycle",d.bad.reason);
+ const video=el("video"),ev=d.events;
+ const shots=[
+  ["spawn","Walk through the first gate and play high."],
+  ["echo","The next keeper remembers your note."],
+  ["rain_restore","The first save began on low. Play low at Reed 240 and turn west to Rain."],
+  ["glass_restore","This save began on high. Play low again. The east gate opens to Glass."]
+ ];
+ function frame(t){
+  let i=0;
+  while(i+1<shots.length && ev[shots[i+1][0]]<=t+0.01)i++;
+  put("now",shots[i][1]);group("clips").forEach((b,j)=>press(b,i===j));
+ }
+ video.ontimeupdate=()=>frame(video.currentTime);
+ for(const b of group("clips"))b.onclick=()=>{
+  const t=b.dataset.event==="spawn"?0:ev[b.dataset.event];
+  video.currentTime=t;frame(t);video.play().catch(()=>put("now","Press Play to start the clip."));
+ };
+ frame(0);
+ for(const [name,list] of [["commands",d.commands],["edits",d.edits]]){
+  const select=el(name);
+  select.add(new Option(name==="commands"?"Select a request":"Select from 53 changes",""));
+  list.forEach(([text],i)=>select.add(new Option(text,i)));
+  select.onchange=()=>choose(name==="edits"&&select.value!=="",Number(select.value));
+ }
+ function choose(isEdit,i){
+  const list=isEdit?d.edits:d.commands;
+  el("edits").value=isEdit?i:"";el("commands").value=isEdit?"":i;
+  el("text").value=list[i][1];el("text").scrollTop=0;
+  put("message","");
+  const tip=isEdit?"Build in order from an empty sky. In English, preview and apply each step separately. Steps 1–5 build the first edition. Steps 6–53 revise it. The bundled example already includes these edits.":i===0?"In a separate copy of Grove, select English and preview this request. Applying the example replaces the active world.":i===9?"Use this block in Game Checks for The Rain Organ. Save and run it in a separate project.":i===1||i===7||i===8?"In the study, use English to preview the edit. Review pending impact before applying.":"In the study, paste into English and choose Preview. This request only reads the project.";
+  put("tip",tip);
+ }
+ el("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText(el("text").value);put("message","Copied.")}
+  catch(_){el("text").focus();el("text").select();put("message","Text selected. Use Copy on your device.")}
+ };
+ const labels={memory:["Decision","The project remembers why the ledger mentions the harbor."],trace:["Trace","A link leads from the ledger to the greeting through a shared fact."],rumor:["Exception","An old sign keeps the original wording on purpose."],impact:["Impact","Inspect the effect of a proposed edit before saving."],stale:["Findings","A change to the source leaves two entries to review."],repaired:["Repair","The draft now updates the dependent text."],review:["Review","The revised draft has no remaining findings in this test."],crossing:["Rehearsal","A nine-step rehearsal reaches Sound."]};
+ function still(key){
+  el("image").src=d.frames[key];el("image").alt=labels[key][1];
+  put("frame-label",labels[key][1]);
+  group("frames").forEach(b=>press(b,b.dataset.key===key));
+ }
+ for(const [key,info] of Object.entries(labels)){
+  const b=document.createElement("button");b.dataset.key=key;b.textContent=info[0];
+  b.onclick=()=>still(key);el("frames").append(b);
+ }
+ el("ui").ontoggle=()=>{if(el("ui").open&&!el("image").getAttribute("src"))still("trace")};
+ put("question","“"+d.observation.query+"”");
+ for(const [index,entry] of d.observation.notes[0].trials.entries()){
+  const col=document.createElement("div");
+  const name=document.createElement("small");
+  name.textContent=entry.model;col.append(name);
+  for(const note of d.observation.notes){
+   const row=document.createElement("p");
+   const status=note.trials[index];
+   row.textContent=note.requested+" · "+(status.matched?"Color matched":"Color omitted");
+   col.append(row);
+  }
+  el("answers").append(col);
+ }
+ choose(false,0);refresh();
+})();
+</script>

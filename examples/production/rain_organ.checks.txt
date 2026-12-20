@@ -1,0 +1,45 @@
+Check the world.
+Keep exactly 243 zones.
+Keep exactly 240 actors.
+Expect no continuity findings.
+Expect a link from props.score1 to dialogue.note2 within 2 steps.
+Expect a link from flags.high1 to props.glassgate within 1 step.
+
+Rehearse Glass.
+Use props.begin.
+For each number from 1 to 239:
+Talk to actors.keeper{n}.
+Choose "Play the high note."
+Use props.onward{n}.
+End repeat.
+Expect zone zones.reed240.
+Expect flag high1 is true.
+Talk to actors.keeper240.
+Expect variant first.
+Choose 1.
+Expect locked props.raingate.
+Expect unlocked props.glassgate.
+Use props.glassgate.
+Expect zone Glass.
+Use props.chime.
+Expect text "The city has become a bell. Its windows answer you in perfect unison."
+End rehearsal.
+
+Rehearse Rain.
+Use props.begin.
+For each number from 1 to 239:
+Talk to actors.keeper{n}.
+Choose "Play the low note."
+Use props.onward{n}.
+End repeat.
+Expect zone zones.reed240.
+Expect flag high1 is false.
+Talk to actors.keeper240.
+Choose 2.
+Expect locked props.glassgate.
+Expect unlocked props.raingate.
+Use props.raingate.
+Expect zone Rain.
+Use props.downpour.
+Expect text "Rain drips from the unbroken ceiling. A thousand dry seeds uncurl."
+End rehearsal.

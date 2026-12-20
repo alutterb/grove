@@ -1,0 +1,103 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "probe_sha256": "d0d4e9a5294814595558c5d286251c66dbb61eb630344ee4bd0ce1542e3ba429",
+  "result": {
+    "checks": 546,
+    "commits": 36,
+    "elapsed_ms": 49989,
+    "failures": 0,
+    "final_pages": 168,
+    "final_props": 814,
+    "final_revision": "dca31eae9fb3d9dd69ef1d012d040d9631ff74f7b8ddc3493911a81c8b4ecbb0",
+    "history_limit": 24,
+    "initial_pages": 156,
+    "initial_props": 802,
+    "max_history": 24,
+    "max_preview_ms": 7867.57,
+    "median_preview_ms": 458.85,
+    "min_unchanged": 824,
+    "prompts_sha256": "09f3b744ad750539b113959551ee9066e68b2f5639237a7f81262e7e9b173579",
+    "protected": 768,
+    "protected_sha256": "2a62d6f19584af70ff64e8934fc6f208104af9892e620196aad70d1903a3c8e1",
+    "redos": 24,
+    "rejected": [
+      {
+        "reason": "Sentence 2 · Protected record props.guide3 would change. Remove the edit or its protection.",
+        "request": "Keep props.guide3 unchanged. Color props.guide3 amber."
+      },
+      {
+        "reason": "Sentence 2 · Line 1 · Several records match “Twin”. Use the exact path, such as props.item_00_00.\nNo partial edits were applied.",
+        "request": "Set the text of props.guide1 to \"New sign\". Color Twin amber."
+      },
+      {
+        "reason": "Sentence 2 · Line 1 · Unknown reference “every room last”. Create it first or check the name.\nNo partial edits were applied.",
+        "request": "Rotate props.guide6 to 20 degrees. Make every room last forever."
+      },
+      {
+        "reason": "Sentence 2 · Sentences 1 and 2 both change props.guide2.color. Choose one change or say “If edits conflict, use the last one.”",
+        "request": "Color props.guide2 red. Color props.guide2 yellow."
+      }
+    ],
+    "reopens": 37,
+    "roles": [
+      "acting",
+      "gameplay",
+      "level",
+      "modeling",
+      "textures",
+      "writing"
+    ],
+    "rooms": 12,
+    "route_rechecks": 26,
+    "sentences": 147,
+    "stale_rejected": true,
+    "start_revision": "696895882639e2bbdc0063e9bf1a4fc8c2fce2134d8f7f89a9d79fa446a2139e",
+    "trials": [
+      {
+        "actions": [
+          "beacon0",
+          "east1",
+          "beacon1"
+        ],
+        "input_changes": 26,
+        "limit": 90,
+        "meters": 14.54,
+        "objective": "goal.opening",
+        "revision": 12,
+        "ticks": 346
+      },
+      {
+        "actions": [
+          "beacon0",
+          "east1",
+          "beacon1",
+          "east2",
+          "beacon2",
+          "west2",
+          "west1"
+        ],
+        "input_changes": 108,
+        "limit": 90,
+        "meters": 40.94,
+        "objective": "goal.closing",
+        "revision": 36,
+        "ticks": 1111
+      },
+      {
+        "actions": [
+          "beacon0",
+          "east1",
+          "beacon1"
+        ],
+        "input_changes": 26,
+        "limit": 55,
+        "meters": 15.45,
+        "objective": "goal.opening",
+        "revision": 36,
+        "ticks": 400
+      }
+    ],
+    "undos": 24
+  },
+  "source_sha256": "48d14feaeab4962dbbbdc9734a537425fa39c2889a986f9fc42e6384be2e9b43"
+}

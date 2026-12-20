@@ -1,0 +1,6 @@
+{
+ "version":1, "title":"Untitled","start":"main","spawn":[0,7],
+ "theme":{"mood":"neutral","graphics":"standard","voice":"neutral","notes":""},
+ "zones":{"main":{"name":"Main","style":"empty"}},
+ "actors":{},"props":{},"enemies":{},"items":{},"factions":{},"quests":{},"dialogue":{}
+}

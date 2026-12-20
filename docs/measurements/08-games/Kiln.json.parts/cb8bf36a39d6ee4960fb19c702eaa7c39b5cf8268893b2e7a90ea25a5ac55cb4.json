@@ -1,0 +1,1 @@
+{"anvil":{"color":"#cd4135","kind":"crate","name":"Anvil","pos":[4.0,-1.0],"zone":"foundry"},"coke":{"color":"#e5983d","kind":"lantern","name":"Coke","pos":[2.5,-8.0],"zone":"foundry"},"return":{"arrival":[0.0,-1.0],"arrival_elevation":4.0,"color":"#41c8ec","kind":"portal","name":"Return","pos":[5.0,-7.0],"to":"main","zone":"foundry"}}

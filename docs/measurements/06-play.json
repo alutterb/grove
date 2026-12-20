@@ -1,0 +1,492 @@
+{
+  "all_full_actions": 11744,
+  "available_portals": 484,
+  "backtrack": {
+    "changed": "high1",
+    "new": "glass",
+    "old": "rain",
+    "preserved_flags": 477,
+    "return_portals": 241,
+    "reverse_portals": 240
+  },
+  "checks": 66196,
+  "complete": true,
+  "endings": [
+    "rain",
+    "glass"
+  ],
+  "errors": [],
+  "hashes": {
+    "After.json": "1dceabde46341d0536b55aeaad1f5929dad87aee00cf1ae9f45f9a2be388f5d3",
+    "Before-Glass.json": "2a90d110d75d6dc2d50527b07d7c8384a2ffc8e28fbd12cf6c17430a8c3e76c8",
+    "Before-Rain.json": "dff055b9e4c532370945d37af6bef56b5c437a6b0a369f9692658e58a8d0fdea",
+    "Before.json": "febe8d2ff2c1a40506f3515fd5bb241eefd9443835188307d2dc318e67c6326c"
+  },
+  "lines": 479,
+  "locked_attempts": 7081,
+  "migrated": 32,
+  "mutations": [
+    {
+      "edited": "props.rumor1.text",
+      "found": [
+        "props.rumor1.text"
+      ],
+      "oracle": "protected text comparison"
+    },
+    {
+      "allowed": "reed240",
+      "blocked": "reed239",
+      "edited": "props.onward239.requires.flags.high1",
+      "oracle": "branch replay",
+      "reason": "High 1 required",
+      "value": true
+    }
+  ],
+  "old_saves": 32,
+  "pack_sha256": "e6d57813667cc4bbd9700581bcfe33feafef25c62d83f33049b8fb11cc131fe1",
+  "passed": true,
+  "portals": 484,
+  "profiles": [
+    {
+      "new": "0b96622736876104a7b7a1cf6ad3b0f293a630379860d1da24fdfa19da51db26",
+      "old": "3d909312cfea3ee4eb245992b9e541bf3669b25c0d5b134627dee851798d33ae",
+      "profile": "editor"
+    },
+    {
+      "new": "396118c86a720052236ecdd927809358e933056d31846a2a804faeadfd6da4ce",
+      "old": "30b453ac51dfa3dd199d24b62ef97da956fc060ef6580d2be009803fa77cb9d1",
+      "profile": "runtime"
+    }
+  ],
+  "protected_targets": 24,
+  "regional_blocked": 336,
+  "regional_reads": 336,
+  "resume_choices": 2888,
+  "routes": [
+    {
+      "after": {
+        "actions": 722,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "b7cb2dfe8f519dcc7addab5535f13c93c51471d4e63f6f21457b9e25f139f41d",
+        "text_sha256": "4ff461c8d88993dd18941e5de37e8092b298d2073ad06bfd1d55d745086ec4aa",
+        "variants": 0
+      },
+      "before": {
+        "actions": 722,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "b7cb2dfe8f519dcc7addab5535f13c93c51471d4e63f6f21457b9e25f139f41d",
+        "text_sha256": "0a871cae31d7b83722e398af19fe67b36344022f33aedbb53975d599ab52ab4f",
+        "variants": 0
+      },
+      "pattern": "low",
+      "profile": "editor",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "rain",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "rain",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "rain",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "rain",
+          "zone": "rain"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 746,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "027ba9ab1c2edd61d1136dc3d3256cf51523e0ead35f91ecb90d61315c102ad2",
+        "text_sha256": "1abf7184630d8a024b2668d147c73a609f116285840ef317f315a5d3bf8e7647",
+        "variants": 239
+      },
+      "before": {
+        "actions": 746,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "027ba9ab1c2edd61d1136dc3d3256cf51523e0ead35f91ecb90d61315c102ad2",
+        "text_sha256": "1abf7184630d8a024b2668d147c73a609f116285840ef317f315a5d3bf8e7647",
+        "variants": 239
+      },
+      "pattern": "high",
+      "profile": "editor",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "glass",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "glass",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "glass",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "glass",
+          "zone": "glass"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 746,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "c5e13e976fefb25ea41f619fe64156758a29519ef7a052faea1465fc60a2855d",
+        "text_sha256": "f3b204b84ea17beea51f3c9d38ec13b3eb7a89d9ad09f30859aebbd385361b4c",
+        "variants": 120
+      },
+      "before": {
+        "actions": 746,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "c5e13e976fefb25ea41f619fe64156758a29519ef7a052faea1465fc60a2855d",
+        "text_sha256": "f3b204b84ea17beea51f3c9d38ec13b3eb7a89d9ad09f30859aebbd385361b4c",
+        "variants": 120
+      },
+      "pattern": "odd",
+      "profile": "editor",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "glass",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "glass",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "glass",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "glass",
+          "zone": "glass"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 722,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "e5e2448c3633216adbb633a50a941149214714042ff51d65929b925ed7b559bf",
+        "text_sha256": "de33a25fe028c16e2f6763384396b3da7c6e23d6b4211515e0ac20c33f603f9b",
+        "variants": 119
+      },
+      "before": {
+        "actions": 722,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "e5e2448c3633216adbb633a50a941149214714042ff51d65929b925ed7b559bf",
+        "text_sha256": "016f7de398f9cdb1ec0c08a02adc1c2834ab7ef05c1106209959401952dead6e",
+        "variants": 119
+      },
+      "pattern": "even",
+      "profile": "editor",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "rain",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "rain",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "rain",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "rain",
+          "zone": "rain"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 723,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "55434cf7d9303c752a82e3d84ab621665c01ba878ae96b96006ad7ea920ba797",
+        "text_sha256": "d75d7908603fce5c3212e533bb0e1c9dd07c47a9fd98817a17fb89cdbde20567",
+        "variants": 2
+      },
+      "before": {
+        "actions": 723,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "55434cf7d9303c752a82e3d84ab621665c01ba878ae96b96006ad7ea920ba797",
+        "text_sha256": "841753166b9c1139d16bba794a6c132a265dc5b1e9ea0f042efbadcc9d4c894f",
+        "variants": 2
+      },
+      "pattern": "first_high",
+      "profile": "editor",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "glass",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "glass",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "glass",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "glass",
+          "zone": "glass"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 745,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "b8e13de5c27b3d13a41bf95e18516ff5843028a9edefc10f1e1f5037445d6e52",
+        "text_sha256": "1947b695d287bcc2bf8d1709da6f768cb6b412c32a9d6877a48ea3bc5467d0a1",
+        "variants": 237
+      },
+      "before": {
+        "actions": 745,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "b8e13de5c27b3d13a41bf95e18516ff5843028a9edefc10f1e1f5037445d6e52",
+        "text_sha256": "e0b1675b5019a9be8260af6cf789196856c9ea4d9269ba8fcf44110501df73aa",
+        "variants": 237
+      },
+      "pattern": "first_low",
+      "profile": "editor",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "rain",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "rain",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "rain",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "rain",
+          "zone": "rain"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 722,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "b7cb2dfe8f519dcc7addab5535f13c93c51471d4e63f6f21457b9e25f139f41d",
+        "text_sha256": "4ff461c8d88993dd18941e5de37e8092b298d2073ad06bfd1d55d745086ec4aa",
+        "variants": 0
+      },
+      "before": {
+        "actions": 722,
+        "choices": 240,
+        "end": "rain",
+        "start": 1,
+        "state_sha256": "b7cb2dfe8f519dcc7addab5535f13c93c51471d4e63f6f21457b9e25f139f41d",
+        "text_sha256": "0a871cae31d7b83722e398af19fe67b36344022f33aedbb53975d599ab52ab4f",
+        "variants": 0
+      },
+      "pattern": "low",
+      "profile": "runtime",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "rain",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "rain",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "rain",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "rain",
+          "zone": "rain"
+        }
+      ]
+    },
+    {
+      "after": {
+        "actions": 746,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "027ba9ab1c2edd61d1136dc3d3256cf51523e0ead35f91ecb90d61315c102ad2",
+        "text_sha256": "1abf7184630d8a024b2668d147c73a609f116285840ef317f315a5d3bf8e7647",
+        "variants": 239
+      },
+      "before": {
+        "actions": 746,
+        "choices": 240,
+        "end": "glass",
+        "start": 1,
+        "state_sha256": "027ba9ab1c2edd61d1136dc3d3256cf51523e0ead35f91ecb90d61315c102ad2",
+        "text_sha256": "1abf7184630d8a024b2668d147c73a609f116285840ef317f315a5d3bf8e7647",
+        "variants": 239
+      },
+      "pattern": "high",
+      "profile": "runtime",
+      "resumes": [
+        {
+          "at": 2,
+          "flags": 2,
+          "line": "note2",
+          "outcome": "glass",
+          "zone": "reed2"
+        },
+        {
+          "at": 120,
+          "flags": 238,
+          "line": "note120",
+          "outcome": "glass",
+          "zone": "reed120"
+        },
+        {
+          "at": 240,
+          "flags": 478,
+          "line": "note240",
+          "outcome": "glass",
+          "zone": "reed240"
+        },
+        {
+          "at": 241,
+          "flags": 480,
+          "line": "",
+          "outcome": "glass",
+          "zone": "glass"
+        }
+      ]
+    }
+  ],
+  "same_revision_reloads": 32,
+  "unapproved_refused": 32,
+  "updated_targets": 48,
+  "zones": 243,
+  "scripts": {
+    "docs/measurements/long_play.gd": "5aa48b03660a4dbcd7c4bdd1817290fe14bb9f136a2b23b085558ff8c7d765fe"
+  },
+  "source_sha256": "4a6d35593182c19382a6e635bd501e5f50e6357225d3d18b73e005266f08a55d",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

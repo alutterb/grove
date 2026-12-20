@@ -1,0 +1,13 @@
+Add a portal named Begin in Main at (0, -4) to zones.reed1 at (0, 6).
+Add a portal named Back1 in zones.reed1 at (-5, 8) to Main at (0, 6).
+For each number from 1 to 239:
+Add a portal named Onward{n} in zones.reed{n} at (0, -4) to zones.reed{next} at (0, 6).
+Require played{n} is true for props.onward{n}.
+Add a portal named Back{next} in zones.reed{next} at (-5, 8) to zones.reed{n} at (0, 6).
+End repeat.
+Add a portal named RainGate in zones.reed240 at (-3, -4) to zones.rain at (0, 6).
+Require played240 is true and high1 is false for props.raingate.
+Add a portal named GlassGate in zones.reed240 at (3, -4) to zones.glass at (0, 6).
+Require played240 is true and high1 is true for props.glassgate.
+Add a portal named ReturnRain in zones.rain at (-5, 8) to zones.reed240 at (0, 6).
+Add a portal named ReturnGlass in zones.glass at (-5, 8) to zones.reed240 at (0, 6).

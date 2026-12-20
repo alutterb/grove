@@ -1,0 +1,439 @@
+{
+  "checks": 57,
+  "draws": 0,
+  "errors": [],
+  "events": {
+    "advance": {
+      "draw": 0,
+      "tick": 234,
+      "zone": "reed1"
+    },
+    "complete": {
+      "draw": 0,
+      "tick": 1353,
+      "zone": "glass"
+    },
+    "decision": {
+      "draw": 0,
+      "tick": 145,
+      "zone": "reed1"
+    },
+    "echo": {
+      "draw": 0,
+      "tick": 420,
+      "zone": "reed2"
+    },
+    "glass_arrival": {
+      "draw": 0,
+      "tick": 1233,
+      "zone": "glass"
+    },
+    "glass_ending": {
+      "draw": 0,
+      "tick": 1258,
+      "zone": "glass"
+    },
+    "glass_restore": {
+      "draw": 0,
+      "tick": 942,
+      "zone": "reed240"
+    },
+    "glass_walk": {
+      "draw": 0,
+      "tick": 1039,
+      "zone": "reed240"
+    },
+    "rain_arrival": {
+      "draw": 0,
+      "tick": 817,
+      "zone": "rain"
+    },
+    "rain_ending": {
+      "draw": 0,
+      "tick": 842,
+      "zone": "rain"
+    },
+    "rain_restore": {
+      "draw": 0,
+      "tick": 526,
+      "zone": "reed240"
+    },
+    "rain_walk": {
+      "draw": 0,
+      "tick": 623,
+      "zone": "reed240"
+    },
+    "reed1": {
+      "draw": 0,
+      "tick": 140,
+      "zone": "reed1"
+    },
+    "spawn": {
+      "draw": 0,
+      "tick": 12,
+      "zone": "main"
+    }
+  },
+  "meters": 35.101,
+  "pages": {
+    "bytes": 1031,
+    "bytes_read": 6293,
+    "capacity": 4,
+    "cell_x": 0,
+    "cell_z": 0,
+    "demand_reads": 21,
+    "discarded": 0,
+    "enabled": true,
+    "error": "",
+    "evictions": 17,
+    "hits": 31,
+    "last_prefetch_error": "",
+    "pages": 966,
+    "peak": 4,
+    "peak_bytes": 1619,
+    "pending": 0,
+    "pinned": 2,
+    "prefetch_errors": 0,
+    "prefetch_hits": 0,
+    "reads": 21,
+    "resident": 4,
+    "waits": 0,
+    "worker_jobs": 0
+  },
+  "passed": true,
+  "readings": [
+    {
+      "line": "note1",
+      "text": "We wound the harbor bell by hand until the fishermen could hear us.",
+      "variant": "base"
+    },
+    {
+      "line": "note2",
+      "text": "The roof still hums with your note from reed 1. Shall I pass it on?",
+      "variant": "echo"
+    },
+    {
+      "line": "note240",
+      "text": "Reed 240. Will you sound the floor or the ceiling?",
+      "variant": "base"
+    },
+    {
+      "line": "note240",
+      "text": "After all this time the very first note still shivers in the glass. Take the east door.",
+      "variant": "first"
+    }
+  ],
+  "restored": [
+    {
+      "coda": "Rain drips from the unbroken ceiling. A thousand dry seeds uncurl.",
+      "first_high": false,
+      "last_high": false,
+      "sha256": "dff055b9e4c532370945d37af6bef56b5c437a6b0a369f9692658e58a8d0fdea",
+      "slot": "Before-Rain.json",
+      "zone": "rain"
+    },
+    {
+      "coda": "The city has become a bell. Its windows answer you in perfect unison.",
+      "first_high": true,
+      "last_high": false,
+      "sha256": "2a90d110d75d6dc2d50527b07d7c8384a2ffc8e28fbd12cf6c17430a8c3e76c8",
+      "slot": "Before-Glass.json",
+      "zone": "glass"
+    }
+  ],
+  "segments": [
+    {
+      "key": "W",
+      "m": 6.874,
+      "tick": 135,
+      "zone": "main"
+    },
+    {
+      "key": "D",
+      "m": 1.338,
+      "tick": 266,
+      "zone": "reed1"
+    },
+    {
+      "key": "W",
+      "m": 6.205,
+      "tick": 378,
+      "zone": "reed1"
+    },
+    {
+      "key": "A",
+      "m": 1.338,
+      "tick": 410,
+      "zone": "reed1"
+    },
+    {
+      "key": "A",
+      "m": 1.46,
+      "tick": 657,
+      "zone": "reed240"
+    },
+    {
+      "key": "W",
+      "m": 6.692,
+      "tick": 777,
+      "zone": "reed240"
+    },
+    {
+      "key": "A",
+      "m": 1.521,
+      "tick": 812,
+      "zone": "reed240"
+    },
+    {
+      "key": "D",
+      "m": 1.46,
+      "tick": 1073,
+      "zone": "reed240"
+    },
+    {
+      "key": "W",
+      "m": 6.692,
+      "tick": 1193,
+      "zone": "reed240"
+    },
+    {
+      "key": "D",
+      "m": 1.521,
+      "tick": 1228,
+      "zone": "reed240"
+    }
+  ],
+  "ticks": 1365,
+  "visited": [
+    "main",
+    "reed1",
+    "reed2",
+    "reed240",
+    "rain",
+    "glass"
+  ],
+  "world": "396118c86a720052236ecdd927809358e933056d31846a2a804faeadfd6da4ce",
+  "scripts": {
+    "docs/measurements/long_walk.gd": "177d4544c770653d8f90cad81e907d174435354a1379cf26864e79c17a09f0b1"
+  },
+  "capture": {
+    "checks": 57,
+    "draws": 455,
+    "errors": [],
+    "events": {
+      "advance": {
+        "draw": 78,
+        "tick": 234,
+        "zone": "reed1"
+      },
+      "complete": {
+        "draw": 451,
+        "tick": 1353,
+        "zone": "glass"
+      },
+      "decision": {
+        "draw": 48,
+        "tick": 145,
+        "zone": "reed1"
+      },
+      "echo": {
+        "draw": 140,
+        "tick": 420,
+        "zone": "reed2"
+      },
+      "glass_arrival": {
+        "draw": 411,
+        "tick": 1233,
+        "zone": "glass"
+      },
+      "glass_ending": {
+        "draw": 419,
+        "tick": 1258,
+        "zone": "glass"
+      },
+      "glass_restore": {
+        "draw": 314,
+        "tick": 942,
+        "zone": "reed240"
+      },
+      "glass_walk": {
+        "draw": 346,
+        "tick": 1039,
+        "zone": "reed240"
+      },
+      "rain_arrival": {
+        "draw": 272,
+        "tick": 817,
+        "zone": "rain"
+      },
+      "rain_ending": {
+        "draw": 281,
+        "tick": 842,
+        "zone": "rain"
+      },
+      "rain_restore": {
+        "draw": 175,
+        "tick": 526,
+        "zone": "reed240"
+      },
+      "rain_walk": {
+        "draw": 208,
+        "tick": 623,
+        "zone": "reed240"
+      },
+      "reed1": {
+        "draw": 47,
+        "tick": 140,
+        "zone": "reed1"
+      },
+      "spawn": {
+        "draw": 4,
+        "tick": 12,
+        "zone": "main"
+      }
+    },
+    "meters": 35.101,
+    "pages": {
+      "bytes": 1031,
+      "bytes_read": 6293,
+      "capacity": 4,
+      "cell_x": 0,
+      "cell_z": 0,
+      "demand_reads": 21,
+      "discarded": 0,
+      "enabled": true,
+      "error": "",
+      "evictions": 17,
+      "hits": 31,
+      "last_prefetch_error": "",
+      "pages": 966,
+      "peak": 4,
+      "peak_bytes": 1619,
+      "pending": 0,
+      "pinned": 2,
+      "prefetch_errors": 0,
+      "prefetch_hits": 0,
+      "reads": 21,
+      "resident": 4,
+      "waits": 0,
+      "worker_jobs": 0
+    },
+    "passed": true,
+    "readings": [
+      {
+        "line": "note1",
+        "text": "We wound the harbor bell by hand until the fishermen could hear us.",
+        "variant": "base"
+      },
+      {
+        "line": "note2",
+        "text": "The roof still hums with your note from reed 1. Shall I pass it on?",
+        "variant": "echo"
+      },
+      {
+        "line": "note240",
+        "text": "Reed 240. Will you sound the floor or the ceiling?",
+        "variant": "base"
+      },
+      {
+        "line": "note240",
+        "text": "After all this time the very first note still shivers in the glass. Take the east door.",
+        "variant": "first"
+      }
+    ],
+    "restored": [
+      {
+        "coda": "Rain drips from the unbroken ceiling. A thousand dry seeds uncurl.",
+        "first_high": false,
+        "last_high": false,
+        "sha256": "7545f9b5ff1864f6a472588c29be9a205fec024667d96b484bd2884566be8911",
+        "slot": "Before-Rain.json",
+        "zone": "rain"
+      },
+      {
+        "coda": "The city has become a bell. Its windows answer you in perfect unison.",
+        "first_high": true,
+        "last_high": false,
+        "sha256": "ee029a94ee414842cbfd83c3d61db2d94ed233700a419a3fa55b9e5917985418",
+        "slot": "Before-Glass.json",
+        "zone": "glass"
+      }
+    ],
+    "segments": [
+      {
+        "key": "W",
+        "m": 6.874,
+        "tick": 135,
+        "zone": "main"
+      },
+      {
+        "key": "D",
+        "m": 1.338,
+        "tick": 266,
+        "zone": "reed1"
+      },
+      {
+        "key": "W",
+        "m": 6.205,
+        "tick": 378,
+        "zone": "reed1"
+      },
+      {
+        "key": "A",
+        "m": 1.338,
+        "tick": 410,
+        "zone": "reed1"
+      },
+      {
+        "key": "A",
+        "m": 1.46,
+        "tick": 657,
+        "zone": "reed240"
+      },
+      {
+        "key": "W",
+        "m": 6.692,
+        "tick": 777,
+        "zone": "reed240"
+      },
+      {
+        "key": "A",
+        "m": 1.521,
+        "tick": 812,
+        "zone": "reed240"
+      },
+      {
+        "key": "D",
+        "m": 1.46,
+        "tick": 1073,
+        "zone": "reed240"
+      },
+      {
+        "key": "W",
+        "m": 6.692,
+        "tick": 1193,
+        "zone": "reed240"
+      },
+      {
+        "key": "D",
+        "m": 1.521,
+        "tick": 1228,
+        "zone": "reed240"
+      }
+    ],
+    "ticks": 1365,
+    "visited": [
+      "main",
+      "reed1",
+      "reed2",
+      "reed240",
+      "rain",
+      "glass"
+    ],
+    "world": "396118c86a720052236ecdd927809358e933056d31846a2a804faeadfd6da4ce"
+  },
+  "video_sha256": "e94b67f3596da3a437f59f34e59ff69cf4845af2fce1b0de77128833718c8c3d",
+  "poster_sha256": "10d621750700743b85fcc5a65a721e4203ea8a81d7d7a7c1ba123e7eb32cc6e8",
+  "source_sha256": "4a6d35593182c19382a6e635bd501e5f50e6357225d3d18b73e005266f08a55d",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

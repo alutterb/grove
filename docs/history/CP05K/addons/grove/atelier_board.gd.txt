@@ -1,0 +1,447 @@
+@tool
+extends Control
+## View only the current page. Each thumbnail redraws once per asset change.
+const Atelier = preload("res://runtime/atelier.gd")
+const Art = preload("res://runtime/art.gd")
+const PAGE=6
+const STARTERS=[
+	["radios",40,"lagoon","Echo"],["cabinets",12,"ember","Linden"],["plants",9,"orchid","Lotus"],
+	["cabinets",14,"dune","Amber"],["plants",11,"forest","Canopy"],["radios",42,"glacier","Trace"]
+]
+const NOUN={"radios":"radio","cabinets":"cabinet","plants":"potted plant"}
+const PALETTES=["lagoon","ember","dune","orchid","glacier","forest"]
+const BANDS=["Near","Mid","Far"]
+var host
+var previous
+var source={}
+var rows=[]
+var matches=[]
+var start=0
+var chosen={}
+var starters=false
+var query
+var count_label
+var page_label
+var back
+var forward
+var cards=[]
+var portrait={}
+var split
+var grid
+var sidebar
+var scroll
+var heading
+var name_label
+var code
+var variant
+var palette_label
+var dims
+var budget
+var level
+var navigation
+var edit
+var protect
+var kind
+var hue
+var swatches=[]
+var replacement=""
+var default_band=0
+var preset
+var notice
+var art=Art.new()
+var yaw=0.48
+var pitch=0.28
+var magnification=1.0
+var dragging=false
+var closed=false
+
+static func generated(obj:Dictionary)->bool:
+	return obj.get("mesh",{}).get("profile","")=="atelier"
+
+static func request(text:String)->Dictionary:
+	if "\n" in text or text.length()>240:return {}
+	var m=RegEx.create_from_string("(?i)^(?:open|show|inspect|browse) (?:the )?asset library(?: for (.+?))?(?: at (near|mid|far) detail)?$").search(text.strip_edges().trim_suffix("."))
+	return {"search":m.get_string(1).strip_edges(),"band":maxi(0,BANDS.find(m.get_string(2).capitalize()))} if m else {}
+
+func _load():
+	for id in source.props:
+		var obj=source.props[id]
+		if not generated(obj):continue
+		var s=obj.mesh
+		var haystack=[id,obj.name,s.kind,s.collection,source.zones[obj.zone].name,s.palette,Atelier.title(s),str(int(s.seed)),"locked" if s.locked else "editable"]
+		rows.append({"id":id,"obj":obj,"match":" ".join(haystack).to_lower()})
+	starters=rows.is_empty()
+	if starters:
+		for entry in STARTERS:
+			var spec=Atelier.recipe(entry[0],entry[1],entry[2])
+			var obj={"name":entry[3],"mesh":spec,"lod":{"near":10,"far":30}}
+			rows.append({"id":"","obj":obj,"match":" ".join([entry[0],entry[2],entry[3],Atelier.title(spec),str(entry[1])]).to_lower()})
+	else:
+		rows.sort_custom(func(a,b):return a.id.naturalnocasecmp_to(b.id)<0)
+
+func _panel(parent,bg,pad=12):
+	var block=host._add(parent,PanelContainer.new(),true,true)
+	block.add_theme_stylebox_override("panel",host._skin(bg,10,pad,pad))
+	return block
+
+func _choice(parent,values,label):
+	var menu=host._add(parent,OptionButton.new(),true)
+	menu.fit_to_longest_item=false
+	menu.clip_text=true
+	menu.accessibility_name=label
+	host._style_button(menu)
+	for item in values:menu.add_item(item)
+	return menu
+
+func open(editor,filter_text="",band=0):
+	default_band=band
+	host=editor
+	previous=get_viewport().gui_get_focus_owner()
+	source=host._world()
+	_load()
+	host.full_screen.hide()
+	var sheet=host._card(self,host.INK,16,true,true)
+	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var page=host._box(sheet,true,true,true,12)
+	var title=host._box(page,false,true,false,14)
+	host._label(title,"GROVE",host.MINT,16)
+	host._label(title,"/    Asset library",host.TEXT,20,true)
+	host._label(title,"PREVIEW" if host.pending else ("STARTER DESIGNS" if starters else "SAVED WORLD"),host.AMBER if host.pending else host.MINT,12)
+	host._button(title,"Back to scene",dismiss,false,"Esc")
+	split=host._add(page,BoxContainer.new(),true,true)
+	split.add_theme_constant_override("separation",14)
+	var left=host._box(split,true,true,true,11)
+	var tools=host._box(left,false,true,false,12)
+	query=host._add(tools,LineEdit.new(),true)
+	query.placeholder_text="Search name, design, seed or palette"
+	query.accessibility_name="Search asset designs"
+	query.clear_button_enabled=true
+	host._entry(query)
+	count_label=host._label(tools,"",host.SOFT,13)
+	grid=host._add(left,GridContainer.new(),true,true)
+	grid.columns=3
+	grid.add_theme_constant_override("h_separation",10)
+	grid.add_theme_constant_override("v_separation",10)
+	for i in PAGE:
+		var block=_panel(grid,host.PANEL,8)
+		var body=host._box(block,true,true,true,4)
+		var photo=_stage(body,300)
+		var line=host._box(body,false,true,false,5)
+		var label=host._label(line,"",host.TEXT,15,true)
+		var lock=host._label(line,"",host.AMBER,11)
+		var sub=host._label(body,"",host.SOFT,13,true)
+		var button=host._button(block,"",_pick.bind(i))
+		button.flat=true
+		button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+		for state in ["normal","hover","focus","pressed"]:
+			button.add_theme_stylebox_override(state,host._skin(Color.TRANSPARENT,7,0,0,host.MINT if state in ["hover","focus"] else Color.TRANSPARENT))
+		cards.append({"button":button,"block":block,"photo":photo,"label":label,"lock":lock,"sub":sub,"body":body})
+	var pages=host._box(left,false,true)
+	back=host._button(pages,"Previous",_move.bind(-PAGE))
+	page_label=host._label(pages,"",host.SOFT,13,true)
+	page_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	forward=host._button(pages,"Next",_move.bind(PAGE))
+	sidebar=_panel(split,host.PANEL,15)
+	scroll=host._add(sidebar,ScrollContainer.new(),true,true)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus=true
+	var right=host._box(scroll,true,true,true,7)
+	var row=host._box(right,false,true)
+	heading=host._label(row,"",host.MINT,12,true)
+	level=_choice(row,BANDS,"Inspect mesh detail")
+	level.custom_minimum_size.x=88
+	level.item_selected.connect(_detail)
+	name_label=host._label(right,"",host.TEXT,23,true)
+	code=host._label(right,"",host.SOFT,13,true)
+	portrait=_stage(right,720,true)
+	portrait.frame.custom_minimum_size.y=160
+	portrait.frame.gui_input.connect(_rotate)
+	portrait.frame.mouse_default_cursor_shape=Control.CURSOR_DRAG
+	var actions=host._box(right,false,true)
+	host._label(actions,"Drag to rotate   ·   Scroll to zoom",host.SOFT,12,true)
+	host._button(actions,"Reset view",_reset)
+	variant=host._label(right,"",host.TEXT,16,true)
+	palette_label=host._label(right,"",host.SOFT,13,true)
+	var colors=host._box(right,false,true,false,4)
+	for channel in Atelier.CHANNELS:
+		var chip=host._add(colors,Panel.new(),true)
+		chip.custom_minimum_size.y=9
+		swatches.append(chip)
+	dims=host._label(right,"",host.SOFT,13,true)
+	budget=host._label(right,"",host.MINT,14,true)
+	navigation=host._box(right,false,true)
+	edit=host._button(navigation,"",_locate,true)
+	edit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	protect=host._button(navigation,"",_lock)
+	kind=host._box(right,false,true)
+	hue=_choice(kind,PALETTES.map(func(p):return p.capitalize()),"New palette")
+	preset=host._button(kind,"Draft palette edit",_recolor)
+	notice=host._label(page,"",host.SOFT,13,true)
+	notice.text="Starter designs are separate from your game. Choose one to draft an English instruction." if starters else "Preview shows the base mesh and prop tint. Inspect applied surface finishes and lighting in the scene."
+	if host.pending:notice.text="Reviewing pending changes. Return to the scene to apply or discard the proposal."
+	notice.tooltip_text=notice.text
+	query.text=filter_text
+	query.text_changed.connect(_search)
+	resized.connect(_layout)
+	_layout()
+	_search(filter_text,true)
+	query.grab_focus()
+
+func _layout():
+	var narrow=size.x<820
+	split.vertical=narrow
+	sidebar.size_flags_stretch_ratio=1.0 if narrow else 0.56
+	sidebar.custom_minimum_size.x=0 if narrow else 296
+	for card in cards:card.sub.visible=not narrow
+	if portrait:portrait.frame.custom_minimum_size.y=135 if narrow else 160
+
+func _search(text:String,initial=false):
+	matches.clear()
+	start=0
+	var key=text.strip_edges().to_lower()
+	var idx=0
+	for row in rows:
+		if key.is_empty() or row.match.contains(key):
+			if initial and row.id and host.focus.get("table")=="props" and host.focus.id==row.id:idx=matches.size()
+			matches.append(row)
+	count_label.text="%d of %d   ·   %s"%[matches.size(),rows.size(),"starters" if starters else "objects"]
+	start=idx-idx%PAGE
+	_page(idx%PAGE)
+
+func _move(delta:int):
+	start=clampi(start+delta,0,maxi(0,matches.size()-1))
+	_page(0)
+
+func _page(index:int):
+	for i in PAGE:
+		var card=cards[i]
+		var available=start+i<matches.size()
+		card.body.visible=available
+		card.button.visible=available
+		if not available:
+			card.photo.model.mesh=null
+			continue
+		var row=matches[start+i]
+		var spec=row.obj.mesh
+		card.label.text=Atelier.title(spec) if starters else row.obj.name
+		card.sub.text=(spec.palette.capitalize()+"   ·   "+str(int(spec.seed))) if starters else Atelier.title(spec)
+		card.lock.text="LOCK" if spec.locked else ""
+		card.button.tooltip_text=card.label.text+"   /   "+card.sub.text
+		card.button.accessibility_name=card.button.tooltip_text
+		_model(card.photo,row.obj,2)
+	page_label.text="No matches" if not matches else "%d – %d   /   %d"%[start+1,mini(start+PAGE,matches.size()),matches.size()]
+	back.disabled=start==0
+	forward.disabled=start+PAGE>=matches.size()
+	_pick(index)
+
+func _pick(index:int):
+	for i in PAGE:
+		var active=i==index and start+i<matches.size()
+		var card=cards[i]
+		card.block.add_theme_stylebox_override("panel",host._skin(Color("1b3637") if active else host.PANEL,9,9,9,host.MINT if active else host.LINE))
+	chosen=matches[start+index] if start+index<matches.size() else {}
+	scroll.visible=not chosen.is_empty()
+	if not chosen:
+		portrait.model.mesh=null
+		return
+	var obj=chosen.obj
+	var spec=obj.mesh
+	heading.text=spec.kind.to_upper()+"    /    "+("STARTER" if starters else source.zones[obj.zone].name.to_upper())
+	name_label.text=Atelier.title(spec) if starters else obj.name
+	code.text="Try in your project" if starters else "props."+chosen.id
+	if spec.collection:code.text+="    ·    %s  #%d"%[spec.collection,int(spec.slot)]
+	code.tooltip_text=code.text
+	variant.text=(obj.name+"   /   "+NOUN[spec.kind].capitalize()) if starters else Atelier.title(spec)
+	palette_label.text="%s palette    ·    Seed %d%s"%[spec.palette.capitalize(),int(spec.seed),"    ·    Locked" if spec.locked else ""]
+	if spec.has("inks"):palette_label.text+="    ·    Custom"
+	for i in swatches.size():
+		var channel=Atelier.CHANNELS[i]
+		var ink=spec.get("inks",{}).get(channel,Atelier.PALETTES[spec.palette][i])
+		var color=Color.from_string(ink,Color.WHITE)
+		swatches[i].add_theme_stylebox_override("panel",host._skin(color,3,0,0))
+		swatches[i].tooltip_text=channel.capitalize()+"    #"+color.to_html(false)
+	var scale_factor=float(obj.get("scale",1))
+	dims.text="%.2f × %.2f × %.2f m    ·    W × H × D"%[spec.size[0]*scale_factor,spec.size[1]*scale_factor,spec.size[2]*scale_factor]
+	hue.select((PALETTES.find(spec.palette)+1)%PALETTES.size())
+	edit.text="Draft this design" if starters else "Find in scene"
+	edit.tooltip_text="Prepare a single object in English" if starters else "Close the library and frame this object in the scene"
+	protect.tooltip_text="Prepare 12 objects in English" if starters else "Prepare an English design lock change"
+	preset.tooltip_text="Replacing the palette also clears individual color overrides."
+	protect.visible=not host.pending
+	protect.text="Draft set" if starters else ("Draft unlock" if spec.locked else "Draft lock")
+	kind.visible=not starters and not host.pending and not spec.locked
+	edit.disabled=starters and not host.pending.is_empty()
+	for n in [1,2]:level.set_item_disabled(n,not obj.has("lod"))
+	level.select(default_band if obj.has("lod") else 0)
+	_detail(level.selected)
+	scroll.scroll_vertical=0
+
+func _detail(index:int):
+	if chosen.is_empty():return
+	var obj=chosen.obj
+	var triangles=Atelier.count(obj.mesh,2-index)
+	var detail="Fixed mesh"
+	if obj.has("lod"):
+		detail=["0–%s m"%str(obj.lod.near),"%s–%s m"%[str(obj.lod.near),str(obj.lod.far)],"Beyond %s m"%str(obj.lod.far)][index]
+	budget.text="%s    ·    %d tris    /    %s"%[BANDS[index],triangles,detail]
+	budget.tooltip_text=budget.text
+	_model(portrait,obj,2-index)
+
+func _stage(parent,pixels:int,large=false):
+	var frame=host._add(parent,Control.new(),true,true)
+	frame.mouse_filter=Control.MOUSE_FILTER_STOP if large else Control.MOUSE_FILTER_IGNORE
+	var texture=TextureRect.new()
+	texture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	texture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	texture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	frame.add_child(texture)
+	texture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var viewport=SubViewport.new()
+	viewport.own_world_3d=true
+	viewport.size=Vector2i(pixels,pixels)
+	viewport.msaa_3d=Viewport.MSAA_4X
+	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	viewport.transparent_bg=true
+	frame.add_child(viewport)
+	texture.texture=viewport.get_texture()
+	var camera=Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.near=0.01
+	camera.far=90.0
+	var env=Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("edf3ff")
+	env.ambient_light_energy=0.66
+	camera.environment=env
+	viewport.add_child(camera)
+	for entry in [[-42,-30,"ffefdc",0.95],[-22,126,"bcfff0",1.4],[-20,70,"c4d9ff",0.33]]:
+		var lamp=DirectionalLight3D.new()
+		viewport.add_child(lamp)
+		lamp.rotation_degrees=Vector3(entry[0],entry[1],0)
+		lamp.light_color=Color(entry[2])
+		lamp.light_energy=entry[3]
+	var model=MeshInstance3D.new()
+	viewport.add_child(model)
+	var base=Node3D.new()
+	viewport.add_child(base)
+	art._contact(base,1.38,1.45)
+	return {"vp":viewport,"model":model,"camera":camera,"frame":frame,"hero":large,"base":base}
+
+func _model(view,obj,band:int):
+	view.model.mesh=Atelier.mesh(obj.mesh,band,Color.from_string(obj.get("color","#ffffff"),Color.WHITE))
+	var size=view.model.mesh.get_aabb().size
+	view.base.scale=Vector3(size.x,1,size.z)
+	_pose(view)
+
+func _pose(view):
+	if not view.model.mesh:return
+	var bearing=yaw if view.hero else 0.42
+	var tilt=pitch if view.hero else 0.26
+	var camera=view.camera
+	var bounds=view.model.mesh.get_aabb()
+	var target=bounds.get_center()
+	camera.position=target+Vector3(sin(bearing)*cos(tilt),sin(tilt),cos(bearing)*cos(tilt))*32
+	camera.look_at(target)
+	var span=(camera.global_transform.affine_inverse()*bounds).size
+	camera.size=maxf(span.x,span.y)*1.1/(magnification if view.hero else 1.0)
+	view.vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _rotate(event:InputEvent):
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT:dragging=event.pressed
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			magnification=clampf(magnification*(1.12 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1/1.12),0.6,2.8)
+			_pose(portrait)
+			portrait.frame.accept_event()
+	if event is InputEventMouseMotion and dragging:
+		if (event.button_mask&MOUSE_BUTTON_MASK_LEFT)==0:
+			dragging=false
+			return
+		yaw-=event.relative.x*0.01
+		pitch=clampf(pitch+event.relative.y*0.009,-0.75,1.38)
+		_pose(portrait)
+
+func _reset():
+	yaw=0.48
+	pitch=0.28
+	magnification=1.0
+	_pose(portrait)
+
+func _locate():
+	if not chosen:return
+	if starters:
+		var spec=chosen.obj.mesh
+		_prefill("Create a %s named %s at (0, 0) with seed %d and %s palette."%[NOUN[spec.kind],chosen.obj.name,int(spec.seed),spec.palette])
+		return
+	dismiss()
+	_focus_design()
+
+func _focus_design():
+	host._select("props",chosen.id)
+	host._frame_focus()
+	# Fit the actual design, excluding the ground shadow and nearby rows.
+	var stage=host.stage
+	if not stage.handles.has(stage.selected):return
+	var model=stage.handles[stage.selected].node
+	var solid=model.get_node_or_null("Solid") as MeshInstance3D
+	if not solid:return
+	var bounds=solid.mesh.get_aabb()
+	stage.pivot=solid.global_transform*bounds.get_center()
+	stage.yaw=model.rotation.y+0.36
+	stage.pitch=0.23
+	stage._pose()
+	var tangent=tan(deg_to_rad(stage.camera.fov)*0.5)
+	var aspect=float(stage.vp.size.x)/maxi(1,stage.vp.size.y)
+	var axes=stage.camera.global_basis.inverse()
+	var distance=0.0
+	for i in 8:
+		var offset=axes*(solid.global_transform*bounds.get_endpoint(i)-stage.pivot)
+		distance=maxf(distance,offset.z+1.14*maxf(absf(offset.x)/aspect,absf(offset.y))/tangent)
+	stage.radius=clampf(distance,0.65,52.0)
+	stage._pose()
+
+func _lock():
+	if not chosen:return
+	if starters:
+		var s=chosen.obj.mesh
+		_prefill("Create 12 %s named %s in 4 columns at (-4, -4) spaced 2.5 meters apart with seed %d and %s palette."%[s.kind,chosen.obj.name,int(s.seed),s.palette])
+	else:_prefill("%s the design of props.%s."%["Unlock" if chosen.obj.mesh.locked else "Lock",chosen.id])
+
+func _recolor():
+	if chosen and not starters and not chosen.obj.mesh.locked:
+		_prefill("Give props.%s the %s palette."%[chosen.id,PALETTES[hue.selected]])
+
+func _prefill(command:String):
+	if host.pending or closed:return
+	var draft=host.input.text.strip_edges()
+	if draft and request(draft).is_empty() and replacement!=command:
+		replacement=command
+		notice.text="This replaces your unsent text. Repeat the action to confirm, or go back to keep editing."
+		notice.tooltip_text=notice.text
+		host._font(notice,13,host.AMBER)
+		return
+	dismiss()
+	if not starters:
+		_focus_design()
+	host.provider.select(0)
+	host.specialist.select(0)
+	host._mode(0)
+	host.input.text=command
+	host.input.grab_focus()
+	host._notify("Review this instruction, then choose Preview.",host.MINT)
+
+func dismiss():
+	if closed:return
+	closed=true
+	host.atelier_board=null
+	host.full_screen.show()
+	if is_instance_valid(previous) and previous.is_visible_in_tree():previous.grab_focus()
+	hide()
+	queue_free()
+
+func _input(event):
+	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo:return
+	if event.keycode==KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		dismiss()

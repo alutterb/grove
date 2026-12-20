@@ -1,0 +1,4 @@
+Check the world.
+Expect a lantern named Tide in Lyric Garden.
+Keep exactly 3 zones.
+Complete Finish within 90 seconds.

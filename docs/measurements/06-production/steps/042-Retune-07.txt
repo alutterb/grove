@@ -1,0 +1,4 @@
+Set the text of props.score61 to "Movement 7 / Pearl Squall.".
+Change fact phrase61 to "Pearl Squall".
+Confirm source for fact phrase61.
+Repair fact phrase61.

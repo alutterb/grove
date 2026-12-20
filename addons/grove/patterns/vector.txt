@@ -1,0 +1,48 @@
+Create a design named Vector sized (2.89, 1.94, 1.19) at (-3, 3).
+Add a dark box named Chassis to Vector at (0, 0.469, 0) sized (2.541, 0.226, 0.824) with bevel 0.058.
+Add a trim box named Footboard to Vector at (0, 0.594, 0) sized (2.693, 0.164, 0.989) with bevel 0.035.
+Add an accent box named Strip to Vector at (0, 0.653, 0) sized (2.703, 0.039, 1.003) with bevel 0.012.
+Add a dark rod named Drive to Vector from (-0.843, 0.327, -0.522) to (-0.843, 0.327, -0.383) with radius 0.327 repeat 2 times by (0, 0, 0.905).
+Add a trim rod named Driveface to Vector from (-0.843, 0.327, -0.552) to (-0.843, 0.327, 0.552) with radius 0.278.
+Add an accent ring named Driverim to Vector at (-0.843, 0.327, 0.549) around z with radius 0.243 and tube 0.014 repeat 2 times by (0, 0, -1.098).
+Add an accent rod named Drivehub to Vector from (-0.843, 0.327, -0.58) to (-0.843, 0.327, 0.58) with radius 0.077.
+Add a dark rod named Crank to Vector from (-0.064, 0.27, -0.522) to (-0.064, 0.27, -0.383) with radius 0.27 repeat 2 times by (0, 0, 0.905).
+Add a trim rod named Crankface to Vector from (-0.064, 0.27, -0.552) to (-0.064, 0.27, 0.552) with radius 0.221.
+Add an accent ring named Crankrim to Vector at (-0.064, 0.27, 0.549) around z with radius 0.186 and tube 0.014 repeat 2 times by (0, 0, -1.098).
+Add an accent rod named Crankhub to Vector from (-0.064, 0.27, -0.58) to (-0.064, 0.27, 0.58) with radius 0.077.
+Add a dark rod named Pilot to Vector from (0.66, 0.27, -0.522) to (0.66, 0.27, -0.383) with radius 0.27 repeat 2 times by (0, 0, 0.905).
+Add a trim rod named Pilotface to Vector from (0.66, 0.27, -0.552) to (0.66, 0.27, 0.552) with radius 0.221.
+Add an accent ring named Pilotrim to Vector at (0.66, 0.27, 0.549) around z with radius 0.186 and tube 0.014 repeat 2 times by (0, 0, -1.098).
+Add an accent rod named Pilothub to Vector from (0.66, 0.27, -0.58) to (0.66, 0.27, 0.58) with radius 0.077.
+Add a light box named Coupling to Vector at (-0.086, 0.188, 0.571) sized (1.635, 0.054, 0.053) with bevel 0.018 repeat 2 times by (0, 0, -1.142).
+Add a dark rod named Bolt to Vector from (-0.841, 0.188, -0.608) to (-0.841, 0.188, 0.608) with radius 0.046 repeat 3 times by (0.751, 0, 0).
+Add a trim box named Cab to Vector at (-0.828, 0.866, 0) sized (0.956, 0.433, 0.899) with bevel 0.043.
+Add an accent box named Waist to Vector at (-0.828, 1.069, 0) sized (0.995, 0.079, 0.946) with bevel 0.021.
+Add a body box named Pillar to Vector at (-1.211, 1.342, 0.382) sized (0.151, 0.567, 0.118) with bevel 0.024 repeat 2 times by (0, 0, -0.764).
+Add a body box named Jamb to Vector at (-0.449, 1.342, 0.382) sized (0.142, 0.567, 0.118) with bevel 0.024 repeat 2 times by (0, 0, -0.764).
+Add a body box named Enginehouse to Vector at (-0.462, 1.35, 0) sized (0.137, 0.567, 0.696) with bevel 0.019.
+Add a dark box named Canopy to Vector at (-0.829, 1.644, 0) sized (1.145, 0.168, 1.125) with bevel 0.054.
+Add a trim box named Roof to Vector at (-0.829, 1.739, 0) sized (1.147, 0.124, 1.13) with bevel 0.052.
+Add an accent box named Hatch to Vector at (-0.833, 1.808, 0) sized (0.51, 0.108, 0.541) with bevel 0.038 varying 22 percent.
+Add a light ring named Medallion to Vector at (-0.828, 0.866, 0.459) around z with radius 0.115 and tube 0.018 repeat 2 times by (0, 0, -0.918).
+Add an accent box named Diamond to Vector at (-0.828, 0.866, 0.459) sized (0.105, 0.105, 0.054) with bevel 0.015 rotated (0, 0, 45) repeat 2 times by (0, 0, -0.918).
+Add a body rod named Boiler to Vector from (-0.392, 1.018, 0) to (1.102, 1.018, 0) with radius 0.381.
+Add an accent rod named Jacket to Vector from (-0.266, 1.018, 0) to (-0.199, 1.018, 0) with radius 0.393 repeat 3 times by (0.555, 0, 0).
+Add a dark rod named Smokebox to Vector from (0.996, 1.018, 0) to (1.205, 1.018, 0) with radius 0.394 and tip 0.377.
+Add a trim rod named Hatchplate to Vector from (1.199, 1.018, 0) to (1.246, 1.018, 0) with radius 0.312.
+Add an accent ring named Rim to Vector at (1.249, 1.018, 0) around x with radius 0.273 and tube 0.022.
+Add a dark rod named Lamp to Vector from (1.237, 1.018, 0) to (1.344, 1.018, 0) with radius 0.143.
+Add a light ball named Lantern to Vector at (0.048, 0, 0) sized (0.114, 0.235, 0.235) relative to Lamp varying 12 percent.
+Add a dark rod named Funnel to Vector from (0.773, 1.323, 0) to (0.773, 1.718, 0) with radius 0.132 and tip 0.196.
+Add a trim rod named Chimney to Vector from (0.773, 1.616, 0) to (0.773, 1.829, 0) with radius 0.173 and tip 0.252.
+Add an accent ring named Lip to Vector at (0.773, 1.831, 0) around y with radius 0.237 and tube 0.027.
+Add a dark rod named Vent to Vector from (0.773, 1.824, 0) to (0.773, 1.837, 0) with radius 0.195.
+Add an accent rod named Whistle to Vector from (0.063, 1.356, 0) to (0.063, 1.528, 0) with radius 0.141.
+Add an accent ball named Dome to Vector at (0.063, 1.527, 0) sized (0.284, 0.247, 0.284) varying 12 percent.
+Add a trim box named Bumper to Vector at (1.299, 0.346, 0) sized (0.184, 0.341, 1.03) with bevel 0.035 rotated (0, 0, 24).
+Add an accent box named Stripe to Vector at (1.397, 0.375, 0.399) sized (0.023, 0.265, 0.055) with bevel 0.006 rotated (0, 0, 24) near only repeat 7 times by (0, 0, -0.133).
+Set the body color of Vector to #007d92.
+Set the trim color of Vector to #d63234.
+Set the accent color of Vector to #ffb923.
+Set the dark color of Vector to #17243b.
+Set the light color of Vector to #fff3cb.

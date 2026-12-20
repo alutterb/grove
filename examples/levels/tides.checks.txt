@@ -1,0 +1,4 @@
+Check the world.
+Check the landings.
+Check component Moon.
+Walk to Passage then (0, -10) at elevation 0 then Steps then Sunrise then Promenade then Lookout then Crossing then (-11, 0) at elevation 4 within 35 seconds.

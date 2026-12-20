@@ -1,0 +1,24 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask for help, share a technique or compare design ideas.
+        Use a bug report for reproducible faults and follow SECURITY.md privately for security issues.
+        Share only examples, screenshots and text you have permission to publish.
+  - type: textarea
+    id: topic
+    attributes:
+      label: What are you building or exploring?
+      description: Give a little context about your scene, creative goal or workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What have you tried?
+      description: A short instruction and a description of the result can help others follow along.
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to hear from other creators?
+      description: Ask a question, request feedback or share a useful result.

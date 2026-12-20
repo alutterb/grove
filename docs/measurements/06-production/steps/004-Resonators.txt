@@ -1,0 +1,9 @@
+For each number from 1 to 240:
+Add a gold metal tower named Pipe{n} in zones.reed{n} at (8, -5).
+Add a large metal antenna named String{n} in zones.reed{n} at (-8, -5).
+Add a small teal metal sphere named Droplet{n} in zones.reed{n} at (-4, -1).
+Add a small gold metal sphere named Clapper{n} in zones.reed{n} at (4, -1).
+Add a large stone wall named Ribs{n} in zones.reed{n} at (10, 1).
+Set the text of props.score{n} to "Reed {n}. Low to earth. High to sky."
+Set the text of props.rumor{n} to "They say only the last note matters."
+End repeat.

@@ -1,0 +1,604 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "probe_sha256": "b8e3f5a0de6cbbcc3113cad502a6fa5ee7960c36ad4991327dcd4bd1ae86ddd9",
+  "result": {
+    "checks": 22,
+    "draws": 774,
+    "events": {
+      "blocked": 469,
+      "brief": 23,
+      "changes": 360,
+      "draft": 400,
+      "end": 762,
+      "goal": 182,
+      "played": 286,
+      "redo": 724,
+      "repair": 234,
+      "rerun": 606,
+      "revise": 524,
+      "saved": 654,
+      "sky": 0,
+      "steps": 130,
+      "undo": 694
+    },
+    "failures": 0,
+    "notes": [
+      "Start with outbound travel. A required return can add proposed reverse passages during route review.",
+      "“light Sol” counts as interacting with Sol. Describe visual or sound changes separately.",
+      "Revisited sentence 1 after its prerequisites were available."
+    ],
+    "repairs": [
+      "Unreachable at first · goal.return_signal. Added 2 return passages and verified the route."
+    ],
+    "steps": [
+      {
+        "commands": [
+          "Route through main to Grove (oasis) to Pier (industrial)"
+        ],
+        "depends": [],
+        "diff": [
+          {
+            "after": {
+              "name": "Grove",
+              "style": "oasis"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "zones.grove"
+          },
+          {
+            "after": {
+              "name": "Pier",
+              "style": "industrial"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "zones.pier"
+          },
+          {
+            "after": {
+              "arrival": [
+                0,
+                6
+              ],
+              "kind": "portal",
+              "name": "To Grove",
+              "pos": [
+                0,
+                -6
+              ],
+              "to": "grove",
+              "zone": "main"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.main_to_grove"
+          },
+          {
+            "after": {
+              "arrival": [
+                0,
+                6
+              ],
+              "kind": "portal",
+              "name": "To Pier",
+              "pos": [
+                0,
+                -6
+              ],
+              "to": "pier",
+              "zone": "grove"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.grove_to_pier"
+          }
+        ],
+        "number": 2,
+        "request": "Build a one-way route from Main through Grove (oasis) to Pier (industrial)",
+        "roles": [
+          "level"
+        ]
+      },
+      {
+        "commands": [
+          "Add a gold lantern named Sol in zones.grove"
+        ],
+        "depends": [
+          2
+        ],
+        "diff": [
+          {
+            "after": {
+              "color": "#e9b658",
+              "kind": "lantern",
+              "name": "Sol",
+              "pos": [
+                0,
+                0
+              ],
+              "zone": "grove"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.sol"
+          }
+        ],
+        "number": 3,
+        "request": "Place a gold lantern called Sol in Grove",
+        "roles": [
+          "level"
+        ]
+      },
+      {
+        "commands": [
+          "Add a teal console named Pulse in zones.pier"
+        ],
+        "depends": [
+          2
+        ],
+        "diff": [
+          {
+            "after": {
+              "color": "#238f88",
+              "kind": "console",
+              "name": "Pulse",
+              "pos": [
+                0,
+                0
+              ],
+              "zone": "pier"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.pulse"
+          }
+        ],
+        "number": 4,
+        "request": "Put a teal console called Pulse in Pier",
+        "roles": [
+          "level"
+        ]
+      },
+      {
+        "commands": [
+          "Give Pulse a metal texture"
+        ],
+        "depends": [
+          2,
+          4
+        ],
+        "diff": [
+          {
+            "after": "metal",
+            "before": null,
+            "field": "texture",
+            "record": "props.pulse"
+          }
+        ],
+        "number": 5,
+        "request": "Give Pulse a metal texture",
+        "roles": [
+          "textures"
+        ]
+      },
+      {
+        "commands": [
+          "Add a sign named Post in zones.main at (-2, 2)"
+        ],
+        "depends": [],
+        "diff": [
+          {
+            "after": {
+              "kind": "sign",
+              "name": "Post",
+              "pos": [
+                -2.0,
+                2.0
+              ],
+              "zone": "main"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.post"
+          }
+        ],
+        "number": 6,
+        "request": "Add a sign named Post in Main at (-2, 2)",
+        "roles": [
+          "level"
+        ]
+      },
+      {
+        "commands": [
+          "Set the text of Post to \"Follow the light. Bring the signal home.\""
+        ],
+        "depends": [
+          6
+        ],
+        "diff": [
+          {
+            "after": "Follow the light. Bring the signal home.",
+            "before": null,
+            "field": "text",
+            "record": "props.post"
+          }
+        ],
+        "number": 7,
+        "request": "Set the text of Post to \"Follow the light. Bring the signal home.\"",
+        "roles": [
+          "writing"
+        ]
+      },
+      {
+        "commands": [
+          "Add a goal named Return Signal: use props.sol then use props.pulse then enter zones.main"
+        ],
+        "depends": [
+          3,
+          5
+        ],
+        "diff": [
+          {
+            "after": {
+              "name": "Return Signal",
+              "steps": [
+                {
+                  "label": "Use Sol",
+                  "on": "interact",
+                  "target": "sol"
+                },
+                {
+                  "label": "Use Pulse",
+                  "on": "interact",
+                  "target": "pulse"
+                },
+                {
+                  "label": "Enter Main",
+                  "on": "enter",
+                  "target": "main"
+                }
+              ]
+            },
+            "before": null,
+            "field": "Add",
+            "record": "goals.return_signal"
+          }
+        ],
+        "number": 1,
+        "request": "To complete Return Signal, light Sol, activate Pulse and return to Main",
+        "roles": [
+          "gameplay"
+        ]
+      },
+      {
+        "commands": [
+          "Connect grove → main",
+          "Connect pier → grove"
+        ],
+        "depends": [
+          2
+        ],
+        "diff": [
+          {
+            "after": {
+              "arrival": [
+                0,
+                -3
+              ],
+              "kind": "portal",
+              "name": "To Main",
+              "pos": [
+                0,
+                10
+              ],
+              "to": "main",
+              "zone": "grove"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.grove_to_main"
+          },
+          {
+            "after": {
+              "arrival": [
+                0,
+                -3
+              ],
+              "kind": "portal",
+              "name": "To Grove",
+              "pos": [
+                0,
+                10
+              ],
+              "to": "grove",
+              "zone": "pier"
+            },
+            "before": null,
+            "field": "Add",
+            "record": "props.pier_to_grove"
+          }
+        ],
+        "number": 9,
+        "request": "Repair return travel",
+        "roles": [
+          "level"
+        ]
+      }
+    ],
+    "timeout": {
+      "actions": [
+        {
+          "id": "main_to_grove",
+          "kind": "prop"
+        },
+        {
+          "id": "sol",
+          "kind": "prop"
+        },
+        {
+          "id": "grove_to_pier",
+          "kind": "prop"
+        },
+        {
+          "id": "pulse",
+          "kind": "prop"
+        },
+        {
+          "id": "pier_to_grove",
+          "kind": "prop"
+        },
+        {
+          "id": "grove_to_main",
+          "kind": "prop"
+        }
+      ],
+      "engine": "4.8-stable (official)",
+      "events": [
+        {
+          "action": {
+            "id": "main_to_grove",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "",
+            "tick": 60,
+            "x": 0.0,
+            "z": 3.9,
+            "zone": "main"
+          },
+          "start": {
+            "panel": "",
+            "target": "",
+            "tick": 5,
+            "x": 0.0,
+            "z": 7.0,
+            "zone": "main"
+          }
+        }
+      ],
+      "format": 1,
+      "input_changes": 2,
+      "instruction": "Complete goal.return_signal within 1 seconds",
+      "legs": 1,
+      "limit": 1,
+      "meters": 3.1,
+      "objective": "goal.return_signal",
+      "passed": false,
+      "reason": "Time budget exhausted",
+      "searches": 1,
+      "shape_queries": 1675,
+      "signature": "6afe2b9dc1d3f7b9d1c0a8965acd4efffb5e25b90103395cffb0ecc615687561",
+      "ticks": 60,
+      "turn_ticks": 0,
+      "world_hash": "1ca6b66291d016569b83372651d18d9da42fb8a34771d05a85a1ea3d897de0c8"
+    },
+    "trial": {
+      "actions": [
+        {
+          "id": "main_to_grove",
+          "kind": "prop"
+        },
+        {
+          "id": "sol",
+          "kind": "prop"
+        },
+        {
+          "id": "grove_to_pier",
+          "kind": "prop"
+        },
+        {
+          "id": "pulse",
+          "kind": "prop"
+        },
+        {
+          "id": "pier_to_grove",
+          "kind": "prop"
+        },
+        {
+          "id": "grove_to_main",
+          "kind": "prop"
+        }
+      ],
+      "engine": "4.8-stable (official)",
+      "events": [
+        {
+          "action": {
+            "id": "main_to_grove",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "sol",
+            "tick": 195,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "grove"
+          },
+          "start": {
+            "panel": "",
+            "target": "",
+            "tick": 5,
+            "x": 0.0,
+            "z": 7.0,
+            "zone": "main"
+          }
+        },
+        {
+          "action": {
+            "id": "sol",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "sol",
+            "tick": 265,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "grove"
+          },
+          "start": {
+            "panel": "",
+            "target": "sol",
+            "tick": 195,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "grove"
+          }
+        },
+        {
+          "action": {
+            "id": "grove_to_pier",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 411,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "pier"
+          },
+          "start": {
+            "panel": "",
+            "target": "sol",
+            "tick": 265,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "grove"
+          }
+        },
+        {
+          "action": {
+            "id": "pulse",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 481,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "pier"
+          },
+          "start": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 411,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "pier"
+          }
+        },
+        {
+          "action": {
+            "id": "pier_to_grove",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "grove_to_pier",
+            "tick": 657,
+            "x": 0.0,
+            "z": -3.0,
+            "zone": "grove"
+          },
+          "start": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 481,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "pier"
+          }
+        },
+        {
+          "action": {
+            "id": "grove_to_main",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "main_to_grove",
+            "tick": 949,
+            "x": 0.0,
+            "z": -3.0,
+            "zone": "main"
+          },
+          "start": {
+            "panel": "",
+            "target": "grove_to_pier",
+            "tick": 657,
+            "x": 0.0,
+            "z": -3.0,
+            "zone": "grove"
+          }
+        }
+      ],
+      "format": 1,
+      "input_changes": 116,
+      "instruction": "Complete goal.return_signal within 60 seconds",
+      "legs": 9,
+      "limit": 60,
+      "meters": 36.217,
+      "objective": "goal.return_signal",
+      "passed": true,
+      "reason": "",
+      "searches": 15,
+      "shape_queries": 6017,
+      "signature": "9dcfb2acc1f29bea9cf2c4874dc9520954c0726946f0d8a6eed8f4a2e2c32755",
+      "ticks": 949,
+      "turn_ticks": 217,
+      "world_hash": "1ca6b66291d016569b83372651d18d9da42fb8a34771d05a85a1ea3d897de0c8"
+    }
+  },
+  "backend": "OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)",
+  "frames": {
+    "steps": {
+      "frame": 147,
+      "sha256": "a16acefc825c11cee91c0c7b909f5a4c0e658d11667a8c17ec515ed270ff88b3"
+    },
+    "played": {
+      "frame": 303,
+      "sha256": "c057ddabf4c1c51ba4a3ad526b14f4755bad59be0bef389f23c976c2ca90f5ae"
+    },
+    "goal": {
+      "frame": 199,
+      "sha256": "3614a657a5c1769c3d7949bd51fc782ac0e84172c27ef69e79e9a0036672b882"
+    },
+    "draft": {
+      "frame": 417,
+      "sha256": "cbd7b1555440242d862e8e0d4505fc22acb2cc371412ec1e7532cae85697c7f7"
+    },
+    "blocked": {
+      "frame": 486,
+      "sha256": "87bb3a9cffacc1a6e641253205b847d0fba5456b9ec9d33437f389bd5ec6dc99"
+    },
+    "saved": {
+      "frame": 671,
+      "sha256": "35e33edb37401467efba9d7d78f2595d834f5c23a26df04e0fef0fe3560f89ea"
+    }
+  },
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9"
+}

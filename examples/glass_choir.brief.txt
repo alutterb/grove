@@ -1,0 +1,12 @@
+Call the game "Glass Choir". Disable combat, inventory, journal and progression. Set the theme to dreamlike, PS2 graphics, poetic.
+Link Main (oasis) to Vault (industrial) to Crown (desert).
+Add a blue lantern named Tide in Main at (-2, 2). Add a gold lantern named Ember in Main at (2, 2).
+Add a sign named Riddle in Main at (0, 3). Set the text of Riddle to "Water before fire. The last note waits above."
+Add a console named Bell in Vault at (0, 1). Add a teal sphere named Echo in Crown at (0, 1).
+Add a goal named Chord: use Tide then use Ember. Unlock main_to_vault after Chord.
+Add a goal named Resonance: enter Vault then use Bell. Unlock vault_to_crown after Resonance.
+To finish, enter Crown then use Echo.
+Rename zones.main to Lyric Garden. Set the description of zones.main to "Two lights share a frequency. Try ringing them in sequence."
+Add a tree named Canopy in Main at (-6, -2). Add a small rock named Step in Main at (5, 0).
+Add a teal antenna named Receiver in Vault at (5, -4). Add a teal antenna named Sender in Vault at (-5, -4).
+Add a gold sphere named Noon in Crown at (-5, -3). Add a blue sphere named Dusk in Crown at (5, -3).

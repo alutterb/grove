@@ -1,0 +1,84 @@
+{
+  "checks": 57,
+  "dock": [
+    "props.ledger",
+    "facts.birth",
+    "dialogue.greeting",
+    "flags.sailing",
+    "props.dock"
+  ],
+  "draws": 806,
+  "events": {
+    "blank": 0,
+    "build": 24,
+    "crossing": 661,
+    "finish": 752,
+    "greeting": 189,
+    "harbor": 60,
+    "impact": 320,
+    "memory": 96,
+    "pending": 282,
+    "redo": 629,
+    "reopen": 717,
+    "repair": 416,
+    "repaired": 470,
+    "review": 524,
+    "rumor": 234,
+    "saved": 560,
+    "stale": 365,
+    "trace": 144,
+    "undo": 597
+  },
+  "failures": 0,
+  "greeting": [
+    "props.ledger",
+    "facts.birth",
+    "dialogue.greeting"
+  ],
+  "impact": 9,
+  "passed": true,
+  "review": 0,
+  "stale": 2,
+  "steps": 9,
+  "scripts": {
+    "tests/continuity_studio_test.gd": "d79174316e9def55d5b585615feab7d5d5bde896414cbf7dcc3b03b6e771f785",
+    "addons/grove/continuity_board.gd": "91d4f8f194f46445ba7c32429dd7dbdc8176d0f6029a60455466c913da216a4e",
+    "addons/grove/studio.gd": "8b883da74f249b316d34002c2f426175f4793ae225eba204ab2a7ea58e69876a"
+  },
+  "stills": {
+    "memory": {
+      "frame": 108,
+      "sha256": "09c5be7f709663f9390a5033d07c49ab50f0f3428569fab0f29b703fec0a94de"
+    },
+    "trace": {
+      "frame": 156,
+      "sha256": "e0fff5bd42f7f52e7aca9b341a8bbbbd01a19450c6fc34858fbaae6a1f738c86"
+    },
+    "rumor": {
+      "frame": 246,
+      "sha256": "93a5479768044b0e5459e82be541bb780f7403bd816ad12acc26e219af03351a"
+    },
+    "impact": {
+      "frame": 332,
+      "sha256": "ab4480e7797656e9eef570a6233235b3fe087d99fd8385599612165dc237e6be"
+    },
+    "stale": {
+      "frame": 377,
+      "sha256": "ac1c95709530a72b61ab268e4694e03086587110221fd355ebcaaf95a7dd845c"
+    },
+    "repaired": {
+      "frame": 482,
+      "sha256": "20726cb06216fa9f72d39550fe2786754456920dabc22132a27eff047774a9a4"
+    },
+    "review": {
+      "frame": 536,
+      "sha256": "25cbd17cd2bb003ca1a9d5a4721382a8c136786281e26088d9214e4a1eed681d"
+    },
+    "crossing": {
+      "frame": 673,
+      "sha256": "fb342b1a973685f7b8b12f838ee896c79f50dc48b645d89b4811ac9de30f58eb"
+    }
+  },
+  "source_sha256": "4a6d35593182c19382a6e635bd501e5f50e6357225d3d18b73e005266f08a55d",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

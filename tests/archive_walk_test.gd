@@ -1,0 +1,37 @@
+extends "res://tests/walk_test.gd"
+const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
+func _run() -> void:
+	var result=Brief.compile(FileAccess.get_file_as_string("res://examples/sun_archive.brief.txt"),Store.blank())
+	if result.has("error"):
+		push_error(result.error)
+		quit(1)
+		return
+	var f=FileAccess.open(slot+".tmp",FileAccess.WRITE)
+	f.store_string(Store.encode(result.world))
+	f.close()
+	game=Game.new()
+	game._world_path=slot+".tmp"
+	root.add_child(game)
+	await _wait(5)
+	_check(true not in game.hud.modules.values(),"all RPG modules off")
+	_check(game.props.vessel.get_meta("grove_finish_spec").pattern=="copper","initial patina")
+	await _use("actors","mina",1.35)
+	_check(game.panel=="dialogue" and game.speech.speaker=="mina" and game.speech.duration()>2,"first speaker")
+	await _tap(KEY_1)
+	_check(game.speech.speaker=="otis" and game.speech.duration()>2 and game.state.data.flags.listening,"second speaker")
+	_check(game.props.vessel.get_meta("grove_finish_spec").pattern=="marble","signal changes surface")
+	_check(game.quicksave(slot)=="","save mid-conversation")
+	await _tap(KEY_1)
+	_check(game.panel=="" and not game.speech.playing(),"end line")
+	_check(game.quickload(slot)=="" and game.speech.speaker=="otis" and game.state.data.talk=="hint","resume at speaker")
+	await _wait(6)
+	await _tap(KEY_1)
+	await _walk(0,3.5)
+	await _use("props","vessel",1.3)
+	_check(game.state.data.goals.finish==1 and game.state.data.goals.listen==1,"interact with sculpted mesh after restore")
+	_cleanup()
+	game.free()
+	await process_frame
+	print("Sun Archive walk %d checks, %d failures"%[checks,int(failed)])
+	quit(int(failed))

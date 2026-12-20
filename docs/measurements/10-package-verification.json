@@ -1,0 +1,34 @@
+[
+  {
+    "host": "Linux",
+    "sha256": "9d4cd5f82857a7497d423ff992a44489aa8c72859fc27b6e0051062cc88922bb",
+    "files": 526,
+    "archive": "Grove-Studio-CP10-Linux.zip",
+    "structural_checks": "passed",
+    "native_launch": "not performed by this script"
+  },
+  {
+    "host": "Windows",
+    "sha256": "f264de7e5705b489cccda8ea7735ff9746e0ac213a80e9831750d8ca49a5db21",
+    "files": 527,
+    "archive": "Grove-Studio-CP10-Windows.zip",
+    "structural_checks": "passed",
+    "native_launch": "not performed by this script"
+  },
+  {
+    "host": "Mac-Apple-Silicon",
+    "sha256": "1d1d7c6e3d7385108189eb685c160b82f4bf9cc06b05d7dd504fe3b9317b4a21",
+    "files": 605,
+    "archive": "Grove-Studio-CP10-Mac-Apple-Silicon.zip",
+    "structural_checks": "passed",
+    "native_launch": "not performed by this script"
+  },
+  {
+    "host": "Mac-Intel",
+    "sha256": "16ef9b66f63b9b23445afb2068426d90283d7c8fb510e7e1d209f848becc250a",
+    "files": 605,
+    "archive": "Grove-Studio-CP10-Mac-Intel.zip",
+    "structural_checks": "passed",
+    "native_launch": "not performed by this script"
+  }
+]

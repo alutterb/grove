@@ -1,0 +1,89 @@
+{
+  "broken": {
+    "failed": [
+      "continuity",
+      "rehearsal",
+      "rehearsal"
+    ],
+    "findings": 243,
+    "first": "props.onward120",
+    "game_checks": 8,
+    "protected": 24,
+    "reachable_choices": 240,
+    "reachable_lines": 120,
+    "reachable_zones": 121,
+    "reason": "props.onward120 requires flags.played121 (2 blocked providers) → dialogue.note121.choices[0] → dialogue.note121 → actors.keeper121 → zones.reed121 (2 blocked providers) → props.onward120 → flags.played121 (2 blocked providers) (circular dependency).",
+    "scenes": [
+      "reed120",
+      "reed120"
+    ],
+    "steps": [
+      361,
+      361
+    ],
+    "unreachable_lines": 120,
+    "unreachable_zones": 122
+  },
+  "checks": 82,
+  "decision": "current",
+  "errors": [],
+  "failures": 0,
+  "healthy": {
+    "failed": [],
+    "findings": 0,
+    "game_checks": 8,
+    "protected": 24,
+    "reachable_choices": 480,
+    "reachable_lines": 240,
+    "reachable_zones": 243,
+    "scenes": [
+      "glass",
+      "rain"
+    ],
+    "steps": [
+      729,
+      728
+    ],
+    "unreachable_lines": 0,
+    "unreachable_zones": 0
+  },
+  "passed": true,
+  "repaired": {
+    "failed": [],
+    "findings": 0,
+    "game_checks": 8,
+    "protected": 24,
+    "reachable_choices": 480,
+    "reachable_lines": 240,
+    "reachable_zones": 243,
+    "scenes": [
+      "glass",
+      "rain"
+    ],
+    "steps": [
+      729,
+      728
+    ],
+    "unreachable_lines": 0,
+    "unreachable_zones": 0
+  },
+  "restored": true,
+  "routes": [
+    [
+      "flags.high1",
+      "props.glassgate"
+    ],
+    [
+      "flags.high1",
+      "props.raingate"
+    ]
+  ],
+  "watched": 3,
+  "scripts": {
+    "docs/measurements/production_review.gd": "53377e2aaf3a5235b3156656a89950cb39cb44ad4ae99e0910b7f5fc58bc6995",
+    "examples/production/rain_organ.json": "1dceabde46341d0536b55aeaad1f5929dad87aee00cf1ae9f45f9a2be388f5d3",
+    "examples/production/rain_organ.checks.txt": "ea6ac90166a1d0716889e7068ed064c8b07582039326e5925de7bd4a378e98a8"
+  },
+  "source_sha256": "4a6d35593182c19382a6e635bd501e5f50e6357225d3d18b73e005266f08a55d",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

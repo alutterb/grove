@@ -1,0 +1,188 @@
+@tool
+extends RefCounted
+## Protocol for the OpenAI open-source client flow. No app secret, cookie or API key.
+const ISSUER="https://auth.openai.com"
+const AUTHORIZE=ISSUER+"/api/accounts/authorize"
+const TOKEN=ISSUER+"/api/accounts/oauth/token"
+const REVOKE=ISSUER+"/api/accounts/oauth/revoke"
+const JWKS=ISSUER+"/.well-known/jwks.json"
+const RESOURCE="https://api.openai.com/v1"
+const SCOPES="openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
+const NEW_CLIENT="dynamic_agent_client"
+const CALLBACK="/auth/callback"
+const USAGE="https://chatgpt.com/settings/usage"
+
+static func encode(b:PackedByteArray)->String:
+	return Marshalls.raw_to_base64(b).replace("+","-").replace("/","_").trim_suffix("==").trim_suffix("=")
+
+static func decode(s:String)->PackedByteArray:
+	if s.length()%4==1 or not safe(s):return PackedByteArray()
+	return Marshalls.base64_to_raw(s.replace("-","+").replace("_","/")+"=".repeat((4-s.length()%4)%4))
+
+static func safe(s)->bool:
+	if not s is String or not s:return false
+	for i in s.length():
+		var n=s.unicode_at(i)
+		if not (n>=65 and n<=90 or n>=97 and n<=122 or n>=48 and n<=57 or n==45 or n==95):return false
+	return true
+
+static func parse(s:String)->Dictionary:
+	var j=JSON.new()
+	if j.parse(s)==OK and j.data is Dictionary:return j.data
+	return {}
+
+static func host_id()->String:
+	var b=Crypto.new().generate_random_bytes(16)
+	b[6]=(b[6]&15)|64
+	b[8]=(b[8]&63)|128
+	var h=b.hex_encode()
+	return "urn:uuid:"+h.left(8)+"-"+h.substr(8,4)+"-"+h.substr(12,4)+"-"+h.substr(16,4)+"-"+h.right(12)
+
+static func form(values:Dictionary)->String:
+	var parts=[]
+	for k in values:parts.append(str(k).uri_encode()+"="+str(values[k]).uri_encode())
+	return "&".join(parts)
+
+static func begin(port:int,host:String,client:String="",consent=false)->Dictionary:
+	var crypto=Crypto.new()
+	var state=encode(crypto.generate_random_bytes(32))
+	var nonce=encode(crypto.generate_random_bytes(32))
+	var verifier=encode(crypto.generate_random_bytes(64))
+	var uri="http://127.0.0.1:%d"%port+CALLBACK
+	var params={"response_type":"code","client_id":client if client else NEW_CLIENT,"ext_agent_host_id":host,"redirect_uri":uri,"scope":SCOPES,"resource":RESOURCE,"state":state,"nonce":nonce,"code_challenge_method":"S256","code_challenge":encode(verifier.sha256_buffer())}
+	if not client:params.agent_name_hint="Grove Studio"
+	elif consent:params.prompt="consent"
+	return {"url":AUTHORIZE+"?"+form(params),"state":state,"nonce":nonce,"verifier":verifier,"client":client,"redirect":uri,"port":port}
+
+static func callback(req:String,attempt:Dictionary)->Dictionary:
+	var lines=req.split("\r\n")
+	var line=lines[0].split(" ")
+	if line.size()!=3 or line[0]!="GET" or not line[1].begins_with(CALLBACK+"?"):return {}
+	var hosts=0
+	for row in lines:
+		if row.to_lower().begins_with("host:"):
+			if row.substr(5).strip_edges()!="127.0.0.1:"+str(attempt.port):return {}
+			hosts+=1
+	if hosts!=1:return {}
+	var fields={}
+	for pair in line[1].substr(CALLBACK.length()+1).split("&"):
+		var entry=pair.split("=",true,1)
+		if entry.size()!=2:return {}
+		var k=entry[0].uri_decode()
+		if fields.has(k):return {}
+		fields[k]=entry[1].uri_decode()
+	if fields.get("state")!=attempt.state or fields.get("iss",ISSUER)!=ISSUER:return {}
+	if fields.has("error"):return {"error":"Sign-in was declined or cancelled. Grove stayed offline."}
+	var client=fields.get("client_id",attempt.client)
+	if not safe(client) or client==NEW_CLIENT or client.length()>256 or (attempt.client and client!=attempt.client):
+		return {"error":"The ChatGPT registration did not match. Please sign in again."}
+	if not fields.get("code",""):return {"error":"The authorization code was missing."}
+	return {"client_id":client,"code":fields.code,"code_verifier":attempt.verifier,"redirect_uri":attempt.redirect,"resource":RESOURCE,"grant_type":"authorization_code"}
+
+# Translate public JWK integers to SubjectPublicKeyInfo. Godot Crypto performs
+# standard RS256 signature verification with the issuer's public key.
+static func _der(tag:int,data:PackedByteArray)->PackedByteArray:
+	var n=data.size()
+	var out=PackedByteArray([tag])
+	if n<128:out.append(n)
+	elif n<256:out.append_array(PackedByteArray([129,n]))
+	else:out.append_array(PackedByteArray([130,n>>8,n&255]))
+	out.append_array(data)
+	return out
+
+static func _integer(b:PackedByteArray)->PackedByteArray:
+	if b[0]&128:b=PackedByteArray([0])+b
+	return _der(2,b)
+
+static func public_key(jwk:Dictionary):
+	if jwk.get("kty")!="RSA" or jwk.get("use","sig")!="sig" or jwk.get("alg","RS256")!="RS256":return null
+	if not safe(jwk.get("n")) or not safe(jwk.get("e")) or jwk.n.length()>1500 or jwk.e.length()>10:return null
+	var n=decode(jwk.n)
+	var e=decode(jwk.e)
+	if n.size()<256 or n.size()>1024 or e.is_empty():return null
+	var seq=_der(48,_integer(n)+_integer(e))
+	var encoded=_der(48,"300d06092a864886f70d0101010500".hex_decode()+_der(3,PackedByteArray([0])+seq))
+	var key=CryptoKey.new()
+	var pem="-----BEGIN PUBLIC KEY-----\n"+Marshalls.raw_to_base64(encoded)+"\n-----END PUBLIC KEY-----\n"
+	if key.load_from_string(pem,true)!=OK:return null
+	return key
+
+static func identity(jwt:String,keys:Dictionary,client:String,nonce:String,now:int)->String:
+	var parts=jwt.split(".")
+	if parts.size()!=3 or jwt.length()>64000 or not keys.get("keys") is Array:return ""
+	var header=parse(decode(parts[0]).get_string_from_utf8())
+	if header.get("alg")!="RS256" or not header.get("kid") is String or not header.kid or header.has("crit"):return ""
+	var signature=decode(parts[2])
+	if signature.is_empty():return ""
+	var valid=false
+	for key in keys.keys:
+		if not key is Dictionary or header.kid!=key.get("kid"):continue
+		var pub=public_key(key)
+		if pub:valid=Crypto.new().verify(HashingContext.HASH_SHA256,(parts[0]+"."+parts[1]).sha256_buffer(),signature,pub)
+		break
+	if not valid:return ""
+	var claims=parse(decode(parts[1]).get_string_from_utf8())
+	if claims.get("iss")!=ISSUER or claims.get("nonce")!=nonce or not claims.get("sub") is String or not claims.sub:return ""
+	var aud=claims.get("aud")
+	if aud is Array:
+		if not client in aud or (aud.size()>1 and claims.get("azp")!=client):return ""
+	elif aud!=client:return ""
+	if claims.get("azp",client)!=client:return ""
+	for key in ["exp","iat","nbf"]:
+		if key=="nbf" and not claims.has(key):continue
+		if not typeof(claims.get(key)) in [TYPE_FLOAT,TYPE_INT] or not is_finite(claims[key]):return ""
+	if claims.exp<=now or claims.iat>now+15 or claims.get("nbf",0)>now+15:return ""
+	return claims.sub
+
+static func has_grant(scope)->bool:
+	if not scope is String:return false
+	var scopes=scope.split(" ",false)
+	return "chatgpt.tokens.use.direct" in scopes and "resource.invoke" in scopes
+
+static func models(doc:Dictionary)->Array:
+	var out=[]
+	if doc.get("models") is Array:
+		for m in doc.models:
+			if m is Dictionary and m.get("visibility")=="list" and m.get("slug") is String and m.slug and m.get("display_name") is String:
+				out.append({"slug":m.slug,"label":m.display_name})
+	return out
+
+static func request(model:String,instruction:String,prompt:String)->Dictionary:
+	return {"model":model,"instructions":instruction,"input":[{"role":"user","content":prompt}],"store":false,"stream":true}
+
+static func completion(stream:String)->Dictionary:
+	var rejected={"error":"The model response was interrupted or refused. No changes were applied."}
+	var text=""
+	var done=false
+	for event in stream.replace("\r\n","\n").split("\n\n",false):
+		var raw=[]
+		for line in event.split("\n"):
+			if line.begins_with("data:"):raw.append(line.substr(5).strip_edges())
+		if not raw:continue
+		var body="\n".join(raw)
+		if body=="[DONE]":break
+		var data=parse(body)
+		if not data.has("type"):return rejected
+		match data.type:
+			"error","response.failed","response.incomplete","response.cancelled","response.refusal.delta","response.refusal.done":return rejected
+			"response.output_text.delta":
+				if done or not data.get("delta") is String:return rejected
+				text+=data.delta
+			"response.completed":
+				if done or not data.get("response") is Dictionary:return rejected
+				var response=data.response
+				if response.get("status")!="completed" or response.get("error"):return rejected
+				var full=""
+				if response.get("output") is Array:
+					for item in response.output:
+						if not item is Dictionary or item.get("type")!="message":continue
+						if not item.get("content") is Array:return rejected
+						for part in item.content:
+							if not part is Dictionary or part.get("type")!="output_text" or not part.get("text") is String:return rejected
+							full+=part.text
+				if full:
+					if text and text!=full:return rejected
+					text=full
+				done=true
+	if not done or not text.strip_edges():return rejected
+	return {"raw":text.strip_edges()}

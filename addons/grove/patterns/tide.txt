@@ -1,0 +1,46 @@
+Create a design named Tide sized (3.76, 2.34, 1.94) at (3, 3).
+Add a light ball named Envelope to Tide at (0, 1.37, 0) sized (2.93, 1.084, 1.084).
+Add a body ball named Bladder to Tide at (0, -0.048, 0) sized (2.93, 1.084, 1.084) relative to Envelope.
+Add an accent ring named Spine to Tide at (0, 1.346, 0) around x with radius 0.559 and tube 0.035.
+Add a trim ring named Harness to Tide at (-0.59, 1.346, 0) around x with radius 0.513 and tube 0.035 repeat 2 times by (1.18, 0, 0).
+Add an accent ring named Collars to Tide at (-1.065, 1.346, 0) around x with radius 0.389 and tube 0.028 repeat 2 times by (2.13, 0, 0).
+Add a trim rod named Roundels to Tide from (0.285, 1.35, 0.457) to (0.285, 1.35, 0.554) with radius 0.168 and tip 0.147 repeat 2 times around y at (0.285, 0, 0).
+Add an accent ring named Filigree to Tide at (0.285, 1.35, 0.554) around z with radius 0.132 and tube 0.011 near only repeat 2 times by (0, 0, -1.108).
+Add a light box named Polaris to Tide at (0.285, 1.35, 0.555) sized (0.029, 0.195, 0.015) with bevel 0.007 repeat 2 times by (0, 0, -1.11).
+Add a light box named Equator to Tide at (0.285, 1.35, 0.555) sized (0.153, 0.029, 0.012) with bevel 0.005 repeat 2 times by (0, 0, -1.11).
+Add an accent box named Star to Tide at (0.285, 1.35, 0.566) sized (0.068, 0.068, 0.019) with bevel 0.007 rotated (0, 0, 45) repeat 2 times by (0, 0, -1.132).
+Add a trim rod named Cowl to Tide from (1.31, 1.37, 0) to (1.486, 1.37, 0) with radius 0.25 and tip 0.139.
+Add an accent rod named Bow to Tide from (1.478, 1.37, 0) to (1.605, 1.37, 0) with radius 0.143 and tip 0.018.
+Add a trim box named Rudder to Tide at (-1.216, 1.662, 0) sized (0.34, 0.72, 0.073) with bevel 0.034 rotated (0, 0, 26).
+Add an accent box named Crest to Tide at (-1.361, 1.956, 0) sized (0.35, 0.068, 0.083) with bevel 0.018 rotated (0, 0, 26).
+Add a trim box named Stabilizer to Tide at (-1.218, 1.323, 0.465) sized (0.32, 0.076, 0.67) with bevel 0.032 rotated (0, -26, 0).
+Add a trim box named Tailplane to Tide at (-1.218, 1.323, -0.465) sized (0.32, 0.076, 0.67) with bevel 0.032 rotated (0, 26, 0).
+Add an accent rod named Bearing to Tide from (-1.33, 1.37, 0) to (-1.593, 1.37, 0) with radius 0.229 and tip 0.056.
+Add a dark rod named Shaft to Tide from (-1.572, 1.37, 0) to (-1.724, 1.37, 0) with radius 0.055 and tip 0.057.
+Add a body box named Propeller to Tide at (-1.684, 1.63, 0) sized (0.054, 0.488, 0.106) with bevel 0.023 rotated (0, 22, 0) repeat 3 times around x at (-1.684, 1.37, 0).
+Add an accent box named Tips to Tide at (-1.684, 1.85, 0) sized (0.06, 0.06, 0.105) with bevel 0.018 rotated (0, 22, 0) near only repeat 3 times around x at (-1.684, 1.37, 0).
+Add an accent ball named Hub to Tide at (-1.713, 1.37, 0) sized (0.142, 0.161, 0.161).
+Add a dark rod named Forelines to Tide from (0.59, 1.006, 0.321) to (0.425, 0.509, 0.197) with radius 0.022 and tip 0.019 repeat 2 times around y at (0, 0, 0).
+Add a dark rod named Aftlines to Tide from (-0.59, 1.006, 0.321) to (-0.425, 0.509, 0.197) with radius 0.022 and tip 0.019 repeat 2 times around y at (0, 0, 0).
+Add a dark ball named Keel to Tide at (0.053, 0.148, 0) sized (1.33, 0.301, 0.487).
+Add a body box named Gondola to Tide at (0.047, 0.217, 0) sized (1.248, 0.205, 0.453) with bevel 0.079.
+Add an accent box named Gunwale to Tide at (0.047, 0.29, 0) sized (1.27, 0.046, 0.477) with bevel 0.018.
+Add a trim box named Cabin to Tide at (0.021, 0.404, 0) sized (0.954, 0.23, 0.391) with bevel 0.036.
+Add a light box named Windows to Tide at (-0.287, 0.406, 0.198) sized (0.155, 0.142, 0.021) with bevel 0.009 repeat 4 times by (0.207, 0, 0).
+Add a light box named Skylights to Tide at (-0.287, 0.406, -0.198) sized (0.155, 0.142, 0.021) with bevel 0.009 repeat 4 times by (0.207, 0, 0).
+Add an accent box named Eaves to Tide at (0.021, 0.523, 0) sized (1.071, 0.052, 0.482) with bevel 0.018.
+Add a dark box named Wheelhouse to Tide at (0.021, 0.556, 0) sized (1.015, 0.049, 0.453) with bevel 0.022.
+Add a trim box named Wings to Tide at (0.147, 0.255, 0) sized (0.292, 0.061, 1.542) with bevel 0.024.
+Add an accent box named Flaps to Tide at (0.147, 0.261, -0.723) sized (0.283, 0.066, 0.081) with bevel 0.018 repeat 2 times by (0, 0, 1.446).
+Add a body rod named Motors to Tide from (-0.064, 0.235, 0.525) to (0.344, 0.235, 0.525) with radius 0.064 and tip 0.105 repeat 2 times by (0, 0, -1.05).
+Add an accent ring named Vents to Tide at (0.344, 0.235, 0.525) around x with radius 0.085 and tube 0.021 near only repeat 2 times by (0, 0, -1.05).
+Add a dark rod named Intakes to Tide from (0.339, 0.235, 0.525) to (0.352, 0.235, 0.525) with radius 0.067 and tip 0.067 repeat 2 times by (0, 0, -1.05).
+Add a light ball named Beacons to Tide at (0.149, 0.306, 0.723) sized (0.093, 0.117, 0.093) varying 12 percent near only repeat 2 times by (0, 0, -1.446).
+Add a dark rod named Flue to Tide from (-0.303, 0.574, 0) to (-0.303, 0.716, 0) with radius 0.054 and tip 0.075.
+Add an accent ring named Lip to Tide at (-0.303, 0.713, 0) around y with radius 0.072 and tube 0.014 near only.
+Add a light ball named Headlight to Tide at (0.629, 0.331, 0) sized (0.112, 0.092, 0.134) varying 10 percent near only.
+Set the body color of Tide to #CA4F32.
+Set the trim color of Tide to #265883.
+Set the accent color of Tide to #F7B452.
+Set the light color of Tide to #FFF1C8.
+Set the dark color of Tide to #1F2945.

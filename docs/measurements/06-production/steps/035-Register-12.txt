@@ -1,0 +1,7 @@
+For each number from 111 to 120:
+Set the style of zones.reed{n} to desert.
+Set the role of actors.keeper{n} to "Tuner {n} / register 12".
+Color props.pipe{n} #80569f.
+Rotate props.pipe{n} to 144 degrees.
+Move props.droplet{n} to (-4, -4).
+End repeat.

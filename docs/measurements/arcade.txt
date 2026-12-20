@@ -1,0 +1,52 @@
+Create a design named Arcade sized (6, 4.7, 1.2) at (0, 0) with seed 14 and lagoon palette.
+Add a dark box named Pedestals to Arcade at (-2.08, 0.13, 0) sized (1.46, 0.26, 1.2) with bevel 0.04 repeat 2 times by (4.16, 0, 0).
+Add an accent box named Footbands to Arcade at (-2.08, 0.28, 0) sized (1.39, 0.065, 1.13) with bevel 0.011 repeat 2 times by (4.16, 0, 0).
+Add a body box named Footblocks to Arcade at (-2.08, 0.415, 0) sized (1.29, 0.22, 1.05) with bevel 0.026 repeat 2 times by (4.16, 0, 0).
+Add a light box named Flanges to Arcade at (-2.08, 0.56, 0) sized (1.22, 0.1, 0.99) with bevel 0.014 repeat 2 times by (4.16, 0, 0).
+Add a body box named Columns to Arcade at (-2.08, 1.73, 0) sized (1.13, 2.3, 0.88) with bevel 0.036 repeat 2 times by (4.16, 0, 0).
+Add a trim box named Inlays to Arcade at (-2.08, 1.705, 0.444) sized (0.82, 2.21, 0.048) with bevel 0.018 repeat 2 times by (4.16, 0, 0).
+Add a light box named West Flutes to Arcade at (-2.42, 1.72, 0.477) sized (0.084, 2.17, 0.085) with bevel 0.022 repeat 5 times by (0.17, 0, 0).
+Add an accent box named West Pins to Arcade at (-2.335, 1.7, 0.477) sized (0.024, 2.07, 0.046) with bevel 0.009 repeat 4 times by (0.17, 0, 0).
+Add a light box named East Flutes to Arcade at (1.74, 1.72, 0.477) sized (0.084, 2.17, 0.085) with bevel 0.022 repeat 5 times by (0.17, 0, 0).
+Add an accent box named East Pins to Arcade at (1.825, 1.7, 0.477) sized (0.024, 2.07, 0.046) with bevel 0.009 repeat 4 times by (0.17, 0, 0).
+Add an accent box named Inner Strips to Arcade at (-1.603, 1.715, 0.448) sized (0.039, 2.17, 0.052) with bevel 0.012 repeat 2 times by (3.206, 0, 0).
+Add an accent box named Outer Strips to Arcade at (-2.557, 1.715, 0.448) sized (0.039, 2.17, 0.052) with bevel 0.012 repeat 2 times by (5.114, 0, 0).
+Add a trim box named Capitals to Arcade at (-2.08, 2.84, 0) sized (1.23, 0.18, 0.98) with bevel 0.026 repeat 2 times by (4.16, 0, 0).
+Add an accent box named Collars to Arcade at (-2.08, 2.953, 0) sized (1.31, 0.056, 1.05) with bevel 0.011 repeat 2 times by (4.16, 0, 0).
+Add a light box named Crowns to Arcade at (-2.08, 3.075, 0) sized (1.46, 0.205, 1.16) with bevel 0.032 repeat 2 times by (4.16, 0, 0).
+Add a dark box named Lintel to Arcade at (0, 3.33, 0) sized (6, 0.36, 0.89) with bevel 0.036.
+Add an accent box named Lintel Edge to Arcade at (0, 3.223, 0.445) sized (5.9, 0.06, 0.055) with bevel 0.014.
+Add a trim box named Frieze to Arcade at (0, 3.67, 0) sized (5.86, 0.56, 0.92) with bevel 0.035.
+Add an accent box named Belt to Arcade at (0, 3.43, 0.462) sized (5.8, 0.049, 0.05) with bevel 0.009.
+Add a body box named Wings to Arcade at (-2.08, 3.973, 0) sized (1.45, 0.2, 1) with bevel 0.027 repeat 2 times by (4.16, 0, 0).
+Add a light box named Upper Steps to Arcade at (-1.88, 4.113, 0) sized (1.26, 0.13, 0.9) with bevel 0.022 repeat 2 times by (3.76, 0, 0).
+Add an accent box named Wingtips to Arcade at (-1.8, 4.197, 0) sized (0.92, 0.064, 0.82) with bevel 0.009 repeat 2 times by (3.6, 0, 0).
+Add an accent box named Frieze Ribs to Arcade at (0, 3.575, 0.476) sized (5.488, 0.042, 0.042) with bevel 0.009 repeat 3 times by (0, 0.103, 0).
+Add an accent box named Medallions to Arcade at (-2.08, 3.674, 0.503) sized (0.402, 0.402, 0.053) with bevel 0.016 rotated (0, 0, 45) repeat 2 times by (4.16, 0, 0).
+Add a dark box named Medallion Centers to Arcade at (-2.08, 3.674, 0.529) sized (0.304, 0.304, 0.06) with bevel 0.015 rotated (0, 0, 45) repeat 2 times by (4.16, 0, 0).
+Add a light box named Pearls to Arcade at (-2.08, 3.674, 0.565) sized (0.182, 0.182, 0.045) with bevel 0.019 rotated (0, 0, 45) repeat 2 times by (4.16, 0, 0).
+Add a body box named Spandrel to Arcade at (0, 3.916, 0) sized (3, 1.222, 0.97) with bevel 0.038.
+Add a light box named Central Step to Arcade at (0, 4.493, 0) sized (2.24, 0.238, 0.91) with bevel 0.024.
+Add an accent box named Crest to Arcade at (0, 4.634, 0) sized (1.37, 0.132, 0.865) with bevel 0.018.
+Add an accent box named Inner Border to Arcade at (0, 3.932, 0.481) sized (2.832, 1.138, 0.056) with bevel 0.019.
+Add a trim box named Midnight Field to Arcade at (0, 3.932, 0.503) sized (2.74, 1.052, 0.049) with bevel 0.012.
+Add an accent rod named Left Ray 75 to Arcade from (-0.17, 3.5504, 0.53) to (-1.2267, 3.7321, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Left Ray 60 to Arcade from (-0.1524, 3.588, 0.53) to (-1.0999, 3.939, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Left Ray 45 to Arcade from (-0.1245, 3.6203, 0.53) to (-0.898, 4.1167, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Left Ray 30 to Arcade from (-0.088, 3.6451, 0.53) to (-0.635, 4.253, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Left Ray 15 to Arcade from (-0.0456, 3.6607, 0.53) to (-0.3287, 4.3388, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Central Ray to Arcade from (0, 3.666, 0.53) to (0, 4.368, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Right Ray 15 to Arcade from (0.0456, 3.6607, 0.53) to (0.3287, 4.3388, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Right Ray 30 to Arcade from (0.088, 3.6451, 0.53) to (0.635, 4.253, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Right Ray 45 to Arcade from (0.1245, 3.6203, 0.53) to (0.898, 4.1167, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Right Ray 60 to Arcade from (0.1524, 3.588, 0.53) to (1.0999, 3.939, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Right Ray 75 to Arcade from (0.17, 3.5504, 0.53) to (1.2267, 3.7321, 0.53) with radius 0.012 and tip 0.065.
+Add an accent rod named Sun Rim to Arcade from (0, 3.512, 0.516) to (0, 3.512, 0.575) with radius 0.24.
+Add a trim rod named Sun Dial to Arcade from (0, 3.512, 0.571) to (0, 3.512, 0.586) with radius 0.195.
+Add a light rod named Sun Heart to Arcade from (0, 3.512, 0.58) to (0, 3.512, 0.599) with radius 0.145.
+Apply concrete material to the body of Arcade with seed 16 and resolution 128 and tint #ead4ab and tiles 0.85 and relief 0.36.
+Apply enamel material to the trim of Arcade with tint #102747 and tiles 1.3 and roughness 0.34.
+Apply brass material to the accent of Arcade with tint #f8bc50 and metallic 0.52 and roughness 0.31 and relief 0.36.
+Apply slate material to the dark of Arcade with tint #192844 and roughness 0.48 and relief 0.45.
+Apply marble material to the light of Arcade with tint #fff0cd and relief 0.42 and tiles 0.72.
+Use fitted collision for Arcade at near detail.

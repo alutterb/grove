@@ -1,0 +1,5794 @@
+{
+	"actors": {},
+	"dialogue": {},
+	"enemies": {},
+	"factions": {},
+	"items": {},
+	"modules": {
+		"combat": false,
+		"inventory": false,
+		"journal": false,
+		"progression": false
+	},
+	"props": {
+		"bloom": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.062,
+								0.0
+							],
+							"name": "Foot",
+							"radius": 0.405,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.42
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								0.094,
+								0.0
+							],
+							"name": "Step",
+							"radius": 0.428,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.06,
+								0.0
+							],
+							"tip": 0.431
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								0.18,
+								0.0
+							],
+							"name": "Plinth",
+							"radius": 0.418,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.092,
+								0.0
+							],
+							"tip": 0.287
+						},
+						{
+							"at": [
+								0.0,
+								0.105,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"detail": 2,
+							"name": "Fillet",
+							"radius": 0.387,
+							"shape": "ring",
+							"tube": 0.021
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.231,
+								0.0
+							],
+							"name": "Neck",
+							"radius": 0.295,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.178,
+								0.0
+							],
+							"tip": 0.22
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								0.248,
+								0.0
+							],
+							"name": "Seat",
+							"radius": 0.267,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.218,
+								0.0
+							],
+							"tip": 0.228
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.37,
+								0.0
+							],
+							"name": "Root",
+							"radius": 0.224,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.246,
+								0.0
+							],
+							"tip": 0.104
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								0.935,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.077,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.35,
+								0.0
+							],
+							"tip": 0.079
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.08,
+								0.0
+							],
+							"name": "Flare",
+							"radius": 0.105,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.889,
+								0.0
+							],
+							"tip": 0.28
+						},
+						{
+							"anchor": "Stem",
+							"at": [
+								0.0,
+								0.248,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Collar",
+							"radius": 0.109,
+							"shape": "ring",
+							"tube": 0.019
+						},
+						{
+							"channel": "trim",
+							"copies": 4,
+							"end": [
+								0.104,
+								0.481,
+								0.104
+							],
+							"name": "Shoot",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.037,
+							"shape": "rod",
+							"start": [
+								0.148,
+								0.219,
+								0.148
+							],
+							"tip": 0.021
+						},
+						{
+							"channel": "trim",
+							"copies": 4,
+							"end": [
+								0.111,
+								0.729,
+								0.111
+							],
+							"name": "Curl",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.021,
+							"shape": "rod",
+							"start": [
+								0.104,
+								0.472,
+								0.104
+							],
+							"tip": 0.028
+						},
+						{
+							"channel": "trim",
+							"copies": 4,
+							"end": [
+								0.219,
+								1.094,
+								0.219
+							],
+							"name": "Branch",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.028,
+							"shape": "rod",
+							"start": [
+								0.111,
+								0.719,
+								0.111
+							],
+							"tip": 0.018
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.685,
+								0.0
+							],
+							"name": "Belt",
+							"radius": 0.092,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.601,
+								0.0
+							],
+							"tip": 0.092
+						},
+						{
+							"at": [
+								0.0,
+								0.695,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Cord",
+							"radius": 0.089,
+							"shape": "ring",
+							"tube": 0.012
+						},
+						{
+							"at": [
+								0.0,
+								0.59,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Sash",
+							"radius": 0.089,
+							"shape": "ring",
+							"tube": 0.012
+						},
+						{
+							"at": [
+								0.0,
+								0.64,
+								0.083
+							],
+							"bevel": 0.016,
+							"channel": "accent",
+							"copies": 2,
+							"detail": 2,
+							"name": "Ruby",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								45.0
+							],
+							"shape": "box",
+							"size": [
+								0.107,
+								0.107,
+								0.061
+							],
+							"vary": 8
+						},
+						{
+							"at": [
+								0.0,
+								1.063,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Crown",
+							"radius": 0.284,
+							"shape": "ring",
+							"tube": 0.024
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.198,
+								0.0
+							],
+							"name": "Calyx",
+							"radius": 0.307,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.039,
+								0.0
+							],
+							"tip": 0.455
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.225,
+								0.0
+							],
+							"name": "Throat",
+							"radius": 0.427,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.19,
+								0.0
+							],
+							"tip": 0.441
+						},
+						{
+							"at": [
+								0.0,
+								1.216,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Rim",
+							"radius": 0.405,
+							"shape": "ring",
+							"tube": 0.022
+						},
+						{
+							"anchor": "Rim",
+							"at": [
+								0.0,
+								0.347,
+								0.0
+							],
+							"channel": "light",
+							"name": "Pearl",
+							"shape": "ball",
+							"size": [
+								0.834,
+								0.874,
+								0.834
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.284,
+								0.531
+							],
+							"channel": "body",
+							"copies": 8,
+							"name": "Sepals",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								-30.0,
+								0.0,
+								0.0
+							],
+							"shape": "ball",
+							"size": [
+								0.488,
+								0.158,
+								0.925
+							]
+						},
+						{
+							"at": [
+								0.166,
+								1.45,
+								0.401
+							],
+							"channel": "accent",
+							"copies": 8,
+							"name": "Petals",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								-60.0,
+								22.5,
+								0.0
+							],
+							"shape": "ball",
+							"size": [
+								0.438,
+								0.162,
+								0.785
+							],
+							"vary": 11
+						},
+						{
+							"channel": "trim",
+							"copies": 8,
+							"detail": 2,
+							"end": [
+								0.0,
+								1.387,
+								0.834
+							],
+							"name": "Veins",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.034,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.058,
+								0.307
+							],
+							"tip": 0.014
+						},
+						{
+							"channel": "trim",
+							"copies": 4,
+							"end": [
+								0.0,
+								1.694,
+								0.565
+							],
+							"name": "Stamens",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.019,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.245,
+								0.456
+							],
+							"tip": 0.009
+						},
+						{
+							"at": [
+								0.0,
+								1.694,
+								0.565
+							],
+							"channel": "trim",
+							"copies": 4,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"shape": "ball",
+							"size": [
+								0.083,
+								0.135,
+								0.083
+							],
+							"vary": 12
+						}
+					],
+					"title": "Bloom"
+				},
+				"inks": {
+					"accent": "#b92c53",
+					"body": "#0c6a5d",
+					"dark": "#111a2d",
+					"light": "#ffd993",
+					"trim": "#c98e39"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					2.0,
+					2.0,
+					2.0
+				],
+				"slot": 0
+			},
+			"name": "Bloom",
+			"pos": [
+				3.0,
+				-3.0
+			],
+			"zone": "main"
+		},
+		"brass": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "trim",
+							"copies": 3,
+							"end": [
+								0.1422,
+								1.278,
+								0.0243
+							],
+							"name": "Outrigger",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.039,
+							"shape": "rod",
+							"start": [
+								0.8408,
+								0.063,
+								0.1786
+							],
+							"tip": 0.067
+						},
+						{
+							"channel": "accent",
+							"copies": 3,
+							"end": [
+								0.7637,
+								0.197,
+								0.1615
+							],
+							"name": "Shoe",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.043,
+							"shape": "rod",
+							"start": [
+								0.858,
+								0.033,
+								0.1824
+							],
+							"tip": 0.054
+						},
+						{
+							"channel": "dark",
+							"copies": 3,
+							"end": [
+								0.8557,
+								0.054,
+								0.1819
+							],
+							"name": "Pad",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.059,
+							"shape": "rod",
+							"start": [
+								0.8557,
+								0.002,
+								0.1819
+							],
+							"tip": 0.051
+						},
+						{
+							"channel": "accent",
+							"copies": 3,
+							"end": [
+								0.5958,
+								0.489,
+								0.1245
+							],
+							"name": "Cuff",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.059,
+							"shape": "rod",
+							"start": [
+								0.6424,
+								0.408,
+								0.1347
+							],
+							"tip": 0.061
+						},
+						{
+							"channel": "dark",
+							"copies": 3,
+							"end": [
+								0.6171,
+								0.452,
+								0.1292
+							],
+							"name": "Stay",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.021,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.341,
+								0.0
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.0,
+								0.412,
+								0.0
+							],
+							"name": "Pivot",
+							"radius": 0.074,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.295,
+								0.0
+							],
+							"tip": 0.108
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								0.431,
+								0.0
+							],
+							"name": "Tray",
+							"radius": 0.255,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.389,
+								0.0
+							],
+							"tip": 0.269
+						},
+						{
+							"at": [
+								0.0,
+								0.431,
+								0.0
+							],
+							"axis": "y",
+							"channel": "accent",
+							"name": "Bead",
+							"radius": 0.261,
+							"shape": "ring",
+							"tube": 0.017
+						},
+						{
+							"channel": "accent",
+							"copies": 3,
+							"end": [
+								0.1324,
+								1.295,
+								0.0221
+							],
+							"name": "Socket",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.082,
+							"shape": "rod",
+							"start": [
+								0.2468,
+								1.096,
+								0.0474
+							],
+							"tip": 0.093
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.308,
+								0.0
+							],
+							"name": "Plinth",
+							"radius": 0.235,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.213,
+								0.0
+							],
+							"tip": 0.226
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.0,
+								1.395,
+								0.0
+							],
+							"name": "Turntable",
+							"radius": 0.235,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.3,
+								0.0
+							],
+							"tip": 0.165
+						},
+						{
+							"at": [
+								0.0,
+								1.319,
+								0.0
+							],
+							"axis": "y",
+							"channel": "light",
+							"detail": 2,
+							"name": "Vernier",
+							"radius": 0.228,
+							"shape": "ring",
+							"tube": 0.012
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.638,
+								0.0
+							],
+							"name": "Post",
+							"radius": 0.149,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.375,
+								0.0
+							],
+							"tip": 0.105
+						},
+						{
+							"at": [
+								0.0,
+								1.446,
+								0.0
+							],
+							"axis": "y",
+							"channel": "accent",
+							"name": "Seal",
+							"radius": 0.138,
+							"shape": "ring",
+							"tube": 0.023
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.4974,
+								1.8943,
+								0.2535
+							],
+							"name": "Barrel",
+							"radius": 0.116,
+							"shape": "rod",
+							"start": [
+								-0.4334,
+								1.4933,
+								-0.2208
+							],
+							"tip": 0.162
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.376,
+								1.842,
+								0.1916
+							],
+							"name": "Sleeve",
+							"radius": 0.143,
+							"shape": "rod",
+							"start": [
+								-0.3003,
+								1.5506,
+								-0.153
+							],
+							"tip": 0.175
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.1048,
+								1.7252,
+								0.0534
+							],
+							"name": "Saddle",
+							"radius": 0.179,
+							"shape": "rod",
+							"start": [
+								-0.1031,
+								1.6356,
+								-0.0526
+							],
+							"tip": 0.192
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.0832,
+								1.6442,
+								-0.0424
+							],
+							"name": "Clasp",
+							"radius": 0.196,
+							"shape": "rod",
+							"start": [
+								-0.1231,
+								1.627,
+								-0.0627
+							],
+							"tip": 0.2
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.1231,
+								1.733,
+								0.0627
+							],
+							"name": "Brace",
+							"radius": 0.196,
+							"shape": "rod",
+							"start": [
+								0.0832,
+								1.7158,
+								0.0424
+							],
+							"tip": 0.2
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.0835,
+								1.595,
+								0.2358
+							],
+							"name": "Trunnion",
+							"radius": 0.095,
+							"shape": "rod",
+							"start": [
+								0.123,
+								1.595,
+								-0.1696
+							]
+						},
+						{
+							"channel": "dark",
+							"end": [
+								-0.0922,
+								1.595,
+								0.2527
+							],
+							"name": "Escapement",
+							"radius": 0.114,
+							"shape": "rod",
+							"start": [
+								-0.064,
+								1.595,
+								0.1975
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.0972,
+								1.595,
+								0.2625
+							],
+							"name": "Dial",
+							"radius": 0.092,
+							"shape": "rod",
+							"start": [
+								-0.0894,
+								1.595,
+								0.2474
+							]
+						},
+						{
+							"at": [
+								-0.1031,
+								1.595,
+								0.2741
+							],
+							"channel": "accent",
+							"name": "Knob",
+							"shape": "ball",
+							"size": [
+								0.12,
+								0.12,
+								0.12
+							],
+							"vary": 15
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.4126,
+								1.5022,
+								-0.2102
+							],
+							"name": "Focuser",
+							"radius": 0.081,
+							"shape": "rod",
+							"start": [
+								-0.658,
+								1.3965,
+								-0.3353
+							],
+							"tip": 0.109
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.6139,
+								1.4155,
+								-0.3128
+							],
+							"name": "Bushing",
+							"radius": 0.088,
+							"shape": "rod",
+							"start": [
+								-0.6962,
+								1.38,
+								-0.3548
+							],
+							"tip": 0.095
+						},
+						{
+							"channel": "dark",
+							"end": [
+								-0.6538,
+								1.3983,
+								-0.3331
+							],
+							"name": "Ocular",
+							"radius": 0.049,
+							"shape": "rod",
+							"start": [
+								-0.8967,
+								1.2937,
+								-0.4569
+							],
+							"tip": 0.067
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.8693,
+								1.3055,
+								-0.4429
+							],
+							"name": "Eyecup",
+							"radius": 0.081,
+							"shape": "rod",
+							"start": [
+								-0.9549,
+								1.2686,
+								-0.4866
+							],
+							"tip": 0.052
+						},
+						{
+							"channel": "dark",
+							"end": [
+								-0.9375,
+								1.2761,
+								-0.4777
+							],
+							"name": "Rubber",
+							"radius": 0.085,
+							"shape": "rod",
+							"start": [
+								-0.9732,
+								1.2607,
+								-0.4959
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.8135,
+								2.0305,
+								0.4145
+							],
+							"name": "Bell",
+							"radius": 0.184,
+							"shape": "rod",
+							"start": [
+								0.4392,
+								1.8692,
+								0.2238
+							],
+							"tip": 0.231
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.9084,
+								2.0713,
+								0.4628
+							],
+							"name": "Hood",
+							"radius": 0.239,
+							"shape": "rod",
+							"start": [
+								0.7328,
+								1.9957,
+								0.3734
+							],
+							"tip": 0.27
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.9275,
+								2.0796,
+								0.4726
+							],
+							"name": "Baffle",
+							"radius": 0.231,
+							"shape": "rod",
+							"start": [
+								0.9059,
+								2.0703,
+								0.4616
+							],
+							"tip": 0.219
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.9358,
+								2.0832,
+								0.4768
+							],
+							"name": "Lens",
+							"radius": 0.197,
+							"shape": "rod",
+							"start": [
+								0.9242,
+								2.0781,
+								0.4709
+							]
+						},
+						{
+							"at": [
+								0.8799,
+								2.168,
+								0.5078
+							],
+							"channel": "light",
+							"detail": 2,
+							"name": "Gleam",
+							"shape": "ball",
+							"size": [
+								0.063,
+								0.063,
+								0.063
+							],
+							"vary": 16
+						},
+						{
+							"anchor": "Gleam",
+							"at": [
+								0.029,
+								-0.052,
+								0.032
+							],
+							"channel": "light",
+							"detail": 2,
+							"name": "Spark",
+							"shape": "ball",
+							"size": [
+								0.032,
+								0.032,
+								0.032
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.2824,
+								1.8443,
+								-0.1439
+							],
+							"name": "Riser",
+							"radius": 0.042,
+							"shape": "rod",
+							"start": [
+								-0.2278,
+								1.6847,
+								-0.1161
+							],
+							"tip": 0.024
+						},
+						{
+							"channel": "body",
+							"end": [
+								-0.078,
+								1.9388,
+								-0.0398
+							],
+							"name": "Finder",
+							"radius": 0.033,
+							"shape": "rod",
+							"start": [
+								-0.5097,
+								1.7528,
+								-0.2597
+							],
+							"tip": 0.051
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.0215,
+								1.9632,
+								-0.0109
+							],
+							"name": "Scope",
+							"radius": 0.057,
+							"shape": "rod",
+							"start": [
+								-0.1121,
+								1.9241,
+								-0.0571
+							],
+							"tip": 0.066
+						},
+						{
+							"channel": "dark",
+							"end": [
+								-0.4681,
+								1.7707,
+								-0.2385
+							],
+							"name": "Viewfinder",
+							"radius": 0.026,
+							"shape": "rod",
+							"start": [
+								-0.558,
+								1.732,
+								-0.2843
+							],
+							"tip": 0.039
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.0035,
+								1.5479,
+								0.0667
+							],
+							"name": "Handle",
+							"radius": 0.024,
+							"shape": "rod",
+							"start": [
+								-0.1586,
+								1.0753,
+								-0.0056
+							]
+						},
+						{
+							"at": [
+								-0.158,
+								1.068,
+								-0.0053
+							],
+							"channel": "accent",
+							"name": "Grip",
+							"shape": "ball",
+							"size": [
+								0.105,
+								0.105,
+								0.105
+							],
+							"vary": 16
+						}
+					],
+					"title": "Brass"
+				},
+				"inks": {
+					"accent": "#f5af3d",
+					"body": "#156877",
+					"dark": "#102038",
+					"light": "#ffe6ae",
+					"trim": "#994726"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					2.21,
+					2.35,
+					1.5
+				],
+				"slot": 0
+			},
+			"name": "Brass",
+			"pos": [
+				-3.0,
+				-3.0
+			],
+			"zone": "main"
+		},
+		"haven": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.1,
+								0.0
+							],
+							"name": "Bedrock",
+							"radius": 0.86,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.82
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.0,
+								0.2,
+								0.0
+							],
+							"name": "Terrace",
+							"radius": 0.8,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.1,
+								0.0
+							],
+							"tip": 0.775
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								0.25,
+								0.0
+							],
+							"name": "Deck",
+							"radius": 0.83,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.2,
+								0.0
+							],
+							"tip": 0.83
+						},
+						{
+							"at": [
+								0.0,
+								0.045,
+								0.899
+							],
+							"bevel": 0.013,
+							"channel": "light",
+							"name": "Threshold",
+							"shape": "box",
+							"size": [
+								0.56,
+								0.09,
+								0.283
+							]
+						},
+						{
+							"at": [
+								0.0,
+								0.13,
+								0.823
+							],
+							"bevel": 0.012,
+							"channel": "light",
+							"name": "Step",
+							"shape": "box",
+							"size": [
+								0.51,
+								0.08,
+								0.221
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 6,
+							"end": [
+								0.313,
+								1.056,
+								0.542
+							],
+							"name": "Pillars",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.058,
+							"shape": "rod",
+							"start": [
+								0.313,
+								0.245,
+								0.542
+							],
+							"tip": 0.043
+						},
+						{
+							"channel": "dark",
+							"copies": 6,
+							"detail": 2,
+							"end": [
+								0.313,
+								0.348,
+								0.542
+							],
+							"name": "Shoes",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.087,
+							"shape": "rod",
+							"start": [
+								0.313,
+								0.248,
+								0.542
+							],
+							"tip": 0.069
+						},
+						{
+							"channel": "accent",
+							"copies": 6,
+							"end": [
+								0.313,
+								1.056,
+								0.542
+							],
+							"name": "Capitals",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.059,
+							"shape": "rod",
+							"start": [
+								0.313,
+								0.951,
+								0.542
+							],
+							"tip": 0.099
+						},
+						{
+							"at": [
+								0.0,
+								0.944,
+								0.0
+							],
+							"bevel": 0.009,
+							"channel": "dark",
+							"name": "Hanger",
+							"shape": "box",
+							"size": [
+								0.066,
+								0.226,
+								0.069
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.0,
+								0.611,
+								0.035
+							],
+							"name": "Gong",
+							"radius": 0.268,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.611,
+								-0.035
+							],
+							"tip": 0.268
+						},
+						{
+							"anchor": "Gong",
+							"at": [
+								0.0,
+								0.0,
+								0.034
+							],
+							"axis": "z",
+							"channel": "dark",
+							"detail": 2,
+							"name": "Inscription",
+							"radius": 0.225,
+							"shape": "ring",
+							"tube": 0.013
+						},
+						{
+							"anchor": "Gong",
+							"at": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"channel": "trim",
+							"name": "Seal",
+							"shape": "ball",
+							"size": [
+								0.186,
+								0.186,
+								0.143
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								1.106,
+								0.0
+							],
+							"name": "Beam",
+							"radius": 0.743,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.044,
+								0.0
+							],
+							"tip": 0.884
+						},
+						{
+							"at": [
+								0.0,
+								0.995,
+								0.755
+							],
+							"channel": "light",
+							"copies": 6,
+							"detail": 2,
+							"name": "Lanterns",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"shape": "ball",
+							"size": [
+								0.122,
+								0.219,
+								0.122
+							],
+							"vary": 14
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.0,
+								1.147,
+								0.0
+							],
+							"name": "Eaves",
+							"radius": 0.995,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.103,
+								0.0
+							],
+							"tip": 1.016
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.283,
+								0.0
+							],
+							"name": "Roof",
+							"radius": 1.028,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.144,
+								0.0
+							],
+							"tip": 0.624
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.523,
+								0.0
+							],
+							"name": "Pitch",
+							"radius": 0.631,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.28,
+								0.0
+							],
+							"tip": 0.398
+						},
+						{
+							"channel": "dark",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.277,
+								0.625
+							],
+							"name": "Ridges",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.026,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.501,
+								0.42
+							],
+							"tip": 0.033
+						},
+						{
+							"channel": "dark",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.177,
+								0.967
+							],
+							"name": "Rafters",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.033,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.28,
+								0.623
+							],
+							"tip": 0.041
+						},
+						{
+							"channel": "accent",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.266,
+								1.103
+							],
+							"name": "Spurs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.044,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.175,
+								0.953
+							],
+							"tip": 0.009
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.0,
+								1.826,
+								0.0
+							],
+							"name": "Chamber",
+							"radius": 0.384,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.514,
+								0.0
+							],
+							"tip": 0.384
+						},
+						{
+							"channel": "trim",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.832,
+								0.384
+							],
+							"name": "Mullions",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.033,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.505,
+								0.384
+							],
+							"tip": 0.031
+						},
+						{
+							"at": [
+								0.0,
+								1.543,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Balcony",
+							"radius": 0.386,
+							"shape": "ring",
+							"tube": 0.032
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.832,
+								0.0
+							],
+							"name": "Soffit",
+							"radius": 0.422,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.77,
+								0.0
+							],
+							"tip": 0.734
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.0,
+								1.863,
+								0.0
+							],
+							"name": "Gilding",
+							"radius": 0.754,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.831,
+								0.0
+							],
+							"tip": 0.773
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								2.001,
+								0.0
+							],
+							"name": "Canopy",
+							"radius": 0.782,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.862,
+								0.0
+							],
+							"tip": 0.404
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								2.345,
+								0.0
+							],
+							"name": "Summit",
+							"radius": 0.408,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.999,
+								0.0
+							],
+							"tip": 0.079
+						},
+						{
+							"channel": "dark",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.999,
+								0.407
+							],
+							"name": "Crown",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.022,
+							"shape": "rod",
+							"start": [
+								0.0,
+								2.329,
+								0.092
+							],
+							"tip": 0.029
+						},
+						{
+							"channel": "dark",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.899,
+								0.716
+							],
+							"name": "Fluting",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.029,
+							"shape": "rod",
+							"start": [
+								0.0,
+								2.005,
+								0.4
+							],
+							"tip": 0.033
+						},
+						{
+							"channel": "accent",
+							"copies": 6,
+							"end": [
+								0.0,
+								1.964,
+								0.834
+							],
+							"name": "Petals",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.036,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.897,
+								0.702
+							],
+							"tip": 0.009
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.0,
+								2.69,
+								0.0
+							],
+							"name": "Pinnacle",
+							"radius": 0.054,
+							"shape": "rod",
+							"start": [
+								0.0,
+								2.319,
+								0.0
+							],
+							"tip": 0.007
+						},
+						{
+							"at": [
+								0.0,
+								2.375,
+								0.0
+							],
+							"channel": "accent",
+							"name": "Pearl",
+							"shape": "ball",
+							"size": [
+								0.19,
+								0.153,
+								0.19
+							],
+							"vary": 9
+						},
+						{
+							"at": [
+								0.0,
+								2.488,
+								0.0
+							],
+							"channel": "trim",
+							"detail": 2,
+							"name": "Jewel",
+							"shape": "ball",
+							"size": [
+								0.113,
+								0.087,
+								0.113
+							],
+							"vary": 12
+						}
+					],
+					"title": "Haven"
+				},
+				"inks": {
+					"accent": "#f2b551",
+					"body": "#197c79",
+					"dark": "#20334d",
+					"light": "#ffe4a9",
+					"trim": "#ab382e"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					2.96,
+					3.74,
+					2.96
+				],
+				"slot": 0
+			},
+			"name": "Haven",
+			"pos": [
+				-9.0,
+				3.0
+			],
+			"zone": "main"
+		},
+		"lens": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-0.51,
+								0.065,
+								0.55
+							],
+							"name": "Runners",
+							"radius": 0.065,
+							"shape": "rod",
+							"start": [
+								-0.51,
+								0.065,
+								-0.65
+							],
+							"step": [
+								1.02,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-0.51,
+								0.2,
+								0.74
+							],
+							"name": "Toes",
+							"radius": 0.07,
+							"shape": "rod",
+							"start": [
+								-0.51,
+								0.065,
+								0.51
+							],
+							"step": [
+								1.02,
+								0.0,
+								0.0
+							],
+							"tip": 0.048
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-0.51,
+								0.15,
+								-0.76
+							],
+							"name": "Heels",
+							"radius": 0.068,
+							"shape": "rod",
+							"start": [
+								-0.51,
+								0.065,
+								-0.61
+							],
+							"step": [
+								1.02,
+								0.0,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-0.51,
+								0.71,
+								0.24
+							],
+							"name": "Forelegs",
+							"radius": 0.042,
+							"shape": "rod",
+							"start": [
+								-0.51,
+								0.075,
+								0.4
+							],
+							"step": [
+								1.02,
+								0.0,
+								0.0
+							],
+							"tip": 0.072
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-0.51,
+								0.75,
+								-0.26
+							],
+							"name": "Hindlegs",
+							"radius": 0.044,
+							"shape": "rod",
+							"start": [
+								-0.51,
+								0.075,
+								-0.43
+							],
+							"step": [
+								1.02,
+								0.0,
+								0.0
+							],
+							"tip": 0.073
+						},
+						{
+							"at": [
+								0.0,
+								1.1,
+								-0.1
+							],
+							"channel": "body",
+							"name": "Hull",
+							"shape": "ball",
+							"size": [
+								1.7,
+								1.45,
+								1.75
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.03,
+								-0.06
+							],
+							"bevel": 0.065,
+							"channel": "dark",
+							"name": "Spar",
+							"shape": "box",
+							"size": [
+								2.19,
+								0.23,
+								0.53
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.49,
+								-0.72
+							],
+							"bevel": 0.05,
+							"channel": "trim",
+							"name": "Rudder",
+							"rotate": [
+								-20.0,
+								0.0,
+								0.0
+							],
+							"shape": "box",
+							"size": [
+								0.14,
+								0.59,
+								0.42
+							]
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.1,
+								-1.0
+							],
+							"name": "Hatch",
+							"radius": 0.47,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.1,
+								-0.79
+							],
+							"tip": 0.32
+						},
+						{
+							"at": [
+								0.0,
+								1.1,
+								-0.995
+							],
+							"axis": "z",
+							"channel": "accent",
+							"name": "Seal",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.026
+						},
+						{
+							"channel": "body",
+							"copies": 2,
+							"end": [
+								-1.09,
+								1.03,
+								0.38
+							],
+							"name": "Jets",
+							"radius": 0.27,
+							"shape": "rod",
+							"start": [
+								-1.09,
+								1.03,
+								-0.55
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							],
+							"tip": 0.33
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-1.09,
+								1.03,
+								-0.76
+							],
+							"name": "Nozzles",
+							"radius": 0.28,
+							"shape": "rod",
+							"start": [
+								-1.09,
+								1.03,
+								-0.53
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							],
+							"tip": 0.195
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-1.09,
+								1.03,
+								-0.43
+							],
+							"name": "Cuffs",
+							"radius": 0.292,
+							"shape": "rod",
+							"start": [
+								-1.09,
+								1.03,
+								-0.54
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-1.09,
+								1.03,
+								0.426
+							],
+							"name": "Intakes",
+							"radius": 0.31,
+							"shape": "rod",
+							"start": [
+								-1.09,
+								1.03,
+								0.36
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"at": [
+								-1.09,
+								1.03,
+								0.422
+							],
+							"axis": "z",
+							"channel": "trim",
+							"copies": 2,
+							"name": "Cowls",
+							"radius": 0.285,
+							"shape": "ring",
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							],
+							"tube": 0.053
+						},
+						{
+							"at": [
+								-1.09,
+								1.03,
+								0.442
+							],
+							"channel": "light",
+							"copies": 2,
+							"detail": 1,
+							"name": "Vanes",
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "box",
+							"size": [
+								0.061,
+								0.43,
+								0.028
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"at": [
+								-1.09,
+								1.03,
+								0.443
+							],
+							"channel": "light",
+							"copies": 2,
+							"detail": 1,
+							"name": "Fins",
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "box",
+							"size": [
+								0.43,
+								0.061,
+								0.029
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"at": [
+								-1.09,
+								1.03,
+								0.46
+							],
+							"channel": "trim",
+							"copies": 2,
+							"name": "Hubs",
+							"shape": "ball",
+							"size": [
+								0.17,
+								0.17,
+								0.11
+							],
+							"step": [
+								2.18,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.07,
+								0.87
+							],
+							"name": "Barrel",
+							"radius": 0.61,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.07,
+								0.29
+							],
+							"tip": 0.56
+						},
+						{
+							"at": [
+								0.0,
+								1.07,
+								0.887
+							],
+							"axis": "z",
+							"channel": "light",
+							"name": "Porthole",
+							"radius": 0.461,
+							"shape": "ring",
+							"tube": 0.052
+						},
+						{
+							"at": [
+								0.0,
+								1.07,
+								0.901
+							],
+							"axis": "z",
+							"channel": "accent",
+							"name": "Iris",
+							"radius": 0.38,
+							"shape": "ring",
+							"tube": 0.034
+						},
+						{
+							"at": [
+								0.0,
+								1.07,
+								0.877
+							],
+							"channel": "dark",
+							"name": "Glass",
+							"shape": "ball",
+							"size": [
+								0.736,
+								0.736,
+								0.35
+							]
+						},
+						{
+							"anchor": "Glass",
+							"at": [
+								-0.136,
+								0.144,
+								0.142
+							],
+							"channel": "light",
+							"name": "Glint",
+							"rotate": [
+								0.0,
+								0.0,
+								34.0
+							],
+							"shape": "ball",
+							"size": [
+								0.184,
+								0.135,
+								0.058
+							]
+						},
+						{
+							"anchor": "Glass",
+							"at": [
+								-0.028,
+								0.226,
+								0.134
+							],
+							"channel": "accent",
+							"detail": 1,
+							"name": "Spark",
+							"shape": "ball",
+							"size": [
+								0.063,
+								0.063,
+								0.035
+							]
+						},
+						{
+							"anchor": "Porthole",
+							"channel": "light",
+							"copies": 8,
+							"detail": 2,
+							"end": [
+								0.534,
+								0.0,
+								0.002
+							],
+							"name": "Studs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.016,
+							"shape": "rod",
+							"start": [
+								0.534,
+								0.0,
+								-0.023
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.646,
+								0.5
+							],
+							"channel": "trim",
+							"name": "Hood",
+							"shape": "ball",
+							"size": [
+								1.47,
+								0.46,
+								1.29
+							]
+						},
+						{
+							"at": [
+								-0.27,
+								1.74,
+								-0.19
+							],
+							"channel": "dark",
+							"name": "Socket",
+							"shape": "ball",
+							"size": [
+								0.32,
+								0.22,
+								0.32
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.59,
+								2.1,
+								-0.22
+							],
+							"name": "Whip",
+							"radius": 0.042,
+							"shape": "rod",
+							"start": [
+								-0.27,
+								1.79,
+								-0.19
+							],
+							"tip": 0.033
+						},
+						{
+							"at": [
+								-0.59,
+								2.1,
+								-0.22
+							],
+							"channel": "dark",
+							"name": "Elbow",
+							"shape": "ball",
+							"size": [
+								0.13,
+								0.13,
+								0.13
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.47,
+								2.39,
+								-0.13
+							],
+							"name": "Stalk",
+							"radius": 0.032,
+							"shape": "rod",
+							"start": [
+								-0.59,
+								2.1,
+								-0.22
+							],
+							"tip": 0.024
+						},
+						{
+							"at": [
+								-0.47,
+								2.39,
+								-0.13
+							],
+							"channel": "trim",
+							"name": "Beacon",
+							"shape": "ball",
+							"size": [
+								0.284,
+								0.292,
+								0.284
+							]
+						},
+						{
+							"anchor": "Beacon",
+							"at": [
+								-0.053,
+								0.053,
+								0.113
+							],
+							"channel": "light",
+							"detail": 1,
+							"name": "Fleck",
+							"shape": "ball",
+							"size": [
+								0.08,
+								0.074,
+								0.046
+							]
+						}
+					],
+					"title": "Lens"
+				},
+				"inks": {
+					"accent": "#39f3de",
+					"body": "#008e92",
+					"dark": "#10223e",
+					"light": "#fff4cc",
+					"trim": "#ff731e"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 7,
+				"size": [
+					2.86,
+					2.54,
+					2.14
+				],
+				"slot": 0
+			},
+			"name": "Lens",
+			"pos": [
+				9.0,
+				-3.0
+			],
+			"zone": "main"
+		},
+		"lyra": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"at": [
+								-0.48,
+								0.055,
+								0.0
+							],
+							"bevel": 0.035,
+							"channel": "dark",
+							"name": "Shoe",
+							"shape": "box",
+							"size": [
+								0.86,
+								0.11,
+								0.56
+							]
+						},
+						{
+							"at": [
+								-0.48,
+								0.12,
+								0.0
+							],
+							"bevel": 0.012,
+							"channel": "trim",
+							"name": "Welt",
+							"shape": "box",
+							"size": [
+								0.82,
+								0.04,
+								0.52
+							]
+						},
+						{
+							"at": [
+								-0.49,
+								0.18,
+								0.0
+							],
+							"bevel": 0.035,
+							"channel": "body",
+							"name": "Pedestal",
+							"shape": "box",
+							"size": [
+								0.75,
+								0.1,
+								0.46
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								-0.66,
+								2.1,
+								0.0
+							],
+							"name": "Column",
+							"radius": 0.09,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								0.21,
+								0.0
+							],
+							"tip": 0.069
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-0.696,
+								2.01,
+								0.06
+							],
+							"name": "Flutes",
+							"radius": 0.009,
+							"shape": "rod",
+							"start": [
+								-0.696,
+								0.32,
+								0.082
+							],
+							"step": [
+								0.072,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.66,
+								0.37,
+								0.0
+							],
+							"name": "Boot",
+							"radius": 0.137,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								0.22,
+								0.0
+							],
+							"tip": 0.091
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.66,
+								1.95,
+								0.0
+							],
+							"name": "Collar",
+							"radius": 0.108,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								2.06,
+								0.0
+							],
+							"tip": 0.074
+						},
+						{
+							"at": [
+								-0.66,
+								0.4,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"copies": 2,
+							"name": "Anklets",
+							"radius": 0.089,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.046,
+								0.0
+							],
+							"tube": 0.012
+						},
+						{
+							"at": [
+								-0.66,
+								1.87,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"copies": 2,
+							"name": "Fillets",
+							"radius": 0.071,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.044,
+								0.0
+							],
+							"tube": 0.01
+						},
+						{
+							"at": [
+								-0.66,
+								2.1,
+								0.0
+							],
+							"channel": "body",
+							"name": "Capital",
+							"shape": "ball",
+							"size": [
+								0.25,
+								0.22,
+								0.25
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.66,
+								2.32,
+								0.0
+							],
+							"name": "Socket",
+							"radius": 0.087,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								2.17,
+								0.0
+							],
+							"tip": 0.021
+						},
+						{
+							"at": [
+								-0.66,
+								2.37,
+								0.0
+							],
+							"axis": "z",
+							"channel": "trim",
+							"name": "Halo",
+							"radius": 0.089,
+							"shape": "ring",
+							"tube": 0.009
+						},
+						{
+							"channel": "light",
+							"copies": 4,
+							"end": [
+								-0.66,
+								2.53,
+								0.0
+							],
+							"name": "Cardinal",
+							"orbit": {
+								"at": [
+									-0.66,
+									2.37,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.028,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								2.37,
+								0.0
+							],
+							"tip": 0.002
+						},
+						{
+							"channel": "trim",
+							"copies": 4,
+							"end": [
+								-0.578,
+								2.452,
+								0.0
+							],
+							"name": "Diagonal",
+							"orbit": {
+								"at": [
+									-0.66,
+									2.37,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.022,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								2.37,
+								0.0
+							],
+							"tip": 0.002
+						},
+						{
+							"at": [
+								-0.66,
+								2.37,
+								0.0
+							],
+							"channel": "accent",
+							"name": "Polaris",
+							"shape": "ball",
+							"size": [
+								0.087,
+								0.087,
+								0.087
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.75,
+								1.58,
+								0.0
+							],
+							"name": "Soundboard",
+							"radius": 0.171,
+							"shape": "rod",
+							"start": [
+								-0.63,
+								0.2,
+								0.0
+							],
+							"tip": 0.074
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.704,
+								1.604,
+								0.058
+							],
+							"name": "Binding",
+							"radius": 0.015,
+							"shape": "rod",
+							"start": [
+								-0.58,
+								0.32,
+								0.155
+							],
+							"tip": 0.009
+						},
+						{
+							"at": [
+								-0.445,
+								0.318,
+								0.144
+							],
+							"channel": "trim",
+							"copies": 9,
+							"name": "Diamonds",
+							"rotate": [
+								0.0,
+								0.0,
+								45.0
+							],
+							"shape": "box",
+							"size": [
+								0.042,
+								0.042,
+								0.024
+							],
+							"step": [
+								0.13,
+								0.13,
+								-0.01
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								-0.46,
+								2.089,
+								0.0
+							],
+							"name": "NeckA",
+							"radius": 0.084,
+							"shape": "rod",
+							"start": [
+								-0.66,
+								2.1,
+								0.0
+							],
+							"tip": 0.078
+						},
+						{
+							"channel": "body",
+							"end": [
+								-0.3,
+								2.017,
+								0.0
+							],
+							"name": "NeckB",
+							"radius": 0.078,
+							"shape": "rod",
+							"start": [
+								-0.5,
+								2.098,
+								0.0
+							],
+							"tip": 0.075
+						},
+						{
+							"channel": "body",
+							"end": [
+								-0.14,
+								1.884,
+								0.0
+							],
+							"name": "NeckC",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								-0.34,
+								2.041,
+								0.0
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.02,
+								1.72,
+								0.0
+							],
+							"name": "NeckD",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								-0.18,
+								1.92,
+								0.0
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.18,
+								1.594,
+								0.0
+							],
+							"name": "NeckE",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								-0.02,
+								1.756,
+								0.0
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.34,
+								1.531,
+								0.0
+							],
+							"name": "NeckF",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								0.14,
+								1.619,
+								0.0
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.5,
+								1.529,
+								0.0
+							],
+							"name": "NeckG",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								0.3,
+								1.541,
+								0.0
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.66,
+								1.575,
+								0.0
+							],
+							"name": "NeckH",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								0.46,
+								1.525,
+								0.0
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.754,
+								1.633,
+								0.0
+							],
+							"name": "NeckI",
+							"radius": 0.075,
+							"shape": "rod",
+							"start": [
+								0.62,
+								1.559,
+								0.0
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.355,
+								0.475,
+								0.0
+							],
+							"name": "BassC",
+							"radius": 0.01,
+							"shape": "rod",
+							"start": [
+								-0.48,
+								2.09,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.29,
+								0.54,
+								0.0
+							],
+							"name": "BassD",
+							"radius": 0.008,
+							"shape": "rod",
+							"start": [
+								-0.4,
+								2.058,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.225,
+								0.605,
+								0.0
+							],
+							"name": "BassE",
+							"radius": 0.008,
+							"shape": "rod",
+							"start": [
+								-0.32,
+								2.025,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.16,
+								0.67,
+								0.0
+							],
+							"name": "BassF",
+							"radius": 0.009,
+							"shape": "rod",
+							"start": [
+								-0.24,
+								1.963,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.095,
+								0.735,
+								0.0
+							],
+							"name": "BassG",
+							"radius": 0.008,
+							"shape": "rod",
+							"start": [
+								-0.16,
+								1.9,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								-0.03,
+								0.8,
+								0.0
+							],
+							"name": "BassA",
+							"radius": 0.008,
+							"shape": "rod",
+							"start": [
+								-0.08,
+								1.82,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.035,
+								0.865,
+								0.0
+							],
+							"name": "BassB",
+							"radius": 0.008,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.74,
+								0.0
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.1,
+								0.93,
+								0.0
+							],
+							"name": "TrebleC",
+							"radius": 0.009,
+							"shape": "rod",
+							"start": [
+								0.08,
+								1.675,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.165,
+								0.995,
+								0.0
+							],
+							"name": "TrebleD",
+							"radius": 0.007,
+							"shape": "rod",
+							"start": [
+								0.16,
+								1.61,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.23,
+								1.06,
+								0.0
+							],
+							"name": "TrebleE",
+							"radius": 0.007,
+							"shape": "rod",
+							"start": [
+								0.24,
+								1.575,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.295,
+								1.125,
+								0.0
+							],
+							"name": "TrebleF",
+							"radius": 0.008,
+							"shape": "rod",
+							"start": [
+								0.32,
+								1.54,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.36,
+								1.19,
+								0.0
+							],
+							"name": "TrebleG",
+							"radius": 0.007,
+							"shape": "rod",
+							"start": [
+								0.4,
+								1.535,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.425,
+								1.255,
+								0.0
+							],
+							"name": "TrebleA",
+							"radius": 0.007,
+							"shape": "rod",
+							"start": [
+								0.48,
+								1.53,
+								0.0
+							]
+						},
+						{
+							"channel": "light",
+							"end": [
+								0.49,
+								1.32,
+								0.0
+							],
+							"name": "TrebleB",
+							"radius": 0.007,
+							"shape": "rod",
+							"start": [
+								0.56,
+								1.55,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-0.48,
+								2.09,
+								0.105
+							],
+							"name": "PegsA",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								-0.48,
+								2.09,
+								-0.089
+							],
+							"step": [
+								0.08,
+								-0.032,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-0.32,
+								2.025,
+								0.105
+							],
+							"name": "PegsB",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								-0.32,
+								2.025,
+								-0.089
+							],
+							"step": [
+								0.08,
+								-0.062,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								-0.16,
+								1.9,
+								0.105
+							],
+							"name": "PegsC",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								-0.16,
+								1.9,
+								-0.089
+							],
+							"step": [
+								0.08,
+								-0.08,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								0.0,
+								1.74,
+								0.105
+							],
+							"name": "PegsD",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.74,
+								-0.089
+							],
+							"step": [
+								0.08,
+								-0.065,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								0.16,
+								1.61,
+								0.105
+							],
+							"name": "PegsE",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								0.16,
+								1.61,
+								-0.089
+							],
+							"step": [
+								0.08,
+								-0.035,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								0.32,
+								1.54,
+								0.105
+							],
+							"name": "PegsF",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								0.32,
+								1.54,
+								-0.089
+							],
+							"step": [
+								0.08,
+								-0.005,
+								0.0
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								0.48,
+								1.53,
+								0.105
+							],
+							"name": "PegsG",
+							"radius": 0.023,
+							"shape": "rod",
+							"start": [
+								0.48,
+								1.53,
+								-0.089
+							],
+							"step": [
+								0.08,
+								0.02,
+								0.0
+							]
+						},
+						{
+							"at": [
+								0.737,
+								1.603,
+								0.0
+							],
+							"channel": "body",
+							"name": "Scroll",
+							"shape": "ball",
+							"size": [
+								0.208,
+								0.208,
+								0.196
+							]
+						},
+						{
+							"at": [
+								0.737,
+								1.603,
+								0.077
+							],
+							"axis": "z",
+							"channel": "trim",
+							"name": "Bezel",
+							"radius": 0.065,
+							"shape": "ring",
+							"tube": 0.015
+						},
+						{
+							"at": [
+								0.737,
+								1.603,
+								0.092
+							],
+							"channel": "accent",
+							"name": "Moonstone",
+							"shape": "ball",
+							"size": [
+								0.085,
+								0.085,
+								0.05
+							]
+						},
+						{
+							"at": [
+								-0.66,
+								2.1,
+								0.101
+							],
+							"axis": "z",
+							"channel": "trim",
+							"name": "Diadem",
+							"radius": 0.062,
+							"shape": "ring",
+							"tube": 0.016
+						},
+						{
+							"at": [
+								-0.66,
+								2.1,
+								0.12
+							],
+							"channel": "accent",
+							"name": "Sapphire",
+							"shape": "ball",
+							"size": [
+								0.083,
+								0.083,
+								0.05
+							]
+						}
+					],
+					"title": "Lyra"
+				},
+				"inks": {
+					"accent": "#77d9f2",
+					"body": "#172f59",
+					"dark": "#091733",
+					"light": "#ffe7ac",
+					"trim": "#d79b45"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 5,
+				"size": [
+					1.73,
+					2.53,
+					0.56
+				],
+				"slot": 0
+			},
+			"name": "Lyra",
+			"pos": [
+				9.0,
+				3.0
+			],
+			"zone": "main"
+		},
+		"orbit": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"at": [
+								0.0,
+								0.055,
+								-0.01
+							],
+							"channel": "dark",
+							"name": "Foot",
+							"shape": "ball",
+							"size": [
+								1.32,
+								0.11,
+								1.08
+							]
+						},
+						{
+							"at": [
+								0.0,
+								0.12,
+								-0.01
+							],
+							"channel": "body",
+							"name": "Plinth",
+							"shape": "ball",
+							"size": [
+								1.3,
+								0.28,
+								1.05
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								0.28,
+								-0.04
+							],
+							"name": "Collar",
+							"radius": 0.36,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.11,
+								-0.04
+							],
+							"tip": 0.25
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								0.57,
+								-0.04
+							],
+							"name": "Column",
+							"radius": 0.245,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.24,
+								-0.04
+							],
+							"tip": 0.115
+						},
+						{
+							"at": [
+								0.0,
+								0.54,
+								-0.04
+							],
+							"axis": "y",
+							"channel": "accent",
+							"name": "Inlay",
+							"radius": 0.13,
+							"shape": "ring",
+							"tube": 0.025
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								1.67,
+								-0.25
+							],
+							"name": "Neck",
+							"radius": 0.114,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.54,
+								-0.04
+							],
+							"tip": 0.08
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.265,
+								0.4
+							],
+							"name": "Switch",
+							"radius": 0.073,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.19,
+								0.348
+							]
+						},
+						{
+							"at": [
+								0.0,
+								0.295,
+								0.39
+							],
+							"channel": "light",
+							"detail": 2,
+							"name": "Indicator",
+							"rotate": [
+								34.0,
+								0.0,
+								0.0
+							],
+							"shape": "box",
+							"size": [
+								0.016,
+								0.016,
+								0.048
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.0,
+								1.65,
+								-0.105
+							],
+							"name": "Drive",
+							"radius": 0.23,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.65,
+								-0.5
+							],
+							"tip": 0.33
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								-0.49
+							],
+							"channel": "body",
+							"name": "Cowling",
+							"shape": "ball",
+							"size": [
+								0.46,
+								0.46,
+								0.35
+							],
+							"vary": 9
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.65,
+								0.389
+							],
+							"name": "Axle",
+							"radius": 0.12,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.65,
+								-0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								0.115
+							],
+							"axis": "z",
+							"channel": "trim",
+							"name": "Outer",
+							"radius": 0.9,
+							"shape": "ring",
+							"tube": 0.03
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								0.16
+							],
+							"axis": "z",
+							"channel": "accent",
+							"name": "Cage",
+							"radius": 0.9,
+							"shape": "ring",
+							"tube": 0.021
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								0.02
+							],
+							"axis": "z",
+							"channel": "trim",
+							"name": "Back",
+							"radius": 0.89,
+							"shape": "ring",
+							"tube": 0.014
+						},
+						{
+							"channel": "trim",
+							"copies": 12,
+							"end": [
+								0.0,
+								2.55,
+								0.019
+							],
+							"name": "Spokes",
+							"orbit": {
+								"at": [
+									0.0,
+									1.65,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.014,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.909,
+								-0.17
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 12,
+							"end": [
+								0.0,
+								2.55,
+								0.16
+							],
+							"name": "Ribs",
+							"orbit": {
+								"at": [
+									0.0,
+									1.65,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.012,
+							"shape": "rod",
+							"start": [
+								0.0,
+								2.54,
+								0.019
+							]
+						},
+						{
+							"at": [
+								0.087,
+								2.094,
+								0.108
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Blades",
+							"orbit": {
+								"at": [
+									0.0,
+									1.65,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								0.0,
+								-16.0,
+								-24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.763,
+								0.062
+							],
+							"vary": 6
+						},
+						{
+							"at": [
+								0.087,
+								2.094,
+								0.108
+							],
+							"channel": "light",
+							"copies": 4,
+							"detail": 2,
+							"name": "Stripes",
+							"orbit": {
+								"at": [
+									0.0,
+									1.65,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								0.0,
+								-16.0,
+								-24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.052,
+								0.63,
+								0.066
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								0.16
+							],
+							"channel": "dark",
+							"name": "Cap",
+							"shape": "ball",
+							"size": [
+								0.36,
+								0.36,
+								0.36
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								0.31
+							],
+							"axis": "z",
+							"channel": "accent",
+							"name": "Halo",
+							"radius": 0.64,
+							"shape": "ring",
+							"tube": 0.013
+						},
+						{
+							"channel": "trim",
+							"copies": 12,
+							"end": [
+								0.0,
+								2.291,
+								0.31
+							],
+							"name": "Screen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.65,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.011,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.79,
+								0.407
+							]
+						},
+						{
+							"channel": "trim",
+							"copies": 12,
+							"end": [
+								0.0,
+								2.55,
+								0.16
+							],
+							"name": "Edges",
+							"orbit": {
+								"at": [
+									0.0,
+									1.65,
+									0.0
+								],
+								"axis": "z"
+							},
+							"radius": 0.011,
+							"shape": "rod",
+							"start": [
+								0.0,
+								2.29,
+								0.31
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.65,
+								0.406
+							],
+							"axis": "z",
+							"channel": "accent",
+							"name": "Medallion",
+							"radius": 0.155,
+							"shape": "ring",
+							"tube": 0.029
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								1.65,
+								0.432
+							],
+							"name": "Badge",
+							"radius": 0.145,
+							"shape": "rod",
+							"start": [
+								0.0,
+								1.65,
+								0.38
+							]
+						},
+						{
+							"anchor": "Badge",
+							"at": [
+								0.0,
+								0.0,
+								0.041
+							],
+							"channel": "light",
+							"name": "Mark",
+							"shape": "ball",
+							"size": [
+								0.109,
+								0.109,
+								0.047
+							],
+							"vary": 30
+						}
+					],
+					"title": "Orbit"
+				},
+				"inks": {
+					"accent": "#ffbf5b",
+					"body": "#14a397",
+					"dark": "#112c3c",
+					"light": "#ffefbd",
+					"trim": "#8c5336"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.86,
+					2.58,
+					1.18
+				],
+				"slot": 0
+			},
+			"name": "Orbit",
+			"pos": [
+				-9.0,
+				-3.0
+			],
+			"zone": "main"
+		},
+		"tide": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"at": [
+								0.0,
+								1.37,
+								0.0
+							],
+							"channel": "light",
+							"name": "Envelope",
+							"shape": "ball",
+							"size": [
+								2.93,
+								1.084,
+								1.084
+							]
+						},
+						{
+							"anchor": "Envelope",
+							"at": [
+								0.0,
+								-0.048,
+								0.0
+							],
+							"channel": "body",
+							"name": "Bladder",
+							"shape": "ball",
+							"size": [
+								2.93,
+								1.084,
+								1.084
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.346,
+								0.0
+							],
+							"axis": "x",
+							"channel": "accent",
+							"name": "Spine",
+							"radius": 0.559,
+							"shape": "ring",
+							"tube": 0.035
+						},
+						{
+							"at": [
+								-0.59,
+								1.346,
+								0.0
+							],
+							"axis": "x",
+							"channel": "trim",
+							"copies": 2,
+							"name": "Harness",
+							"radius": 0.513,
+							"shape": "ring",
+							"step": [
+								1.18,
+								0.0,
+								0.0
+							],
+							"tube": 0.035
+						},
+						{
+							"at": [
+								-1.065,
+								1.346,
+								0.0
+							],
+							"axis": "x",
+							"channel": "accent",
+							"copies": 2,
+							"name": "Collars",
+							"radius": 0.389,
+							"shape": "ring",
+							"step": [
+								2.13,
+								0.0,
+								0.0
+							],
+							"tube": 0.028
+						},
+						{
+							"channel": "trim",
+							"copies": 2,
+							"end": [
+								0.285,
+								1.35,
+								0.554
+							],
+							"name": "Roundels",
+							"orbit": {
+								"at": [
+									0.285,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.168,
+							"shape": "rod",
+							"start": [
+								0.285,
+								1.35,
+								0.457
+							],
+							"tip": 0.147
+						},
+						{
+							"at": [
+								0.285,
+								1.35,
+								0.554
+							],
+							"axis": "z",
+							"channel": "accent",
+							"copies": 2,
+							"detail": 2,
+							"name": "Filigree",
+							"radius": 0.132,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.0,
+								-1.108
+							],
+							"tube": 0.011
+						},
+						{
+							"at": [
+								0.285,
+								1.35,
+								0.555
+							],
+							"bevel": 0.007,
+							"channel": "light",
+							"copies": 2,
+							"name": "Polaris",
+							"shape": "box",
+							"size": [
+								0.029,
+								0.195,
+								0.015
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.11
+							]
+						},
+						{
+							"at": [
+								0.285,
+								1.35,
+								0.555
+							],
+							"bevel": 0.005,
+							"channel": "light",
+							"copies": 2,
+							"name": "Equator",
+							"shape": "box",
+							"size": [
+								0.153,
+								0.029,
+								0.012
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.11
+							]
+						},
+						{
+							"at": [
+								0.285,
+								1.35,
+								0.566
+							],
+							"bevel": 0.007,
+							"channel": "accent",
+							"copies": 2,
+							"name": "Star",
+							"rotate": [
+								0.0,
+								0.0,
+								45.0
+							],
+							"shape": "box",
+							"size": [
+								0.068,
+								0.068,
+								0.019
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.132
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								1.486,
+								1.37,
+								0.0
+							],
+							"name": "Cowl",
+							"radius": 0.25,
+							"shape": "rod",
+							"start": [
+								1.31,
+								1.37,
+								0.0
+							],
+							"tip": 0.139
+						},
+						{
+							"channel": "accent",
+							"end": [
+								1.605,
+								1.37,
+								0.0
+							],
+							"name": "Bow",
+							"radius": 0.143,
+							"shape": "rod",
+							"start": [
+								1.478,
+								1.37,
+								0.0
+							],
+							"tip": 0.018
+						},
+						{
+							"at": [
+								-1.216,
+								1.662,
+								0.0
+							],
+							"bevel": 0.034,
+							"channel": "trim",
+							"name": "Rudder",
+							"rotate": [
+								0.0,
+								0.0,
+								26.0
+							],
+							"shape": "box",
+							"size": [
+								0.34,
+								0.72,
+								0.073
+							]
+						},
+						{
+							"at": [
+								-1.361,
+								1.956,
+								0.0
+							],
+							"bevel": 0.018,
+							"channel": "accent",
+							"name": "Crest",
+							"rotate": [
+								0.0,
+								0.0,
+								26.0
+							],
+							"shape": "box",
+							"size": [
+								0.35,
+								0.068,
+								0.083
+							]
+						},
+						{
+							"at": [
+								-1.218,
+								1.323,
+								0.465
+							],
+							"bevel": 0.032,
+							"channel": "trim",
+							"name": "Stabilizer",
+							"rotate": [
+								0.0,
+								-26.0,
+								0.0
+							],
+							"shape": "box",
+							"size": [
+								0.32,
+								0.076,
+								0.67
+							]
+						},
+						{
+							"at": [
+								-1.218,
+								1.323,
+								-0.465
+							],
+							"bevel": 0.032,
+							"channel": "trim",
+							"name": "Tailplane",
+							"rotate": [
+								0.0,
+								26.0,
+								0.0
+							],
+							"shape": "box",
+							"size": [
+								0.32,
+								0.076,
+								0.67
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-1.593,
+								1.37,
+								0.0
+							],
+							"name": "Bearing",
+							"radius": 0.229,
+							"shape": "rod",
+							"start": [
+								-1.33,
+								1.37,
+								0.0
+							],
+							"tip": 0.056
+						},
+						{
+							"channel": "dark",
+							"end": [
+								-1.724,
+								1.37,
+								0.0
+							],
+							"name": "Shaft",
+							"radius": 0.055,
+							"shape": "rod",
+							"start": [
+								-1.572,
+								1.37,
+								0.0
+							],
+							"tip": 0.057
+						},
+						{
+							"at": [
+								-1.684,
+								1.63,
+								0.0
+							],
+							"bevel": 0.023,
+							"channel": "body",
+							"copies": 3,
+							"name": "Propeller",
+							"orbit": {
+								"at": [
+									-1.684,
+									1.37,
+									0.0
+								],
+								"axis": "x"
+							},
+							"rotate": [
+								0.0,
+								22.0,
+								0.0
+							],
+							"shape": "box",
+							"size": [
+								0.054,
+								0.488,
+								0.106
+							]
+						},
+						{
+							"at": [
+								-1.684,
+								1.85,
+								0.0
+							],
+							"bevel": 0.018,
+							"channel": "accent",
+							"copies": 3,
+							"detail": 2,
+							"name": "Tips",
+							"orbit": {
+								"at": [
+									-1.684,
+									1.37,
+									0.0
+								],
+								"axis": "x"
+							},
+							"rotate": [
+								0.0,
+								22.0,
+								0.0
+							],
+							"shape": "box",
+							"size": [
+								0.06,
+								0.06,
+								0.105
+							]
+						},
+						{
+							"at": [
+								-1.713,
+								1.37,
+								0.0
+							],
+							"channel": "accent",
+							"name": "Hub",
+							"shape": "ball",
+							"size": [
+								0.142,
+								0.161,
+								0.161
+							]
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								0.425,
+								0.509,
+								0.197
+							],
+							"name": "Forelines",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.022,
+							"shape": "rod",
+							"start": [
+								0.59,
+								1.006,
+								0.321
+							],
+							"tip": 0.019
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-0.425,
+								0.509,
+								0.197
+							],
+							"name": "Aftlines",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"radius": 0.022,
+							"shape": "rod",
+							"start": [
+								-0.59,
+								1.006,
+								0.321
+							],
+							"tip": 0.019
+						},
+						{
+							"at": [
+								0.053,
+								0.148,
+								0.0
+							],
+							"channel": "dark",
+							"name": "Keel",
+							"shape": "ball",
+							"size": [
+								1.33,
+								0.301,
+								0.487
+							]
+						},
+						{
+							"at": [
+								0.047,
+								0.217,
+								0.0
+							],
+							"bevel": 0.079,
+							"channel": "body",
+							"name": "Gondola",
+							"shape": "box",
+							"size": [
+								1.248,
+								0.205,
+								0.453
+							]
+						},
+						{
+							"at": [
+								0.047,
+								0.29,
+								0.0
+							],
+							"bevel": 0.018,
+							"channel": "accent",
+							"name": "Gunwale",
+							"shape": "box",
+							"size": [
+								1.27,
+								0.046,
+								0.477
+							]
+						},
+						{
+							"at": [
+								0.021,
+								0.404,
+								0.0
+							],
+							"bevel": 0.036,
+							"channel": "trim",
+							"name": "Cabin",
+							"shape": "box",
+							"size": [
+								0.954,
+								0.23,
+								0.391
+							]
+						},
+						{
+							"at": [
+								-0.287,
+								0.406,
+								0.198
+							],
+							"bevel": 0.009,
+							"channel": "light",
+							"copies": 4,
+							"name": "Windows",
+							"shape": "box",
+							"size": [
+								0.155,
+								0.142,
+								0.021
+							],
+							"step": [
+								0.207,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"at": [
+								-0.287,
+								0.406,
+								-0.198
+							],
+							"bevel": 0.009,
+							"channel": "light",
+							"copies": 4,
+							"name": "Skylights",
+							"shape": "box",
+							"size": [
+								0.155,
+								0.142,
+								0.021
+							],
+							"step": [
+								0.207,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"at": [
+								0.021,
+								0.523,
+								0.0
+							],
+							"bevel": 0.018,
+							"channel": "accent",
+							"name": "Eaves",
+							"shape": "box",
+							"size": [
+								1.071,
+								0.052,
+								0.482
+							]
+						},
+						{
+							"at": [
+								0.021,
+								0.556,
+								0.0
+							],
+							"bevel": 0.022,
+							"channel": "dark",
+							"name": "Wheelhouse",
+							"shape": "box",
+							"size": [
+								1.015,
+								0.049,
+								0.453
+							]
+						},
+						{
+							"at": [
+								0.147,
+								0.255,
+								0.0
+							],
+							"bevel": 0.024,
+							"channel": "trim",
+							"name": "Wings",
+							"shape": "box",
+							"size": [
+								0.292,
+								0.061,
+								1.542
+							]
+						},
+						{
+							"at": [
+								0.147,
+								0.261,
+								-0.723
+							],
+							"bevel": 0.018,
+							"channel": "accent",
+							"copies": 2,
+							"name": "Flaps",
+							"shape": "box",
+							"size": [
+								0.283,
+								0.066,
+								0.081
+							],
+							"step": [
+								0.0,
+								0.0,
+								1.446
+							]
+						},
+						{
+							"channel": "body",
+							"copies": 2,
+							"end": [
+								0.344,
+								0.235,
+								0.525
+							],
+							"name": "Motors",
+							"radius": 0.064,
+							"shape": "rod",
+							"start": [
+								-0.064,
+								0.235,
+								0.525
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.05
+							],
+							"tip": 0.105
+						},
+						{
+							"at": [
+								0.344,
+								0.235,
+								0.525
+							],
+							"axis": "x",
+							"channel": "accent",
+							"copies": 2,
+							"detail": 2,
+							"name": "Vents",
+							"radius": 0.085,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.0,
+								-1.05
+							],
+							"tube": 0.021
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								0.352,
+								0.235,
+								0.525
+							],
+							"name": "Intakes",
+							"radius": 0.067,
+							"shape": "rod",
+							"start": [
+								0.339,
+								0.235,
+								0.525
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.05
+							],
+							"tip": 0.067
+						},
+						{
+							"at": [
+								0.149,
+								0.306,
+								0.723
+							],
+							"channel": "light",
+							"copies": 2,
+							"detail": 2,
+							"name": "Beacons",
+							"shape": "ball",
+							"size": [
+								0.093,
+								0.117,
+								0.093
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.446
+							],
+							"vary": 12
+						},
+						{
+							"channel": "dark",
+							"end": [
+								-0.303,
+								0.716,
+								0.0
+							],
+							"name": "Flue",
+							"radius": 0.054,
+							"shape": "rod",
+							"start": [
+								-0.303,
+								0.574,
+								0.0
+							],
+							"tip": 0.075
+						},
+						{
+							"at": [
+								-0.303,
+								0.713,
+								0.0
+							],
+							"axis": "y",
+							"channel": "accent",
+							"detail": 2,
+							"name": "Lip",
+							"radius": 0.072,
+							"shape": "ring",
+							"tube": 0.014
+						},
+						{
+							"at": [
+								0.629,
+								0.331,
+								0.0
+							],
+							"channel": "light",
+							"detail": 2,
+							"name": "Headlight",
+							"shape": "ball",
+							"size": [
+								0.112,
+								0.092,
+								0.134
+							],
+							"vary": 10
+						}
+					],
+					"title": "Tide"
+				},
+				"inks": {
+					"accent": "#f7b452",
+					"body": "#ca4f32",
+					"dark": "#1f2945",
+					"light": "#fff1c8",
+					"trim": "#265883"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					3.76,
+					2.34,
+					1.94
+				],
+				"slot": 0
+			},
+			"name": "Tide",
+			"pos": [
+				3.0,
+				3.0
+			],
+			"zone": "main"
+		},
+		"vector": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"at": [
+								0.0,
+								0.469,
+								0.0
+							],
+							"bevel": 0.058,
+							"channel": "dark",
+							"name": "Chassis",
+							"shape": "box",
+							"size": [
+								2.541,
+								0.226,
+								0.824
+							]
+						},
+						{
+							"at": [
+								0.0,
+								0.594,
+								0.0
+							],
+							"bevel": 0.035,
+							"channel": "trim",
+							"name": "Footboard",
+							"shape": "box",
+							"size": [
+								2.693,
+								0.164,
+								0.989
+							]
+						},
+						{
+							"at": [
+								0.0,
+								0.653,
+								0.0
+							],
+							"bevel": 0.012,
+							"channel": "accent",
+							"name": "Strip",
+							"shape": "box",
+							"size": [
+								2.703,
+								0.039,
+								1.003
+							]
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-0.843,
+								0.327,
+								-0.383
+							],
+							"name": "Drive",
+							"radius": 0.327,
+							"shape": "rod",
+							"start": [
+								-0.843,
+								0.327,
+								-0.522
+							],
+							"step": [
+								0.0,
+								0.0,
+								0.905
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.843,
+								0.327,
+								0.552
+							],
+							"name": "Driveface",
+							"radius": 0.278,
+							"shape": "rod",
+							"start": [
+								-0.843,
+								0.327,
+								-0.552
+							]
+						},
+						{
+							"at": [
+								-0.843,
+								0.327,
+								0.549
+							],
+							"axis": "z",
+							"channel": "accent",
+							"copies": 2,
+							"name": "Driverim",
+							"radius": 0.243,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.0,
+								-1.098
+							],
+							"tube": 0.014
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.843,
+								0.327,
+								0.58
+							],
+							"name": "Drivehub",
+							"radius": 0.077,
+							"shape": "rod",
+							"start": [
+								-0.843,
+								0.327,
+								-0.58
+							]
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								-0.064,
+								0.27,
+								-0.383
+							],
+							"name": "Crank",
+							"radius": 0.27,
+							"shape": "rod",
+							"start": [
+								-0.064,
+								0.27,
+								-0.522
+							],
+							"step": [
+								0.0,
+								0.0,
+								0.905
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								-0.064,
+								0.27,
+								0.552
+							],
+							"name": "Crankface",
+							"radius": 0.221,
+							"shape": "rod",
+							"start": [
+								-0.064,
+								0.27,
+								-0.552
+							]
+						},
+						{
+							"at": [
+								-0.064,
+								0.27,
+								0.549
+							],
+							"axis": "z",
+							"channel": "accent",
+							"copies": 2,
+							"name": "Crankrim",
+							"radius": 0.186,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.0,
+								-1.098
+							],
+							"tube": 0.014
+						},
+						{
+							"channel": "accent",
+							"end": [
+								-0.064,
+								0.27,
+								0.58
+							],
+							"name": "Crankhub",
+							"radius": 0.077,
+							"shape": "rod",
+							"start": [
+								-0.064,
+								0.27,
+								-0.58
+							]
+						},
+						{
+							"channel": "dark",
+							"copies": 2,
+							"end": [
+								0.66,
+								0.27,
+								-0.383
+							],
+							"name": "Pilot",
+							"radius": 0.27,
+							"shape": "rod",
+							"start": [
+								0.66,
+								0.27,
+								-0.522
+							],
+							"step": [
+								0.0,
+								0.0,
+								0.905
+							]
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.66,
+								0.27,
+								0.552
+							],
+							"name": "Pilotface",
+							"radius": 0.221,
+							"shape": "rod",
+							"start": [
+								0.66,
+								0.27,
+								-0.552
+							]
+						},
+						{
+							"at": [
+								0.66,
+								0.27,
+								0.549
+							],
+							"axis": "z",
+							"channel": "accent",
+							"copies": 2,
+							"name": "Pilotrim",
+							"radius": 0.186,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.0,
+								-1.098
+							],
+							"tube": 0.014
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.66,
+								0.27,
+								0.58
+							],
+							"name": "Pilothub",
+							"radius": 0.077,
+							"shape": "rod",
+							"start": [
+								0.66,
+								0.27,
+								-0.58
+							]
+						},
+						{
+							"at": [
+								-0.086,
+								0.188,
+								0.571
+							],
+							"bevel": 0.018,
+							"channel": "light",
+							"copies": 2,
+							"name": "Coupling",
+							"shape": "box",
+							"size": [
+								1.635,
+								0.054,
+								0.053
+							],
+							"step": [
+								0.0,
+								0.0,
+								-1.142
+							]
+						},
+						{
+							"channel": "dark",
+							"copies": 3,
+							"end": [
+								-0.841,
+								0.188,
+								0.608
+							],
+							"name": "Bolt",
+							"radius": 0.046,
+							"shape": "rod",
+							"start": [
+								-0.841,
+								0.188,
+								-0.608
+							],
+							"step": [
+								0.751,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"at": [
+								-0.828,
+								0.866,
+								0.0
+							],
+							"bevel": 0.043,
+							"channel": "trim",
+							"name": "Cab",
+							"shape": "box",
+							"size": [
+								0.956,
+								0.433,
+								0.899
+							]
+						},
+						{
+							"at": [
+								-0.828,
+								1.069,
+								0.0
+							],
+							"bevel": 0.021,
+							"channel": "accent",
+							"name": "Waist",
+							"shape": "box",
+							"size": [
+								0.995,
+								0.079,
+								0.946
+							]
+						},
+						{
+							"at": [
+								-1.211,
+								1.342,
+								0.382
+							],
+							"bevel": 0.024,
+							"channel": "body",
+							"copies": 2,
+							"name": "Pillar",
+							"shape": "box",
+							"size": [
+								0.151,
+								0.567,
+								0.118
+							],
+							"step": [
+								0.0,
+								0.0,
+								-0.764
+							]
+						},
+						{
+							"at": [
+								-0.449,
+								1.342,
+								0.382
+							],
+							"bevel": 0.024,
+							"channel": "body",
+							"copies": 2,
+							"name": "Jamb",
+							"shape": "box",
+							"size": [
+								0.142,
+								0.567,
+								0.118
+							],
+							"step": [
+								0.0,
+								0.0,
+								-0.764
+							]
+						},
+						{
+							"at": [
+								-0.462,
+								1.35,
+								0.0
+							],
+							"bevel": 0.019,
+							"channel": "body",
+							"name": "Enginehouse",
+							"shape": "box",
+							"size": [
+								0.137,
+								0.567,
+								0.696
+							]
+						},
+						{
+							"at": [
+								-0.829,
+								1.644,
+								0.0
+							],
+							"bevel": 0.054,
+							"channel": "dark",
+							"name": "Canopy",
+							"shape": "box",
+							"size": [
+								1.145,
+								0.168,
+								1.125
+							]
+						},
+						{
+							"at": [
+								-0.829,
+								1.739,
+								0.0
+							],
+							"bevel": 0.052,
+							"channel": "trim",
+							"name": "Roof",
+							"shape": "box",
+							"size": [
+								1.147,
+								0.124,
+								1.13
+							]
+						},
+						{
+							"at": [
+								-0.833,
+								1.808,
+								0.0
+							],
+							"bevel": 0.038,
+							"channel": "accent",
+							"name": "Hatch",
+							"shape": "box",
+							"size": [
+								0.51,
+								0.108,
+								0.541
+							],
+							"vary": 22
+						},
+						{
+							"at": [
+								-0.828,
+								0.866,
+								0.459
+							],
+							"axis": "z",
+							"channel": "light",
+							"copies": 2,
+							"name": "Medallion",
+							"radius": 0.115,
+							"shape": "ring",
+							"step": [
+								0.0,
+								0.0,
+								-0.918
+							],
+							"tube": 0.018
+						},
+						{
+							"at": [
+								-0.828,
+								0.866,
+								0.459
+							],
+							"bevel": 0.015,
+							"channel": "accent",
+							"copies": 2,
+							"name": "Diamond",
+							"rotate": [
+								0.0,
+								0.0,
+								45.0
+							],
+							"shape": "box",
+							"size": [
+								0.105,
+								0.105,
+								0.054
+							],
+							"step": [
+								0.0,
+								0.0,
+								-0.918
+							]
+						},
+						{
+							"channel": "body",
+							"end": [
+								1.102,
+								1.018,
+								0.0
+							],
+							"name": "Boiler",
+							"radius": 0.381,
+							"shape": "rod",
+							"start": [
+								-0.392,
+								1.018,
+								0.0
+							]
+						},
+						{
+							"channel": "accent",
+							"copies": 3,
+							"end": [
+								-0.199,
+								1.018,
+								0.0
+							],
+							"name": "Jacket",
+							"radius": 0.393,
+							"shape": "rod",
+							"start": [
+								-0.266,
+								1.018,
+								0.0
+							],
+							"step": [
+								0.555,
+								0.0,
+								0.0
+							]
+						},
+						{
+							"channel": "dark",
+							"end": [
+								1.205,
+								1.018,
+								0.0
+							],
+							"name": "Smokebox",
+							"radius": 0.394,
+							"shape": "rod",
+							"start": [
+								0.996,
+								1.018,
+								0.0
+							],
+							"tip": 0.377
+						},
+						{
+							"channel": "trim",
+							"end": [
+								1.246,
+								1.018,
+								0.0
+							],
+							"name": "Hatchplate",
+							"radius": 0.312,
+							"shape": "rod",
+							"start": [
+								1.199,
+								1.018,
+								0.0
+							]
+						},
+						{
+							"at": [
+								1.249,
+								1.018,
+								0.0
+							],
+							"axis": "x",
+							"channel": "accent",
+							"name": "Rim",
+							"radius": 0.273,
+							"shape": "ring",
+							"tube": 0.022
+						},
+						{
+							"channel": "dark",
+							"end": [
+								1.344,
+								1.018,
+								0.0
+							],
+							"name": "Lamp",
+							"radius": 0.143,
+							"shape": "rod",
+							"start": [
+								1.237,
+								1.018,
+								0.0
+							]
+						},
+						{
+							"anchor": "Lamp",
+							"at": [
+								0.048,
+								0.0,
+								0.0
+							],
+							"channel": "light",
+							"name": "Lantern",
+							"shape": "ball",
+							"size": [
+								0.114,
+								0.235,
+								0.235
+							],
+							"vary": 12
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.773,
+								1.718,
+								0.0
+							],
+							"name": "Funnel",
+							"radius": 0.132,
+							"shape": "rod",
+							"start": [
+								0.773,
+								1.323,
+								0.0
+							],
+							"tip": 0.196
+						},
+						{
+							"channel": "trim",
+							"end": [
+								0.773,
+								1.829,
+								0.0
+							],
+							"name": "Chimney",
+							"radius": 0.173,
+							"shape": "rod",
+							"start": [
+								0.773,
+								1.616,
+								0.0
+							],
+							"tip": 0.252
+						},
+						{
+							"at": [
+								0.773,
+								1.831,
+								0.0
+							],
+							"axis": "y",
+							"channel": "accent",
+							"name": "Lip",
+							"radius": 0.237,
+							"shape": "ring",
+							"tube": 0.027
+						},
+						{
+							"channel": "dark",
+							"end": [
+								0.773,
+								1.837,
+								0.0
+							],
+							"name": "Vent",
+							"radius": 0.195,
+							"shape": "rod",
+							"start": [
+								0.773,
+								1.824,
+								0.0
+							]
+						},
+						{
+							"channel": "accent",
+							"end": [
+								0.063,
+								1.528,
+								0.0
+							],
+							"name": "Whistle",
+							"radius": 0.141,
+							"shape": "rod",
+							"start": [
+								0.063,
+								1.356,
+								0.0
+							]
+						},
+						{
+							"at": [
+								0.063,
+								1.527,
+								0.0
+							],
+							"channel": "accent",
+							"name": "Dome",
+							"shape": "ball",
+							"size": [
+								0.284,
+								0.247,
+								0.284
+							],
+							"vary": 12
+						},
+						{
+							"at": [
+								1.299,
+								0.346,
+								0.0
+							],
+							"bevel": 0.035,
+							"channel": "trim",
+							"name": "Bumper",
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "box",
+							"size": [
+								0.184,
+								0.341,
+								1.03
+							]
+						},
+						{
+							"at": [
+								1.397,
+								0.375,
+								0.399
+							],
+							"bevel": 0.006,
+							"channel": "accent",
+							"copies": 7,
+							"detail": 2,
+							"name": "Stripe",
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "box",
+							"size": [
+								0.023,
+								0.265,
+								0.055
+							],
+							"step": [
+								0.0,
+								0.0,
+								-0.133
+							]
+						}
+					],
+					"title": "Vector"
+				},
+				"inks": {
+					"accent": "#ffb923",
+					"body": "#007d92",
+					"dark": "#17243b",
+					"light": "#fff3cb",
+					"trim": "#d63234"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					2.89,
+					1.94,
+					1.19
+				],
+				"slot": 0
+			},
+			"name": "Vector",
+			"pos": [
+				-3.0,
+				3.0
+			],
+			"zone": "main"
+		}
+	},
+	"quests": {},
+	"spawn": [
+		0.0,
+		7.0
+	],
+	"start": "main",
+	"theme": {
+		"graphics": "standard",
+		"mood": "neutral",
+		"notes": "",
+		"voice": "neutral"
+	},
+	"title": "Workshop Eight",
+	"version": 1,
+	"zones": {
+		"main": {
+			"name": "Main",
+			"style": "empty"
+		}
+	}
+}

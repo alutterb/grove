@@ -1,0 +1,98 @@
+{
+  "checks": 73,
+  "collision": {
+    "excluded": 5892,
+    "far": 1384,
+    "near": 6564
+  },
+  "commands": {
+    "Apply material": "Create a radio named Echo at (0, 0) with seed 40 and lagoon palette.\nApply oak material to props.echo.",
+    "Box collision": "Use box collision for props.orbit.",
+    "Change roughness": "Set the material roughness of part Blades of props.orbit to 0.3.",
+    "Clear material": "Clear the material of part Blades of props.orbit.",
+    "Custom material": "Apply brass material to part Blades of props.orbit with seed 4 and resolution 128 and roughness 0.4 and metallic 0.8 and tiles 2 and rotation 45 and relief 1 and tint #6688cc.",
+    "Exclude part": "Exclude part Blades from collision on props.orbit.",
+    "Fit collision  /  Far": "Use fitted collision for props.orbit at far detail.",
+    "Fit collision  /  Near": "Use fitted collision for props.orbit at near detail.",
+    "Include part": "Include part Blades in collision on props.orbit.",
+    "Layer materials": "Apply oak material to props.orbit.\nApply enamel material to the body of props.orbit.\nApply brass material to the trim of props.orbit.\nApply steel material to part Blades of props.orbit."
+  },
+  "draws": 781,
+  "events": {
+    "base": 395,
+    "box": 69,
+    "brass": 333,
+    "commands": 228,
+    "enamel": 302,
+    "exclude": 631,
+    "excluded": 565,
+    "far": 529,
+    "finish": 736,
+    "grazing": 194,
+    "layers": 102,
+    "light": 146,
+    "oak": 270,
+    "opening": 597,
+    "overlay": 423,
+    "palette": 37,
+    "rotate": 494,
+    "saved": 663,
+    "shell": 463,
+    "start": 0,
+    "steel": 364,
+    "tuning": 697
+  },
+  "failures": 0,
+  "frames": {
+    "palette": {
+      "frame": 49,
+      "sha256": "034075b2e368529980032c9ac259751c7918cbc50d1dca00f62188d92b9959cb"
+    },
+    "layers": {
+      "frame": 114,
+      "sha256": "7a898b6cc5be4f026cdbb0cc78a221479a2c737d265b1048c163dce052b145b0"
+    },
+    "grazing": {
+      "frame": 206,
+      "sha256": "81d4823460cd7f8354b8ca66fbe746f4fa0246b31ea280ead869f855d1ddbff9"
+    },
+    "steel": {
+      "frame": 376,
+      "sha256": "72e9706e58fbd9257834975a8ed5691fe678a357931db5b868ef720083f3a753"
+    },
+    "overlay": {
+      "frame": 435,
+      "sha256": "0375d77e9434daa5c6f53b35a1c8eac3062eeaca1762b9bce1dc3e70a87bc80e"
+    },
+    "shell": {
+      "frame": 475,
+      "sha256": "8a52cbdb3fc0562a5c0d4926fc52f427ed2d47680570b134bbd62ed6a63e9192"
+    },
+    "excluded": {
+      "frame": 577,
+      "sha256": "bfce4e598914c90342aadfccf78f511d7b1336fb2fb357b72a201cd3d7fca3bd"
+    },
+    "tuning": {
+      "frame": 709,
+      "sha256": "1668995f46edc580c3c2d64f5d3751ca62676aa13eb3a789c0b0ad1aaa4b3561"
+    }
+  },
+  "scripts": {
+    "tests/coating_studio_test.gd": "8369537b0d394535dcf0eb48ac89e90cc095e559071a24547dab297b3afb2f21",
+    "addons/grove/studio.gd": "72982b97aacb913f5198978764b3b5c48f50aeff3d1e9eafd5a07089cd14dfa1",
+    "addons/grove/atelier_board.gd": "063a529b33203c3148ff343029a95a1b6502c856f59701ce7b4de88f5f300ed3",
+    "docs/measurements/transfer_studio.gd": "4e0ba014bc362015980172af5e49ce687fb27c331f98ca7c1ffecea19f44c0b2",
+    "docs/measurements/05M-commands.txt": "b6e60c065e49f3f66f180959d8ddbd60319cf9bb07c7fca0b1d9c7f6fbd46549"
+  },
+  "transfer": {
+    "checks": 99,
+    "collision": {},
+    "commands": {},
+    "draws": 0,
+    "events": {},
+    "failures": 0
+  },
+  "passed": true,
+  "source_sha256": "12d79e3114c9c4cef92e08560a1c9a6b0f49e7df744b806ec3870e24a2ada04a",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>First game study · Grove</title>
+<style>
+:root{color-scheme:light;--ink:#182922;--muted:#55645b;--paper:#f6f5ef;--line:#d3dbd3;--pine:#164e3f;--green:#c4f6b8;--accent:#ffbd7b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+body>header,main,footer{width:min(1060px,93%);margin:auto}
+body>header{padding:22px 0 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:var(--pine);font-weight:800;font-size:21px}
+small,.small{font-size:14px;color:var(--muted)}
+.eyebrow{font:700 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.14em}
+h1{font:normal clamp(37px,5vw,59px)/1 Georgia,serif;letter-spacing:-.04em;margin:30px 0 12px}
+h2{font-size:19px;letter-spacing:-.015em;line-height:1.25;margin:0}
+p{margin:7px 0 15px}
+a{color:var(--pine);text-underline-offset:3px}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select,textarea{border:1px solid #93a199;border-radius:8px;background:#fff}
+button,select{min-height:44px;padding:8px 13px}
+button{cursor:pointer;font-weight:650}
+button:hover:not(:disabled){box-shadow:inset 0 0 0 2px currentColor}
+button:disabled{cursor:default;opacity:.54}
+button:focus-visible,select:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #d86f03;outline-offset:3px}
+select,textarea{display:block;width:100%;margin-top:7px;font-weight:400}
+textarea{padding:12px;min-height:111px;resize:vertical}
+label{display:block;font-weight:650;font-size:15px}
+.setup{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:23px 0 19px}
+.prompt{grid-column:1/-1;margin:0;border-left:3px solid #70a082;padding:5px 12px;font-size:15px}
+.grid{display:grid;grid-template-columns:.95fr 1.35fr;gap:20px;align-items:start}
+.card{padding:23px;border-radius:16px;border:1px solid var(--line);background:#fff}
+.timer{background:var(--pine);border-color:var(--pine);color:#fff}
+.timer .small,.timer .eyebrow{color:#dcf1e7}
+.timer .small{line-height:1.45;margin:13px 0 0}
+.timer button{border:0;color:#143c2c}
+.clock{font-size:clamp(50px,7vw,79px);font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-.05em;display:block;margin:8px 0}
+progress{accent-color:var(--green);display:block;height:8px;width:100%;border:0;margin-bottom:20px}
+.actions,.between{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+#start{background:var(--green);flex:1}
+#stop{background:var(--accent);flex:1}
+#help{margin-top:12px;width:100%;background:#ffffff12;border:1px solid #a4cfba;color:white}
+#help:disabled{opacity:.72}
+.notes{margin-top:17px}
+#marks{margin:12px 0}
+.mark{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-radius:0;border-bottom:1px solid var(--line);text-align:left;padding:12px 5px;align-items:center;font-size:15px}
+.mark small{display:block;font-weight:400;font-size:13px;line-height:1.4}
+.mark:disabled{opacity:.78}
+.mark[aria-pressed=true]{background:#eef8ed}
+.value{white-space:nowrap;color:var(--pine);font-size:14px;min-width:63px;text-align:center;font-variant-numeric:tabular-nums}
+#status{font-size:14px;margin-bottom:0}
+#download{background:var(--pine);color:#fff;width:100%}
+footer{padding:17px 0 30px;color:var(--muted);font-size:14px}
+@media(max-width:750px){.grid,.setup{grid-template-columns:1fr}.card{padding:17px}.eyebrow{font-size:11px}h1{margin-top:22px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<header>
+  <div class="brand"><svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true"><path fill="#164e3f" d="M14 0 1 21h9v10h8V21h9Z"/><path fill="#9ed286" d="M14 8 3 25h11Z"/></svg>Grove</div>
+  <span class="eyebrow">Playtest &nbsp; / &nbsp; Moderator sheet</span>
+  <span class="small">Offline · One session</span>
+</header>
+<main>
+  <h1>First game study</h1>
+  <p>Use a spare project. Start when the participant sees an empty sky and the task. Ask permission before taking notes.</p>
+  <section class="setup" aria-label="Study setup">
+    <label>Challenge
+      <select id="challenge">
+        <option value="tin_orchard">Tin Orchard · Crafting</option>
+        <option value="paper_moon">Paper Moon · Story</option>
+        <option value="bell_sprint">Bell Sprint · Timed course</option>
+      </select>
+    </label>
+    <label>Authoring method
+      <select id="method">
+        <option value="guided">Guided · Use the supplied English</option>
+        <option value="independent">Independent · Write your own English</option>
+        <option value="model">Model · Use your own prompt</option>
+      </select>
+    </label>
+    <p class="prompt" id="task" aria-live="polite"></p>
+  </section>
+  <div class="grid">
+    <div>
+      <section class="card timer" aria-labelledby="clocktitle">
+        <div class="between"><h2 class="eyebrow" id="clocktitle">Session time</h2><span id="state">Ready</span></div>
+        <span class="clock" id="time" role="timer">00:00</span>
+        <progress id="bar" value="0" max="600000" aria-label="Time toward ten minutes"></progress>
+        <div class="actions"><button id="start">Start</button><button id="stop" disabled>Finish</button></div>
+        <button id="help" disabled>Log a hint · 0</button>
+        <p class="small">Mark every moderator hint. The timer continues past ten minutes so you can observe recovery and export.</p>
+      </section>
+      <section class="card notes">
+        <label>Where did they pause?
+          <textarea id="notes" maxlength="2400" placeholder="What happened, what they expected, and what helped. Omit names, secrets and project text."></textarea>
+        </label>
+        <p class="small">Notes stay in memory until you reload or close the page. Review them before downloading.</p>
+        <button id="download" disabled>Download session JSON</button>
+      </section>
+    </div>
+    <section class="card" aria-labelledby="steps">
+      <div class="between"><h2 id="steps">Observed milestones</h2><strong id="count">0 / 7</strong></div>
+      <p class="small">Mark each event when it first happens. Select a marked row again to clear a mistake.</p>
+      <div id="marks"></div>
+      <p id="status" role="status">Waiting for the first playable outcome.</p>
+    </section>
+  </div>
+</main>
+<footer class="between">
+  <span>Keep a separate observation for each attempt. Reload to start over.</span>
+  <span><a href="PLAYTEST.md">Study guide</a> · <a href="PLAYTEST_NOTES.txt">Print sheet</a></span>
+</footer>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const challenge={
+ tin_orchard:["Build a game where the player combines two ingredients and offers the result to an object.","The player crafts and delivers the item."],
+ paper_moon:["Build a story where a character offers two different endings and remembers the choice.","The player reaches one ending and the character remembers."],
+ bell_sprint:["Build a timed uphill course with a turn, a finish and a way to retry.","The player reaches the finish before the deadline."]
+};
+const steps=[
+ ["preview","Previewed","Sees proposed changes before saving."],
+ ["apply","Applied","Saves the new game."],
+ ["play","First playable outcome",""],
+ ["edit","Changed one object","Reviews a personal edit and keeps unrelated work intact."],
+ ["reopen","Reopened","Verifies the saved design after closing and reopening."],
+ ["checks","Saved passing checks","Runs and saves a check for this design."],
+ ["export","Launched export","Opens the exported game outside the editor."]
+];
+let start=null,stop=null,marks={},hints=[],ticker=0;
+const elapsed=()=>start===null?0:Math.round((stop??performance.now())-start);
+const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(x=>String(x).padStart(2,"0")).join(":");
+const score=()=>({
+ first_outcome_ms:marks.play??null,
+ within_ten_minutes:marks.play===undefined?null:marks.play<=600000,
+ hints_until_outcome:hints.filter(ms=>ms<=(marks.play??Infinity)).length,
+ all_milestones:Object.keys(marks).length===steps.length
+});
+function tick(){
+ const ms=elapsed();
+ el("time").textContent=clock(ms);
+ el("bar").value=Math.min(600000,ms);
+ el("state").textContent=stop!==null?"Finished":start===null?"Ready":ms>600000?"Over ten minutes":"Running";
+}
+function refresh(){
+ const active=start!==null&&stop===null;
+ el("start").disabled=el("challenge").disabled=el("method").disabled=start!==null;
+ el("stop").disabled=el("help").disabled=!active;
+ el("download").disabled=stop===null;
+ el("help").textContent="Log a hint · "+hints.length;
+ el("count").textContent=Object.keys(marks).length+" / "+steps.length;
+ const [prompt,signal]=challenge[el("challenge").value];
+ el("task").textContent=prompt+(el("method").value==="guided"?" Give the participant the matching sample and check files.":" Keep sample solutions out of view.");
+ for(const [id,title,description] of steps){
+   const row=el(id),done=marks[id]!==undefined;
+   row.disabled=!active;
+   row.setAttribute("aria-pressed",String(done));
+   row.querySelector("small").textContent=description||signal;
+   row.querySelector(".value").textContent=done?"✓ "+clock(marks[id]):"Mark";
+ }
+ const data=score();
+ el("status").textContent=data.within_ten_minutes===null?
+   (stop===null?"Waiting for the first playable outcome.":"Session ended before a playable outcome was recorded."):
+   "First outcome at "+clock(marks.play)+(data.within_ten_minutes?" · Within ten minutes":" · Over ten minutes")+" · Hints by then "+data.hints_until_outcome;
+ tick();
+}
+for(const [id,title] of steps){
+ const row=document.createElement("button");
+ row.className="mark";row.id=id;
+ const label=document.createElement("span"),value=document.createElement("span");
+ label.textContent=title;
+ label.append(document.createElement("small"));
+ value.className="value";
+ row.append(label,value);
+ row.onclick=()=>{if(marks[id]===undefined)marks[id]=elapsed();else delete marks[id];refresh()};
+ el("marks").append(row);
+}
+el("challenge").onchange=el("method").onchange=refresh;
+el("start").onclick=()=>{start=performance.now();refresh();ticker=setInterval(tick,250);el("preview").focus()};
+el("stop").onclick=()=>{stop=performance.now();clearInterval(ticker);refresh();el("notes").focus()};
+el("help").onclick=()=>{hints.push(elapsed());refresh()};
+el("download").onclick=()=>{
+ const record={version:1,source:"moderator",challenge:el("challenge").value,method:el("method").value,
+   duration_ms:elapsed(),milestones_ms:marks,hints_ms:hints,outcome:score(),notes:el("notes").value.trim()};
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)+"\n"],{type:"application/json"}));
+ link.download="grove-"+record.challenge+"-"+record.method+".json";
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+refresh();
+</script>
+</html>

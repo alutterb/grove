@@ -1,0 +1,678 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "probe_sha256": "0bae96cf0e8e6f99b26f88652e36e1b8335447ee7b3818c7c5640064a3bacdf3",
+  "result": {
+    "cases": 9,
+    "cases_sha256": "d540445a714cb2c20c06cdaf527be71534cc22efcb04d21e4a828c1e13d0301a",
+    "checks": 425,
+    "elapsed_ms": 38355,
+    "failures": 0,
+    "history_edits": 28,
+    "passed_cases": 18,
+    "previous_props": 305,
+    "previous_zones": 9,
+    "repeats": 2,
+    "rows": [
+      {
+        "case": "return",
+        "diagnostic": "",
+        "draft": "f7b596916b76280f7f62612ed3179eb14e37baf2c1f78d9a20938d79848ae460",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 36.217,
+            "objective": "goal.noon_bell",
+            "passed": true,
+            "reason": "",
+            "ticks": 949
+          }
+        ]
+      },
+      {
+        "case": "forward",
+        "diagnostic": "",
+        "draft": "a5f9bd3dfa33536aafcc524d503f47a8dbf8f59a7efc85b5ad3750655cf46eb0",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "writing",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 12.958,
+            "objective": "goal.sound_check",
+            "passed": true,
+            "reason": "",
+            "ticks": 308
+          }
+        ]
+      },
+      {
+        "case": "delivery",
+        "diagnostic": "",
+        "draft": "809bc20729d1dbfff544e0b94658b2fc31c6c170cd2914ea235f49b22ef5f217",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay",
+          "quests"
+        ],
+        "traces": [
+          {
+            "meters": 35.113,
+            "objective": "second_edition.done",
+            "passed": true,
+            "reason": "",
+            "ticks": 1024
+          }
+        ]
+      },
+      {
+        "case": "gate",
+        "diagnostic": "",
+        "draft": "494fcb87ff5ffb00878f136efddb38ebc9bc6719d63de759afc1343a0483ec25",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 3.528,
+            "objective": "goal.sprout",
+            "passed": true,
+            "reason": "",
+            "ticks": 96
+          },
+          {
+            "meters": 13.018,
+            "objective": "goal.watering",
+            "passed": true,
+            "reason": "",
+            "ticks": 309
+          }
+        ]
+      },
+      {
+        "case": "ambiguous",
+        "diagnostic": "Sentence 2 · Line 1 · Several records match “Marker”. Use the exact path, such as props.row_0_0.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "protected",
+        "diagnostic": "Sentence 3 · Protected record props.copper would change. Remove the edit or its protection.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "locked",
+        "diagnostic": "No route found for goal.escape. Check gates and return travel. No edits saved.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "unsupported",
+        "diagnostic": "Sentence 2 · Line 1 · I couldn't parse “Let every surface compose a different four-part harmony when rain hits it”. Use one instruction per line. See docs/PHRASES.md and docs/LIVING.md for examples.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "missing",
+        "diagnostic": "Sentence 2 · Line 1 · Unknown reference “Phantom”. Create it first or check the name.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "return",
+        "diagnostic": "",
+        "draft": "f7b596916b76280f7f62612ed3179eb14e37baf2c1f78d9a20938d79848ae460",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 36.217,
+            "objective": "goal.noon_bell",
+            "passed": true,
+            "reason": "",
+            "ticks": 949
+          }
+        ]
+      },
+      {
+        "case": "forward",
+        "diagnostic": "",
+        "draft": "a5f9bd3dfa33536aafcc524d503f47a8dbf8f59a7efc85b5ad3750655cf46eb0",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "writing",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 12.958,
+            "objective": "goal.sound_check",
+            "passed": true,
+            "reason": "",
+            "ticks": 308
+          }
+        ]
+      },
+      {
+        "case": "delivery",
+        "diagnostic": "",
+        "draft": "809bc20729d1dbfff544e0b94658b2fc31c6c170cd2914ea235f49b22ef5f217",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay",
+          "quests"
+        ],
+        "traces": [
+          {
+            "meters": 35.113,
+            "objective": "second_edition.done",
+            "passed": true,
+            "reason": "",
+            "ticks": 1024
+          }
+        ]
+      },
+      {
+        "case": "gate",
+        "diagnostic": "",
+        "draft": "494fcb87ff5ffb00878f136efddb38ebc9bc6719d63de759afc1343a0483ec25",
+        "held": false,
+        "history": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 3.528,
+            "objective": "goal.sprout",
+            "passed": true,
+            "reason": "",
+            "ticks": 96
+          },
+          {
+            "meters": 13.018,
+            "objective": "goal.watering",
+            "passed": true,
+            "reason": "",
+            "ticks": 309
+          }
+        ]
+      },
+      {
+        "case": "ambiguous",
+        "diagnostic": "Sentence 2 · Line 1 · Several records match “Marker”. Use the exact path, such as props.row_0_0.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "protected",
+        "diagnostic": "Sentence 3 · Protected record props.copper would change. Remove the edit or its protection.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "locked",
+        "diagnostic": "No route found for goal.escape. Check gates and return travel. No edits saved.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "unsupported",
+        "diagnostic": "Sentence 2 · Line 1 · I couldn't parse “Let every surface compose a different four-part harmony when rain hits it”. Use one instruction per line. See docs/PHRASES.md and docs/LIVING.md for examples.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "missing",
+        "diagnostic": "Sentence 2 · Line 1 · Unknown reference “Phantom”. Create it first or check the name.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      }
+    ]
+  },
+  "first_evaluation": {
+    "cases": 9,
+    "cases_sha256": "d540445a714cb2c20c06cdaf527be71534cc22efcb04d21e4a828c1e13d0301a",
+    "checks": 401,
+    "elapsed_ms": 26864,
+    "failures": 34,
+    "history_edits": 28,
+    "passed_cases": 4,
+    "previous_props": 305,
+    "previous_zones": 9,
+    "repeats": 2,
+    "rows": [
+      {
+        "case": "return",
+        "diagnostic": "",
+        "draft": "f7b596916b76280f7f62612ed3179eb14e37baf2c1f78d9a20938d79848ae460",
+        "held": false,
+        "issues": [
+          "Preview preserves disk",
+          "Operation replay matches proposal",
+          "Only additions allowed, found World.spawn",
+          "All and only requested records"
+        ],
+        "ok": false,
+        "pass": 1,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 36.217,
+            "objective": "goal.noon_bell",
+            "passed": true,
+            "reason": "",
+            "ticks": 949
+          }
+        ]
+      },
+      {
+        "case": "forward",
+        "diagnostic": "",
+        "draft": "a5f9bd3dfa33536aafcc524d503f47a8dbf8f59a7efc85b5ad3750655cf46eb0",
+        "held": false,
+        "issues": [
+          "Preview preserves disk",
+          "Operation replay matches proposal",
+          "Only additions allowed, found World.spawn",
+          "All and only requested records"
+        ],
+        "ok": false,
+        "pass": 1,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "writing",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 12.958,
+            "objective": "goal.sound_check",
+            "passed": true,
+            "reason": "",
+            "ticks": 308
+          }
+        ]
+      },
+      {
+        "case": "delivery",
+        "diagnostic": "",
+        "draft": "809bc20729d1dbfff544e0b94658b2fc31c6c170cd2914ea235f49b22ef5f217",
+        "held": false,
+        "history": true,
+        "issues": [
+          "Independently reopened result",
+          "Redo restores draft",
+          "Rejected stale save was inert"
+        ],
+        "ok": false,
+        "pass": 1,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay",
+          "quests"
+        ],
+        "traces": [
+          {
+            "meters": 35.113,
+            "objective": "second_edition.done",
+            "passed": true,
+            "reason": "",
+            "ticks": 1024
+          }
+        ]
+      },
+      {
+        "case": "gate",
+        "diagnostic": "",
+        "draft": "494fcb87ff5ffb00878f136efddb38ebc9bc6719d63de759afc1343a0483ec25",
+        "held": false,
+        "history": true,
+        "issues": [
+          "Independently reopened result",
+          "Redo restores draft",
+          "Rejected stale save was inert"
+        ],
+        "ok": false,
+        "pass": 1,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 3.528,
+            "objective": "goal.sprout",
+            "passed": true,
+            "reason": "",
+            "ticks": 96
+          },
+          {
+            "meters": 13.018,
+            "objective": "goal.watering",
+            "passed": true,
+            "reason": "",
+            "ticks": 309
+          }
+        ]
+      },
+      {
+        "case": "ambiguous",
+        "diagnostic": "Sentence 2 · Line 1 · Several records match “Marker”. Use the exact path, such as props.row_0_0.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "protected",
+        "diagnostic": "Sentence 3 · Protected record props.copper would change. Remove the edit or its protection.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "locked",
+        "diagnostic": "No route found for goal.escape. Check gates and return travel. No edits saved.",
+        "held": true,
+        "issues": [
+          "Preview preserves disk"
+        ],
+        "ok": false,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "unsupported",
+        "diagnostic": "Sentence 2 · Line 1 · I couldn't parse “Let every surface compose a different four-part harmony when rain hits it”. Use one instruction per line. See docs/PHRASES.md and docs/LIVING.md for examples.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [
+          "Preview preserves disk"
+        ],
+        "ok": false,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "missing",
+        "diagnostic": "Sentence 2 · Line 1 · Unknown reference “Phantom”. Create it first or check the name.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [
+          "Preview preserves disk"
+        ],
+        "ok": false,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "case": "return",
+        "diagnostic": "",
+        "draft": "f7b596916b76280f7f62612ed3179eb14e37baf2c1f78d9a20938d79848ae460",
+        "held": false,
+        "issues": [
+          "Preview preserves disk",
+          "Operation replay matches proposal",
+          "Only additions allowed, found World.spawn",
+          "All and only requested records"
+        ],
+        "ok": false,
+        "pass": 2,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 36.217,
+            "objective": "goal.noon_bell",
+            "passed": true,
+            "reason": "",
+            "ticks": 949
+          }
+        ]
+      },
+      {
+        "case": "forward",
+        "diagnostic": "",
+        "draft": "a5f9bd3dfa33536aafcc524d503f47a8dbf8f59a7efc85b5ad3750655cf46eb0",
+        "held": false,
+        "issues": [
+          "Preview preserves disk",
+          "Operation replay matches proposal",
+          "Only additions allowed, found World.spawn",
+          "All and only requested records"
+        ],
+        "ok": false,
+        "pass": 2,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "writing",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 12.958,
+            "objective": "goal.sound_check",
+            "passed": true,
+            "reason": "",
+            "ticks": 308
+          }
+        ]
+      },
+      {
+        "case": "delivery",
+        "diagnostic": "",
+        "draft": "809bc20729d1dbfff544e0b94658b2fc31c6c170cd2914ea235f49b22ef5f217",
+        "held": false,
+        "history": true,
+        "issues": [
+          "Independently reopened result",
+          "Redo restores draft",
+          "Rejected stale save was inert"
+        ],
+        "ok": false,
+        "pass": 2,
+        "repairs": 1,
+        "roles": [
+          "level",
+          "gameplay",
+          "quests"
+        ],
+        "traces": [
+          {
+            "meters": 35.113,
+            "objective": "second_edition.done",
+            "passed": true,
+            "reason": "",
+            "ticks": 1024
+          }
+        ]
+      },
+      {
+        "case": "gate",
+        "diagnostic": "",
+        "draft": "494fcb87ff5ffb00878f136efddb38ebc9bc6719d63de759afc1343a0483ec25",
+        "held": false,
+        "history": true,
+        "issues": [
+          "Independently reopened result",
+          "Redo restores draft",
+          "Rejected stale save was inert"
+        ],
+        "ok": false,
+        "pass": 2,
+        "repairs": 0,
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "traces": [
+          {
+            "meters": 3.528,
+            "objective": "goal.sprout",
+            "passed": true,
+            "reason": "",
+            "ticks": 96
+          },
+          {
+            "meters": 13.018,
+            "objective": "goal.watering",
+            "passed": true,
+            "reason": "",
+            "ticks": 309
+          }
+        ]
+      },
+      {
+        "case": "ambiguous",
+        "diagnostic": "Sentence 2 · Line 1 · Several records match “Marker”. Use the exact path, such as props.row_0_0.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "protected",
+        "diagnostic": "Sentence 3 · Protected record props.copper would change. Remove the edit or its protection.",
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "locked",
+        "diagnostic": "No route found for goal.escape. Check gates and return travel. No edits saved.",
+        "held": true,
+        "issues": [
+          "Preview preserves disk"
+        ],
+        "ok": false,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "unsupported",
+        "diagnostic": "Sentence 2 · Line 1 · I couldn't parse “Let every surface compose a different four-part harmony when rain hits it”. Use one instruction per line. See docs/PHRASES.md and docs/LIVING.md for examples.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [
+          "Preview preserves disk"
+        ],
+        "ok": false,
+        "pass": 2,
+        "traces": []
+      },
+      {
+        "case": "missing",
+        "diagnostic": "Sentence 2 · Line 1 · Unknown reference “Phantom”. Create it first or check the name.\nNo partial edits were applied.",
+        "held": true,
+        "issues": [
+          "Preview preserves disk"
+        ],
+        "ok": false,
+        "pass": 2,
+        "traces": []
+      }
+    ]
+  },
+  "first_probe_sha256": "ccef1283af2e400ae3c9c3bb561b4a25656cce800718ed050feb07b5e2e268b0",
+  "source_sha256": "48d14feaeab4962dbbbdc9734a537425fa39c2889a986f9fc42e6384be2e9b43"
+}

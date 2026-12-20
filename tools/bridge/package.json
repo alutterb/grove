@@ -1,0 +1,9 @@
+{
+  "name": "grove-godot-bridge",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node bridge.mjs", "test": "node --test bridge.test.mjs" },
+  "dependencies": { "node-llama-cpp": "3.22.4" }
+}

@@ -1,0 +1,228 @@
+{
+  "trials": [
+    {
+      "design": {
+        "parts": [
+          {
+            "at": [
+              0.0,
+              0.07,
+              0.0
+            ],
+            "channel": "light",
+            "name": "base",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              0.28,
+              0.0
+            ],
+            "channel": "light",
+            "name": "head",
+            "shape": "box",
+            "size": [
+              0.28,
+              0.28,
+              0.28
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              0.49,
+              0.0
+            ],
+            "channel": "light",
+            "name": "snowball1",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              0.63,
+              0.0
+            ],
+            "channel": "light",
+            "name": "snowball2",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          }
+        ],
+        "title": "Canvas"
+      },
+      "model": "qwen15.gguf",
+      "prompt": "Assemble a snow figure with two stacked white snowballs, a large base and a smaller head. Use the light channel.",
+      "triangles": 48
+    },
+    {
+      "design": {
+        "parts": [
+          {
+            "at": [
+              0.0,
+              0.07,
+              0.0
+            ],
+            "channel": "trim",
+            "name": "wooden_seat",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              0.21,
+              0.0
+            ],
+            "channel": "trim",
+            "name": "support_1",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              0.35,
+              0.0
+            ],
+            "channel": "trim",
+            "name": "support_2",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          }
+        ],
+        "title": "Canvas"
+      },
+      "model": "qwen15.gguf",
+      "prompt": "Design a low bench from named parts. Use a wide wooden seat on two shorter box supports at opposite ends.",
+      "triangles": 36
+    },
+    {
+      "design": {
+        "parts": [
+          {
+            "at": [
+              0.0,
+              0.07,
+              0.0
+            ],
+            "channel": "light",
+            "name": "base",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              0.59,
+              0.0
+            ],
+            "channel": "light",
+            "name": "head",
+            "shape": "ball",
+            "size": [
+              0.9,
+              0.9,
+              0.9
+            ]
+          },
+          {
+            "at": [
+              0.0,
+              1.09,
+              0.0
+            ],
+            "channel": "light",
+            "name": "body",
+            "shape": "box",
+            "size": [
+              0.82,
+              0.1,
+              0.82
+            ]
+          },
+          {
+            "at": [
+              -0.92,
+              1.21,
+              0.0
+            ],
+            "channel": "trim",
+            "copies": 2,
+            "name": "snowballs",
+            "shape": "box",
+            "size": [
+              1.6,
+              0.14,
+              0.75
+            ],
+            "step": [
+              1.84,
+              0,
+              0
+            ]
+          }
+        ],
+        "title": "Canvas"
+      },
+      "model": "qwen.gguf",
+      "prompt": "Assemble a snow figure with two stacked white snowballs, a large base and a smaller head. Use the light channel.",
+      "triangles": 216
+    },
+    {
+      "error": "Use unique part names of 1 to 40 characters.",
+      "model": "qwen.gguf",
+      "prompt": "Design a low bench from named parts. Use a wide wooden seat on two shorter box supports at opposite ends."
+    }
+  ],
+  "scripts": {
+    "docs/measurements/assembly_inference.gd": "54cbfe9facfaf2c0eeeac9674a1fe1d3dfd44263748a308dc5ec1d8973f55137",
+    "addons/grove/assembly_model.gd": "160cd8aa9fca293117a8fc83ad87ee602409c0f2ff4ce19dc2b528a720cdef9a",
+    "addons/grove/model.gd": "4fde5f3bbfa18d62b51bbdcc301c3c9ff74031d63bf79564fddd8fd7e28575c5"
+  },
+  "briefs_matched": 0,
+  "proposals": 3,
+  "review": [
+    "The model used boxes for both snowballs.",
+    "The two supports are stacked on the seat.",
+    "The head is round but the lower layer is a flat box. The draft includes surplus pieces.",
+    "Rejected because the proposed names were not unique."
+  ],
+  "models": {
+    "qwen15.gguf": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "qwen.gguf": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+  },
+  "status": "Free-form prompt fidelity failed. These are observations, not passing checks."
+}

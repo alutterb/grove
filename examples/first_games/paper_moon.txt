@@ -1,0 +1,43 @@
+Call the game "Paper Moon".
+Disable combat, inventory and progression.
+Enable journal.
+Set the theme to dreamlike, standard graphics, poetic.
+Set the style of Main to desert.
+Set the description of Main to "Approach Orla. Choose where the last letter goes."
+Start in Main at (0, 6).
+Start the clock at 18:30.
+Freeze time.
+Enable daylight.
+
+Add an actor named Orla at (0, 1).
+Rig Orla as a tall pilot.
+Color Orla teal.
+Make Orla look curious.
+Attach a gold lantern to Orla's left hand.
+Have Orla wave with her right hand.
+Add a quest named Post.
+Add final stage home to Post: "The letter goes home. A kitchen light burns through the night."
+Add final stage sky to Post: "The letter goes up. Your old address is a constellation."
+Add dialogue offer for Orla: "One letter left. Your grandmother wrote it before we moved the town. Shall I send it to the old house or fold it into a moon?"
+Add dialogue window for Orla: "Look. Someone in the empty house has just put the kettle on."
+Add dialogue stars for Orla: "I left the stamp on. From down here it looks like a tiny blue sea."
+Connect Orla to offer.
+Add choice "Slip it under the door." to offer if Post is none then set Post to home and set lamp true -> window.
+Add choice "Fold it into a moon." to offer if Post is none then set Post to sky and set orbit true -> stars.
+Add choice "Is anyone there?" to offer if Post is home -> window.
+Add choice "Can you see it?" to offer if Post is sky -> stars.
+
+Add a gold sphere named Moon at (0, -12) at elevation 4.
+Scale Moon to 4.
+Add a house named House at (-7, -7).
+Add an antenna named Postmark at (6, -8).
+Add a column named Hearth at (-3, -2).
+Finish Hearth with weathered copper.
+When lamp is true finish Hearth with brushed brass.
+Add a column named Beacon at (3, -2).
+Finish Beacon with weathered copper.
+When orbit is true finish Beacon with polished jade marble.
+Add a gold lantern named Candle at (-2.4, 2).
+Add a blue lantern named Ink at (2.4, 2).
+Add a silver rock named Meteor at (5, -2).
+Add a cactus named Stamp at (-6, -1).

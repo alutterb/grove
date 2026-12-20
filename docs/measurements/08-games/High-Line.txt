@@ -1,0 +1,68 @@
+Name the game High Line.
+Set the style of Main to industrial.
+Set the mood to cozy.
+Enable streaming.
+Set the world extent to 272 meters.
+Set the cell size to 8 meters.
+Set the active radius to 2.
+Set the prefetch radius to 3.
+Load 8 models per frame.
+Set the world partition size to 8 meters.
+Set the page cache to 12 pages.
+Prefetch 1 partition ring.
+Set the clock to 09:00.
+Set the clock rate to 1 minute per second.
+Start in Main at (4, 76).
+Build a 4 by 8 gallery staircase named South Stair at (4, 68) from elevation 0 to 4 facing north.
+Build a 4 by 8 workshop ramp named North Ramp at (4, -68) from elevation 0 to 4 facing south.
+Build a 4 by 8 studio footbridge named Span0 at (4, 60) at elevation 4.
+Paint Span0 #c27051.
+Build an 8 by 8 studio tunnel named Passage0 at (4, 52) at elevation 0.
+Disable roof on Passage0.
+Build an 8 by 8 studio room named Salon0 at (4, 52) at elevation 4.
+Paint Salon0 #c27051.
+Add a gold lantern named Sconce0 at (1, 52) at elevation 4.
+Add a cyan lantern named Beacon0 at (7, 52) at elevation 0.
+Build a 4 by 8 studio footbridge named Span2 at (4, 44) at elevation 4.
+Paint Span2 #c27051.
+Build a 6 by 8 studio room named Arcade0 at (4, 36) at elevation 0.
+Disable roof on Arcade0.
+Build a 6 by 8 studio deck named Terrace0 at (4, 36) at elevation 4.
+Build a 4 by 8 gallery footbridge named Span4 at (4, 28) at elevation 4.
+Paint Span4 #5c9e9c.
+Build an 8 by 8 gallery tunnel named Passage1 at (4, 20) at elevation 0.
+Disable roof on Passage1.
+Build an 8 by 8 gallery room named Salon1 at (4, 20) at elevation 4.
+Paint Salon1 #5c9e9c.
+Add a gold lantern named Sconce1 at (1, 20) at elevation 4.
+Add a cyan lantern named Beacon1 at (7, 20) at elevation 0.
+Build a 4 by 8 gallery footbridge named Span6 at (4, 12) at elevation 4.
+Paint Span6 #5c9e9c.
+Build a 6 by 8 gallery room named Arcade1 at (4, 4) at elevation 0.
+Disable roof on Arcade1.
+Build a 6 by 8 gallery deck named Terrace1 at (4, 4) at elevation 4.
+Build a 4 by 8 lodge footbridge named Span8 at (4, -4) at elevation 4.
+Paint Span8 #e5ac54.
+Build an 8 by 8 lodge tunnel named Passage2 at (4, -12) at elevation 0.
+Disable roof on Passage2.
+Build an 8 by 8 lodge room named Salon2 at (4, -12) at elevation 4.
+Paint Salon2 #e5ac54.
+Add a gold lantern named Sconce2 at (1, -12) at elevation 4.
+Add a cyan lantern named Beacon2 at (7, -12) at elevation 0.
+Build a 4 by 8 lodge footbridge named Span10 at (4, -20) at elevation 4.
+Paint Span10 #e5ac54.
+Build a 6 by 8 lodge room named Arcade2 at (4, -28) at elevation 0.
+Disable roof on Arcade2.
+Build a 6 by 8 lodge deck named Terrace2 at (4, -28) at elevation 4.
+Build a 4 by 8 workshop footbridge named Span12 at (4, -36) at elevation 4.
+Paint Span12 #ce795c.
+Build an 8 by 8 workshop tunnel named Passage3 at (4, -44) at elevation 0.
+Disable roof on Passage3.
+Build an 8 by 8 workshop room named Salon3 at (4, -44) at elevation 4.
+Paint Salon3 #ce795c.
+Add a gold lantern named Sconce3 at (1, -44) at elevation 4.
+Add a cyan lantern named Beacon3 at (7, -44) at elevation 0.
+Build a 4 by 8 workshop footbridge named Span14 at (4, -52) at elevation 4.
+Paint Span14 #ce795c.
+Build a 4 by 8 workshop footbridge named Span15 at (4, -60) at elevation 4.
+Paint Span15 #ce795c.

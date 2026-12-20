@@ -1,0 +1,4 @@
+Set the text of props.score41 to "Movement 5 / Mortar Song.".
+Change fact phrase41 to "Mortar Song".
+Confirm source for fact phrase41.
+Repair fact phrase41.

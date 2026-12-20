@@ -1,0 +1,159 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "probe_sha256": "9b795957cfc239e982f66ad332b178aaac2e3509d2880248d6ccc2079a3087dc",
+  "result": {
+    "end_frame": 413,
+    "events": [
+      {
+        "action": {
+          "id": "main_to_grove",
+          "kind": "prop"
+        },
+        "end": {
+          "panel": "",
+          "target": "sol",
+          "tick": 195,
+          "x": 0.0,
+          "z": 6.0,
+          "zone": "grove"
+        },
+        "start": {
+          "panel": "",
+          "target": "",
+          "tick": 5,
+          "x": 0.0,
+          "z": 7.0,
+          "zone": "main"
+        }
+      },
+      {
+        "action": {
+          "id": "sol",
+          "kind": "prop"
+        },
+        "end": {
+          "panel": "",
+          "target": "sol",
+          "tick": 265,
+          "x": 0.0,
+          "z": 3.02,
+          "zone": "grove"
+        },
+        "start": {
+          "panel": "",
+          "target": "sol",
+          "tick": 195,
+          "x": 0.0,
+          "z": 6.0,
+          "zone": "grove"
+        }
+      },
+      {
+        "action": {
+          "id": "grove_to_pier",
+          "kind": "prop"
+        },
+        "end": {
+          "panel": "",
+          "target": "pulse",
+          "tick": 411,
+          "x": 0.0,
+          "z": 6.0,
+          "zone": "pier"
+        },
+        "start": {
+          "panel": "",
+          "target": "sol",
+          "tick": 265,
+          "x": 0.0,
+          "z": 3.02,
+          "zone": "grove"
+        }
+      },
+      {
+        "action": {
+          "id": "pulse",
+          "kind": "prop"
+        },
+        "end": {
+          "panel": "",
+          "target": "pulse",
+          "tick": 481,
+          "x": 0.0,
+          "z": 3.02,
+          "zone": "pier"
+        },
+        "start": {
+          "panel": "",
+          "target": "pulse",
+          "tick": 411,
+          "x": 0.0,
+          "z": 6.0,
+          "zone": "pier"
+        }
+      },
+      {
+        "action": {
+          "id": "pier_to_grove",
+          "kind": "prop"
+        },
+        "end": {
+          "panel": "",
+          "target": "grove_to_pier",
+          "tick": 657,
+          "x": 0.0,
+          "z": -3.0,
+          "zone": "grove"
+        },
+        "start": {
+          "panel": "",
+          "target": "pulse",
+          "tick": 481,
+          "x": 0.0,
+          "z": 3.02,
+          "zone": "pier"
+        }
+      },
+      {
+        "action": {
+          "id": "grove_to_main",
+          "kind": "prop"
+        },
+        "end": {
+          "panel": "",
+          "target": "main_to_grove",
+          "tick": 949,
+          "x": 0.0,
+          "z": -3.0,
+          "zone": "main"
+        },
+        "start": {
+          "panel": "",
+          "target": "grove_to_pier",
+          "tick": 657,
+          "x": 0.0,
+          "z": -3.0,
+          "zone": "grove"
+        }
+      }
+    ],
+    "legs": 9,
+    "matched": true,
+    "meters": 36.217,
+    "passed": true,
+    "reason": "",
+    "signature": "9dcfb2acc1f29bea9cf2c4874dc9520954c0726946f0d8a6eed8f4a2e2c32755",
+    "start_frame": 96,
+    "ticks": 949,
+    "world_hash": "1ca6b66291d016569b83372651d18d9da42fb8a34771d05a85a1ea3d897de0c8"
+  },
+  "backend": "OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)",
+  "frames": {
+    "walk": {
+      "frame": 176,
+      "sha256": "235d9552fd4f424559d7c61bc88ba57646cc206e6c93c369eb05be9ae342eb66"
+    }
+  },
+  "clip_sha256": "a7f3c76edfb4e73159bd30098eb92175d36966b098d4e073c144bb5220478fe7",
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9"
+}

@@ -1,0 +1,117 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "source_sha256": "62f855c39819312ee2ba71272ef77001c760352580ff2d313756f04a1aaf7ca8",
+  "probe_sha256": "40e563202a6495ed3b5cfcc406da67da00c67efa063429bce561871570eb6b5b",
+  "examples": [
+    {
+      "change": "Color it amber.",
+      "initial": "b408610ece269f0371e5861d79ba67e8498406c52bb61d0bd6fd9f5b61fac4e5",
+      "prop": "agave",
+      "reads": 2,
+      "restored": true,
+      "sample": "sky_post",
+      "saved": "3231435f7bfa2ff30c2724f6163916255435e538c7e5beffbf9ac32484f4699a",
+      "title": "Sky Post"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "9c8155d212b81eb9deb9c31fc1a2aa3a6c6e5bb4ade2996f75ac3c90947b0515",
+      "prop": "ash",
+      "reads": 4,
+      "restored": true,
+      "sample": "ridge_house",
+      "saved": "77be4015f2aebe925f8c44323b97688ee93b0348a2d8def442bf8d981da71611",
+      "title": "Ridge House"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "50a3084954b18531b261cf2a41937c057e9a21e930e1d79b109a7f2a187ff87d",
+      "prop": "alder",
+      "reads": 3,
+      "restored": true,
+      "sample": "prism_garden",
+      "saved": "7a1d943cea9a5d23af38258cd7c507dc75458eaa8e3e14f040d73987268c8617",
+      "title": "Prism Garden"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "933ba609e4b84fec7af1750bea9d2c414c44b40d40f4ab50ccb89515b3725d92",
+      "prop": "amber",
+      "reads": 2,
+      "restored": true,
+      "sample": "signal_atlas",
+      "saved": "d3b308fc67852bad2716460ace7574bb03976cbfda9ce1e999dd9a62db467ce1",
+      "title": "Signal Atlas"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "57295eb75a2faf467a7fa6da457e2dc0ea64491ef4cf64df769af939c46c605f",
+      "prop": "ash",
+      "reads": 2,
+      "restored": true,
+      "sample": "sun_archive",
+      "saved": "115800201907d1c3a36f8a48ccca4dedbabd1542aa679a13c1bb98b75cf87bae",
+      "title": "Sun Archive"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "a51465f0cb4708d4ca96f7bd0ba6643373765ca8fd122a9ea1d6b13486fd81bd",
+      "prop": "armory",
+      "reads": 3,
+      "restored": true,
+      "sample": "relay_arena",
+      "saved": "74a31d293b41969d29232d137554735418587aed292d864f9501b61545028a2c",
+      "title": "Relay Arena"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "4665e68d2001651b6a25a5510a92a852bc064c098236fc93947dbfd18e94d8a0",
+      "prop": "ash",
+      "reads": 3,
+      "restored": true,
+      "sample": "tidewatch",
+      "saved": "3d3381f8b7acad380365e012d0ba3986b1107a00c58fcb9635cf28eebe7bde74",
+      "title": "Tidewatch"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "613b774957d27c64761069469f292dc497433f11ee72675e8cdfe27de362d394",
+      "prop": "beacon",
+      "reads": 3,
+      "restored": true,
+      "sample": "crosswinds",
+      "saved": "99928d8988604be816c44411e35d7a48bacd1d06cbbb64294e1d64fe8422bb43",
+      "title": "Crosswinds"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "43a20be479433470d66745e8ac3ff6c168a518d77e744e9e8d3d359fe0d8a439",
+      "prop": "bell",
+      "reads": 3,
+      "restored": true,
+      "sample": "glass_choir",
+      "saved": "3fe02bbf41bdf590ae74704a1590b8197b2604a451ac893f4d65a0309f54f9c3",
+      "title": "Glass Choir"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "00d38eec8967b88b85a728b0b1bb52e47571d667e216f4138b1c2aaf4acee973",
+      "prop": "cask",
+      "reads": 3,
+      "restored": true,
+      "sample": "salt_line",
+      "saved": "c9b10988361b19989aea015667097a35b645c914270d47f6f9e4316ea039c1b9",
+      "title": "Salt Line"
+    },
+    {
+      "change": "Color it amber.",
+      "initial": "31564fd22ba1036fb6e45da114a8e3965f113100b06e06afa8218f42784b2ff8",
+      "prop": "beacon",
+      "reads": 2,
+      "restored": true,
+      "sample": "last_relay",
+      "saved": "c7ff98910ad5231134e92edbd533cc9b62b6795e8ac60729a998f40d32268c0b",
+      "title": "The Last Relay"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+Set the text of props.score131 to "Movement 14 / Star Ladder.".
+Change fact phrase131 to "Star Ladder".
+Confirm source for fact phrase131.
+Repair fact phrase131.

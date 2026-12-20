@@ -1,0 +1,2531 @@
+{
+	"actors": {},
+	"bindings": {
+		"bluebell": {
+			"component": "daydream",
+			"params": {
+				"coral": 0.74,
+				"delay": 1.48,
+				"indigo": 0.88,
+				"warmth": 0.09
+			}
+		},
+		"comet": {
+			"component": "daydream",
+			"params": {
+				"coral": 0.53,
+				"delay": 0.9,
+				"indigo": 0.035
+			}
+		},
+		"honey": {
+			"component": "daydream"
+		},
+		"iris": {
+			"component": "daydream",
+			"params": {
+				"coral": 0.13,
+				"delay": 1.18,
+				"indigo": 0.99,
+				"warmth": 0.53
+			}
+		},
+		"larkspur": {
+			"component": "daydream",
+			"params": {
+				"coral": 0.43,
+				"delay": 0.48,
+				"indigo": 0.98,
+				"rate": 0.58,
+				"warmth": 0.21
+			}
+		},
+		"papaya": {
+			"component": "daydream",
+			"params": {
+				"coral": 0.13,
+				"delay": 1.72,
+				"indigo": 0.04
+			}
+		},
+		"peony": {
+			"component": "daydream",
+			"params": {
+				"coral": 0.068,
+				"delay": 0.22,
+				"indigo": 0.32,
+				"rate": 0.77
+			}
+		}
+	},
+	"components": {
+		"daydream": {
+			"look": {
+				"blue": "choose(y < 0.47, 0.095, mix(0.15, choose(length2(x, y - 1.56) < 0.245, 0.15, mix(0.36, mix(indigo, warmth, moon), bloom) * (0.73 + 0.27 * step(0, z))), smoothstep(0.91, 1.19, y)))",
+				"glow": "smoothstep(0.8, 1.18, y) * (0.16 + 0.16 * sin(time * 3 + delay) + pulse + 0.34 * step(length2(x, y - 1.56), 0.20))",
+				"green": "choose(y < 0.47, 0.22 + 0.16 * sin(y * 39), mix(0.34, choose(length2(x, y - 1.56) < 0.245, 0.76, mix(0.42, coral, bloom) + 0.22 * smoothstep(0.39, 0.73, length2(x, y - 1.56))), smoothstep(0.91, 1.19, y)))",
+				"lift": "smoothstep(0.45, 1.95, y) * (drift - 0.74 * (1 - bloom)) + 0.15 * sin(x * 4 + time * 3) * smoothstep(1.1, 2.3, y) * bloom",
+				"red": "choose(y < 0.47, 0.54 + 0.22 * sin(y * 39), mix(0.026, choose(length2(x, y - 1.56) < 0.245, 1, mix(0.14, mix(warmth, indigo, moon), bloom) * (0.73 + 0.27 * step(0, z))), smoothstep(0.91, 1.19, y)))"
+			},
+			"params": {
+				"coral": 0.31,
+				"delay": 0.0,
+				"indigo": 0.055,
+				"radius": 3.55,
+				"rate": 0.66,
+				"warmth": 1.0
+			},
+			"state": {
+				"bloom": 0.0,
+				"drift": 0.0,
+				"moon": 0.0,
+				"pollen": 0.0,
+				"pulse": 0.0
+			},
+			"tests": [
+				{
+					"distance": 2.0,
+					"dt": 0.05,
+					"expect": {
+						"bloom": 1.0
+					},
+					"ticks": 40.0
+				},
+				{
+					"distance": 8.0,
+					"dt": 0.05,
+					"expect": {
+						"bloom": 0.0
+					},
+					"ticks": 40.0
+				},
+				{
+					"expect": {
+						"flag_moonlight": 1.0,
+						"flag_pollinated": 0.0,
+						"pulse": 1.0
+					},
+					"uses": 1.0
+				},
+				{
+					"distance": 8.0,
+					"dt": 0.05,
+					"expect": {
+						"bloom": 1.0
+					},
+					"flags": {
+						"pollinated": 1.0
+					},
+					"ticks": 80.0
+				}
+			],
+			"tick": {
+				"bloom": "saturate(bloom + dt * choose(distance < radius, rate, choose(pollen > delay, 0.7 * rate, -0.18)))",
+				"drift": "0.03 * sin(time * 2 + delay * 3) + 0.25 * pulse",
+				"moon": "mix(moon, flag_moonlight, saturate(3 * dt))",
+				"pollen": "pollen + flag_pollinated * dt",
+				"pulse": "max(0, pulse - dt)"
+			},
+			"use": {
+				"flag_moonlight": "not flag_moonlight",
+				"flag_pollinated": "flag_pollinated or bloom >= 0.95",
+				"pulse": "1"
+			}
+		}
+	},
+	"dialogue": {},
+	"enemies": {},
+	"factions": {},
+	"items": {},
+	"modules": {
+		"combat": false,
+		"inventory": false,
+		"journal": false,
+		"progression": false
+	},
+	"props": {
+		"bluebell": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Bluebell",
+			"pos": [
+				-6.42,
+				0.65
+			],
+			"zone": "main"
+		},
+		"bracken_1": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 7,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 1
+			},
+			"name": "Bracken 1",
+			"pos": [
+				-10.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_10": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 16,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 10
+			},
+			"name": "Bracken 10",
+			"pos": [
+				8.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_11": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 17,
+				"size": [
+					1.24,
+					1.26,
+					1.22
+				],
+				"slot": 11
+			},
+			"name": "Bracken 11",
+			"pos": [
+				10.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_2": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 8,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 2
+			},
+			"name": "Bracken 2",
+			"pos": [
+				-8.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_3": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 9,
+				"size": [
+					1.24,
+					1.26,
+					1.22
+				],
+				"slot": 3
+			},
+			"name": "Bracken 3",
+			"pos": [
+				-6.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_4": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 10,
+				"size": [
+					0.91,
+					1.18,
+					0.83
+				],
+				"slot": 4
+			},
+			"name": "Bracken 4",
+			"pos": [
+				-4.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_5": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 11,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 5
+			},
+			"name": "Bracken 5",
+			"pos": [
+				-2.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_6": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 12,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 6
+			},
+			"name": "Bracken 6",
+			"pos": [
+				0.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_7": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 13,
+				"size": [
+					1.24,
+					1.26,
+					1.22
+				],
+				"slot": 7
+			},
+			"name": "Bracken 7",
+			"pos": [
+				2.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_8": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 14,
+				"size": [
+					0.91,
+					1.18,
+					0.83
+				],
+				"slot": 8
+			},
+			"name": "Bracken 8",
+			"pos": [
+				4.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"bracken_9": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Bracken",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 15,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 9
+			},
+			"name": "Bracken 9",
+			"pos": [
+				6.0,
+				-2.7
+			],
+			"zone": "main"
+		},
+		"comet": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Comet",
+			"pos": [
+				-4.28,
+				0.0
+			],
+			"zone": "main"
+		},
+		"fern_1": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 11,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 1
+			},
+			"name": "Fern 1",
+			"pos": [
+				-9.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_10": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 20,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 10
+			},
+			"name": "Fern 10",
+			"pos": [
+				9.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_2": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 12,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 2
+			},
+			"name": "Fern 2",
+			"pos": [
+				-7.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_3": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 13,
+				"size": [
+					1.24,
+					1.26,
+					1.22
+				],
+				"slot": 3
+			},
+			"name": "Fern 3",
+			"pos": [
+				-5.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_4": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 14,
+				"size": [
+					0.91,
+					1.18,
+					0.83
+				],
+				"slot": 4
+			},
+			"name": "Fern 4",
+			"pos": [
+				-3.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_5": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 15,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 5
+			},
+			"name": "Fern 5",
+			"pos": [
+				-1.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_6": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 16,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 6
+			},
+			"name": "Fern 6",
+			"pos": [
+				1.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_7": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 17,
+				"size": [
+					1.24,
+					1.26,
+					1.22
+				],
+				"slot": 7
+			},
+			"name": "Fern 7",
+			"pos": [
+				3.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_8": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 18,
+				"size": [
+					0.91,
+					1.18,
+					0.83
+				],
+				"slot": 8
+			},
+			"name": "Fern 8",
+			"pos": [
+				5.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"fern_9": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Fern",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 19,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 9
+			},
+			"name": "Fern 9",
+			"pos": [
+				7.0,
+				-4.3
+			],
+			"zone": "main"
+		},
+		"flame": {
+			"color": "#e5983d",
+			"kind": "lantern",
+			"name": "Flame",
+			"pos": [
+				1.1,
+				-2.0
+			],
+			"zone": "main"
+		},
+		"hazel": {
+			"kind": "tree",
+			"name": "Hazel",
+			"pos": [
+				3.4,
+				-4.0
+			],
+			"zone": "main"
+		},
+		"honey": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Honey",
+			"pos": [
+				0.0,
+				0.0
+			],
+			"zone": "main"
+		},
+		"iris": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Iris",
+			"pos": [
+				4.28,
+				0.0
+			],
+			"zone": "main"
+		},
+		"larkspur": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Larkspur",
+			"pos": [
+				2.14,
+				-0.65
+			],
+			"zone": "main"
+		},
+		"papaya": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Papaya",
+			"pos": [
+				6.42,
+				0.65
+			],
+			"zone": "main"
+		},
+		"peony": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "",
+				"design": {
+					"parts": [
+						{
+							"channel": "dark",
+							"end": [
+								0.0,
+								0.41,
+								0.0
+							],
+							"name": "Pot",
+							"radius": 0.26,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.0,
+								0.0
+							],
+							"tip": 0.36
+						},
+						{
+							"at": [
+								0.0,
+								0.05,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Foot",
+							"radius": 0.26,
+							"shape": "ring",
+							"tube": 0.04
+						},
+						{
+							"at": [
+								0.0,
+								0.42,
+								0.0
+							],
+							"axis": "y",
+							"channel": "trim",
+							"name": "Lip",
+							"radius": 0.36,
+							"shape": "ring",
+							"tube": 0.058
+						},
+						{
+							"channel": "body",
+							"end": [
+								0.0,
+								1.57,
+								0.0
+							],
+							"name": "Stem",
+							"radius": 0.069,
+							"shape": "rod",
+							"start": [
+								0.0,
+								0.4,
+								0.0
+							],
+							"tip": 0.045
+						},
+						{
+							"at": [
+								0.27,
+								0.61,
+								0.04
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Leaves",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								24.0
+							],
+							"shape": "ball",
+							"size": [
+								0.68,
+								0.18,
+								0.21
+							]
+						},
+						{
+							"at": [
+								-0.17,
+								0.79,
+								-0.03
+							],
+							"channel": "body",
+							"copies": 4,
+							"name": "Sprigs",
+							"orbit": {
+								"at": [
+									0.0,
+									0.0,
+									0.0
+								],
+								"axis": "y"
+							},
+							"rotate": [
+								0.0,
+								0.0,
+								-35.0
+							],
+							"shape": "ball",
+							"size": [
+								0.48,
+								0.16,
+								0.19
+							]
+						},
+						{
+							"at": [
+								0.0,
+								2.01,
+								-0.08
+							],
+							"channel": "accent",
+							"copies": 10,
+							"name": "Outer",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								-15.0,
+								0.0,
+								9.0
+							],
+							"shape": "ball",
+							"size": [
+								0.34,
+								0.69,
+								0.16
+							]
+						},
+						{
+							"at": [
+								0.092,
+								1.91,
+								0.064
+							],
+							"channel": "light",
+							"copies": 10,
+							"name": "Inner",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"rotate": [
+								12.0,
+								0.0,
+								-22.0
+							],
+							"shape": "ball",
+							"size": [
+								0.26,
+								0.51,
+								0.18
+							]
+						},
+						{
+							"at": [
+								0.0,
+								1.56,
+								0.16
+							],
+							"channel": "body",
+							"name": "Heart",
+							"shape": "ball",
+							"size": [
+								0.51,
+								0.51,
+								0.28
+							]
+						},
+						{
+							"at": [
+								0.194,
+								1.56,
+								0.246
+							],
+							"channel": "trim",
+							"copies": 8,
+							"name": "Pollen",
+							"orbit": {
+								"at": [
+									0.0,
+									1.56,
+									0.0
+								],
+								"axis": "z"
+							},
+							"shape": "ball",
+							"size": [
+								0.079,
+								0.072,
+								0.081
+							]
+						}
+					],
+					"title": "Honey"
+				},
+				"kind": "assembly",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 0,
+				"size": [
+					1.55,
+					2.35,
+					0.88
+				],
+				"slot": 0
+			},
+			"name": "Peony",
+			"pos": [
+				-2.14,
+				-0.65
+			],
+			"zone": "main"
+		},
+		"willow": {
+			"kind": "tree",
+			"name": "Willow",
+			"pos": [
+				-3.4,
+				-4.0
+			],
+			"zone": "main"
+		},
+		"wisp": {
+			"color": "#e5983d",
+			"kind": "lantern",
+			"name": "Wisp",
+			"pos": [
+				-1.1,
+				-2.0
+			],
+			"zone": "main"
+		}
+	},
+	"quests": {},
+	"spawn": [
+		0.0,
+		7.0
+	],
+	"start": "main",
+	"theme": {
+		"graphics": "standard",
+		"mood": "cozy",
+		"notes": "",
+		"voice": "poetic"
+	},
+	"title": "Borrowed Sun",
+	"version": 1,
+	"zones": {
+		"main": {
+			"description": "Come close. Let a flower open, then press E to share its pollen. Touch again to trade moonlight for sun.",
+			"name": "Main",
+			"style": "oasis"
+		}
+	}
+}

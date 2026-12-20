@@ -1,0 +1,270 @@
+{
+  "format": 1,
+  "git": "git version 2.56.1",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "scripts": {
+    "docs/measurements/git_ci_trial.py": "448518d51f233e66e5b18d1e0ce04e172b4adcdc1c3157fde2e86c0134528957",
+    "tools/git_ci.py": "b8772ea156a6c0bde48b3596fef5f89a132b26baa13e85b399b4895723ea042e",
+    "tools/ci.py": "60f1822aae694f2433e5ef5c9125d916be8ca2a67e6ffbb3bb97491c31c6ecd6",
+    "tools/verify.py": "36c05a8356f3db7d70248a60e4e4016ecea2c0320de5a59ed799a6dd65b327d6",
+    "tools/game_checks.gd": "7c468786291ec16dc24216ca5930b62b75259e11627818417fd74e27f71128c0",
+    "addons/grove/game_checks.gd": "c8d1b4c985134d4fa9dc9f2dd9d5cc063eaaf5985492a87f36df840d877dfd81",
+    "examples/return_signal.plan.txt": "5162e0b2c3b5cdf40f03812478e57d30f01ba4dae30d02629ba2d753571578c1"
+  },
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9",
+  "red": {
+    "passed": false,
+    "exit": 1,
+    "failed_group": "game",
+    "replay": "matched",
+    "source_sha256": "867324376c98361cf8f52b45caace51af9c99bb2f80f73f03b94ccfbe8ffa7c0",
+    "commit": "b94648631049e4ce77488b378cddb8e064eccfb3",
+    "profile": "game",
+    "detached": true,
+    "elapsed_ms": 9986,
+    "evidence_sha256": "29ce00388eccf203af5af7851f26910a12eff4760e81e45f2019be5930ffca14",
+    "route": {
+      "detail": "",
+      "events": [
+        {
+          "action": {
+            "id": "main_to_grove",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "",
+            "tick": 60,
+            "x": 0.0,
+            "z": 3.9,
+            "zone": "main"
+          },
+          "start": {
+            "panel": "",
+            "target": "",
+            "tick": 5,
+            "x": 0.0,
+            "z": 7.0,
+            "zone": "main"
+          }
+        }
+      ],
+      "input_changes": 2,
+      "kind": "play",
+      "legs": 1,
+      "limit": 1,
+      "line": 2,
+      "meters": 3.1,
+      "objective": "goal.return_signal",
+      "passed": false,
+      "reason": "Time budget exhausted",
+      "request": "Complete Return Signal within 1 second.",
+      "signature": "6afe2b9dc1d3f7b9d1c0a8965acd4efffb5e25b90103395cffb0ecc615687561",
+      "ticks": 60
+    },
+    "world_hash": "2636e3625616c5ac07b302cc168546c6b1b67e8edffdd29cf1eef419c83a542a"
+  },
+  "green": {
+    "passed": true,
+    "exit": 0,
+    "failed_group": "",
+    "replay": "not_needed",
+    "source_sha256": "cface6b4330e44d97a3c0d4df02add739e686a7daa8f7968d506c56dbcb4a66b",
+    "commit": "9c55530db8360d5262796873a75dd30ad2f569a2",
+    "profile": "game",
+    "detached": true,
+    "elapsed_ms": 5357,
+    "evidence_sha256": "23e9af4186eb380e75708bcb22d9a89db86b5754beb998d13aaadfa3f4901921",
+    "route": {
+      "detail": "15.82 of 60 s · 36.22 m · 6 interactions.",
+      "events": [
+        {
+          "action": {
+            "id": "main_to_grove",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "sol",
+            "tick": 195,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "grove"
+          },
+          "start": {
+            "panel": "",
+            "target": "",
+            "tick": 5,
+            "x": 0.0,
+            "z": 7.0,
+            "zone": "main"
+          }
+        },
+        {
+          "action": {
+            "id": "sol",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "sol",
+            "tick": 265,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "grove"
+          },
+          "start": {
+            "panel": "",
+            "target": "sol",
+            "tick": 195,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "grove"
+          }
+        },
+        {
+          "action": {
+            "id": "grove_to_pier",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 411,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "pier"
+          },
+          "start": {
+            "panel": "",
+            "target": "sol",
+            "tick": 265,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "grove"
+          }
+        },
+        {
+          "action": {
+            "id": "pulse",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 481,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "pier"
+          },
+          "start": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 411,
+            "x": 0.0,
+            "z": 6.0,
+            "zone": "pier"
+          }
+        },
+        {
+          "action": {
+            "id": "pier_to_grove",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "grove_to_pier",
+            "tick": 657,
+            "x": 0.0,
+            "z": -3.0,
+            "zone": "grove"
+          },
+          "start": {
+            "panel": "",
+            "target": "pulse",
+            "tick": 481,
+            "x": 0.0,
+            "z": 3.02,
+            "zone": "pier"
+          }
+        },
+        {
+          "action": {
+            "id": "grove_to_main",
+            "kind": "prop"
+          },
+          "end": {
+            "panel": "",
+            "target": "main_to_grove",
+            "tick": 949,
+            "x": 0.0,
+            "z": -3.0,
+            "zone": "main"
+          },
+          "start": {
+            "panel": "",
+            "target": "grove_to_pier",
+            "tick": 657,
+            "x": 0.0,
+            "z": -3.0,
+            "zone": "grove"
+          }
+        }
+      ],
+      "input_changes": 116,
+      "kind": "play",
+      "legs": 9,
+      "limit": 60,
+      "line": 2,
+      "meters": 36.217,
+      "objective": "goal.return_signal",
+      "passed": true,
+      "reason": "",
+      "request": "Complete Return Signal within 60 seconds.",
+      "signature": "9dcfb2acc1f29bea9cf2c4874dc9520954c0726946f0d8a6eed8f4a2e2c32755",
+      "ticks": 949
+    },
+    "world_hash": "2636e3625616c5ac07b302cc168546c6b1b67e8edffdd29cf1eef419c83a542a"
+  },
+  "passed": true,
+  "checks": 23,
+  "assertions": [
+    "Read-only English preview",
+    "Approved example built in private clone",
+    "No worker without explicit trust",
+    "Ignored similarly named branch",
+    "Exclusive worker lock",
+    "Clean detached checkout b946486310",
+    "World validation b946486310",
+    "Automatic failure from committed game checks",
+    "Original one-second failure reproduced",
+    "Uncommitted author edit intact",
+    "Only the requested deadline changed",
+    "Clean detached checkout 9c55530db8",
+    "World validation 9c55530db8",
+    "Worker continued after failure and verified the fix",
+    "Same world in both playtests",
+    "Two pushes, two builds",
+    "Existing Git hooks untouched",
+    "Restart retained published results",
+    "Successful fix preserved the failure archive",
+    "Separate code archive intact after the fix",
+    "Recovered only failing commit from Git bundle",
+    "Restored archive reproduced the old failure after the fix",
+    "Artifacts and corrected author checkout intact after replay"
+  ],
+  "worker": [
+    "Watching refs/heads/main · game",
+    "Testing b94648631049e4ce77488b378cddb8e064eccfb3",
+    "FAIL b94648631049e4ce77488b378cddb8e064eccfb3",
+    "Testing 9c55530db8360d5262796873a75dd30ad2f569a2",
+    "PASS 9c55530db8360d5262796873a75dd30ad2f569a2"
+  ],
+  "recovery": {
+    "archive": "git bundle",
+    "archive_sha256": "39e66d538da85bc30cfa900ff6204cce8e47795cc9a64d47d4cfb98aac2cc398",
+    "status": "matched",
+    "commit": "b94648631049e4ce77488b378cddb8e064eccfb3",
+    "preserved": true
+  }
+}

@@ -1,0 +1,273 @@
+{
+  "matched": 2,
+  "proposals": 4,
+  "requests": 8,
+  "scripts": {
+    "addons/grove/component_model.gd": "3b10412b1d18ba13a177863db73789bc1422ddca2ad2bcef59819c5ebd588051",
+    "addons/grove/model.gd": "8c33f0bfedb5ba7b720476438a4e42a596c1210521283bda6581559a5a1e2b02",
+    "docs/measurements/component_models.gd": "ce1c05e69dadc69ae5ce5f0bde4a276a336579a174562a55587c0895a634cdf0",
+    "grove.agents.json": "19c98d0356a9269b6175d48d103fc98a1feefcb744deb46cd42005962f7d113e",
+    "runtime/component_formula.gd": "6bbcf9c2e2562552b70f9c99098da971cc9edf94edbf391d158b6ee0566b17a8",
+    "runtime/component_shader.gd": "dfc61d7fd7be30bba6983f3a197d8c9ee304a5009a5d5f87abd669d94f5c381d",
+    "runtime/components.gd": "912ac73b7028f4728f7c1d53afc46aa2c9daa66e7ac079f695f2a816c84e8241"
+  },
+  "trials": [
+    {
+      "attempts": [
+        {
+          "error": "",
+          "query_sha256": "702de32d600f9d0ef959117a308bc4ef4c0a3a5ad9c3bf69d64e10c5a048db6c",
+          "raw": "{\n  \"id\": \"counter\",\n  \"state\": {\n    \"counter\": 0\n  },\n  \"use\": {\n    \"counter\": \"counter + 2\"\n  }\n}"
+        }
+      ],
+      "definition": {
+        "state": {
+          "counter": 0.0
+        },
+        "use": {
+          "counter": "counter + 2"
+        }
+      },
+      "launch": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "matched": true,
+      "model": "qwen15.gguf",
+      "request": "Make a counter that starts at zero and adds two each time I use it.",
+      "states": [
+        {
+          "counter": 0.0
+        },
+        {
+          "counter": 2.0
+        },
+        {
+          "counter": 4.0
+        },
+        {
+          "counter": 6.0
+        },
+        {
+          "counter": 8.0
+        },
+        {
+          "counter": 10.0
+        },
+        {
+          "counter": 12.0
+        },
+        {
+          "counter": 14.0
+        },
+        {
+          "counter": 16.0
+        },
+        {
+          "counter": 18.0
+        },
+        {
+          "counter": 20.0
+        },
+        {
+          "counter": 22.0
+        },
+        {
+          "counter": 24.0
+        }
+      ],
+      "task": "counter"
+    },
+    {
+      "attempts": [
+        {
+          "error": "",
+          "query_sha256": "33f934774eb7f8259e8146feb19b7619513f05e7be4a9d243688aaf6c27fa284",
+          "raw": "{\n  \"id\": \"launch\",\n  \"use\": {\n    \"flag_active\": \"not flag_active\",\n    \"flag_launch\": \"true\"\n  },\n  \"tick\": \"uses(3) ? flag_launch : flag_active\"\n}"
+        },
+        {
+          "error": "",
+          "query_sha256": "ac593848a064dcb116626be515a1d1eb60efa33866cbe0ea18e211d759fc9760",
+          "raw": "{\n  \"id\": \"launch\",\n  \"use\": {\n    \"flag_active\": \"not flag_active\",\n    \"flag_launch\": \"true\"\n  },\n  \"tick\": \"uses(3) ? flag_launch : flag_active\"\n}"
+        }
+      ],
+      "error": "Give tick as a JSON object.",
+      "matched": false,
+      "model": "qwen15.gguf",
+      "request": "Turn on a flag called launch on the third use of this object. Leave it off for the first two uses and keep it on after the third.",
+      "task": "signal"
+    },
+    {
+      "attempts": [
+        {
+          "error": "",
+          "query_sha256": "330683adcf2fd5360f970f702bbce3d1ea375fed91e3ed1a9bf79bc24b4a0272",
+          "raw": "{\n  \"id\": \"oceanpulse\",\n  \"look\": {\n    \"red\": \"0\",\n    \"green\": \"0\",\n    \"blue\": \"clamp(sin(time), 0, 1)\",\n    \"glow\": \"1\"\n  }\n}"
+        }
+      ],
+      "definition": {
+        "look": {
+          "blue": "clamp(sin(time), 0, 1)",
+          "glow": "1",
+          "green": "0",
+          "red": "0"
+        }
+      },
+      "matched": false,
+      "max_rgb": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "min_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "model": "qwen15.gguf",
+      "request": "Make this sphere pulse ocean blue. Leave red and green at zero. The blue channel should oscillate between zero and one using sine.",
+      "samples": 129,
+      "task": "ocean"
+    },
+    {
+      "attempts": [
+        {
+          "error": "",
+          "query_sha256": "702de32d600f9d0ef959117a308bc4ef4c0a3a5ad9c3bf69d64e10c5a048db6c",
+          "raw": "{\"id\":\"counter\",\"state\":{\"value\":0},\"use\":{\"value\":\"value + 2\"}}"
+        }
+      ],
+      "definition": {
+        "state": {
+          "value": 0.0
+        },
+        "use": {
+          "value": "value + 2"
+        }
+      },
+      "launch": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "matched": true,
+      "model": "qwen.gguf",
+      "request": "Make a counter that starts at zero and adds two each time I use it.",
+      "states": [
+        {
+          "value": 0.0
+        },
+        {
+          "value": 2.0
+        },
+        {
+          "value": 4.0
+        },
+        {
+          "value": 6.0
+        },
+        {
+          "value": 8.0
+        },
+        {
+          "value": 10.0
+        },
+        {
+          "value": 12.0
+        },
+        {
+          "value": 14.0
+        },
+        {
+          "value": 16.0
+        },
+        {
+          "value": 18.0
+        },
+        {
+          "value": 20.0
+        },
+        {
+          "value": 22.0
+        },
+        {
+          "value": 24.0
+        }
+      ],
+      "task": "counter"
+    },
+    {
+      "attempts": [
+        {
+          "error": "",
+          "query_sha256": "33f934774eb7f8259e8146feb19b7619513f05e7be4a9d243688aaf6c27fa284",
+          "raw": "{\"id\":\"latch\",\"use\":{\"flag_active\":\"not flag_active\",\"launch\":\"on\",\"use\":{\"flag_active\":\"on\"}}}"
+        },
+        {
+          "error": "",
+          "query_sha256": "d027d6739136936f29729393634e0e387a3627ec4481b0c03f4d747e338fead9",
+          "raw": "{\"id\":\"latch\",\"use\":{\"flag_active\":\"not flag_active\",\"launch\":\"on\",\"use\":{\"flag_active\":\"on\"}}}"
+        }
+      ],
+      "error": "Use a quoted formula for use.use.",
+      "matched": false,
+      "model": "qwen.gguf",
+      "request": "Turn on a flag called launch on the third use of this object. Leave it off for the first two uses and keep it on after the third.",
+      "task": "signal"
+    },
+    {
+      "attempts": [
+        {
+          "error": "",
+          "query_sha256": "330683adcf2fd5360f970f702bbce3d1ea375fed91e3ed1a9bf79bc24b4a0272",
+          "raw": "{\"id\":\"dawn\",\"look\":{\"red\":\"0.0\",\"green\":\"0.0\",\"blue\":\"0.0\",\"glow\":\"1 + cos(time)\"}}"
+        }
+      ],
+      "definition": {
+        "look": {
+          "blue": "0.0",
+          "glow": "1 + cos(time)",
+          "green": "0.0",
+          "red": "0.0"
+        }
+      },
+      "matched": false,
+      "max_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "model": "qwen.gguf",
+      "request": "Make this sphere pulse ocean blue. Leave red and green at zero. The blue channel should oscillate between zero and one using sine.",
+      "samples": 129,
+      "task": "ocean"
+    }
+  ],
+  "unchanged": true
+}

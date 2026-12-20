@@ -1,0 +1,31 @@
+Apply enamel material to Orbit with tint #128180 and roughness 0.24.
+Apply oak material to part Foot of Orbit with seed 42 and tint #bd6937 and tiles 2.
+Apply brass material to the trim of Orbit with roughness 0.32.
+Apply steel material to part Blades of Orbit with tint #adc3d4 and metallic 0.56 and rotation 45.
+Use fitted collision for Orbit.
+Exclude part Blades from collision on Orbit.
+Apply basalt material to Haven.
+Apply oak material to the trim of Haven with tint #ce4632 and tiles 3.
+Apply copper material to the accent of Haven with metallic 0.54.
+Apply ceramic material to the body of Haven with tint #1e6363 and tiles 2.
+Apply marble material to the light of Haven.
+Use fitted collision for Haven at mid detail.
+Apply oak material to Lyra with tint #612919 and seed 2 and tiles 2 and rotation 90.
+Apply brass material to the trim of Lyra with tint #fbbe54 and metallic 0.58.
+Apply enamel material to the accent of Lyra with tint #10b8b0.
+Apply steel material to the light of Lyra with metallic 0.25.
+Apply leather material to part Shoe of Lyra.
+Use fitted collision for Lyra at near detail.
+Apply leather material to Tide with tint #924227.
+Apply linen material to the light of Tide with tint #f5ecd5 and relief 0.42 and tiles 3.
+Apply brass material to the accent of Tide with metallic 0.48.
+Apply enamel material to the trim of Tide with tint #9c2b22.
+Apply steel material to the dark of Tide.
+Use fitted collision for Tide at far detail.
+Exclude part Propeller from collision on Tide.
+Apply steel material to Lens with tint #1f303c and roughness 0.4 and metallic 0.38.
+Apply enamel material to the body of Lens with tint #00a2a0 and roughness 0.29.
+Apply enamel material to the trim of Lens with tint #f26911 and roughness 0.26.
+Apply ceramic material to the light of Lens with tint #f5f1db.
+Apply copper material to the accent of Lens with tint #edb34d and metallic 0.48.
+Use fitted collision for Lens at mid detail.

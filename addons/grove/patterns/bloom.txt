@@ -1,0 +1,33 @@
+Create a design named Bloom sized (2, 2, 2) at (3, -3).
+Add a dark rod named Foot to Bloom from (0, 0, 0) to (0, 0.062, 0) with radius 0.405 and tip 0.42.
+Add a trim rod named Step to Bloom from (0, 0.06, 0) to (0, 0.094, 0) with radius 0.428 and tip 0.431.
+Add a body rod named Plinth to Bloom from (0, 0.092, 0) to (0, 0.18, 0) with radius 0.418 and tip 0.287.
+Add a trim ring named Fillet to Bloom at (0, 0.105, 0) around y with radius 0.387 and tube 0.021 near only.
+Add a dark rod named Neck to Bloom from (0, 0.178, 0) to (0, 0.231, 0) with radius 0.295 and tip 0.22.
+Add a trim rod named Seat to Bloom from (0, 0.218, 0) to (0, 0.248, 0) with radius 0.267 and tip 0.228.
+Add a dark rod named Root to Bloom from (0, 0.246, 0) to (0, 0.37, 0) with radius 0.224 and tip 0.104.
+Add a body rod named Stem to Bloom from (0, 0.35, 0) to (0, 0.935, 0) with radius 0.077 and tip 0.079.
+Add a dark rod named Flare to Bloom from (0, 0.889, 0) to (0, 1.08, 0) with radius 0.105 and tip 0.28.
+Add a trim ring named Collar to Bloom at (0, 0.248, 0) around y with radius 0.109 and tube 0.019 relative to Stem.
+Add a trim rod named Shoot to Bloom from (0.148, 0.219, 0.148) to (0.104, 0.481, 0.104) with radius 0.037 and tip 0.021 repeat 4 times around y at (0, 0, 0).
+Add a trim rod named Curl to Bloom from (0.104, 0.472, 0.104) to (0.111, 0.729, 0.111) with radius 0.021 and tip 0.028 repeat 4 times around y at (0, 0, 0).
+Add a trim rod named Branch to Bloom from (0.111, 0.719, 0.111) to (0.219, 1.094, 0.219) with radius 0.028 and tip 0.018 repeat 4 times around y at (0, 0, 0).
+Add a dark rod named Belt to Bloom from (0, 0.601, 0) to (0, 0.685, 0) with radius 0.092 and tip 0.092.
+Add a trim ring named Cord to Bloom at (0, 0.695, 0) around y with radius 0.089 and tube 0.012.
+Add a trim ring named Sash to Bloom at (0, 0.59, 0) around y with radius 0.089 and tube 0.012.
+Add an accent box named Ruby to Bloom at (0, 0.64, 0.083) sized (0.107, 0.107, 0.061) with bevel 0.016 rotated (0, 0, 45) varying 8 percent near only repeat 2 times around y at (0, 0, 0).
+Add a trim ring named Crown to Bloom at (0, 1.063, 0) around y with radius 0.284 and tube 0.024.
+Add a body rod named Calyx to Bloom from (0, 1.039, 0) to (0, 1.198, 0) with radius 0.307 and tip 0.455.
+Add a dark rod named Throat to Bloom from (0, 1.19, 0) to (0, 1.225, 0) with radius 0.427 and tip 0.441.
+Add a trim ring named Rim to Bloom at (0, 1.216, 0) around y with radius 0.405 and tube 0.022.
+Add a light ball named Pearl to Bloom at (0, 0.347, 0) sized (0.834, 0.874, 0.834) relative to Rim.
+Add a body ball named Sepals to Bloom at (0, 1.284, 0.531) sized (0.488, 0.158, 0.925) rotated (-30, 0, 0) repeat 8 times around y at (0, 0, 0).
+Add an accent ball named Petals to Bloom at (0.166, 1.45, 0.401) sized (0.438, 0.162, 0.785) rotated (-60, 22.5, 0) varying 11 percent repeat 8 times around y at (0, 0, 0).
+Add a trim rod named Veins to Bloom from (0, 1.058, 0.307) to (0, 1.387, 0.834) with radius 0.034 and tip 0.014 near only repeat 8 times around y at (0, 0, 0).
+Add a trim rod named Stamens to Bloom from (0, 1.245, 0.456) to (0, 1.694, 0.565) with radius 0.019 and tip 0.009 repeat 4 times around y at (0, 0, 0).
+Add a trim ball named Pollen to Bloom at (0, 1.694, 0.565) sized (0.083, 0.135, 0.083) varying 12 percent repeat 4 times around y at (0, 0, 0).
+Set the body color of Bloom to #0c6a5d.
+Set the trim color of Bloom to #c98e39.
+Set the dark color of Bloom to #111a2d.
+Set the light color of Bloom to #ffd993.
+Set the accent color of Bloom to #b92c53.

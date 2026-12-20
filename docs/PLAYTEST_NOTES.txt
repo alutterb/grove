@@ -1,0 +1,36 @@
+GROVE   /   FIRST GAME STUDY                    One sheet per attempt
+
+Use an anonymous session code. Ask permission before taking notes.
+Omit names, private prompts, account details, paths, keys and recordings.
+
+Session code __________  Grove build ________  Godot version __________
+OS and device class _________________________  Input __________________
+Experience with game tools ____________________________________________
+Accessibility or setup adjustments requested _________________________
+
+Challenge     [ ] Tin Orchard    [ ] Paper Moon       [ ] Bell Sprint
+Method        [ ] Guided sample [ ] Original English [ ] Model prompt
+Optional model and version ____________________________________________
+
+Start when the participant sees the empty sky and task.
+Write elapsed times as mm:ss. Use a dash for events never observed.
+Do not pause the clock for retries, model waits or hints.
+
+_____  First useful preview        _____  First applied revision
+_____  First playable outcome      _____  Reviewed a targeted edit
+_____  Reopened saved changes      _____  Saved passing checks
+_____  Launched exported game      _____  Session ended
+
+Observed outcome ______________________________________________________
+Hints before first outcome _____  Total hints _____  Times ___________
+First error, wait or hesitation _______________________________________
+What the participant expected _________________________________________
+How the participant recovered _________________________________________
+Where the participant stopped, if unfinished __________________________
+One improvement in their own words, if agreed _________________________
+
+[ ] First outcome by 10 minutes       [ ] Later     [ ] Not observed
+[ ] All seven milestones observed    [ ] Partial   [ ] Withdrew
+[ ] Feedback reviewed with participant before any sharing
+
+Store only agreed notes. If consent is withdrawn, discard the record.

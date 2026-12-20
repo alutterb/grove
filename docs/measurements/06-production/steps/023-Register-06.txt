@@ -1,0 +1,7 @@
+For each number from 51 to 60:
+Set the style of zones.reed{n} to oasis.
+Set the role of actors.keeper{n} to "Tuner {n} / register 6".
+Color props.pipe{n} #80569f.
+Rotate props.pipe{n} to 72 degrees.
+Move props.droplet{n} to (-4, -2).
+End repeat.

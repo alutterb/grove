@@ -1,0 +1,4 @@
+Check the world.
+Check the landings.
+Expect a console named Go in Main.
+Walk to Rise then Turn then Dash then Podium within 14 seconds.

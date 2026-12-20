@@ -1,0 +1,48 @@
+name: Bug report
+description: Show a repeatable problem in Grove Studio, a standalone export or the runtime.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For possible vulnerabilities or private data exposure follow SECURITY.md privately.
+        Remove account details, credentials, private paths, unpublished work and identifying information before posting.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did this happen?
+      options:
+        - Launch or setup
+        - Editing or English commands
+        - Model connection or proposal
+        - Playing in Studio
+        - Saving, restoring or importing
+        - Exporting or playing a standalone game
+        - Documentation or something else
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: What happened and how can someone reproduce it?
+      description: |
+        In Studio open Project → Feedback and bug reports or type “Report a bug.” Fill in the fields, read the preview and choose Copy report.
+        Paste the reviewed text here, or describe the steps, expected result and actual result in your own words.
+      placeholder: |
+        What I wanted to make
+        Steps from a blank project
+        What I expected
+        What happened
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Build and environment
+      description: Add anything missing from the report, such as the build, platform and whether you used English or a model.
+      placeholder: Grove CP10, Windows x64, English commands
+  - type: textarea
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      description: If you found a workaround or a previous build that worked, mention it here.

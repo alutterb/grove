@@ -1,0 +1,196 @@
+@tool
+extends RefCounted
+## A saved test suite is plain text. It cannot edit the world or choose a file,
+## command, model, script, or executable to run.
+const Store=preload("res://addons/grove/workspace.gd")
+const Graph=preload("res://addons/grove/graph.gd")
+const Limits=preload("res://addons/grove/limits.gd")
+const Play=preload("res://addons/grove/plan_play.gd")
+const MAX_BYTES=16384
+const MAX_LINES=32
+const MAX_PLAYS=4
+const SPATIAL=["actors","props","enemies"]
+const TABLES={"prop":"props","actor":"actors","enemy":"enemies","item":"items","zone":"zones","goal":"goals","quest":"quests","faction":"factions"}
+
+static func _line(expr:String,s:String):
+	return RegEx.create_from_string("(?i)^"+expr+"$").search(s)
+
+static func _label(label:String)->String:
+	var name=label.strip_edges()
+	if name.begins_with('"') and name.ends_with('"') and name.length()>=2:
+		name=name.substr(1,name.length()-2).strip_edges()
+	if name.length()>100 or '"' in name:return ""
+	return name
+
+static func _parse_one(s:String)->Dictionary:
+	var clean=s.trim_suffix(".").strip_edges()
+	if clean.to_lower() in ["check the world","validate the world"]:
+		return {"kind":"world"}
+	var m=_line("(?:complete|test|play through) (.+?) within ([0-9]{1,3}) seconds?",clean)
+	if m:
+		var target=_label(m.get_string(1))
+		var seconds=int(m.get_string(2))
+		if not target:return {"error":"Name a goal or quest stage."}
+		if seconds<1 or seconds>120:return {"error":"Choose 1 to 120 seconds of play time."}
+		return {"kind":"play","target":target,"limit":seconds}
+	m=_line("keep (at most|at least|exactly) ([0-9]{1,7}) ([a-z]+)(?: in (.+))?",clean)
+	if m:
+		var word=m.get_string(3).to_lower()
+		var table=TABLES.get(word,word)
+		if table not in TABLES.values():return {"error":"Count props, actors, enemies, zones, items, goals, quests or factions."}
+		var zone=_label(m.get_string(4))
+		if m.get_string(4) and (not zone or table not in SPATIAL):
+			return {"error":"Only props, actors and enemies can be counted in a named zone."}
+		return {"kind":"count","table":table,"comparison":m.get_string(1).to_lower(),"limit":int(m.get_string(2)),"zone":zone}
+	m=_line('expect (?:an? )?([a-z]+) (?:named|called) ("[^"]+"|.+?) in (.+)',clean)
+	if m:
+		var what=m.get_string(1).to_lower()
+		if what=="lamp":what="lantern"
+		if what not in ["prop","actor","enemy"] and what not in Graph.KINDS:
+			return {"error":"Choose an actor, enemy, prop or supported prop kind such as lantern."}
+		var target=_label(m.get_string(2))
+		var zone=_label(m.get_string(3))
+		if not target or not zone:return {"error":"Name one object and the zone where you expect it."}
+		return {"kind":"presence","table":TABLES.get(what,"props"),"object_kind":what,"target":target,"zone":zone}
+	return {"error":"Unknown check. Try “Check the world.” or “Complete Return Signal within 60 seconds.”"}
+
+static func parse(text:String)->Dictionary:
+	if text.to_utf8_buffer().size()>MAX_BYTES:return {"error":"Keep the whole suite within 16 KiB."}
+	var seen={}
+	var checks=[]
+	var plays=0
+	var number=0
+	for raw in text.replace("\r\n","\n").replace("\r","\n").split("\n"):
+		number+=1
+		var s=raw.strip_edges()
+		if not s or s.begins_with("#"):continue
+		var prefix="Line %d · "%number
+		if checks.size()>=MAX_LINES:return {"error":prefix+"Keep at most 32 checks."}
+		if s.length()>512:return {"error":prefix+"Keep each check within 512 characters."}
+		var check=_parse_one(s)
+		if check.has("error"):return {"error":prefix+check.error}
+		var key=JSON.stringify(check).to_lower()
+		if seen.has(key):return {"error":prefix+"Duplicates line %d. Keep only one copy."%seen[key]}
+		seen[key]=number
+		if check.kind=="play":
+			plays+=1
+			if plays>MAX_PLAYS:return {"error":prefix+"Keep at most four playthroughs."}
+		check.line=number
+		check.request=s
+		checks.append(check)
+	if checks.is_empty():return {"error":"Add at least one check. Try “Check the world.”"}
+	return {"checks":checks}
+
+static func _zone(w:Dictionary,label:String)->Dictionary:
+	var name=label.to_lower()
+	if name.begins_with("zones."):
+		var key=name.trim_prefix("zones.")
+		if w.zones.has(key):return {"id":key}
+	else:
+		var found=[]
+		for id in w.zones:
+			if name==w.zones[id].name.to_lower():found.append(id)
+		if found.size()==1:return {"id":found[0]}
+		if found.size()>1:return {"error":"Several zones match “%s”. Use zones.%s."%[label,found[0]]}
+	return {"error":"No zone named “%s”. Check the name or use zones.id."%label}
+
+static func _objective(w:Dictionary,label:String)->Dictionary:
+	var target=label.to_lower()
+	var parts=target.split(".")
+	var goals=w.get("goals",{})
+	if parts.size()==2:
+		if parts[0]=="goal" and goals.has(parts[1]):return {"id":target}
+		if w.quests.has(parts[0]) and w.quests[parts[0]].stages.has(parts[1]):return {"id":target}
+	var found=[]
+	for id in goals:
+		if target==id or target==goals[id].name.to_lower():found.append("goal."+id)
+	for id in w.quests:
+		var q=w.quests[id]
+		if target!=id and target!=q.name.to_lower():continue
+		if q.end.size()!=1:return {"error":"Choose one stage of “%s”, for example %s.%s."%[label,id,q.stages.keys()[0]]}
+		found.append(id+"."+q.end[0])
+	if found.size()==1:return {"id":found[0]}
+	if found.size()>1:return {"error":"Several objectives match “%s”. Use %s or another exact objective ID."%[label,found[0]]}
+	return {"error":"No objective named “%s”. Use a goal name, goal.id or quest_id.stage_id."%label}
+
+static func _objects(w:Dictionary,c:Dictionary,row:Dictionary)->String:
+	var zone=""
+	if c.zone:
+		var match_zone=_zone(w,c.zone)
+		if match_zone.has("error"):return match_zone.error
+		zone=match_zone.id
+	var table=w.get(c.table,{})
+	var amount=0
+	var found=""
+	for id in table:
+		var obj=table[id]
+		if zone and obj.zone!=zone:continue
+		if c.kind=="presence":
+			if c.object_kind in Graph.KINDS and c.object_kind!=obj.kind:continue
+			var key=c.target.to_lower()
+			if key.begins_with(c.table+"."):
+				if key!=c.table+"."+id:continue
+			elif key!=obj.name.to_lower():continue
+			if not found:found=c.table+"."+id
+		amount+=1
+	row.actual=amount
+	if c.kind=="presence":
+		if amount==0:return "No %s named “%s” in %s."%[c.object_kind,c.target,c.zone]
+		if amount>1:return "%d matches in %s. Use a record ID such as %s."%[amount,c.zone,found]
+		row.record=found
+		row.detail="Found %s in %s."%[found,c.zone]
+		return ""
+	row.limit=c.limit
+	var noun=TABLES.find_key(c.table) if amount==1 else c.table
+	row.detail="%d %s%s."%[amount,noun,(" in "+c.zone) if c.zone else ""]
+	if (c.comparison=="at most" and amount>c.limit) or (c.comparison=="at least" and amount<c.limit) or (c.comparison=="exactly" and amount!=c.limit):
+		return "Found %s Expected %s %d."%[row.detail,c.comparison,c.limit]
+	return ""
+
+static func _check(host:Node,w:Dictionary,c:Dictionary,row:Dictionary,cancel:Callable)->String:
+	if c.kind=="world":
+		row.detail="World validated · Zones %d · Props %d"%[w.zones.size(),w.props.size()]
+		return ""
+	if c.kind=="play":
+		var objective=_objective(w,c.target)
+		if objective.has("error"):return objective.error
+		var trial=await Play.run(host,w,objective.id,c.limit,cancel)
+		row.limit=c.limit
+		for key in ["objective","ticks","meters","events","signature","legs","input_changes"]:
+			if trial.has(key):row[key]=trial[key]
+		if not trial.passed:return trial.reason
+		row.detail="%.2f of %d s · %.2f m · %d interactions."%[trial.ticks/60.0,c.limit,trial.meters,trial.events.size()]
+		return ""
+	return _objects(w,c,row)
+
+static func run(host:Node,world:Dictionary,text:String,cancel:Callable=Callable())->Dictionary:
+	var suite=parse(text)
+	var result={"passed":false,"results":[],"world_hash":""}
+	if suite.has("error"):
+		result.error=suite.error
+		return result
+	var errors=Graph.errors(world)
+	var invalid=errors[0] if errors else Limits.full(world)
+	if invalid:
+		result.error="Invalid world · "+invalid
+		return result
+	result.world_hash=Store.encode(world).sha256_text()
+	var passed=true
+	for c in suite.checks:
+		if cancel.is_valid() and cancel.call():
+			result.error="Checks cancelled."
+			return result
+		var row={"line":c.line,"request":c.request,"kind":c.kind,"passed":false,"reason":"","detail":""}
+		row.reason=await _check(host,world,c,row,cancel)
+		row.passed=row.reason==""
+		result.results.append(row)
+		if not row.passed:passed=false
+		if c.kind=="play":
+			if not is_instance_valid(host) or not host.is_inside_tree() or (cancel.is_valid() and cancel.call()):
+				result.error="Checks cancelled."
+				return result
+			if result.world_hash!=Store.encode(world).sha256_text():
+				result.error="The world changed while testing. Run again."
+				return result
+	result.passed=passed
+	return result

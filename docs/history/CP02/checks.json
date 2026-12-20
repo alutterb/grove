@@ -1,0 +1,746 @@
+{
+  "format": 2,
+  "engine": "4.8.stable.official.6b1d9928d",
+  "node": "v24.24.0",
+  "platform": "Linux",
+  "arch": "x86_64",
+  "python": "3.12.16",
+  "fixture_sha256": "eda28fad2c4e47c0b8a4222709c65cd28b6f4f3de3b15d3081b8104b04d75d96",
+  "source_sha256": "96fbd4c5856be740f2799f7a760d195834a94fb6faeb4511292a9fdd68c07509",
+  "scale": true,
+  "live_models": [
+    "qwen15.gguf",
+    "qwen.gguf"
+  ],
+  "only": null,
+  "passed": true,
+  "results": [
+    {
+      "test": "rebuild",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/rebuild.gd"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PASS    114 operations from English generated the same playable sample."
+    },
+    {
+      "test": "art_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/art_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Art kit: 91 checks, 0 failed"
+    },
+    {
+      "test": "brief_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/brief_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Brief UI 18 checks, 0 failures."
+    },
+    {
+      "test": "brief_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/brief_test.gd",
+            "--",
+            "--live",
+            "qwen15.gguf",
+            "qwen.gguf"
+          ],
+          "cwd": "project",
+          "timeout": 1600,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Bounded repair · Unreachable at first · goal.survey, low_water.done. Added 2 return passages and verified the route.\nlow_water.find · Talk to Ada [ada] → Choose 1 · “I can bring you Salt × 1.”\ngoal.survey · Take To Jetty [main_to_jetty] to Jetty → Take To Fen [jetty_to_fen] to Fen → Collect Salt ×1 from Cask [cask] → Take To Jetty [fen_to_jetty] to Jetty → Take To Brine Point [jetty_to_main] to Brine Point → Talk to Ada [ada]\nlow_water.done · Talk to Ada [ada] → Choose 1 · “I can bring you Salt × 1.” → Take To Jetty [main_to_jetty] to Jetty → Take To Fen [jetty_to_fen] to Fen → Collect Salt ×1 from Cask [cask] → Take To Jetty [fen_to_jetty] to Jetty → Take To Brine Point [jetty_to_main] to Brine Point → Talk to Ada [ada] → Choose 1 · “Here's Salt × 1.  (+20 XP)”\nLocal director · The Empty Hours · 3 zones · { \"goal.trail\": [\"Use Blue Lantern [marker_1]\", \"Take To Industrial Dock [main_to_stop_2] to Industrial Dock\", \"Use console [marker_2]\", \"Take To Desert [stop_2_to_stop_3] to Desert\", \"Use Gold Sphere [marker_3]\"] }\nReviewed trail · [\"Restored your blue lantern in Green Orchard in place of the proposed green box.\", \"Restored your gold sphere in Desert in place of the proposed white rock.\"]\nLive brief · writing The salt is gone. · textures rust · [\"Unreachable at first · goal.survey, low_water.done. Added 2 return passages and verified the route.\"]\nLocal director assigned 2 edits · { \"zone\": \"main\", &\"kind\": \"sign\", &\"pos\": [1.0, 2.0], &\"name\": \"Beacon\", \"text\": \"A city of bells.\", \"texture\": \"rust\" }\nBrief checks 63, failures 0"
+    },
+    {
+      "test": "district_walk_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/district_walk_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "DISTRICT WALK • 104 checks, 59.9 m walked, 17 targets, 2 briefs, 0 failures"
+    },
+    {
+      "test": "english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "English checks 85, failures 0"
+    },
+    {
+      "test": "explorer_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/explorer_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Last Relay quest search • 16.7 ms\n7 / 7 quest stages reached · 213 states checked\nLogic only. Assumes free movement within zones and victory in combat. Geometry, timing and combat difficulty are untested.\nStage ledger.inspect · Reached in 2 steps\nEnding ledger.learned · Reached in 5 steps\nEnding water.canal · Reached in 9 steps\nStage water.choose · Reached in 8 steps\nStage water.find · Reached in 2 steps\nEnding water.ridge · Reached in 9 steps\nEnding water.shared · Reached in 17 steps\nEXPLORER TESTS • 163 checks, 0 failures"
+    },
+    {
+      "test": "game_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/game_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Gameplay • 35 checks, 0 failures"
+    },
+    {
+      "test": "goals_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/goals_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Event objectives and route replay • 107 checks, 0 failures"
+    },
+    {
+      "test": "graph_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/graph_test.gd",
+            "--",
+            "--large"
+          ],
+          "cwd": "project",
+          "timeout": 1600,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "5,000 extra props across 50 zones · validation 49.54 ms · index build 130.36 ms · lookup 10.98 ms · references 0.43 us\nGrove graph: 102 checks, 0 failed"
+    },
+    {
+      "test": "habitat_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/habitat_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Landscape • 52 checks across 4 styles, 0 failures"
+    },
+    {
+      "test": "legacy_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/legacy_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Grove browser import: 39 checks, 0 failed"
+    },
+    {
+      "test": "migration_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/migration_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Migration • 108 checks, 0 failures"
+    },
+    {
+      "test": "model_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/model_test.gd",
+            "--",
+            "--live",
+            "qwen15.gguf",
+            "qwen.gguf"
+          ],
+          "cwd": "project",
+          "timeout": 1600,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Live Writing qwen15.gguf { \"ops\": [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"greet\", \"value\": { \"text\": \"The lock remembers.\" } }] }\nLive Textures qwen.gguf { \"ops\": [{ \"op\": \"patch\", \"table\": \"props\", \"id\": \"chest\", \"value\": { \"texture\": \"rust\" } }] }\nSet the dialogue to \"The lock remembers.\" → { \"ops\": [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"hello\", \"value\": { \"text\": \"The lock remembers.\" } }] }\nSet texture to rust. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"props\", \"id\": \"drum\", \"value\": { \"texture\": \"rust\" } }] }\nSet health to 60 and damage to 14. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"enemies\", \"id\": \"watcher\", \"value\": { \"hp\": 60.0, \"damage\": 14.0 } }] }\nMake it twice as big. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"props\", \"id\": \"drum\", \"value\": { \"scale\": 2.0 } }] }\nMake him patrol from (1,2) to (4,3). → { \"ops\": [{ \"op\": \"patch\", \"table\": \"actors\", \"id\": \"ivo\", \"value\": { \"patrol\": [[1.0, 2.0], [4.0, 3.0]] } }] }\nWrite an ominous line about a dying signal. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"hello\", \"value\": { \"text\": \"The signal is fading, a whisper in the wind.\" } }] }\nModel checks: 65, failures: 0"
+    },
+    {
+      "test": "modules_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/modules_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Optional modules • 46 checks, 0 failures"
+    },
+    {
+      "test": "phrases_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/phrases_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Goal and module phrases · 62 checks, 0 failures"
+    },
+    {
+      "test": "state_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/state_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "STATE TESTS • 81 checks, 0 failures"
+    },
+    {
+      "test": "studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Studio 33 checks, 0 failures."
+    },
+    {
+      "test": "walk_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/walk_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "WALK TESTS • 103 checks, 54.2 m walked, 14 targets, 3 endings, 0 failures"
+    },
+    {
+      "test": "workspace_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/workspace_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Workspace 55 checks, 0 failures."
+    },
+    {
+      "test": "regions",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/scale_benchmark.gd"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "REGIONS • 128 zones, 20608 authored props, 161 active, load 665 ms, swaps [14, 12, 12] ms, 0 failures"
+    },
+    {
+      "test": "bridge",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "tools/bridge/bridge.test.mjs"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "✔ loopback bridge rejects browser, oversized and unknown requests and keeps system separate (46.79203ms)\n✔ duplicate names are rejected before model allocation (0.750484ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 176.975187"
+    },
+    {
+      "test": "cli",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture",
+            "--apply",
+            "mismatch"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 1,
+          "exit": 1
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture",
+            "--apply",
+            "d4316523401322f75f46e858d1098df16bf9fa40660ed4d8ef31aebbe937f06c"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture",
+            "--apply",
+            "d4316523401322f75f46e858d1098df16bf9fa40660ed4d8ef31aebbe937f06c"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 1,
+          "exit": 1
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "brief",
+            "--input",
+            "examples/salt_line.brief.txt"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "brief",
+            "--input",
+            "examples/salt_line.brief.txt",
+            "--apply",
+            "05c110aba680a8ed35d1315cc46ce9ffe66606883853c2bbef8cc25ecbba8c4d"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--text",
+            "Color Ada teal",
+            "--keep-saves",
+            "yes"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--text",
+            "Color Ada teal",
+            "--keep-saves",
+            "yes",
+            "--apply",
+            "80a670d5b03ab13e83780396ee302c64ed59e4a846a210eb7fd3bdb96e37558f"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Dry run, commit, stale rejection, three-zone brief repair and approved migration verified on an isolated world."
+    },
+    {
+      "test": "replay",
+      "commands": [
+        {
+          "argv": [
+            "python",
+            "tools/check_replay.py"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PASS replay checks • failure captured twice, world intact, changed source rejected"
+    },
+    {
+      "test": "build game pack",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/pack.gd",
+            "--",
+            "<run>/test.pck"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Created game pack for The Last Relay"
+    },
+    {
+      "test": "play game pack",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--main-pack",
+            "test.pck",
+            "--quit-after",
+            "4"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Game pack loaded in a clean working directory."
+    }
+  ],
+  "skipped": []
+}

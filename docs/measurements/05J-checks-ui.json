@@ -1,0 +1,299 @@
+{
+  "result": {
+    "checks": 42,
+    "draws": 854,
+    "events": {
+      "added": 196,
+      "deadline": 241,
+      "end": 829,
+      "failed": 316,
+      "passed": 532,
+      "reopened": 777,
+      "revised": 422,
+      "run": 658,
+      "saved": 612,
+      "scene": 89,
+      "selected": 392,
+      "start": 143
+    },
+    "failure": {
+      "passed": false,
+      "results": [
+        {
+          "detail": "World validated · Zones 3 · Props 7",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.sol in Grove.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.sol",
+          "request": "Expect a lantern named Sol in Grove."
+        },
+        {
+          "actual": 7,
+          "detail": "7 props.",
+          "kind": "count",
+          "limit": 12,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 12 props."
+        },
+        {
+          "detail": "",
+          "events": [
+            {
+              "action": {
+                "id": "main_to_grove",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "",
+                "tick": 60,
+                "x": 0.0,
+                "z": 3.9,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 2,
+          "kind": "play",
+          "legs": 1,
+          "limit": 1,
+          "line": 4,
+          "meters": 3.1,
+          "objective": "goal.return_signal",
+          "passed": false,
+          "reason": "Time budget exhausted",
+          "request": "Complete Return Signal within 1 second.",
+          "signature": "6afe2b9dc1d3f7b9d1c0a8965acd4efffb5e25b90103395cffb0ecc615687561",
+          "ticks": 60
+        }
+      ],
+      "world_hash": "2636e3625616c5ac07b302cc168546c6b1b67e8edffdd29cf1eef419c83a542a"
+    },
+    "failures": 0,
+    "success": {
+      "passed": true,
+      "results": [
+        {
+          "detail": "World validated · Zones 3 · Props 7",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.sol in Grove.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.sol",
+          "request": "Expect a lantern named Sol in Grove."
+        },
+        {
+          "actual": 7,
+          "detail": "7 props.",
+          "kind": "count",
+          "limit": 12,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 12 props."
+        },
+        {
+          "detail": "15.82 of 60 s · 36.22 m · 6 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "main_to_grove",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "sol",
+                "tick": 195,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "grove"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "sol",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "sol",
+                "tick": 265,
+                "x": 0.0,
+                "z": 3.02,
+                "zone": "grove"
+              },
+              "start": {
+                "panel": "",
+                "target": "sol",
+                "tick": 195,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "grove"
+              }
+            },
+            {
+              "action": {
+                "id": "grove_to_pier",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "pulse",
+                "tick": 411,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "pier"
+              },
+              "start": {
+                "panel": "",
+                "target": "sol",
+                "tick": 265,
+                "x": 0.0,
+                "z": 3.02,
+                "zone": "grove"
+              }
+            },
+            {
+              "action": {
+                "id": "pulse",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "pulse",
+                "tick": 481,
+                "x": 0.0,
+                "z": 3.02,
+                "zone": "pier"
+              },
+              "start": {
+                "panel": "",
+                "target": "pulse",
+                "tick": 411,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "pier"
+              }
+            },
+            {
+              "action": {
+                "id": "pier_to_grove",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "grove_to_pier",
+                "tick": 657,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "grove"
+              },
+              "start": {
+                "panel": "",
+                "target": "pulse",
+                "tick": 481,
+                "x": 0.0,
+                "z": 3.02,
+                "zone": "pier"
+              }
+            },
+            {
+              "action": {
+                "id": "grove_to_main",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "main_to_grove",
+                "tick": 949,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "grove_to_pier",
+                "tick": 657,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "grove"
+              }
+            }
+          ],
+          "input_changes": 116,
+          "kind": "play",
+          "legs": 9,
+          "limit": 60,
+          "line": 4,
+          "meters": 36.217,
+          "objective": "goal.return_signal",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Return Signal within 60 seconds.",
+          "signature": "9dcfb2acc1f29bea9cf2c4874dc9520954c0726946f0d8a6eed8f4a2e2c32755",
+          "ticks": 949
+        }
+      ],
+      "world_hash": "2636e3625616c5ac07b302cc168546c6b1b67e8edffdd29cf1eef419c83a542a"
+    }
+  },
+  "probe_sha256": "11772794efe59d3e7f8d5fa7d728b599c9d5c51442cacbaa75ba19d537e6f74e",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "backend": "OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)",
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9",
+  "frames": {
+    "failed": {
+      "frame": 332,
+      "sha256": "33f883dc99a69817cc12255b72a9ace54bbf4ee6fb78758f1b121b315a447491"
+    },
+    "passed": {
+      "frame": 548,
+      "sha256": "5ac87a173f4ce3bea461baf5d9e270be15dc928b11eb50d3768acc2c5506cfb4"
+    },
+    "reopened": {
+      "frame": 793,
+      "sha256": "ddf392bf7b3848239b257ae93448f09c3df5226ae42f4c08a646f9595e3dd679"
+    },
+    "scene": {
+      "frame": 105,
+      "sha256": "45d10d60364ea4991f2dd48bcfec5f55079230432cc56679f8f060a58d210b40"
+    }
+  }
+}

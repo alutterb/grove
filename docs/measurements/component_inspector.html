@@ -1,0 +1,180 @@
+<style>
+#cp7{--plum:#171f28;--ice:#bce8ff;--deep:#0c171c;--edge:#354a54;color:#ebf3f3;overflow-wrap:anywhere}
+#cp7 *{min-width:0}
+#cp7 .bench{border-radius:12px;border:1px solid var(--edge);background:#16242c;overflow:hidden}
+#cp7 .inset{padding:clamp(14px,2.6vw,23px)}
+#cp7 .benchgrid{display:grid;grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);gap:19px}
+#cp7 .demo{margin:0;position:relative;display:flex;align-items:center;justify-content:center;background:#10191e;overflow:hidden;border-radius:8px}
+#cp7 img,#cp7 video{display:block;width:100%;height:auto;aspect-ratio:8/5;border-radius:8px}
+#cp7 img{object-fit:cover}
+#cp7 h3{color:#e4f5ed;font-size:clamp(22px,3vw,30px);margin:.25em 0 .5em;letter-spacing:-.035em;text-transform:none;line-height:1.2}
+#cp7 p{font-size:15px}
+#cp7 .overline{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.11em;color:var(--mint);text-transform:uppercase}
+#cp7 .bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:10px 0 0}
+#cp7 .pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 14px}
+#cp7 .pick.four{grid-template-columns:repeat(4,1fr)}
+#cp7 .zero{margin:0}
+#cp7 label,#cp7 .meta{color:#bacbd4;font-size:14px;display:block}
+#cp7 button,#cp7 select{font:500 14px/1.3 system-ui;padding:11px 10px;border-radius:8px;color:#e8f2ee;background:#1a2b33;border:1px solid #415b66;cursor:pointer}
+#cp7 select{width:100%;margin:.45em 0}
+#cp7 button:hover,#cp7 select:hover{background:#273e48}
+#cp7 button[aria-pressed=true]{border-color:#72dabb;background:#24423f;color:#c2ffea}
+#cp7 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#cp7 .bar .act{flex:1;background:#92eac8;color:#122922;font-weight:680;border-color:#92eac8}
+#cp7 .bar .act:hover{background:#c4f9e3}
+#cp7 .bar .act:disabled{cursor:default;background:transparent;border-color:var(--mint);color:var(--mint)}
+#cp7 .energy{height:9px;background:#31444e;border-radius:5px;margin:12px 0;overflow:hidden}
+#cp7 .energy div{height:100%;background:linear-gradient(90deg,#ffbe7f,#89e2bf);transition:width .25s}
+#cp7 .mono{font:13px/1.5 ui-monospace,monospace}
+#cp7 .label{background:#0e1821e8;color:#fff;position:absolute;left:10px;top:10px;font:600 12px/1.25 ui-monospace,monospace;padding:7px 10px;border-radius:7px}
+#cp7 .small{font-size:14px;color:var(--mist);margin:10px 0 0}
+#cp7 .detail{padding:15px 20px;border-top:1px solid var(--edge);background:#132027}
+#cp7 .tip{font-size:14px;padding-left:13px;border-left:2px solid var(--gold);margin:15px 0;color:#ced9db}
+#cp7 .quote{font:22px/1.3 Georgia,serif;color:#ffebd3;margin:10px 0 18px}
+#cp7 .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#cp7 .split>div{border-left:2px solid #476977;padding-left:13px}
+#cp7 .split>div+div{border-color:#765e50}
+#cp7 .split b{display:block;margin:2px 0 6px}
+#cp7 textarea{width:100%;height:152px;resize:vertical;border-radius:8px;display:block;margin:10px 0;padding:12px;background:var(--deep);border:1px solid var(--edge);font:14px/1.52 ui-monospace,monospace;color:#c3f8e7}
+#cp7 pre{font:13px/1.5 ui-monospace,monospace;background:#0c161b;border-radius:8px;color:#cceada;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+#cp7 .active-step{display:flex;gap:4px;margin-top:14px}
+#cp7 .active-step div{flex:1;border-radius:2px;height:5px;background:#31444e}
+#cp7 .active-step .on{background:var(--ice)}
+#cp7 summary span{line-height:1.3}
+#cp7 .chapters{display:flex;gap:6px;flex-wrap:wrap}
+#cp7 .chapters button{font-size:13px}
+#cp7 .grid2{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);align-items:start;gap:18px}
+#cp7 .grid2 small{display:block;margin-top:12px}
+#cp7 strong{color:var(--mint)}
+#cp7 .cardhead{margin-bottom:14px}
+@media(max-width:760px){#cp7 .benchgrid,#cp7 .grid2{grid-template-columns:1fr;gap:12px}#cp7 .pick.four{grid-template-columns:1fr 1fr}}
+@media(max-width:510px){#cp7 .split{grid-template-columns:1fr}#cp7 button,#cp7 select{font-size:13px;padding:10px 7px}#cp7 .detail{padding:12px 14px}#cp7 .label{font-size:11px}#cp7 .overline{letter-spacing:.06em}}
+</style>
+<section id="cp7">
+<h2 id="workbench">Can you open the gate in three presses?</h2>
+<div class="bench">
+ <div class="inset">
+  <div class="overline">The Orrery &nbsp; / &nbsp; Interactive study</div>
+  <p>Charge the sun to 100% to open Daybreak. It loses eight percentage points per second between presses. Try the same strength at two different speeds.</p>
+  <div class="benchgrid">
+   <div>
+    <figure class="demo"><img id="c7-photo" width="576" height="360" alt="The sun and three satellites in The Orrery"><span class="label" id="c7-gate"></span></figure>
+    <div class="bar"><b id="c7-readout"></b><small id="c7-time"></small></div>
+    <div class="energy" role="meter" aria-label="Charge" aria-valuemin="0" aria-valuemax="100" id="c7-energy"><div id="c7-fill"></div></div>
+   </div>
+   <div>
+    <div class="meta">Charge per press</div>
+    <div class="pick" role="group" aria-label="Charge per press" id="c7-power"><button>27%</button><button>42%</button><button>62%</button></div>
+    <div class="meta">Wait between presses</div>
+    <div class="pick" role="group" aria-label="Wait between presses" id="c7-wait"><button>None</button><button>1 s</button><button>2.5 s</button></div>
+    <div class="bar"><button class="act" id="c7-pulse">Charge sun</button><button id="c7-reset">Reset</button></div>
+    <div id="c7-steps" class="active-step" aria-hidden="true"></div>
+    <p id="c7-status" aria-live="polite" class="small"></p>
+   </div>
+  </div>
+ </div>
+ <div class="detail"><div class="bar zero"><div><small>English edit for this copy</small><div class="mono" id="c7-tuning"></div></div><button id="c7-show">Get the rehearsal</button></div></div>
+</div>
+<p class="small">Each click advances a recorded Godot run. The nine runs use a fixed camera, with satellite colors sampled after the next update. The gate and the game’s three-use objective are separate rules.</p>
+<details><summary><span>When 100% still left the gate locked</span><em>Reproduced</em></summary>
+<div class="panel"><p>Set the charge to 60% and wait 2.5 seconds. Mathematically, two presses reach exactly 100%. After 50 small deductions, the stored value fell just short. The interface rounded it for display.</p>
+<div class="split"><div><b>Original comparison</b><p id="c7-before"></p></div><div><b>Round to four places</b><p id="c7-after"></p></div></div>
+<p>The author can choose precision for this one condition. The fix below leaves every other formula alone.</p><pre id="c7-fix"></pre></div></details>
+<h2 id="games7">Two games and three shader studies</h2>
+<div class="bench inset">
+ <div class="pick" id="c7-scenes" role="group" aria-label="Movie"><button>Borrowed Sun</button><button>The Orrery</button><button>Shader gallery</button></div>
+ <div class="grid2"><video id="c7-film" controls playsinline preload="metadata" aria-label="Godot demonstration"></video><div>
+  <div class="overline" id="c7-duration"></div>
+  <h3 id="c7-title"></h3><p id="c7-desc"></p><div class="chapters" id="c7-mark"></div><small>Silent Godot recording · software rendering</small>
+ </div></div>
+</div>
+<h2 id="make7">Take a working example into Grove</h2>
+<div class="bench inset">
+ <label>Choose an English request<select id="c7-examples"></select></label>
+ <div class="small" id="c7-guide"></div>
+ <textarea id="c7-copytext" spellcheck="false" readonly aria-label="English text for the editor"></textarea>
+ <div class="bar"><button id="c7-copy">Copy English</button><small role="status" id="c7-copied"></small></div>
+</div>
+<details id="c7-controls"><summary><span>Inside the Component lab</span><em>11 views</em></summary>
+<div class="panel"><p>In the full editor, choose Project → Component lab. These screenshots follow one design through a preview, a local variation and undo.</p><div class="pick four" id="c7-actions"></div>
+<img id="c7-shots" width="1280" height="800" alt="Component lab"><p id="c7-capture"></p><small>The two pasted replies in this walkthrough are scripted examples. The separate local model experiment is below.</small></div></details>
+<h2 id="model7">How closely did the models follow the request?</h2>
+<div class="bench inset">
+ <div class="overline">Live local models · separate from engine pass counts</div>
+ <p>Four of six requests produced runnable proposals. Two met the precise target. Both used a counter, and each passed a later test with 256 copies. This is a small sample with two local models.</p>
+ <div id="c7-tasks" class="pick" role="group" aria-label="Model request"><button>Counter</button><button>Third press</button><button>Blue pulse</button></div>
+ <div class="quote" id="c7-prompt"></div><div class="split" id="c7-responses"></div>
+ <p class="tip">Each model had one chance to repair an invalid reply. The extra attempts are included below. Grove leaves artistic decisions to the author. The numerical targets here are specific to this trial.</p>
+ <details><summary><span>Inspect the raw local replies</span></summary><div class="panel"><pre id="c7-replies"></pre></div></details>
+</div>
+</section>
+<script>
+(()=>{
+ const data=<!--component-data-->,d=data.dials,get=k=>document.getElementById('c7-'+k),put=(k,t)=>{get(k).textContent=t};
+ const mark=(k,i)=>Array.from(get(k).children).forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+ const listen=(k,fn)=>Array.from(get(k).children).forEach((b,i)=>b.onclick=()=>fn(i));
+ let power=1,wait=1,index=0;
+ const trace=()=>d.runs[3*power+wait];
+ const pick=get('examples');
+ const linear=()=>{const r=trace(),x=r.samples[index],pct=Math.round(100*x.charge);
+  mark('power',power);mark('wait',wait);
+  put('readout',pct+'% charged');put('time',index+' '+(index===1?'press':'presses')+' · '+Math.max(0,index-1)*r.ticks/20+' s elapsed');
+  put('gate',x.open?'DAYBREAK  /  OPEN':'DAYBREAK  /  LOCKED');
+  get('photo').src=data.stills[x.image];get('photo').alt='Sun at '+pct+' percent. Daybreak '+(x.open?'open.':'locked.');
+  get('energy').setAttribute('aria-valuenow',pct);get('fill').style.width=pct+'%';
+  get('pulse').disabled=x.open;put('pulse',x.open?'Gate open':index&&r.ticks?'Wait '+(r.ticks/20)+' s + press':'Charge sun');
+  get('steps').replaceChildren();
+  for(let n=1;n<r.samples.length;n++){let e=document.createElement('div');if(n<=index)e.className='on';get('steps').append(e)}
+  put('status',x.open?'Opened in '+index+' presses. The gate reacts to the aligned flag. Try a different strength.':index?'You gained '+Math.round(100*(x.charge-r.samples[index-1].charge))+' points on that press. The next wait costs up to '+(r.ticks*0.4)+' points.':'The first press is immediate. The interval applies before each later press.');
+  put('tuning',r.edit);
+  if(pick.value==='rehearse'||pick.value==='tune')choose(pick.value);
+ };
+ const reset=()=>{index=0;linear()};
+ listen('power',i=>{power=i;reset()});listen('wait',i=>{wait=i;reset()});
+ get('pulse').onclick=()=>{if(index<trace().samples.length-1){index++;linear()}};
+ get('reset').onclick=reset;
+ put('before',d.precision.before.split('Final scene')[0]);put('after',d.precision.after.split('Final scene')[0]);put('fix',d.precision.repair);
+ const list=[
+ ['garden','Seven flowers, one behavior','Approach a flower until it opens. Share pollen to wake the row, then touch its neighbor to change the light. Each plant keeps its own progress.',[['Bloom',3.3],['Pollinate',4.65],['Sunlight',10.5]]],
+ ['orrery','A shrinking window','Three timely pulses release the gate. The recorded player walks through it into Dawn as objects load and unload.',[['First press',2.6],['Align',4.8],['Cross',8.7]]],
+ ['shader','Tide, Flare and Prism','Three English requests produced these spatial shaders. The studio turntables use dense reference spheres to show surface motion and fine detail.',[['Start',0],['Turn',4.5]]]];
+ const movie=get('film');
+ function watch(i){
+  const [key,title,desc,chapters]=list[i];mark('scenes',i);movie.pause();movie.poster=key==='shader'?data.cover:data.stills[key+'.webp'];movie.src=data.clips[key];
+  put('title',title);put('desc',desc);put('duration',['12.8 s · Simulation','12.5 s · Timed puzzle','10 s · Surface studies'][i]);movie.setAttribute('aria-label',title);
+  get('mark').replaceChildren();for(const [label,time] of chapters){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{movie.currentTime=time;movie.play().catch(()=>{})};get('mark').append(b)}
+ }
+ listen('scenes',watch);watch(0);
+ for(const [id,label] of Object.entries({relay:'Start with a switch that opens a gate',orrery:'The Orrery · full project',tune:'The Orrery · change this sun only',rehearse:'The Orrery · rehearse the selected timing',boundary:'The Orrery · reproduce the rounding issue',precision:'The Orrery · check the boundary',fix:'The Orrery · revise the comparison',garden:'Borrowed Sun · full project',Tide:'Shader study · Tide',Flare:'Shader study · Flare',Prism:'Shader study · Prism'}))pick.add(new Option(label,id));
+ function choose(key){
+  pick.value=key;
+  const r=trace();
+  const text=data.assets[key]||({tune:r.edit,rehearse:r.rehearsal,boundary:d.precision.setup,precision:d.precision.rehearsal,fix:d.precision.repair})[key];
+  put('guide',key==='rehearse'?'First apply “'+r.edit+'” in The Orrery. Then preview this rehearsal in English. It covers '+r.steps+' steps.':key==='precision'?'After setting the sun to 0.60, preview this rehearsal. Repeat after applying the revised comparison.':data.assets[key]?'In a fresh project, paste into English and preview. Apply to try it in Play.':'In a separate copy of The Orrery, preview the change in English and apply to try it.');
+  get('copytext').value=text.trim();get('copytext').scrollTop=0;put('copied','');
+ }
+ pick.onchange=()=>choose(pick.value);choose('relay');
+ get('show').onclick=()=>{choose('rehearse');document.getElementById('make7').scrollIntoView();pick.focus({preventScroll:true})};
+ get('copy').onclick=async()=>{try{await navigator.clipboard.writeText(get('copytext').value);put('copied','Copied.')}catch{get('copytext').focus();get('copytext').select();put('copied','Selected. Use Copy on your device.')}};
+ const views={initial:['Preview','Start at zero. The selected orb has its own preview.'],use3:['Charge','Three presses set the ready flag.'],tests:['Tests','Inspect the six assertions.'],script:['GDScript','See the generated interaction callback.'],shader:['Shader','Inspect the generated spatial material.'],fifth:['Variation','Luna takes five presses. Sol keeps the original threshold.'],request:['Describe','Prepare a request for an external model.'],failed:['Failed edit','The response would break a saved expectation. The prior design remains.'],rings:['New look','The revised reply adds moving bands to Luna.'],undo:['Undo','Restore the old version.'],redo:['Redo','The accepted revision survives a reopen.']};
+ function display(i){mark('actions',i);const key=Object.keys(views)[i];get('shots').src=data.stills[key+'.webp'];put('capture',views[key][1]);get('shots').alt=views[key][1]}
+ for(const [title] of Object.values(views)){const b=document.createElement('button');b.textContent=title;get('actions').append(b)}
+ listen('actions',display);display(0);
+ function trial(i){
+  mark('tasks',i);
+  const rows=data.models.filter(t=>t.task===['counter','signal','ocean'][i]);
+  put('prompt','“'+rows[0].request+'”');
+  get('responses').replaceChildren();const raw=[];
+  for(const t of rows){
+   const col=document.createElement('div'),heading=document.createElement('b'),tag=document.createElement('small'),body=document.createElement('p');
+   heading.textContent=t.model==='qwen15.gguf'?'1.5B parameters':'0.5B parameters';
+   tag.textContent=t.matched?'Matched':t.error?'Invalid reply':'Compiled with a different effect';
+   body.textContent=t.matched?'Counted from 0 to 24 over 12 uses. A later rule that produced 48 failed its test.':t.error?('After retry · '+t.error):t.model==='qwen15.gguf'?'Blue stopped at zero for half of each cycle.':'Blue stayed at zero. Glow changed instead.';
+   col.append(heading,tag,body);get('responses').append(col);
+   t.attempts.forEach((a,n)=>raw.push(heading.textContent+' · attempt '+(n+1)+'\n'+a.raw));
+  }
+  put('replies',raw.join('\n\n'));
+ }
+ listen('tasks',trial);trial(0);linear();
+})();
+</script>

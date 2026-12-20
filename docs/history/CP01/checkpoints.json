@@ -1,0 +1,537 @@
+{
+  "version": 1,
+  "as_of": "2026-12-18",
+  "checkpoint": 1,
+  "milestones": [
+    {
+      "id": 1,
+      "name": "Playable Godot foundation",
+      "status": "Closed",
+      "date": "2026-12-18",
+      "test": "Rebuild the sample from English, inspect and commit changes in Godot, walk through combat and dialogue to three distinct endings, and load an exported game pack."
+    },
+    {
+      "id": 2,
+      "name": "Author a district from a brief",
+      "status": "Proposed",
+      "date": null,
+      "test": "Coordinate specialists over a multi-zone brief, validate typed objectives, run the generated quest, show a repair and retain saves across a revision."
+    },
+    {
+      "id": 3,
+      "name": "Living regions",
+      "status": "Proposed",
+      "date": null,
+      "test": "Stream adjacent cells, schedule navigable NPCs, simulate factions and benchmark active and inactive regions."
+    },
+    {
+      "id": 4,
+      "name": "Production assets and systems",
+      "status": "Proposed",
+      "date": null,
+      "test": "Edit original rigged and textured assets, voice scenes, support multiple builds and test tactical encounters."
+    },
+    {
+      "id": 5,
+      "name": "Campaign qualification",
+      "status": "Proposed",
+      "date": null,
+      "test": "Run multi-hour campaigns on target hardware, verify migrations and consistency, reproduce regressions and close each remaining acceptance test."
+    }
+  ],
+  "systems": [
+    {
+      "id": "G01",
+      "name": "World",
+      "status": "Partial",
+      "previous": "24 scenes and 160 objects per scene.",
+      "now": "Godot loads the active zone and releases its predecessor. A synthetic headless run covered 128 zones and 20,608 props with 161 active. The full data graph remains in RAM. Each zone is flat and spans 90 × 90 meters.",
+      "verified": [
+        {
+          "deliverable": "Portal-linked zones",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Active region unloading",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Old count limits removed",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Four environment presets",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Asynchronous cell streaming and prefetch",
+        "Editable heightfields, biomes and traversable interiors",
+        "Navigation tiles, occlusion and mesh levels of detail",
+        "World partitioning beyond a single 16 MB document"
+      ],
+      "closure_test": "Traverse a dense authored district and cross cell boundaries without a loading cut. Verify collision, continuous NPCs, bounded memory and frame-time percentiles on declared target hardware.",
+      "evidence": [
+        "regions",
+        "graph_test",
+        "walk_test"
+      ],
+      "next": "Stream adjacent cells with memory and frame-time instrumentation.",
+      "closed_on": null
+    },
+    {
+      "id": "G02",
+      "name": "3D modeling",
+      "status": "Partial",
+      "previous": "Primitive assemblies of up to 64 parts.",
+      "now": "18 prop families, modular people, drones and item pickups are assembled from code into meshes with colliders. Descriptions select supported designs.",
+      "verified": [
+        {
+          "deliverable": "Inspectable props with stable IDs",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Procedural architecture and character kit",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Model picking and transform editing",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Generate original meshes from descriptions",
+        "Import GLB assets with provenance and collision checks",
+        "Rigging, retargeting, geometry budgets and variations",
+        "Interior and environment construction tools"
+      ],
+      "closure_test": "Create a previously unseen building, articulated actor and interactive prop from descriptions. Revise each without breaking the collider, attachments, navigation or links.",
+      "evidence": [
+        "art_test",
+        "studio_test",
+        "english_test"
+      ],
+      "next": "Add a versioned asset catalog and verified GLB import.",
+      "closed_on": null
+    },
+    {
+      "id": "G03",
+      "name": "Textures",
+      "status": "Partial",
+      "previous": "Eight procedural finishes.",
+      "now": "Eight patterns and a plain option render on procedural meshes. A surface specialist changes tint and texture independently.",
+      "verified": [
+        {
+          "deliverable": "Pattern and tint data in Godot",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Model-scoped material changes",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Text-to-texture synthesis",
+        "Seam and UV controls",
+        "Physically based albedo, normal, roughness, metallic and occlusion maps",
+        "Atlas, compression and streaming budgets"
+      ],
+      "closure_test": "Generate a consistent material family, validate all maps and seams, then swap one surface at runtime without changing unrelated assets or exceeding the texture budget.",
+      "evidence": [
+        "art_test",
+        "model_test",
+        "studio_test"
+      ],
+      "next": "Add multi-map materials with reusable IDs and a UV inspection view.",
+      "closed_on": null
+    },
+    {
+      "id": "G04",
+      "name": "Characters",
+      "status": "Partial",
+      "previous": "Basic movement behaviors.",
+      "now": "Actors walk patrol paths, turn toward the player, stop to converse and belong to factions. Choices can persist promises and reputation.",
+      "verified": [
+        {
+          "deliverable": "Patrol and approach response",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Conversation state and faction membership",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Navigation around obstacles and through doors",
+        "Daily schedules and off-screen simulation",
+        "Individual relationships and episodic memory",
+        "Autonomous goals and reactive NPC decisions"
+      ],
+      "closure_test": "Follow an NPC through a day, interrupt a job, leave the area and return after saving. Verify that duties, relationships and witnessed events affect later behavior.",
+      "evidence": [
+        "game_test",
+        "walk_test",
+        "state_test"
+      ],
+      "next": "Add navigation, a world clock and interruptible schedules.",
+      "closed_on": null
+    },
+    {
+      "id": "G05",
+      "name": "Dialogue",
+      "status": "Partial",
+      "previous": "Single lines limited to 200 characters.",
+      "now": "Branching conversations support longer lines, gated choices, persuasion via speech, skill checks, consequences and return visits.",
+      "verified": [
+        {
+          "deliverable": "Linked dialogue nodes",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Skill, quest, flag, item and reputation conditions",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Context-sensitive visible options",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Character-specific voice synthesis and caching",
+        "Speaker timing, interruption and mouth synchronization",
+        "Multi-actor conversations",
+        "Localization and alternate lines"
+      ],
+      "closure_test": "Generate, revise and replay a branching voiced scene. Verify state-dependent lines, subtitles, speaker identity, interruption behavior and lip timing after reload.",
+      "evidence": [
+        "walk_test",
+        "explorer_test",
+        "english_test",
+        "model_test"
+      ],
+      "next": "Add reusable voice profiles and subtitle timing with a silent fallback.",
+      "closed_on": null
+    },
+    {
+      "id": "G06",
+      "name": "Quests",
+      "status": "Partial",
+      "previous": "One-time triggers.",
+      "now": "Two authored quests share consequences. An optional side story and a conversation can unlock a third ending. Natural language can also make a fetch quest or item exchange. Preview warns if an edit loses a previously reachable route.",
+      "verified": [
+        {
+          "deliverable": "Quest graphs, objectives and terminal states",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Cross-quest dependencies and rewards",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Branching history across save and load",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Composable objective types beyond dialogue and inventory",
+        "Timed outcomes, failure, suspension and restart",
+        "Campaign-scale dependency diagnostics",
+        "Automated deadlock and reward exploit detection"
+      ],
+      "closure_test": "Build a quest chain with optional and failed objectives across multiple regions. Demonstrate recovery and completion routes, mutually exclusive consequences and single payout under repeat visits and reloads.",
+      "evidence": [
+        "rebuild",
+        "explorer_test",
+        "walk_test",
+        "state_test"
+      ],
+      "next": "Generalize quest objectives to location, time, faction and combat events.",
+      "closed_on": null
+    },
+    {
+      "id": "G07",
+      "name": "Combat",
+      "status": "Partial",
+      "previous": "Simple interactions and contact damage.",
+      "now": "Melee and ranged hits use aim, range, line of sight and cooldown. A pursuing sentry damages the player, drops loot and stays defeated.",
+      "verified": [
+        {
+          "deliverable": "Attack and damage resolution",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Armor, healing, weapon equip and loot",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Death and save recovery",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Weapon archetypes, ammo and reloads",
+        "Projectile physics, hit regions and status effects",
+        "Perception, cover, encounter groups and tactics",
+        "Combat balance simulation"
+      ],
+      "closure_test": "Exercise close and ranged encounters in cluttered interiors and exterior terrain. Verify perception, cover, physics, ammunition, hit regions and persisted outcomes with repeated playtests.",
+      "evidence": [
+        "walk_test",
+        "game_test",
+        "state_test"
+      ],
+      "next": "Add cover-aware enemies and data-defined weapon behavior.",
+      "closed_on": null
+    },
+    {
+      "id": "G08",
+      "name": "RPG mechanics",
+      "status": "Partial",
+      "previous": "Collectible counts and progression gates.",
+      "now": "Items, equipment, healing, XP, three skills, item exchanges and faction reputation affect choices and combat.",
+      "verified": [
+        {
+          "deliverable": "Inventory and item use",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Weapon and armor slots",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Speech, repair, combat, XP and reputation",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Character creation and point allocation",
+        "Levels, perks and derived stats",
+        "Merchants, economy and crafting",
+        "Reputation propagation and faction conflict"
+      ],
+      "closure_test": "Play distinct builds through the same campaign. Verify progression, skill gates, perk effects, inventory economy and faction consequences across restarts.",
+      "evidence": [
+        "state_test",
+        "game_test",
+        "walk_test"
+      ],
+      "next": "Implement a leveling curve, selectable perks and character creation.",
+      "closed_on": null
+    },
+    {
+      "id": "G09",
+      "name": "Animation",
+      "status": "Partial",
+      "previous": "Spin, patrol, chase and float behaviors.",
+      "now": "Articulated limbs, blinking, head tracking, gestures, simulated speech motion, drone rotors and weapon recoil run in Godot.",
+      "verified": [
+        {
+          "deliverable": "Procedural body and facial motion",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Notice and talk reactions",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Weapon and drone motion",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Skeletal rigs, clips and retargeting",
+        "Blended locomotion, turns and combat transitions",
+        "Foot placement and hand IK",
+        "Expression and phoneme-driven facial animation"
+      ],
+      "closure_test": "Switch body types, locomotion states, props and spoken lines without foot sliding, invalid attachments or mismatched facial timing.",
+      "evidence": [
+        "art_test",
+        "game_test"
+      ],
+      "next": "Load a skeleton and blend idle, walk and talk clips.",
+      "closed_on": null
+    },
+    {
+      "id": "G10",
+      "name": "AI specialists",
+      "status": "Partial",
+      "previous": "Eight configurable browser roles.",
+      "now": "Ten roles now include Quests and Combat. A selected model proposes validated edits using relevant records. Eight live requests exercised two local GGUF models. Ollama was simulated in the tests.",
+      "verified": [
+        {
+          "deliverable": "Role-specific instructions and permissions",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Scoped context and local inference",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Batch review, undo and rejection of stale proposals",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Plan multi-stage features with specialist handoffs",
+        "Resolve conflicting proposals while preserving author intent",
+        "Autonomous execution, testing and bounded repair",
+        "Reliable mixed requests across long projects"
+      ],
+      "closure_test": "Give one paragraph describing a new multi-location quest. Have the engine plan, delegate, build, run, repair and report it repeatedly on unseen prompts with human review and no unauthorized edits.",
+      "evidence": [
+        "model_test",
+        "bridge",
+        "studio_test",
+        "workspace_test"
+      ],
+      "next": "Add a planner that delegates changes, runs quest checks and revises a failed proposal.",
+      "closed_on": null
+    },
+    {
+      "id": "G11",
+      "name": "World memory",
+      "status": "Partial",
+      "previous": "Whole-project snapshots with limited context.",
+      "now": "Indexed search, stable IDs, incoming links, referential validation and structural warnings cover world records. The model receives bounded context.",
+      "verified": [
+        {
+          "deliverable": "Search across records",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Reverse dependencies",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Missing-reference validation",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Lore facts with provenance and timeline",
+        "Semantic search at campaign scale",
+        "Contradiction detection and narrative consistency",
+        "Change impact across independent branches"
+      ],
+      "closure_test": "Seed contradictions and stale references in a large campaign. Retrieve the relevant facts, report causes and repair dependent records without erasing intentional exceptions.",
+      "evidence": [
+        "graph_test",
+        "studio_test",
+        "model_test"
+      ],
+      "next": "Store source-linked lore facts and detect contradictory changes.",
+      "closed_on": null
+    },
+    {
+      "id": "G12",
+      "name": "Persistence",
+      "status": "Partial",
+      "previous": "Editor saves only.",
+      "now": "A game slot plus backup restores the same world revision, including decisions, inventory, equipment, location and enemy health. Transient actor positions reset on zone load.",
+      "verified": [
+        {
+          "deliverable": "Atomic world edits and backup",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Game state save and load",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Corruption detection and world fingerprint checks",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Multiple named and automatic slots",
+        "World revision migration with stable ID remaps",
+        "Off-screen simulation snapshots, clocks and actor positions",
+        "Long-campaign recovery and upgrade tests"
+      ],
+      "closure_test": "Upgrade a populated campaign, reload older saves and recover from interrupted writes. Verify quest, entity, inventory and relationship continuity across revisions.",
+      "evidence": [
+        "state_test",
+        "game_test",
+        "workspace_test",
+        "walk_test"
+      ],
+      "next": "Add slot management and explicit save migrations before larger maps.",
+      "closed_on": null
+    },
+    {
+      "id": "G13",
+      "name": "Quality assurance",
+      "status": "Partial",
+      "previous": "Manual review and unit tests.",
+      "now": "A bounded quest explorer finds routes through the current draft. A separate keyboard test walks the supplied game through collisions, doors, combat and all three endings using reloads.",
+      "verified": [
+        {
+          "deliverable": "Automatic quest route search",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Regression tests of the playable sample",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Synthetic region workload and repeated save checks",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        }
+      ],
+      "remaining": [
+        "Autonomous 3D navigation on unseen worlds",
+        "Long sessions and randomized state exploration",
+        "Rendered CPU/GPU budgets, memory and streaming traces",
+        "Continuous integration with failure reproduction"
+      ],
+      "closure_test": "Run generated agents through new maps and campaign branches, save minimal reproductions of failures and flag real frame-time, memory and logic regressions on target devices.",
+      "evidence": [
+        "walk_test",
+        "explorer_test",
+        "regions",
+        "graph_test"
+      ],
+      "next": "Turn the fixed route into a navigation agent and capture repeatable performance traces.",
+      "closed_on": null
+    }
+  ]
+}

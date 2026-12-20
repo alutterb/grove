@@ -1,0 +1,343 @@
+Call the game "Workshop Eight".
+Disable combat, inventory, journal and progression.
+Start in Main at (0, 7).
+Create a design named Orbit sized (1.86, 2.58, 1.18) at (-9, -3).
+Add a dark ball named Foot to Orbit at (0, 0.055, -0.01) sized (1.32, 0.11, 1.08).
+Add a body ball named Plinth to Orbit at (0, 0.12, -0.01) sized (1.30, 0.28, 1.05).
+Add a trim rod named Collar to Orbit from (0, 0.11, -0.04) to (0, 0.28, -0.04) with radius 0.36 and tip 0.25.
+Add a body rod named Column to Orbit from (0, 0.24, -0.04) to (0, 0.57, -0.04) with radius 0.245 and tip 0.115.
+Add an accent ring named Inlay to Orbit at (0, 0.54, -0.04) around y with radius 0.13 and tube 0.025.
+Add a trim rod named Neck to Orbit from (0, 0.54, -0.04) to (0, 1.67, -0.25) with radius 0.114 and tip 0.08.
+Add a dark rod named Switch to Orbit from (0, 0.19, 0.348) to (0, 0.265, 0.40) with radius 0.073.
+Add a light box named Indicator to Orbit at (0, 0.295, 0.39) sized (0.016, 0.016, 0.048) rotated (34, 0, 0) near only.
+Add a trim rod named Drive to Orbit from (0, 1.65, -0.5) to (0, 1.65, -0.105) with radius 0.23 and tip 0.33.
+Add a body ball named Cowling to Orbit at (0, 1.65, -0.49) sized (0.46, 0.46, 0.35) varying 9 percent.
+Add a dark rod named Axle to Orbit from (0, 1.65, -0.18) to (0, 1.65, 0.389) with radius 0.12.
+Add a trim ring named Outer to Orbit at (0, 1.65, 0.115) around z with radius 0.90 and tube 0.03.
+Add an accent ring named Cage to Orbit at (0, 1.65, 0.16) around z with radius 0.90 and tube 0.021.
+Add a trim ring named Back to Orbit at (0, 1.65, 0.02) around z with radius 0.89 and tube 0.014.
+Add a trim rod named Spokes to Orbit from (0, 1.909, -0.17) to (0, 2.55, 0.019) with radius 0.014 repeat 12 times around z at (0, 1.65, 0).
+Add a trim rod named Ribs to Orbit from (0, 2.54, 0.019) to (0, 2.55, 0.16) with radius 0.012 repeat 12 times around z at (0, 1.65, 0).
+Add a body ball named Blades to Orbit at (0.087, 2.094, 0.108) sized (0.48, 0.763, 0.062) rotated (0, -16, -24) varying 6 percent repeat 4 times around z at (0, 1.65, 0).
+Add a light ball named Stripes to Orbit at (0.087, 2.094, 0.108) sized (0.052, 0.63, 0.066) rotated (0, -16, -24) near only repeat 4 times around z at (0, 1.65, 0).
+Add a dark ball named Cap to Orbit at (0, 1.65, 0.16) sized (0.36, 0.36, 0.36).
+Add an accent ring named Halo to Orbit at (0, 1.65, 0.31) around z with radius 0.64 and tube 0.013.
+Add a trim rod named Screen to Orbit from (0, 1.79, 0.407) to (0, 2.291, 0.31) with radius 0.011 repeat 12 times around z at (0, 1.65, 0).
+Add a trim rod named Edges to Orbit from (0, 2.29, 0.31) to (0, 2.55, 0.16) with radius 0.011 repeat 12 times around z at (0, 1.65, 0).
+Add an accent ring named Medallion to Orbit at (0, 1.65, 0.406) around z with radius 0.155 and tube 0.029.
+Add a dark rod named Badge to Orbit from (0, 1.65, 0.38) to (0, 1.65, 0.432) with radius 0.145.
+Add a light ball named Mark to Orbit at (0, 0, 0.041) sized (0.109, 0.109, 0.047) relative to Badge varying 30 percent.
+Set the body color of Orbit to #14a397.
+Set the trim color of Orbit to #8c5336.
+Set the light color of Orbit to #ffefbd.
+Set the dark color of Orbit to #112c3c.
+Set the accent color of Orbit to #ffbf5b.
+Create a design named Brass sized (2.21, 2.35, 1.5) at (-3, -3).
+Add a trim rod named Outrigger to Brass from (0.8408, 0.063, 0.1786) to (0.1422, 1.278, 0.0243) with radius 0.039 and tip 0.067 repeat 3 times around y at (0, 0, 0).
+Add an accent rod named Shoe to Brass from (0.858, 0.033, 0.1824) to (0.7637, 0.197, 0.1615) with radius 0.043 and tip 0.054 repeat 3 times around y at (0, 0, 0).
+Add a dark rod named Pad to Brass from (0.8557, 0.002, 0.1819) to (0.8557, 0.054, 0.1819) with radius 0.059 and tip 0.051 repeat 3 times around y at (0, 0, 0).
+Add an accent rod named Cuff to Brass from (0.6424, 0.408, 0.1347) to (0.5958, 0.489, 0.1245) with radius 0.059 and tip 0.061 repeat 3 times around y at (0, 0, 0).
+Add a dark rod named Stay to Brass from (0, 0.341, 0) to (0.6171, 0.452, 0.1292) with radius 0.021 repeat 3 times around y at (0, 0, 0).
+Add an accent rod named Pivot to Brass from (0, 0.295, 0) to (0, 0.412, 0) with radius 0.074 and tip 0.108.
+Add a body rod named Tray to Brass from (0, 0.389, 0) to (0, 0.431, 0) with radius 0.255 and tip 0.269.
+Add an accent ring named Bead to Brass at (0, 0.431, 0) around y with radius 0.261 and tube 0.017.
+Add an accent rod named Socket to Brass from (0.2468, 1.096, 0.0474) to (0.1324, 1.295, 0.0221) with radius 0.082 and tip 0.093 repeat 3 times around y at (0, 0, 0).
+Add a dark rod named Plinth to Brass from (0, 1.213, 0) to (0, 1.308, 0) with radius 0.235 and tip 0.226.
+Add an accent rod named Turntable to Brass from (0, 1.3, 0) to (0, 1.395, 0) with radius 0.235 and tip 0.165.
+Add a light ring named Vernier to Brass at (0, 1.319, 0) around y with radius 0.228 and tube 0.012 near only.
+Add a body rod named Post to Brass from (0, 1.375, 0) to (0, 1.638, 0) with radius 0.149 and tip 0.105.
+Add an accent ring named Seal to Brass at (0, 1.446, 0) around y with radius 0.138 and tube 0.023.
+Add an accent rod named Barrel to Brass from (-0.4334, 1.4933, -0.2208) to (0.4974, 1.8943, 0.2535) with radius 0.116 and tip 0.162.
+Add a body rod named Sleeve to Brass from (-0.3003, 1.5506, -0.153) to (0.376, 1.842, 0.1916) with radius 0.143 and tip 0.175.
+Add a trim rod named Saddle to Brass from (-0.1031, 1.6356, -0.0526) to (0.1048, 1.7252, 0.0534) with radius 0.179 and tip 0.192.
+Add an accent rod named Clasp to Brass from (-0.1231, 1.627, -0.0627) to (-0.0832, 1.6442, -0.0424) with radius 0.196 and tip 0.2.
+Add an accent rod named Brace to Brass from (0.0832, 1.7158, 0.0424) to (0.1231, 1.733, 0.0627) with radius 0.196 and tip 0.2.
+Add an accent rod named Trunnion to Brass from (0.123, 1.595, -0.1696) to (-0.0835, 1.595, 0.2358) with radius 0.095.
+Add a dark rod named Escapement to Brass from (-0.064, 1.595, 0.1975) to (-0.0922, 1.595, 0.2527) with radius 0.114.
+Add a light rod named Dial to Brass from (-0.0894, 1.595, 0.2474) to (-0.0972, 1.595, 0.2625) with radius 0.092.
+Add an accent ball named Knob to Brass at (-0.1031, 1.595, 0.2741) sized (0.12, 0.12, 0.12) varying 15 percent.
+Add a trim rod named Focuser to Brass from (-0.658, 1.3965, -0.3353) to (-0.4126, 1.5022, -0.2102) with radius 0.081 and tip 0.109.
+Add an accent rod named Bushing to Brass from (-0.6962, 1.38, -0.3548) to (-0.6139, 1.4155, -0.3128) with radius 0.088 and tip 0.095.
+Add a dark rod named Ocular to Brass from (-0.8967, 1.2937, -0.4569) to (-0.6538, 1.3983, -0.3331) with radius 0.049 and tip 0.067.
+Add an accent rod named Eyecup to Brass from (-0.9549, 1.2686, -0.4866) to (-0.8693, 1.3055, -0.4429) with radius 0.081 and tip 0.052.
+Add a dark rod named Rubber to Brass from (-0.9732, 1.2607, -0.4959) to (-0.9375, 1.2761, -0.4777) with radius 0.085.
+Add a body rod named Bell to Brass from (0.4392, 1.8692, 0.2238) to (0.8135, 2.0305, 0.4145) with radius 0.184 and tip 0.231.
+Add an accent rod named Hood to Brass from (0.7328, 1.9957, 0.3734) to (0.9084, 2.0713, 0.4628) with radius 0.239 and tip 0.27.
+Add a dark rod named Baffle to Brass from (0.9059, 2.0703, 0.4616) to (0.9275, 2.0796, 0.4726) with radius 0.231 and tip 0.219.
+Add a body rod named Lens to Brass from (0.9242, 2.0781, 0.4709) to (0.9358, 2.0832, 0.4768) with radius 0.197.
+Add a light ball named Gleam to Brass at (0.8799, 2.168, 0.5078) sized (0.063, 0.063, 0.063) varying 16 percent near only.
+Add a light ball named Spark to Brass at (0.029, -0.052, 0.032) sized (0.032, 0.032, 0.032) relative to Gleam near only.
+Add an accent rod named Riser to Brass from (-0.2278, 1.6847, -0.1161) to (-0.2824, 1.8443, -0.1439) with radius 0.042 and tip 0.024.
+Add a body rod named Finder to Brass from (-0.5097, 1.7528, -0.2597) to (-0.078, 1.9388, -0.0398) with radius 0.033 and tip 0.051.
+Add an accent rod named Scope to Brass from (-0.1121, 1.9241, -0.0571) to (-0.0215, 1.9632, -0.0109) with radius 0.057 and tip 0.066.
+Add a dark rod named Viewfinder to Brass from (-0.558, 1.732, -0.2843) to (-0.4681, 1.7707, -0.2385) with radius 0.026 and tip 0.039.
+Add a trim rod named Handle to Brass from (-0.1586, 1.0753, -0.0056) to (-0.0035, 1.5479, 0.0667) with radius 0.024.
+Add an accent ball named Grip to Brass at (-0.158, 1.068, -0.0053) sized (0.105, 0.105, 0.105) varying 16 percent.
+Set the body color of Brass to #156877.
+Set the trim color of Brass to #994726.
+Set the accent color of Brass to #f5af3d.
+Set the dark color of Brass to #102038.
+Set the light color of Brass to #ffe6ae.
+Create a design named Bloom sized (2, 2, 2) at (3, -3).
+Add a dark rod named Foot to Bloom from (0, 0, 0) to (0, 0.062, 0) with radius 0.405 and tip 0.42.
+Add a trim rod named Step to Bloom from (0, 0.06, 0) to (0, 0.094, 0) with radius 0.428 and tip 0.431.
+Add a body rod named Plinth to Bloom from (0, 0.092, 0) to (0, 0.18, 0) with radius 0.418 and tip 0.287.
+Add a trim ring named Fillet to Bloom at (0, 0.105, 0) around y with radius 0.387 and tube 0.021 near only.
+Add a dark rod named Neck to Bloom from (0, 0.178, 0) to (0, 0.231, 0) with radius 0.295 and tip 0.22.
+Add a trim rod named Seat to Bloom from (0, 0.218, 0) to (0, 0.248, 0) with radius 0.267 and tip 0.228.
+Add a dark rod named Root to Bloom from (0, 0.246, 0) to (0, 0.37, 0) with radius 0.224 and tip 0.104.
+Add a body rod named Stem to Bloom from (0, 0.35, 0) to (0, 0.935, 0) with radius 0.077 and tip 0.079.
+Add a dark rod named Flare to Bloom from (0, 0.889, 0) to (0, 1.08, 0) with radius 0.105 and tip 0.28.
+Add a trim ring named Collar to Bloom at (0, 0.248, 0) around y with radius 0.109 and tube 0.019 relative to Stem.
+Add a trim rod named Shoot to Bloom from (0.148, 0.219, 0.148) to (0.104, 0.481, 0.104) with radius 0.037 and tip 0.021 repeat 4 times around y at (0, 0, 0).
+Add a trim rod named Curl to Bloom from (0.104, 0.472, 0.104) to (0.111, 0.729, 0.111) with radius 0.021 and tip 0.028 repeat 4 times around y at (0, 0, 0).
+Add a trim rod named Branch to Bloom from (0.111, 0.719, 0.111) to (0.219, 1.094, 0.219) with radius 0.028 and tip 0.018 repeat 4 times around y at (0, 0, 0).
+Add a dark rod named Belt to Bloom from (0, 0.601, 0) to (0, 0.685, 0) with radius 0.092 and tip 0.092.
+Add a trim ring named Cord to Bloom at (0, 0.695, 0) around y with radius 0.089 and tube 0.012.
+Add a trim ring named Sash to Bloom at (0, 0.59, 0) around y with radius 0.089 and tube 0.012.
+Add an accent box named Ruby to Bloom at (0, 0.64, 0.083) sized (0.107, 0.107, 0.061) with bevel 0.016 rotated (0, 0, 45) varying 8 percent near only repeat 2 times around y at (0, 0, 0).
+Add a trim ring named Crown to Bloom at (0, 1.063, 0) around y with radius 0.284 and tube 0.024.
+Add a body rod named Calyx to Bloom from (0, 1.039, 0) to (0, 1.198, 0) with radius 0.307 and tip 0.455.
+Add a dark rod named Throat to Bloom from (0, 1.19, 0) to (0, 1.225, 0) with radius 0.427 and tip 0.441.
+Add a trim ring named Rim to Bloom at (0, 1.216, 0) around y with radius 0.405 and tube 0.022.
+Add a light ball named Pearl to Bloom at (0, 0.347, 0) sized (0.834, 0.874, 0.834) relative to Rim.
+Add a body ball named Sepals to Bloom at (0, 1.284, 0.531) sized (0.488, 0.158, 0.925) rotated (-30, 0, 0) repeat 8 times around y at (0, 0, 0).
+Add an accent ball named Petals to Bloom at (0.166, 1.45, 0.401) sized (0.438, 0.162, 0.785) rotated (-60, 22.5, 0) varying 11 percent repeat 8 times around y at (0, 0, 0).
+Add a trim rod named Veins to Bloom from (0, 1.058, 0.307) to (0, 1.387, 0.834) with radius 0.034 and tip 0.014 near only repeat 8 times around y at (0, 0, 0).
+Add a trim rod named Stamens to Bloom from (0, 1.245, 0.456) to (0, 1.694, 0.565) with radius 0.019 and tip 0.009 repeat 4 times around y at (0, 0, 0).
+Add a trim ball named Pollen to Bloom at (0, 1.694, 0.565) sized (0.083, 0.135, 0.083) varying 12 percent repeat 4 times around y at (0, 0, 0).
+Set the body color of Bloom to #0c6a5d.
+Set the trim color of Bloom to #c98e39.
+Set the dark color of Bloom to #111a2d.
+Set the light color of Bloom to #ffd993.
+Set the accent color of Bloom to #b92c53.
+Create a design named Haven sized (2.96, 3.74, 2.96) at (-9, 3).
+Add a dark rod named Bedrock to Haven from (0, 0, 0) to (0, 0.1, 0) with radius 0.86 and tip 0.82.
+Add a light rod named Terrace to Haven from (0, 0.1, 0) to (0, 0.2, 0) with radius 0.8 and tip 0.775.
+Add a trim rod named Deck to Haven from (0, 0.2, 0) to (0, 0.25, 0) with radius 0.83 and tip 0.83.
+Add a light box named Threshold to Haven at (0, 0.045, 0.899) sized (0.56, 0.09, 0.283) with bevel 0.013.
+Add a light box named Step to Haven at (0, 0.13, 0.823) sized (0.51, 0.08, 0.221) with bevel 0.012.
+Add a trim rod named Pillars to Haven from (0.313, 0.245, 0.542) to (0.313, 1.056, 0.542) with radius 0.058 and tip 0.043 repeat 6 times around y at (0, 0, 0).
+Add a dark rod named Shoes to Haven from (0.313, 0.248, 0.542) to (0.313, 0.348, 0.542) with radius 0.087 and tip 0.069 near only repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Capitals to Haven from (0.313, 0.951, 0.542) to (0.313, 1.056, 0.542) with radius 0.059 and tip 0.099 repeat 6 times around y at (0, 0, 0).
+Add a dark box named Hanger to Haven at (0, 0.944, 0) sized (0.066, 0.226, 0.069) with bevel 0.009.
+Add an accent rod named Gong to Haven from (0, 0.611, -0.035) to (0, 0.611, 0.035) with radius 0.268 and tip 0.268.
+Add a dark ring named Inscription to Haven at (0, 0, 0.034) around z with radius 0.225 and tube 0.013 relative to Gong near only.
+Add a trim ball named Seal to Haven at (0, 0, 0) sized (0.186, 0.186, 0.143) relative to Gong.
+Add a trim rod named Beam to Haven from (0, 1.044, 0) to (0, 1.106, 0) with radius 0.743 and tip 0.884.
+Add a light ball named Lanterns to Haven at (0, 0.995, 0.755) sized (0.122, 0.219, 0.122) varying 14 percent near only repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Eaves to Haven from (0, 1.103, 0) to (0, 1.147, 0) with radius 0.995 and tip 1.016.
+Add a body rod named Roof to Haven from (0, 1.144, 0) to (0, 1.283, 0) with radius 1.028 and tip 0.624.
+Add a body rod named Pitch to Haven from (0, 1.28, 0) to (0, 1.523, 0) with radius 0.631 and tip 0.398.
+Add a dark rod named Ridges to Haven from (0, 1.501, 0.42) to (0, 1.277, 0.625) with radius 0.026 and tip 0.033 repeat 6 times around y at (0, 0, 0).
+Add a dark rod named Rafters to Haven from (0, 1.28, 0.623) to (0, 1.177, 0.967) with radius 0.033 and tip 0.041 repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Spurs to Haven from (0, 1.175, 0.953) to (0, 1.266, 1.103) with radius 0.044 and tip 0.009 repeat 6 times around y at (0, 0, 0).
+Add a light rod named Chamber to Haven from (0, 1.514, 0) to (0, 1.826, 0) with radius 0.384 and tip 0.384.
+Add a trim rod named Mullions to Haven from (0, 1.505, 0.384) to (0, 1.832, 0.384) with radius 0.033 and tip 0.031 repeat 6 times around y at (0, 0, 0).
+Add a trim ring named Balcony to Haven at (0, 1.543, 0) around y with radius 0.386 and tube 0.032.
+Add a dark rod named Soffit to Haven from (0, 1.77, 0) to (0, 1.832, 0) with radius 0.422 and tip 0.734.
+Add an accent rod named Gilding to Haven from (0, 1.831, 0) to (0, 1.863, 0) with radius 0.754 and tip 0.773.
+Add a body rod named Canopy to Haven from (0, 1.862, 0) to (0, 2.001, 0) with radius 0.782 and tip 0.404.
+Add a body rod named Summit to Haven from (0, 1.999, 0) to (0, 2.345, 0) with radius 0.408 and tip 0.079.
+Add a dark rod named Crown to Haven from (0, 2.329, 0.092) to (0, 1.999, 0.407) with radius 0.022 and tip 0.029 repeat 6 times around y at (0, 0, 0).
+Add a dark rod named Fluting to Haven from (0, 2.005, 0.4) to (0, 1.899, 0.716) with radius 0.029 and tip 0.033 repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Petals to Haven from (0, 1.897, 0.702) to (0, 1.964, 0.834) with radius 0.036 and tip 0.009 repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Pinnacle to Haven from (0, 2.319, 0) to (0, 2.69, 0) with radius 0.054 and tip 0.007.
+Add an accent ball named Pearl to Haven at (0, 2.375, 0) sized (0.19, 0.153, 0.19) varying 9 percent.
+Add a trim ball named Jewel to Haven at (0, 2.488, 0) sized (0.113, 0.087, 0.113) varying 12 percent near only.
+Set the body color of Haven to #197C79.
+Set the trim color of Haven to #AB382E.
+Set the accent color of Haven to #F2B551.
+Set the light color of Haven to #FFE4A9.
+Set the dark color of Haven to #20334D.
+Create a design named Vector sized (2.89, 1.94, 1.19) at (-3, 3).
+Add a dark box named Chassis to Vector at (0, 0.469, 0) sized (2.541, 0.226, 0.824) with bevel 0.058.
+Add a trim box named Footboard to Vector at (0, 0.594, 0) sized (2.693, 0.164, 0.989) with bevel 0.035.
+Add an accent box named Strip to Vector at (0, 0.653, 0) sized (2.703, 0.039, 1.003) with bevel 0.012.
+Add a dark rod named Drive to Vector from (-0.843, 0.327, -0.522) to (-0.843, 0.327, -0.383) with radius 0.327 repeat 2 times by (0, 0, 0.905).
+Add a trim rod named Driveface to Vector from (-0.843, 0.327, -0.552) to (-0.843, 0.327, 0.552) with radius 0.278.
+Add an accent ring named Driverim to Vector at (-0.843, 0.327, 0.549) around z with radius 0.243 and tube 0.014 repeat 2 times by (0, 0, -1.098).
+Add an accent rod named Drivehub to Vector from (-0.843, 0.327, -0.58) to (-0.843, 0.327, 0.58) with radius 0.077.
+Add a dark rod named Crank to Vector from (-0.064, 0.27, -0.522) to (-0.064, 0.27, -0.383) with radius 0.27 repeat 2 times by (0, 0, 0.905).
+Add a trim rod named Crankface to Vector from (-0.064, 0.27, -0.552) to (-0.064, 0.27, 0.552) with radius 0.221.
+Add an accent ring named Crankrim to Vector at (-0.064, 0.27, 0.549) around z with radius 0.186 and tube 0.014 repeat 2 times by (0, 0, -1.098).
+Add an accent rod named Crankhub to Vector from (-0.064, 0.27, -0.58) to (-0.064, 0.27, 0.58) with radius 0.077.
+Add a dark rod named Pilot to Vector from (0.66, 0.27, -0.522) to (0.66, 0.27, -0.383) with radius 0.27 repeat 2 times by (0, 0, 0.905).
+Add a trim rod named Pilotface to Vector from (0.66, 0.27, -0.552) to (0.66, 0.27, 0.552) with radius 0.221.
+Add an accent ring named Pilotrim to Vector at (0.66, 0.27, 0.549) around z with radius 0.186 and tube 0.014 repeat 2 times by (0, 0, -1.098).
+Add an accent rod named Pilothub to Vector from (0.66, 0.27, -0.58) to (0.66, 0.27, 0.58) with radius 0.077.
+Add a light box named Coupling to Vector at (-0.086, 0.188, 0.571) sized (1.635, 0.054, 0.053) with bevel 0.018 repeat 2 times by (0, 0, -1.142).
+Add a dark rod named Bolt to Vector from (-0.841, 0.188, -0.608) to (-0.841, 0.188, 0.608) with radius 0.046 repeat 3 times by (0.751, 0, 0).
+Add a trim box named Cab to Vector at (-0.828, 0.866, 0) sized (0.956, 0.433, 0.899) with bevel 0.043.
+Add an accent box named Waist to Vector at (-0.828, 1.069, 0) sized (0.995, 0.079, 0.946) with bevel 0.021.
+Add a body box named Pillar to Vector at (-1.211, 1.342, 0.382) sized (0.151, 0.567, 0.118) with bevel 0.024 repeat 2 times by (0, 0, -0.764).
+Add a body box named Jamb to Vector at (-0.449, 1.342, 0.382) sized (0.142, 0.567, 0.118) with bevel 0.024 repeat 2 times by (0, 0, -0.764).
+Add a body box named Enginehouse to Vector at (-0.462, 1.35, 0) sized (0.137, 0.567, 0.696) with bevel 0.019.
+Add a dark box named Canopy to Vector at (-0.829, 1.644, 0) sized (1.145, 0.168, 1.125) with bevel 0.054.
+Add a trim box named Roof to Vector at (-0.829, 1.739, 0) sized (1.147, 0.124, 1.13) with bevel 0.052.
+Add an accent box named Hatch to Vector at (-0.833, 1.808, 0) sized (0.51, 0.108, 0.541) with bevel 0.038 varying 22 percent.
+Add a light ring named Medallion to Vector at (-0.828, 0.866, 0.459) around z with radius 0.115 and tube 0.018 repeat 2 times by (0, 0, -0.918).
+Add an accent box named Diamond to Vector at (-0.828, 0.866, 0.459) sized (0.105, 0.105, 0.054) with bevel 0.015 rotated (0, 0, 45) repeat 2 times by (0, 0, -0.918).
+Add a body rod named Boiler to Vector from (-0.392, 1.018, 0) to (1.102, 1.018, 0) with radius 0.381.
+Add an accent rod named Jacket to Vector from (-0.266, 1.018, 0) to (-0.199, 1.018, 0) with radius 0.393 repeat 3 times by (0.555, 0, 0).
+Add a dark rod named Smokebox to Vector from (0.996, 1.018, 0) to (1.205, 1.018, 0) with radius 0.394 and tip 0.377.
+Add a trim rod named Hatchplate to Vector from (1.199, 1.018, 0) to (1.246, 1.018, 0) with radius 0.312.
+Add an accent ring named Rim to Vector at (1.249, 1.018, 0) around x with radius 0.273 and tube 0.022.
+Add a dark rod named Lamp to Vector from (1.237, 1.018, 0) to (1.344, 1.018, 0) with radius 0.143.
+Add a light ball named Lantern to Vector at (0.048, 0, 0) sized (0.114, 0.235, 0.235) relative to Lamp varying 12 percent.
+Add a dark rod named Funnel to Vector from (0.773, 1.323, 0) to (0.773, 1.718, 0) with radius 0.132 and tip 0.196.
+Add a trim rod named Chimney to Vector from (0.773, 1.616, 0) to (0.773, 1.829, 0) with radius 0.173 and tip 0.252.
+Add an accent ring named Lip to Vector at (0.773, 1.831, 0) around y with radius 0.237 and tube 0.027.
+Add a dark rod named Vent to Vector from (0.773, 1.824, 0) to (0.773, 1.837, 0) with radius 0.195.
+Add an accent rod named Whistle to Vector from (0.063, 1.356, 0) to (0.063, 1.528, 0) with radius 0.141.
+Add an accent ball named Dome to Vector at (0.063, 1.527, 0) sized (0.284, 0.247, 0.284) varying 12 percent.
+Add a trim box named Bumper to Vector at (1.299, 0.346, 0) sized (0.184, 0.341, 1.03) with bevel 0.035 rotated (0, 0, 24).
+Add an accent box named Stripe to Vector at (1.397, 0.375, 0.399) sized (0.023, 0.265, 0.055) with bevel 0.006 rotated (0, 0, 24) near only repeat 7 times by (0, 0, -0.133).
+Set the body color of Vector to #007d92.
+Set the trim color of Vector to #d63234.
+Set the accent color of Vector to #ffb923.
+Set the dark color of Vector to #17243b.
+Set the light color of Vector to #fff3cb.
+Create a design named Tide sized (3.76, 2.34, 1.94) at (3, 3).
+Add a light ball named Envelope to Tide at (0, 1.37, 0) sized (2.93, 1.084, 1.084).
+Add a body ball named Bladder to Tide at (0, -0.048, 0) sized (2.93, 1.084, 1.084) relative to Envelope.
+Add an accent ring named Spine to Tide at (0, 1.346, 0) around x with radius 0.559 and tube 0.035.
+Add a trim ring named Harness to Tide at (-0.59, 1.346, 0) around x with radius 0.513 and tube 0.035 repeat 2 times by (1.18, 0, 0).
+Add an accent ring named Collars to Tide at (-1.065, 1.346, 0) around x with radius 0.389 and tube 0.028 repeat 2 times by (2.13, 0, 0).
+Add a trim rod named Roundels to Tide from (0.285, 1.35, 0.457) to (0.285, 1.35, 0.554) with radius 0.168 and tip 0.147 repeat 2 times around y at (0.285, 0, 0).
+Add an accent ring named Filigree to Tide at (0.285, 1.35, 0.554) around z with radius 0.132 and tube 0.011 near only repeat 2 times by (0, 0, -1.108).
+Add a light box named Polaris to Tide at (0.285, 1.35, 0.555) sized (0.029, 0.195, 0.015) with bevel 0.007 repeat 2 times by (0, 0, -1.11).
+Add a light box named Equator to Tide at (0.285, 1.35, 0.555) sized (0.153, 0.029, 0.012) with bevel 0.005 repeat 2 times by (0, 0, -1.11).
+Add an accent box named Star to Tide at (0.285, 1.35, 0.566) sized (0.068, 0.068, 0.019) with bevel 0.007 rotated (0, 0, 45) repeat 2 times by (0, 0, -1.132).
+Add a trim rod named Cowl to Tide from (1.31, 1.37, 0) to (1.486, 1.37, 0) with radius 0.25 and tip 0.139.
+Add an accent rod named Bow to Tide from (1.478, 1.37, 0) to (1.605, 1.37, 0) with radius 0.143 and tip 0.018.
+Add a trim box named Rudder to Tide at (-1.216, 1.662, 0) sized (0.34, 0.72, 0.073) with bevel 0.034 rotated (0, 0, 26).
+Add an accent box named Crest to Tide at (-1.361, 1.956, 0) sized (0.35, 0.068, 0.083) with bevel 0.018 rotated (0, 0, 26).
+Add a trim box named Stabilizer to Tide at (-1.218, 1.323, 0.465) sized (0.32, 0.076, 0.67) with bevel 0.032 rotated (0, -26, 0).
+Add a trim box named Tailplane to Tide at (-1.218, 1.323, -0.465) sized (0.32, 0.076, 0.67) with bevel 0.032 rotated (0, 26, 0).
+Add an accent rod named Bearing to Tide from (-1.33, 1.37, 0) to (-1.593, 1.37, 0) with radius 0.229 and tip 0.056.
+Add a dark rod named Shaft to Tide from (-1.572, 1.37, 0) to (-1.724, 1.37, 0) with radius 0.055 and tip 0.057.
+Add a body box named Propeller to Tide at (-1.684, 1.63, 0) sized (0.054, 0.488, 0.106) with bevel 0.023 rotated (0, 22, 0) repeat 3 times around x at (-1.684, 1.37, 0).
+Add an accent box named Tips to Tide at (-1.684, 1.85, 0) sized (0.06, 0.06, 0.105) with bevel 0.018 rotated (0, 22, 0) near only repeat 3 times around x at (-1.684, 1.37, 0).
+Add an accent ball named Hub to Tide at (-1.713, 1.37, 0) sized (0.142, 0.161, 0.161).
+Add a dark rod named Forelines to Tide from (0.59, 1.006, 0.321) to (0.425, 0.509, 0.197) with radius 0.022 and tip 0.019 repeat 2 times around y at (0, 0, 0).
+Add a dark rod named Aftlines to Tide from (-0.59, 1.006, 0.321) to (-0.425, 0.509, 0.197) with radius 0.022 and tip 0.019 repeat 2 times around y at (0, 0, 0).
+Add a dark ball named Keel to Tide at (0.053, 0.148, 0) sized (1.33, 0.301, 0.487).
+Add a body box named Gondola to Tide at (0.047, 0.217, 0) sized (1.248, 0.205, 0.453) with bevel 0.079.
+Add an accent box named Gunwale to Tide at (0.047, 0.29, 0) sized (1.27, 0.046, 0.477) with bevel 0.018.
+Add a trim box named Cabin to Tide at (0.021, 0.404, 0) sized (0.954, 0.23, 0.391) with bevel 0.036.
+Add a light box named Windows to Tide at (-0.287, 0.406, 0.198) sized (0.155, 0.142, 0.021) with bevel 0.009 repeat 4 times by (0.207, 0, 0).
+Add a light box named Skylights to Tide at (-0.287, 0.406, -0.198) sized (0.155, 0.142, 0.021) with bevel 0.009 repeat 4 times by (0.207, 0, 0).
+Add an accent box named Eaves to Tide at (0.021, 0.523, 0) sized (1.071, 0.052, 0.482) with bevel 0.018.
+Add a dark box named Wheelhouse to Tide at (0.021, 0.556, 0) sized (1.015, 0.049, 0.453) with bevel 0.022.
+Add a trim box named Wings to Tide at (0.147, 0.255, 0) sized (0.292, 0.061, 1.542) with bevel 0.024.
+Add an accent box named Flaps to Tide at (0.147, 0.261, -0.723) sized (0.283, 0.066, 0.081) with bevel 0.018 repeat 2 times by (0, 0, 1.446).
+Add a body rod named Motors to Tide from (-0.064, 0.235, 0.525) to (0.344, 0.235, 0.525) with radius 0.064 and tip 0.105 repeat 2 times by (0, 0, -1.05).
+Add an accent ring named Vents to Tide at (0.344, 0.235, 0.525) around x with radius 0.085 and tube 0.021 near only repeat 2 times by (0, 0, -1.05).
+Add a dark rod named Intakes to Tide from (0.339, 0.235, 0.525) to (0.352, 0.235, 0.525) with radius 0.067 and tip 0.067 repeat 2 times by (0, 0, -1.05).
+Add a light ball named Beacons to Tide at (0.149, 0.306, 0.723) sized (0.093, 0.117, 0.093) varying 12 percent near only repeat 2 times by (0, 0, -1.446).
+Add a dark rod named Flue to Tide from (-0.303, 0.574, 0) to (-0.303, 0.716, 0) with radius 0.054 and tip 0.075.
+Add an accent ring named Lip to Tide at (-0.303, 0.713, 0) around y with radius 0.072 and tube 0.014 near only.
+Add a light ball named Headlight to Tide at (0.629, 0.331, 0) sized (0.112, 0.092, 0.134) varying 10 percent near only.
+Set the body color of Tide to #CA4F32.
+Set the trim color of Tide to #265883.
+Set the accent color of Tide to #F7B452.
+Set the light color of Tide to #FFF1C8.
+Set the dark color of Tide to #1F2945.
+Create a design named Lens sized (2.86, 2.54, 2.14) at (9, -3) with seed 7 and lagoon palette.
+Add a dark rod named Runners to Lens from (-0.51, 0.065, -0.65) to (-0.51, 0.065, 0.55) with radius 0.065 repeat 2 times by (1.02, 0, 0).
+Add a trim rod named Toes to Lens from (-0.51, 0.065, 0.51) to (-0.51, 0.2, 0.74) with radius 0.07 and tip 0.048 repeat 2 times by (1.02, 0, 0).
+Add a trim rod named Heels to Lens from (-0.51, 0.065, -0.61) to (-0.51, 0.15, -0.76) with radius 0.068 and tip 0.045 repeat 2 times by (1.02, 0, 0).
+Add a dark rod named Forelegs to Lens from (-0.51, 0.075, 0.4) to (-0.51, 0.71, 0.24) with radius 0.042 and tip 0.072 repeat 2 times by (1.02, 0, 0).
+Add a dark rod named Hindlegs to Lens from (-0.51, 0.075, -0.43) to (-0.51, 0.75, -0.26) with radius 0.044 and tip 0.073 repeat 2 times by (1.02, 0, 0).
+Add a body ball named Hull to Lens at (0, 1.1, -0.1) sized (1.7, 1.45, 1.75).
+Add a dark box named Spar to Lens at (0, 1.03, -0.06) sized (2.19, 0.23, 0.53) with bevel 0.065.
+Add a trim box named Rudder to Lens at (0, 1.49, -0.72) sized (0.14, 0.59, 0.42) with bevel 0.05 rotated (-20, 0, 0).
+Add a dark rod named Hatch to Lens from (0, 1.1, -0.79) to (0, 1.1, -1) with radius 0.47 and tip 0.32.
+Add an accent ring named Seal to Lens at (0, 1.1, -0.995) around z with radius 0.26 and tube 0.026.
+Add a body rod named Jets to Lens from (-1.09, 1.03, -0.55) to (-1.09, 1.03, 0.38) with radius 0.27 and tip 0.33 repeat 2 times by (2.18, 0, 0).
+Add a dark rod named Nozzles to Lens from (-1.09, 1.03, -0.53) to (-1.09, 1.03, -0.76) with radius 0.28 and tip 0.195 repeat 2 times by (2.18, 0, 0).
+Add a trim rod named Cuffs to Lens from (-1.09, 1.03, -0.54) to (-1.09, 1.03, -0.43) with radius 0.292 repeat 2 times by (2.18, 0, 0).
+Add a dark rod named Intakes to Lens from (-1.09, 1.03, 0.36) to (-1.09, 1.03, 0.426) with radius 0.31 repeat 2 times by (2.18, 0, 0).
+Add a trim ring named Cowls to Lens at (-1.09, 1.03, 0.422) around z with radius 0.285 and tube 0.053 repeat 2 times by (2.18, 0, 0).
+Add a light box named Vanes to Lens at (-1.09, 1.03, 0.442) sized (0.061, 0.43, 0.028) rotated (0, 0, 24) mid and near repeat 2 times by (2.18, 0, 0).
+Add a light box named Fins to Lens at (-1.09, 1.03, 0.443) sized (0.43, 0.061, 0.029) rotated (0, 0, 24) mid and near repeat 2 times by (2.18, 0, 0).
+Add a trim ball named Hubs to Lens at (-1.09, 1.03, 0.46) sized (0.17, 0.17, 0.11) repeat 2 times by (2.18, 0, 0).
+Add a dark rod named Barrel to Lens from (0, 1.07, 0.29) to (0, 1.07, 0.87) with radius 0.61 and tip 0.56.
+Add a light ring named Porthole to Lens at (0, 1.07, 0.887) around z with radius 0.461 and tube 0.052.
+Add an accent ring named Iris to Lens at (0, 1.07, 0.901) around z with radius 0.38 and tube 0.034.
+Add a dark ball named Glass to Lens at (0, 1.07, 0.877) sized (0.736, 0.736, 0.35).
+Add a light ball named Glint to Lens at (-0.136, 0.144, 0.142) sized (0.184, 0.135, 0.058) rotated (0, 0, 34) relative to Glass.
+Add an accent ball named Spark to Lens at (-0.028, 0.226, 0.134) sized (0.063, 0.063, 0.035) relative to Glass mid and near.
+Add a light rod named Studs to Lens from (0.534, 0, -0.023) to (0.534, 0, 0.002) with radius 0.016 relative to Porthole near only repeat 8 times around z at (0, 0, 0).
+Add a trim ball named Hood to Lens at (0, 1.646, 0.5) sized (1.47, 0.46, 1.29).
+Add a dark ball named Socket to Lens at (-0.27, 1.74, -0.19) sized (0.32, 0.22, 0.32).
+Add a light rod named Whip to Lens from (-0.27, 1.79, -0.19) to (-0.59, 2.1, -0.22) with radius 0.042 and tip 0.033.
+Add a dark ball named Elbow to Lens at (-0.59, 2.1, -0.22) sized (0.13, 0.13, 0.13).
+Add a light rod named Stalk to Lens from (-0.59, 2.1, -0.22) to (-0.47, 2.39, -0.13) with radius 0.032 and tip 0.024.
+Add a trim ball named Beacon to Lens at (-0.47, 2.39, -0.13) sized (0.284, 0.292, 0.284).
+Add a light ball named Fleck to Lens at (-0.053, 0.053, 0.113) sized (0.08, 0.074, 0.046) relative to Beacon mid and near.
+Set the body color of Lens to #008E92.
+Set the trim color of Lens to #FF731E.
+Set the accent color of Lens to #39F3DE.
+Set the dark color of Lens to #10223E.
+Set the light color of Lens to #FFF4CC.
+Create a design named Lyra sized (1.73, 2.53, 0.56) at (9, 3) with seed 5 and lagoon palette.
+Set the body color of Lyra to #172F59.
+Set the dark color of Lyra to #091733.
+Set the trim color of Lyra to #D79B45.
+Set the accent color of Lyra to #77D9F2.
+Set the light color of Lyra to #FFE7AC.
+Add a dark box named Shoe to Lyra at (-0.48, 0.055, 0) sized (0.86, 0.11, 0.56) with bevel 0.035.
+Add a trim box named Welt to Lyra at (-0.48, 0.12, 0) sized (0.82, 0.04, 0.52) with bevel 0.012.
+Add a body box named Pedestal to Lyra at (-0.49, 0.18, 0) sized (0.75, 0.10, 0.46) with bevel 0.035.
+Add a body rod named Column to Lyra from (-0.66, 0.21, 0) to (-0.66, 2.10, 0) with radius 0.09 and tip 0.069.
+Add a trim rod named Flutes to Lyra from (-0.696, 0.32, 0.082) to (-0.696, 2.01, 0.060) with radius 0.009 repeat 2 times by (0.072, 0, 0).
+Add a trim rod named Boot to Lyra from (-0.66, 0.22, 0) to (-0.66, 0.37, 0) with radius 0.137 and tip 0.091.
+Add a trim rod named Collar to Lyra from (-0.66, 2.06, 0) to (-0.66, 1.95, 0) with radius 0.108 and tip 0.074.
+Add a trim ring named Anklets to Lyra at (-0.66, 0.40, 0) around y with radius 0.089 and tube 0.012 repeat 2 times by (0, 0.046, 0).
+Add a trim ring named Fillets to Lyra at (-0.66, 1.87, 0) around y with radius 0.071 and tube 0.010 repeat 2 times by (0, 0.044, 0).
+Add a body ball named Capital to Lyra at (-0.66, 2.10, 0) sized (0.25, 0.22, 0.25).
+Add a trim rod named Socket to Lyra from (-0.66, 2.17, 0) to (-0.66, 2.32, 0) with radius 0.087 and tip 0.021.
+Add a trim ring named Halo to Lyra at (-0.66, 2.37, 0) around z with radius 0.089 and tube 0.009.
+Add a light rod named Cardinal to Lyra from (-0.66, 2.37, 0) to (-0.66, 2.53, 0) with radius 0.028 and tip 0.002 repeat 4 times around z at (-0.66, 2.37, 0).
+Add a trim rod named Diagonal to Lyra from (-0.66, 2.37, 0) to (-0.578, 2.452, 0) with radius 0.022 and tip 0.002 repeat 4 times around z at (-0.66, 2.37, 0).
+Add an accent ball named Polaris to Lyra at (-0.66, 2.37, 0) sized (0.087, 0.087, 0.087).
+Add a body rod named Soundboard to Lyra from (-0.63, 0.20, 0) to (0.75, 1.58, 0) with radius 0.171 and tip 0.074.
+Add a trim rod named Binding to Lyra from (-0.58, 0.32, 0.155) to (0.704, 1.604, 0.058) with radius 0.015 and tip 0.009.
+Add a trim box named Diamonds to Lyra at (-0.445, 0.318, 0.144) sized (0.042, 0.042, 0.024) rotated (0, 0, 45) repeat 9 times by (0.13, 0.13, -0.010).
+Add a body rod named NeckA to Lyra from (-0.66, 2.10, 0) to (-0.46, 2.089, 0) with radius 0.084 and tip 0.078.
+Add a body rod named NeckB to Lyra from (-0.50, 2.098, 0) to (-0.30, 2.017, 0) with radius 0.078 and tip 0.075.
+Add a body rod named NeckC to Lyra from (-0.34, 2.041, 0) to (-0.14, 1.884, 0) with radius 0.075.
+Add a body rod named NeckD to Lyra from (-0.18, 1.92, 0) to (0.02, 1.72, 0) with radius 0.075.
+Add a body rod named NeckE to Lyra from (-0.02, 1.756, 0) to (0.18, 1.594, 0) with radius 0.075.
+Add a body rod named NeckF to Lyra from (0.14, 1.619, 0) to (0.34, 1.531, 0) with radius 0.075.
+Add a body rod named NeckG to Lyra from (0.30, 1.541, 0) to (0.50, 1.529, 0) with radius 0.075.
+Add a body rod named NeckH to Lyra from (0.46, 1.525, 0) to (0.66, 1.575, 0) with radius 0.075.
+Add a body rod named NeckI to Lyra from (0.62, 1.559, 0) to (0.754, 1.633, 0) with radius 0.075.
+Add an accent rod named BassC to Lyra from (-0.48, 2.09, 0) to (-0.355, 0.475, 0) with radius 0.010.
+Add a light rod named BassD to Lyra from (-0.40, 2.058, 0) to (-0.29, 0.54, 0) with radius 0.008.
+Add a light rod named BassE to Lyra from (-0.32, 2.025, 0) to (-0.225, 0.605, 0) with radius 0.008.
+Add a trim rod named BassF to Lyra from (-0.24, 1.963, 0) to (-0.16, 0.67, 0) with radius 0.009.
+Add a light rod named BassG to Lyra from (-0.16, 1.90, 0) to (-0.095, 0.735, 0) with radius 0.008.
+Add a light rod named BassA to Lyra from (-0.08, 1.82, 0) to (-0.03, 0.80, 0) with radius 0.008.
+Add a light rod named BassB to Lyra from (0, 1.74, 0) to (0.035, 0.865, 0) with radius 0.008.
+Add an accent rod named TrebleC to Lyra from (0.08, 1.675, 0) to (0.10, 0.93, 0) with radius 0.009.
+Add a light rod named TrebleD to Lyra from (0.16, 1.61, 0) to (0.165, 0.995, 0) with radius 0.007.
+Add a light rod named TrebleE to Lyra from (0.24, 1.575, 0) to (0.23, 1.06, 0) with radius 0.007.
+Add a trim rod named TrebleF to Lyra from (0.32, 1.54, 0) to (0.295, 1.125, 0) with radius 0.008.
+Add a light rod named TrebleG to Lyra from (0.40, 1.535, 0) to (0.36, 1.19, 0) with radius 0.007.
+Add a light rod named TrebleA to Lyra from (0.48, 1.53, 0) to (0.425, 1.255, 0) with radius 0.007.
+Add a light rod named TrebleB to Lyra from (0.56, 1.55, 0) to (0.49, 1.32, 0) with radius 0.007.
+Add a trim rod named PegsA to Lyra from (-0.48, 2.09, -0.089) to (-0.48, 2.09, 0.105) with radius 0.023 repeat 2 times by (0.08, -0.032, 0).
+Add a trim rod named PegsB to Lyra from (-0.32, 2.025, -0.089) to (-0.32, 2.025, 0.105) with radius 0.023 repeat 2 times by (0.08, -0.062, 0).
+Add a trim rod named PegsC to Lyra from (-0.16, 1.90, -0.089) to (-0.16, 1.90, 0.105) with radius 0.023 repeat 2 times by (0.08, -0.08, 0).
+Add a trim rod named PegsD to Lyra from (0, 1.74, -0.089) to (0, 1.74, 0.105) with radius 0.023 repeat 2 times by (0.08, -0.065, 0).
+Add a trim rod named PegsE to Lyra from (0.16, 1.61, -0.089) to (0.16, 1.61, 0.105) with radius 0.023 repeat 2 times by (0.08, -0.035, 0).
+Add a trim rod named PegsF to Lyra from (0.32, 1.54, -0.089) to (0.32, 1.54, 0.105) with radius 0.023 repeat 2 times by (0.08, -0.005, 0).
+Add a trim rod named PegsG to Lyra from (0.48, 1.53, -0.089) to (0.48, 1.53, 0.105) with radius 0.023 repeat 2 times by (0.08, 0.02, 0).
+Add a body ball named Scroll to Lyra at (0.737, 1.603, 0) sized (0.208, 0.208, 0.196).
+Add a trim ring named Bezel to Lyra at (0.737, 1.603, 0.077) around z with radius 0.065 and tube 0.015.
+Add an accent ball named Moonstone to Lyra at (0.737, 1.603, 0.092) sized (0.085, 0.085, 0.05).
+Add a trim ring named Diadem to Lyra at (-0.66, 2.10, 0.101) around z with radius 0.062 and tube 0.016.
+Add an accent ball named Sapphire to Lyra at (-0.66, 2.10, 0.12) sized (0.083, 0.083, 0.05).

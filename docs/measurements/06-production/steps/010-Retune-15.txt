@@ -1,0 +1,4 @@
+Set the text of props.score141 to "Movement 15 / Second Hand.".
+Change fact phrase141 to "Second Hand".
+Confirm source for fact phrase141.
+Repair fact phrase141.

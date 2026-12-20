@@ -1,0 +1,634 @@
+@tool
+extends Control
+## Reuse Studio's visual language and 3D viewport. The index never becomes db.world.
+const Session=preload("res://addons/grove/focus_session.gd")
+const Plan=preload("res://addons/grove/focus_plan.gd")
+const Words=preload("res://addons/grove/focus_english.gd")
+const FocusStore=preload("res://addons/grove/focus_store.gd")
+const Stage=preload("res://addons/grove/stage.gd")
+const Atlas=preload("res://addons/grove/focus_atlas.gd")
+const PageMap=preload("res://addons/grove/partition_map.gd")
+const Parts=preload("res://runtime/partitions.gd")
+const Bake=preload("res://addons/grove/bake.gd")
+const MINT=Color("87e4c2")
+const INK=Color("0d1419")
+const PANEL=Color("162026")
+const LINE=Color("31444b")
+const WHITE=Color("eff4f3")
+const AMBER=Color("ffca7d")
+const SOFT=Color("a4b9bf")
+const RED=Color("ff9a85")
+const SIZE=60
+const BIG=4*1024*1024
+var host
+var session=Session.new()
+var source=""
+var destination_revision=""
+var desk_ready=false
+var stage=Stage.new()
+var atlas=Atlas.new()
+var grid=PageMap.new()
+var info=RichTextLabel.new()
+var tree=Tree.new()
+var search=LineEdit.new()
+var input=TextEdit.new()
+var model_id=LineEdit.new()
+var provider=OptionButton.new()
+var place=OptionButton.new()
+var hint=Label.new()
+var status=Label.new()
+var title=Label.new()
+var results=Label.new()
+var scope=Label.new()
+var usage=Label.new()
+var nameplate=Label.new()
+var nav=[]
+var left
+var right
+var back_btn
+var commit
+var discard
+var redo
+var undo
+var play_btn
+var add_btn
+var send
+var samples
+var menu
+var page_prev
+var page_next
+var offset=0
+var locked=false
+var filling=false
+var tab=0
+var narrow_list=false
+var error=""
+var lens:
+	get:return session.lens
+
+static func preferences(path:String)->Dictionary:
+	var config=ConfigFile.new()
+	var id=ProjectSettings.globalize_path(path).sha256_text()
+	if config.load("user://grove-focus.cfg")==OK:
+		var value=config.get_value("windows",id,{})
+		if value is Dictionary:return value
+	return {}
+
+static func save_options(path:String,opts:Dictionary,mode:String)->String:
+	var file="user://grove-focus.cfg"
+	var config=ConfigFile.new()
+	if FileAccess.file_exists(file) and config.load(file)!=OK:return "Could not read local editor preferences."
+	var data=opts.duplicate()
+	data.mode=mode
+	config.set_value("windows",ProjectSettings.globalize_path(path).sha256_text(),data)
+	return "" if config.save(file)==OK else "Editor preferences could not be saved."
+
+func _ready():
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel=host._card(self,INK,0)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var base=host._box(panel,true,true,true,2)
+	var top=host._box(host._card(base,PANEL,8),false,true)
+	host._label(top,"  GROVE   /   FOCUS  ",MINT,15)
+	menu=host._add(top,MenuButton.new())
+	menu.text="Project ▾"
+	host._style_button(menu)
+	for item in ["Full editor","Export editable copy…","Reload from disk","Open specialist configuration","Focused editing guide"]:
+		menu.get_popup().add_item(item)
+	menu.get_popup().id_pressed.connect(_file)
+	undo=host._button(top,"Undo",_travel.bind(true))
+	redo=host._button(top,"Redo",_travel.bind(false))
+	host._label(top,"",WHITE,15,true,title)
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	host._button(top,"Objects",_toggle)
+	play_btn=host._button(top,"▶   Play",_play,true)
+	var row=host._box(base,false,true,true,2)
+	left=host._card(row,PANEL,10,false,true)
+	var out=host._box(left,true,true,true)
+	var header=host._box(out,false,true)
+	host._label(header,"OBJECTS",MINT,12,true)
+	add_btn=host._button(header,"+  Object",_create)
+	search.placeholder_text="Search across zones"
+	search.clear_button_enabled=true
+	host._entry(host._add(out,search,true))
+	search.text_changed.connect(_find)
+	search.text_submitted.connect(func(_s):
+		if tree.get_root() and tree.get_root().get_first_child():
+			_choose(tree.get_root().get_first_child().get_metadata(0)))
+	host._add(out,tree,true,true)
+	tree.hide_root=true
+	tree.allow_reselect=true
+	tree.add_theme_constant_override("v_separation",8)
+	tree.add_theme_stylebox_override("panel",host._skin(INK,5,4,4))
+	tree.add_theme_color_override("font_color",WHITE)
+	tree.add_theme_color_override("font_selected_color",MINT)
+	for k in ["selected","selected_focus","hovered_selected","hovered_selected_focus"]:
+		tree.add_theme_stylebox_override(k,host._skin(Color("23443e"),4))
+	tree.item_selected.connect(_picked)
+	var pager=host._box(out)
+	page_prev=host._button(pager,"‹",_page.bind(-1))
+	host._label(pager,"",SOFT,12,true,results)
+	results.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	page_next=host._button(pager,"›",_page.bind(1))
+	var center=host._box(row,true,true,true,2)
+	var modes=host._box(host._card(center,PANEL,6),false,true,false,4)
+	host._add(modes,place,true)
+	host._style_button(place)
+	place.fit_to_longest_item=false
+	place.clip_text=true
+	place.item_selected.connect(func(i):_zone(place.get_item_metadata(i)))
+	for view in ["Atlas","Cells","3D"]:
+		nav.append(host._button(modes,view,_view.bind(nav.size())))
+	host._button(modes,"Frame",_frame)
+	for section in [atlas,grid,stage]:
+		host._add(center,section,true,true)
+		section.custom_minimum_size=Vector2(80,106)
+		section.hide()
+	atlas.chosen.connect(_zone)
+	grid.chosen.connect(_cell)
+	stage.picked.connect(func(t,id):if t=="props":_choose(id))
+	var control=host._box(host._card(center,PANEL,9),true,true,false,6)
+	var label=host._box(control)
+	host._label(label,"",MINT,13,true,scope)
+	samples=host._add(label,MenuButton.new())
+	samples.text="Examples ▾"
+	host._style_button(samples)
+	samples.get_popup().id_pressed.connect(_example)
+	input.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+	input.placeholder_text="Focus on an object or describe a change…"
+	host._entry(host._add(control,input,true))
+	input.gui_input.connect(_shortcut)
+	var bar=host._box(control)
+	host._add(bar,provider)
+	host._style_button(provider)
+	for option in ["English","Local · Object","Local · Editor"]:provider.add_item(option)
+	provider.item_selected.connect(func(i): model_id.visible=i!=0)
+	host._entry(host._add(bar,model_id,true))
+	model_id.placeholder_text="Default model"
+	model_id.hide()
+	host._label(bar,"",SOFT,12,true,hint)
+	send=host._button(bar,"Preview",_submit,true)
+	discard=host._button(bar,"Discard",_discard)
+	commit=host._button(bar,"Apply",_accept,true)
+	right=host._card(row,PANEL,12,false,true)
+	var review=host._box(right,true,true,true)
+	host._label(review,"",MINT,12,true,nameplate)
+	host._add(review,info,true,true)
+	info.selection_enabled=true
+	info.add_theme_constant_override("line_separation",5)
+	info.meta_clicked.connect(_meta)
+	var foot=host._box(host._card(base,PANEL,6),false,true)
+	host._label(foot,"",SOFT,12,true,status)
+	host._label(foot,"",MINT,12,false,usage)
+	resized.connect(_layout)
+	desk_ready=true
+	_initialize()
+	call_deferred("_layout")
+
+func _initialize():
+	title.text=lens.world.title
+	place.clear()
+	for id in lens.world.zones:
+		place.add_item(lens.world.zones[id].name)
+		place.set_item_metadata(place.item_count-1,id)
+	atlas.set_world(lens)
+	_find("")
+	_view(0 if lens.world.zones.size()>1 else 1)
+	_report("Choose a zone or search all objects. No object pages opened yet." if source=="" else "This preview has not replaced your current project.",AMBER if source else SOFT)
+
+func _layout():
+	if not desk_ready:return
+	left.custom_minimum_size.x=224 if size.x>1100 else 184
+	right.custom_minimum_size.x=286 if size.x>1160 else 226
+	left.visible=(not narrow_list if size.x>=958 else narrow_list)
+	right.visible=not left.visible or size.x>=958
+	title.visible=size.x>=834
+	usage.visible=size.x>=840 and session.options.stats
+	input.custom_minimum_size.y=86 if size.y>674 else 60
+	hint.visible=size.x>=1060 and provider.selected==0
+	undo.visible=size.x>=680
+	redo.visible=undo.visible
+
+func _toggle():
+	narrow_list=not narrow_list
+	_layout()
+
+func _report(message:String,tint:Color=SOFT):
+	status.text="  "+message.get_slice("\n",0)
+	status.tooltip_text=message
+	status.add_theme_color_override("font_color",tint)
+
+func _fail(message:String):
+	_report(message,RED)
+	error=message
+	_details()
+
+func _text(value:String,tint:Color=WHITE,px:int=14):
+	info.push_color(tint)
+	info.push_font_size(px)
+	info.add_text(value+"\n")
+	info.pop()
+	info.pop()
+
+func _link(title_text:String,action:String):
+	info.push_color(MINT)
+	info.push_meta(action)
+	info.add_text(title_text)
+	info.pop()
+	info.pop()
+	info.newline()
+
+func _meta(action):
+	if locked:return
+	match action:
+		"full":_file(0)
+		"guide":_file(4)
+		"frame":_frame()
+		"overview":_view(0)
+		"cache":_run("Clear editor cache.")
+		"edit":input.grab_focus()
+
+func _units(n:float)->String:
+	return "%.2f MiB"%(n/1048576.0) if n>=1048576 else "%.1f KiB"%(n/1024.0)
+
+func _details():
+	var stats=lens.stats()
+	var is_draft=not session.pending.is_empty()
+	var importing=not source.is_empty()
+	var hold=locked or is_draft or importing
+	var id=session.preview_id()
+	var o=session.options
+	usage.text="%d / %d cached    ·    %d reads    ·    %d evictions  "%[stats.resident,stats.capacity,stats.reads,stats.evictions]
+	usage.visible=o.stats and size.x>=840
+	menu.disabled=hold
+	undo.disabled=hold or session.store.history.is_empty()
+	redo.disabled=hold or session.store.future.is_empty()
+	play_btn.disabled=hold
+	add_btn.disabled=hold
+	commit.visible=is_draft or importing
+	discard.visible=commit.visible
+	commit.text="Use copy" if importing else "Apply"
+	discard.text="Cancel" if importing else "Discard"
+	commit.disabled=locked
+	discard.disabled=locked
+	send.visible=not commit.visible
+	send.disabled=locked
+	input.editable=not hold
+	provider.disabled=hold
+	model_id.editable=not hold
+	place.disabled=locked or is_draft
+	search.editable=not locked and not is_draft
+	samples.disabled=hold
+	hint.text="Ctrl / Cmd + Enter" if not hold else ""
+	nameplate.text="REVIEW IMPORT" if importing else ("REVIEW CHANGE" if is_draft else "FOCUSED EDITING")
+	scope.text="Import a separate editable copy" if importing else ("Object   /   "+id if id else "Local view   /   "+lens.world.zones[session.zone].name)
+	input.placeholder_text="Try “Color it amber” or “Make it a blue lantern”" if id else "Find an object by name, then describe your edit."
+	var popup=samples.get_popup()
+	popup.clear()
+	for phrase in _phrases():popup.add_item(phrase)
+	info.clear()
+	if error:
+		_text("Needs attention",RED,16)
+		_text(error+"\n",WHITE,13)
+	if importing:
+		_text(lens.world.title,WHITE,20)
+		_text("Use copy replaces the active world. The source stays intact. Cancel keeps your current project.\n",AMBER,14)
+	if is_draft:
+		_text("%d changed field%s"%[session.pending.diff.size(),"" if session.pending.diff.size()==1 else "s"],WHITE,18)
+		for change in session.pending.diff:
+			_text("\n"+change.record,SOFT,12)
+			_text(change.field.capitalize(),MINT,14)
+			if change.before!=null:_text("− "+host._short_value(change.before),RED,13)
+			if change.after!=null:_text("+ "+host._short_value(change.after),WHITE,13)
+		_text("\nApply checks all pages one at a time. Content changes produce a new game revision. For save migration, discard this edit and use the full editor.",AMBER,13)
+	elif session.selected:
+		var obj=session.mounted.get(session.selected,lens.world.props[session.selected])
+		_text(obj.name,WHITE,19)
+		_text("props."+session.selected,SOFT,12)
+		_text(obj.kind.capitalize()+"   ·   "+lens.world.zones[obj.zone].name,WHITE,14)
+		_text("X %s    Z %s"%[obj.pos[0],obj.pos[1]],SOFT,13)
+		if obj.has("color"):_text("Color   "+str(obj.color),WHITE,14)
+		if obj.has("finish"):_text("Finish   "+obj.finish.pattern,MINT,14)
+		if obj.has("text"):_text("\n"+str(obj.text).left(164)+("…" if obj.text.length()>164 else ""),SOFT,13)
+		_link("Frame object","frame")
+	else:
+		_text("World index",WHITE,19)
+		_text("%d zones    ·    %d objects"%[lens.world.zones.size(),stats.objects],WHITE,14)
+		_text("%d object pages"%stats.total_pages,SOFT,14)
+		_text("\nSelect a zone to see its cells. Select a cell to load nearby objects.",SOFT,14)
+		if not importing:
+			_text("\nTRY IN ENGLISH",MINT,12)
+			_text("\n".join(_phrases().slice(0,3)),WHITE,13)
+	if o.stats:
+		_text("\nEDITOR CACHE",MINT,12)
+		_text("%d / %d pages   ·   %s"%[stats.resident,stats.capacity,_units(stats.bytes)],WHITE,15)
+		_text("%d reads   ·   %d hits   ·   %d evictions"%[stats.reads,stats.hits,stats.evictions],SOFT,13)
+		_text("Index and shared data   "+_units(stats.catalog_bytes+stats.manifest_bytes),SOFT,13)
+		_text("Preview   %d / %d objects   ·   %d m"%[session.mounted.size(),o.limit,o.radius],WHITE,13)
+		_text("Encoded page sizes exclude preview models and the shared index.",SOFT,12)
+		if session.store.last_write.has("reused_payload_pages"):
+			_text("\nLAST SAVE",MINT,12)
+			var report=session.store.last_write
+			_text("%d pages reused   ·   %d written"%[report.reused_payload_pages,report.written_payload_pages],WHITE,13)
+	if not hold:
+		_text("",SOFT,6)
+		if o.stats:_link("Clear editor cache","cache")
+		_link("Open full editor","full")
+		_link("English commands","guide")
+	info.scroll_to_line(0)
+
+func _phrases()->Array:
+	var examples=[]
+	if session.selected:examples.append("Color it amber.")
+	elif lens.pages:
+		var ref=lens.pages.keys()[0]
+		if lens.pages.has("gauge_047_00"):ref="gauge_047_00"
+		examples.append("Focus on props."+ref+".")
+	examples.append_array(["Cache 3 editor pages.","Set preview radius to 16 meters.","Preview up to 12 objects.","Hide editor stats." if session.options.stats else "Show editor stats.","Clear editor cache.","Clear selection.","Use full editing."])
+	return examples
+
+func _example(i:int):
+	input.text=_phrases()[i]
+	provider.select(0)
+	model_id.hide()
+	input.grab_focus()
+
+func _find(text:String):
+	session.query=text
+	offset=0
+	_list()
+
+func _page(delta:int):
+	if locked or session.pending:return
+	offset=maxi(0,offset+delta*SIZE)
+	_list()
+
+func _list():
+	filling=true
+	var filter_zone="" if session.query or tab==0 else session.zone
+	var found=lens.search(session.query,filter_zone,SIZE,offset)
+	if not found.ids and offset:
+		offset=0
+		found=lens.search(session.query,filter_zone,SIZE)
+	tree.clear()
+	var base=tree.create_item()
+	for id in found.ids:
+		var obj=lens.world.props[id]
+		var item=tree.create_item(base)
+		item.set_text(0,obj.name)
+		item.set_tooltip_text(0,"props."+id+"\n"+lens.world.zones[obj.zone].name+"   /   "+obj.kind)
+		item.set_metadata(0,id)
+		if session.selected==id:item.select(0)
+	if tree.get_selected():tree.ensure_cursor_is_visible()
+	results.text=("%d–%d  /  %d"%[offset+1,offset+found.ids.size(),found.total]) if found.total else "No matches"
+	page_prev.disabled=not offset
+	page_next.disabled=offset+SIZE>=found.total
+	filling=false
+
+func _picked():
+	if filling or locked or session.pending:return
+	if tree.get_selected():_choose.call_deferred(tree.get_selected().get_metadata(0))
+
+func _choose(id:String):
+	if locked or session.pending:return
+	error=""
+	var issue=session.choose(id)
+	if issue:_fail(issue);return
+	_view(2,true)
+	if error=="":_report("Showing props."+id+" and nearby objects.")
+
+func _zone(id:String):
+	if locked or session.pending:return
+	session.browse(id,session._vec(lens.world.spawn) if id==lens.world.start else Vector2.ZERO)
+	error=""
+	search.clear()
+	offset=0
+	_view(1)
+	_report("Click an occupied cell, or choose an object from the list.")
+
+func _cell(pos:Vector2i):
+	if locked or session.pending:return
+	var edge=Parts.config(lens.world).size
+	var point=(Vector2(pos)+Vector2(.5,.5))*float(edge)
+	var nearest=lens.nearby(session.zone,point,float(edge),256)
+	for id in nearest:
+		if Parts.cell_of(lens.world.props[id],int(edge))==pos:
+			_choose(id)
+			return
+	for id in lens.world.props:
+		if lens.world.props[id].zone==session.zone and Parts.cell_of(lens.world.props[id],int(edge))==pos:
+			_choose(id)
+			return
+
+func _view(i:int,frame=false):
+	if locked or (session.pending and i!=2):return
+	tab=i
+	for j in 3:
+		var ctl=[atlas,grid,stage][j]
+		ctl.visible=i==j
+		host._style_button(nav[j],i==j)
+		nav[j].disabled=session.pending.size()>0 and j!=2
+	if tab==0:atlas.focus(session.zone)
+	if tab==1:grid.display(lens.world,session.zone,lens.head.payloads,{"table":"props","id":session.selected})
+	if tab==2:
+		var view=session.preview()
+		if view.has("error"):
+			# Never display old geometry as the preview for a different selection.
+			if session.pending:session.pending={}
+			session.mounted={}
+			stage.reset_scene()
+			_view(1)
+			_fail(view.error)
+			return
+		stage.render(view.world,view.zone,view.focus)
+		if frame:
+			if view.focus:stage.frame_selected()
+			else:stage.frame_near(view.anchor,minf(38,session.options.radius*1.1))
+	for j in place.item_count:
+		if place.get_item_metadata(j)==(stage.zone if tab==2 else session.zone):place.select(j)
+	if search.text!=session.query:search.text=session.query
+	_list()
+	_details()
+
+func _frame():
+	if not locked:_view(2,true)
+
+func _shortcut(event):
+	if event is InputEventKey and event.pressed and event.keycode==KEY_ENTER and event.is_command_or_control_pressed():
+		input.accept_event()
+		_submit()
+
+func _submit():
+	if locked or source or session.pending:return
+	await _run(input.text.strip_edges(),provider.selected)
+
+func _run(text:String,channel=0):
+	if locked or source or session.pending:return
+	error=""
+	var result={}
+	if not text:_report("Choose Examples for an English instruction.");return
+	var parsed={}
+	if channel:
+		locked=true
+		_report("Waiting for the local model…",AMBER)
+		_details()
+		if channel==2:
+			parsed=await Words.translate(host.model,text,model_id.text.strip_edges())
+		else:
+			var ctx=Plan.context(lens,session.selected)
+			if ctx.has("error"):
+				locked=false
+				_fail(ctx.error)
+				return
+			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",model_id.text.strip_edges())
+			result=Plan.propose(lens,session.selected,plan)
+		locked=false
+		var stale=lens.check_revision()
+		if stale:_fail(stale);return
+	else:parsed=Words.parse(text)
+	if channel==1:
+		if result.has("error"):_fail(result.error);return
+		session.pending=result
+		result={"frame":true,"scene":true}
+	else:
+		if parsed.has("error"):_fail(parsed.error);return
+		result=session.commands(parsed.ops)
+	if result.has("error"):
+		if result.has("find"):
+			search.text=result.find
+			_find(result.find)
+		_fail(result.error)
+		return
+	if result.has("mode"):
+		if result.mode=="full":_file(0)
+		else:_report("Focused editing is already enabled.")
+		return
+	if result.has("history"):
+		_travel(result.history)
+		return
+	if not session.pending:input.clear()
+	var pref=save_options(session.store.path,session.options,"focused")
+	if result.get("find",false):offset=0
+	if result.get("scene",false) and (session.selected or session.pending or tab==2):
+		_view(2,result.get("frame",false) or not session.pending.is_empty())
+	else:
+		search.text=session.query
+		_list()
+		_details()
+	if error:return
+	if pref:_report(pref,AMBER)
+	elif session.pending:_report("Review the proposed object. Apply saves it. Discard keeps the original.",AMBER)
+	elif result.get("cleared",false):_report("Editor cache cleared. Visible models stay in the preview.")
+	elif result.get("find",false):_report("Search uses the index. Choose a matching object to load its details.")
+	else:_report("View updated. Your game is unchanged.",MINT)
+
+func _create():
+	if source or locked or session.pending:return
+	error=""
+	var issue=session.add_box()
+	if issue:_fail(issue);return
+	_view(2,true)
+	_report("Apply to create the object, then describe it in English.",AMBER)
+
+func _discard():
+	if locked:return
+	if source:
+		host._exit_focus(true)
+		return
+	session.pending={}
+	error=""
+	_view(2,true)
+	if not error:_report("Discarded the proposal. Your game is unchanged.")
+
+func _accept():
+	if locked or (not source and not session.pending):return
+	error=""
+	locked=true
+	_report("Verifying pages and saving the new revision…",AMBER)
+	_details()
+	# Update feedback before the synchronous storage transaction.
+	if DisplayServer.get_name()!="headless": await RenderingServer.frame_post_draw
+	var issue=""
+	if source:
+		issue=lens.check_revision()
+		if not issue:
+			issue=FocusStore.copy_world(source,host.db.path,destination_revision)
+		if not issue:
+			issue=session.open(host.db.path,session.options)
+			if not issue:
+				source=""
+				locked=false
+				host._release_full()
+				save_options(host.db.path,session.options,"focused")
+				search.clear()
+				_initialize()
+				_report("Opened an independent editable copy. Your source is unchanged.",MINT)
+				return
+	else:
+		issue=session.publish()
+	locked=false
+	if issue:_fail(issue);return
+	input.clear()
+	search.clear()
+	offset=0
+	atlas.set_world(lens)
+	_view(2,true)
+	if not error:_report("Saved this revision. Undo restores the previous manifest.",MINT)
+
+func _travel(back:bool):
+	if locked or source or session.pending:return
+	error=""
+	var err=session.travel(back)
+	if err:_fail(err);return
+	input.clear()
+	atlas.set_world(lens)
+	_view(tab,true)
+	if not error:_report("Restored the previous revision." if back else "Restored the next revision.",MINT)
+
+func _file(i:int):
+	if locked or source or session.pending:return
+	match i:
+		0:host._exit_focus(false)
+		1:
+			var d=FileDialog.new()
+			d.access=FileDialog.ACCESS_FILESYSTEM
+			d.filters=PackedStringArray(["*.json ; Grove project"])
+			d.file_mode=FileDialog.FILE_MODE_SAVE_FILE
+			d.title="Export to a new JSON file"
+			d.current_file=lens.world.title.validate_filename()+".json"
+			add_child(d)
+			d.file_selected.connect(_export)
+			d.visibility_changed.connect(func():
+				if not d.visible:d.queue_free())
+			d.popup_centered_ratio(.76)
+		2:
+			var err=session.open(host.db.path,session.options)
+			if err:_fail(err);return
+			error=""
+			search.clear()
+			_initialize()
+		3:OS.shell_open(ProjectSettings.globalize_path("res://grove.agents.json"))
+		4:OS.shell_open(ProjectSettings.globalize_path("res://docs/FOCUSED_EDITING.md"))
+
+func _export(dest:String):
+	if locked or source or session.pending:return
+	var issue=lens.check_revision()
+	if not issue:issue=FocusStore.copy_world(host.db.path,dest)
+	if issue:_fail(issue);return
+	_report("Exported the manifest and its current pages.",MINT)
+
+func _play():
+	if locked or source or session.pending:return
+	var issue=Parts.audit(session.store.path,session.store.revision)
+	if issue:_fail(issue);return
+	host._launch(lens.world)
+
+func check_disk():
+	if not locked and lens:
+		var err=lens.check_revision()
+		if err:_report(err,AMBER)
+
+
+func dispose_unattached():
+	for view in [atlas,grid,stage,info,tree,search,input,model_id,provider,place,hint,status,title,results,scope,usage,nameplate]:view.free()
+	free()

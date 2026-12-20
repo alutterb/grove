@@ -1,0 +1,17 @@
+Call the game "Studio Twelve".
+Disable combat, inventory, journal and progression.
+Start in Main at (0, 5).
+Create 4 cabinets named Reed in 4 columns at (-3.6, -4) spaced 2.4 meters apart with seed 12 and lagoon palette.
+Create 4 plants named Leaf in 4 columns at (-3.6, -1) spaced 2.4 meters apart with seed 28 and forest palette.
+Create 4 radios named Echo in 4 columns at (-3.6, 2) spaced 2.4 meters apart with seed 40 and ember palette.
+Give Leaf 2 the orchid palette.
+Give Leaf 3 the lagoon palette.
+Give Leaf 4 the dune palette.
+Give Reed 2 the forest palette.
+Give Reed 3 the dune palette.
+Give Reed 4 the ember palette.
+Give Echo 1 the lagoon palette.
+Give Echo 3 the glacier palette.
+Give Echo 4 the orchid palette.
+Set the accent color of Echo 1 to #ffc663.
+Lock the design of Echo 1.

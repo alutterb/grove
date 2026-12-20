@@ -1,0 +1,4 @@
+Check the world.
+Expect a lantern named Beacon in Glass Basin.
+Keep exactly 2 quests.
+Expect a cactus named Bloom in Relay 09.

@@ -1,0 +1,15 @@
+{
+  "archive": "Grove-Studio-CP10-Linux.zip",
+  "passed": true,
+  "verified_installed_files": 526,
+  "desktop": true,
+  "application_menu": true,
+  "unicode_profile": true,
+  "preserved_existing_project": true,
+  "preserved_existing_shortcut": true,
+  "refused_unknown_folder": true,
+  "refused_modified_file": true,
+  "editor_scene": "studio.tscn",
+  "exported": "Light Trial",
+  "native_player_frames": 30
+}

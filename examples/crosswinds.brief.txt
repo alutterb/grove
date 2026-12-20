@@ -1,0 +1,12 @@
+Call the game "Crosswinds". Disable combat, inventory, journal and progression. Set the theme to noir, poetic.
+Set the style of Main to industrial. Start in Main at (-3, 5). Start the clock at 05:00. Set clock rate to 6 minutes per second.
+Add a faction named Windward. Add a faction named Leeward. Enable faction simulation.
+Share reputation from Windward to Leeward by -50%. Set Leeward's drift to 1 per hour.
+Add a red console named West at (-3, 2). Add a blue console named East at (3, 2). Add a gold lantern named Beacon at (0, -3).
+Add a red antenna named Squall at (-5, -1). Add a blue antenna named Breeze at (5, -1). Add a metal tower named Lookout at (0, -9).
+Add a goal named Sounding: use West. When Sounding is complete give 4 rep with Windward.
+Make West say "Storm front confirmed. The west signal drowned out the east. Sync the blue console or wait until 09:00, then light the gold beacon."
+Require rep with Windward >= 4 for East. Add a line named Radio for East: "Leeward weather station. Send a second reading to clear the warning for broadcast."
+Add a choice "Sync stations" to Radio if synced is false then give 4 rep with Leeward and set synced true. Add a choice "Disconnect" to Radio.
+Require rep with Windward >= 4 and rep with Leeward >= 2 for Beacon. Make Beacon say "Storm warning received. One by one, the ferries turn for home."
+To finish, use Beacon. Rename zones.main to Gale Point.

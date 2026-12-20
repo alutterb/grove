@@ -1,0 +1,545 @@
+{
+  "brief_sha256": "683cabce0d08b54e28e9b5cbcab1a2982f9f936130799ca09f1d93cc30c716c5",
+  "frames": 48,
+  "items": [
+    {
+      "counts": [
+        5444,
+        1804,
+        500
+      ],
+      "id": "echo_1",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Echo",
+          "inks": {
+            "accent": "#ffc663"
+          },
+          "kind": "radios",
+          "locked": true,
+          "palette": "lagoon",
+          "profile": "atelier",
+          "seed": 40,
+          "size": [
+            1.48,
+            1.17,
+            0.52
+          ],
+          "slot": 1
+        },
+        "name": "Echo 1",
+        "pos": [
+          -3.6,
+          2.0
+        ],
+        "zone": "main"
+      },
+      "title": "Stereo portable",
+      "images": {
+        "2": "4be37b1fc86c5d80462ca43b29f1c2c9c603b70890ee9aba75d21f182429d7ac",
+        "1": "7920286d8c3400c952b9e432236ca46d90fd23af8f56a10185fec6a44f4b23aa",
+        "0": "6355ac0d5bb1b34b49ed9fb82b36cd3c1744d3d637151385d630ccaa9a6583de",
+        "back": "c661bf5162ece1f0c62e1c00cd28d3c1973454977905970d4fa51a3d9ec7e8c0"
+      }
+    },
+    {
+      "counts": [
+        4380,
+        1544,
+        520
+      ],
+      "id": "echo_2",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Echo",
+          "kind": "radios",
+          "locked": false,
+          "palette": "ember",
+          "profile": "atelier",
+          "seed": 41,
+          "size": [
+            0.88,
+            1.37,
+            0.46
+          ],
+          "slot": 2
+        },
+        "name": "Echo 2",
+        "pos": [
+          -1.2,
+          2.0
+        ],
+        "zone": "main"
+      },
+      "title": "Shortwave receiver",
+      "images": {
+        "2": "f9e2d29be8c70f907acb7db4bcec7ddfc524a08031fe5c8984a39a50d848cdf7",
+        "1": "0f757f4949916651bb20357071250ce5ba27d188b27ddf228006b90936529ee9",
+        "0": "c9d4d362a9491b9a0124d933bdf8e1efa7c2b38bd3718286e5a3ee58ae26bce1",
+        "back": "5c89b6c0977abb239495005b25012433e8df9c8a0e977c1f436268797a6e3cd0"
+      }
+    },
+    {
+      "counts": [
+        5184,
+        1844,
+        548
+      ],
+      "id": "echo_3",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Echo",
+          "kind": "radios",
+          "locked": false,
+          "palette": "glacier",
+          "profile": "atelier",
+          "seed": 42,
+          "size": [
+            1.39,
+            1.23,
+            0.58
+          ],
+          "slot": 3
+        },
+        "name": "Echo 3",
+        "pos": [
+          1.2,
+          2.0
+        ],
+        "zone": "main"
+      },
+      "title": "Wave monitor",
+      "images": {
+        "2": "7998cefdbd451014eef01a7e6474aaac9fcb8561945a3c75ad0348a3ce216208",
+        "1": "41e326d50dd2d3e7209a0de2a855a83dd80737711ba51da2a98638a54589737c",
+        "0": "509b80ea16f441b7015b03a3b693760ad4c46cd30f1a6e99e6271bd7ea20d5c3",
+        "back": "e51bafd3e741c0092c57c3144270054912cc64de7a0d13ca66fdc4e1d7219a91"
+      }
+    },
+    {
+      "counts": [
+        3818,
+        1358,
+        346
+      ],
+      "id": "echo_4",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Echo",
+          "kind": "radios",
+          "locked": false,
+          "palette": "orchid",
+          "profile": "atelier",
+          "seed": 43,
+          "size": [
+            1.07,
+            1.16,
+            0.55
+          ],
+          "slot": 4
+        },
+        "name": "Echo 4",
+        "pos": [
+          3.6,
+          2.0
+        ],
+        "zone": "main"
+      },
+      "title": "Cathedral radio",
+      "images": {
+        "2": "639bb69ae1ad3cca8fd8b9d61d152146795466bc68ee0d287d8064080e25c55b",
+        "1": "46c08e1c3010a102eb1a2427db232c5c7878f553bfa14e0c30da172b05843dff",
+        "0": "b30aef21bdd9f999a762c78b9b33172ca50238b04db001cd65609f487da32c73",
+        "back": "f68144eba05b99949f6e49da48d33a84f3b209e1e15befd25ca900e761cf9ffb"
+      }
+    },
+    {
+      "counts": [
+        2716,
+        1300,
+        304
+      ],
+      "id": "reed_1",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Reed",
+          "kind": "cabinets",
+          "locked": false,
+          "palette": "lagoon",
+          "profile": "atelier",
+          "seed": 12,
+          "size": [
+            1.36,
+            2.12,
+            0.75
+          ],
+          "slot": 1
+        },
+        "name": "Reed 1",
+        "pos": [
+          -3.6,
+          -4.0
+        ],
+        "zone": "main"
+      },
+      "title": "Sunburst armoire",
+      "images": {
+        "2": "90e6c2e64664edeab7d075d11cd59a6ef8e0dabd8d2ab65ba3910f8598952abb",
+        "1": "4566a29dc40288a6e4427e3c570e20693ed85ac742498100ee88744bc636040a",
+        "0": "b6672dc76e9792ae285afbd9d8a6829ee95fc87078cafea27da52eac9c06a8e0",
+        "back": "aea0c81f66227fa9bd125c484784ceda3fd3848135657988cbe0e40d757d3790"
+      }
+    },
+    {
+      "counts": [
+        3456,
+        1088,
+        424
+      ],
+      "id": "reed_2",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Reed",
+          "kind": "cabinets",
+          "locked": false,
+          "palette": "forest",
+          "profile": "atelier",
+          "seed": 13,
+          "size": [
+            1.52,
+            1.28,
+            0.65
+          ],
+          "slot": 2
+        },
+        "name": "Reed 2",
+        "pos": [
+          -1.2,
+          -4.0
+        ],
+        "zone": "main"
+      },
+      "title": "Card catalogue",
+      "images": {
+        "2": "96eeb4ac81c92b065a87bc151cc6c71898cb004ba1016ea1f7da73bbcafb500d",
+        "1": "f3528ea7d4d6106cf62d44f4c8c3a8919448843bb98e2fc51a8a5b1f670216f3",
+        "0": "d9f4e899494b6f91484a4d0755c62cce2c62d3ac4c1e90dd1b19deb3b6fcb04e",
+        "back": "1138317bc222551472f5319c07374ad6e3f5072f44a72930871e16459f23e4c7"
+      }
+    },
+    {
+      "counts": [
+        2578,
+        1042,
+        510
+      ],
+      "id": "reed_3",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Reed",
+          "kind": "cabinets",
+          "locked": false,
+          "palette": "dune",
+          "profile": "atelier",
+          "seed": 14,
+          "size": [
+            1.42,
+            0.91,
+            0.77
+          ],
+          "slot": 3
+        },
+        "name": "Reed 3",
+        "pos": [
+          1.2,
+          -4.0
+        ],
+        "zone": "main"
+      },
+      "title": "Travelling trunk",
+      "images": {
+        "2": "eca6a48b7f1bcffa4029a3c697553e7b93f6d1c486a63a8fe89a8e6882a69d8f",
+        "1": "9e6da1be5c5b46f7aafe00b1801865bd5cd9c367964329f843c608e6ccc3f56e",
+        "0": "89709df109e98ba559f29c23766df61f90d3946e3a18edbb392d8ce493224651",
+        "back": "5db7c60631f44b9daf74b3438abb55a5648ff838576dc95d9b6f213dd1621a67"
+      }
+    },
+    {
+      "counts": [
+        4108,
+        1640,
+        700
+      ],
+      "id": "reed_4",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Reed",
+          "kind": "cabinets",
+          "locked": false,
+          "palette": "ember",
+          "profile": "atelier",
+          "seed": 15,
+          "size": [
+            1.58,
+            1.86,
+            0.62
+          ],
+          "slot": 4
+        },
+        "name": "Reed 4",
+        "pos": [
+          3.6,
+          -4.0
+        ],
+        "zone": "main"
+      },
+      "title": "Book cabinet",
+      "images": {
+        "2": "dc09ffa0f958b1a59eaf5dd73108985a8b12ba5233461b0cd5cf3171bf812210",
+        "1": "36328e765d257cd0deca20d5f0d5b139b197404801aa2409589aa40990366d56",
+        "0": "56e2f86870d8dbebd33e4326ea545d137aab4ed7b772253f06b78e662f8fece3",
+        "back": "2028667ef80fb72476af32f4d3a1220696cf6bf0c9fd6c5b51c80024b3cd27e0"
+      }
+    },
+    {
+      "counts": [
+        2742,
+        1292,
+        700
+      ],
+      "id": "leaf_1",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Leaf",
+          "kind": "plants",
+          "locked": false,
+          "palette": "forest",
+          "profile": "atelier",
+          "seed": 28,
+          "size": [
+            0.84,
+            0.72,
+            0.84
+          ],
+          "slot": 1
+        },
+        "name": "Leaf 1",
+        "pos": [
+          -3.6,
+          -1.0
+        ],
+        "zone": "main"
+      },
+      "title": "Sunburst",
+      "images": {
+        "2": "bc54f71681962c7b0e16b1d89f620333f4ebd501e188c1384e05bd5c01b0ab1f",
+        "1": "000195190771b16c6e88b4ebbcf3301dea46ab272ab39ed116a90b63f77923ab",
+        "0": "92c9aab758013d5336e7d7983f59dcc1d8a0822bfc6bf39b9032d27fa1c29d71",
+        "back": "1bf2fdfa43ad9dc810d7c83f19f9b896deba7cfdb843a4cc7a337ce2f50d92d7"
+      }
+    },
+    {
+      "counts": [
+        3628,
+        1744,
+        904
+      ],
+      "id": "leaf_2",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Leaf",
+          "kind": "plants",
+          "locked": false,
+          "palette": "orchid",
+          "profile": "atelier",
+          "seed": 29,
+          "size": [
+            1.24,
+            1.26,
+            1.22
+          ],
+          "slot": 2
+        },
+        "name": "Leaf 2",
+        "pos": [
+          -1.2,
+          -1.0
+        ],
+        "zone": "main"
+      },
+      "title": "Lotus",
+      "images": {
+        "2": "f43620e7db8d90a897ee77e5fcfefd6d9e9eaaf3ce9f3806ebc83c49c1de084b",
+        "1": "1ac5eef15b1632d65d72bda4935cfa91a45ccb074397855610ce96940a09c495",
+        "0": "a4e7a26304043377a7e9458069a8be357265d6807650d32e944ac724d42802c5",
+        "back": "f981f7f86a1413e29b652aea1a8aef681ea81e9068e2dacb905664a88f8534e3"
+      }
+    },
+    {
+      "counts": [
+        4764,
+        2224,
+        1184
+      ],
+      "id": "leaf_3",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Leaf",
+          "kind": "plants",
+          "locked": false,
+          "palette": "lagoon",
+          "profile": "atelier",
+          "seed": 30,
+          "size": [
+            0.91,
+            1.18,
+            0.83
+          ],
+          "slot": 3
+        },
+        "name": "Leaf 3",
+        "pos": [
+          1.2,
+          -1.0
+        ],
+        "zone": "main"
+      },
+      "title": "Orchid",
+      "images": {
+        "2": "76dd2d29d3cfd1a9e717ca6c4ebc84e37702c97c1248dcf6105d69564e52eb3c",
+        "1": "9cd728cb03986ac2562f89234d212e609b0266b99ea0cc93332b195111e94103",
+        "0": "ed698e4f08025165c334e104f75b9798426af5248e7ae78c773816de514ea5a0",
+        "back": "0e5ef085eaafa442fb11f5aa6fef86a3ef74cc1b9ac1502ef2cd0dc573f84d30"
+      }
+    },
+    {
+      "counts": [
+        6252,
+        2808,
+        1264
+      ],
+      "id": "leaf_4",
+      "record": {
+        "color": "#ffffff",
+        "kind": "box",
+        "lod": {
+          "far": 30.0,
+          "near": 10.0
+        },
+        "mesh": {
+          "collection": "Leaf",
+          "kind": "plants",
+          "locked": false,
+          "palette": "dune",
+          "profile": "atelier",
+          "seed": 31,
+          "size": [
+            1.6,
+            2.08,
+            1.55
+          ],
+          "slot": 4
+        },
+        "name": "Leaf 4",
+        "pos": [
+          3.6,
+          -1.0
+        ],
+        "zone": "main"
+      },
+      "title": "Palm",
+      "images": {
+        "2": "76718a3801c7ba022ae298eaed49e517444b85efecf3332b6930fc1e7ea3c9de",
+        "1": "c1214a4554c9da59ebf9849ead10ab4b3700e0dd98cea212a22aed237a62f804",
+        "0": "9b07b6f12fdaca1796d6e3a56e4bb2aed1d80d5a65bc729956a364d7e04f351c",
+        "back": "73133751da640945d5e9d8682bfb23295930684ebd8a8efd8ac0439cf43dc7ed"
+      }
+    }
+  ],
+  "pack_sha256": "9c624cb0fe3ee9f2c9fedf74a920449839c16ddfc7ce75cbb88c359836c096dd",
+  "passed": true,
+  "world_sha256": "e211979382cdc3fc231d7d109d374f928303f086902d48ea8d7d7faeccf19dd8",
+  "pack": {
+    "errors": [],
+    "instances": 12,
+    "passed": true,
+    "totals": [
+      49070,
+      19688,
+      7904
+    ]
+  },
+  "scripts": {
+    "docs/measurements/atelier_gallery.gd": "35f0012658b4146c303acd94e2b7cd7df99a00eed1e17b6156931639e625cbd2",
+    "docs/measurements/atelier_pack.gd": "a16db75bad89fdbcf1f3ccc21b499406761c44c3d0c6cfecf2ecfe06e11570ed",
+    "docs/measurements/atelier.brief.txt": "683cabce0d08b54e28e9b5cbcab1a2982f9f936130799ca09f1d93cc30c716c5"
+  },
+  "source_sha256": "dc3ad306bc2733e42ca99b95e4b1929bc9d1f546b1a761c7848775d811ee1bc3",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

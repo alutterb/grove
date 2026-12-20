@@ -1,0 +1,68 @@
+name: Grove verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  headless:
+    if: github.event_name == 'workflow_dispatch' || (vars.GROVE_ENABLE_CI == 'true' && github.actor == github.repository_owner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the tested Linux editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          binary=Godot_v4.8-stable_linux.x86_64
+          curl --fail --location --retry 3 --output godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/${binary}.zip"
+          unzip -q godot.zip "$binary"
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  $binary" | sha256sum --check
+          install -m 755 "$binary" godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          ./godot --version
+          node --version
+      - name: Require the speech test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ffmpeg libflite1
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -F ' flite '
+      - name: Test the saved game, run engine checks and reproduce failures
+        run: python3 tools/ci.py --output "$RUNNER_TEMP/grove-results"
+      - name: Summarize this revision
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "grove-results"
+          report = folder / "summary.json"
+          if report.exists():
+              result = json.loads(report.read_bytes())
+              text = ("## Grove · " + ("Passed" if result["passed"] else "Failed") +
+                      "\n\nGame checks run · " + str(result.get("game_checks", 0)) +
+                      "\n\nEngine groups run · " + str(result.get("engine_groups", 0)) +
+                      "\n\nReplay · " + result["replay"]["status"] +
+                      "\n\nOpen index.html from the archived results for the full report.")
+          else:
+              text = "Grove could not produce a report. Check the job log."
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print(text, file=out)
+          PY
+      - name: Retain the verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grove-checks-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/grove-results/
+          retention-days: 7
+          if-no-files-found: error

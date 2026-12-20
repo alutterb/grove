@@ -1,0 +1,4 @@
+Check the world.
+Expect a console named West in Gale Point.
+Keep at most 8 props.
+Complete Sounding within 30 seconds.

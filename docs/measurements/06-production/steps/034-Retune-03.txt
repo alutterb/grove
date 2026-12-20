@@ -1,0 +1,4 @@
+Set the text of props.score21 to "Movement 3 / Glass Pear.".
+Change fact phrase21 to "Glass Pear".
+Confirm source for fact phrase21.
+Repair fact phrase21.

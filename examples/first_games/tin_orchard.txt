@@ -1,0 +1,40 @@
+Call the game "Tin Orchard".
+Disable combat, journal and progression.
+Enable inventory.
+Set the theme to cozy, standard graphics, poetic.
+Set the style of Main to oasis.
+Set the description of Main to "Collect both cases. Craft a Pear at the Press. Offer it to the copper urn."
+Start in Main at (0, 8).
+
+Add a key named Rain.
+Add a key named Sun.
+Add a key named Pear.
+Add a blue pickup named Drizzle at (-2, 4) for 1 Rain.
+Add a gold pickup named Noon at (2, 4) for 1 Sun.
+Add a teal console named Press at (-1.4, 0).
+At Press craft 1 Pear from 1 Rain and 1 Sun.
+
+Add a fluted urn named Heart at (0, -4).
+Set the mesh size of Heart to (2.4, 2.8, 2.4).
+Give Heart 48 sides.
+Give Heart 12 flutes.
+Finish Heart with weathered copper.
+Require have 1 Pear for Heart.
+Set the text of Heart to "The wind shakes a hundred tin pears. The orchard can sing again."
+Add a goal named Harvest: use Heart.
+Set the description of Harvest to "Gather Drizzle and Noon. Use the Press to craft a Pear for Heart."
+When Harvest is complete set singing true.
+When singing is true finish Heart with polished jade marble.
+
+Add a blue lantern named Mist at (-3.6, 3.8).
+Add a gold lantern named Ray at (3.6, 3.8).
+Add a tree named West at (-6, 3).
+Add a tree named East at (6, 3).
+Add a tree named Plum at (-4, -4).
+Add a tree named Yew at (4, -4).
+Add a tree named Plumlet at (-2.3, -9).
+Add a tree named Sprout at (2.3, -9).
+Add a wooden crate named Basket at (2.8, -1).
+Add a wooden barrel named Cask at (3.6, -1.9).
+Add a gold lantern named Bloom at (-1.9, -4.3).
+Add a gold lantern named Bud at (1.9, -4.3).

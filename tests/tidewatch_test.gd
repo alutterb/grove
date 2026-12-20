@@ -1,0 +1,56 @@
+extends "res://tests/walk_test.gd"
+## Play a continuous 50 m route compiled from an English brief.
+const Brief = preload("res://addons/grove/brief.gd")
+const Store = preload("res://addons/grove/workspace.gd")
+
+func _run() -> void:
+	var r = Brief.compile(FileAccess.get_file_as_string("res://examples/tidewatch.brief.txt"), Store.blank())
+	if "error" in r:
+		push_error(r.error)
+		quit(1)
+		return
+	var f = FileAccess.open(slot+".tmp", FileAccess.WRITE)
+	f.store_string(Store.encode(r.world))
+	f.close()
+	game=Game.new()
+	game._world_path=slot+".tmp"
+	root.add_child(game)
+	await _wait(10)
+	var data=game.state.data
+	_check(game.player.is_on_floor() and true not in game.hud.modules.values(),"no RPG modules")
+	_check(not "harbor" in game.props and "siren" in game.props,"distant models absent at spawn")
+	_check(data.sim.actors.lio.activity=="inspect the signal","morning shift")
+	var p = data.sim.actors.lio.pos.duplicate()
+	await _wait(185)
+	_check(data.sim.actors.lio.pos!=p and data.sim.minute>348,"clock and moving actor")
+	await _tap(KEY_ESCAPE)
+	var stopped = data.sim.duplicate(true)
+	await _wait(60)
+	_check(game.panel=="pause" and data.sim==stopped,"pause stops the clock and movement")
+	await _tap(KEY_ESCAPE)
+	await _use("props","siren",1.12)
+	await _wait(60)
+	data=game.state.data
+	_check(data.flags.get("tide",false) and data.sim.actors.lio.activity=="guide the boats home","signal redirects actor")
+	_check(game.quicksave(slot)=="","quicksave")
+	var saved=data.sim.duplicate(true)
+	await _wait(510)
+	_check(not game.actors.has("lio") and game.sim.stats().far_updates>0,"actor walks out of the loaded cells")
+	_check(game.quickload(slot)=="" and game.state.data.sim==saved and game.actors.has("lio"),"load restores time, behavior and residency")
+	await _wait(5)
+	await _walk(0,-12)
+	await _walk(0,-28)
+	await _walk(0,-46.8)
+	await _wait(180)
+	var stats=game.stream_stats()
+	_check("harbor" in game.props and not "siren" in game.props and stats.evictions>0 and stats.cell_z==-3,"walk across three boundaries")
+	_check(game.state.data.zone=="main" and game.sim.stats().transfers==0,"continuous same zone")
+	_check(game.actors.has("lio") and game.actors.lio.position.distance_to(Vector3(2,0,-48))<0.3,"meet the moving guide at the harbor")
+	await _use("props","harbor",1.12)
+	_check(game.panel=="dialogue" and game.state.data.goals.get("finish")==1,"signal the boats")
+	print("Tidewatch · %.1f m walked · "%distance,stats)
+	print("Tidewatch %d checks, %d failures"%[checks,int(failed)])
+	_cleanup()
+	game.free()
+	await process_frame
+	quit(int(failed))

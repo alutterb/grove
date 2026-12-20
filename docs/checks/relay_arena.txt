@@ -1,0 +1,4 @@
+Check the world.
+Expect a pickup named Armory in Switchyard.
+Keep at least 2 enemies in Switchyard.
+Complete Arm within 30 seconds.

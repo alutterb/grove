@@ -1,0 +1,23 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "result": {
+    "bound": 288,
+    "budget_bytes": 133120,
+    "checks": 866,
+    "deferred": 96,
+    "failures": 0,
+    "finished": 6144,
+    "jobs_baked": 288,
+    "page_peak": 4,
+    "peak_bytes": 131064,
+    "peak_uploads": 1,
+    "props": 6241,
+    "tiles": 384,
+    "visited": 288
+  },
+  "scripts": {
+    "texture_scale.gd": "469328a47d14273d1731cd81e82cfb16f5ee656d7e49e3e7dce88d4923c1b8af",
+    "texture_tour.gd": "6b17ba1951c5f2dd8fc4bf573ebe1eb6aa8a312b24d830f6c2f151078c5a46a9"
+  },
+  "source_sha256": "48d14feaeab4962dbbbdc9734a537425fa39c2889a986f9fc42e6384be2e9b43"
+}

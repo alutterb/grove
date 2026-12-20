@@ -1,0 +1,38 @@
+Create a design named Lens sized (2.86, 2.54, 2.14) at (0, 0) with seed 7 and lagoon palette.
+Add a dark rod named Runners to Lens from (-0.51, 0.065, -0.65) to (-0.51, 0.065, 0.55) with radius 0.065 repeat 2 times by (1.02, 0, 0).
+Add a trim rod named Toes to Lens from (-0.51, 0.065, 0.51) to (-0.51, 0.2, 0.74) with radius 0.07 and tip 0.048 repeat 2 times by (1.02, 0, 0).
+Add a trim rod named Heels to Lens from (-0.51, 0.065, -0.61) to (-0.51, 0.15, -0.76) with radius 0.068 and tip 0.045 repeat 2 times by (1.02, 0, 0).
+Add a dark rod named Forelegs to Lens from (-0.51, 0.075, 0.4) to (-0.51, 0.71, 0.24) with radius 0.042 and tip 0.072 repeat 2 times by (1.02, 0, 0).
+Add a dark rod named Hindlegs to Lens from (-0.51, 0.075, -0.43) to (-0.51, 0.75, -0.26) with radius 0.044 and tip 0.073 repeat 2 times by (1.02, 0, 0).
+Add a body ball named Hull to Lens at (0, 1.1, -0.1) sized (1.7, 1.45, 1.75).
+Add a dark box named Spar to Lens at (0, 1.03, -0.06) sized (2.19, 0.23, 0.53) with bevel 0.065.
+Add a trim box named Rudder to Lens at (0, 1.49, -0.72) sized (0.14, 0.59, 0.42) with bevel 0.05 rotated (-20, 0, 0).
+Add a dark rod named Hatch to Lens from (0, 1.1, -0.79) to (0, 1.1, -1) with radius 0.47 and tip 0.32.
+Add an accent ring named Seal to Lens at (0, 1.1, -0.995) around z with radius 0.26 and tube 0.026.
+Add a body rod named Jets to Lens from (-1.09, 1.03, -0.55) to (-1.09, 1.03, 0.38) with radius 0.27 and tip 0.33 repeat 2 times by (2.18, 0, 0).
+Add a dark rod named Nozzles to Lens from (-1.09, 1.03, -0.53) to (-1.09, 1.03, -0.76) with radius 0.28 and tip 0.195 repeat 2 times by (2.18, 0, 0).
+Add a trim rod named Cuffs to Lens from (-1.09, 1.03, -0.54) to (-1.09, 1.03, -0.43) with radius 0.292 repeat 2 times by (2.18, 0, 0).
+Add a dark rod named Intakes to Lens from (-1.09, 1.03, 0.36) to (-1.09, 1.03, 0.426) with radius 0.31 repeat 2 times by (2.18, 0, 0).
+Add a trim ring named Cowls to Lens at (-1.09, 1.03, 0.422) around z with radius 0.285 and tube 0.053 repeat 2 times by (2.18, 0, 0).
+Add a light box named Vanes to Lens at (-1.09, 1.03, 0.442) sized (0.061, 0.43, 0.028) rotated (0, 0, 24) mid and near repeat 2 times by (2.18, 0, 0).
+Add a light box named Fins to Lens at (-1.09, 1.03, 0.443) sized (0.43, 0.061, 0.029) rotated (0, 0, 24) mid and near repeat 2 times by (2.18, 0, 0).
+Add a trim ball named Hubs to Lens at (-1.09, 1.03, 0.46) sized (0.17, 0.17, 0.11) repeat 2 times by (2.18, 0, 0).
+Add a dark rod named Barrel to Lens from (0, 1.07, 0.29) to (0, 1.07, 0.87) with radius 0.61 and tip 0.56.
+Add a light ring named Porthole to Lens at (0, 1.07, 0.887) around z with radius 0.461 and tube 0.052.
+Add an accent ring named Iris to Lens at (0, 1.07, 0.901) around z with radius 0.38 and tube 0.034.
+Add a dark ball named Glass to Lens at (0, 1.07, 0.877) sized (0.736, 0.736, 0.35).
+Add a light ball named Glint to Lens at (-0.136, 0.144, 0.142) sized (0.184, 0.135, 0.058) rotated (0, 0, 34) relative to Glass.
+Add an accent ball named Spark to Lens at (-0.028, 0.226, 0.134) sized (0.063, 0.063, 0.035) relative to Glass mid and near.
+Add a light rod named Studs to Lens from (0.534, 0, -0.023) to (0.534, 0, 0.002) with radius 0.016 relative to Porthole near only repeat 8 times around z at (0, 0, 0).
+Add a trim ball named Hood to Lens at (0, 1.646, 0.5) sized (1.47, 0.46, 1.29).
+Add a dark ball named Socket to Lens at (-0.27, 1.74, -0.19) sized (0.32, 0.22, 0.32).
+Add a light rod named Whip to Lens from (-0.27, 1.79, -0.19) to (-0.59, 2.1, -0.22) with radius 0.042 and tip 0.033.
+Add a dark ball named Elbow to Lens at (-0.59, 2.1, -0.22) sized (0.13, 0.13, 0.13).
+Add a light rod named Stalk to Lens from (-0.59, 2.1, -0.22) to (-0.47, 2.39, -0.13) with radius 0.032 and tip 0.024.
+Add a trim ball named Beacon to Lens at (-0.47, 2.39, -0.13) sized (0.284, 0.292, 0.284).
+Add a light ball named Fleck to Lens at (-0.053, 0.053, 0.113) sized (0.08, 0.074, 0.046) relative to Beacon mid and near.
+Set the body color of Lens to #008E92.
+Set the trim color of Lens to #FF731E.
+Set the accent color of Lens to #39F3DE.
+Set the dark color of Lens to #10223E.
+Set the light color of Lens to #FFF4CC.

@@ -1,0 +1,1 @@
+{"quench":{"effects":{"flags":{"quenched":true}},"name":"Quench","steps":[{"label":"Enter Foundry","on":"enter","target":"foundry"},{"label":"Use Furnace","on":"interact","target":"furnace"}],"timer":{"failure":{"flags":{"cold":true}},"restart":"restart","retry":{"flags":{"cold":false}},"seconds":10.0}}}

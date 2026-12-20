@@ -1,0 +1,27 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "probe_sha256": "cf3042dc185ee07b24184bdf7704fade3a3f28b35a40c5d8f2ff26296195b50c",
+  "guide_sha256": "8fb674eb0e12e03cb71491795a3d31f58d164b84792ed9026b757784f59eeed0",
+  "result": {
+    "actors": 61,
+    "checks": 46,
+    "error": "Main uses 436876 triangles. Limit 436044, over by 832. Largest model is actors.tutor1 (4844). Reduce detail or raise the triangle budget.",
+    "failures": 0,
+    "lines": 617,
+    "peak_resident": 2,
+    "props": 280,
+    "total_pages": 66,
+    "triangles": 436044,
+    "writer": {
+      "affected_cells": 1,
+      "payload_bytes": 50662,
+      "payload_reads": 66,
+      "peak_page_bytes": 1094,
+      "peak_pages": 1,
+      "reused_payload_pages": 65,
+      "scratch_bytes": 47560,
+      "written_payload_pages": 1
+    }
+  },
+  "source_sha256": "a21420c22b9c46852cb82a5028a464531783ea65333d549969ab0208361661d5"
+}

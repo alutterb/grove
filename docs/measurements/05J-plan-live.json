@@ -1,0 +1,435 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "probe_sha256": "084ab202b62a351e062f0d5e58148f288998a52e2844f27199bf1e765b864881",
+  "fixture_sha256": "0bae96cf0e8e6f99b26f88652e36e1b8335447ee7b3818c7c5640064a3bacdf3",
+  "result": {
+    "cases": 3,
+    "cases_sha256": "f3721ebb333b6c2d92ad7d70f69cd2c1869455d468d105a58e024161fd8459f9",
+    "checks": 180,
+    "elapsed_ms": 64759,
+    "failures": 0,
+    "history_edits": 28,
+    "model": "qwen15.gguf",
+    "repeats": 2,
+    "rows": [
+      {
+        "before": "c5ad1f40b2754f1e42e96e5c7f6914311e686e2291a9509373baacc7bd8252a6",
+        "calls": [
+          {
+            "model": "qwen15.gguf",
+            "ms": 15079,
+            "response": "{\n  \"places\": [\"Meadow\", \"Quay\"]\n}"
+          }
+        ],
+        "case": "prose",
+        "diagnostic": "",
+        "draft": "031be691c15b3533b2e435fcbcd660604659e11609f4437fe8ef58d716a8329f",
+        "elapsed_ms": 18344,
+        "held": false,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "repairs": [],
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "specialists": 0,
+        "traces": [
+          {
+            "meters": 36.217,
+            "objective": "goal.evening_watch",
+            "passed": true,
+            "reason": "",
+            "ticks": 949
+          }
+        ]
+      },
+      {
+        "before": "a394cc68c09b13d14c390a572716427f5bf6953acd3cbf3af55df29b1bb836a6",
+        "calls": [
+          {
+            "model": "qwen15.gguf",
+            "ms": 19391,
+            "response": "{\"text\":\"Follow the river to the mill.\"}"
+          },
+          {
+            "model": "qwen15.gguf",
+            "ms": 4699,
+            "response": "{\n  \"texture\": \"wood\"\n}"
+          }
+        ],
+        "case": "specialists",
+        "diagnostic": "",
+        "draft": "d66c238c7f2a04b658285e5b9f0f47e5cc8f8aa8933feddc27f38ada0ed77ede",
+        "elapsed_ms": 28231,
+        "held": false,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "repairs": [
+          "Unreachable at first · linen_run.done. Added 2 return passages and verified the route."
+        ],
+        "roles": [
+          "level",
+          "gameplay",
+          "quests",
+          "writing",
+          "textures"
+        ],
+        "specialists": 2,
+        "traces": [
+          {
+            "meters": 36.939,
+            "objective": "linen_run.done",
+            "passed": true,
+            "reason": "",
+            "ticks": 1094
+          }
+        ]
+      },
+      {
+        "before": "b8729b383f684a5540e1c561521354236a3d056496b5516579269e95d8975a95",
+        "calls": [],
+        "case": "ambiguity",
+        "diagnostic": "Sentence 3 · Several records match “Marker”. Use the exact path, such as props.row_0_0.",
+        "elapsed_ms": 68,
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 1,
+        "traces": []
+      },
+      {
+        "before": "c5ad1f40b2754f1e42e96e5c7f6914311e686e2291a9509373baacc7bd8252a6",
+        "calls": [
+          {
+            "model": "qwen15.gguf",
+            "ms": 3166,
+            "response": "{\n  \"places\": [\"Meadow\", \"Quay\"]\n}"
+          }
+        ],
+        "case": "prose",
+        "diagnostic": "",
+        "draft": "031be691c15b3533b2e435fcbcd660604659e11609f4437fe8ef58d716a8329f",
+        "elapsed_ms": 5632,
+        "held": false,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "repairs": [],
+        "roles": [
+          "level",
+          "gameplay"
+        ],
+        "specialists": 0,
+        "traces": [
+          {
+            "meters": 36.217,
+            "objective": "goal.evening_watch",
+            "passed": true,
+            "reason": "",
+            "ticks": 949
+          }
+        ]
+      },
+      {
+        "before": "a394cc68c09b13d14c390a572716427f5bf6953acd3cbf3af55df29b1bb836a6",
+        "calls": [
+          {
+            "model": "qwen15.gguf",
+            "ms": 2798,
+            "response": "{\"text\":\"Follow the river to the mill.\"}"
+          },
+          {
+            "model": "qwen15.gguf",
+            "ms": 3493,
+            "response": "{\n  \"texture\": \"wood\"\n}"
+          }
+        ],
+        "case": "specialists",
+        "diagnostic": "",
+        "draft": "d66c238c7f2a04b658285e5b9f0f47e5cc8f8aa8933feddc27f38ada0ed77ede",
+        "elapsed_ms": 9242,
+        "held": false,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "repairs": [
+          "Unreachable at first · linen_run.done. Added 2 return passages and verified the route."
+        ],
+        "roles": [
+          "level",
+          "gameplay",
+          "quests",
+          "writing",
+          "textures"
+        ],
+        "specialists": 2,
+        "traces": [
+          {
+            "meters": 36.939,
+            "objective": "linen_run.done",
+            "passed": true,
+            "reason": "",
+            "ticks": 1094
+          }
+        ]
+      },
+      {
+        "before": "b8729b383f684a5540e1c561521354236a3d056496b5516579269e95d8975a95",
+        "calls": [],
+        "case": "ambiguity",
+        "diagnostic": "Sentence 3 · Several records match “Marker”. Use the exact path, such as props.row_0_0.",
+        "elapsed_ms": 88,
+        "held": true,
+        "issues": [],
+        "ok": true,
+        "pass": 2,
+        "traces": []
+      }
+    ]
+  },
+  "delivery_replay": {
+    "after": "d66c238c7f2a04b658285e5b9f0f47e5cc8f8aa8933feddc27f38ada0ed77ede",
+    "before": "a394cc68c09b13d14c390a572716427f5bf6953acd3cbf3af55df29b1bb836a6",
+    "changes": [
+      {
+        "after": {
+          "name": "Gallery",
+          "style": "empty"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "zones.gallery"
+      },
+      {
+        "after": {
+          "name": "Mill",
+          "style": "empty"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "zones.mill"
+      },
+      {
+        "after": {
+          "dialogue": "sylvie_intro",
+          "name": "Sylvie",
+          "pos": [
+            2.0,
+            1.0
+          ],
+          "zone": "main"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "actors.sylvie"
+      },
+      {
+        "after": {
+          "arrival": [
+            0,
+            6
+          ],
+          "kind": "portal",
+          "name": "To Gallery",
+          "pos": [
+            4,
+            -6
+          ],
+          "to": "gallery",
+          "zone": "main"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.main_to_gallery"
+      },
+      {
+        "after": {
+          "arrival": [
+            0,
+            6
+          ],
+          "kind": "portal",
+          "name": "To Mill",
+          "pos": [
+            0,
+            -6
+          ],
+          "to": "mill",
+          "zone": "gallery"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.gallery_to_mill"
+      },
+      {
+        "after": {
+          "kind": "sign",
+          "name": "Notice",
+          "pos": [
+            4.0,
+            0.0
+          ],
+          "text": "Follow the river to the mill.",
+          "zone": "gallery"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.notice"
+      },
+      {
+        "after": {
+          "kind": "crate",
+          "name": "Pallet",
+          "pos": [
+            -4.0,
+            0.0
+          ],
+          "texture": "wood",
+          "zone": "mill"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.pallet"
+      },
+      {
+        "after": {
+          "count": 1,
+          "item": "bobbin",
+          "kind": "pickup",
+          "name": "Bundle",
+          "pos": [
+            1.0,
+            1.0
+          ],
+          "zone": "mill"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.bundle"
+      },
+      {
+        "after": {
+          "arrival": [
+            0,
+            -3
+          ],
+          "kind": "portal",
+          "name": "To Main",
+          "pos": [
+            0,
+            10
+          ],
+          "to": "main",
+          "zone": "gallery"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.gallery_to_main"
+      },
+      {
+        "after": {
+          "arrival": [
+            0,
+            -3
+          ],
+          "kind": "portal",
+          "name": "To Gallery",
+          "pos": [
+            0,
+            10
+          ],
+          "to": "gallery",
+          "zone": "mill"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "props.mill_to_gallery"
+      },
+      {
+        "after": {
+          "kind": "key",
+          "name": "Bobbin",
+          "value": 1
+        },
+        "before": null,
+        "field": "Add",
+        "record": "items.bobbin"
+      },
+      {
+        "after": {
+          "description": "Bring Bobbin × 1 to Sylvie.",
+          "end": [
+            "done"
+          ],
+          "name": "Linen Run",
+          "stages": {
+            "done": "Delivered Bobbin × 1 to Sylvie.",
+            "find": "Bring Bobbin × 1 to Sylvie."
+          }
+        },
+        "before": null,
+        "field": "Add",
+        "record": "quests.linen_run"
+      },
+      {
+        "after": {
+          "choices": [
+            {
+              "effects": {
+                "quests": {
+                  "linen_run": "find"
+                }
+              },
+              "label": "I can bring you Bobbin × 1.",
+              "requires": {
+                "quests": {
+                  "linen_run": "none"
+                }
+              }
+            },
+            {
+              "effects": {
+                "items": {
+                  "bobbin": -1
+                },
+                "quests": {
+                  "linen_run": "done"
+                },
+                "xp": 17
+              },
+              "label": "Here's Bobbin × 1.  (+17 XP)",
+              "next": "linen_run_thanks",
+              "requires": {
+                "items": {
+                  "bobbin": 1
+                },
+                "quests": {
+                  "linen_run": "find"
+                }
+              }
+            }
+          ],
+          "speaker": "sylvie",
+          "text": "Can you bring me something?"
+        },
+        "before": null,
+        "field": "Add",
+        "record": "dialogue.sylvie_intro"
+      },
+      {
+        "after": {
+          "choices": [],
+          "speaker": "sylvie",
+          "text": "That's everything I needed. Thank you."
+        },
+        "before": null,
+        "field": "Add",
+        "record": "dialogue.linen_run_thanks"
+      }
+    ]
+  },
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9"
+}

@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "scripts": {
+    ".github/workflows/verify.yml": "b757694042689aa74e54ce61f6de28133e1192142c68d10d1369d9e8f40db29d",
+    "tools/ci.py": "60f1822aae694f2433e5ef5c9125d916be8ca2a67e6ffbb3bb97491c31c6ecd6",
+    "docs/measurements/workflow_trial.py": "f3d2208a35256219b103e5450827f3f1a130acb8d4a93aa7437b13fd57e8b5d3",
+    "docs/measurements/ci_review.py": "edc4d76ecd06a4684ec737345f0a8bfe8bbf5b572a6ab977abed236d6f6396d9"
+  },
+  "scope": "Local shell only. Checkout, installation, remote scheduling and upload untested.",
+  "hosted": false,
+  "failure": "b0fb7c48b53b9319568506e90f35fe3d866233b1bce3790937b51e82271f07bb",
+  "job_summary": "Grove could not produce a report. Check the job log.\n## Grove · Failed\n\nGame checks run · 3\n\nEngine groups run · 0\n\nReplay · matched\n\nOpen index.html from the archived results for the full report.\n## Grove · Passed\n\nGame checks run · 3\n\nEngine groups run · 0\n\nReplay · not_needed\n\nOpen index.html from the archived results for the full report.\n"
+}

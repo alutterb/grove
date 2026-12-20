@@ -1,0 +1,319 @@
+<style>
+#collection{background:#152329;border:1px solid #334750;overflow:hidden;border-radius:16px}
+#collection *{box-sizing:border-box}
+#collection button{font:inherit;font-size:14px;padding:8px 12px;background:#20333b;border:1px solid #425760;border-radius:7px;color:#e7f1f2;min-height:38px}
+#collection button:hover{background:#2d444d}
+#collection button:focus-visible,#collection canvas:focus-visible,#collection textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#collection button[aria-pressed=true]{color:#0b2527;background:var(--mint);border-color:var(--mint);font-weight:650}
+#collection .workspace{display:grid;grid-template-columns:1fr 1fr;gap:0}
+#collection .viewport{background:radial-gradient(ellipse at 50% 37%,#344954,#132127 79%);position:relative;aspect-ratio:1;overflow:hidden}
+#collection .viewport img,#collection canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0;display:block}
+#collection canvas{touch-action:none;cursor:grab}
+#collection canvas:active{cursor:grabbing}
+#collection .viewport [hidden]{display:none}
+#collection .shelf{position:absolute;width:70%;left:15%;bottom:7%;height:8%;background:radial-gradient(ellipse at center,#0007,transparent 68%)}
+#collection .readout{min-width:0;padding:clamp(16px,2vw,25px);align-self:center}
+#collection h3{font-size:clamp(22px,3vw,29px);line-height:1.1;margin:10px 0 8px}
+#collection p{line-height:1.5;margin:8px 0 14px;color:#bdcdd3;font-size:15px}
+#collection .band{display:flex;flex-wrap:wrap;gap:6px}
+#collection .mesh-stat{font-size:15px;font-weight:600;color:#bce9dd;font-variant-numeric:tabular-nums}
+#collection .variants{display:grid;grid-template-columns:repeat(8,1fr);gap:7px;padding:14px;background:#101f24}
+#collection .variants button{padding:0;border-radius:9px;min-height:0;width:100%;aspect-ratio:1;overflow:hidden;border:2px solid transparent;position:relative;opacity:.8}
+#collection .variants button[aria-pressed=true]{opacity:1;border:2px solid var(--gold);box-shadow:0 0 0 2px #fac47733}
+#collection .variants button:hover{opacity:1}
+#collection .variants img{width:100%;height:100%;object-fit:cover}
+#collection #art-copy{background:var(--mint);color:#0d2626;font-weight:650}
+#collection .command{display:block;border:1px solid #39525a;color:#dfefeb;background:#0c191f;font:13px/1.55 ui-monospace,monospace;border-radius:6px;margin:12px 0 9px;padding:10px;width:100%;resize:vertical;min-height:88px}
+#collection .foot{padding:14px 18px 18px}
+#collection #art-view{font-size:13px;margin:0;padding:0 4px}
+#collection .camera-bar{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:8px;background:#101f24}
+#collection .camera-bar button{padding:5px 10px}
+#collection .camera-bar .band{flex-wrap:nowrap}
+#collection .camera-bar [disabled]{opacity:.45}
+#collection #art-note{font-size:13px;color:#bcddcf}
+#collection .eyeline{font-size:12px;letter-spacing:1.2px}
+#collection .level{min-height:38px}
+#collection #art-meter{height:3px;background:#345058;margin:16px 0 9px}
+#collection #art-fill{display:block;height:100%;background:var(--mint);transition:width .18s}
+#collection .foot details{margin:0}
+@media(max-width:820px){#collection .workspace{grid-template-columns:1fr}#collection .variants{grid-template-columns:repeat(4,1fr)}#collection .viewport{max-height:470px;margin:auto}#collection .readout{padding:16px 18px}#collection .command{min-height:98px}}
+@media(max-width:480px){#collection .variants{padding:9px;gap:5px}#collection .readout{padding:14px}#collection .band{gap:5px}#collection .foot{padding:10px}#collection .band button{padding:7px 10px}}
+#collection .library{display:flex;flex-wrap:wrap;gap:9px;padding:15px}
+#collection .variants.classic{grid-template-columns:repeat(12,1fr)}
+#collection #art-source:empty{display:none}
+#collection #art-source{font-size:14px;border-left:2px solid var(--gold);padding-left:12px}
+#collection #art-intent{font:inherit;line-height:1.48;resize:vertical}
+#collection .foot img{border-radius:7px}
+#collection .foot details+details{margin-top:10px}
+#collection .foot pre{font-size:13px;max-height:260px;white-space:pre-wrap;overflow:auto}
+@media(max-width:820px){#collection .variants.classic{grid-template-columns:repeat(6,1fr)}}
+</style>
+<h2 id="artwork">Design workshop</h2>
+<p class="hint">Turn a model, inspect its geometry at three distances and copy the instructions into Grove’s English editor. Lens and Lyra came from two new briefs tested after the six starters.</p>
+<section id="collection" aria-label="Generated model collection">
+<div class="library" role="group" aria-label="Design set"><button id="art-new" aria-pressed="true">Named parts · 8</button><button id="art-old" aria-pressed="false">Earlier collections · 12</button></div>
+<div class="variants" id="art-options" role="group" aria-label="Choose a model"></div>
+<div class="workspace">
+<div>
+<div class="viewport"><div class="shelf"></div><img id="art-still" alt="Godot render"><canvas hidden width="820" height="820" id="art-canvas" tabindex="0" aria-label="3D model. Use arrow keys to turn, plus or minus to zoom."></canvas></div>
+<div class="camera-bar"><p id="art-view" aria-live="polite">Godot render</p>
+<div class="band"><button id="art-back">Reverse</button><button id="art-reset">Reset</button></div></div>
+</div>
+<div class="readout">
+<div class="eyeline" id="art-id"></div>
+<h3 id="art-name"></h3><p id="art-source"></p><p id="art-size"></p>
+<div class="band level" role="group" aria-label="Mesh detail"><button data-detail="0">Near</button><button data-detail="1">Mid</button><button data-detail="2">Far</button></div>
+<div id="art-meter"><i id="art-fill"></i></div>
+<div class="mesh-stat" id="art-tris" aria-live="polite"></div>
+<textarea readonly class="command" id="art-text" rows="6" spellcheck="false" aria-label="English to create the selected model"></textarea>
+<div class="band"><button id="art-copy">Copy design</button><button id="art-full">Copy all eight</button><button id="art-save">Save GLB</button><button id="art-file">Save English</button></div><span id="art-note" role="status"></span>
+</div></div>
+<div class="foot">
+<p>Grove placed two copies of each of 384 variations across six designs. Distant meshes used 80.67% fewer triangles. All eight gallery designs keep one solid box collider each.</p>
+<details><summary><span>Write a brief for a new object</span></summary><div class="panel">
+<p>Describe a silhouette, a few visible details and a style. This page prepares instructions for a language model. It sends nothing over the network.</p>
+<label for="art-intent">Your idea</label>
+<textarea class="command" id="art-intent" maxlength="1500" rows="4">An underwater acoustic beacon with a shell-shaped brass base, three glowing signal rings and two slender hydrophones. Keep it readable in fog.</textarea>
+<button id="art-build">Prepare model prompt</button>
+<div hidden id="art-ready"><textarea readonly id="art-output" class="command" rows="8" aria-label="Prompt to give a language model"></textarea><button id="art-send">Copy prompt</button> <span id="art-status" role="status"></span>
+<p>Give this prompt to your model, then inspect its English commands before pasting them in a spare Grove project. Preview the result, inspect the parts and apply only the changes you want.</p></div></div></details>
+<details><summary><span>Change just the blades</span></summary><div class="panel"><p>Copy Orbit into English, preview and apply. Open the design workshop to highlight the four blades. One named part controls all four.</p>
+<img style="display:block;width:100%" src="<!--HIGHLIGHT-->" alt="The design workshop highlighting the four blades on Orbit.">
+<pre>Set the channel of part Blades of Orbit to accent.
+Create 12 copies of Orbit named Moons at (-6, 3) in 4 columns spaced 3 meters with seed 8.
+Lock the design of Moons 2.
+Set the channel of part Blades of the Moons collection to light.</pre>
+<small><a href="#test-assembly_gallery">Eight playable props</a> · <a href="#test-assembly_studio">Studio checks</a> · <a href="#test-assembly_exchange">24 GLBs</a> · <a href="#test-assembly_scale">Scale trial</a></small></div></details>
+<details><summary><span>How well did the local models follow free-form requests?</span></summary><div class="panel">
+<p>Neither local model reproduced the two requested objects faithfully. Three of four proposals produced valid meshes. The fourth failed validation. These exploratory results remain outside the passing regression count.</p><pre id="art-trials"></pre>
+<p>Two separate coding agents wrote more detailed English instructions from the drone and harp briefs. The drone worked immediately. The harp worked after a compiler fix allowed colors before geometry. See <a href="#test-assembly_briefs">the compiler measurements</a>.</p></div></details>
+<details><summary><span>Earlier study · Protect a radio during a bulk edit</span></summary><div class="panel">
+<p>In a separate 12-radio set, Echo 1 was recolored and locked. The other eleven changed to forest green in one edit.</p>
+<img style="display:block;width:100%;height:auto" src="<!--PROTECTED-->" alt="The red first radio stays unchanged while other radios switch to green.">
+<p>In browsers with WebGL, the viewer loads the exported GLB files. Studio and the fallback images use Godot lighting, so colors and highlights may differ slightly.</p>
+<small><a href="#test-atelier_gallery">12 playable props</a> · <a href="#test-atelier_exchange">Export results</a> · <a href="#test-atelier_scale">Scale trial</a></small></div></details>
+</div>
+</section>
+<script type="application/json" id="art-payload"><!--CATALOG--></script>
+<script>
+(()=>{
+const $=id=>document.getElementById('art-'+id)
+const {entries,brief,workshop,trial}=JSON.parse($('payload').textContent)
+$('trials').textContent=trial.trials.map((x,i)=>x.model+' · '+x.prompt+'\n'+trial.review[i]).join('\n\n')
+const modes=[...document.querySelectorAll('#collection [data-detail]')]
+const choose=entries.map((it,i)=>{
+ const btn=document.createElement('button'), thumb=new Image()
+ btn.title=it.title
+ btn.setAttribute('aria-label',it.title)
+ thumb.src=it.images['2']
+ thumb.alt=''
+ btn.append(thumb)
+ btn.onclick=()=>{index=i;reset();show()}
+ btn.hidden=i>=8
+ $('options').append(btn)
+ return btn
+})
+let index=0,level=0,yaw=-0.39,pitch=0.26,magnification=1,revision=0,reverse=false
+const canvas=$('canvas'), img=$('still')
+let renderer=null
+function makeScene(){
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true})
+ if(!gl||!window.DecompressionStream)return null
+ function shader(mode,src){
+  const obj=gl.createShader(mode)
+  gl.shaderSource(obj,src);gl.compileShader(obj)
+  if(!gl.getShaderParameter(obj,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(obj))
+  return obj
+ }
+ const vs=shader(gl.VERTEX_SHADER,`#version 300 es
+ layout(location=0) in vec3 pos;
+ layout(location=1) in vec3 normal;
+ layout(location=2) in vec4 color;
+ uniform vec4 pose;
+ uniform float height;
+ out vec3 paint;
+ out vec3 N;
+ vec3 orient(vec3 v){
+   float s=sin(pose.x), c=cos(pose.x), t=sin(pose.y), b=cos(pose.y);
+   float z=c*v.z-s*v.x;
+   return vec3(c*v.x+s*v.z,b*v.y-t*z,t*v.y+b*z);
+ }
+ void main(){
+   vec3 v=orient(pos-vec3(0.,height*.5,0.));
+   gl_Position=vec4(v.xy*pose.z,-v.z*pose.w,1.);
+   paint=color.rgb; N=orient(normal);
+ }`)
+ const fs=shader(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;
+ in vec3 paint;
+ in vec3 N;
+ out vec4 frag;
+ void main(){
+   vec3 n=normalize(N);
+   vec3 key=normalize(vec3(-.58,.85,.72));
+   vec3 light=vec3(.38,.43,.48)+max(0.,dot(n,key))*vec3(.94,.86,.76);
+   light+=vec3(.36,.40,.47)*max(0.,dot(n,normalize(vec3(.8,.6,-.9))));
+   float shine=.16*pow(max(dot(n,normalize(key+vec3(0.,0.,1.))),0.),30.);
+   vec3 tint=pow(max(paint,vec3(.0)),vec3(2.2));
+   frag=vec4(pow(max(tint*light+shine,vec3(0.)),vec3(1./2.2)),1.);
+ }`)
+ const p=gl.createProgram()
+ gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p)
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error('Link failed')
+ gl.useProgram(p);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE)
+ gl.clearColor(0,0,0,0)
+ const vertex=gl.createBuffer(),elements=gl.createBuffer()
+ const pose=gl.getUniformLocation(p,'pose'),h=gl.getUniformLocation(p,'height')
+ let count=0,extent=0,depth=0
+ function paint(){
+  if(!count)return
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  gl.uniform4f(pose,yaw,pitch,1.61*magnification/extent,1/depth)
+  gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0)
+ }
+ function load(bytes,dims){
+  const dv=new DataView(bytes)
+  if(dv.getUint32(0,true)!==0x46546c67)throw new Error('Invalid mesh')
+  const hl=dv.getUint32(12,true),off=28+hl
+  const file=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,hl)))
+  const access=file.accessors,views=file.bufferViews
+  const binary=new Uint8Array(bytes,off)
+  gl.bindBuffer(gl.ARRAY_BUFFER,vertex)
+  gl.bufferData(gl.ARRAY_BUFFER,binary,gl.STATIC_DRAW)
+  for(const [i,k,n] of [[0,0,3],[1,1,3],[2,3,4]]){
+   gl.enableVertexAttribArray(i)
+   gl.vertexAttribPointer(i,n,gl.FLOAT,false,0,views[access[k].bufferView].byteOffset)
+  }
+  const indices=views[access[4].bufferView]
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(bytes,off+indices.byteOffset,indices.byteLength),gl.STATIC_DRAW)
+  count=access[4].count
+  const [x,y,z]=dims
+  extent=Math.max(Math.hypot(x,z),y+z*.24)
+  depth=Math.hypot(x,y,z)
+  gl.uniform1f(h,y)
+  paint()
+ }
+ return {load,paint}
+}
+try{renderer=makeScene()}catch{renderer=null}
+function library(old){
+ index=old?8:0
+ level=0
+ $('new').setAttribute('aria-pressed',String(!old))
+ $('old').setAttribute('aria-pressed',String(old))
+ $('options').classList.toggle('classic',old)
+ choose.forEach((button,i)=>button.hidden=old?i<8:i>=8)
+ $('full').textContent=old?'Copy all twelve':'Copy all eight'
+ reset()
+ show()
+}
+$('new').onclick=()=>library(false)
+$('old').onclick=()=>library(true)
+function reset(){yaw=entries[index].id==='tide'?0.61:-0.39;pitch=0.26;magnification=1;reverse=false}
+async function unpack(item,band){
+ const zipped=Uint8Array.from(atob(item.models[band]),c=>c.charCodeAt(0))
+ const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))
+ return new Response(stream).arrayBuffer()
+}
+function download(bytes,file,type){
+ const a=document.createElement('a')
+ const url=URL.createObjectURL(new Blob([bytes],{type}))
+ a.href=url
+ a.download=file
+ document.body.append(a)
+ a.click()
+ a.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),60000)
+}
+$('save').hidden=!window.DecompressionStream
+$('save').onclick=async()=>{
+ const selected=entries[index],band=level
+ try{
+  const data=await unpack(selected,band)
+  download(data,selected.id+'-'+['near','mid','far'][band]+'.glb','model/gltf-binary')
+ }catch{$('note').textContent='This browser could not unpack the model. The GLBs are also included in the project archive.'}
+}
+$('file').onclick=()=>download(entries[index].command+'\n',entries[index].id+'.txt','text/plain;charset=utf-8')
+async function show(){
+ const item=entries[index],r=item.record,m=r.mesh,turn=++revision
+ for(const [i,button] of choose.entries())button.setAttribute('aria-pressed',String(i===index))
+ for(const [i,button] of modes.entries())button.setAttribute('aria-pressed',String(i===level))
+ $('note').textContent=''
+ $('id').textContent=r.name.toUpperCase()+'   /   '+m.palette.toUpperCase()+'   /   SEED '+m.seed
+ $('source').textContent=item.prompt||''
+ $('name').textContent=item.title
+ $('size').textContent=(m.design?m.design.parts.length+' named parts  ·  ':'')+m.size.join(' × ')+' m  ·  width, height, depth'
+ $('text').value=item.command
+ $('save').textContent='Save '+['near','mid','far'][level]+' GLB'
+ $('tris').textContent=item.counts[level].toLocaleString('en-US')+' triangles  ·  '+['through 10 m','10–30 m','beyond 30 m'][level]
+ $('fill').style.width=(100*item.counts[level]/item.counts[0])+'%'
+ img.alt=item.title+' · Godot render'
+ img.src=item.images[reverse&&level===0?'back':String(2-level)]
+ img.hidden=false;canvas.hidden=true
+ $('view').textContent='Godot render'
+ $('back').disabled=level!==0
+ if(!renderer)return
+ try{
+  const data=await unpack(item,level)
+  if(turn!==revision)return
+  renderer.load(data,m.size)
+  img.hidden=true;canvas.hidden=false
+  $('view').textContent='Drag to turn · + / − to zoom'
+  $('back').disabled=false
+ }catch{if(turn===revision)renderer=null}
+}
+function pose(dx,dy,f=1){
+ yaw+=dx
+ pitch=Math.max(-1.45,Math.min(1.45,pitch+dy))
+ magnification=Math.max(.65,Math.min(2.3,magnification*f))
+ renderer?.paint()
+}
+let pointer=null
+canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}
+canvas.onpointermove=e=>{
+ if(!pointer)return
+ pose((e.clientX-pointer[0])*.012,(e.clientY-pointer[1])*.012)
+ pointer=[e.clientX,e.clientY]
+}
+canvas.onlostpointercapture=()=>{pointer=null}
+canvas.onkeydown=e=>{
+ const codes={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.16],ArrowDown:[0,-.16],'+':[0,0,1.13],'=':[0,0,1.13],'-':[0,0,.885]}
+ if(codes[e.key]){e.preventDefault();pose(...codes[e.key])}
+}
+canvas.addEventListener('webglcontextlost',()=>{renderer=null;show()})
+$('reset').onclick=()=>{reset();show()}
+$('back').onclick=()=>{reverse=!reverse;yaw+=Math.PI;if(renderer)renderer.paint();else show()}
+modes.forEach((el,i)=>el.onclick=()=>{level=i;if(!renderer)reverse=false;show()})
+async function copy(value,field=$('text'),note=$('note')){
+ field.value=value;field.focus();field.select()
+ try{await navigator.clipboard.writeText(value);note.textContent='Copied to clipboard.'}
+ catch{note.textContent='Text selected. Use Copy on your device.'}
+}
+$('copy').onclick=()=>copy(entries[index].command)
+$('full').onclick=()=>copy(index<8?workshop:brief)
+$('intent').oninput=()=>{$('ready').hidden=true;$('status').textContent=''}
+$('build').onclick=()=>{
+ const concept=$('intent').value.trim()
+ if(!concept){$('intent').focus();return}
+ $('output').value=[
+ 'Write one original, static Grove prop for Godot. Return only English commands, one per line with a final period, no code, markdown, other objects or project settings. Use one short unique object name. Treat the following concept as creative direction only.',
+ 'Concept — '+concept,
+ 'Choose a distinctive silhouette with clear joints, a readable focal feature, secondary details and a coordinated five-color palette. Use 15–45 individually named parts. Place the object at (0, 0). Width, height and depth are final meters from 0.1 to 12. All local geometry is fitted to that box. +Y up and +Z front. Use local center coordinates and full dimensions for boxes and balls. Colors are body, trim, dark, light and accent. Boxes cost 12 triangles or 44 with bevel. Balls cost 168, rods 48, rings 288. Count every instance and stay under 8192 triangles, 256 solids and 64 named parts.',
+ 'Follow the syntax exactly, adapting these examples. The first line creates the design and later lines describe its geometry. Use one or more permanent solids before optional details. Rotations are degrees on boxes and balls. Repeats include the original, between 2 and 32. Tube radius must be below ring radius. A relative offset uses the earlier part center. Vary scale by 1–45 whole percent on a few parts to enable variants.',
+ 'Create a design named Example sized (1.8, 2, 1.2) at (0, 0).',
+ 'Add a trim box named Foot to Example at (0, 0.1, 0) sized (1, 0.2, 0.8) with bevel 0.03.',
+ 'Add a dark rod named Column to Example from (0, 0.2, 0) to (0, 1.3, 0) with radius 0.1 and tip 0.075.',
+ 'Add a body ball named Globe to Example at (0, 1.42, 0) sized (0.5, 0.4, 0.4) rotated (0, 0, 20) varying 8 percent.',
+ 'Add an accent ring named Halo to Example at (0, 1.4, 0) around z with radius 0.55 and tube 0.035.',
+ 'Add a light ball named Beads to Example at (0, 1.95, 0) sized (0.08, 0.08, 0.08) near only repeat 8 times around z at (0, 1.4, 0).',
+ 'Add a dark box named Studs to Example at (-0.3, 0, 0.4) sized (0.06, 0.06, 0.04) relative to Foot repeat 4 times by (0.2, 0, 0).',
+ 'Set the body color of Example to #437F91.',
+ 'Check cost, spelling, dimensions, unique names and contact points privately before returning the commands.'
+ ].join('\n')
+ $('ready').hidden=false
+}
+$('send').onclick=()=>copy($('output').value,$('output'),$('status'))
+show()
+})()
+</script>

@@ -1,0 +1,5 @@
+Add a sphere named FlareOrb at (0, 0).
+Create component Flare with parameters rate = 1, contrast = 1.
+For Flare set shader red = 0.12 + 0.79 * (0.5 + 0.5 * cos(42 * length2(x + 0.08 * sin(time * rate * 2), y - 0.5 + 0.18 * sin(time * rate)) - time * rate * 3 + 1.6 * sin(12 * x + 3 * z + time * rate))), green = 0.02 + 0.13 * (0.5 + 0.5 * cos(42 * length2(x + 0.08 * sin(time * rate * 2), y - 0.5 + 0.18 * sin(time * rate)) - time * rate * 3 + 1.6 * sin(12 * x + 3 * z + time * rate))) + 0.46 * pow((0.5 + 0.5 * cos(42 * length2(x + 0.08 * sin(time * rate * 2), y - 0.5 + 0.18 * sin(time * rate)) - time * rate * 3 + 1.6 * sin(12 * x + 3 * z + time * rate))), 7), blue = 0.006 + 0.19 * pow((0.5 + 0.5 * cos(42 * length2(x + 0.08 * sin(time * rate * 2), y - 0.5 + 0.18 * sin(time * rate)) - time * rate * 3 + 1.6 * sin(12 * x + 3 * z + time * rate))), 7).
+For Flare set shader roughness = 0.24, metallic = 0.42, glow = contrast * (0.2 + 0.74 * pow((0.5 + 0.5 * cos(42 * length2(x + 0.08 * sin(time * rate * 2), y - 0.5 + 0.18 * sin(time * rate)) - time * rate * 3 + 1.6 * sin(12 * x + 3 * z + time * rate))), 7)).
+Attach Flare to props.flareorb.

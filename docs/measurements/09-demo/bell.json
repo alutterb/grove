@@ -1,0 +1,107 @@
+{
+  "airborne_ticks": 0,
+  "checks": 11,
+  "errors": [],
+  "events": {
+    "bell": {
+      "goals": {},
+      "panel": "",
+      "target": "bell",
+      "tick": 466,
+      "xyz": [
+        0.0000000543077476322651,
+        0.000841847213450819,
+        -9.99497604370117
+      ]
+    },
+    "finish": {
+      "goals": {
+        "at_dusk": 1
+      },
+      "panel": "note",
+      "target": "bell",
+      "tick": 478,
+      "xyz": [
+        0.0000000543077476322651,
+        0.000841847213450819,
+        -9.99497604370117
+      ]
+    },
+    "start": {
+      "goals": {},
+      "panel": "",
+      "target": "",
+      "tick": 12,
+      "xyz": [
+        0.0,
+        0.0,
+        13.0
+      ]
+    },
+    "underpass": {
+      "goals": {},
+      "panel": "",
+      "target": "neri",
+      "tick": 264,
+      "xyz": [
+        1.09500026702881,
+        -0.00193905597552657,
+        -0.0183122213929892
+      ]
+    }
+  },
+  "keys": [
+    [
+      12,
+      "D",
+      true
+    ],
+    [
+      30,
+      "D",
+      false
+    ],
+    [
+      40,
+      "W",
+      true
+    ],
+    [
+      254,
+      "W",
+      false
+    ],
+    [
+      264,
+      "W",
+      true
+    ],
+    [
+      428,
+      "W",
+      false
+    ],
+    [
+      438,
+      "A",
+      true
+    ],
+    [
+      456,
+      "A",
+      false
+    ],
+    [
+      466,
+      "E",
+      true
+    ],
+    [
+      469,
+      "E",
+      false
+    ]
+  ],
+  "passed": true,
+  "title": "Lantern Exchange"
+}

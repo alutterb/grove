@@ -1,0 +1,122 @@
+{
+  "checks": 56,
+  "copies": "Create 12 copies of props.orbit named Moons at (-6, 3) in 4 columns spaced 3 meters with seed 8.",
+  "designs": {
+    "bloom": {
+      "parts": 27,
+      "pieces": 64,
+      "source": "602d31ad76cf7d4c150dba3f1c467331ff881953a69ef8a23e871ec01c09da81",
+      "triangles": 7024
+    },
+    "brass": {
+      "parts": 40,
+      "pieces": 52,
+      "source": "27ac10d444c3cd2b8254f56b830b3603c2ffa79563b9ba883eef194fd3968c91",
+      "triangles": 3696
+    },
+    "haven": {
+      "parts": 33,
+      "pieces": 88,
+      "source": "76a9306fa6a77027a84c2c256a063219affb1945a1f436fdbcaf82e2f2cf0d87",
+      "triangles": 5772
+    },
+    "orbit": {
+      "parts": 25,
+      "pieces": 75,
+      "source": "69cdfed69cf26cd68a04a15ef651447df4390cd44e31839309beb1b6acd77b53",
+      "triangles": 6564
+    },
+    "simple": {
+      "parts": 3,
+      "pieces": 3,
+      "source": "f1dfd78e80a4b82620f74804203c94616e2977e2cb7e3f30148ae7f1ca98e3d3",
+      "triangles": 504
+    },
+    "tide": {
+      "parts": 40,
+      "pieces": 64,
+      "source": "a3b6233a0efdb636673a3507e9f2fa539e107c27b9f0be5ab258460b11f28432",
+      "triangles": 6184
+    },
+    "vector": {
+      "parts": 42,
+      "pieces": 63,
+      "source": "35b896f221258857ec50f99f3bc9be03fdee9b14079f6febbfe62deceda29558",
+      "triangles": 5564
+    }
+  },
+  "detail": {
+    "far": 1384,
+    "mid": 2768,
+    "near": 6564
+  },
+  "draws": 852,
+  "edit": "Set the channel of part Blades of props.orbit to accent.",
+  "events": {
+    "blank": 0,
+    "bloom": 99,
+    "brass": 71,
+    "change": 432,
+    "copies": 510,
+    "custom": 716,
+    "edited": 471,
+    "far": 652,
+    "finish": 812,
+    "haven": 127,
+    "highlight": 388,
+    "instructions": 239,
+    "layout": 550,
+    "mid": 622,
+    "near": 592,
+    "orbit": 33,
+    "palette": 682,
+    "parts": 355,
+    "preview": 283,
+    "redo": 785,
+    "saved": 321,
+    "simple": 211,
+    "tide": 183,
+    "undo": 758,
+    "vector": 155
+  },
+  "failures": 0,
+  "palette": "Give props.moons_1 the ember palette.",
+  "scripts": {
+    "tests/assembly_studio_test.gd": "b484992352fa16f20728ee74f32394a682c0c9cfec174dfbb6b8aa3806322650",
+    "addons/grove/studio.gd": "6440ea9df1993d972d151dac002161d20a9b5aefdd6e97685a8176664b4ad685",
+    "addons/grove/atelier_board.gd": "0af39e80dbe279df5f7dac8b83777bd44446679936dd0121eac2cec99887c957"
+  },
+  "frames": {
+    "orbit": {
+      "frame": 45,
+      "sha256": "b26fd1146bbf5d6797cc7a3f911a2043d98a1248dfb1310779ddd3b51924e83c"
+    },
+    "instructions": {
+      "frame": 251,
+      "sha256": "907d5d0382c76edacd5eb0f3898fd70582fbe18a0902422bc0be44380f38f4b6"
+    },
+    "highlight": {
+      "frame": 400,
+      "sha256": "6a7dd833de6d5e5cc97ce1f23d01cafa1e1b2681770a2bc3336d3d3513872707"
+    },
+    "edited": {
+      "frame": 483,
+      "sha256": "ffbc8e1ad21c7968b16ffeb37c52f6dea605727ee8a5dafdc4e7d7ab7be5b8ac"
+    },
+    "layout": {
+      "frame": 562,
+      "sha256": "f74088185803d20a9848f192c719dec6f00115852a4cd82af229a94bc3f0cb63"
+    },
+    "custom": {
+      "frame": 728,
+      "sha256": "65e7ec5737b95251b5943d9eaefd9fe85df17fcffa8519e3214fc97a51c5fb84"
+    },
+    "finish": {
+      "frame": 824,
+      "sha256": "11da1465c8d8afd3c71654c75f4f3e624a0176d0db6c406d90ba21a62504f39c"
+    }
+  },
+  "passed": true,
+  "source_sha256": "b0db776292bc4c6a58ec239b1d2a28b364e12a653fc096c7024871ceb5a3c794",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

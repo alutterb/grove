@@ -1,0 +1,5 @@
+Check the world.
+Expect an actor named Orla in Main.
+Keep exactly 1 quest.
+Complete post.home within 20 seconds.
+Complete post.sky within 20 seconds.

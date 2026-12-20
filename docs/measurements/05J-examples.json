@@ -1,0 +1,1528 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "failures": [],
+  "passed": true,
+  "probe_sha256": "13a45ae42b21f53931a122e70adfb86ffd271217717a3a6c40876949a3bb43ef",
+  "rows": [
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 6",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.west in Gale Point.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.west",
+          "request": "Expect a console named West in Gale Point."
+        },
+        {
+          "actual": 6,
+          "detail": "6 props.",
+          "kind": "count",
+          "limit": 8,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 8 props."
+        },
+        {
+          "detail": "0.27 of 30 s · 0.00 m · 1 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "west",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "west",
+                "tick": 16,
+                "x": -3.0,
+                "z": 5.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "west",
+                "tick": 5,
+                "x": -3.0,
+                "z": 5.0,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 4,
+          "kind": "play",
+          "legs": 0,
+          "limit": 30,
+          "line": 4,
+          "meters": 0.0,
+          "objective": "goal.sounding",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Sounding within 30 seconds.",
+          "signature": "c0d9020de3233ef1ce801dd798576e8918344596d184ecb31cc8ce0d861b2754",
+          "ticks": 16
+        }
+      ],
+      "checks_sha256": "82e26da52e8a298f2386658a295862752f5f8123c7c1aa4c897519de7ea357a6",
+      "fixture": "examples/crosswinds.brief.txt",
+      "fixture_sha256": "917381a4c03ad7155ec672c1e30430c331770589b2c738cb8f8b73144f5d3de3",
+      "rename_detected": "No console named “West” in Gale Point.",
+      "sample": "crosswinds",
+      "world_hash": "454521c74913eb6082a03005fd61edeae0800b93c24af4d4742351db2d886ecf"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 1",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found actors.ada in Main.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "actors.ada",
+          "request": "Expect an actor named Ada in Main."
+        },
+        {
+          "actual": 3,
+          "detail": "3 actors.",
+          "kind": "count",
+          "limit": 3,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep exactly 3 actors."
+        },
+        {
+          "detail": "1.65 of 30 s · 3.17 m · 1 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "receiver",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "note",
+                "target": "receiver",
+                "tick": 99,
+                "x": -0.96,
+                "z": 0.99,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "ivo",
+                "tick": 5,
+                "x": 0.0,
+                "z": 4.0,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 22,
+          "kind": "play",
+          "legs": 1,
+          "limit": 30,
+          "line": 4,
+          "meters": 3.173,
+          "objective": "goal.echo",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Echo within 30 seconds.",
+          "signature": "a5a5e136ff5b1088d4d7e1e49447b72fce7a16e43df6fd2d5a98f20f4d9b1e97",
+          "ticks": 99
+        }
+      ],
+      "checks_sha256": "ded982664ec4c1aff41398237d1277cfa7aa96731411635e979205e26d5ae663",
+      "fixture": "examples/first_light.brief.txt",
+      "fixture_sha256": "1a0848f8b8e5514cc166e639a6cb0f68caddc805256ee93f06c151eea3bd3e29",
+      "rename_detected": "No actor named “Ada” in Main.",
+      "sample": "first_light",
+      "world_hash": "2c53da466ac5741453f2034013ddd8808dd0db210c38a31a4f885a1341e9be1f"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 3 · Props 15",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.tide in Lyric Garden.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.tide",
+          "request": "Expect a lantern named Tide in Lyric Garden."
+        },
+        {
+          "actual": 3,
+          "detail": "3 zones.",
+          "kind": "count",
+          "limit": 3,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep exactly 3 zones."
+        },
+        {
+          "detail": "10.28 of 90 s · 21.50 m · 6 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "tide",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "tide",
+                "tick": 79,
+                "x": 0.0,
+                "z": 4.51,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "riddle",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "ember",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "ember",
+                "tick": 122,
+                "x": 0.0,
+                "z": 4.51,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "tide",
+                "tick": 79,
+                "x": 0.0,
+                "z": 4.51,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "main_to_vault",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "bell",
+                "tick": 328,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "vault"
+              },
+              "start": {
+                "panel": "",
+                "target": "ember",
+                "tick": 122,
+                "x": 0.0,
+                "z": 4.51,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "bell",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "bell",
+                "tick": 382,
+                "x": 0.0,
+                "z": 3.99,
+                "zone": "vault"
+              },
+              "start": {
+                "panel": "",
+                "target": "bell",
+                "tick": 328,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "vault"
+              }
+            },
+            {
+              "action": {
+                "id": "vault_to_crown",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "echo",
+                "tick": 563,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "crown"
+              },
+              "start": {
+                "panel": "",
+                "target": "bell",
+                "tick": 382,
+                "x": 0.0,
+                "z": 3.99,
+                "zone": "vault"
+              }
+            },
+            {
+              "action": {
+                "id": "echo",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "echo",
+                "tick": 617,
+                "x": 0.0,
+                "z": 3.99,
+                "zone": "crown"
+              },
+              "start": {
+                "panel": "",
+                "target": "echo",
+                "tick": 563,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "crown"
+              }
+            }
+          ],
+          "input_changes": 76,
+          "kind": "play",
+          "legs": 7,
+          "limit": 90,
+          "line": 4,
+          "meters": 21.498,
+          "objective": "goal.finish",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Finish within 90 seconds.",
+          "signature": "a6147db494e7b502938ec9a3ad73d8aa9cf1f5b4fbfc81c11d3fc7a552d56c72",
+          "ticks": 617
+        }
+      ],
+      "checks_sha256": "c465732b9f3740dc49ab7f94417e48f5517d0d2c9e3d8d72b6ba6197dc988c50",
+      "fixture": "examples/glass_choir.brief.txt",
+      "fixture_sha256": "2088381bd6d0ea51105d0d3351c23f9ff0ea167ecf3663e227481f0d14c6677b",
+      "rename_detected": "No lantern named “Tide” in Lyric Garden.",
+      "sample": "glass_choir",
+      "world_hash": "5f89e5046da23c1c5758cb154216d93aa1a8d8781e48ddcc5fc631df81415f15"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 15",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.bloom in Sun Court.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.bloom",
+          "request": "Expect a box named Bloom in Sun Court."
+        },
+        {
+          "actual": 15,
+          "detail": "15 props.",
+          "kind": "count",
+          "limit": 16,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 16 props."
+        },
+        {
+          "detail": "0.50 of 30 s · 0.49 m · 1 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "bloom",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "bloom",
+                "tick": 30,
+                "x": 0.0,
+                "z": 3.11,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "bloom",
+                "tick": 5,
+                "x": 0.0,
+                "z": 3.6,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 6,
+          "kind": "play",
+          "legs": 1,
+          "limit": 30,
+          "line": 4,
+          "meters": 0.487,
+          "objective": "goal.fire",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Fire within 30 seconds.",
+          "signature": "017628be71714c7e9b1ce1d80c79544e26165c67c3258fb3ecfb4ff349465b7d",
+          "ticks": 30
+        }
+      ],
+      "checks_sha256": "dc20ceb3c9079f7da8ca819b0c6e947e3373a1e47073f66ade0accccbfe1fe5e",
+      "fixture": "examples/glaze_study.brief.txt",
+      "fixture_sha256": "b6bfd3823ad4c6b0632055ebaa0ecbcb8d4cca4538beb5a5ca5a4954dcc01b67",
+      "rename_detected": "No box named “Bloom” in Sun Court.",
+      "sample": "glaze_study",
+      "world_hash": "1a33fce6259c96d83292f3ffb304570e4e4fe311a8cede8eb7512fdc93cffd46"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 2 · Props 28",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.beacon in Glass Basin.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.beacon",
+          "request": "Expect a lantern named Beacon in Glass Basin."
+        },
+        {
+          "actual": 2,
+          "detail": "2 quests.",
+          "kind": "count",
+          "limit": 2,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep exactly 2 quests."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.bloom in Relay 09.",
+          "kind": "presence",
+          "line": 4,
+          "passed": true,
+          "reason": "",
+          "record": "props.bloom",
+          "request": "Expect a cactus named Bloom in Relay 09."
+        }
+      ],
+      "checks_sha256": "468e018f27124cbfd27599a64a453d8db2a26360655cbc38154782715a3cd938",
+      "fixture": "examples/last_relay.json",
+      "fixture_sha256": "eda28fad2c4e47c0b8a4222709c65cd28b6f4f3de3b15d3081b8104b04d75d96",
+      "rename_detected": "No lantern named “Beacon” in Glass Basin.",
+      "sample": "last_relay",
+      "world_hash": "e773ee5f088a865da7af4ef677bcef8b81e775ab37ade0244eb203a9903d3b82"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 7",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found actors.mira in Main.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "actors.mira",
+          "request": "Expect an actor named Mira in Main."
+        },
+        {
+          "actual": 2,
+          "detail": "2 actors in Main.",
+          "kind": "count",
+          "limit": 2,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep exactly 2 actors in Main."
+        },
+        {
+          "actual": 1,
+          "detail": "Found actors.bruno in Main.",
+          "kind": "presence",
+          "line": 4,
+          "passed": true,
+          "reason": "",
+          "record": "actors.bruno",
+          "request": "Expect an actor named Bruno in Main."
+        }
+      ],
+      "checks_sha256": "ec840d652544191385be4320eba981f69557af0cca77211ff40c6f87d817e33b",
+      "fixture": "examples/night_signal.brief.txt",
+      "fixture_sha256": "80d584ddcc9809b4f22b6d266e36c2d2827d40e6ff92036407e852999ecdb0dd",
+      "rename_detected": "No actor named “Mira” in Main.",
+      "sample": "night_signal",
+      "world_hash": "2d94bd8bfae44165722dffc40f715b153cf5e036eb9805da444988b5511dfa74"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 13",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.kiln in Conservatory.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.kiln",
+          "request": "Expect a console named Kiln in Conservatory."
+        },
+        {
+          "actual": 13,
+          "detail": "13 props in Conservatory.",
+          "kind": "count",
+          "limit": 16,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 16 props in Conservatory."
+        },
+        {
+          "detail": "5.88 of 60 s · 8.52 m · 5 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "satchel",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "",
+                "tick": 22,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "satchel",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "actors.iris|buy:shard",
+                "kind": "deal"
+              },
+              "end": {
+                "panel": "exchange",
+                "target": "iris",
+                "tick": 149,
+                "x": 0.0,
+                "z": 2.98,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 22,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "actors.iris|buy:shard",
+                "kind": "deal"
+              },
+              "end": {
+                "panel": "exchange",
+                "target": "iris",
+                "tick": 156,
+                "x": 0.0,
+                "z": 2.98,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "exchange",
+                "target": "iris",
+                "tick": 149,
+                "x": 0.0,
+                "z": 2.98,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "props.kiln|craft:prism",
+                "kind": "deal"
+              },
+              "end": {
+                "panel": "exchange",
+                "target": "kiln",
+                "tick": 227,
+                "x": 0.0,
+                "z": 2.98,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "exchange",
+                "target": "iris",
+                "tick": 156,
+                "x": 0.0,
+                "z": 2.98,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "flower",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "flower",
+                "tick": 353,
+                "x": 0.0,
+                "z": -1.52,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "exchange",
+                "target": "kiln",
+                "tick": 227,
+                "x": 0.0,
+                "z": 2.98,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 44,
+          "kind": "play",
+          "legs": 2,
+          "limit": 60,
+          "line": 4,
+          "meters": 8.517,
+          "objective": "goal.bloom",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Bloom within 60 seconds.",
+          "signature": "eb3f24013f796a74903563c4eb0cdb5f6063998ff5be8b50eb1e1778fc0f4ea5",
+          "ticks": 353
+        }
+      ],
+      "checks_sha256": "5f569d9412d67bae2f03da5962da44bb05cb08e2a644e8d1ab9ebc51947712ad",
+      "fixture": "examples/prism_garden.brief.txt",
+      "fixture_sha256": "f2ce682a96262afea6810235a2ae494ca2238ab4ea9935b3f2dda1a44ae0b203",
+      "rename_detected": "No console named “Kiln” in Conservatory.",
+      "sample": "prism_garden",
+      "world_hash": "dfa544218ce931abb132b5ba8c36854ca506ac9782d134f18b6227733333e500"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 8",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.armory in Switchyard.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.armory",
+          "request": "Expect a pickup named Armory in Switchyard."
+        },
+        {
+          "actual": 2,
+          "detail": "2 enemies in Switchyard.",
+          "kind": "count",
+          "limit": 2,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at least 2 enemies in Switchyard."
+        },
+        {
+          "detail": "0.40 of 30 s · 0.00 m · 2 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "pilot",
+                "kind": "build"
+              },
+              "end": {
+                "panel": "",
+                "target": "armory",
+                "tick": 7,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "build",
+                "target": "",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "armory",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "",
+                "tick": 24,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "armory",
+                "tick": 7,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 6,
+          "kind": "play",
+          "legs": 0,
+          "limit": 30,
+          "line": 4,
+          "meters": 0.0,
+          "objective": "goal.arm",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Arm within 30 seconds.",
+          "signature": "477420dbc4244e47349d377ed34ea0176738bd52dc042ee1cfdae0a082a371ef",
+          "ticks": 24
+        }
+      ],
+      "checks_sha256": "f81d565bd8e6660057d8a795ad438091993320f26164b634c0f6b4ab15665c3d",
+      "fixture": "examples/relay_arena.brief.txt",
+      "fixture_sha256": "7ae487710246eea71dc883794ea7830252a9525f7580bffea6f9a8251988f37d",
+      "rename_detected": "No pickup named “Armory” in Switchyard.",
+      "sample": "relay_arena",
+      "world_hash": "78be6a7c0c8af3477cde29f60f49ad1c10587c9282cedc718014ed1ae8a55983"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 17",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.haven in Main.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.haven",
+          "request": "Expect a building named Haven in Main."
+        },
+        {
+          "actual": 17,
+          "detail": "17 props.",
+          "kind": "count",
+          "limit": 20,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 20 props."
+        },
+        {
+          "detail": "8.17 of 60 s · 22.06 m · 3 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "signal",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "signal",
+                "tick": 19,
+                "x": 0.0,
+                "z": 13.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "signal",
+                "tick": 5,
+                "x": 0.0,
+                "z": 13.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "",
+                "kind": "begin"
+              },
+              "end": {
+                "panel": "",
+                "target": "signal",
+                "tick": 21,
+                "x": 0.0,
+                "z": 13.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "dialogue",
+                "target": "signal",
+                "tick": 19,
+                "x": 0.0,
+                "z": 13.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "vessel",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "vessel",
+                "tick": 490,
+                "x": 0.0,
+                "z": -9.06,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "signal",
+                "tick": 21,
+                "x": 0.0,
+                "z": 13.0,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 28,
+          "kind": "play",
+          "legs": 4,
+          "limit": 60,
+          "line": 4,
+          "meters": 22.061,
+          "objective": "goal.trail",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Trail within 60 seconds.",
+          "signature": "2917a197aa9f135014127bcc04b2e4c783661136adf51fadac7291e83d739e6d",
+          "ticks": 490
+        }
+      ],
+      "checks_sha256": "159ebba4639591aa89c9719cd32cc13f2500ecb9749d1408d4c1c76833da86d0",
+      "fixture": "examples/ridge_house.brief.txt",
+      "fixture_sha256": "f0904fe3b21da5d06d2fafd7cd51cf7d39e1db537c5f1363e5bbcbe63db692ca",
+      "rename_detected": "No building named “Haven” in Main.",
+      "sample": "ridge_house",
+      "world_hash": "8d528f3ae8c5f3b9ff60ddffa95c8842ae2338e5fb9a6f437cc3b49e7d3cffcc"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 3 · Props 12",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.freight in Jetty.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.freight",
+          "request": "Expect a crate named Freight in Jetty."
+        },
+        {
+          "actual": 3,
+          "detail": "3 zones.",
+          "kind": "count",
+          "limit": 3,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep exactly 3 zones."
+        },
+        {
+          "detail": "17.95 of 90 s · 36.99 m · 9 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "ada",
+                "kind": "talk_to"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "ada",
+                "tick": 45,
+                "x": 0.0,
+                "z": 5.97,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "ada",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": 0,
+                "kind": "choose"
+              },
+              "end": {
+                "panel": "",
+                "target": "ada",
+                "tick": 47,
+                "x": 0.0,
+                "z": 5.97,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "dialogue",
+                "target": "ada",
+                "tick": 45,
+                "x": 0.0,
+                "z": 5.97,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "main_to_jetty",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "",
+                "tick": 232,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "jetty"
+              },
+              "start": {
+                "panel": "",
+                "target": "ada",
+                "tick": 47,
+                "x": 0.0,
+                "z": 5.97,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "jetty_to_fen",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "cask",
+                "tick": 406,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "fen"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 232,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "jetty"
+              }
+            },
+            {
+              "action": {
+                "id": "cask",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "",
+                "tick": 466,
+                "x": 0.0,
+                "z": 3.99,
+                "zone": "fen"
+              },
+              "start": {
+                "panel": "",
+                "target": "cask",
+                "tick": 406,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "fen"
+              }
+            },
+            {
+              "action": {
+                "id": "fen_to_jetty",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "jetty_to_fen",
+                "tick": 625,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "jetty"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 466,
+                "x": 0.0,
+                "z": 3.99,
+                "zone": "fen"
+              }
+            },
+            {
+              "action": {
+                "id": "jetty_to_main",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "main_to_jetty",
+                "tick": 909,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "jetty_to_fen",
+                "tick": 625,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "jetty"
+              }
+            },
+            {
+              "action": {
+                "id": "ada",
+                "kind": "talk_to"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "ada",
+                "tick": 1075,
+                "x": 0.0,
+                "z": -0.02,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "main_to_jetty",
+                "tick": 909,
+                "x": 0.0,
+                "z": -3.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": 1,
+                "kind": "choose"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "ada",
+                "tick": 1077,
+                "x": 0.0,
+                "z": -0.02,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "dialogue",
+                "target": "ada",
+                "tick": 1075,
+                "x": 0.0,
+                "z": -0.02,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 140,
+          "kind": "play",
+          "legs": 10,
+          "limit": 90,
+          "line": 4,
+          "meters": 36.986,
+          "objective": "low_water.done",
+          "passed": true,
+          "reason": "",
+          "request": "Complete low_water.done within 90 seconds.",
+          "signature": "9ece667a4e37107c89d06f438935c6db39e1e3090fa921367e9b5b3e17303867",
+          "ticks": 1077
+        }
+      ],
+      "checks_sha256": "4edcfd86dc47016f82f73d0cf42d0856d22ac790618b459be30b0972d7dd284b",
+      "fixture": "examples/salt_line.brief.txt",
+      "fixture_sha256": "27a55f246eaee2f0f2c5156ba9ff8380acaa9d5b231ff08f865a7502478ce486",
+      "rename_detected": "No crate named “Freight” in Jetty.",
+      "sample": "salt_line",
+      "world_hash": "37d05da0ea3d841f7a5f7605fd1cd1729e8f426e5822e312973dcede6eed2f8f"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 2 · Props 13",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found actors.pia in Main.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "actors.pia",
+          "request": "Expect an actor named Pia in Main."
+        },
+        {
+          "actual": 2,
+          "detail": "2 zones.",
+          "kind": "count",
+          "limit": 2,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at least 2 zones."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.log in Main.",
+          "kind": "presence",
+          "line": 4,
+          "passed": true,
+          "reason": "",
+          "record": "props.log",
+          "request": "Expect a sign named Log in Main."
+        }
+      ],
+      "checks_sha256": "29b619722b39edbe27af0bb94fef40dc19ef5f79861fcd97232e2302d345792f",
+      "fixture": "examples/signal_atlas.brief.txt",
+      "fixture_sha256": "753f4023c99691afa1f99a65ef6cae9a0af5b6eada2a11c9963dc5916b40a12b",
+      "rename_detected": "No actor named “Pia” in Main.",
+      "sample": "signal_atlas",
+      "world_hash": "ab887f46fed04e2143d1b2eece6e0c5f76d8e3c6259d649d061803ee5937a592"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 2 · Props 38",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.dispatch in Red Valley.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.dispatch",
+          "request": "Expect a console named Dispatch in Red Valley."
+        },
+        {
+          "actual": 2,
+          "detail": "2 zones.",
+          "kind": "count",
+          "limit": 2,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at least 2 zones."
+        },
+        {
+          "detail": "14.72 of 60 s · 43.04 m · 4 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "dispatch",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "dispatch",
+                "tick": 22,
+                "x": 0.0,
+                "z": 17.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 5,
+                "x": 0.0,
+                "z": 17.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "",
+                "kind": "begin"
+              },
+              "end": {
+                "panel": "",
+                "target": "dispatch",
+                "tick": 24,
+                "x": 0.0,
+                "z": 17.0,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "dialogue",
+                "target": "dispatch",
+                "tick": 22,
+                "x": 0.0,
+                "z": 17.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "arch",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "",
+                "tick": 723,
+                "x": 0.0,
+                "z": 8.0,
+                "zone": "summit"
+              },
+              "start": {
+                "panel": "",
+                "target": "dispatch",
+                "tick": 24,
+                "x": 0.0,
+                "z": 17.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "bell",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "bell",
+                "tick": 883,
+                "x": 0.0,
+                "z": -0.03,
+                "zone": "summit"
+              },
+              "start": {
+                "panel": "",
+                "target": "",
+                "tick": 723,
+                "x": 0.0,
+                "z": 8.0,
+                "zone": "summit"
+              }
+            }
+          ],
+          "input_changes": 44,
+          "kind": "play",
+          "legs": 8,
+          "limit": 60,
+          "line": 4,
+          "meters": 43.038,
+          "objective": "goal.delivery",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Delivery within 60 seconds.",
+          "signature": "98aa6f93ea035e19a46d46107a16ee3bf79189f5965879f2d51eb0ff1e2b0cd8",
+          "ticks": 883
+        }
+      ],
+      "checks_sha256": "11aff9b1084fedcb20a7da2ee4ac0e828f1e7d103ac422b1c6bdc6c6327597bc",
+      "fixture": "examples/sky_post.brief.txt",
+      "fixture_sha256": "d4a60f4fd4a3a8437b1ef126b86d34081ac0ded8ca9e913582c8c12e6270bcff",
+      "rename_detected": "No console named “Dispatch” in Red Valley.",
+      "sample": "sky_post",
+      "world_hash": "6cd750ce540de9f81648ff77a3f146e629d95e3ca62feba1dbd050933a21fabc"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 15",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found actors.mina in Sun Court.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "actors.mina",
+          "request": "Expect an actor named Mina in Sun Court."
+        },
+        {
+          "actual": 2,
+          "detail": "2 actors.",
+          "kind": "count",
+          "limit": 2,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at least 2 actors."
+        },
+        {
+          "detail": "0.65 of 30 s · 0.49 m · 1 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "mina",
+                "kind": "talk_to"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "mina",
+                "tick": 39,
+                "x": 0.0,
+                "z": 5.51,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "vessel",
+                "tick": 5,
+                "x": 0.0,
+                "z": 6.0,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 8,
+          "kind": "play",
+          "legs": 1,
+          "limit": 30,
+          "line": 4,
+          "meters": 0.487,
+          "objective": "goal.listen",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Listen within 30 seconds.",
+          "signature": "cf2675a9242da193a450cb67e9e05e68bff8699def41b21ba1d29292e0afe8fb",
+          "ticks": 39
+        }
+      ],
+      "checks_sha256": "4312886145becbc98da6565b00bc95197a5a7e7c7e4f1bb67f23f599c0c908e1",
+      "fixture": "examples/sun_archive.brief.txt",
+      "fixture_sha256": "d740fe714286f440f3377752db94568072ac9c0da434d0508057a579999f8aa4",
+      "rename_detected": "No actor named “Mina” in Sun Court.",
+      "sample": "sun_archive",
+      "world_hash": "29383ebffed09795aa2bc7d6fcd1247ee3398e3c2350149dbda22f7626ba5ec9"
+    },
+    {
+      "assertions": [
+        {
+          "detail": "World validated · Zones 1 · Props 28",
+          "kind": "world",
+          "line": 1,
+          "passed": true,
+          "reason": "",
+          "request": "Check the world."
+        },
+        {
+          "actual": 1,
+          "detail": "Found props.siren in Dawn Coast.",
+          "kind": "presence",
+          "line": 2,
+          "passed": true,
+          "reason": "",
+          "record": "props.siren",
+          "request": "Expect a console named Siren in Dawn Coast."
+        },
+        {
+          "actual": 28,
+          "detail": "28 props.",
+          "kind": "count",
+          "limit": 30,
+          "line": 3,
+          "passed": true,
+          "reason": "",
+          "request": "Keep at most 30 props."
+        },
+        {
+          "detail": "17.12 of 60 s · 54.02 m · 2 interactions.",
+          "events": [
+            {
+              "action": {
+                "id": "siren",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "",
+                "target": "siren",
+                "tick": 45,
+                "x": 0.0,
+                "z": 5.97,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "siren",
+                "tick": 5,
+                "x": 0.0,
+                "z": 7.0,
+                "zone": "main"
+              }
+            },
+            {
+              "action": {
+                "id": "harbor",
+                "kind": "prop"
+              },
+              "end": {
+                "panel": "dialogue",
+                "target": "harbor",
+                "tick": 1027,
+                "x": 0.0,
+                "z": -46.98,
+                "zone": "main"
+              },
+              "start": {
+                "panel": "",
+                "target": "siren",
+                "tick": 45,
+                "x": 0.0,
+                "z": 5.97,
+                "zone": "main"
+              }
+            }
+          ],
+          "input_changes": 64,
+          "kind": "play",
+          "legs": 9,
+          "limit": 60,
+          "line": 4,
+          "meters": 54.02,
+          "objective": "goal.finish",
+          "passed": true,
+          "reason": "",
+          "request": "Complete Finish within 60 seconds.",
+          "signature": "5b0a7d1c330ce7e3aed86b45d73ff39f7e89338a02919b499c5c451fb727125b",
+          "ticks": 1027
+        }
+      ],
+      "checks_sha256": "31e34b847a5ac173239f7af7928176f2e894f6e7bf0fce9dba269d012ae923df",
+      "fixture": "examples/tidewatch.brief.txt",
+      "fixture_sha256": "dd6d8516e8bff611269d846ba4dc45a3baab49d1a832117fe6052e87d1ce29be",
+      "rename_detected": "No console named “Siren” in Dawn Coast.",
+      "sample": "tidewatch",
+      "world_hash": "89fd56c8f62940067f3bef3ab4c91accb39875cc76f93318863e30897a538421"
+    }
+  ],
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9"
+}

@@ -1,0 +1,228 @@
+{
+  "blender": {
+    "passed": true,
+    "version": "4.3.2",
+    "source_sha256": "5a6dbef64042669d47319f6f74eb6b4aa3780884787a0104c525df3ee5b61665",
+    "probe_sha256": "1152a5120ce5b53a8b9205786209236b5351381e83bf01a70001cf08ae712c9a",
+    "files": [
+      "6c49f8e3c8f61145956634c37328d08f34fc07bb14e2c6b5e063bc2decc05119",
+      "f64df399342e0de4253f19703a95f10cf722d6ec342df32305c00cae6e2e3a72",
+      "62176f1113712c139142de015cb8562a554f46cbfb7e6c804887a36b1f2081d3",
+      "2b8ea072c39fcedf8f275f8d736ae097d5f73b2e431a1eb49582316519604b3b",
+      "15f43840ff8f47c963d5924fe1374cfbd0d81d120169f4e8e1541fec5d1f4997",
+      "b052d79b54c55b7621ea92caafc38791b776a6bba2651b7b50d7667014c795cc",
+      "65d2e12c5fb676e941e1dc4a044dc566d30beb167cdcb775e1bc0251917bf935",
+      "3e6af422d00b8ee590c6ce2fc7ec841cbfcc571c1cd1eb2daca4bf1d36d0f9dc",
+      "f7799e5469c1faa06a9fca112d0c9092e31937e1e4c88e96b2f73ccd6a9e44d6",
+      "070201347d0d11fc37b44f3aee03710d77c0c91aedbfb1bd49e0ac533389925b",
+      "63085ab5996b564ced0ab3a5a5b245d81baf0e249db5bf6d7fcc3331e7037d19",
+      "6871bc8c166532193f2be15ba792bf494a3d88787770ce0a0a6e91cb66fc81bb",
+      "94fac7a2cf021a6e2a1bf72e53de09b6adc4ae11126bf4fe645c672b1cb4bbeb",
+      "58bfaa2504c36f9a3a80a330e6778def1b6e87ccbd3bf4edede063fe9c5f586e",
+      "ff5118c37a0654b00efbb3940b6c5b2fdb8abe1c26ae103d29d767affb22e495",
+      "505b93dc23bd2f4cb41e06d7aad02832eec6f3b4145317b02186a87ccfb7f0f3",
+      "3cf96781d39bc403becc226ae6d3e4561192bd039c6679b3eab4498dba1d2795",
+      "eb408e28ab32df6d34dca705ef7598cf59885160ca8a5c806c28330f6ee4b382"
+    ],
+    "count": 18,
+    "results": [
+      {
+        "path": "meshes/assembly-00014-6c49f8e3c8f611459566-high.glb",
+        "sha256": "6c49f8e3c8f61145956634c37328d08f34fc07bb14e2c6b5e063bc2decc05119",
+        "triangles": 3488,
+        "surfaces": 6,
+        "textured": 6,
+        "images": 18,
+        "tangent_corners": 10464,
+        "collision_triangles": 3488
+      },
+      {
+        "path": "meshes/assembly-00014-f64df399342e0de4253f-mid.glb",
+        "sha256": "f64df399342e0de4253f19703a95f10cf722d6ec342df32305c00cae6e2e3a72",
+        "triangles": 1216,
+        "surfaces": 6,
+        "textured": 6,
+        "images": 18,
+        "tangent_corners": 3648,
+        "collision_triangles": 3488
+      },
+      {
+        "path": "meshes/assembly-00014-62176f1113712c139142-low.glb",
+        "sha256": "62176f1113712c139142de015cb8562a554f46cbfb7e6c804887a36b1f2081d3",
+        "triangles": 992,
+        "surfaces": 6,
+        "textured": 6,
+        "images": 18,
+        "tangent_corners": 2976,
+        "collision_triangles": 3488
+      },
+      {
+        "path": "meshes/assembly-00000-2b8ea072c39fcedf8f27-high.glb",
+        "sha256": "2b8ea072c39fcedf8f275f8d736ae097d5f73b2e431a1eb49582316519604b3b",
+        "triangles": 5772,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 17316,
+        "collision_triangles": 2404
+      },
+      {
+        "path": "meshes/assembly-00000-15f43840ff8f47c963d5-mid.glb",
+        "sha256": "15f43840ff8f47c963d5924fe1374cfbd0d81d120169f4e8e1541fec5d1f4997",
+        "triangles": 2404,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 7212,
+        "collision_triangles": 2404
+      },
+      {
+        "path": "meshes/assembly-00000-b052d79b54c55b7621ea-low.glb",
+        "sha256": "b052d79b54c55b7621ea92caafc38791b776a6bba2651b7b50d7667014c795cc",
+        "triangles": 1220,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 3660,
+        "collision_triangles": 2404
+      },
+      {
+        "path": "meshes/assembly-00007-65d2e12c5fb676e941e1-high.glb",
+        "sha256": "65d2e12c5fb676e941e1dc4a044dc566d30beb167cdcb775e1bc0251917bf935",
+        "triangles": 4864,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 14,
+        "tangent_corners": 14592,
+        "collision_triangles": 1784
+      },
+      {
+        "path": "meshes/assembly-00007-3e6af422d00b8ee590c6-mid.glb",
+        "sha256": "3e6af422d00b8ee590c6ce2fc7ec841cbfcc571c1cd1eb2daca4bf1d36d0f9dc",
+        "triangles": 1784,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 14,
+        "tangent_corners": 5352,
+        "collision_triangles": 1784
+      },
+      {
+        "path": "meshes/assembly-00007-f7799e5469c1faa06a9f-low.glb",
+        "sha256": "f7799e5469c1faa06a9fca112d0c9092e31937e1e4c88e96b2f73ccd6a9e44d6",
+        "triangles": 832,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 14,
+        "tangent_corners": 2496,
+        "collision_triangles": 1784
+      },
+      {
+        "path": "meshes/assembly-00005-070201347d0d11fc37b4-high.glb",
+        "sha256": "070201347d0d11fc37b44f3aee03710d77c0c91aedbfb1bd49e0ac533389925b",
+        "triangles": 5640,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 16920,
+        "collision_triangles": 5640
+      },
+      {
+        "path": "meshes/assembly-00005-63085ab5996b564ced0a-mid.glb",
+        "sha256": "63085ab5996b564ced0ab3a5a5b245d81baf0e249db5bf6d7fcc3331e7037d19",
+        "triangles": 2752,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 8256,
+        "collision_triangles": 5640
+      },
+      {
+        "path": "meshes/assembly-00005-6871bc8c166532193f2b-low.glb",
+        "sha256": "6871bc8c166532193f2be15ba792bf494a3d88787770ce0a0a6e91cb66fc81bb",
+        "triangles": 1448,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 4344,
+        "collision_triangles": 5640
+      },
+      {
+        "path": "meshes/assembly-00000-94fac7a2cf021a6e2a1b-high.glb",
+        "sha256": "94fac7a2cf021a6e2a1bf72e53de09b6adc4ae11126bf4fe645c672b1cb4bbeb",
+        "triangles": 6564,
+        "surfaces": 4,
+        "textured": 4,
+        "images": 12,
+        "tangent_corners": 19692,
+        "collision_triangles": 5892
+      },
+      {
+        "path": "meshes/assembly-00000-58bfaa2504c36f9a3a80-mid.glb",
+        "sha256": "58bfaa2504c36f9a3a80a330e6778def1b6e87ccbd3bf4edede063fe9c5f586e",
+        "triangles": 2768,
+        "surfaces": 4,
+        "textured": 4,
+        "images": 12,
+        "tangent_corners": 8304,
+        "collision_triangles": 5892
+      },
+      {
+        "path": "meshes/assembly-00000-ff5118c37a0654b00efb-low.glb",
+        "sha256": "ff5118c37a0654b00efbb3940b6c5b2fdb8abe1c26ae103d29d767affb22e495",
+        "triangles": 1384,
+        "surfaces": 4,
+        "textured": 4,
+        "images": 12,
+        "tangent_corners": 4152,
+        "collision_triangles": 5892
+      },
+      {
+        "path": "meshes/assembly-00000-505b93dc23bd2f4cb41e-high.glb",
+        "sha256": "505b93dc23bd2f4cb41e06d7aad02832eec6f3b4145317b02186a87ccfb7f0f3",
+        "triangles": 6184,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 18552,
+        "collision_triangles": 888
+      },
+      {
+        "path": "meshes/assembly-00000-3cf96781d39bc403becc-mid.glb",
+        "sha256": "3cf96781d39bc403becc226ae6d3e4561192bd039c6679b3eab4498dba1d2795",
+        "triangles": 1500,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 4500,
+        "collision_triangles": 888
+      },
+      {
+        "path": "meshes/assembly-00000-eb408e28ab32df6d34dc-low.glb",
+        "sha256": "eb408e28ab32df6d34dca705ef7598cf59885160ca8a5c806c28330f6ee4b382",
+        "triangles": 924,
+        "surfaces": 5,
+        "textured": 5,
+        "images": 15,
+        "tangent_corners": 2772,
+        "collision_triangles": 888
+      }
+    ],
+    "total_triangles": 51736,
+    "total_surfaces": 90,
+    "total_textured": 90,
+    "total_images": 267,
+    "total_tangent_corners": 155208,
+    "total_collision_triangles": 60288
+  },
+  "archive_sha256": "5a6dbef64042669d47319f6f74eb6b4aa3780884787a0104c525df3ee5b61665",
+  "scripts": {
+    "docs/measurements/portable_blender.py": "1152a5120ce5b53a8b9205786209236b5351381e83bf01a70001cf08ae712c9a",
+    "addons/grove/asset_export.gd": "5f40723791df656fee0fe07e78b4c267c1a07e95a6c39c058d428185b6cf7cb2",
+    "runtime/atelier.gd": "31aa4c608b71d9d328af4dbd9a99e1de5f850f7c14e806309773fe96c63c0fe8",
+    "runtime/coating.gd": "4495422ccd37603c2e4a7bba989c412adef7f849ae7627763576663e5784470d",
+    "runtime/fitted.gd": "b5645b190b7ff6a98e8672f9be931a1e1667e95a64bd33a299fe522fbccc366e"
+  },
+  "passed": true,
+  "source_sha256": "12d79e3114c9c4cef92e08560a1c9a6b0f49e7df744b806ec3870e24a2ada04a",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

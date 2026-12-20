@@ -1,0 +1,130 @@
+{
+  "summary": {
+    "engine_groups": 0,
+    "failed_group": "",
+    "format": "grove-ci-1",
+    "game_checks": 3,
+    "inputs": {
+      "checks": "5ff5304876e43a134087e1c71fe2bcbab714aa90db46818f67f5f6543660ffaf",
+      "ci": "60f1822aae694f2433e5ef5c9125d916be8ca2a67e6ffbb3bb97491c31c6ecd6",
+      "engine_source": "65b57622e38a7e5614a83f9428d0195aa74fc2b3b6fdb27c8464b6f9878bd51c",
+      "inputs": "d942346c92c25c42015b96b9438a12aaad14a9162bce3102d3139bf303f4e6c7",
+      "pages": 17,
+      "world": "04f6c9498e166c710f16efb11f406a6cbb65f44f2ed179dffc3918548d19baff"
+    },
+    "mode": "game",
+    "passed": true,
+    "replay": {
+      "status": "not_needed"
+    },
+    "reports": {
+      "game.json": "3075a13e85c5edfc48c1ba1a4e5f4a9898bb861dd1729cd1dff2f4659c3fdb0d",
+      "index.html": "b4c58dcee2ae764218ec4f81ab03c05a06a81eacefa6e24bab70645bc82c2488",
+      "results.xml": "25dfe2c0d02a250f4e4426f0aa256c8a6d9df37faae193769f73a3c693d1ca48"
+    },
+    "runtime": {
+      "godot": "4.8.stable.official.6b1d9928d",
+      "machine": "x86_64",
+      "node": "v24.24.0",
+      "python": "3.12.16",
+      "system": "Linux"
+    },
+    "source_sha256": "a32092495f1d6a5b31417cf5a0681365ebcfad411788a14f385e01ab93130616"
+  },
+  "game": {
+    "passed": true,
+    "results": [
+      {
+        "detail": "World validated \u00b7 Zones 2 \u00b7 Props 25",
+        "kind": "world",
+        "line": 1,
+        "passed": true,
+        "reason": "",
+        "request": "Check the world."
+      },
+      {
+        "detail": "Start and portal arrivals passed the floor and clearance check.",
+        "kind": "landings",
+        "line": 2,
+        "passed": true,
+        "reason": "",
+        "request": "Check the landings."
+      },
+      {
+        "detail": "6.05 of 12 s \u00b7 16.99 m across 2 stops \u00b7 4.00 m elevation",
+        "events": [
+          {
+            "action": {
+              "name": "Ramp",
+              "x": 0.0,
+              "y": 2.0,
+              "z": 5.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "restart",
+              "tick": 199,
+              "x": 0.0,
+              "y": 2.001,
+              "z": 5.05,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "",
+              "tick": 12,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 14.0,
+              "zone": "main"
+            }
+          },
+          {
+            "action": {
+              "name": "Gantry",
+              "x": 0.0,
+              "y": 4.0,
+              "z": -3.0
+            },
+            "end": {
+              "floor": true,
+              "panel": "",
+              "target": "forge",
+              "tick": 363,
+              "x": 0.0,
+              "y": 4.001,
+              "z": -2.99,
+              "zone": "main"
+            },
+            "start": {
+              "floor": true,
+              "panel": "",
+              "target": "restart",
+              "tick": 199,
+              "x": 0.0,
+              "y": 2.001,
+              "z": 5.05,
+              "zone": "main"
+            }
+          }
+        ],
+        "input_changes": 8,
+        "kind": "walk",
+        "legs": 2,
+        "limit": 12,
+        "line": 3,
+        "meters": 16.987,
+        "objective": "walk",
+        "passed": true,
+        "reason": "",
+        "request": "Walk to Ramp then Gantry within 12 seconds.",
+        "signature": "1f6cec0d54f034da9de75e5813aaf0f05c72be0f3f71920b0306bfbcec457a8c",
+        "ticks": 363
+      }
+    ],
+    "revision": "04f6c9498e166c710f16efb11f406a6cbb65f44f2ed179dffc3918548d19baff",
+    "world_hash": "e73a5c0bfbccaf388a72568d179e54640ae27773692f16548d96b3af65af3b4f"
+  }
+}

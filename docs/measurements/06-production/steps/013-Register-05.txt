@@ -1,0 +1,7 @@
+For each number from 41 to 50:
+Set the style of zones.reed{n} to industrial.
+Set the role of actors.keeper{n} to "Tuner {n} / register 5".
+Color props.pipe{n} #a45b37.
+Rotate props.pipe{n} to 60 degrees.
+Move props.droplet{n} to (-4, -1).
+End repeat.

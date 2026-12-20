@@ -1,0 +1,28 @@
+Call the game "Tidewatch". Disable combat, inventory, journal and progression.
+Set the theme to dreamlike, standard graphics, poetic. Set the style of Main to oasis.
+Start the clock at 05:30. Set clock rate to 6 minutes per second.
+Enable daylight, navigation and streaming. Update offscreen actors every 0.5 seconds.
+Set cell size to 16 meters. Set active radius to 1 cell. Prefetch 3 rings. Load 4 models per frame. Set world extent to 96 meters.
+Start in Main at (0, 7). Add a teal console named Siren at (-1, 3).
+Add a goal named Wake: use Siren. When Wake is complete set tide true.
+Add an actor named Lio at (4, 0). Set Lio's speed to 3.6 meters per second.
+At 05:30 send Lio to Main at (-4, -2) to inspect the signal.
+At 06:30 send Lio to Main at (4, 0) to open the station.
+When tide is true send Lio to Main at (2, -48) to guide the boats home.
+Add a gold lantern named Harbor at (0, -50). Require tide is true for Harbor.
+Make Harbor say "The light catches the first sail. All six boats are home."
+To finish, use Harbor.
+Add a tree named Juniper at (-5, 1). Add a blue lantern named West at (-3, 2).
+Add a small rock named Shoal at (1.75, -1). Add a gold lantern named East at (3, 2).
+Add a teal antenna named Lookout at (-6, -4). Add a house named Lodge at (7, -5).
+Add a tree named Ash at (-4, -9). Add a tree named Elm at (5, -12).
+Add a small rock named Pebble at (-3, -11). Add a blue lantern named Low at (2, -12).
+Add a gold lantern named North at (-2, -18). Add a tree named Laurel at (-6, -19).
+Add a tower named Mast at (6, -21). Add a blue lantern named Turn at (2, -24).
+Add a large rock named Boulder at (-5, -26). Add a gold lantern named Far at (-2, -30).
+Add a tree named Spruce at (5, -30). Add a tree named Oak at (-4, -34).
+Add a blue lantern named Cove at (2, -36). Add a house named Shelter at (-7, -39).
+Add a gold lantern named Pier at (-2, -42). Add a tree named Willow at (5, -43).
+Add a teal antenna named Radio at (-5, -50). Add a tower named Lighthouse at (5, -52).
+Add a tree named Elder at (-7, -53). Add a blue sphere named Sky at (0, -56).
+Rename zones.main to Dawn Coast. Set the description of zones.main to "Sound the siren. Follow the lights north to the harbor before the boats return."

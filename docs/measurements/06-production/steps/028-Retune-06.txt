@@ -1,0 +1,4 @@
+Set the text of props.score51 to "Movement 6 / Silver Delta.".
+Change fact phrase51 to "Silver Delta".
+Confirm source for fact phrase51.
+Repair fact phrase51.

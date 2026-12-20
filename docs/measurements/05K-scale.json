@@ -1,0 +1,108 @@
+{
+  "budget_rejection": "Main uses 6197448 triangles. Limit 6197447, over by 1. Largest model is props.iris_24 (6708). Reduce detail or raise the triangle budget.",
+  "checks": 12717,
+  "collections": 24,
+  "commands": [
+    "Disable combat, inventory, journal and progression.\nEnable streaming.\nSet world extent to 96 meters.\nStart in Main at (-80, -56).\nEnable world partitioning.\nSet partition size to 8 meters.\nCache 4 world pages.",
+    "Create 64 radios named Echo in 8 columns at (-72, -48) spaced 3 meters apart with seed 0 and lagoon palette.\nCreate 64 radios named Signal in 8 columns at (-48, -48) spaced 3 meters apart with seed 64 and ember palette.\nCreate 64 cabinets named Elm in 8 columns at (-24, -48) spaced 3 meters apart with seed 0 and forest palette.\nCreate 64 cabinets named Cedar in 8 columns at (0, -48) spaced 3 meters apart with seed 64 and dune palette.\nCreate 64 plants named Reed in 8 columns at (24, -48) spaced 3 meters apart with seed 0 and orchid palette.\nCreate 64 plants named Iris in 8 columns at (48, -48) spaced 3 meters apart with seed 64 and glacier palette.",
+    "Create 64 radios named Echo North in 8 columns at (-72, -24) spaced 3 meters apart with seed 0 and lagoon palette.\nCreate 64 radios named Signal North in 8 columns at (-48, -24) spaced 3 meters apart with seed 64 and ember palette.\nCreate 64 cabinets named Elm North in 8 columns at (-24, -24) spaced 3 meters apart with seed 0 and forest palette.\nCreate 64 cabinets named Cedar North in 8 columns at (0, -24) spaced 3 meters apart with seed 64 and dune palette.\nCreate 64 plants named Reed North in 8 columns at (24, -24) spaced 3 meters apart with seed 0 and orchid palette.\nCreate 64 plants named Iris North in 8 columns at (48, -24) spaced 3 meters apart with seed 64 and glacier palette.",
+    "Create 64 radios named Echo South in 8 columns at (-72, 0) spaced 3 meters apart with seed 0 and lagoon palette.\nCreate 64 radios named Signal South in 8 columns at (-48, 0) spaced 3 meters apart with seed 64 and ember palette.\nCreate 64 cabinets named Elm South in 8 columns at (-24, 0) spaced 3 meters apart with seed 0 and forest palette.\nCreate 64 cabinets named Cedar South in 8 columns at (0, 0) spaced 3 meters apart with seed 64 and dune palette.\nCreate 64 plants named Reed South in 8 columns at (24, 0) spaced 3 meters apart with seed 0 and orchid palette.\nCreate 64 plants named Iris South in 8 columns at (48, 0) spaced 3 meters apart with seed 64 and glacier palette.",
+    "Create 64 radios named Echo East in 8 columns at (-72, 24) spaced 3 meters apart with seed 0 and lagoon palette.\nCreate 64 radios named Signal East in 8 columns at (-48, 24) spaced 3 meters apart with seed 64 and ember palette.\nCreate 64 cabinets named Elm East in 8 columns at (-24, 24) spaced 3 meters apart with seed 0 and forest palette.\nCreate 64 cabinets named Cedar East in 8 columns at (0, 24) spaced 3 meters apart with seed 64 and dune palette.\nCreate 64 plants named Reed East in 8 columns at (24, 24) spaced 3 meters apart with seed 0 and orchid palette.\nCreate 64 plants named Iris East in 8 columns at (48, 24) spaced 3 meters apart with seed 64 and glacier palette.",
+    "Lock the design of Echo 2.\nGive the Echo collection the dune palette.\nSet the seed of the Echo collection to 800.",
+    "Give it the orchid palette."
+  ],
+  "copies": 4,
+  "degenerate_faces": 0,
+  "draw_meshes": 1152,
+  "duplicate_mesh_requests": 3456,
+  "edited_sha256": "fa8338d790fce5a3a3da3f9fb2c5ec1d89b21b1b22d8ed7a34cf367ecee91740",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "errors": [],
+  "failures": 0,
+  "families": {
+    "cabinets": {
+      "forms": [
+        "Sunburst armoire",
+        "Card catalogue",
+        "Travelling trunk",
+        "Book cabinet"
+      ],
+      "triangles": [
+        382016,
+        156704,
+        63220
+      ],
+      "unique_geometry": 128,
+      "variants": 128
+    },
+    "plants": {
+      "forms": [
+        "Sunburst",
+        "Lotus",
+        "Orchid",
+        "Palm"
+      ],
+      "triangles": [
+        563202,
+        261520,
+        131040
+      ],
+      "unique_geometry": 128,
+      "variants": 128
+    },
+    "radios": {
+      "forms": [
+        "Stereo portable",
+        "Shortwave receiver",
+        "Wave monitor",
+        "Cathedral radio"
+      ],
+      "triangles": [
+        604144,
+        214944,
+        65440
+      ],
+      "unique_geometry": 128,
+      "variants": 128
+    }
+  },
+  "far_reduction_percent": 83.24,
+  "geometry_sha256": "78eb7fe3bfe28f566adb7a76fd84b30f8be3f5913a380154d40365e282f7a471",
+  "invalid_normals": 0,
+  "invalid_tangents": 0,
+  "invalid_uvs": 0,
+  "invalid_vertices": 0,
+  "milliseconds": {
+    "author": 714,
+    "geometry_and_validation": 12811,
+    "regenerate": 9509,
+    "revise_undo_redo": 1804,
+    "save_reopen_and_budget": 798,
+    "selected_undo": 991
+  },
+  "passed": true,
+  "payload_pages": 216,
+  "peak_triangles": 6708,
+  "placements": 1536,
+  "probe_sha256": "866b3de8d18c5f4bda4dafa8ce6b282840f2cbfa1081b4474d0d90cf8e96fb36",
+  "rebuilt_geometry_sha256": "78eb7fe3bfe28f566adb7a76fd84b30f8be3f5913a380154d40365e282f7a471",
+  "recipes": 384,
+  "restyled": 63,
+  "reused_payload_pages": 207,
+  "revision_bytes": 837586,
+  "selected": "echo_3",
+  "selected_reused_pages": 215,
+  "shared_meshes": 3456,
+  "total_triangles": 6197448,
+  "triangles": [
+    1549362,
+    633168,
+    259700
+  ],
+  "unique_geometry": 384,
+  "world_sha256": "4cc910c558d9be23b0f2408bb520e8735293b33f893d90907292fb6cabe3c7e6",
+  "scripts": {
+    "docs/measurements/atelier_scale.gd": "866b3de8d18c5f4bda4dafa8ce6b282840f2cbfa1081b4474d0d90cf8e96fb36"
+  },
+  "source_sha256": "dc3ad306bc2733e42ca99b95e4b1929bc9d1f546b1a761c7848775d811ee1bc3"
+}

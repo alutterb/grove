@@ -1,0 +1,7 @@
+For each number from 1 to 10:
+Set the style of zones.reed{n} to industrial.
+Set the role of actors.keeper{n} to "Tuner {n} / register 1".
+Color props.pipe{n} #965938.
+Rotate props.pipe{n} to 12 degrees.
+Move props.droplet{n} to (-4, -1).
+End repeat.

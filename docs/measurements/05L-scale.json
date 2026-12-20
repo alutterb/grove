@@ -1,0 +1,132 @@
+{
+  "budget_rejection": "Main uses 4489716 triangles. Limit 4489715, over by 1. Largest model is props.bloom (7024). Reduce detail or raise the triangle budget.",
+  "checks": 11331,
+  "collections": 12,
+  "commands": [
+    "Disable combat, inventory, journal and progression.\nEnable streaming.\nSet world extent to 192 meters.\nStart in Main at (-160, -112).\nEnable world partitioning.\nSet partition size to 16 meters.\nCache 4 world pages.",
+    "Create 64 copies of Orbit named Stars at (-144, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Brass named Echoes at (-96, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Bloom named Petals at (-48, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Haven named Shelters at (0, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Vector named Arrows at (48, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Tide named Currents at (96, -96) in 8 columns spaced 6 meters with seed 8.",
+    "Create 64 copies of Orbit named Stars East at (-144, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Brass named Echoes East at (-96, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Bloom named Petals East at (-48, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Haven named Shelters East at (0, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Vector named Arrows East at (48, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Tide named Currents East at (96, 48) in 8 columns spaced 6 meters with seed 8.",
+    "Lock the design of Stars 2.\nSet the channel of part Blades of the Stars collection to light.",
+    "Move part Blades of it by (0, 0.08, 0)."
+  ],
+  "copies": 2,
+  "degenerate_faces": 0,
+  "draw_meshes": 1152,
+  "duplicate_mesh_requests": 1152,
+  "edited_sha256": "4ac4ffd7db95d8e9df7a4774d1942f4a2409c40720458b3ee28c9cd49d5992be",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "errors": [],
+  "failures": 0,
+  "families": {
+    "Bloom": {
+      "parts": 27,
+      "triangles": [
+        449536,
+        150528,
+        75264
+      ],
+      "unique_millimeter_sets": 64,
+      "variants": 64
+    },
+    "Brass": {
+      "parts": 40,
+      "triangles": [
+        236544,
+        110592,
+        55296
+      ],
+      "unique_millimeter_sets": 64,
+      "variants": 64
+    },
+    "Haven": {
+      "parts": 33,
+      "triangles": [
+        369408,
+        153856,
+        78080
+      ],
+      "unique_millimeter_sets": 64,
+      "variants": 64
+    },
+    "Orbit": {
+      "parts": 25,
+      "triangles": [
+        420096,
+        177152,
+        88576
+      ],
+      "unique_millimeter_sets": 64,
+      "variants": 64
+    },
+    "Tide": {
+      "parts": 40,
+      "triangles": [
+        395776,
+        96000,
+        59136
+      ],
+      "unique_millimeter_sets": 64,
+      "variants": 64
+    },
+    "Vector": {
+      "parts": 42,
+      "triangles": [
+        356096,
+        134656,
+        74240
+      ],
+      "unique_millimeter_sets": 64,
+      "variants": 64
+    }
+  },
+  "far_reduction_percent": 80.67,
+  "geometry_sha256": "ac0a91ff4325787fd569f78b8bf97f555ff188633ccf394d8d068add2765ddac",
+  "invalid_normals": 0,
+  "invalid_tangents": 0,
+  "invalid_uvs": 0,
+  "invalid_vertices": 0,
+  "milliseconds": {
+    "author": 2621,
+    "geometry_and_validation": 22592,
+    "regenerate": 15402,
+    "revise_undo_redo": 17397,
+    "save_reopen_and_budget": 5500,
+    "selected_undo": 7741
+  },
+  "original_triangles": 34804,
+  "originals": 6,
+  "passed": true,
+  "payload_pages": 112,
+  "peak_triangles": 7024,
+  "placements": 768,
+  "probe_sha256": "cf2f61b4ff893267a0fcd28cf9122bcb5ded73e71c5fa839a9f3d6f7b08d4996",
+  "rebuilt_geometry_sha256": "ac0a91ff4325787fd569f78b8bf97f555ff188633ccf394d8d068add2765ddac",
+  "recipes": 384,
+  "restyled": 63,
+  "reused_payload_pages": 103,
+  "revision_bytes": 4182118,
+  "scripts": {
+    "addons/grove/patterns/bloom.txt": "0ca23ff6210ba239f085a55a59c01445b0caccc09162cc59ab38e99f4a65b611",
+    "addons/grove/patterns/brass.txt": "a4e826736ce738268f6b4e33228569d565a6e7eecc06fd7c06db356dde583c7e",
+    "addons/grove/patterns/haven.txt": "3807a53f1b0155e852f5f0f65e69d2c2f78683416bfc3bc1bd62aee9d6d77ecc",
+    "addons/grove/patterns/orbit.txt": "df8441b5a50bf4535455767efa5c57bac3cede94c8076e02ea6bf18419a636d5",
+    "addons/grove/patterns/tide.txt": "74527b0e0e625a63fb9f255720ec4063e97abf2293cceba0bfb9690fb0459866",
+    "addons/grove/patterns/vector.txt": "218b12245f46d11c41037139ba997e7e3e8edef2eac9275c6879938c9adbae66",
+    "docs/measurements/atelier_scale.gd": "866b3de8d18c5f4bda4dafa8ce6b282840f2cbfa1081b4474d0d90cf8e96fb36",
+    "docs/measurements/assembly_scale.gd": "cf2f61b4ff893267a0fcd28cf9122bcb5ded73e71c5fa839a9f3d6f7b08d4996"
+  },
+  "selected": "stars_3",
+  "selected_reused_pages": 111,
+  "shared_meshes": 1152,
+  "total_triangles": 4489716,
+  "triangles": [
+    2227456,
+    822784,
+    430592
+  ],
+  "unique_geometry": 384,
+  "unique_millimeter_sets": 384,
+  "world_props": 774,
+  "world_sha256": "b1a16da4a4454cbee99579c98d541d7a152584242f5fa44ce555339b046d13a3",
+  "source_sha256": "b0db776292bc4c6a58ec239b1d2a28b364e12a653fc096c7024871ceb5a3c794"
+}

@@ -1,0 +1,263 @@
+# Movement 1
+Set the text of props.score1 to "Movement 1 / Harbor Fog."
+Set the text of dialogue.note1 to "We wound the harbor bell by hand until the fishermen could hear us."
+Set the text of props.score10 to "A harmonic from reed 1. We wound the harbor bell by hand until the fishermen could hear us."
+Require high1 is true for props.score10.
+Record fact phrase1: zones.reed1's motif is "Harbor Fog" from props.score1.text.
+Use fact phrase1 in dialogue.note2.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase1 in zones.reed10.description as "End of {value}. The high note opens the score."
+Use fact phrase1 in props.rumor1.text as "The first edition calls this {value}."
+Protect props.rumor1.text for fact phrase1 because "A surviving first edition."
+
+# Movement 2
+Set the text of props.score11 to "Movement 2 / Salt Flats."
+Set the text of dialogue.note11 to "The white crust rings if you step where the blue moth lands."
+Set the text of props.score20 to "A harmonic from reed 11. The white crust rings if you step where the blue moth lands."
+Require high11 is true for props.score20.
+Record fact phrase11: zones.reed11's motif is "Salt Flats" from props.score11.text.
+Use fact phrase11 in dialogue.note12.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase11 in zones.reed20.description as "End of {value}. The high note opens the score."
+Use fact phrase11 in props.rumor11.text as "The first edition calls this {value}."
+Protect props.rumor11.text for fact phrase11 because "A surviving first edition."
+
+# Movement 3
+Set the text of props.score21 to "Movement 3 / Glass Orchard."
+Set the text of dialogue.note21 to "A pear drops into a bucket. You hear it break a month later."
+Set the text of props.score30 to "A harmonic from reed 21. A pear drops into a bucket. You hear it break a month later."
+Require high21 is true for props.score30.
+Record fact phrase21: zones.reed21's motif is "Glass Orchard" from props.score21.text.
+Use fact phrase21 in dialogue.note22.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase21 in zones.reed30.description as "End of {value}. The high note opens the score."
+Use fact phrase21 in props.rumor21.text as "The first edition calls this {value}."
+Protect props.rumor21.text for fact phrase21 because "A surviving first edition."
+
+# Movement 4
+Set the text of props.score31 to "Movement 4 / Paper Ferry."
+Set the text of dialogue.note31 to "The ferryman folds yesterday’s tide chart into a boat."
+Set the text of props.score40 to "A harmonic from reed 31. The ferryman folds yesterday’s tide chart into a boat."
+Require high31 is true for props.score40.
+Record fact phrase31: zones.reed31's motif is "Paper Ferry" from props.score31.text.
+Use fact phrase31 in dialogue.note32.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase31 in zones.reed40.description as "End of {value}. The high note opens the score."
+Use fact phrase31 in props.rumor31.text as "The first edition calls this {value}."
+Protect props.rumor31.text for fact phrase31 because "A surviving first edition."
+
+# Movement 5
+Set the text of props.score41 to "Movement 5 / Outer Wall."
+Set the text of dialogue.note41 to "I bricked a tuning fork into the wall to warn us of the next flood."
+Set the text of props.score50 to "A harmonic from reed 41. I bricked a tuning fork into the wall to warn us of the next flood."
+Require high41 is true for props.score50.
+Record fact phrase41: zones.reed41's motif is "Outer Wall" from props.score41.text.
+Use fact phrase41 in dialogue.note42.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase41 in zones.reed50.description as "End of {value}. The high note opens the score."
+Use fact phrase41 in props.rumor41.text as "The first edition calls this {value}."
+Protect props.rumor41.text for fact phrase41 because "A surviving first edition."
+
+# Movement 6
+Set the text of props.score51 to "Movement 6 / Floodplain."
+Set the text of dialogue.note51 to "The river keeps a record of every song in the bends of its banks."
+Set the text of props.score60 to "A harmonic from reed 51. The river keeps a record of every song in the bends of its banks."
+Require high51 is true for props.score60.
+Record fact phrase51: zones.reed51's motif is "Floodplain" from props.score51.text.
+Use fact phrase51 in dialogue.note52.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase51 in zones.reed60.description as "End of {value}. The high note opens the score."
+Use fact phrase51 in props.rumor51.text as "The first edition calls this {value}."
+Protect props.rumor51.text for fact phrase51 because "A surviving first edition."
+
+# Movement 7
+Set the text of props.score61 to "Movement 7 / South Wind."
+Set the text of dialogue.note61 to "The storm polished each pearl and strung it on a strand of wire."
+Set the text of props.score70 to "A harmonic from reed 61. The storm polished each pearl and strung it on a strand of wire."
+Require high61 is true for props.score70.
+Record fact phrase61: zones.reed61's motif is "South Wind" from props.score61.text.
+Use fact phrase61 in dialogue.note62.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase61 in zones.reed70.description as "End of {value}. The high note opens the score."
+Use fact phrase61 in props.rumor61.text as "The first edition calls this {value}."
+Protect props.rumor61.text for fact phrase61 because "A surviving first edition."
+
+# Movement 8
+Set the text of props.score71 to "Movement 8 / Low Vault."
+Set the text of dialogue.note71 to "I measured this chamber by the time it took a dropped coin to sing."
+Set the text of props.score80 to "A harmonic from reed 71. I measured this chamber by the time it took a dropped coin to sing."
+Require high71 is true for props.score80.
+Record fact phrase71: zones.reed71's motif is "Low Vault" from props.score71.text.
+Use fact phrase71 in dialogue.note72.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase71 in zones.reed80.description as "End of {value}. The high note opens the score."
+Use fact phrase71 in props.rumor71.text as "The first edition calls this {value}."
+Protect props.rumor71.text for fact phrase71 because "A surviving first edition."
+
+# Movement 9
+Set the text of props.score81 to "Movement 9 / Sleeping Rain."
+Set the text of dialogue.note81 to "When the rain falls inward, turn your umbrella upside down."
+Set the text of props.score90 to "A harmonic from reed 81. When the rain falls inward, turn your umbrella upside down."
+Require high81 is true for props.score90.
+Record fact phrase81: zones.reed81's motif is "Sleeping Rain" from props.score81.text.
+Use fact phrase81 in dialogue.note82.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase81 in zones.reed90.description as "End of {value}. The high note opens the score."
+Use fact phrase81 in props.rumor81.text as "The first edition calls this {value}."
+Protect props.rumor81.text for fact phrase81 because "A surviving first edition."
+
+# Movement 10
+Set the text of props.score91 to "Movement 10 / Mooring."
+Set the text of dialogue.note91 to "Pull the chain until you feel a second hand pulling back."
+Set the text of props.score100 to "A harmonic from reed 91. Pull the chain until you feel a second hand pulling back."
+Require high91 is true for props.score100.
+Record fact phrase91: zones.reed91's motif is "Mooring" from props.score91.text.
+Use fact phrase91 in dialogue.note92.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase91 in zones.reed100.description as "End of {value}. The high note opens the score."
+Use fact phrase91 in props.rumor91.text as "The first edition calls this {value}."
+Protect props.rumor91.text for fact phrase91 because "A surviving first edition."
+
+# Movement 11
+Set the text of props.score101 to "Movement 11 / Moonpool."
+Set the text of dialogue.note101 to "Even at noon the floor reflects a crescent."
+Set the text of props.score110 to "A harmonic from reed 101. Even at noon the floor reflects a crescent."
+Require high101 is true for props.score110.
+Record fact phrase101: zones.reed101's motif is "Moonpool" from props.score101.text.
+Use fact phrase101 in dialogue.note102.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase101 in zones.reed110.description as "End of {value}. The high note opens the score."
+Use fact phrase101 in props.rumor101.text as "The first edition calls this {value}."
+Protect props.rumor101.text for fact phrase101 because "A surviving first edition."
+
+# Movement 12
+Set the text of props.score111 to "Movement 12 / Mist."
+Set the text of dialogue.note111 to "We grind cloud here for the chalk that marks the score."
+Set the text of props.score120 to "A harmonic from reed 111. We grind cloud here for the chalk that marks the score."
+Require high111 is true for props.score120.
+Record fact phrase111: zones.reed111's motif is "Mist" from props.score111.text.
+Use fact phrase111 in dialogue.note112.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase111 in zones.reed120.description as "End of {value}. The high note opens the score."
+Use fact phrase111 in props.rumor111.text as "The first edition calls this {value}."
+Protect props.rumor111.text for fact phrase111 because "A surviving first edition."
+
+# Movement 13
+Set the text of props.score121 to "Movement 13 / Dusk Garden."
+Set the text of dialogue.note121 to "A brush against those leaves will dust your hands with light."
+Set the text of props.score130 to "A harmonic from reed 121. A brush against those leaves will dust your hands with light."
+Require high121 is true for props.score130.
+Record fact phrase121: zones.reed121's motif is "Dusk Garden" from props.score121.text.
+Use fact phrase121 in dialogue.note122.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase121 in zones.reed130.description as "End of {value}. The high note opens the score."
+Use fact phrase121 in props.rumor121.text as "The first edition calls this {value}."
+Protect props.rumor121.text for fact phrase121 because "A surviving first edition."
+
+# Movement 14
+Set the text of props.score131 to "Movement 14 / Midnight."
+Set the text of dialogue.note131 to "The lowest star took one step down to hear you."
+Set the text of props.score140 to "A harmonic from reed 131. The lowest star took one step down to hear you."
+Require high131 is true for props.score140.
+Record fact phrase131: zones.reed131's motif is "Midnight" from props.score131.text.
+Use fact phrase131 in dialogue.note132.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase131 in zones.reed140.description as "End of {value}. The high note opens the score."
+Use fact phrase131 in props.rumor131.text as "The first edition calls this {value}."
+Protect props.rumor131.text for fact phrase131 because "A surviving first edition."
+
+# Movement 15
+Set the text of props.score141 to "Movement 15 / Tide Clock."
+Set the text of dialogue.note141 to "There are thirteen hours on the face and a fish swimming between them."
+Set the text of props.score150 to "A harmonic from reed 141. There are thirteen hours on the face and a fish swimming between them."
+Require high141 is true for props.score150.
+Record fact phrase141: zones.reed141's motif is "Tide Clock" from props.score141.text.
+Use fact phrase141 in dialogue.note142.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase141 in zones.reed150.description as "End of {value}. The high note opens the score."
+Use fact phrase141 in props.rumor141.text as "The first edition calls this {value}."
+Protect props.rumor141.text for fact phrase141 because "A surviving first edition."
+
+# Movement 16
+Set the text of props.score151 to "Movement 16 / Cold Front."
+Set the text of dialogue.note151 to "Press a wet glass against the ice and you can hear the winter choir."
+Set the text of props.score160 to "A harmonic from reed 151. Press a wet glass against the ice and you can hear the winter choir."
+Require high151 is true for props.score160.
+Record fact phrase151: zones.reed151's motif is "Cold Front" from props.score151.text.
+Use fact phrase151 in dialogue.note152.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase151 in zones.reed160.description as "End of {value}. The high note opens the score."
+Use fact phrase151 in props.rumor151.text as "The first edition calls this {value}."
+Protect props.rumor151.text for fact phrase151 because "A surviving first edition."
+
+# Movement 17
+Set the text of props.score161 to "Movement 17 / Thaw."
+Set the text of dialogue.note161 to "The first warm note loosened a whole mountain of snow."
+Set the text of props.score170 to "A harmonic from reed 161. The first warm note loosened a whole mountain of snow."
+Require high161 is true for props.score170.
+Record fact phrase161: zones.reed161's motif is "Thaw" from props.score161.text.
+Use fact phrase161 in dialogue.note162.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase161 in zones.reed170.description as "End of {value}. The high note opens the score."
+Use fact phrase161 in props.rumor161.text as "The first edition calls this {value}."
+Protect props.rumor161.text for fact phrase161 because "A surviving first edition."
+
+# Movement 18
+Set the text of props.score171 to "Movement 18 / Upper Sluice."
+Set the text of dialogue.note171 to "The last time we opened the sluice the moon slipped out."
+Set the text of props.score180 to "A harmonic from reed 171. The last time we opened the sluice the moon slipped out."
+Require high171 is true for props.score180.
+Record fact phrase171: zones.reed171's motif is "Upper Sluice" from props.score171.text.
+Use fact phrase171 in dialogue.note172.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase171 in zones.reed180.description as "End of {value}. The high note opens the score."
+Use fact phrase171 in props.rumor171.text as "The first edition calls this {value}."
+Protect props.rumor171.text for fact phrase171 because "A surviving first edition."
+
+# Movement 19
+Set the text of props.score181 to "Movement 19 / Waterwheel."
+Set the text of dialogue.note181 to "Listen for the single empty beat in each rotation."
+Set the text of props.score190 to "A harmonic from reed 181. Listen for the single empty beat in each rotation."
+Require high181 is true for props.score190.
+Record fact phrase181: zones.reed181's motif is "Waterwheel" from props.score181.text.
+Use fact phrase181 in dialogue.note182.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase181 in zones.reed190.description as "End of {value}. The high note opens the score."
+Use fact phrase181 in props.rumor181.text as "The first edition calls this {value}."
+Protect props.rumor181.text for fact phrase181 because "A surviving first edition."
+
+# Movement 20
+Set the text of props.score191 to "Movement 20 / Dry Fountain."
+Set the text of dialogue.note191 to "This basin fills only when a child sings into it."
+Set the text of props.score200 to "A harmonic from reed 191. This basin fills only when a child sings into it."
+Require high191 is true for props.score200.
+Record fact phrase191: zones.reed191's motif is "Dry Fountain" from props.score191.text.
+Use fact phrase191 in dialogue.note192.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase191 in zones.reed200.description as "End of {value}. The high note opens the score."
+Use fact phrase191 in props.rumor191.text as "The first edition calls this {value}."
+Protect props.rumor191.text for fact phrase191 because "A surviving first edition."
+
+# Movement 21
+Set the text of props.score201 to "Movement 21 / Silt."
+Set the text of dialogue.note201 to "The broken pipe was a whistle before the river buried it."
+Set the text of props.score210 to "A harmonic from reed 201. The broken pipe was a whistle before the river buried it."
+Require high201 is true for props.score210.
+Record fact phrase201: zones.reed201's motif is "Silt" from props.score201.text.
+Use fact phrase201 in dialogue.note202.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase201 in zones.reed210.description as "End of {value}. The high note opens the score."
+Use fact phrase201 in props.rumor201.text as "The first edition calls this {value}."
+Protect props.rumor201.text for fact phrase201 because "A surviving first edition."
+
+# Movement 22
+Set the text of props.score211 to "Movement 22 / Red Kiln."
+Set the text of dialogue.note211 to "If you listen closely, the furnace breathes in time with the tides."
+Set the text of props.score220 to "A harmonic from reed 211. If you listen closely, the furnace breathes in time with the tides."
+Require high211 is true for props.score220.
+Record fact phrase211: zones.reed211's motif is "Red Kiln" from props.score211.text.
+Use fact phrase211 in dialogue.note212.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase211 in zones.reed220.description as "End of {value}. The high note opens the score."
+Use fact phrase211 in props.rumor211.text as "The first edition calls this {value}."
+Protect props.rumor211.text for fact phrase211 because "A surviving first edition."
+
+# Movement 23
+Set the text of props.score221 to "Movement 23 / Open Shutter."
+Set the text of dialogue.note221 to "Someone has left a narrow strip of morning in the window."
+Set the text of props.score230 to "A harmonic from reed 221. Someone has left a narrow strip of morning in the window."
+Require high221 is true for props.score230.
+Record fact phrase221: zones.reed221's motif is "Open Shutter" from props.score221.text.
+Use fact phrase221 in dialogue.note222.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase221 in zones.reed230.description as "End of {value}. The high note opens the score."
+Use fact phrase221 in props.rumor221.text as "The first edition calls this {value}."
+Protect props.rumor221.text for fact phrase221 because "A surviving first edition."
+
+# Movement 24
+Set the text of props.score231 to "Movement 24 / Last Reed."
+Set the text of dialogue.note231 to "The organ is nearly full. One city will hear us. The other will sleep."
+Set the text of props.score240 to "A harmonic from reed 231. The organ is nearly full. One city will hear us. The other will sleep."
+Require high231 is true for props.score240.
+Record fact phrase231: zones.reed231's motif is "Last Reed" from props.score231.text.
+Use fact phrase231 in dialogue.note232.text as "You have entered {value}. Which note shall I carry?"
+Use fact phrase231 in zones.reed240.description as "End of {value}. The high note opens the score."
+Use fact phrase231 in props.rumor231.text as "The first edition calls this {value}."
+Protect props.rumor231.text for fact phrase231 because "A surviving first edition."

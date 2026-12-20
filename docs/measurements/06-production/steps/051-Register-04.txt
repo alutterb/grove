@@ -1,0 +1,7 @@
+For each number from 31 to 40:
+Set the style of zones.reed{n} to desert.
+Set the role of actors.keeper{n} to "Tuner {n} / register 4".
+Color props.pipe{n} #347769.
+Rotate props.pipe{n} to 48 degrees.
+Move props.droplet{n} to (-4, -4).
+End repeat.

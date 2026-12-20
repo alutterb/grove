@@ -1,0 +1,2133 @@
+{
+  "version": 1,
+  "as_of": "2026-12-18",
+  "checkpoint": 5,
+  "milestones": [
+    {
+      "id": 1,
+      "name": "Playable Godot foundation",
+      "status": "Closed",
+      "date": "2026-12-18",
+      "test": "Rebuild the sample from English, inspect and commit changes in Godot, walk through combat and dialogue to three distinct endings, and load an exported game pack."
+    },
+    {
+      "id": 2,
+      "name": "Author a district from a brief",
+      "status": "Closed",
+      "date": "2026-12-18",
+      "test": "Coordinate specialists over a multi-zone brief, validate typed objectives, run the generated quest, show a repair and retain saves across a revision.",
+      "evidence": [
+        "brief_test",
+        "brief_studio_test",
+        "district_walk_test",
+        "goals_test",
+        "migration_test",
+        "modules_test",
+        "cli"
+      ],
+      "observation": "The director generated an interactive route and delegated changes to a sign. The delivery brief generated a quest, detected two missing return passages and repaired them. A test resumed the same delivery after an approved world edit and completed it with a single payout."
+    },
+    {
+      "id": 3,
+      "name": "Living regions",
+      "status": "Closed",
+      "date": "2026-12-18",
+      "test": "Stream adjacent cells, schedule navigable actors, simulate optional factions and benchmark active and inactive regions. Verify that a world without RPG mechanics works through the same loading path.",
+      "evidence": [
+        "stream_test",
+        "navigation_test",
+        "life_test",
+        "living_bench_test",
+        "memory_test",
+        "language_test",
+        "config_test",
+        "daylight_test",
+        "tidewatch_test",
+        "crosswinds_test",
+        "timeline_test",
+        "cli"
+      ],
+      "observation": "A signal redirected a guide toward the harbor. The player saved, restored and followed across three cell boundaries. A separate weather puzzle could be solved by syncing two stations or waiting until 09:00. Synthetic tests measured streaming and offscreen updates separately."
+    },
+    {
+      "id": 4,
+      "name": "Production assets and systems",
+      "status": "Closed",
+      "date": "2026-12-18",
+      "test": "Edit original rigged and textured assets, voice scenes, support multiple builds and test tactical encounters.",
+      "evidence": [
+        "production_test",
+        "production_ui_test",
+        "forge_test",
+        "finish_test",
+        "rig_test",
+        "speech_test",
+        "archive_walk_test",
+        "builds_test",
+        "tactics_test",
+        "balance_test",
+        "samples"
+      ],
+      "observation": "The editor changed geometry, materials, a rig and speech. A conversation changed a surface and survived save and reload. Pilot and Warden cleared the same controlled encounter twice each. Separate Godot processes ran both new game packs without the editor or a local model."
+    },
+    {
+      "id": 5,
+      "name": "Campaign qualification",
+      "status": "In progress",
+      "date": null,
+      "test": "Run multi-hour campaigns on target hardware, verify migrations and consistency, reproduce regressions and close each remaining acceptance test.",
+      "evidence": [
+        "saves_test",
+        "campaign_ui_test",
+        "locale_test",
+        "audit_test",
+        "lore_test",
+        "campaign_test",
+        "fuzz_test",
+        "walkthrough_test",
+        "endurance_test",
+        "profile_test",
+        "samples",
+        "garden_test",
+        "deadlines_test",
+        "residents_test",
+        "exchange_test",
+        "diplomacy_test",
+        "semantic_test",
+        "ik_test",
+        "specialists_test",
+        "terrain_test",
+        "architecture_test",
+        "highland_test",
+        "render_terrain",
+        "nav_tiles_test",
+        "lod_test",
+        "render_occlusion",
+        "render_lod",
+        "site_roles_test",
+        "encounter_test",
+        "encounter endurance",
+        "tactics_test",
+        "balance_test",
+        "config_test",
+        "model_test",
+        "site_migration_test",
+        "migration_test",
+        "partition_scale_test",
+        "partition_store_test",
+        "partition_play_test",
+        "page_cache_test",
+        "partition_tools_test",
+        "partition_studio_test",
+        "partition_language_test",
+        "partition_compatibility",
+        "page_lens_test",
+        "focus_desk_test",
+        "focus_render",
+        "focus_plan_test",
+        "focus_examples",
+        "focus_english_test",
+        "page_writer_test",
+        "focus_store_test",
+        "focus_memory",
+        "fitting_test",
+        "retarget_test",
+        "fitting_english_test",
+        "geometry_test",
+        "geometry_budget_test",
+        "modeling_trial_test",
+        "lineup_test",
+        "cast_scale",
+        "motion_render",
+        "rig_specialist_test",
+        "production_test",
+        "texture_tile_test",
+        "texture_atlas_test",
+        "texture_jobs_test",
+        "texture_stream_test",
+        "texture_english_test",
+        "texture_atlas_render",
+        "texture_stream_render",
+        "texture_bake_test",
+        "texture_studio_test",
+        "texture_render",
+        "atlas_specialist_test",
+        "texture_scale",
+        "surface_trial_test",
+        "surface_trial_render"
+      ],
+      "observation": "05A added campaign tools. 05B and 05C closed ten feature tasks and combat passed acceptance. 05D added world partitioning. 05E reduced memory use for single-object edits. 05F passed the modeling trial. 05G passed the texture trial. Four feature tasks remain, plus world qualification on target hardware."
+    }
+  ],
+  "systems": [
+    {
+      "id": "G01",
+      "name": "World",
+      "status": "Partial",
+      "previous": "24 scenes and 160 objects per scene.",
+      "now": "Runtime streaming, editor detail loading and editor visibility use independent settings. Focused editing keeps the global tables and index, plus a bounded page cache, the displayed records and any pending proposal. Full editing expands the whole design.",
+      "verified": [
+        {
+          "deliverable": "Portal-linked zones",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Active region unloading",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Old count limits removed",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Four environment presets",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Distinct oasis and industrial landscapes",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "habitat_test",
+            "art_test",
+            "district_walk_test"
+          ],
+          "scope": "The same renderer produces a meadow, a factory skyline, a desert or an empty sky. Playable ground remains flat.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Asynchronous cell streaming and prefetch",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "stream_test",
+            "tidewatch_test"
+          ],
+          "scope": "Within a zone, a worker prepares neighboring prop data and transforms. Godot mounts active models in batches and unloads distant ones. Initial entry and missed prefetches can still block. The source document remains in memory.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Clock-driven lighting and expanded flat zones",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "daylight_test",
+            "language_test",
+            "timeline_test"
+          ],
+          "scope": "The same clock controls outdoor lighting and the editor preview. Sunrise is at 06:00, sunset at 18:00. Streamed zones accept coordinates up to ±1,024 meters.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Rendered cell traversal with trace capture",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "profile_test",
+            "stream_test"
+          ],
+          "scope": "One outdoor route crossed nine boundaries in 180 rendered frames. All 27 entering cells were prepared, with zero movement holds. The software renderer missed two timing limits.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Editable heightfields, biomes and traversable interiors",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "terrain_test",
+            "architecture_test",
+            "highland_test",
+            "render_terrain",
+            "samples"
+          ],
+          "scope": "A zone supports five biomes and up to 64 named hills, basins, flat sites and paint patches. Ground collision, player movement and object placement share one surface. The player walked from the valley into a two-room lodge and restored a hillside save.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Navigation tiles, occlusion and mesh levels of detail",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "nav_tiles_test",
+            "lod_test",
+            "render_occlusion",
+            "render_lod",
+            "architecture_test"
+          ],
+          "scope": "Actors follow slope limits and openings using a bounded tile cache. Solid walls can hide geometry in Godot. Procedural meshes with 12–64 sides can switch among three detail levels. These checks cover visibility and geometry, with frame timing still open.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "World partitioning beyond a single 16 MB document",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_scale_test",
+            "partition_store_test",
+            "partition_play_test"
+          ],
+          "scope": "A 96-zone world with 6,241 objects exceeded the previous 16 MiB file limit. Grove opened, edited, saved and exported it. The packed player visited all 96 stations. A partitioned revision can occupy up to 128 MiB of encoded data, with a separate 16 MiB limit per file.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Background page reads and bounded cache",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "page_cache_test",
+            "partition_play_test",
+            "partition_tools_test"
+          ],
+          "scope": "The runtime indexes prop locations and loads full records on demand. A worker reads nearby pages. Tests covered rapid direction changes, stale results, eviction, negative coordinates and failures. Shared data, mounted objects and active reads use additional memory.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Interactive partition map and live page counters",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_studio_test",
+            "samples",
+            "walkthrough_test"
+          ],
+          "scope": "Preview a new cell size, select a cell or a remote object, inspect the cache during travel and undo the layout. With model streaming on, the partitioned editor bounds the 3D preview around the selection. The change list shows 80 items per page.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Indexed editor with a zone atlas and local 3D preview",
+          "checkpoint": 5,
+          "release": "05E",
+          "closed": "2026-12-18",
+          "evidence": [
+            "page_lens_test",
+            "focus_desk_test",
+            "focus_render"
+          ],
+          "scope": "The editor browses a zone atlas and cell maps without loading object pages. English controls select an object by name or ID, limit nearby models and adjust the editor cache. Switching back to full editing restores the complete graph.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Single-object changes without full world expansion",
+          "checkpoint": 5,
+          "release": "05E",
+          "closed": "2026-12-18",
+          "evidence": [
+            "focus_plan_test",
+            "focus_desk_test",
+            "focus_render",
+            "focus_examples"
+          ],
+          "scope": "A selected prop can change shape, surface, name, position or links. A new prop or a deletion also goes through review. An edit outside the selected scope is rejected. Whole-game and multi-record workflows continue in the full editor.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Traverse a dense authored district and cross cell boundaries without a loading cut. Verify collision, continuous NPCs, bounded memory and frame-time percentiles on declared target hardware.",
+      "evidence": [
+        "regions",
+        "graph_test",
+        "walk_test",
+        "habitat_test",
+        "art_test",
+        "district_walk_test",
+        "stream_test",
+        "tidewatch_test",
+        "daylight_test",
+        "language_test",
+        "timeline_test",
+        "profile_test",
+        "terrain_test",
+        "architecture_test",
+        "highland_test",
+        "render_terrain",
+        "samples",
+        "nav_tiles_test",
+        "lod_test",
+        "render_occlusion",
+        "render_lod",
+        "partition_scale_test",
+        "partition_store_test",
+        "partition_play_test",
+        "page_cache_test",
+        "partition_tools_test",
+        "partition_studio_test",
+        "walkthrough_test",
+        "partition_compatibility",
+        "page_lens_test",
+        "focus_desk_test",
+        "focus_render",
+        "focus_plan_test",
+        "focus_examples"
+      ],
+      "next": "Test repeated crossings in a dense authored district with moving actors on declared hardware. Check frame times, resident and graphics memory, collision and actor continuity.",
+      "closed_on": null,
+      "acceptance_pending": "Traverse a densely authored district on target hardware. Check collision, actor continuity, frame-time percentiles and memory at cell boundaries."
+    },
+    {
+      "id": "G02",
+      "name": "3D modeling",
+      "status": "Closed",
+      "previous": "Primitive assemblies of up to 64 parts.",
+      "now": "English descriptions can create and revise single-story buildings, fitted humanoids, procedural instruments and static GLB props. Asset counts cover actors, enemies and props in their starting zones. The Soundhouse trial passed on both revisions.",
+      "verified": [
+        {
+          "deliverable": "Inspectable props with stable IDs",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Procedural architecture and character kit",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Model picking and transform editing",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Generate original meshes from descriptions",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "forge_test",
+            "archive_walk_test"
+          ],
+          "scope": "English controls eleven rotational profiles and custom contours with 2–24 points. Dimensions, twist, flutes and side count change generated geometry. Arbitrary buildings and organic meshes need other tools.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Import GLB assets with provenance and collision checks",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "forge_test",
+            "production_ui_test",
+            "samples"
+          ],
+          "scope": "Import a single static mesh up to 8 MiB and 8,192 triangles. Grove checks dimensions, indices, attribution, fingerprints and the box footprint. An original 2,776-triangle armillary travels inside the game. Open rings still block movement.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Interior and environment construction tools",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "architecture_test",
+            "terrain_test",
+            "highland_test",
+            "site_roles_test"
+          ],
+          "scope": "Describe and revise a studio, workshop, lodge or gallery. Set footprint, wall height, entrances, windows, a divider, roof and colors. Each building has one rectangular story. Inspect the cutaway and review the terrain underneath before applying changes.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Rigging, retargeting, geometry budgets and variations",
+          "checkpoint": 5,
+          "release": "05F",
+          "closed": "2026-12-18",
+          "evidence": [
+            "fitting_test",
+            "retarget_test",
+            "fitting_english_test",
+            "geometry_test",
+            "geometry_budget_test",
+            "modeling_trial_test"
+          ],
+          "scope": "Grove humanoids now have independent width and leg controls, two mesh detail levels and one head, back or hand accessory. Four portable upper-body gestures adapt to different proportions. Zone triangle limits count the highest authored detail for every placed model.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Model counts and enforceable scene budgets",
+          "checkpoint": 5,
+          "release": "05F",
+          "closed": "2026-12-18",
+          "evidence": [
+            "geometry_test",
+            "geometry_budget_test",
+            "lineup_test",
+            "focus_examples",
+            "cast_scale"
+          ],
+          "scope": "Use English to cap the triangles in a zone. See the largest contributors and spare capacity. Over-budget proposals are rejected before saving. The focused editor reads complete records in the destination zone and rechecks every capped zone on publication. Limits exclude scenery generated from the environment, effects, shadows and lower detail bands.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Create a previously unseen building, articulated actor and interactive prop from descriptions. Revise each without breaking the collider, attachments, navigation or links.",
+      "evidence": [
+        "art_test",
+        "studio_test",
+        "english_test",
+        "forge_test",
+        "archive_walk_test",
+        "production_ui_test",
+        "samples",
+        "architecture_test",
+        "terrain_test",
+        "highland_test",
+        "site_roles_test",
+        "fitting_test",
+        "retarget_test",
+        "fitting_english_test",
+        "geometry_test",
+        "geometry_budget_test",
+        "modeling_trial_test",
+        "lineup_test",
+        "focus_examples",
+        "cast_scale"
+      ],
+      "next": "Optional extensions include imported skinned characters, multiple simultaneous accessories, multi-story buildings and closer surface contact for concave props.",
+      "closed_on": "2026-12-18",
+      "closure_summary": "Soundhouse passed 79 checks with combat, inventory, journal and progression off. Both saved versions supported a 14 m walk through the gallery, correctly placed walls and doorways, hand contact with the instrument, a moving baton and the same three linked interactions. This covers Grove’s native geometry and humanoids.",
+      "closure_evidence": [
+        "modeling_trial_test",
+        "fitting_test",
+        "retarget_test",
+        "geometry_budget_test",
+        "samples"
+      ]
+    },
+    {
+      "id": "G03",
+      "name": "Textures",
+      "status": "Closed",
+      "previous": "Eight procedural finishes.",
+      "now": "Procedural finishes can share isolated atlas layers, use compressed storage and change independently through flags. Studio shows camera demand and Play tracks player demand. The cap applies to mipmapped atlas payloads. Total hardware memory and sustained frame times remain under G13.",
+      "verified": [
+        {
+          "deliverable": "Pattern and tint data in Godot",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Model-scoped material changes",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Text-to-texture synthesis",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "finish_test",
+            "production_ui_test"
+          ],
+          "scope": "Eight procedural families use seeded recipes with tint and surface controls. Images are generated locally at 64, 128 or 256 pixels per side. Descriptions use a controlled vocabulary.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Seam and UV controls",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "finish_test",
+            "forge_test"
+          ],
+          "scope": "Tested tile edges, UV rotation, repeat and triplanar mapping. A poorly authored UV chart can still show a seam.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Physically based albedo, normal, roughness, metallic and occlusion maps",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "finish_test",
+            "archive_walk_test",
+            "samples"
+          ],
+          "scope": "Five maps change together on a flag, including after remount and save restore. The cache limits base pixels per channel. Live references, mipmaps and GPU allocation are separate costs.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Atlas, compression and streaming budgets",
+          "checkpoint": 5,
+          "release": "05G",
+          "closed": "2026-12-18",
+          "evidence": [
+            "texture_tile_test",
+            "texture_atlas_test",
+            "texture_jobs_test",
+            "texture_stream_test",
+            "texture_english_test",
+            "texture_atlas_render",
+            "texture_stream_render"
+          ],
+          "scope": "Props can share two layered texture arrays. The budget counts empty and filled slots with every mip level. A worker reads or builds tiles. Distance, memory, layer count, compression, resolution, upload rate and monitoring are set in English.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Reusable baked surfaces and a live Studio meter",
+          "checkpoint": 5,
+          "release": "05G",
+          "closed": "2026-12-18",
+          "evidence": [
+            "texture_bake_test",
+            "texture_studio_test",
+            "texture_render",
+            "samples",
+            "partition_compatibility",
+            "focus_examples"
+          ],
+          "scope": "The atlas inspector shows current allocation, all possible project finishes and the props that share them. The exporter writes each distinct tile once, including conditional variants. The independent Glaze Study player loaded all five from the pack without generating a tile.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Generate a consistent material family, validate all maps and seams, then swap one surface at runtime without changing unrelated assets or exceeding the texture budget.",
+      "evidence": [
+        "art_test",
+        "model_test",
+        "studio_test",
+        "finish_test",
+        "production_ui_test",
+        "forge_test",
+        "archive_walk_test",
+        "samples",
+        "texture_tile_test",
+        "texture_atlas_test",
+        "texture_jobs_test",
+        "texture_stream_test",
+        "texture_english_test",
+        "texture_atlas_render",
+        "texture_stream_render",
+        "texture_bake_test",
+        "texture_studio_test",
+        "texture_render",
+        "partition_compatibility",
+        "focus_examples",
+        "surface_trial_test",
+        "surface_trial_render",
+        "texture_scale"
+      ],
+      "next": "Optional extensions include native GPU block compression, import of artist-authored texture sets, and lower-resolution substitutes for deferred layers.",
+      "closed_on": "2026-12-18",
+      "closure_summary": "Echo Kiln passed 270 checks in both headless and rendered runs. The test compared maps, checked seams, changed and restored one finish, and verified shared neighbors through travel and reload. Peak atlas allocation was 174,752 of 180,224 bytes, with at most one layer uploaded per frame. The separate GL isolation probe kept all 7,056 sampled neighbor pixels unchanged.",
+      "closure_evidence": [
+        "surface_trial_test",
+        "surface_trial_render",
+        "texture_atlas_render",
+        "texture_tile_test",
+        "texture_bake_test",
+        "texture_render",
+        "texture_scale"
+      ]
+    },
+    {
+      "id": "G04",
+      "name": "Characters",
+      "status": "Closed",
+      "previous": "Basic movement behaviors.",
+      "now": "Actor decisions now combine schedules, interruptions, travel, personal trust and memories. They continue out of view.",
+      "verified": [
+        {
+          "deliverable": "Patrol and approach response",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Conversation state and faction membership",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Navigation around obstacles and through doors",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "navigation_test",
+            "life_test",
+            "stream_test"
+          ],
+          "scope": "Actors detour around rotated or scaled static solids and use unlocked portal doors. Search is bounded and planar. Complex mazes can exhaust the budget, and actors can overlap each other.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Daily schedules and off-screen simulation",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "life_test",
+            "living_bench_test",
+            "language_test",
+            "tidewatch_test"
+          ],
+          "scope": "Actors follow up to 24 daily stops through midnight and unloaded areas. Distant actors update in batches and can carry up to ten seconds of pending movement.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Interrupt a routine with a world signal",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "life_test",
+            "tidewatch_test"
+          ],
+          "scope": "One Boolean rule per actor can override a route. Clearing it resumes the stop appropriate to the current time. Activity text describes intent. It cannot create arbitrary actions.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Individual relationships and episodic memory",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "residents_test",
+            "garden_test"
+          ],
+          "scope": "An actor remembers up to 16 recent episodes and retains the last time for up to 32 named observations. Each observation changes trust only once. Detection uses distance within a zone. Walls and gaze are outside this test.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Autonomous goals and reactive NPC decisions",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "residents_test",
+            "life_test",
+            "diplomacy_test"
+          ],
+          "scope": "Actors select the highest-priority eligible activity using remembered events, trust or world flags. Existing duties resume when a temporary goal ends. The journal shows the reason. Activities follow authored rules.",
+          "closes_prior_gap": true
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Follow an NPC through a day, interrupt a job, leave the area and return after saving. Verify that duties, relationships and witnessed events affect later behavior.",
+      "evidence": [
+        "game_test",
+        "walk_test",
+        "state_test",
+        "navigation_test",
+        "life_test",
+        "stream_test",
+        "living_bench_test",
+        "language_test",
+        "tidewatch_test",
+        "residents_test",
+        "garden_test",
+        "diplomacy_test"
+      ],
+      "next": "Test larger groups, occluded perception and richer cooperative behavior as extensions.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "residents_test",
+        "life_test",
+        "garden_test"
+      ],
+      "closure_summary": "A simulated day included an interrupted assignment, travel away, a save and return, and a changed interaction based on the actor’s observations. A separate moving-target test checked the actual location of a witnessed event."
+    },
+    {
+      "id": "G05",
+      "name": "Dialogue",
+      "status": "Closed",
+      "previous": "Single lines limited to 200 characters.",
+      "now": "Revised branching dialogue, synchronized mouth movement, alternative speakers and localized subtitles survived interruption, saving, restored play and export.",
+      "verified": [
+        {
+          "deliverable": "Linked dialogue nodes",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Skill, quest, flag, item and reputation conditions",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Context-sensitive visible options",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Character-specific voice synthesis and caching",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "speech_test",
+            "samples"
+          ],
+          "scope": "Five English voice profiles support pitch, rate and gain. FFmpeg with Flite prepares new speech locally. Packed clips play without a synthesizer.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Speaker timing, interruption and mouth synchronization",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "speech_test",
+            "rig_test",
+            "archive_walk_test"
+          ],
+          "scope": "The active line drives the subtitle progress bar and the jaw from audio energy. Leaving or choosing interrupts it. A reload restarts the saved line. Individual phoneme shapes remain open under G09.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Multi-actor conversations",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "archive_walk_test",
+            "speech_test",
+            "samples"
+          ],
+          "scope": "Dialogue nodes name individual speakers. Two actors, alternate responses, a returning branch and state-based continuation were tested.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Localization and alternate lines",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "locale_test",
+            "speech_test",
+            "archive_walk_test",
+            "samples"
+          ],
+          "scope": "Author subtitle, name and response translations by language tag. State can switch the line, speaker and English voice. Missing translations fall back to a parent locale or the source. No automatic translation, UI localization or multilingual dubbing is implied.",
+          "closes_prior_gap": true
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Generate, revise and replay a branching voiced scene. Verify state-dependent lines, subtitles, speaker identity, interruption behavior and lip timing after reload.",
+      "evidence": [
+        "walk_test",
+        "explorer_test",
+        "english_test",
+        "model_test",
+        "speech_test",
+        "samples",
+        "rig_test",
+        "archive_walk_test",
+        "locale_test"
+      ],
+      "next": "Keep the branching, audio and localization checks green. Phoneme shapes remain in G09.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "speech_test",
+        "locale_test",
+        "archive_walk_test",
+        "samples"
+      ],
+      "closure_summary": "A voiced conversation was revised, interrupted, restored and replayed with a changed speaker. Tests checked voice selection, regional text and response labels, audio progress and jaw movement driven by the playing clip."
+    },
+    {
+      "id": "G06",
+      "name": "Quests",
+      "status": "Closed",
+      "previous": "One-time triggers.",
+      "now": "Objective routes can include optional timed attempts and permanent consequences. A failure can reveal a recovery route. The editor checks for single-use steps that cannot be repeated.",
+      "verified": [
+        {
+          "deliverable": "Quest graphs, objectives and terminal states",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Cross-quest dependencies and rewards",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Branching history across save and load",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Composable objective types beyond dialogue and inventory",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "goals_test",
+            "phrases_test",
+            "district_walk_test"
+          ],
+          "scope": "Compose five types of events in one sequence. Test eligibility, simultaneous effects, rollback and single payouts. The same events work with all RPG controls disabled.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Campaign-scale dependency diagnostics",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "audit_test",
+            "explorer_test"
+          ],
+          "scope": "A 97-region fixture exercised conditional gates, provider references, cross-region dependencies and stranded branches. The audit states its bounds. Truncated searches leave unvisited paths unknown.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Automated deadlock and reward exploit detection",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "audit_test",
+            "fuzz_test"
+          ],
+          "scope": "The audit found a stranded branch even though other endings worked. It replayed repeatable positive payouts, distinguished single-use rewards and returned steps for inspection. Logical checks hold time fixed and do not prove all exploits absent.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Timed outcomes, failure, suspension and restart",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "deadlines_test",
+            "garden_test"
+          ],
+          "scope": "A goal can start at a chosen object, pause, resume, fail or restart. Success, expiry and retry can change world state. Time survives saves and portals. Retry resets only the attempt, preserving the rest of the world.",
+          "closes_prior_gap": true
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Build a quest chain with optional and failed objectives across multiple regions. Demonstrate recovery and completion routes, mutually exclusive consequences and single payout under repeat visits and reloads.",
+      "evidence": [
+        "rebuild",
+        "explorer_test",
+        "walk_test",
+        "state_test",
+        "goals_test",
+        "phrases_test",
+        "district_walk_test",
+        "audit_test",
+        "fuzz_test",
+        "deadlines_test",
+        "garden_test"
+      ],
+      "next": "Continue physical playtests of timed routes. Logical search cannot predict how long a player will take.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "deadlines_test",
+        "garden_test",
+        "goals_test"
+      ],
+      "closure_summary": "A two-region chain completed the independent Visit goal while Beacon was suspended and then expired. Recovery reopened the attempt. Failure and success selected distinct stages, and repeating or reloading the completed route never paid a second time."
+    },
+    {
+      "id": "G07",
+      "name": "Combat",
+      "status": "Closed",
+      "previous": "Simple interactions and contact damage.",
+      "now": "Combat is optional. A stored result preserves the player and opponent health, inventory, ammunition, rewards and defeated opponents. Scripted attackers and defenders use cover across grade changes and inside buildings.",
+      "verified": [
+        {
+          "deliverable": "Attack and damage resolution",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Armor, healing, weapon equip and loot",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Death and save recovery",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Weapon archetypes, ammo and reloads",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "tactics_test",
+            "builds_test",
+            "samples"
+          ],
+          "scope": "Blade, pulse and bolt profiles control attacks. Ranged weapons consume magazines and reserves. Reloading takes time and can be interrupted.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Projectile physics, hit regions and status effects",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "tactics_test"
+          ],
+          "scope": "Bolt motion includes gravity and swept collisions. Region multipliers and timed stuns are configurable. In-flight bolts and unfinished reloads are transient.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Perception, cover, encounter groups and tactics",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "tactics_test"
+          ],
+          "scope": "Drones use field of view, sight, last known position, squad alerts, cover and flanking. Tests use controlled flat layouts.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Combat balance simulation",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "balance_test",
+            "tactics_test"
+          ],
+          "scope": "A repeatable fixed-step simulation compares builds using the game controller, recording shots, hits, health, reloads and time. The stationary policy measures one strategy.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Repeated interior and exterior encounters",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "encounter_test",
+            "encounter endurance",
+            "tactics_test",
+            "balance_test"
+          ],
+          "scope": "The optional combat system uses ground elevation for sight, reach and cover. Tests cover windows, interior partitions, slopes, swept projectiles and pursuit. Persistent state survives saves. Opponent transforms, transient attacks and awareness reset when loaded.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Exercise close and ranged encounters in cluttered interiors and exterior terrain. Verify perception, cover, physics, ammunition, hit regions and persisted outcomes with repeated playtests.",
+      "evidence": [
+        "walk_test",
+        "game_test",
+        "state_test",
+        "tactics_test",
+        "builds_test",
+        "samples",
+        "balance_test",
+        "encounter_test",
+        "encounter endurance"
+      ],
+      "next": "Repeat these tests when weapon, movement or save rules change. Evaluate balance with players for each game.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "encounter_test",
+        "encounter endurance",
+        "tactics_test",
+        "balance_test"
+      ],
+      "closure_summary": "Replayed blade and bolt encounters indoors and outdoors. Across two 30-minute simulated trials, 180 exchanges and 36 restores preserved ammunition, health and rewards. This checks scripted outcomes. Human difficulty and large squads remain unmeasured."
+    },
+    {
+      "id": "G08",
+      "name": "RPG mechanics",
+      "status": "Closed",
+      "previous": "Collectible counts and progression gates.",
+      "now": "A team, school or community can share standing with others. Optional prices, build perks and recipes can gate actions in any genre.",
+      "verified": [
+        {
+          "deliverable": "Inventory and item use",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Weapon and armor slots",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Speech, repair, combat, XP and reputation",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Independent combat, pack, journal and progression controls",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "modules_test",
+            "brief_studio_test",
+            "district_walk_test"
+          ],
+          "scope": "All four controls can be turned off. The puzzle requires no inventory, combat, character or quest records. Hidden data remains valid for rules that use it.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Optional one-hop reputation links and hourly changes",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "memory_test",
+            "crosswinds_test",
+            "language_test"
+          ],
+          "scope": "Signed links and hourly adjustments can unlock an interaction now or later, even with the progression UI off. Independent conflict planning between groups remains open.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Character creation and point allocation",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "builds_test",
+            "production_ui_test",
+            "samples"
+          ],
+          "scope": "Choose one of up to twelve profiles or redistribute a budget across speech, repair and combat. Logical search compares preset paths. Custom allocations require playtesting.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Levels, perks and derived stats",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "builds_test",
+            "balance_test"
+          ],
+          "scope": "Data-defined XP intervals and level perks change skills, attack or protection. Bonuses are recomputed on restore to avoid double grants.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Merchants, economy and crafting",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "exchange_test",
+            "garden_test",
+            "samples"
+          ],
+          "scope": "Actors or ordinary objects can offer limited stock, buyback and recipes. Stock, station balances, inventory limits and skill requirements are checked on each transaction. Prices are authored. Automatic restocking and dynamic pricing are outside this scope.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Reputation propagation and faction conflict",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "diplomacy_test",
+            "exchange_test",
+            "garden_test"
+          ],
+          "scope": "Signed relationships transmit standing for up to six hops with cycle controls. Thresholds and a truce flag publish neutral, allied, conflict or ceasefire states. These can change access, dialogue and behavior. The author specifies each response.",
+          "closes_prior_gap": true
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Play distinct builds through the same campaign. Verify progression, skill gates, perk effects, inventory economy and faction consequences across restarts.",
+      "evidence": [
+        "state_test",
+        "game_test",
+        "walk_test",
+        "modules_test",
+        "brief_studio_test",
+        "district_walk_test",
+        "memory_test",
+        "crosswinds_test",
+        "language_test",
+        "builds_test",
+        "production_ui_test",
+        "samples",
+        "balance_test",
+        "exchange_test",
+        "garden_test",
+        "diplomacy_test"
+      ],
+      "next": "Keep trade conservation and relationship tests in the suite. Simulated supply chains and autonomous faction strategy are extensions.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "exchange_test",
+        "diplomacy_test",
+        "builds_test",
+        "garden_test"
+      ],
+      "closure_summary": "Maker and Host played the same observatory scenario, reached level two and used different perks to pass a skill gate. Buying components, crafting a lens, choosing an ending and restoring the save preserved stock, earned abilities and rival standings. A second scenario changed access and actor behavior across two zones."
+    },
+    {
+      "id": "G09",
+      "name": "Animation",
+      "status": "Partial",
+      "previous": "Spin, patrol, chase and float behaviors.",
+      "now": "Grove fits gestures to its humanoid skeleton, supports independent accessories and resolves one hand against a prop. The straight walking test now adjusts stride for actor scale. Speech still controls the jaw by amplitude.",
+      "verified": [
+        {
+          "deliverable": "Procedural body and facial motion",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Notice and talk reactions",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Weapon and drone motion",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Skeletal rigs, clips and retargeting",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "rig_test",
+            "production_ui_test"
+          ],
+          "scope": "Seventeen bones and skinned clothing share five clips across compact, regular and tall Grove bodies. Retargeting is limited to this family.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Blended locomotion, turns and combat transitions",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "rig_test",
+            "speech_test"
+          ],
+          "scope": "Distance-driven walking blends into idle, turn, speech and guard states. Planted ankle checks use flat, straight movement.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Foot placement and hand IK",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "ik_test",
+            "rig_test"
+          ],
+          "scope": "On three Grove body types, feet meet static steps and slopes, and a selected hand reaches for a nearby prop. Tests include preview, play, dialogue, turning, occlusion and unloaded targets. Moving platforms, fast pivots, two-handed grips and imported skeletons remain outside coverage.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Review and transfer fitted gestures",
+          "checkpoint": 5,
+          "release": "05F",
+          "closed": "2026-12-18",
+          "evidence": [
+            "retarget_test",
+            "fitting_english_test",
+            "lineup_test",
+            "motion_render"
+          ],
+          "scope": "Wave, point, salute and bow use independent motion snapshots. The comparison view places up to three performers at a shared scale. Across 72 transfers the tests sampled 10,872 poses. The source can change or be deleted without changing a copy.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [
+        "Expression and phoneme-driven facial animation"
+      ],
+      "closure_test": "Switch body types, locomotion states, props and spoken lines without foot sliding, invalid attachments or mismatched facial timing.",
+      "evidence": [
+        "art_test",
+        "game_test",
+        "rig_test",
+        "production_ui_test",
+        "speech_test",
+        "ik_test",
+        "retarget_test",
+        "fitting_english_test",
+        "lineup_test",
+        "motion_render"
+      ],
+      "next": "Add phoneme-aligned facial expressions and measure timing and foot sliding on extended animated routes.",
+      "closed_on": null
+    },
+    {
+      "id": "G10",
+      "name": "AI specialists",
+      "status": "Partial",
+      "previous": "Eight configurable browser roles.",
+      "now": "Twenty-nine game-design profiles and one editor-only profile share a configuration file. Focused proposals are scoped to one object. View controls are separate from game data. Pattern-based English works offline. The atlas specialist can change project texture settings independently of object appearance.",
+      "verified": [
+        {
+          "deliverable": "Role-specific instructions and permissions",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Scoped context and local inference",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Batch review, undo and rejection of stale proposals",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Plan multi-stage features with specialist handoffs",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "brief_test",
+            "model_test",
+            "brief_studio_test"
+          ],
+          "scope": "A live local director split a sign edit into writing and texture tasks. Explicit role assignments also operated on newly generated records. Workers see previously validated edits.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Autonomous execution, testing and bounded repair",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "brief_test",
+            "district_walk_test",
+            "cli"
+          ],
+          "scope": "Applies to the review draft only. A route failure triggers one return-pass repair for generated links. Invalid worker data permits two retries. Successful routes replay against fresh state. Only the author can approve the revision.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Generate a connected trail from a description",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "brief_test"
+          ],
+          "scope": "One three-zone description ran through a small local model. Review restored explicit marker colors and shapes. A separate test rejects authoring over an existing world with the Trail pattern.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Natural-language controls for every living-region setting",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "language_test",
+            "config_test",
+            "cli"
+          ],
+          "scope": "English and Brief support all new settings, routines, reactions and faction rules. A dedicated simulation specialist made two live scoped edits. Each valid proposal still needs author review.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Rehearse time and movement in a draft",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "timeline_test",
+            "daylight_test"
+          ],
+          "scope": "Advance five or thirty seconds, inspect positions and standings, reset or discard without changing the saved revision. This preview uses a stationary player and coarse steps.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Six additional specialist roles",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "production_test",
+            "production_ui_test"
+          ],
+          "scope": "Sculpting, surfaces, rigging, voices, progression and tactics have distinct instructions and edit permissions. Live queries exercised surface roughness and voice pitch. Other new roles used local validation fixtures.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Resolve conflicting proposals while preserving author intent",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "campaign_test",
+            "brief_test",
+            "config_test"
+          ],
+          "scope": "Conflicting changes stop by default. An explicit team instruction can keep the first or last proposal for one field. The review shows both values. Other fields and permission checks survive. Complex nested settings usually resolve as a whole field.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Three campaign specialists with scoped proposals",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "campaign_test",
+            "model_test"
+          ],
+          "scope": "Continuity, Translation and Archivist bring the total to 20 roles. A live local model changed one timer. Compiler and permission fixtures exercised the other two new roles.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Four scoped roles for game rules",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "specialists_test",
+            "config_test",
+            "garden_test"
+          ],
+          "scope": "Economy and diplomacy may propose their own project fields. Residents and deadlines may edit the chosen actor or objective. Four live local translations matched whole-world references. Mixed handoffs and permission failures were separately tested using controlled replies.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Three scoped world building specialists",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "site_roles_test",
+            "config_test",
+            "model_test"
+          ],
+          "scope": "Terrain, Architecture and Detail each propose a single English command for one selected field. Live local requests for snow, wider doorways and two distances reproduced the full expected worlds. The compiler rejected unauthorized fields and preserved unrelated records.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Partition specialist with scoped English controls",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_language_test",
+            "config_test",
+            "partition_studio_test"
+          ],
+          "scope": "The 28th configurable role changes partition settings only. Five live instructions set the grid, cache, prefetch distance, page budget and visible monitor. The complete result matched the expected design. Controlled English and Brief also handle turning these features off.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Natural-language editor settings with a separate specialist",
+          "checkpoint": 5,
+          "release": "05E",
+          "closed": "2026-12-18",
+          "evidence": [
+            "focus_english_test",
+            "focus_plan_test",
+            "config_test"
+          ],
+          "scope": "The new view-only specialist accepts search and selection requests, visible object count, preview radius, cache capacity and diagnostics. It receives no game records. A separate game specialist proposed a material edit on the selected object. Both matched the expected outcomes in live local trials.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Scoped character edits through the rigging specialist",
+          "checkpoint": 5,
+          "release": "05F",
+          "closed": "2026-12-18",
+          "evidence": [
+            "rig_specialist_test",
+            "fitting_english_test",
+            "production_test"
+          ],
+          "scope": "A local model set width, leg length, detail and a colored hand attachment in four separate requests. Validation rejects unrelated fields on recognized single-setting requests. Portable motion transfer uses the deterministic English path.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "A specialist for project texture settings",
+          "checkpoint": 5,
+          "release": "05G",
+          "closed": "2026-12-18",
+          "evidence": [
+            "atlas_specialist_test",
+            "texture_english_test"
+          ],
+          "scope": "The local model translated seven requests in one review. A replay reproduced all seven values. Tests rejected changes to world pages, mood, geometry, simulation and prop finishes. These targeted prompts leave mixed, open-ended planning unproven.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [
+        "Reliable mixed requests across long projects"
+      ],
+      "closure_test": "Give one paragraph describing a new multi-location quest. Have the engine plan, delegate, build, run, repair and report it repeatedly on unseen prompts with human review and no unauthorized edits.",
+      "evidence": [
+        "model_test",
+        "bridge",
+        "studio_test",
+        "workspace_test",
+        "brief_test",
+        "brief_studio_test",
+        "district_walk_test",
+        "cli",
+        "language_test",
+        "config_test",
+        "timeline_test",
+        "daylight_test",
+        "production_test",
+        "production_ui_test",
+        "campaign_test",
+        "specialists_test",
+        "garden_test",
+        "site_roles_test",
+        "partition_language_test",
+        "partition_studio_test",
+        "focus_english_test",
+        "focus_plan_test",
+        "rig_specialist_test",
+        "fitting_english_test",
+        "atlas_specialist_test",
+        "texture_english_test"
+      ],
+      "next": "Evaluate repeated, mixed instructions on unseen, multi-location projects. Measure recovery from ambiguity and unintended edits.",
+      "closed_on": null
+    },
+    {
+      "id": "G11",
+      "name": "World memory",
+      "status": "Closed",
+      "previous": "Whole-project snapshots with limited context.",
+      "now": "World facts have source links, time ranges, branches and marked exceptions. Retrieval adds related English terms. Explicit bindings permit selective repairs.",
+      "verified": [
+        {
+          "deliverable": "Search across records",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Reverse dependencies",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Missing-reference validation",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Incoming references and search for typed goals",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "goals_test",
+            "graph_test",
+            "brief_studio_test"
+          ],
+          "scope": "Goal references use stable target IDs, so the editor can flag missing targets and navigate to dependent records.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Trace actor destinations and reputation links",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "config_test",
+            "graph_test",
+            "language_test"
+          ],
+          "scope": "The graph indexes destination zones and faction links. It warns when a reaction has no return route. Geometry, timing and locked gates still require playtesting.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Lore facts with provenance and timeline",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "lore_test",
+            "campaign_ui_test"
+          ],
+          "scope": "Each recorded fact has a source field and fingerprint, a branch and a day range. The editor links back to the source. Games omit the author database on export.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Contradiction detection and narrative consistency",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "lore_test",
+            "campaign_test"
+          ],
+          "scope": "Checks cover explicit conflicting values with overlapping dates, stale sources, dependent text and protected exceptions. They cannot catch every inconsistency in free prose.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Change impact across independent branches",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "lore_test",
+            "campaign_ui_test"
+          ],
+          "scope": "A proposed change lists impacted facts and dependent fields. Reviewed one-hop repairs retain independent branches and intentional exceptions. An unrelated hand edit blocks replacement.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Indexed recall over 10,004 facts",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "lore_test"
+          ],
+          "scope": "A synthetic campaign exercised names, identifiers, multilingual aliases and a small concept vocabulary. Broader semantic retrieval remains open.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Semantic search at campaign scale",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "semantic_test",
+            "lore_test",
+            "campaign_ui_test"
+          ],
+          "scope": "An offline English index with 60,608 entries ranks related words and explains matches. It placed 732 intended results in the first five over 1,024 two-clue combinations. The test uses synthetic data and a fixed vocabulary. Review the source before changing a fact.",
+          "closes_prior_gap": true
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Seed contradictions and stale references in a large campaign. Retrieve the relevant facts, report causes and repair dependent records without erasing intentional exceptions.",
+      "evidence": [
+        "graph_test",
+        "studio_test",
+        "model_test",
+        "goals_test",
+        "brief_studio_test",
+        "config_test",
+        "language_test",
+        "lore_test",
+        "campaign_ui_test",
+        "campaign_test",
+        "semantic_test"
+      ],
+      "next": "Measure recall on previously unseen projects, multiple languages, ambiguous terms and longer passages. Preserve intentional disagreements.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "semantic_test",
+        "lore_test"
+      ],
+      "closure_summary": "At 10,006 facts, a branch and day query exposed conflicting claims, a stale source and an outdated dependent sign. English edits reduced the three warnings to zero. The deliberate lie, protected wording, sibling branch and future interval were unchanged."
+    },
+    {
+      "id": "G12",
+      "name": "Persistence",
+      "status": "Closed",
+      "previous": "Editor saves only.",
+      "now": "Focused edits reuse untouched pages and can undo or redo through verified manifests. Saves still depend on gameplay content. The full editor remains the route for explicit save migrations.",
+      "verified": [
+        {
+          "deliverable": "Atomic world edits and backup",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Game state save and load",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Corruption detection and world fingerprint checks",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "World revision migration with stable ID remaps",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "migration_test",
+            "brief_test",
+            "brief_studio_test",
+            "cli"
+          ],
+          "scope": "Author-approved chains of up to 32 revisions remap persistent IDs. Tests cover old saves, exports, stale approvals, incompatible changes and a delivery completed after a revision. Position safety and narrative continuity still require review.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Off-screen simulation snapshots, clocks and actor positions",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "memory_test",
+            "migration_test",
+            "life_test",
+            "stream_test",
+            "tidewatch_test"
+          ],
+          "scope": "Save clock, actor zones, positions, reaction state, patrol progress and pending movement. Compatible upgrades can introduce simulation or remap actors and zones. Path caches rebuild on load.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Preserve custom builds, ammunition and active speakers",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "builds_test",
+            "speech_test",
+            "production_ui_test",
+            "archive_walk_test"
+          ],
+          "scope": "The save carries the chosen ID, spent points, ammo counts, active dialogue and material flags. Some schema changes require a fresh playthrough.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Multiple named and automatic slots",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "saves_test",
+            "campaign_ui_test",
+            "samples"
+          ],
+          "scope": "Up to six named and six rotating automatic slots per save family, plus the existing quicksave. Time and travel triggers, backup fallback, damaged records and incompatible revisions are covered.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Long-campaign recovery and upgrade tests",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "saves_test",
+            "migration_test",
+            "memory_test",
+            "endurance_test"
+          ],
+          "scope": "30 accelerated game days, 390 automatic saves and two approved migrations preserved partial objectives, inventory, equipment, enemy outcomes, mobile actors and faction standings. Recovery tests simulate interrupted writes.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Cross-system save and migration coverage",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "garden_test",
+            "residents_test",
+            "exchange_test",
+            "migration_test",
+            "deadlines_test"
+          ],
+          "scope": "A live countdown, crafted item, shop balance and witnessed event survived restoration. A cosmetic upgrade preserved the attempt. Changing its duration required a new run.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Preserve saves through compatible site edits",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "site_migration_test",
+            "migration_test",
+            "highland_test"
+          ],
+          "scope": "A doorway save and a hillside actor survived cosmetic changes and explicit renames. Migrations reject changed terrain geometry and new or altered walls that could obstruct a saved position. Designers can still apply the edits and start a new run.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Project revisions and compatible saves across layout changes",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_store_test",
+            "partition_studio_test",
+            "partition_play_test",
+            "migration_test",
+            "saves_test"
+          ],
+          "scope": "Grove writes checked, immutable pages before switching the root manifest. Tests covered a stale editor, missing and corrupt pages, backup recovery, manifest history, export and conversion to one file. Changing the storage layout alone preserves save compatibility.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Streaming validation, atomic publication and exact history",
+          "checkpoint": 5,
+          "release": "05E",
+          "closed": "2026-12-18",
+          "evidence": [
+            "page_writer_test",
+            "focus_store_test",
+            "focus_plan_test",
+            "focus_desk_test"
+          ],
+          "scope": "The writer checks every payload in sequence and uses temporary storage to preserve the existing save identity rules. Tests covered cross-cell moves, creation, deletion, damaged pages, stale projects, 24-step undo, redo, aliases and copying. History retains root manifests.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [],
+      "closure_test": "Upgrade a populated campaign, reload older saves and recover from interrupted writes. Verify quest, entity, inventory and relationship continuity across revisions.",
+      "evidence": [
+        "state_test",
+        "game_test",
+        "workspace_test",
+        "walk_test",
+        "migration_test",
+        "brief_test",
+        "brief_studio_test",
+        "cli",
+        "memory_test",
+        "life_test",
+        "stream_test",
+        "tidewatch_test",
+        "builds_test",
+        "speech_test",
+        "production_ui_test",
+        "archive_walk_test",
+        "saves_test",
+        "campaign_ui_test",
+        "samples",
+        "endurance_test",
+        "garden_test",
+        "residents_test",
+        "exchange_test",
+        "deadlines_test",
+        "site_migration_test",
+        "highland_test",
+        "partition_store_test",
+        "partition_studio_test",
+        "partition_play_test",
+        "partition_compatibility",
+        "page_writer_test",
+        "focus_store_test",
+        "focus_plan_test",
+        "focus_desk_test"
+      ],
+      "next": "Keep testing old saves and damaged projects. Test concurrent editing and physical power loss separately. Retain old pages while open sessions or history may still refer to them.",
+      "closed_on": "2026-12-18",
+      "closure_evidence": [
+        "saves_test",
+        "migration_test",
+        "memory_test",
+        "campaign_ui_test"
+      ],
+      "closure_summary": "Earlier and later snapshots survived two migrations. Quest, character, inventory and faction state survived, and recovery restored a previous save after damage. Release 05B added restore tests for personal memories, timed attempts and stock."
+    },
+    {
+      "id": "G13",
+      "name": "Quality assurance",
+      "status": "Partial",
+      "previous": "Manual review and unit tests.",
+      "now": "The test suite measures editor memory and provides a reproducible rendered editing route alongside traversal, gameplay, local models and packaging checks. The earlier software frame trace missed two timing goals. The packed texture trial checks atlas payloads at each of 96 arrivals. Real device trials and a reproduced hosted build failure remain open.",
+      "verified": [
+        {
+          "deliverable": "Automatic quest route search",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Regression tests of the playable sample",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Synthetic region workload and repeated save checks",
+          "checkpoint": 1,
+          "closed": "2026-12-18"
+        },
+        {
+          "deliverable": "Keyboard traversal of two generated districts",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "district_walk_test",
+            "brief_test"
+          ],
+          "scope": "The two known routes covered 59.9 meters, gate rejection, a wrong-order interaction, a return trip after reloading, and a single quest payout. The route driver uses known coordinates.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Failure replay tied to engine and source versions",
+          "checkpoint": 2,
+          "closed": "2026-12-18",
+          "evidence": [
+            "replay",
+            "cli"
+          ],
+          "scope": "A deliberate local failure repeated on an isolated project. A changed source tree was refused. A GitHub Actions workflow is included. Hosted execution has not been verified.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Active and offscreen benchmarks with measured work",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "living_bench_test",
+            "stream_test"
+          ],
+          "scope": "Separate headless workloads exercise 16,384 simple props and 2,048 scheduled actors. All actor positions were checked after promotion. Timings are host-specific and exclude rendered frame costs.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Play two English-authored worlds with all RPG modules off",
+          "checkpoint": 3,
+          "closed": "2026-12-18",
+          "evidence": [
+            "tidewatch_test",
+            "crosswinds_test",
+            "cli"
+          ],
+          "scope": "Keyboard tests exercise a continuous walk, save and resume, an immediate solution and a delayed one. A clean process also loads a pack after a command-line clock edit.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Run exported examples with isolated game resources",
+          "checkpoint": 4,
+          "closed": "2026-12-18",
+          "evidence": [
+            "samples",
+            "archive_walk_test",
+            "production_ui_test"
+          ],
+          "scope": "Build seven packs from source. Launch the voiced puzzle and the encounter in separate processes outside the project, then verify the embedded voice files, speaker switch, material change, build choice, weapon and ammo.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Autonomous 3D navigation on unseen worlds",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "walkthrough_test",
+            "endurance_test"
+          ],
+          "scope": "A keyboard driver uses live physics to approach targets, avoid obstacles and complete interactions. Ten generated maps, authored routes and a blocked target were exercised. The driver is bounded, mostly flat and does not plan combat or jumps.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Long sessions and randomized state exploration",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "fuzz_test",
+            "saves_test",
+            "endurance_test"
+          ],
+          "scope": "60 seeded sessions across five games exercised 3,840 accepted operations and replayed after serialization. Separate runs exercised prolonged simulated state and continuous movement with recovery. Multi-hour physical hardware testing remains open.",
+          "closes_prior_gap": true
+        },
+        {
+          "deliverable": "Performance limits and reproducible rendered evidence",
+          "checkpoint": 5,
+          "closed": "2026-12-18",
+          "evidence": [
+            "profile_test"
+          ],
+          "scope": "The 180-frame trace records model turnover, frame time, memory and CPU render work. The checker correctly flagged two misses and an unavailable hardware GPU metric. Target hardware limits remain open.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Keyboard play through a timed trading puzzle",
+          "checkpoint": 5,
+          "release": "05B",
+          "closed": "2026-12-18",
+          "evidence": [
+            "garden_test",
+            "walkthrough_test",
+            "samples"
+          ],
+          "scope": "The navigator chose the satchel, two purchases, a crafting action and the flower without manually supplied waypoints. The exported game independently executed the same outcome. An editor-to-play test added failure and recovery.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Keyboard route testing over a heightfield",
+          "checkpoint": 5,
+          "release": "05C",
+          "closed": "2026-12-18",
+          "evidence": [
+            "walkthrough_test",
+            "highland_test",
+            "samples"
+          ],
+          "scope": "The route driver follows terrain with short capsule sweeps and adjusts its aim to the target's height. It completed Ridge House in a stock player controller. A second test applied edits in the studio, passed both entrances, triggered the keeper and restored a save.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Large-world traversal in a separate packaged game",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_scale_test",
+            "partition_play_test",
+            "samples"
+          ],
+          "scope": "Weather Archive crossed seven streaming boundaries on foot. A second process verified 96 portal trips and chart interactions with a four-page cache, then restored the survey midway. The generated dataset measures logical correctness on a regular grid.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Rendered page measurements and command-line checks",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_tools_test",
+            "page_cache_test",
+            "profile_test"
+          ],
+          "scope": "The profiler accepts English budgets for cached pages, active records, waits, reads, errors, hits and evictions. A 100-frame software-rendered route passed its eight page and movement checks. Five other testing tools accept partitioned designs.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Cross-genre design and export compatibility",
+          "checkpoint": 5,
+          "release": "05D",
+          "closed": "2026-12-18",
+          "evidence": [
+            "partition_compatibility",
+            "samples"
+          ],
+          "scope": "All eleven example designs retained their data and gameplay fingerprints through partitioning, saving and conversion back to one file. Each partitioned pack opened in a fresh Godot process. Six ran additional interactions.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Paired authoring memory benchmark and 96-zone browsing trial",
+          "checkpoint": 5,
+          "release": "05E",
+          "closed": "2026-12-18",
+          "evidence": [
+            "focus_memory",
+            "page_lens_test",
+            "page_writer_test"
+          ],
+          "scope": "Three pairs of Linux Godot processes compared the same distant edit through reopening. Every resulting design and gameplay fingerprint agreed. A separate tour visited 96 stations with a four-page cache.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Rendered editing and cold-reopen check",
+          "checkpoint": 5,
+          "release": "05E",
+          "closed": "2026-12-18",
+          "evidence": [
+            "focus_render",
+            "focus_desk_test",
+            "focus_store_test"
+          ],
+          "scope": "The rendered Godot interface completed 26 checks including copy, index-only search, partial preview, transformation, apply, undo, redo, cache replacement and reopening. The software-rendered demonstration measures behavior and leaves hardware performance open.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Rendered review and packed motion regression",
+          "checkpoint": 5,
+          "release": "05F",
+          "closed": "2026-12-18",
+          "evidence": [
+            "motion_render",
+            "lineup_test",
+            "partition_compatibility",
+            "samples",
+            "focus_examples"
+          ],
+          "scope": "First Light exercises side-by-side comparison, orbit, pause, a failed budget proposal, detail reduction, gesture transfer, undo and redo. All twelve small examples repacked and reopened. Seven have an interactive packed check.",
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Packed texture checks across 96 zones",
+          "checkpoint": 5,
+          "release": "05G",
+          "closed": "2026-12-18",
+          "evidence": [
+            "texture_scale",
+            "partition_scale_test",
+            "texture_stream_test"
+          ],
+          "scope": "A temporary 6,241-prop world uses 384 distinct recipes on 6,144 gauges. The player checked three nearby tiles and a fourth deferred recipe at each arrival. Each transition released the previous atlas. These were headless trips through arrival areas.",
+          "closes_prior_gap": false
+        }
+      ],
+      "remaining": [
+        "Rendered CPU/GPU budgets, memory and streaming traces",
+        "Continuous integration with failure reproduction"
+      ],
+      "closure_test": "Run generated agents through new maps and campaign branches, save minimal reproductions of failures and flag real frame-time, memory and logic regressions on target devices.",
+      "evidence": [
+        "walk_test",
+        "explorer_test",
+        "regions",
+        "graph_test",
+        "district_walk_test",
+        "brief_test",
+        "replay",
+        "cli",
+        "living_bench_test",
+        "stream_test",
+        "tidewatch_test",
+        "crosswinds_test",
+        "samples",
+        "archive_walk_test",
+        "production_ui_test",
+        "walkthrough_test",
+        "endurance_test",
+        "fuzz_test",
+        "saves_test",
+        "profile_test",
+        "garden_test",
+        "highland_test",
+        "partition_scale_test",
+        "partition_play_test",
+        "partition_tools_test",
+        "page_cache_test",
+        "partition_compatibility",
+        "focus_memory",
+        "page_lens_test",
+        "page_writer_test",
+        "focus_render",
+        "focus_desk_test",
+        "focus_store_test",
+        "motion_render",
+        "lineup_test",
+        "focus_examples",
+        "texture_scale",
+        "texture_stream_test"
+      ],
+      "next": "Run sustained tests on declared target devices. Collect CPU, GPU, streaming and memory traces. Demonstrate hosted CI failure recovery against archived inputs.",
+      "closed_on": null
+    }
+  ],
+  "summary": "Textures passed their acceptance test. Grove now shares finishes between objects, streams them within a budget and swaps one material during play. The next animation gap is matching expressions and mouth shapes to speech.",
+  "baseline": {
+    "checkpoint": 5,
+    "release": "05F",
+    "verified_before": 130,
+    "closed_in_checkpoint": 1,
+    "unfinished": 5
+  },
+  "findings": [
+    {
+      "title": "Change one object in Play",
+      "detail": "Bloom and Echo shared a ceramic layer. After pressing E, the bottle kept its old slot and the vase used brass. Nine objects used five layers, up from four. The measured allocation rose from 682.7 to 853.3 KiB under a 1 MiB limit.",
+      "tests": [
+        "texture_render",
+        "texture_studio_test",
+        "samples"
+      ]
+    },
+    {
+      "title": "Protect neighboring textures",
+      "detail": "The software GL probe sampled seven mip levels in both arrays. Its largest channel error was one unit on a 0–255 scale. After a replacement, all 7,056 samples from the neighboring layer were unchanged.",
+      "tests": [
+        "texture_atlas_render",
+        "texture_atlas_test"
+      ]
+    },
+    {
+      "title": "Store fewer bytes",
+      "detail": "Zstd reduced the tested tile files from 1,235,112 to 780,870 bytes. The 36.78% saving applies to storage. After decoding, both modes need the same space. All 158 tested mip images had matching opposite edges.",
+      "tests": [
+        "texture_tile_test",
+        "texture_jobs_test",
+        "texture_bake_test"
+      ]
+    },
+    {
+      "title": "Keep materials consistent through travel",
+      "detail": "A 32.96 m walk through Echo Kiln used two console interactions, two portals and a saved state. The test checked packed pixels for seven recipes and performed 54 readbacks. Four 64-pixel slots fit within 176 KiB.",
+      "tests": [
+        "surface_trial_test",
+        "surface_trial_render"
+      ]
+    },
+    {
+      "title": "Enforce both limits during travel",
+      "detail": "The 96-zone arrival test loaded 288 distinct packed materials. One far material per arrival used its fallback. Atlas allocation peaked at 131,064 of 133,120 bytes. The separate world-page cache peaked at four pages.",
+      "tests": [
+        "texture_scale",
+        "texture_stream_render"
+      ]
+    },
+    {
+      "title": "Check editor and pack compatibility",
+      "detail": "All thirteen small examples passed their partition round trips, packed startup and focused editing tests. Eight also ran packed interactions. The original empty sky still opens without sample content.",
+      "tests": [
+        "partition_compatibility",
+        "focus_examples",
+        "samples",
+        "studio_test"
+      ]
+    },
+    {
+      "title": "Keep the hardware test open",
+      "detail": "The rendered checks used Mesa software OpenGL. The budget measures the two texture banks with mips. It excludes worker memory, driver overhead, delayed frees and unrelated scene assets. The earlier frame profile still has two missed timing goals.",
+      "tests": [
+        "texture_render",
+        "texture_stream_render",
+        "profile_test"
+      ]
+    }
+  ],
+  "release": "05G"
+}

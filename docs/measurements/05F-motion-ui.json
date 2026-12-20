@@ -1,0 +1,37 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "backend": "OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)",
+  "probe_sha256": "3323b01c088d4cf2f760e18bc43f53df02c5727f7259b29fd135cbf061b425dc",
+  "result": {
+    "checks": 26,
+    "draws": 854,
+    "events": {
+      "brief": 4,
+      "compare": 44,
+      "limit": 334,
+      "orbit": 177,
+      "refit": 409,
+      "salute": 601,
+      "transfer": 508,
+      "undo": 755
+    },
+    "failures": 0,
+    "geometry": {
+      "after": 12108,
+      "before": 14664,
+      "full": 4412,
+      "simple": 1856
+    }
+  },
+  "frames": {
+    "wave": {
+      "frame": 102,
+      "sha256": "56446ce9b9538f267787b2526b33335d8f1d52810768b89862063077d7316341"
+    },
+    "salute": {
+      "frame": 627,
+      "sha256": "4642882bceadf34949ae5bdae3b2436790a5bdc6eac3b3a5b510528899a68cb7"
+    }
+  },
+  "source_sha256": "ce70d349bf6f203e10abc21e229b4636dcedc812dc339f1e1eb13bec91164794"
+}

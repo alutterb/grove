@@ -1,0 +1,52 @@
+Call the game "Borrowed Sun".
+Disable combat, inventory, journal and progression.
+Set the theme to cozy, standard graphics, poetic.
+Start in Main at (0, 7).
+Set the style of Main to oasis.
+Set the description of Main to "Come close. Let a flower open, then press E to share its pollen. Touch again to trade moonlight for sun."
+
+Create a design named Honey sized (1.55, 2.35, 0.88) at (0, 0).
+Add a dark rod named Pot to Honey from (0, 0, 0) to (0, 0.41, 0) with radius 0.26 and tip 0.36.
+Add a trim ring named Foot to Honey at (0, 0.05, 0) around y with radius 0.26 and tube 0.04.
+Add a trim ring named Lip to Honey at (0, 0.42, 0) around y with radius 0.36 and tube 0.058.
+Add a body rod named Stem to Honey from (0, 0.4, 0) to (0, 1.57, 0) with radius 0.069 and tip 0.045.
+Add a body ball named Leaves to Honey at (0.27, 0.61, 0.04) sized (0.68, 0.18, 0.21) rotated (0, 0, 24) repeat 4 times around y at (0, 0, 0).
+Add a body ball named Sprigs to Honey at (-0.17, 0.79, -0.03) sized (0.48, 0.16, 0.19) rotated (0, 0, -35) repeat 4 times around y at (0, 0, 0).
+Add an accent ball named Outer to Honey at (0, 2.01, -0.08) sized (0.34, 0.69, 0.16) rotated (-15, 0, 9) repeat 10 times around z at (0, 1.56, 0).
+Add a light ball named Inner to Honey at (0.092, 1.91, 0.064) sized (0.26, 0.51, 0.18) rotated (12, 0, -22) repeat 10 times around z at (0, 1.56, 0).
+Add a body ball named Heart to Honey at (0, 1.56, 0.16) sized (0.51, 0.51, 0.28).
+Add a trim ball named Pollen to Honey at (0.194, 1.56, 0.246) sized (0.079, 0.072, 0.081) repeat 8 times around z at (0, 1.56, 0).
+Create a copy of Honey named Peony at (-2.14, -0.65).
+Create a copy of Honey named Larkspur at (2.14, -0.65).
+Create a copy of Honey named Comet at (-4.28, 0).
+Create a copy of Honey named Iris at (4.28, 0).
+Create a copy of Honey named Bluebell at (-6.42, 0.65).
+Create a copy of Honey named Papaya at (6.42, 0.65).
+
+Create component Daydream with warmth = 1, coral = 0.31, indigo = 0.055, rate = 0.66, radius = 3.55, delay = 0.
+For Daydream set state bloom = 0, moon = 0, pollen = 0, pulse = 0, drift = 0.
+On use of Daydream set flag_moonlight = not flag_moonlight, flag_pollinated = flag_pollinated or bloom >= 0.95, pulse = 1.
+On tick of Daydream set bloom = saturate(bloom + dt * choose(distance < radius, rate, choose(pollen > delay, 0.7 * rate, -0.18))), moon = mix(moon, flag_moonlight, saturate(3 * dt)), pollen = pollen + flag_pollinated * dt, pulse = max(0, pulse - dt), drift = 0.03 * sin(time * 2 + delay * 3) + 0.25 * pulse.
+For Daydream set shader lift = smoothstep(0.45, 1.95, y) * (drift - 0.74 * (1 - bloom)) + 0.15 * sin(x * 4 + time * 3) * smoothstep(1.1, 2.3, y) * bloom.
+For Daydream set shader red = choose(y < 0.47, 0.54 + 0.22 * sin(y * 39), mix(0.026, choose(length2(x, y - 1.56) < 0.245, 1, mix(0.14, mix(warmth, indigo, moon), bloom) * (0.73 + 0.27 * step(0, z))), smoothstep(0.91, 1.19, y))).
+For Daydream set shader green = choose(y < 0.47, 0.22 + 0.16 * sin(y * 39), mix(0.34, choose(length2(x, y - 1.56) < 0.245, 0.76, mix(0.42, coral, bloom) + 0.22 * smoothstep(0.39, 0.73, length2(x, y - 1.56))), smoothstep(0.91, 1.19, y))).
+For Daydream set shader blue = choose(y < 0.47, 0.095, mix(0.15, choose(length2(x, y - 1.56) < 0.245, 0.15, mix(0.36, mix(indigo, warmth, moon), bloom) * (0.73 + 0.27 * step(0, z))), smoothstep(0.91, 1.19, y))).
+For Daydream set shader glow = smoothstep(0.8, 1.18, y) * (0.16 + 0.16 * sin(time * 3 + delay) + pulse + 0.34 * step(length2(x, y - 1.56), 0.20)).
+Test Daydream after 40 ticks of 0.05 seconds at distance 2 expect bloom = 1.
+Test Daydream after 40 ticks of 0.05 seconds at distance 8 expect bloom = 0.
+Test Daydream after 1 use expect flag_moonlight = true, flag_pollinated = false, pulse = 1.
+Test Daydream after 80 ticks of 0.05 seconds at distance 8 with flag_pollinated = true expect bloom = 1.
+Attach Daydream to Honey.
+Attach Daydream to Peony with rate = 0.77, coral = 0.068, indigo = 0.32, delay = 0.22.
+Attach Daydream to Larkspur with rate = 0.58, warmth = 0.21, coral = 0.43, indigo = 0.98, delay = 0.48.
+Attach Daydream to Comet with coral = 0.53, indigo = 0.035, delay = 0.90.
+Attach Daydream to Iris with warmth = 0.53, coral = 0.13, indigo = 0.99, delay = 1.18.
+Attach Daydream to Bluebell with warmth = 0.09, coral = 0.74, indigo = 0.88, delay = 1.48.
+Attach Daydream to Papaya with coral = 0.13, indigo = 0.04, delay = 1.72.
+
+Create 11 potted plants named Bracken in 11 columns at (-10, -2.7) spaced 2 meters apart with seed 7 and forest palette.
+Create 10 potted plants named Fern in 10 columns at (-9, -4.3) spaced 2 meters apart with seed 11 and lagoon palette.
+Add a tree named Willow in Main at (-3.4, -4).
+Add a tree named Hazel in Main at (3.4, -4).
+Add an amber lantern named Wisp in Main at (-1.1, -2).
+Add an amber lantern named Flame in Main at (1.1, -2).

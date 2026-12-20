@@ -1,0 +1,26 @@
+Call the game "Signal Atlas". Disable combat, inventory, journal and progression.
+Set the theme to dreamlike, standard graphics, poetic. Link Main (oasis) to Summit (desert).
+Start in Main at (0, 6). Start the clock at 17:20. Set clock rate to 0.5 minutes per second. Enable daylight and navigation.
+Name save slot 1 Before departure. Name save slot 2 After the signal. Keep 3 autosaves. Autosave every 2 minutes. Autosave on travel.
+Add an actor named Pia in Main at (0, 2.8). Rig Pia as a tall traveler. Color Pia teal. Give Pia a warm voice.
+Add a line named Crossing for Pia: "I can hear the whales from here. Go through the gate and light the beacon for them."
+Add a choice "I will send the signal." to Crossing then set promised true.
+Add a choice "I want to listen." to Crossing then set waiting true.
+Add variant Farewell to Crossing when promised is true: "Safe passage. The beacon is on the summit."
+Set source language to en. Set dialogue language to en.
+Translate Crossing into es as "Desde aquí oigo a las ballenas. Cruza la puerta y enciende la baliza para ellas."
+Translate choice "I will send the signal." of Crossing into es as "Enviaré la señal."
+Translate choice "I want to listen." of Crossing into es as "Quiero escuchar."
+Translate variant Farewell of Crossing into es as "Buen viaje. La baliza está en la cima."
+Add a sign named Log in Main at (-3, 1). Set the text of Log to "Pia grew up in Stillwater. The whales return here every summer."
+Record fact haven: Pia's home is "Stillwater" from props.log.text. Also find fact haven by "harbor".
+Use fact haven in zones.main.description as "Welcome to {value}. Speak with Pia before crossing."
+Add a fluted urn named Basin in Main at (3, 1). Finish Basin with glazed cobalt ceramic.
+Add a blue lantern named Blue in Main at (-2.1, 3.3). Add a gold lantern named Amber in Main at (2.1, 3.3).
+Add a tree named Bay in Main at (-5, -3). Add a tree named Cedar in Main at (6, -2).
+Add a spire named Mast in Main at (3, -6). Finish Mast with brushed brass. Set the mesh size of Mast to (1.5, 4, 1.5).
+Require promised is true for main_to_summit.
+Add a gold lantern named Beacon in Summit at (0, 1). Add a rock named Cairn in Summit at (4.5, -2).
+Add a column named East in Summit at (3, 1). Finish East with marble. Add a column named West in Summit at (-3, 1). Finish West with marble.
+Set the description of Summit to "Light the beacon and wait for the reply."
+To finish, enter Summit then use Beacon. When Finish is complete set sent true.

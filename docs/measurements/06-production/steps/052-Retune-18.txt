@@ -1,0 +1,4 @@
+Set the text of props.score171 to "Movement 18 / Copper Weir.".
+Change fact phrase171 to "Copper Weir".
+Confirm source for fact phrase171.
+Repair fact phrase171.

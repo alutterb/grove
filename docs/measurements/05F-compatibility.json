@@ -1,0 +1,199 @@
+{
+  "engine": "4.8.stable.official.6b1d9928d",
+  "scripts": {
+    "docs/measurements/compatibility.gd": "abdd778f832f738cf990a71859bc052027419673c87541f761c28b6f2c27440e",
+    "docs/measurements/compatibility_player.gd": "bf7ca334c96a5553ec3239f519ea55112eed9a6458f9880a493528c6183941e5",
+    "tools/partition_compatibility.py": "727a6ab0b755d33d4cb8b0f224f492c0ffe609287d6525322df4c1667e796478"
+  },
+  "source_sha256": "ce70d349bf6f203e10abc21e229b4636dcedc812dc339f1e1eb13bec91164794",
+  "results": [
+    {
+      "capacity": 8,
+      "fingerprint": "393e714074c35c9d4c2336f97b0277d1622b503afd2233ddb5810023f8ada1d3",
+      "name": "sky_post",
+      "props": 38,
+      "title": "Sky Post",
+      "zones": 2,
+      "boot": {
+        "capacity": 8,
+        "peak": 8,
+        "pinned": 20,
+        "title": "Sky Post",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play Sky Post"
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "555a2b2d748472f90afc9568321119a12fe4bc53985482fe41aeefea9340932d",
+      "name": "ridge_house",
+      "props": 17,
+      "title": "Ridge House",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 17,
+        "title": "Ridge House",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play Ridge House"
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "f13171465a182d3e8b142592961e3c816827a9df08870f0db6ef6feefa4371ee",
+      "name": "prism_garden",
+      "props": 13,
+      "title": "Prism Garden",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 13,
+        "title": "Prism Garden",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play Prism Garden"
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "795c735b4525a9194fe533e3af78eaa0069eb318f9652d13a6d6a9047131eedc",
+      "name": "signal_atlas",
+      "props": 13,
+      "title": "Signal Atlas",
+      "zones": 2,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 8,
+        "title": "Signal Atlas",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play Signal Atlas"
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "db4487f77d69deb66d02b8d2c1600203c3ed92b96267d77bf15a4ef72b4f7b81",
+      "name": "sun_archive",
+      "props": 15,
+      "title": "Sun Archive",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 15,
+        "title": "Sun Archive",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play Sun Archive"
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "45ddaa8d97128d8923727dfeaf8e3f97170f84e35a69a44a11c425571ce37798",
+      "name": "relay_arena",
+      "props": 8,
+      "title": "Relay Arena",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 8,
+        "title": "Relay Arena",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play Relay Arena"
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "3b7240cd69dcfc2d2d125547dd3b92c562d41628650d0e4592770aa529094b1f",
+      "name": "tidewatch",
+      "props": 28,
+      "title": "Tidewatch",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 11,
+        "title": "Tidewatch",
+        "zone": "main"
+      }
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "b1b4f23c97e56fb7790a404074e8594d9bb577826812a8ff584be05f6d1aaf49",
+      "name": "crosswinds",
+      "props": 6,
+      "title": "Crosswinds",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 6,
+        "title": "Crosswinds",
+        "zone": "main"
+      }
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "a4bff2c23b9375f110832cef2bad27e9325bb223adb1ed76bb50ff6a52c1db8f",
+      "name": "glass_choir",
+      "props": 15,
+      "title": "Glass Choir",
+      "zones": 3,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 6,
+        "title": "Glass Choir",
+        "zone": "main"
+      }
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "96c5f53f7d61a9df066912211a5e72003104a9a632876c8df2f9b810a3bcbcd7",
+      "name": "salt_line",
+      "props": 12,
+      "title": "Salt Line",
+      "zones": 3,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 4,
+        "title": "Salt Line",
+        "zone": "main"
+      }
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "0a59ffeb31dea801b9e6c1d38ae36261863f175f48c14830442e896d74d38086",
+      "name": "last_relay",
+      "props": 28,
+      "title": "The Last Relay",
+      "zones": 2,
+      "boot": {
+        "capacity": 2,
+        "peak": 2,
+        "pinned": 16,
+        "title": "The Last Relay",
+        "zone": "relay"
+      }
+    },
+    {
+      "capacity": 2,
+      "fingerprint": "336bd09f5983601efe8f2de8d07a36ab4c30d4391613d34d3039d90b4630151d",
+      "name": "first_light",
+      "props": 1,
+      "title": "First Light",
+      "zones": 1,
+      "boot": {
+        "capacity": 2,
+        "peak": 1,
+        "pinned": 1,
+        "title": "First Light",
+        "zone": "main"
+      },
+      "interaction": "Verified packed play First Light"
+    }
+  ],
+  "passed": true
+}

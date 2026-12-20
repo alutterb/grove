@@ -1,0 +1,39 @@
+Create a design named Haven sized (2.96, 3.74, 2.96) at (-9, 3).
+Add a dark rod named Bedrock to Haven from (0, 0, 0) to (0, 0.1, 0) with radius 0.86 and tip 0.82.
+Add a light rod named Terrace to Haven from (0, 0.1, 0) to (0, 0.2, 0) with radius 0.8 and tip 0.775.
+Add a trim rod named Deck to Haven from (0, 0.2, 0) to (0, 0.25, 0) with radius 0.83 and tip 0.83.
+Add a light box named Threshold to Haven at (0, 0.045, 0.899) sized (0.56, 0.09, 0.283) with bevel 0.013.
+Add a light box named Step to Haven at (0, 0.13, 0.823) sized (0.51, 0.08, 0.221) with bevel 0.012.
+Add a trim rod named Pillars to Haven from (0.313, 0.245, 0.542) to (0.313, 1.056, 0.542) with radius 0.058 and tip 0.043 repeat 6 times around y at (0, 0, 0).
+Add a dark rod named Shoes to Haven from (0.313, 0.248, 0.542) to (0.313, 0.348, 0.542) with radius 0.087 and tip 0.069 near only repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Capitals to Haven from (0.313, 0.951, 0.542) to (0.313, 1.056, 0.542) with radius 0.059 and tip 0.099 repeat 6 times around y at (0, 0, 0).
+Add a dark box named Hanger to Haven at (0, 0.944, 0) sized (0.066, 0.226, 0.069) with bevel 0.009.
+Add an accent rod named Gong to Haven from (0, 0.611, -0.035) to (0, 0.611, 0.035) with radius 0.268 and tip 0.268.
+Add a dark ring named Inscription to Haven at (0, 0, 0.034) around z with radius 0.225 and tube 0.013 relative to Gong near only.
+Add a trim ball named Seal to Haven at (0, 0, 0) sized (0.186, 0.186, 0.143) relative to Gong.
+Add a trim rod named Beam to Haven from (0, 1.044, 0) to (0, 1.106, 0) with radius 0.743 and tip 0.884.
+Add a light ball named Lanterns to Haven at (0, 0.995, 0.755) sized (0.122, 0.219, 0.122) varying 14 percent near only repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Eaves to Haven from (0, 1.103, 0) to (0, 1.147, 0) with radius 0.995 and tip 1.016.
+Add a body rod named Roof to Haven from (0, 1.144, 0) to (0, 1.283, 0) with radius 1.028 and tip 0.624.
+Add a body rod named Pitch to Haven from (0, 1.28, 0) to (0, 1.523, 0) with radius 0.631 and tip 0.398.
+Add a dark rod named Ridges to Haven from (0, 1.501, 0.42) to (0, 1.277, 0.625) with radius 0.026 and tip 0.033 repeat 6 times around y at (0, 0, 0).
+Add a dark rod named Rafters to Haven from (0, 1.28, 0.623) to (0, 1.177, 0.967) with radius 0.033 and tip 0.041 repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Spurs to Haven from (0, 1.175, 0.953) to (0, 1.266, 1.103) with radius 0.044 and tip 0.009 repeat 6 times around y at (0, 0, 0).
+Add a light rod named Chamber to Haven from (0, 1.514, 0) to (0, 1.826, 0) with radius 0.384 and tip 0.384.
+Add a trim rod named Mullions to Haven from (0, 1.505, 0.384) to (0, 1.832, 0.384) with radius 0.033 and tip 0.031 repeat 6 times around y at (0, 0, 0).
+Add a trim ring named Balcony to Haven at (0, 1.543, 0) around y with radius 0.386 and tube 0.032.
+Add a dark rod named Soffit to Haven from (0, 1.77, 0) to (0, 1.832, 0) with radius 0.422 and tip 0.734.
+Add an accent rod named Gilding to Haven from (0, 1.831, 0) to (0, 1.863, 0) with radius 0.754 and tip 0.773.
+Add a body rod named Canopy to Haven from (0, 1.862, 0) to (0, 2.001, 0) with radius 0.782 and tip 0.404.
+Add a body rod named Summit to Haven from (0, 1.999, 0) to (0, 2.345, 0) with radius 0.408 and tip 0.079.
+Add a dark rod named Crown to Haven from (0, 2.329, 0.092) to (0, 1.999, 0.407) with radius 0.022 and tip 0.029 repeat 6 times around y at (0, 0, 0).
+Add a dark rod named Fluting to Haven from (0, 2.005, 0.4) to (0, 1.899, 0.716) with radius 0.029 and tip 0.033 repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Petals to Haven from (0, 1.897, 0.702) to (0, 1.964, 0.834) with radius 0.036 and tip 0.009 repeat 6 times around y at (0, 0, 0).
+Add an accent rod named Pinnacle to Haven from (0, 2.319, 0) to (0, 2.69, 0) with radius 0.054 and tip 0.007.
+Add an accent ball named Pearl to Haven at (0, 2.375, 0) sized (0.19, 0.153, 0.19) varying 9 percent.
+Add a trim ball named Jewel to Haven at (0, 2.488, 0) sized (0.113, 0.087, 0.113) varying 12 percent near only.
+Set the body color of Haven to #197C79.
+Set the trim color of Haven to #AB382E.
+Set the accent color of Haven to #F2B551.
+Set the light color of Haven to #FFE4A9.
+Set the dark color of Haven to #20334D.

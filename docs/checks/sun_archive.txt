@@ -1,0 +1,4 @@
+Check the world.
+Expect an actor named Mina in Sun Court.
+Keep at least 2 actors.
+Complete Listen within 30 seconds.

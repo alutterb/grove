@@ -1,0 +1,209 @@
+@tool
+extends RefCounted
+## The index is never a candidate game document. All writes carry explicit, complete deltas.
+const Store=preload("res://addons/grove/focus_store.gd")
+const Plan=preload("res://addons/grove/focus_plan.gd")
+const Words=preload("res://addons/grove/focus_english.gd")
+const Settings=preload("res://runtime/settings.gd")
+const DEFAULTS={"cache":4,"limit":24,"radius":20,"stats":true}
+var store=Store.new()
+var options=DEFAULTS.duplicate()
+var selected=""
+var zone=""
+var query=""
+var pending={}
+var origin=Vector2.ZERO
+var mounted={}
+var lens:
+	get:return store.lens
+
+func open(path:String,preferences:Dictionary={})->String:
+	options=DEFAULTS.duplicate()
+	for key in DEFAULTS:
+		if not preferences.has(key): continue
+		var v=preferences[key]
+		if key=="stats":
+			if v is bool: options.stats=v
+		elif (v is int or v is float) and v>=1 and v<=int({"cache":64,"limit":256,"radius":2048}[key]) and floor(v)==v:
+			options[key]=int(v)
+	var err=store.open(path,options.cache)
+	if err:return err
+	selected=""
+	zone=lens.world.start
+	origin=_vec(lens.world.spawn)
+	query=""
+	pending={}
+	mounted={}
+	return ""
+
+func _vec(pos:Array)->Vector2:
+	return Vector2(float(pos[0]),float(pos[1]))
+
+func _target(name:String)->Dictionary:
+	var key=name.strip_edges().to_lower().trim_prefix("props.")
+	if lens.world.props.has(key): return {"id":key}
+	var results=lens.search(key,"",2)
+	if results.total==1:return {"id":results.ids[0]}
+	var exact=[]
+	for id in lens.world.props:
+		if lens.world.props[id].name.to_lower()==key: exact.append(id)
+	if exact.size()==1:return {"id":exact[0]}
+	return {"error":"Several objects match. Choose an object from the list or use its full ID." if results.total>1 else "No object matches “"+name+"”.","find":key}
+
+func choose(id:String)->String:
+	if pending:return "Apply or discard the current proposal first."
+	var item=lens.world.props.get(id)
+	if item==null:return "Choose an indexed object."
+	var fetched=lens.fetch(id)
+	if fetched.has("error"):return fetched.error
+	zone=item.zone
+	origin=_vec(item.pos)
+	selected=id
+	return ""
+
+func browse(place:String,at:Vector2)->void:
+	if pending:return
+	zone=place
+	origin=at
+	selected=""
+	query=""
+
+func commands(ops:Array)->Dictionary:
+	if pending:return {"error":"Apply or discard the current proposal first."}
+	if ops.is_empty():return {"error":"Describe a change or choose an object."}
+	if ops.size()==1:
+		match ops[0].kind:
+			"mode":return {"mode":ops[0].value}
+			"undo","redo":return {"history":ops[0].kind=="undo"}
+			"clear_cache":
+				lens.clear_cache()
+				return {"cleared":true}
+	var cfg=options.duplicate()
+	var id=selected
+	var search_text=query
+	var edits=PackedStringArray()
+	var refocus=false
+	var scene_change=false
+	var searching=false
+	for op in ops:
+		if op.kind!="edit" and not edits.is_empty():
+			return {"error":"Place all editor controls before the object description."}
+		match op.kind:
+			"cache","radius","limit","stats":
+				cfg[op.kind]=op.value
+				if op.kind in ["radius","limit"]:scene_change=true
+			"focus":
+				var resolved=_target(op.value)
+				if resolved.has("error"):return resolved
+				id=resolved.id
+				refocus=true
+				search_text=""
+			"find":
+				search_text=op.value
+				searching=true
+			"clear":
+				id=""
+				refocus=true
+				search_text=""
+			"edit":edits.append(op.value)
+			_:return {"error":"Use a separate request for history, mode or cache clearing."}
+	if searching and not edits.is_empty():return {"error":"Find shows matches. Use Focus on followed by a name or ID to edit one."}
+	var proposal={}
+	if not edits.is_empty():
+		proposal=Plan.english(lens,id,"\n".join(edits))
+		if proposal.has("error"):return proposal
+	if refocus and id!="":
+		var err=choose(id)
+		if err:return {"error":err}
+	elif refocus: selected=""
+	var error=lens.set_capacity(cfg.cache)
+	if error:return {"error":error}
+	options=cfg
+	query=search_text
+	pending=proposal
+	return {"frame":refocus and selected!="","scene":scene_change or refocus or not pending.is_empty(),"find":searching}
+
+func preview_id()->String:
+	if pending:return pending.selected
+	return selected
+
+func preview()->Dictionary:
+	var anchor=origin
+	var place=zone
+	var id=preview_id()
+	var changes=pending.get("edits",{})
+	if id!="" and changes.has(id) and changes[id]!=null:
+		anchor=_vec(changes[id].pos)
+		place=changes[id].zone
+	var ids=lens.nearby(place,anchor,float(options.radius),int(options.limit))
+	ids.erase(id)
+	if id!="":ids.push_front(id)
+	var keys=[]
+	var local={}
+	for key in ids:
+		if keys.size()+local.size()>=options.limit:break
+		if changes.has(key):
+			if changes[key]!=null:local[key]=changes[key]
+		else:keys.append(key)
+	if keys:
+		var got=lens.fetch_many(keys)
+		if got.has("error"):return got
+		local.merge(got.records)
+	# A preview contains only real records. The gameplay stream and editor radius
+	# use independent controls. Never pass placeholder geometry to the stage.
+	var w=lens.world.duplicate()
+	w.erase("partition")
+	w.props=local
+	w.actors={}
+	w.enemies={}
+	mounted=local
+	return {"world":w,"zone":place,"anchor":anchor,"focus":{"table":"props","id":id} if id else {}}
+
+func add_box()->String:
+	if pending:return "Finish the current proposal."
+	var n=1
+	while lens.world.props.has("object_%d"%n):n+=1
+	var extent=Settings.extent(lens.world)
+	var found=false
+	var spot=origin
+	for i in 128:
+		spot=(origin+Vector2.from_angle(2.4*i)*sqrt(float(i))*1.2).snapped(Vector2(0.1,0.1))
+		if maxf(absf(spot.x),absf(spot.y))<=extent and lens.nearby(zone,spot,1.25,1).is_empty():
+			found=true
+			break
+	if not found:return "Describe the new object and its position in English."
+	var plan={"ops":[{"op":"put","table":"props","id":"object_%d"%n,"value":{
+		"name":"Object %d"%n,"zone":zone,"kind":"box","pos":[spot.x,spot.y]}}]}
+	var result=Plan.propose(lens,"",plan)
+	if result.has("error"):return result.error
+	pending=result
+	return ""
+
+func publish()->String:
+	if not pending:return "Nothing to apply."
+	var err=store.commit(pending.edits,pending.revision)
+	if err:return err
+	selected=pending.selected
+	pending={}
+	query=""
+	_sync()
+	return ""
+
+func travel(back:bool)->String:
+	if pending:return "Finish the current proposal."
+	var err=store.travel(back)
+	if err:return err
+	_sync()
+	return ""
+
+func _sync():
+	if selected and lens.world.props.has(selected):
+		var p=lens.world.props[selected]
+		zone=p.zone
+		origin=_vec(p.pos)
+	else:
+		selected=""
+		if zone not in lens.world.zones:
+			zone=lens.world.start
+			origin=_vec(lens.world.spawn)
+	mounted={}

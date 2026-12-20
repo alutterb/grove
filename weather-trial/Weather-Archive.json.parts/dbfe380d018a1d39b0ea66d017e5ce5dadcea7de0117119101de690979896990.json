@@ -1,0 +1,1 @@
+{"survey":{"effects":{"flags":{"recorded":true}},"name":"Survey","steps":[{"label":"Use Gauge 000/00","on":"interact","target":"gauge_000_00"},{"label":"Use Gauge 047/00","on":"interact","target":"gauge_047_00"},{"label":"Use Gauge 095/00","on":"interact","target":"gauge_095_00"}]}}

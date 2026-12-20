@@ -1,0 +1,7 @@
+For each number from 131 to 140:
+Set the style of zones.reed{n} to oasis.
+Set the role of actors.keeper{n} to "Tuner {n} / register 14".
+Color props.pipe{n} #3e84a7.
+Rotate props.pipe{n} to 168 degrees.
+Move props.droplet{n} to (-4, -2).
+End repeat.

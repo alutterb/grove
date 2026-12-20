@@ -1,0 +1,4 @@
+Set the text of props.score211 to "Movement 22 / Waking Ember.".
+Change fact phrase211 to "Waking Ember".
+Confirm source for fact phrase211.
+Repair fact phrase211.

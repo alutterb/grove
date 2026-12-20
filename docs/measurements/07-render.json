@@ -1,0 +1,57 @@
+{
+  "engine": "4.8.stable.official.6b1d9928d",
+  "probe_sha256": "ca22cbf6696c97cef8d4a9af57415cbc174dec2f80d4b2aaf58b64f9a81291cf",
+  "renderer": "GL Compatibility",
+  "results": {
+    "occlusion": {
+      "argv": [
+        "--resolution",
+        "1024x768",
+        "--audio-driver",
+        "Dummy",
+        "--rendering-method",
+        "gl_compatibility",
+        "--fixed-fps",
+        "60",
+        "--script",
+        "docs/measurements/occlusion.gd"
+      ],
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nDoor on back · (objects, triangles) off (38, 1344) on (2, 888) off (38, 1344)\nDoor on front · (objects, triangles) off (38, 1344) on (38, 1344) off (38, 1344)\nRenderer · llvmpipe (LLVM 19.1.7, 256 bits)\nOcclusion · 4 checks, 0 failures",
+      "passed": true
+    },
+    "lod": {
+      "argv": [
+        "--resolution",
+        "480x320",
+        "--audio-driver",
+        "Dummy",
+        "--rendering-method",
+        "gl_compatibility",
+        "--fixed-fps",
+        "20",
+        "--script",
+        "tests/lod_test.gd",
+        "--",
+        "--render"
+      ],
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nDistance 3.0 m · 1 visible · 1920 triangles\nDistance 8.0 m · 1 visible · 1920 triangles\nDistance 8.00000095367432 m · 1 visible · 960 triangles\nDistance 16.0 m · 1 visible · 960 triangles\nDistance 24.0 m · 1 visible · 960 triangles\nDistance 24.0000019073486 m · 1 visible · 480 triangles\nDistance 36.0 m · 1 visible · 480 triangles\nDistance 23.0 m · 1 visible · 960 triangles\nDistance 5.0 m · 1 visible · 1920 triangles\nRenderer · llvmpipe (LLVM 19.1.7, 256 bits)\nMesh LOD · 129 checks, 0 failures · authored urn 1920 / 960 / 480 triangles",
+      "passed": true
+    },
+    "terrain": {
+      "argv": [
+        "--resolution",
+        "800x600",
+        "--audio-driver",
+        "Dummy",
+        "--rendering-method",
+        "gl_compatibility",
+        "--fixed-fps",
+        "60",
+        "--script",
+        "tests/terrain_test.gd"
+      ],
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nExtent 45 · 9 tiles · 16928 triangles · 376 shared samples · 94 rays · max vertical error 0.00005 m · 63.2 ms build\nExtent 1024 · 81 tiles · 133128 triangles · 4208 shared samples · 4 rays · max vertical error 0.00002 m · 287.3 ms build\nTerrain · 359 checks, 0 failures",
+      "passed": true
+    }
+  }
+}

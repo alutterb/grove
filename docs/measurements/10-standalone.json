@@ -1,0 +1,69 @@
+{
+  "checkpoint": "10",
+  "date": "2026-12-19",
+  "fixture": "docs/measurements/08-games/Tides.json",
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "test": "Standalone game export  48 checks, 0 failures",
+  "test_without_templates": "Standalone game export  38 checks, 0 failures",
+  "platforms": {
+    "Linux-x86_64": {
+      "binary": "Game",
+      "bytes": 75827976,
+      "sha256_before_signing": "b82e14a8372e07ac58abf333459175bbe2c156e2c66258390dcc7adb4900a535",
+      "verification": "launched"
+    },
+    "Windows-x86_64": {
+      "binary": "Game.exe",
+      "bytes": 104544768,
+      "sha256_before_signing": "582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb",
+      "verification": "inspected"
+    },
+    "macOS-arm64": {
+      "binary": "Game.app/Contents/MacOS/Game",
+      "bytes": 70391520,
+      "sha256_before_signing": "6daf29e72ac0d77c2125573208bbf5e65692dcad419b9f6293208bb897f9d782",
+      "verification": "inspected"
+    },
+    "macOS-x86_64": {
+      "binary": "Game.app/Contents/MacOS/Game",
+      "bytes": 78103936,
+      "sha256_before_signing": "ed7a129d338004cfd5e1a30ad3e062c88ed546ee59595a394d596d827362d406",
+      "verification": "inspected"
+    }
+  },
+  "shared_pack": {
+    "sha256": "91c6a7e25208b8a4bacb709d7b084d8047dc0b9088aef77137a1d9e84fcc7fcb",
+    "bytes": 831896,
+    "entries": 89,
+    "all_paths_allowlisted": true,
+    "same_bytes_all_four_builds": true
+  },
+  "linux": {
+    "command": "../games/Tides-Linux-x86_64/Game --headless --fixed-fps 60 --quit-after 64 --verbose",
+    "environment": "Unrelated working directory, fresh HOME and XDG_DATA_HOME, empty executable search path. No project or --main-pack argument.",
+    "headless_exit": 0,
+    "log": [
+      "Completed load for: 'res://runtime/game.gd' remapped 'res://runtime/game.gd' at thread -1",
+      "Completed load for: 'res://main.tscn' remapped 'res://main.tscn' at thread -1"
+    ],
+    "window": "X11 1280 x 800, software GL, dummy audio",
+    "input": [
+      "W",
+      "F5",
+      "Esc"
+    ],
+    "save": {
+      "file": "grove_slot.json",
+      "zone": "main",
+      "position": [
+        0.0,
+        10.513334274291992
+      ]
+    },
+    "captures": [
+      "10-media/standalone.webp",
+      "10-media/standalone-pause.webp"
+    ]
+  },
+  "limits": "Native execution tested on Linux x86_64 only. Inspected player headers, SHA-256 values, pack identity and both Mac property lists on Linux. Mac signing and platform distribution policies were not tested."
+}

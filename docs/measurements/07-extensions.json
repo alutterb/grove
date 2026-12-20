@@ -1,0 +1,1373 @@
+{
+  "source_sha256": "05353192e8de9a942930501c3c83556d8ca590345bcb003d68d4bbdba27a736b",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "files": {
+    "docs/measurements/07-Flare.txt": "2ff4394091fd3ae7b2f9b9f1c415b4f0ea22cb9073cd0f4552129fe75097ce2f",
+    "docs/measurements/07-Prism.txt": "da038c02e5ef2f3160ddff1eb7bf274e9b1e793c92255ca6b42b95661f119427",
+    "docs/measurements/07-Tide.txt": "83f3449a631340188a562a59149bd6358073c6b9cd4a69d03279c6e047d7fba2",
+    "docs/measurements/07-games/Borrowed-Sun.json": "632a23deaad6ba47c8d6eb8f682c1c65177d8e7da37d47bcdad037c441fdc559",
+    "docs/measurements/07-games/Borrowed-Sun.pck": "0bbb30d8c0f5135faa46676fc3cd439c9b541b7d0e838f156f682a19817f0369",
+    "docs/measurements/07-games/Orrery.json": "a6319a6d2de196e53fa76b88ffd3ef8dd3a498b8158c61565641d86081c96968",
+    "docs/measurements/07-games/Orrery.json.parts/2a59bc296907e80b49f2b5a91346af8c3e83af624b7d080d413d4fffa8defde0.json": "2a59bc296907e80b49f2b5a91346af8c3e83af624b7d080d413d4fffa8defde0",
+    "docs/measurements/07-games/Orrery.json.parts/2d3c7e13c38bc400904ac70620fefd026109c0564f57d992ff028cc0696c3847.json": "2d3c7e13c38bc400904ac70620fefd026109c0564f57d992ff028cc0696c3847",
+    "docs/measurements/07-games/Orrery.json.parts/3a1dc1336af49b9f5088ce0e255988d5289acc64c587667a7dd42029f0abda75.json": "3a1dc1336af49b9f5088ce0e255988d5289acc64c587667a7dd42029f0abda75",
+    "docs/measurements/07-games/Orrery.json.parts/3d4bf3cbeb253a17e41f4decab1af302a8682237671529ebbc4e5d22e7e65852.json": "3d4bf3cbeb253a17e41f4decab1af302a8682237671529ebbc4e5d22e7e65852",
+    "docs/measurements/07-games/Orrery.json.parts/405d417ed92f0ad902ebbabbe221d4cc2de25f5155598445e4dc2d877adf25de.json": "405d417ed92f0ad902ebbabbe221d4cc2de25f5155598445e4dc2d877adf25de",
+    "docs/measurements/07-games/Orrery.json.parts/42c6c39e906e2b1e11c3604e3cada6e469e0048b08afcd1b1d3f775eac71e070.json": "42c6c39e906e2b1e11c3604e3cada6e469e0048b08afcd1b1d3f775eac71e070",
+    "docs/measurements/07-games/Orrery.json.parts/79315ebec996a69151460feb7405d43cf4325a9ddddf82c0f632777343a9d8fa.json": "79315ebec996a69151460feb7405d43cf4325a9ddddf82c0f632777343a9d8fa",
+    "docs/measurements/07-games/Orrery.json.parts/9cd0206f44f6077e4f137e9dba989264ea505d8383125f4179f382ef279c6e4d.json": "9cd0206f44f6077e4f137e9dba989264ea505d8383125f4179f382ef279c6e4d",
+    "docs/measurements/07-games/Orrery.json.parts/d05372d2e2ea265bf86f98d77fdb230ebc02e7dfa765406a0d208dc93e065bb5.json": "d05372d2e2ea265bf86f98d77fdb230ebc02e7dfa765406a0d208dc93e065bb5",
+    "docs/measurements/07-games/Orrery.json.parts/d05d7f3d146f69e8b6ff21076f8115212373fff977f7c0633696709c9a394dd0.json": "d05d7f3d146f69e8b6ff21076f8115212373fff977f7c0633696709c9a394dd0",
+    "docs/measurements/07-games/Orrery.json.parts/ef2dcf1d86225d4e6489c84d2996c2db3b6e70535cfbe9a519dd27a3445730c8.json": "ef2dcf1d86225d4e6489c84d2996c2db3b6e70535cfbe9a519dd27a3445730c8",
+    "docs/measurements/07-games/Orrery.json.parts/f3cd6a9b8e1caab34eba7462117317acd171dd69e4b77bf87d70e93ae94c7f9d.json": "f3cd6a9b8e1caab34eba7462117317acd171dd69e4b77bf87d70e93ae94c7f9d",
+    "docs/measurements/07-games/Orrery.pck": "393ecc868948f4b012c81f5d83794be4342b2cd1ca59e42bd7fd01e9f31d6d12",
+    "docs/measurements/07-media/failed.webp": "eb48c1e75fc6f696c962d3eb6da22fe864c6fadd371d29b0520cfc2a114150bf",
+    "docs/measurements/07-media/fifth.webp": "0e6d82be2e714f5bdd01d10c505b9044017971090979b5934743bc08404fa45e",
+    "docs/measurements/07-media/garden.webm": "cf922bbe1dd8584af5bed7d58f4755d49139a7b2bcc3a924aff916c4c8ed18c1",
+    "docs/measurements/07-media/garden.webp": "fdbf572d8dec8b1aa9865f409c3dba98ea0bbb474c721143258724e799ae3f59",
+    "docs/measurements/07-media/initial.webp": "4b441a39704b0a503e00fabb22a1a3640e02fc9795a2a70f5ab78e780ea41371",
+    "docs/measurements/07-media/orrery.webm": "955e80a417c9df928bbdced9e3a51c28324cd93a8dc05a970b1f5ebdf7a2ce3f",
+    "docs/measurements/07-media/orrery.webp": "56d4b41d46dd5907c916e33d9be91b72d7724f8e1a15e156ace8429fea72378a",
+    "docs/measurements/07-media/redo.webp": "b72242ac8958d89db1a20a698a23e69d4eab883ae0e6e79abca27d34c64c6e38",
+    "docs/measurements/07-media/request.webp": "94ba92875369dd3c917527e241ee88440680016f76fed290ff7b9bf0e57b7dfd",
+    "docs/measurements/07-media/rings.webp": "2aaecf4dc11e9fadfc2bb177c334c0f68c7d7fbb18c0d6d0bc3ecbb1940c0760",
+    "docs/measurements/07-media/script.webp": "ad592252d5779de7acfe2945fbc193842946785d70476bf09dbc3a605dddb92a",
+    "docs/measurements/07-media/shader.webm": "cba6b7b8b794bab2c43b9856292d1c185760d07939b43eb22bbbb513e0375300",
+    "docs/measurements/07-media/shader.webp": "d7721fbaa8a11a41249696f9fd2a6601919c227f22f6fa40df6aed95f587f859",
+    "docs/measurements/07-media/sun000.webp": "7e03bd7a5f9049f3a43b87dd7d9f79daf1eb8c18485535271fbac18d401beb32",
+    "docs/measurements/07-media/sun001.webp": "bfffc90276243ee92bb4ce7fcd67b8390c91f06949afc198f0b7fa0847ee5ad1",
+    "docs/measurements/07-media/sun002.webp": "d7fede14cee3f60381fd856c5c61a8f76866e2b79993d063b0288bf69a3fe1f1",
+    "docs/measurements/07-media/sun003.webp": "0cf1736c0f9ed7366f06ac63d1cffe3d77b313a68d1cc23d291a7177190ed029",
+    "docs/measurements/07-media/sun004.webp": "071409441f3df211cba0fff5b373ed23ddea32b3a6f99c7ca8b4e8e546990fe1",
+    "docs/measurements/07-media/sun005.webp": "a3cc904fef32378ba305011bd5649fb0088dcd89a5087f7c4cb9346d8a7652ed",
+    "docs/measurements/07-media/sun006.webp": "ec033f5f073133002da46ce21ae461d08c5f7d042a4a5f6937aa4a28fe6914c9",
+    "docs/measurements/07-media/sun007.webp": "45dcc88b8d6f70e9aaf8f793f2a9533291a89270d1e0c7f2851b9202ffc57039",
+    "docs/measurements/07-media/sun008.webp": "266e48dd5257c3474f06bfbf0db9bcb8a277f55c6a6e980c4579a34f6516e2c6",
+    "docs/measurements/07-media/sun009.webp": "93cb40a8c8b17f8e61d3cb8216b6186b82a6ed58e6e099b2c415916f2037761f",
+    "docs/measurements/07-media/sun010.webp": "7b2d9eaca680ae81575c3dd9651059fc476ac2c536473c6708535f2496d2edc1",
+    "docs/measurements/07-media/sun011.webp": "cb1765acf1e178e997a7f1bbbb0c52dd16745aac005ce1a71eead0c890b2879b",
+    "docs/measurements/07-media/sun012.webp": "0d321619f5ab18e1a6b63bef171cbf3864f06443debfbe16e383199fbc398987",
+    "docs/measurements/07-media/sun013.webp": "f64e4861b29949a9f362c4c8deb6012d6d68989a14335d9159490fcd9a342f89",
+    "docs/measurements/07-media/sun014.webp": "924b96936e8880ad7bd66f5ebd6639824ee4c2b00d8c40977342f99688882b54",
+    "docs/measurements/07-media/sun015.webp": "7b47568fdfc79f7c0fc9fa1c24ea4a0cbe137d1bb6d342e7367f1c4e801c8726",
+    "docs/measurements/07-media/sun016.webp": "5a82aa042b9c6bcd87a5cc269a4356edb7a080ee9c2fcda0766af605ac969b74",
+    "docs/measurements/07-media/sun017.webp": "79768781ab12bd676886734db3085a7f3504432e817a1b6bf80eace011b7044b",
+    "docs/measurements/07-media/sun018.webp": "1b616fdd6e10651fb89e5f9b8d543ceabdbf5cccaa6009d770405ea574ad16b3",
+    "docs/measurements/07-media/sun019.webp": "b0a742b4c6c69a67e69a3cf7d0a042571389879526003dd3c7def0df621239a2",
+    "docs/measurements/07-media/sun020.webp": "b657252f284ab5ad31d5bf7e9a1ff0fe052ea97f1b264ad83ae6bf1942e037cc",
+    "docs/measurements/07-media/sun021.webp": "6237a7b6e11ea67a27bcb721e5d3a3b530508a6066eb043d8558739d63a19c13",
+    "docs/measurements/07-media/sun022.webp": "0411ca0e40ff727070b3c980ca0e44e5a9e382b0e3dad1a77d23990668b3778a",
+    "docs/measurements/07-media/sun023.webp": "7bdcedb66132f90e0a0bb52e8dc791283e6613ec311f155e3242dfaa2cfbf828",
+    "docs/measurements/07-media/sun024.webp": "99de13c5b721752248af69e583f32434970150fc862d107f19cefa91c9592486",
+    "docs/measurements/07-media/sun025.webp": "7e2658c29a35e7f4a1e00ad4bd0061c97a2f47dd6abd66eb3091349b4c6e3a9e",
+    "docs/measurements/07-media/sun026.webp": "ca5f6f308dbf0048b48a3530fc33ff499c1558cdb563c5891e31b187a97be797",
+    "docs/measurements/07-media/sun027.webp": "013320d11e312f89f50b95708da0cc51402cd60852bd6be019ba4c19dfc3d518",
+    "docs/measurements/07-media/sun028.webp": "213d2191bded9639188895caf47db63fcf8ac910fa8459eb0e4a178f8dd03d0d",
+    "docs/measurements/07-media/sun029.webp": "3cace0e7be6bafdc7d6e00d0af88d7bc362e06c97a9abc1817e2153a15fa33e1",
+    "docs/measurements/07-media/sun030.webp": "6d5a28090a06b1916583a12b49d80f56a2998cce06ceebc95fd26bd86e3e6d28",
+    "docs/measurements/07-media/sun031.webp": "744fb5a67140a00b1dbbcf27aebf394b23a6d2f74f19d31ebc4fc94ce899da13",
+    "docs/measurements/07-media/sun032.webp": "a805c67304ab5e613b06f6137d3b926a7e60c601d994e65f210b66372a2b4807",
+    "docs/measurements/07-media/sun033.webp": "ec3ddcd8d3844585d9696bfdf9e321e3099ff43c609b4a809b4763169ea5270e",
+    "docs/measurements/07-media/sun034.webp": "5117606ae9d30b53c7850fe17eaaded5b8504531232cd8078e9a7692781ac71a",
+    "docs/measurements/07-media/sun035.webp": "50fdf02127ce1a737778f56324f886733975335689add11141c74dcb9062383c",
+    "docs/measurements/07-media/sun036.webp": "7b541ece04b1896238bc60efbb2897533a714e32e4dd7a654f49a2ebfbc710ab",
+    "docs/measurements/07-media/sun037.webp": "2513d09a33f8771be1d338383e84242b76d68495e090de7d2e1df5b10a588213",
+    "docs/measurements/07-media/sun038.webp": "eccc867d3d03446ddc75cb74f787474a4b0bb5c81eeb7524ccc75ac1cac41782",
+    "docs/measurements/07-media/sun039.webp": "f5df13d100cfd1fcbe7f67a956fbfb20e04bfce64617c3b8edef03f712cfa481",
+    "docs/measurements/07-media/sun040.webp": "f455463f665f5cf186685a71ea2b14207fc1514e529ac35fa65bfabb504c559c",
+    "docs/measurements/07-media/sun041.webp": "dfdd2b55c4f8c6688f20e4e324f82e08a24f17c2f72e147f5ff8b77eafa134ab",
+    "docs/measurements/07-media/sun042.webp": "2cc9d69f5e91c070b3a24de89c91d24801399c3d99c321fe8364651bd4bd293d",
+    "docs/measurements/07-media/sun043.webp": "b7ff2de7d7a09e686e9b4851db7073f66cbcbb3b48ea16cae7a6346883e0b1f9",
+    "docs/measurements/07-media/sun044.webp": "12ead26476a14b185b61768b53b781b9658c80c4c6965fa820690ab6ca109813",
+    "docs/measurements/07-media/sun045.webp": "b5c3e02180449d9e8f0323829f4d54198f5b23e8d2351759b24f9b3a8fb154c3",
+    "docs/measurements/07-media/tests.webp": "e3ae7902ced0a52072f612d16119a2d444e0a766a08cf64798ef3bcfa12c3e81",
+    "docs/measurements/07-media/undo.webp": "fb95e4001d6d9d71e61307247d9d1944aede07df4c1bf5f53c54b93b8e3f5831",
+    "docs/measurements/07-media/use3.webp": "78d00134bab00d124886eca550f59827c880553992e6a16875abfd6e613e27b3",
+    "docs/measurements/07-models.json": "45952d8fbd8a0c75d48588ec4f90b99f1ea387f389b565031d1e5e7fb489fd9e",
+    "docs/measurements/07-shader-study.webp": "5caeee395b83220be4c862f4e47c822f18c312bb95d96028358674292c8ed67e",
+    "docs/measurements/component_delivery.gd": "31ddd0a46b93e95302c2688c61e223af43a67ea05eac95651f7ea7f5afa2ca18",
+    "docs/measurements/component_dials.gd": "18bba86396159f419cfda81983e4267029868ab46564e0eda2984c7cec5ecc5b",
+    "docs/measurements/component_models.gd": "ce1c05e69dadc69ae5ce5f0bde4a276a336579a174562a55587c0895a634cdf0",
+    "docs/measurements/component_surface.gd": "22fbaa05183c370e30a5895d89b2eeda504048af304d50dc1355498fa18d86ab",
+    "docs/measurements/component_walk.gd": "0d210549d9fac4393ca45a1f32f3a04dc0c82710155bc800df56af0c6f41ab66",
+    "docs/measurements/garden_trial.gd": "05a832201e40185ec637d119226f4fe5b1c7c92273a755e16ef4d27459bd3a72",
+    "docs/measurements/orrery_build.gd": "c1af7fca90bff048c2eedd2d68cd67a56fd0835dd52435056d5378a1b476eefc",
+    "examples/components/garden.txt": "3e97e4682c9f948a29e383e39bbcd6529c62071deba9c45a4a23347fdd0c406d",
+    "examples/components/orrery.txt": "e8e06cdfe27032f3e279d359fcd24b7aadc5ae6749da9815c1c92519154d60d7"
+  },
+  "results": {
+    "component_lab": {
+      "assertions": 6,
+      "charged": {
+        "components": {
+          "trial": {
+            "speed": 1.0,
+            "time": 0.0,
+            "uses": 3,
+            "values": {
+              "count": 3.0
+            }
+          }
+        },
+        "flags": {
+          "ready": true
+        },
+        "hp": 100,
+        "pos": [
+          0.0,
+          0.0
+        ],
+        "zone": "main"
+      },
+      "checks": 83,
+      "draws": 758,
+      "events": {
+        "describe": 436,
+        "failed": 526,
+        "fifth": 400,
+        "initial": 80,
+        "pending": 328,
+        "redo": 700,
+        "reply": 576,
+        "request": 479,
+        "rings": 614,
+        "sample": 31,
+        "scene": 0,
+        "script": 252,
+        "shader": 290,
+        "tests": 210,
+        "tune": 356,
+        "undo": 665,
+        "use1": 115,
+        "use2": 134,
+        "use3": 153,
+        "wrap": 190
+      },
+      "failures": 0,
+      "passed": true,
+      "rejected": "Test 1 · count · expected 2.0, observed 0.0",
+      "script": "351251543bd333f0b580df3d86ca6de1cdf20ae2d3ce042f0c2f0f78eb8b23b3",
+      "shader": "a55f330fa4b1d2da57ce473d480d3bfc8e2b6116b1131bdb01cd5d3610f9d050",
+      "tuned": {
+        "components": {
+          "trial": {
+            "speed": 1.0,
+            "time": 0.0,
+            "uses": 5,
+            "values": {
+              "count": 5.0
+            }
+          }
+        },
+        "flags": {
+          "ready": true
+        },
+        "hp": 100,
+        "pos": [
+          0.0,
+          0.0
+        ],
+        "zone": "main"
+      },
+      "frames": {
+        "shader": 302,
+        "failed": 538,
+        "use3": 165,
+        "script": 264,
+        "redo": 712,
+        "initial": 92,
+        "undo": 677,
+        "rings": 626,
+        "tests": 222,
+        "fifth": 412,
+        "request": 491
+      }
+    },
+    "component_dials": {
+      "checks": 1036,
+      "errors": [],
+      "images": 46,
+      "passed": true,
+      "path": [
+        "components.orrery",
+        "flags.aligned",
+        "props.daybreak"
+      ],
+      "precision": {
+        "after": "Passed · 4 steps · 1 expectations · Final scene main. Logic only. Free movement within scenes, only explicit component ticks advance time.",
+        "before": "Stopped at step 4 · Still locked · Aligned required · Final scene main. Logic only. Free movement within scenes, only explicit component ticks advance time.",
+        "rehearsal": "Rehearse the threshold.\nUse Sun.\nAdvance components by 50 ticks.\nUse Sun.\nExpect unlocked Daybreak.",
+        "repair": "On use of Orrery set flag_aligned = flag_aligned or round((charge + power) * 10000) >= 10000.",
+        "setup": "Tune power on props.sun to 0.60."
+      },
+      "rejected": "Test 1 · charge · expected 0.34, observed 0.76",
+      "runs": [
+        {
+          "edit": "Tune power on props.sun to 0.27.",
+          "power": 0.27,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.2700.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.5400.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.8100.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun000.webp",
+              "open": false,
+              "sha256": "7e03bd7a5f9049f3a43b87dd7d9f79daf1eb8c18485535271fbac18d401beb32"
+            },
+            {
+              "charge": 0.27,
+              "image": "sun001.webp",
+              "open": false,
+              "sha256": "bfffc90276243ee92bb4ce7fcd67b8390c91f06949afc198f0b7fa0847ee5ad1"
+            },
+            {
+              "charge": 0.54,
+              "image": "sun002.webp",
+              "open": false,
+              "sha256": "d7fede14cee3f60381fd856c5c61a8f76866e2b79993d063b0288bf69a3fe1f1"
+            },
+            {
+              "charge": 0.81,
+              "image": "sun003.webp",
+              "open": false,
+              "sha256": "0cf1736c0f9ed7366f06ac63d1cffe3d77b313a68d1cc23d291a7177190ed029"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun004.webp",
+              "open": true,
+              "sha256": "071409441f3df211cba0fff5b373ed23ddea32b3a6f99c7ca8b4e8e546990fe1"
+            }
+          ],
+          "steps": 15,
+          "ticks": 0
+        },
+        {
+          "edit": "Tune power on props.sun to 0.27.",
+          "power": 0.27,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.2700.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 0.4600.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 0.6500.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 0.8400.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun005.webp",
+              "open": false,
+              "sha256": "a3cc904fef32378ba305011bd5649fb0088dcd89a5087f7c4cb9346d8a7652ed"
+            },
+            {
+              "charge": 0.27,
+              "image": "sun006.webp",
+              "open": false,
+              "sha256": "ec033f5f073133002da46ce21ae461d08c5f7d042a4a5f6937aa4a28fe6914c9"
+            },
+            {
+              "charge": 0.46,
+              "image": "sun007.webp",
+              "open": false,
+              "sha256": "45dcc88b8d6f70e9aaf8f793f2a9533291a89270d1e0c7f2851b9202ffc57039"
+            },
+            {
+              "charge": 0.65,
+              "image": "sun008.webp",
+              "open": false,
+              "sha256": "266e48dd5257c3474f06bfbf0db9bcb8a277f55c6a6e980c4579a34f6516e2c6"
+            },
+            {
+              "charge": 0.84,
+              "image": "sun009.webp",
+              "open": false,
+              "sha256": "93cb40a8c8b17f8e61d3cb8216b6186b82a6ed58e6e099b2c415916f2037761f"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun010.webp",
+              "open": true,
+              "sha256": "7b2d9eaca680ae81575c3dd9651059fc476ac2c536473c6708535f2496d2edc1"
+            }
+          ],
+          "steps": 22,
+          "ticks": 20
+        },
+        {
+          "edit": "Tune power on props.sun to 0.27.",
+          "power": 0.27,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.2700.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.3400.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.4100.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.4800.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.5500.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.6200.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.6900.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.7600.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.8300.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.9000.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.9700.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun011.webp",
+              "open": false,
+              "sha256": "cb1765acf1e178e997a7f1bbbb0c52dd16745aac005ce1a71eead0c890b2879b"
+            },
+            {
+              "charge": 0.27,
+              "image": "sun012.webp",
+              "open": false,
+              "sha256": "0d321619f5ab18e1a6b63bef171cbf3864f06443debfbe16e383199fbc398987"
+            },
+            {
+              "charge": 0.34,
+              "image": "sun013.webp",
+              "open": false,
+              "sha256": "f64e4861b29949a9f362c4c8deb6012d6d68989a14335d9159490fcd9a342f89"
+            },
+            {
+              "charge": 0.41,
+              "image": "sun014.webp",
+              "open": false,
+              "sha256": "924b96936e8880ad7bd66f5ebd6639824ee4c2b00d8c40977342f99688882b54"
+            },
+            {
+              "charge": 0.48,
+              "image": "sun015.webp",
+              "open": false,
+              "sha256": "7b47568fdfc79f7c0fc9fa1c24ea4a0cbe137d1bb6d342e7367f1c4e801c8726"
+            },
+            {
+              "charge": 0.55,
+              "image": "sun016.webp",
+              "open": false,
+              "sha256": "5a82aa042b9c6bcd87a5cc269a4356edb7a080ee9c2fcda0766af605ac969b74"
+            },
+            {
+              "charge": 0.62,
+              "image": "sun017.webp",
+              "open": false,
+              "sha256": "79768781ab12bd676886734db3085a7f3504432e817a1b6bf80eace011b7044b"
+            },
+            {
+              "charge": 0.69,
+              "image": "sun018.webp",
+              "open": false,
+              "sha256": "1b616fdd6e10651fb89e5f9b8d543ceabdbf5cccaa6009d770405ea574ad16b3"
+            },
+            {
+              "charge": 0.76,
+              "image": "sun019.webp",
+              "open": false,
+              "sha256": "b0a742b4c6c69a67e69a3cf7d0a042571389879526003dd3c7def0df621239a2"
+            },
+            {
+              "charge": 0.83,
+              "image": "sun020.webp",
+              "open": false,
+              "sha256": "b657252f284ab5ad31d5bf7e9a1ff0fe052ea97f1b264ad83ae6bf1942e037cc"
+            },
+            {
+              "charge": 0.9,
+              "image": "sun021.webp",
+              "open": false,
+              "sha256": "6237a7b6e11ea67a27bcb721e5d3a3b530508a6066eb043d8558739d63a19c13"
+            },
+            {
+              "charge": 0.97,
+              "image": "sun022.webp",
+              "open": false,
+              "sha256": "0411ca0e40ff727070b3c980ca0e44e5a9e382b0e3dad1a77d23990668b3778a"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun023.webp",
+              "open": true,
+              "sha256": "7bdcedb66132f90e0a0bb52e8dc791283e6613ec311f155e3242dfaa2cfbf828"
+            }
+          ],
+          "steps": 50,
+          "ticks": 50
+        },
+        {
+          "edit": "Tune power on props.sun to 0.42.",
+          "power": 0.42,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.4200.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.8400.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun024.webp",
+              "open": false,
+              "sha256": "99de13c5b721752248af69e583f32434970150fc862d107f19cefa91c9592486"
+            },
+            {
+              "charge": 0.42,
+              "image": "sun025.webp",
+              "open": false,
+              "sha256": "7e2658c29a35e7f4a1e00ad4bd0061c97a2f47dd6abd66eb3091349b4c6e3a9e"
+            },
+            {
+              "charge": 0.84,
+              "image": "sun026.webp",
+              "open": false,
+              "sha256": "ca5f6f308dbf0048b48a3530fc33ff499c1558cdb563c5891e31b187a97be797"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun027.webp",
+              "open": true,
+              "sha256": "013320d11e312f89f50b95708da0cc51402cd60852bd6be019ba4c19dfc3d518"
+            }
+          ],
+          "steps": 12,
+          "ticks": 0
+        },
+        {
+          "edit": "Tune power on props.sun to 0.42.",
+          "power": 0.42,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.4200.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 0.7600.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun028.webp",
+              "open": false,
+              "sha256": "213d2191bded9639188895caf47db63fcf8ac910fa8459eb0e4a178f8dd03d0d"
+            },
+            {
+              "charge": 0.42,
+              "image": "sun029.webp",
+              "open": false,
+              "sha256": "3cace0e7be6bafdc7d6e00d0af88d7bc362e06c97a9abc1817e2153a15fa33e1"
+            },
+            {
+              "charge": 0.76,
+              "image": "sun030.webp",
+              "open": false,
+              "sha256": "6d5a28090a06b1916583a12b49d80f56a2998cce06ceebc95fd26bd86e3e6d28"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun031.webp",
+              "open": true,
+              "sha256": "744fb5a67140a00b1dbbcf27aebf394b23a6d2f74f19d31ebc4fc94ce899da13"
+            }
+          ],
+          "steps": 14,
+          "ticks": 20
+        },
+        {
+          "edit": "Tune power on props.sun to 0.42.",
+          "power": 0.42,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.4200.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.6400.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 0.8600.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun032.webp",
+              "open": false,
+              "sha256": "a805c67304ab5e613b06f6137d3b926a7e60c601d994e65f210b66372a2b4807"
+            },
+            {
+              "charge": 0.42,
+              "image": "sun033.webp",
+              "open": false,
+              "sha256": "ec3ddcd8d3844585d9696bfdf9e321e3099ff43c609b4a809b4763169ea5270e"
+            },
+            {
+              "charge": 0.64,
+              "image": "sun034.webp",
+              "open": false,
+              "sha256": "5117606ae9d30b53c7850fe17eaaded5b8504531232cd8078e9a7692781ac71a"
+            },
+            {
+              "charge": 0.86,
+              "image": "sun035.webp",
+              "open": false,
+              "sha256": "50fdf02127ce1a737778f56324f886733975335689add11141c74dcb9062383c"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun036.webp",
+              "open": true,
+              "sha256": "7b541ece04b1896238bc60efbb2897533a714e32e4dd7a654f49a2ebfbc710ab"
+            }
+          ],
+          "steps": 18,
+          "ticks": 50
+        },
+        {
+          "edit": "Tune power on props.sun to 0.62.",
+          "power": 0.62,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.6200.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun037.webp",
+              "open": false,
+              "sha256": "2513d09a33f8771be1d338383e84242b76d68495e090de7d2e1df5b10a588213"
+            },
+            {
+              "charge": 0.62,
+              "image": "sun038.webp",
+              "open": false,
+              "sha256": "eccc867d3d03446ddc75cb74f787474a4b0bb5c81eeb7524ccc75ac1cac41782"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun039.webp",
+              "open": true,
+              "sha256": "f5df13d100cfd1fcbe7f67a956fbfb20e04bfce64617c3b8edef03f712cfa481"
+            }
+          ],
+          "steps": 9,
+          "ticks": 0
+        },
+        {
+          "edit": "Tune power on props.sun to 0.62.",
+          "power": 0.62,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.6200.\nExpect locked Daybreak.\nAdvance components by 20 ticks.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun040.webp",
+              "open": false,
+              "sha256": "f455463f665f5cf186685a71ea2b14207fc1514e529ac35fa65bfabb504c559c"
+            },
+            {
+              "charge": 0.62,
+              "image": "sun041.webp",
+              "open": false,
+              "sha256": "dfdd2b55c4f8c6688f20e4e324f82e08a24f17c2f72e147f5ff8b77eafa134ab"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun042.webp",
+              "open": true,
+              "sha256": "2cc9d69f5e91c070b3a24de89c91d24801399c3d99c321fe8364651bd4bd293d"
+            }
+          ],
+          "steps": 10,
+          "ticks": 20
+        },
+        {
+          "edit": "Tune power on props.sun to 0.62.",
+          "power": 0.62,
+          "rehearsal": "Rehearse the sun.\nExpect locked Daybreak.\nUse Sun.\nExpect component Sun charge is 0.6200.\nExpect locked Daybreak.\nAdvance components by 50 ticks.\nUse Sun.\nExpect component Sun charge is 1.0000.\nExpect unlocked Daybreak.\nUse Daybreak.\nExpect zone Dawn.",
+          "samples": [
+            {
+              "charge": 0.0,
+              "image": "sun043.webp",
+              "open": false,
+              "sha256": "b7ff2de7d7a09e686e9b4851db7073f66cbcbb3b48ea16cae7a6346883e0b1f9"
+            },
+            {
+              "charge": 0.62,
+              "image": "sun044.webp",
+              "open": false,
+              "sha256": "12ead26476a14b185b61768b53b781b9658c80c4c6965fa820690ab6ca109813"
+            },
+            {
+              "charge": 1.0,
+              "image": "sun045.webp",
+              "open": true,
+              "sha256": "b5c3e02180449d9e8f0323829f4d54198f5b23e8d2351759b24f9b3a8fb154c3"
+            }
+          ],
+          "steps": 10,
+          "ticks": 50
+        }
+      ],
+      "shapes": [
+        {
+          "changed": [
+            "sun"
+          ],
+          "shared": false
+        },
+        {
+          "changed": [
+            "star",
+            "sun"
+          ],
+          "shared": true
+        }
+      ]
+    },
+    "component_delivery": {
+      "checks": 12843,
+      "errors": [],
+      "passed": true,
+      "studies": [
+        {
+          "actions": 3072,
+          "affected": 1,
+          "instances": 256,
+          "model": "qwen15.gguf",
+          "native": "800473227880d2924a3e098bbceaa158883ca01a2f2d209db9bad495805dc729",
+          "rejected": "components counter · Test 1 · counter · expected 24.0, observed 48.0",
+          "reply": "32f057b7230258a8fca10d8a96806e6d6cc9dc5b280923f7666dfdb889a3c4e5",
+          "series": "Test Counter after 12 uses expect counter = 24.\nFor each number from 2 to 256:\nAttach Counter to props.pad{n}.\nEnd repeat.",
+          "shared": 255,
+          "world": "b629f59703e8e161689ffd4120898d31d3544bf48c9d747b4b4aab4ef94ad7bd"
+        },
+        {
+          "actions": 3072,
+          "affected": 1,
+          "instances": 256,
+          "model": "qwen.gguf",
+          "native": "671001327797995f3daea4cad1d3a7a8eeb0fe31a84003ccd0649e31a707f4fb",
+          "rejected": "components counter · Test 1 · value · expected 24.0, observed 48.0",
+          "reply": "ce0c9616767940a5e44489c30469d6f773b0eb2d0953b6682b2af8e8312f584e",
+          "series": "Test Counter after 12 uses expect value = 24.\nFor each number from 2 to 256:\nAttach Counter to props.pad{n}.\nEnd repeat.",
+          "shared": 255,
+          "world": "33541929f570c9b0d3475daf640c563c14c8a25e855a67594b1286e816c65d31"
+        }
+      ]
+    },
+    "component_orrery": {
+      "checks": 30,
+      "draws": 251,
+      "errors": [],
+      "events": {
+        "aligned": {
+          "draw": 99,
+          "energy": 1.0,
+          "open": true,
+          "tick": 297,
+          "uses": 3,
+          "zone": "main"
+        },
+        "approach": {
+          "draw": 39,
+          "energy": 0.0,
+          "open": false,
+          "tick": 116,
+          "uses": 0,
+          "zone": "main"
+        },
+        "arrival": {
+          "draw": 210,
+          "energy": 1.0,
+          "open": true,
+          "tick": 631,
+          "uses": 3,
+          "zone": "dawn"
+        },
+        "complete": {
+          "draw": 251,
+          "energy": 1.0,
+          "open": true,
+          "tick": 753,
+          "uses": 3,
+          "zone": "dawn"
+        },
+        "cross": {
+          "draw": 177,
+          "energy": 1.0,
+          "open": true,
+          "tick": 532,
+          "uses": 3,
+          "zone": "main"
+        },
+        "dawn": {
+          "draw": 190,
+          "energy": 1.0,
+          "open": true,
+          "tick": 570,
+          "uses": 3,
+          "zone": "dawn"
+        },
+        "decay": {
+          "draw": 76,
+          "energy": 0.332,
+          "open": false,
+          "tick": 228,
+          "uses": 1,
+          "zone": "main"
+        },
+        "first": {
+          "draw": 56,
+          "energy": 0.412,
+          "open": false,
+          "tick": 167,
+          "uses": 1,
+          "zone": "main"
+        },
+        "second": {
+          "draw": 78,
+          "energy": 0.744,
+          "open": false,
+          "tick": 234,
+          "uses": 2,
+          "zone": "main"
+        },
+        "sidestep": {
+          "draw": 122,
+          "energy": 1.0,
+          "open": true,
+          "tick": 365,
+          "uses": 3,
+          "zone": "main"
+        },
+        "start": {
+          "draw": 4,
+          "energy": 0.0,
+          "open": false,
+          "tick": 12,
+          "uses": 0,
+          "zone": "main"
+        }
+      },
+      "meters": 15.573,
+      "pages": {
+        "bytes": 498,
+        "bytes_read": 2032,
+        "capacity": 3,
+        "cell_x": 0,
+        "cell_z": 0,
+        "demand_reads": 9,
+        "discarded": 0,
+        "enabled": true,
+        "error": "",
+        "evictions": 6,
+        "hits": 9,
+        "last_prefetch_error": "",
+        "pages": 8,
+        "peak": 3,
+        "peak_bytes": 879,
+        "pending": 0,
+        "pinned": 8,
+        "prefetch_errors": 0,
+        "prefetch_hits": 0,
+        "reads": 9,
+        "resident": 3,
+        "waits": 0,
+        "worker_jobs": 0
+      },
+      "passed": true,
+      "ticks": 753,
+      "walk": [
+        {
+          "key": "W",
+          "meters": 3.528,
+          "zone": "main"
+        },
+        {
+          "key": "D",
+          "meters": 2.677,
+          "zone": "main"
+        },
+        {
+          "key": "W",
+          "meters": 6.266,
+          "zone": "main"
+        },
+        {
+          "key": "W",
+          "meters": 3.103,
+          "zone": "dawn"
+        }
+      ],
+      "build": {
+        "bindings": 7,
+        "checks": 8,
+        "commands": 55,
+        "definitions": 2,
+        "errors": [],
+        "pack": "393ecc868948f4b012c81f5d83794be4342b2cd1ca59e42bd7fd01e9f31d6d12",
+        "passed": true,
+        "props": 18,
+        "source": "e8e06cdfe27032f3e279d359fcd24b7aadc5ae6749da9815c1c92519154d60d7",
+        "world": "a6319a6d2de196e53fa76b88ffd3ef8dd3a498b8158c61565641d86081c96968"
+      },
+      "headless": {
+        "checks": 30,
+        "draws": 0,
+        "errors": [],
+        "events": {
+          "aligned": {
+            "draw": 0,
+            "energy": 1.0,
+            "open": true,
+            "tick": 297,
+            "uses": 3,
+            "zone": "main"
+          },
+          "approach": {
+            "draw": 0,
+            "energy": 0.0,
+            "open": false,
+            "tick": 116,
+            "uses": 0,
+            "zone": "main"
+          },
+          "arrival": {
+            "draw": 0,
+            "energy": 1.0,
+            "open": true,
+            "tick": 631,
+            "uses": 3,
+            "zone": "dawn"
+          },
+          "complete": {
+            "draw": 0,
+            "energy": 1.0,
+            "open": true,
+            "tick": 753,
+            "uses": 3,
+            "zone": "dawn"
+          },
+          "cross": {
+            "draw": 0,
+            "energy": 1.0,
+            "open": true,
+            "tick": 532,
+            "uses": 3,
+            "zone": "main"
+          },
+          "dawn": {
+            "draw": 0,
+            "energy": 1.0,
+            "open": true,
+            "tick": 570,
+            "uses": 3,
+            "zone": "dawn"
+          },
+          "decay": {
+            "draw": 0,
+            "energy": 0.332,
+            "open": false,
+            "tick": 228,
+            "uses": 1,
+            "zone": "main"
+          },
+          "first": {
+            "draw": 0,
+            "energy": 0.412,
+            "open": false,
+            "tick": 167,
+            "uses": 1,
+            "zone": "main"
+          },
+          "second": {
+            "draw": 0,
+            "energy": 0.744,
+            "open": false,
+            "tick": 234,
+            "uses": 2,
+            "zone": "main"
+          },
+          "sidestep": {
+            "draw": 0,
+            "energy": 1.0,
+            "open": true,
+            "tick": 365,
+            "uses": 3,
+            "zone": "main"
+          },
+          "start": {
+            "draw": 0,
+            "energy": 0.0,
+            "open": false,
+            "tick": 12,
+            "uses": 0,
+            "zone": "main"
+          }
+        },
+        "meters": 15.573,
+        "pages": {
+          "bytes": 498,
+          "bytes_read": 2032,
+          "capacity": 3,
+          "cell_x": 0,
+          "cell_z": 0,
+          "demand_reads": 9,
+          "discarded": 0,
+          "enabled": true,
+          "error": "",
+          "evictions": 6,
+          "hits": 9,
+          "last_prefetch_error": "",
+          "pages": 8,
+          "peak": 3,
+          "peak_bytes": 879,
+          "pending": 0,
+          "pinned": 8,
+          "prefetch_errors": 0,
+          "prefetch_hits": 0,
+          "reads": 9,
+          "resident": 3,
+          "waits": 0,
+          "worker_jobs": 0
+        },
+        "passed": true,
+        "ticks": 753,
+        "walk": [
+          {
+            "key": "W",
+            "meters": 3.528,
+            "zone": "main"
+          },
+          {
+            "key": "D",
+            "meters": 2.677,
+            "zone": "main"
+          },
+          {
+            "key": "W",
+            "meters": 6.266,
+            "zone": "main"
+          },
+          {
+            "key": "W",
+            "meters": 3.103,
+            "zone": "dawn"
+          }
+        ]
+      }
+    },
+    "component_garden": {
+      "checks": 27,
+      "errors": [],
+      "events": {
+        "approach": {
+          "bloom": {
+            "bluebell": 0.0,
+            "comet": 0.0,
+            "honey": 0.231,
+            "iris": 0.0,
+            "larkspur": 0.0,
+            "papaya": 0.0,
+            "peony": 0.0
+          },
+          "draw": 45,
+          "flags": {},
+          "moon": 0.0,
+          "position": [
+            0.0,
+            2.80249190330505
+          ],
+          "target": "honey",
+          "tick": 134
+        },
+        "arrival": {
+          "bloom": {
+            "bluebell": 0.0,
+            "comet": 0.0,
+            "honey": 0.0,
+            "iris": 0.0,
+            "larkspur": 0.0,
+            "papaya": 0.0,
+            "peony": 0.0
+          },
+          "draw": 3,
+          "flags": {},
+          "moon": 0.0,
+          "position": [
+            0.0,
+            7.0
+          ],
+          "target": "honey",
+          "tick": 10
+        },
+        "bloom": {
+          "bloom": {
+            "bluebell": 0.0,
+            "comet": 0.0,
+            "honey": 1.0,
+            "iris": 0.0,
+            "larkspur": 0.0,
+            "papaya": 0.0,
+            "peony": 0.0
+          },
+          "draw": 78,
+          "flags": {},
+          "moon": 0.0,
+          "position": [
+            0.0,
+            2.80249190330505
+          ],
+          "target": "honey",
+          "tick": 233
+        },
+        "finish": {
+          "bloom": {
+            "bluebell": 1.0,
+            "comet": 1.0,
+            "honey": 1.0,
+            "iris": 1.0,
+            "larkspur": 1.0,
+            "papaya": 1.0,
+            "peony": 1.0
+          },
+          "draw": 258,
+          "flags": {
+            "moonlight": false,
+            "pollinated": true
+          },
+          "moon": 0.0,
+          "position": [
+            -4.76546119898558e-07,
+            5.84416151046753
+          ],
+          "target": "honey",
+          "tick": 774
+        },
+        "full": {
+          "bloom": {
+            "bluebell": 1.0,
+            "comet": 1.0,
+            "honey": 1.0,
+            "iris": 1.0,
+            "larkspur": 1.0,
+            "papaya": 1.0,
+            "peony": 1.0
+          },
+          "draw": 159,
+          "flags": {
+            "moonlight": true,
+            "pollinated": true
+          },
+          "moon": 1.0,
+          "position": [
+            0.0,
+            4.99249362945557
+          ],
+          "target": "honey",
+          "tick": 476
+        },
+        "neighbor": {
+          "bloom": {
+            "bluebell": 1.0,
+            "comet": 1.0,
+            "honey": 1.0,
+            "iris": 1.0,
+            "larkspur": 1.0,
+            "papaya": 1.0,
+            "peony": 1.0
+          },
+          "draw": 191,
+          "flags": {
+            "moonlight": true,
+            "pollinated": true
+          },
+          "moon": 1.0,
+          "position": [
+            2.12916684150696,
+            2.68082523345947
+          ],
+          "target": "larkspur",
+          "tick": 574
+        },
+        "pollinate": {
+          "bloom": {
+            "bluebell": 0.0,
+            "comet": 0.0,
+            "honey": 1.0,
+            "iris": 0.0,
+            "larkspur": 0.122,
+            "papaya": 0.0,
+            "peony": 0.296
+          },
+          "draw": 94,
+          "flags": {
+            "moonlight": true,
+            "pollinated": true
+          },
+          "moon": 0.926,
+          "position": [
+            0.0,
+            2.80249190330505
+          ],
+          "target": "honey",
+          "tick": 281
+        },
+        "sun": {
+          "bloom": {
+            "bluebell": 1.0,
+            "comet": 1.0,
+            "honey": 1.0,
+            "iris": 1.0,
+            "larkspur": 1.0,
+            "papaya": 1.0,
+            "peony": 1.0
+          },
+          "draw": 213,
+          "flags": {
+            "moonlight": false,
+            "pollinated": true
+          },
+          "moon": 0.028,
+          "position": [
+            2.12916684150696,
+            2.68082523345947
+          ],
+          "target": "larkspur",
+          "tick": 640
+        },
+        "unfold": {
+          "bloom": {
+            "bluebell": 0.277,
+            "comet": 0.554,
+            "honey": 1.0,
+            "iris": 0.416,
+            "larkspur": 0.65,
+            "papaya": 0.162,
+            "peony": 0.997
+          },
+          "draw": 120,
+          "flags": {
+            "moonlight": true,
+            "pollinated": true
+          },
+          "moon": 0.999,
+          "position": [
+            0.0,
+            4.99249362945557
+          ],
+          "target": "honey",
+          "tick": 359
+        }
+      },
+      "frames": 258,
+      "passed": true,
+      "ticks": 774,
+      "world": "a937461a12d7990f18915cd36d71fa143a1ed06864ed3c98ef0ce378924f81d1",
+      "build": {
+        "checks": 15,
+        "errors": [],
+        "events": {},
+        "flowers": 7,
+        "json_sha256": "632a23deaad6ba47c8d6eb8f682c1c65177d8e7da37d47bcdad037c441fdc559",
+        "ops": 50,
+        "pack_sha256": "0bbb30d8c0f5135faa46676fc3cd439c9b541b7d0e838f156f682a19817f0369",
+        "passed": true,
+        "probe_sha256": "05a832201e40185ec637d119226f4fe5b1c7c92273a755e16ef4d27459bd3a72",
+        "props": 32,
+        "regression": "components daydream · Test 1 · bloom · expected 1.0, observed 0.0",
+        "script_sha256": "7ddc6b406fc7821ba0fd651b445370157f06c0a9fd5a2dea736f0c14c4b7aa92",
+        "shader_sha256": "9bb681e15dcedf21d774673c62002a43110cdfeeef958335cf83895fe57793a7",
+        "source_sha256": "3e97e4682c9f948a29e383e39bbcd6529c62071deba9c45a4a23347fdd0c406d",
+        "tests": 6
+      },
+      "headless": {
+        "checks": 27,
+        "errors": [],
+        "events": {
+          "approach": {
+            "bloom": {
+              "bluebell": 0.0,
+              "comet": 0.0,
+              "honey": 0.231,
+              "iris": 0.0,
+              "larkspur": 0.0,
+              "papaya": 0.0,
+              "peony": 0.0
+            },
+            "draw": 0,
+            "flags": {},
+            "moon": 0.0,
+            "position": [
+              0.0,
+              2.80249190330505
+            ],
+            "target": "honey",
+            "tick": 134
+          },
+          "arrival": {
+            "bloom": {
+              "bluebell": 0.0,
+              "comet": 0.0,
+              "honey": 0.0,
+              "iris": 0.0,
+              "larkspur": 0.0,
+              "papaya": 0.0,
+              "peony": 0.0
+            },
+            "draw": 0,
+            "flags": {},
+            "moon": 0.0,
+            "position": [
+              0.0,
+              7.0
+            ],
+            "target": "honey",
+            "tick": 10
+          },
+          "bloom": {
+            "bloom": {
+              "bluebell": 0.0,
+              "comet": 0.0,
+              "honey": 1.0,
+              "iris": 0.0,
+              "larkspur": 0.0,
+              "papaya": 0.0,
+              "peony": 0.0
+            },
+            "draw": 0,
+            "flags": {},
+            "moon": 0.0,
+            "position": [
+              0.0,
+              2.80249190330505
+            ],
+            "target": "honey",
+            "tick": 233
+          },
+          "finish": {
+            "bloom": {
+              "bluebell": 1.0,
+              "comet": 1.0,
+              "honey": 1.0,
+              "iris": 1.0,
+              "larkspur": 1.0,
+              "papaya": 1.0,
+              "peony": 1.0
+            },
+            "draw": 0,
+            "flags": {
+              "moonlight": false,
+              "pollinated": true
+            },
+            "moon": 0.0,
+            "position": [
+              -4.76546119898558e-07,
+              5.84416151046753
+            ],
+            "target": "honey",
+            "tick": 774
+          },
+          "full": {
+            "bloom": {
+              "bluebell": 1.0,
+              "comet": 1.0,
+              "honey": 1.0,
+              "iris": 1.0,
+              "larkspur": 1.0,
+              "papaya": 1.0,
+              "peony": 1.0
+            },
+            "draw": 0,
+            "flags": {
+              "moonlight": true,
+              "pollinated": true
+            },
+            "moon": 1.0,
+            "position": [
+              0.0,
+              4.99249362945557
+            ],
+            "target": "honey",
+            "tick": 476
+          },
+          "neighbor": {
+            "bloom": {
+              "bluebell": 1.0,
+              "comet": 1.0,
+              "honey": 1.0,
+              "iris": 1.0,
+              "larkspur": 1.0,
+              "papaya": 1.0,
+              "peony": 1.0
+            },
+            "draw": 0,
+            "flags": {
+              "moonlight": true,
+              "pollinated": true
+            },
+            "moon": 1.0,
+            "position": [
+              2.12916684150696,
+              2.68082523345947
+            ],
+            "target": "larkspur",
+            "tick": 574
+          },
+          "pollinate": {
+            "bloom": {
+              "bluebell": 0.0,
+              "comet": 0.0,
+              "honey": 1.0,
+              "iris": 0.0,
+              "larkspur": 0.122,
+              "papaya": 0.0,
+              "peony": 0.296
+            },
+            "draw": 0,
+            "flags": {
+              "moonlight": true,
+              "pollinated": true
+            },
+            "moon": 0.926,
+            "position": [
+              0.0,
+              2.80249190330505
+            ],
+            "target": "honey",
+            "tick": 281
+          },
+          "sun": {
+            "bloom": {
+              "bluebell": 1.0,
+              "comet": 1.0,
+              "honey": 1.0,
+              "iris": 1.0,
+              "larkspur": 1.0,
+              "papaya": 1.0,
+              "peony": 1.0
+            },
+            "draw": 0,
+            "flags": {
+              "moonlight": false,
+              "pollinated": true
+            },
+            "moon": 0.028,
+            "position": [
+              2.12916684150696,
+              2.68082523345947
+            ],
+            "target": "larkspur",
+            "tick": 640
+          },
+          "unfold": {
+            "bloom": {
+              "bluebell": 0.277,
+              "comet": 0.554,
+              "honey": 1.0,
+              "iris": 0.416,
+              "larkspur": 0.65,
+              "papaya": 0.162,
+              "peony": 0.997
+            },
+            "draw": 0,
+            "flags": {
+              "moonlight": true,
+              "pollinated": true
+            },
+            "moon": 0.999,
+            "position": [
+              0.0,
+              4.99249362945557
+            ],
+            "target": "honey",
+            "tick": 359
+          }
+        },
+        "frames": 0,
+        "passed": true,
+        "ticks": 774,
+        "world": "a937461a12d7990f18915cd36d71fa143a1ed06864ed3c98ef0ce378924f81d1"
+      }
+    },
+    "component_gallery": {
+      "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "checks": 13,
+      "draws": 199,
+      "errors": [],
+      "inputs": {
+        "Flare": "2ff4394091fd3ae7b2f9b9f1c415b4f0ea22cb9073cd0f4552129fe75097ce2f",
+        "Prism": "da038c02e5ef2f3160ddff1eb7bf274e9b1e793c92255ca6b42b95661f119427",
+        "Tide": "83f3449a631340188a562a59149bd6358073c6b9cd4a69d03279c6e047d7fba2"
+      },
+      "passed": true,
+      "programs": {
+        "Flare": "e68e96d1cf0dedef6703c9f852ad03fe76917b6ff5da272b8a3176fa7ce96fe9",
+        "Prism": "e664007806c2e9be32e514cbca276ec1fc02bc1bd2494fd15e109b4b2e7c03cf",
+        "Tide": "faeead5ac7651df077b2fed9bf7985b71eecb12b5d8d46ac23967c8b5ee55518"
+      },
+      "pixels": {
+        "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+        "checks": 72,
+        "initial_red": 2940,
+        "passed": true,
+        "raised_green": 2940,
+        "samples": 2940,
+        "shader_sha256": "3c004d53db44a864c19ebfd3a159f990a6ada97d4c50f213d74ad966eddff970",
+        "stable_neighbor": 2940
+      }
+    }
+  }
+}

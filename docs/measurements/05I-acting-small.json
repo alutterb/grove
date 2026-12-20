@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "engine": "4.8.stable.official.6b1d9928d",
+  "node": "v24.24.0",
+  "platform": "Linux",
+  "arch": "x86_64",
+  "python": "3.12.16",
+  "fixture_sha256": "eda28fad2c4e47c0b8a4222709c65cd28b6f4f3de3b15d3081b8104b04d75d96",
+  "source_sha256": "48d14feaeab4962dbbbdc9734a537425fa39c2889a986f9fc42e6384be2e9b43",
+  "scale": false,
+  "live_models": [
+    "qwen.gguf",
+    "qwen15.gguf"
+  ],
+  "only": "acting_specialist_test",
+  "passed": true,
+  "results": [
+    {
+      "test": "acting_specialist_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/acting_specialist_test.gd",
+            "--",
+            "--live",
+            "qwen.gguf",
+            "qwen15.gguf"
+          ],
+          "cwd": "project",
+          "timeout": 1600,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Live acting qwen.gguf · Make her look curious. → [{ \"op\": \"patch\", \"table\": \"actors\", \"id\": \"ada\", \"value\": { \"expression\": { \"mood\": \"curious\", \"intensity\": 0.65 } } }]\nLive acting qwen.gguf · Give this line a worried facial expression. → [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"welcome\", \"value\": { \"expression\": { \"mood\": \"worried\", \"intensity\": 0.8 } } }]\nLive acting qwen.gguf · Set the expression intensity to 0.35. → [{ \"op\": \"patch\", \"table\": \"actors\", \"id\": \"ada\", \"value\": { \"expression\": { \"mood\": \"sad\", \"intensity\": 0.35 } } }]\nLive acting qwen.gguf · Set the facial expression to happy at 60 percent. → [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"welcome\", \"value\": { \"expression\": { \"mood\": \"happy\", \"intensity\": 0.6 } } }]\nActing specialist · 188 checks, 0 failures"
+    }
+  ],
+  "skipped": []
+}

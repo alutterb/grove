@@ -1,0 +1,31 @@
+Call the game "Night Signal". Disable combat, inventory, journal and progression.
+Set the style of Main to oasis. Set the theme to dreamlike, standard graphics, poetic.
+Start in Main at (0, 4). Start the clock at 17:15. Freeze time. Enable daylight.
+Add an actor named Mira at (0, 1). Rig Mira as a regular pilot. Color Mira teal.
+Give Mira a bright voice. Give Mira a reserved gesture. Make Mira look curious at 55 percent.
+Add an actor named Bruno at (1.65, 0.6). Rig Bruno as a tall traveler. Color Bruno orange.
+Give Bruno a deep voice. Make Bruno look worried at 45 percent.
+Add a line named Signal for Mira: "Wait. Did you hear that? Three bells, then a whistle."
+Give Signal a worried expression.
+Add a line named Reply for Bruno: "Five miles offshore. It must be the missing boat."
+Give Reply a surprised expression.
+Add a line named Home for Mira: "There she is! Welcome home, Blue Moon."
+Give Home a happy expression.
+Add a choice "Which way?" to Signal -> reply.
+Add a choice "Flash the beacon." to Reply then set found true -> home.
+Add a choice "Bring them in." to Home then set safe true.
+Add variant Morning to Signal when safe is true: "Everyone made it back before dawn."
+Set source language to en. Set dialogue language to en.
+Translate Signal into es as "Espera. ¿Oíste eso? Tres campanas y un silbido."
+Translate Reply into es as "A cinco millas de la costa. Debe de ser el barco perdido."
+Translate Home into es as "¡Ahí está! Bienvenido a casa, Blue Moon."
+Translate choice "Which way?" of Signal into es as "¿Por dónde?"
+Translate choice "Flash the beacon." of Reply into es as "Enciende el faro."
+Translate choice "Bring them in." of Home into es as "Guíalos a puerto."
+Translate variant Morning of Signal into es as "Todos volvieron antes del amanecer."
+Add a spire named Beacon at (-2.6, -1.8). Finish Beacon with weathered copper.
+When found is true finish Beacon with brushed brass.
+Add a gold lantern named Wick at (-2, 1). Add a blue lantern named Star at (3.6, -1).
+Add a column named West at (-4, -4). Add a column named East at (4, -4).
+Add a tree named Elm at (-6, -8). Add a tree named Pine at (6.5, -7).
+Set the description of Main to "Talk to Mira to follow the signal."

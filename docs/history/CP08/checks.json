@@ -1,0 +1,3832 @@
+{
+  "format": 2,
+  "engine": "4.8.stable.official.6b1d9928d",
+  "node": "v24.24.0",
+  "platform": "Linux",
+  "arch": "x86_64",
+  "python": "3.12.16",
+  "fixture_sha256": "eda28fad2c4e47c0b8a4222709c65cd28b6f4f3de3b15d3081b8104b04d75d96",
+  "source_sha256": "65b57622e38a7e5614a83f9428d0195aa74fc2b3b6fdb27c8464b6f9878bd51c",
+  "scale": true,
+  "live_models": [],
+  "only": null,
+  "passed": true,
+  "results": [
+    {
+      "test": "rebuild",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/rebuild.gd"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PASS    114 operations from English generated the same playable sample."
+    },
+    {
+      "test": "acting_specialist_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/acting_specialist_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Acting specialist · 164 checks, 0 failures"
+    },
+    {
+      "test": "architecture_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/architecture_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Architecture · 81 checks, 0 failures"
+    },
+    {
+      "test": "archive_walk_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/archive_walk_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Sun Archive walk 15 checks, 0 failures"
+    },
+    {
+      "test": "art_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/art_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Art kit: 91 checks, 0 failed"
+    },
+    {
+      "test": "assembly_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/assembly_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Assembly English · 91 checks, 0 failures"
+    },
+    {
+      "test": "assembly_model_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/assembly_model_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Assembly model · 59 checks, 0 failures"
+    },
+    {
+      "test": "assembly_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/assembly_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "ASSEMBLY_UI {\"checks\":56,\"copies\":\"Create 12 copies of props.orbit named Moons at (-6, 3) in 4 columns spaced 3 meters with seed 8.\",\"designs\":{\"bloom\":{\"parts\":27,\"pieces\":64,\"source\":\"602d31ad76cf7d4c150dba3f1c467331ff881953a69ef8a23e871ec01c09da81\",\"triangles\":7024},\"brass\":{\"parts\":40,\"pieces\":52,\"source\":\"27ac10d444c3cd2b8254f56b830b3603c2ffa79563b9ba883eef194fd3968c91\",\"triangles\":3696},\"haven\":{\"parts\":33,\"pieces\":88,\"source\":\"76a9306fa6a77027a84c2c256a063219affb1945a1f436fdbcaf82e2f2cf0d87\",\"triangles\":5772},\"orbit\":{\"parts\":25,\"pieces\":75,\"source\":\"69cdfed69cf26cd68a04a15ef651447df4390cd44e31839309beb1b6acd77b53\",\"triangles\":6564},\"simple\":{\"parts\":3,\"pieces\":3,\"source\":\"f1dfd78e80a4b82620f74804203c94616e2977e2cb7e3f30148ae7f1ca98e3d3\",\"triangles\":504},\"tide\":{\"parts\":40,\"pieces\":64,\"source\":\"a3b6233a0efdb636673a3507e9f2fa539e107c27b9f0be5ab258460b11f28432\",\"triangles\":6184},\"vector\":{\"parts\":42,\"pieces\":63,\"source\":\"35b896f221258857ec50f99f3bc9be03fdee9b14079f6febbfe62deceda29558\",\"triangles\":5564}},\"detail\":{\"far\":1384,\"mid\":2768,\"near\":6564},\"draws\":0,\"edit\":\"Set the channel of part Blades of props.orbit to accent.\",\"events\":{\"blank\":0,\"bloom\":0,\"brass\":0,\"change\":0,\"copies\":0,\"custom\":0,\"edited\":0,\"far\":0,\"finish\":0,\"haven\":0,\"highlight\":0,\"instructions\":0,\"layout\":0,\"mid\":0,\"near\":0,\"orbit\":0,\"palette\":0,\"parts\":0,\"preview\":0,\"redo\":0,\"saved\":0,\"simple\":0,\"tide\":0,\"undo\":0,\"vector\":0},\"failures\":0,\"palette\":\"Give props.moons_1 the ember palette.\"}\nDesign workshop · 56 checks, 0 failures"
+    },
+    {
+      "test": "asset_export_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/asset_export_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Atelier export · 129 checks, 0 failures"
+    },
+    {
+      "test": "atelier_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/atelier_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Atelier English · 106 checks, 0 failures"
+    },
+    {
+      "test": "atelier_geometry_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/atelier_geometry_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Generated geometry · 353 checks, 0 failures"
+    },
+    {
+      "test": "atelier_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/atelier_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "ATELIER_UI {\"batch\":\"Create 12 radios named Echo in 4 columns at (-4, -4) spaced 2.5 meters apart with seed 40 and lagoon palette.\",\"checks\":43,\"detail\":{\"far\":500,\"mid\":1804,\"near\":5444},\"draws\":0,\"events\":{\"accent\":0,\"batch\":0,\"blank\":0,\"cabinet\":0,\"collection\":0,\"end\":0,\"far\":0,\"hue\":0,\"library\":0,\"lock\":0,\"mid\":0,\"near\":0,\"orbit\":0,\"plant\":0,\"preview\":0,\"proposal\":0,\"protected\":0,\"redo\":0,\"scene\":0,\"selected\":0,\"starter\":0,\"undo\":0},\"failures\":0}\nAsset library · 43 checks, 0 failures"
+    },
+    {
+      "test": "atlas_specialist_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/atlas_specialist_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Atlas specialist · 40 checks, 0 failures"
+    },
+    {
+      "test": "audit_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/audit_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "audit · 86 checks, 0 failures"
+    },
+    {
+      "test": "balance_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/balance_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Balance • pilot • 207 ticks, 64 HP left, 8 shots, 2 reloads, 4 hits received\nBalance • warden • 273 ticks, 51 HP left, 10 shots, 3 reloads, 7 hits received\nBalance 13 checks, 0 failures"
+    },
+    {
+      "test": "brief_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/brief_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Brief UI 18 checks, 0 failures."
+    },
+    {
+      "test": "brief_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/brief_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Bounded repair · Unreachable at first · goal.survey, low_water.done. Added 2 return passages and verified the route.\nlow_water.find · Talk to Ada [ada] → Choose 1 · “I can bring you Salt × 1.”\ngoal.survey · Take To Jetty [main_to_jetty] to Jetty → Take To Fen [jetty_to_fen] to Fen → Collect Salt ×1 from Cask [cask] → Take To Jetty [fen_to_jetty] to Jetty → Take To Brine Point [jetty_to_main] to Brine Point → Talk to Ada [ada]\nlow_water.done · Talk to Ada [ada] → Choose 1 · “I can bring you Salt × 1.” → Take To Jetty [main_to_jetty] to Jetty → Take To Fen [jetty_to_fen] to Fen → Collect Salt ×1 from Cask [cask] → Take To Jetty [fen_to_jetty] to Jetty → Take To Brine Point [jetty_to_main] to Brine Point → Talk to Ada [ada] → Choose 1 · “Here's Salt × 1.  (+20 XP)”\nBrief checks 42, failures 0"
+    },
+    {
+      "test": "builds_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/builds_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Player builds · 88 checks, 0 failures"
+    },
+    {
+      "test": "campaign_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/campaign_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Campaign specialists and field priorities · 36 checks, 0 failures"
+    },
+    {
+      "test": "campaign_ui_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/campaign_ui_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Campaign editor and player · 28 checks, 0 failures"
+    },
+    {
+      "test": "check_audio_release_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/check_audio_release_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "End on a voiced line · 4 checks, 0 failures"
+    },
+    {
+      "test": "checks_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/checks_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "scene at 0\nstart at 0\nadded at 0\ndeadline at 0\nfailed at 0\nselected at 0\nrevised at 0\npassed at 0\nsaved at 0\nrun at 0\nreopened at 0\nend at 0\nCHECKS_UI {\"checks\":42,\"draws\":0,\"events\":{\"added\":0,\"deadline\":0,\"end\":0,\"failed\":0,\"passed\":0,\"reopened\":0,\"revised\":0,\"run\":0,\"saved\":0,\"scene\":0,\"selected\":0,\"start\":0},\"failure\":{\"passed\":false,\"results\":[{\"detail\":\"World validated · Zones 3 · Props 7\",\"kind\":\"world\",\"line\":1,\"passed\":true,\"reason\":\"\",\"request\":\"Check the world.\"},{\"actual\":1,\"detail\":\"Found props.sol in Grove.\",\"kind\":\"presence\",\"line\":2,\"passed\":true,\"reason\":\"\",\"record\":\"props.sol\",\"request\":\"Expect a lantern named Sol in Grove.\"},{\"actual\":7,\"detail\":\"7 props.\",\"kind\":\"count\",\"limit\":12,\"line\":3,\"passed\":true,\"reason\":\"\",\"request\":\"Keep at most 12 props.\"},{\"detail\":\"\",\"events\":[{\"action\":{\"id\":\"main_to_grove\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"\",\"tick\":60,\"x\":0.0,\"z\":3.9,\"zone\":\"main\"},\"start\":{\"panel\":\"\",\"target\":\"\",\"tick\":5,\"x\":0.0,\"z\":7.0,\"zone\":\"main\"}}],\"input_changes\":2,\"kind\":\"play\",\"legs\":1,\"limit\":1,\"line\":4,\"meters\":3.1,\"objective\":\"goal.return_signal\",\"passed\":false,\"reason\":\"Time budget exhausted\",\"request\":\"Complete Return Signal within 1 second.\",\"signature\":\"6afe2b9dc1d3f7b9d1c0a8965acd4efffb5e25b90103395cffb0ecc615687561\",\"ticks\":60}],\"world_hash\":\"2636e3625616c5ac07b302cc168546c6b1b67e8edffdd29cf1eef419c83a542a\"},\"failures\":0,\"success\":{\"passed\":true,\"results\":[{\"detail\":\"World validated · Zones 3 · Props 7\",\"kind\":\"world\",\"line\":1,\"passed\":true,\"reason\":\"\",\"request\":\"Check the world.\"},{\"actual\":1,\"detail\":\"Found props.sol in Grove.\",\"kind\":\"presence\",\"line\":2,\"passed\":true,\"reason\":\"\",\"record\":\"props.sol\",\"request\":\"Expect a lantern named Sol in Grove.\"},{\"actual\":7,\"detail\":\"7 props.\",\"kind\":\"count\",\"limit\":12,\"line\":3,\"passed\":true,\"reason\":\"\",\"request\":\"Keep at most 12 props.\"},{\"detail\":\"15.82 of 60 s · 36.22 m · 6 interactions.\",\"events\":[{\"action\":{\"id\":\"main_to_grove\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":195,\"x\":0.0,\"z\":6.0,\"zone\":\"grove\"},\"start\":{\"panel\":\"\",\"target\":\"\",\"tick\":5,\"x\":0.0,\"z\":7.0,\"zone\":\"main\"}},{\"action\":{\"id\":\"sol\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":265,\"x\":0.0,\"z\":3.02,\"zone\":\"grove\"},\"start\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":195,\"x\":0.0,\"z\":6.0,\"zone\":\"grove\"}},{\"action\":{\"id\":\"grove_to_pier\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":411,\"x\":0.0,\"z\":6.0,\"zone\":\"pier\"},\"start\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":265,\"x\":0.0,\"z\":3.02,\"zone\":\"grove\"}},{\"action\":{\"id\":\"pulse\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":481,\"x\":0.0,\"z\":3.02,\"zone\":\"pier\"},\"start\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":411,\"x\":0.0,\"z\":6.0,\"zone\":\"pier\"}},{\"action\":{\"id\":\"pier_to_grove\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"grove_to_pier\",\"tick\":657,\"x\":0.0,\"z\":-3.0,\"zone\":\"grove\"},\"start\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":481,\"x\":0.0,\"z\":3.02,\"zone\":\"pier\"}},{\"action\":{\"id\":\"grove_to_main\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"main_to_grove\",\"tick\":949,\"x\":0.0,\"z\":-3.0,\"zone\":\"main\"},\"start\":{\"panel\":\"\",\"target\":\"grove_to_pier\",\"tick\":657,\"x\":0.0,\"z\":-3.0,\"zone\":\"grove\"}}],\"input_changes\":116,\"kind\":\"play\",\"legs\":9,\"limit\":60,\"line\":4,\"meters\":36.217,\"objective\":\"goal.return_signal\",\"passed\":true,\"reason\":\"\",\"request\":\"Complete Return Signal within 60 seconds.\",\"signature\":\"9dcfb2acc1f29bea9cf2c4874dc9520954c0726946f0d8a6eed8f4a2e2c32755\",\"ticks\":949}],\"world_hash\":\"2636e3625616c5ac07b302cc168546c6b1b67e8edffdd29cf1eef419c83a542a\"}}\nGame checks Studio · 42 checks, 0 failures"
+    },
+    {
+      "test": "coating_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/coating_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Coating English · 128 checks, 0 failures"
+    },
+    {
+      "test": "coating_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/coating_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "COATING_UI {\"checks\":73,\"collision\":{\"excluded\":5892,\"far\":1384,\"near\":6564},\"commands\":{\"Apply material\":\"Create a radio named Echo at (0, 0) with seed 40 and lagoon palette.\\nApply oak material to props.echo.\",\"Box collision\":\"Use box collision for props.orbit.\",\"Change roughness\":\"Set the material roughness of part Blades of props.orbit to 0.3.\",\"Clear material\":\"Clear the material of part Blades of props.orbit.\",\"Custom material\":\"Apply brass material to part Blades of props.orbit with seed 4 and resolution 128 and roughness 0.4 and metallic 0.8 and tiles 2 and rotation 45 and relief 1 and tint #6688cc.\",\"Exclude part\":\"Exclude part Blades from collision on props.orbit.\",\"Fit collision  /  Far\":\"Use fitted collision for props.orbit at far detail.\",\"Fit collision  /  Near\":\"Use fitted collision for props.orbit at near detail.\",\"Include part\":\"Include part Blades in collision on props.orbit.\",\"Layer materials\":\"Apply oak material to props.orbit.\\nApply enamel material to the body of props.orbit.\\nApply brass material to the trim of props.orbit.\\nApply steel material to part Blades of props.orbit.\"},\"draws\":0,\"events\":{\"base\":0,\"box\":0,\"brass\":0,\"commands\":0,\"enamel\":0,\"exclude\":0,\"excluded\":0,\"far\":0,\"finish\":0,\"grazing\":0,\"layers\":0,\"light\":0,\"oak\":0,\"opening\":0,\"overlay\":0,\"palette\":0,\"rotate\":0,\"saved\":0,\"shell\":0,\"start\":0,\"steel\":0,\"tuning\":0},\"failures\":0}\nSurfaces and collision · 73 checks, 0 failures"
+    },
+    {
+      "test": "coating_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/coating_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Coatings · 239 checks, 0 failures"
+    },
+    {
+      "test": "component_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/component_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Component English · 145 checks, 0 failures"
+    },
+    {
+      "test": "component_formula_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/component_formula_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Component formulas · 401 checks, 0 failures"
+    },
+    {
+      "test": "component_model_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/component_model_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Component generation · 84 checks, 0 failures"
+    },
+    {
+      "test": "component_runtime_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/component_runtime_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Component runtime · 65 checks, 0 failures"
+    },
+    {
+      "test": "component_shader_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/component_shader_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Component shaders · 65 checks, 0 failures · headless"
+    },
+    {
+      "test": "component_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/component_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "COMPONENT_UI {\"assertions\":6,\"charged\":{\"components\":{\"trial\":{\"speed\":1.0,\"time\":0.0,\"uses\":3,\"values\":{\"count\":3.0}}},\"flags\":{\"ready\":true},\"hp\":100,\"pos\":[0.0,0.0],\"zone\":\"main\"},\"checks\":102,\"draws\":0,\"events\":{\"describe\":0,\"failed\":0,\"fifth\":0,\"initial\":0,\"pending\":0,\"redo\":0,\"reply\":0,\"request\":0,\"rings\":0,\"sample\":0,\"scene\":0,\"script\":0,\"shader\":0,\"tests\":0,\"tune\":0,\"undo\":0,\"use1\":0,\"use2\":0,\"use3\":0,\"wrap\":0},\"failures\":0,\"passed\":true,\"rejected\":\"Test 1 · count · expected 2.0, observed 0.0\",\"script\":\"351251543bd333f0b580df3d86ca6de1cdf20ae2d3ce042f0c2f0f78eb8b23b3\",\"shader\":\"a55f330fa4b1d2da57ce473d480d3bfc8e2b6116b1131bdb01cd5d3610f9d050\",\"tuned\":{\"components\":{\"trial\":{\"speed\":1.0,\"time\":0.0,\"uses\":5,\"values\":{\"count\":5.0}}},\"flags\":{\"ready\":true},\"hp\":100,\"pos\":[0.0,0.0],\"zone\":\"main\"}}\nComponent Studio · 102 checks, 0 failures"
+    },
+    {
+      "test": "components_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/components_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Native components · 86 checks, 0 failures"
+    },
+    {
+      "test": "config_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/config_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Simulation configuration checks 42, failures 0"
+    },
+    {
+      "test": "continuity_audit_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/continuity_audit_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Continuity audit · 204 checks, 0 failures"
+    },
+    {
+      "test": "continuity_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/continuity_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "CONTINUITY_UI {\"checks\":61,\"dock\":[\"props.ledger\",\"facts.birth\",\"dialogue.greeting\",\"flags.sailing\",\"props.dock\"],\"draws\":0,\"events\":{\"blank\":0,\"build\":0,\"crossing\":0,\"finish\":0,\"greeting\":0,\"harbor\":0,\"impact\":0,\"memory\":0,\"pending\":0,\"redo\":0,\"reopen\":0,\"repair\":0,\"repaired\":0,\"review\":0,\"rumor\":0,\"saved\":0,\"stale\":0,\"trace\":0,\"undo\":0},\"failures\":0,\"greeting\":[\"props.ledger\",\"facts.birth\",\"dialogue.greeting\"],\"impact\":9,\"passed\":true,\"review\":0,\"stale\":2,\"steps\":9}\nContinuity Studio · 61 checks, 0 failures"
+    },
+    {
+      "test": "crosswinds_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/crosswinds_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Crosswinds • 12.8 m walked, 37 checks, 0 failures"
+    },
+    {
+      "test": "daylight_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/daylight_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Daylight • 164 checks, 0 failures"
+    },
+    {
+      "test": "deadlines_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/deadlines_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Timed objectives • 134 checks, 0 failures"
+    },
+    {
+      "test": "decisions_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/decisions_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Project decisions · 66 checks, 0 failures"
+    },
+    {
+      "test": "diplomacy_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/diplomacy_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Diplomacy · 76 checks, 0 failures"
+    },
+    {
+      "test": "district_walk_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/district_walk_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "DISTRICT WALK • 104 checks, 59.9 m walked, 17 targets, 2 briefs, 0 failures"
+    },
+    {
+      "test": "encounter_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/encounter_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Encounters 201 checks, 0 failures"
+    },
+    {
+      "test": "endurance_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/endurance_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Endurance · 19 checks, 0 failures · 7 reloads in 1491 ticks, 34.07 m"
+    },
+    {
+      "test": "english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "English checks 90, failures 0"
+    },
+    {
+      "test": "exchange_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/exchange_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Exchange · 177 checks · 0 failures"
+    },
+    {
+      "test": "explorer_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/explorer_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Last Relay quest search • 24.1 ms\n7 / 7 quest stages reached · 213 states checked\nLogic only. Assumes free movement within zones and victory in combat. World time stays at spawn. Timers advance only at explicit waits. Actor schedules, geometry and combat difficulty are untested.\nStage ledger.inspect · Reached in 2 steps\nEnding ledger.learned · Reached in 5 steps\nEnding water.canal · Reached in 9 steps\nStage water.choose · Reached in 8 steps\nStage water.find · Reached in 2 steps\nEnding water.ridge · Reached in 9 steps\nEnding water.shared · Reached in 17 steps\nEXPLORER TESTS • 163 checks, 0 failures"
+    },
+    {
+      "test": "expression_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/expression_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Expression English · 162 checks, 0 failures"
+    },
+    {
+      "test": "face_rig_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/face_rig_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Face rig · 734 checks, 0 failures · 378 poses, max gap error 0.000172 mm, max blend error 0.000120 mm"
+    },
+    {
+      "test": "finish_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/finish_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Finish • 219 checks, 0 failures"
+    },
+    {
+      "test": "fitted_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/fitted_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Fitted navigation · 384 generated props · setup 4570 µs · first sweep 26404 µs · 1000 repeated sweeps 33777 µs\nFitted collision · 190 checks, 0 failures"
+    },
+    {
+      "test": "fitting_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/fitting_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Fitting English · 82 checks, 0 failures · preview, brief, snapshot, reset and undo"
+    },
+    {
+      "test": "fitting_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/fitting_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Fitting · 1272 checks, 0 failures · 144 builds × 151 samples, max socket drift 0.00000 mm, basis error 0.00000000, stance drift 0.3078 mm, full (4268, 4844) and simple (1764, 1996) triangles, minimum saving 56.83%"
+    },
+    {
+      "test": "focus_desk_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/focus_desk_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Focus editor · 33 checks, 0 failures · object, project, atlas, review and rollback"
+    },
+    {
+      "test": "focus_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/focus_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Editor controls · 128 checks, 0 failures"
+    },
+    {
+      "test": "focus_plan_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/focus_plan_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Focused proposals · 136 checks, 0 failures"
+    },
+    {
+      "test": "focus_store_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/focus_store_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Focused history · 138 checks, 0 failures"
+    },
+    {
+      "test": "forge_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/forge_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Mesh forge • 247 checks, 0 failures"
+    },
+    {
+      "test": "fuzz_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/fuzz_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "last_relay.json · 768 actions · [\"relay\", \"basin\"] · { \"talk\": 91, \"choose\": 100, \"use\": 280, \"item\": 175, \"leave\": 89, \"hit\": 33 }\n  glass_choir.brief.txt · 768 actions · [\"main\", \"vault\", \"crown\"] · { \"use\": 768 }\n  relay_arena.brief.txt · 768 actions · [\"main\"] · { \"build\": 12, \"wait\": 513, \"hit\": 59, \"use\": 12, \"item\": 172 }\n  tidewatch.brief.txt · 768 actions · [\"main\"] · { \"wait\": 383, \"use\": 259, \"leave\": 126 }\n  crosswinds.brief.txt · 768 actions · [\"main\"] · { \"wait\": 259, \"use\": 257, \"leave\": 204, \"choose\": 48 }\nfuzz · 60 sessions, 3840 accepted steps, 8 regions across 5 games · 40 checks, 0 failures"
+    },
+    {
+      "test": "game_checks_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/game_checks_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "GAME_CHECK_TESTS {\"deadline\":60,\"delivery\":1077,\"gallery\":157}\nGame checks · 59 checks, 0 failures"
+    },
+    {
+      "test": "game_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/game_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Gameplay • 35 checks, 0 failures"
+    },
+    {
+      "test": "garden_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/garden_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Prism Garden · 43 checks, 0 failures · English, trade, memory, expiry, retry, restore, migration"
+    },
+    {
+      "test": "geometry_budget_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/geometry_budget_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Capped Main 6532 · Annex 120 · after detail adjustment 4564\nTriangle budgets · 39 checks, 0 failures"
+    },
+    {
+      "test": "geometry_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/geometry_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Geometry: 200 checks, 0 failures"
+    },
+    {
+      "test": "goals_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/goals_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Event objectives and route replay • 107 checks, 0 failures"
+    },
+    {
+      "test": "graph_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/graph_test.gd",
+            "--",
+            "--large"
+          ],
+          "cwd": "project",
+          "timeout": 1600,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "5,000 extra props across 50 zones · validation 78.20 ms · index build 164.51 ms · lookup 22.71 ms · references 0.77 us\nGrove graph: 102 checks, 0 failed"
+    },
+    {
+      "test": "habitat_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/habitat_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Landscape • 52 checks across 4 styles, 0 failures"
+    },
+    {
+      "test": "highland_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/highland_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Ridge House · 29 checks, 0 failures · 22.3 m · English, cutaway, slope, doors, reaction and restore"
+    },
+    {
+      "test": "ik_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/ik_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "IK · 61 checks, 0 failures · max hand error 0.0005 mm, planted sole error 0.0001 mm"
+    },
+    {
+      "test": "impact_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/impact_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Impact · 2595 checks, 0 failures"
+    },
+    {
+      "test": "itinerary_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/itinerary_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Itinerary · [\"Route through main to Orchard (oasis) to Jetty (industrial)\", \"Add a blue lantern named Dawn in zones.orchard\", \"Add a red console named Bell in zones.jetty\", \"Add a goal named First Light: use props.dawn then use props.bell then enter zones.main\"]\nDelivery · [\"Route through main to North Port (industrial) to Amber Bay (desert)\", \"Add an actor named Nova in zones.main at (1, 2)\", \"Make Nova say \\\"Supply run?\\\"\", \"Add a key named Sea Glass\", \"Add a pickup named Cache in zones.amber_bay for 2 items.sea_glass\", \"Give actors.nova a fetch quest named Refill for 2 items.sea_glass and reward 12 xp\", \"Add a goal named Delivery: enter zones.north_port then collect props.cache then talk to actors.nova\"]\nItinerary · 90 checks, 0 failures"
+    },
+    {
+      "test": "language_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/language_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Living language checks 120, failures 0"
+    },
+    {
+      "test": "legacy_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/legacy_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Grove browser import: 39 checks, 0 failed"
+    },
+    {
+      "test": "levels_district_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_district_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "LEVEL DISTRICT • 28 checks, 81.9 m walked, 0 failures"
+    },
+    {
+      "test": "levels_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Walkable structure language · 70 checks, 0 failures"
+    },
+    {
+      "test": "levels_examples_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_examples_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Level examples · 39 checks, 0 failures"
+    },
+    {
+      "test": "levels_geometry_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_geometry_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Level geometry · 352 checks, 0 failures"
+    },
+    {
+      "test": "levels_player_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_player_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Level player · 136.53 m · 2359 walking ticks · 149 checks, 0 failures"
+    },
+    {
+      "test": "levels_routes_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_routes_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "tides · 22.13 of 35 s · 62.02 m across 8 stops · 4.00 m elevation\nclosed · Stopped short or reached the wrong floor at (-11, 0) at elevation 4. Expected 4.00 m, reached (-7.71, 0.01) at 4.00 m.\nwrong_floor · Stopped short or reached the wrong floor at Crossing. Expected 4.00 m, reached (0.00, -0.01) at 0.00 m.\nkiln · 6.05 of 12 s · 16.99 m across 2 stops · 4.00 m elevation\nclimb · 105.45 of 120 s · 285.78 m across 24 stops · 44.00 m elevation\nLevels route tests · 34 checks, 0 failures"
+    },
+    {
+      "test": "levels_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/levels_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Floor inspector · 43 checks, 0 failures"
+    },
+    {
+      "test": "life_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/life_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Simulation: 57 checks, 0 failures"
+    },
+    {
+      "test": "lineup_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/lineup_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "brief at 3\nInitial { \"total\": 14664, \"zones\": { \"main\": 14664 }, \"objects\": { \"props.receiver\": 864, \"actors.ada\": 4844, \"actors.ivo\": 4412, \"actors.sol\": 4544 }, \"largest\": \"actors.ada\" }\ncompare at 6\norbit at 18\nlimit at 24\nrefit at 33\nRevised { \"total\": 12108, \"zones\": { \"main\": 12108 }, \"objects\": { \"props.receiver\": 864, \"actors.ada\": 4844, \"actors.ivo\": 1856, \"actors.sol\": 4544 }, \"largest\": \"actors.ada\" }\ntransfer at 42\nsalute at 57\nundo at 66\nMOTION_UI {\"checks\":26,\"draws\":0,\"events\":{\"brief\":3,\"compare\":6,\"limit\":24,\"orbit\":18,\"refit\":33,\"salute\":57,\"transfer\":42,\"undo\":66},\"failures\":0,\"geometry\":{\"after\":12108,\"before\":14664,\"full\":4412,\"simple\":1856}}\nMotion review · 26 checks, 0 failures"
+    },
+    {
+      "test": "living_bench_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/living_bench_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Living benchmark | 2048 actors, 180 ticks at 1/60 s, 1 s coarse step, straight paths, simulation only | Godot static memory, world +5.59 MiB\n  64 active, 1984 coarse | setup 147.5 ms, runtime +9.90 MiB | tick mean 7.329, p95 10.803, max 27.430 ms | near/far updates 11520/16192, routes 4032, deferred attempts 29888, pending 1920\n  2048 active, 0 coarse | setup 127.4 ms, runtime +10.06 MiB | tick mean 27.249, p95 34.746, max 112.694 ms | near/far updates 368640/0, routes 4096, deferred attempts 63488, pending 0\nLiving benchmark: 30 checks, 0 failed"
+    },
+    {
+      "test": "locale_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/locale_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Localized dialogue • live Flite revision, reload and packed playback, 132195 bytes, 62 checks, 0 failures"
+    },
+    {
+      "test": "lod_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/lod_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Mesh LOD · 120 checks, 0 failures · authored urn 1920 / 960 / 480 triangles"
+    },
+    {
+      "test": "lore_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/lore_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Campaign lore · 10004 facts · 4318520 bytes · index 457.0 ms · 100 sparse concept lookups 3.0 ms · first hit role_8427\nWorld memory · 191 checks, 0 failures"
+    },
+    {
+      "test": "memory_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/memory_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Memory • 84 checks, 0 failures"
+    },
+    {
+      "test": "migration_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/migration_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Migration • 108 checks, 0 failures"
+    },
+    {
+      "test": "model_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/model_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Model checks: 70, failures: 0"
+    },
+    {
+      "test": "modeling_trial_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/modeling_trial_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Original · actor 4414 triangles, instrument 642, wrist excursion 0.8167 m, socket error 0.000000 m, contact error 0.000000 m\nRevised · actor 1930 triangles, instrument 1346, wrist excursion 0.9163 m, socket error 0.000000 m, contact error 0.000001 m\nSoundhouse modeling trial · 2 revisions, 79 checks, 0 failures"
+    },
+    {
+      "test": "modules_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/modules_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Optional modules • 46 checks, 0 failures"
+    },
+    {
+      "test": "nav_tiles_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/nav_tiles_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Navigation tiles: 1255 checks, 0 failed"
+    },
+    {
+      "test": "navigation_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/navigation_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Navigation 2048 m, 1001 props, 7 box tests, cold 532 us, 1000 cached 3849 us\nNavigation: 574 checks, 0 failed"
+    },
+    {
+      "test": "page_cache_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/page_cache_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Dense cell · 3 pages, 2 resident at peak, 129150 peak encoded bytes\nPage cache · 162 checks, 0 failures"
+    },
+    {
+      "test": "page_lens_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/page_lens_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Page lens · 91 checks, 0 failures"
+    },
+    {
+      "test": "page_writer_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/page_writer_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PAGED_SAVE {\"affected_cells\":1,\"payload_bytes\":365656,\"payload_reads\":8,\"peak_page_bytes\":64252,\"peak_pages\":1,\"reused_payload_pages\":7,\"scratch_bytes\":364629,\"written_payload_pages\":1}\nPage writer · 101 checks, 0 failures"
+    },
+    {
+      "test": "partition_language_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/partition_language_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Partition language · 155 checks, 0 failures"
+    },
+    {
+      "test": "partition_play_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/partition_play_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Walk · 31.5 m uphill · 4 disk reads · 2 peak resident · 2 pinned\nPartition play · 79 checks, 0 failures"
+    },
+    {
+      "test": "partition_scale_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/partition_scale_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 300,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PACKED_ARCHIVE {\"bytes_read\":5812718,\"checks\":589,\"evictions\":95,\"failures\":0,\"longest_portal_us\":85845,\"peak_page_bytes\":388520,\"peak_pages\":4,\"peak_pinned\":6,\"portals\":96,\"reads\":99}\nPARTITION_SCALE {\"boot_ms\":519,\"boot_payload_bytes\":277846,\"boot_payload_reads\":2,\"boot_props\":6,\"catalog_bytes\":1030570,\"catalog_pages\":7,\"cell_crossings\":7,\"charts\":6144,\"current_revision_bytes\":22519407,\"edit_commit_ms\":4819,\"editor_reopen_ms\":3521,\"flat_compact_bytes\":21416277,\"initial_commit_ms\":3565,\"initial_design_bytes\":1360701,\"largest_part_or_manifest\":262010,\"manifest_bytes\":52285,\"new_catalog_pages\":[\"index\",\"index\"],\"new_part_files\":3,\"observations\":245760,\"pack_build_ms\":8431,\"packed_bytes\":23249668,\"payload_bytes\":21436552,\"payload_pages\":385,\"props\":6241,\"reused_payload_pages\":384,\"walk_m\":56.04,\"zones\":96}\nPartition scale · 50 checks, 0 failures"
+    },
+    {
+      "test": "partition_store_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/partition_store_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Partition store · 106 checks, 0 failures"
+    },
+    {
+      "test": "partition_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/partition_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Sky Post · 43 checks, 0 failures · 43.4 m · 5 pages peak · editor, travel, save, reimport, recovery"
+    },
+    {
+      "test": "partition_tools_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/partition_tools_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Recorded GL route · 22 reads, 2 prefetch hits, 22 evictions · 8 resident pages max · 19 pinned props max\nPartition tools · 42 checks, 0 failures"
+    },
+    {
+      "test": "performance_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/performance_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "sample at 3\nreview at 6\nworried at 10\nclosed at 13\nround at 16\nneutral at 19\ndirection at 22\nedit at 28\nsurprised at 32\nreply at 38\nhappy at 41\nsmile at 44\nalternate at 47\nend at 50\nVOICE_UI {\"checks\":34,\"clips\":[{\"duration\":3.638875,\"frame\":10,\"id\":\"signal\",\"key\":\"16183ea717096c2e3664610be6c4a15004e8f3d33c6a426fb06fff839e16251b\"},{\"duration\":3.638875,\"frame\":32,\"id\":\"signal\",\"key\":\"16183ea717096c2e3664610be6c4a15004e8f3d33c6a426fb06fff839e16251b\"},{\"duration\":3.6166875,\"frame\":38,\"id\":\"reply\",\"key\":\"bb6fa1d6e028be2841fd9ef7de272472895b034ff9d390cb1ff419742a02492c\"},{\"duration\":2.5199375,\"frame\":41,\"id\":\"home\",\"key\":\"75e6078314296e0a680941ce1520f3101707618448bdef8e687e105e67b8799b\"}],\"draws\":0,\"events\":{\"alternate\":47,\"closed\":13,\"direction\":22,\"edit\":28,\"end\":50,\"happy\":41,\"neutral\":19,\"reply\":38,\"review\":6,\"round\":16,\"sample\":3,\"smile\":44,\"surprised\":32,\"worried\":10},\"failures\":0,\"shapes\":[\"rest\",\"pucker\",\"wide\",\"tongue\",\"open\",\"closed\",\"hiss\",\"teeth\",\"round\"]}\nPerformance Studio · 34 checks, 0 failures"
+    },
+    {
+      "test": "performance_trial_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/performance_trial_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PERFORMANCE_TRIAL {\"checks\":96,\"contacts\":246,\"failures\":0,\"fits\":6,\"live_shape_checks\":8,\"max_unsupported_frames\":0,\"peak_axis_error\":0.0,\"peak_face_error\":0.0000000593196547438168,\"peak_penetration_mm\":0.0,\"peak_slide_mm\":{\"start\":0.3102,\"still\":0.4619,\"stop\":0.4619,\"straight\":0.3858,\"turn\":0.3298},\"peak_socket_mm\":0.0,\"phones\":147,\"poses\":4824,\"route_m_per_fit\":10.29,\"shapes\":[\"rest\",\"round\",\"teeth\",\"pucker\",\"wide\",\"tongue\",\"hiss\",\"open\",\"closed\"],\"starts_per_fit\":7,\"tracks\":3}"
+    },
+    {
+      "test": "phonemes_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/phonemes_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Shipped speech · 147 end-exclusive phoneme intervals\nLive alignment · 5 profiles · 85 phonemes plus a branch · 1119 timing bytes · 307215 combined bytes\nPhonemes · 305 checks, 0 failures"
+    },
+    {
+      "test": "phrases_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/phrases_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Goal and module phrases · 62 checks, 0 failures"
+    },
+    {
+      "test": "plan_model_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/plan_model_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Local visit planner · 90 checks, 0 failures"
+    },
+    {
+      "test": "plan_play_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/plan_play_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PLAN_PLAY {\"blocked\":\"No physical route to a visible interaction point\",\"events\":7,\"hash\":\"75962e96a12dd25725b759e43fcb814fda41db42df856c9c7c8275d079dd6ef6\",\"input_changes\":134,\"legs\":10,\"meters\":34.645,\"quest_actions\":9,\"ticks\":985,\"zones\":[\"main\",\"pier\",\"pier\",\"hill\",\"hill\",\"pier\",\"main\"]}\nDraft playtest · 39 checks, 0 failures"
+    },
+    {
+      "test": "plan_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/plan_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "sky at 0\nbrief at 0\nsteps at 0\ngoal at 0\nrepair at 0\nplayed at 0\nchanges at 0\ndraft at 0\nblocked at 0\nrevise at 0\nrerun at 0\nsaved at 0\nundo at 0\nredo at 0\nend at 0\nPLAN_UI {\"checks\":22,\"draws\":0,\"events\":{\"blocked\":0,\"brief\":0,\"changes\":0,\"draft\":0,\"end\":0,\"goal\":0,\"played\":0,\"redo\":0,\"repair\":0,\"rerun\":0,\"revise\":0,\"saved\":0,\"sky\":0,\"steps\":0,\"undo\":0},\"failures\":0,\"notes\":[\"Start with outbound travel. A required return can add proposed reverse passages during route review.\",\"“light Sol” counts as interacting with Sol. Describe visual or sound changes separately.\",\"Revisited sentence 1 after its prerequisites were available.\"],\"repairs\":[\"Unreachable at first · goal.return_signal. Added 2 return passages and verified the route.\"],\"steps\":[{\"commands\":[\"Route through main to Grove (oasis) to Pier (industrial)\"],\"depends\":[],\"diff\":[{\"after\":{\"name\":\"Grove\",\"style\":\"oasis\"},\"before\":null,\"field\":\"Add\",\"record\":\"zones.grove\"},{\"after\":{\"name\":\"Pier\",\"style\":\"industrial\"},\"before\":null,\"field\":\"Add\",\"record\":\"zones.pier\"},{\"after\":{\"arrival\":[0,6],\"kind\":\"portal\",\"name\":\"To Grove\",\"pos\":[0,-6],\"to\":\"grove\",\"zone\":\"main\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.main_to_grove\"},{\"after\":{\"arrival\":[0,6],\"kind\":\"portal\",\"name\":\"To Pier\",\"pos\":[0,-6],\"to\":\"pier\",\"zone\":\"grove\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.grove_to_pier\"}],\"number\":2,\"request\":\"Build a one-way route from Main through Grove (oasis) to Pier (industrial)\",\"roles\":[\"level\"]},{\"commands\":[\"Add a gold lantern named Sol in zones.grove\"],\"depends\":[2],\"diff\":[{\"after\":{\"color\":\"#e9b658\",\"kind\":\"lantern\",\"name\":\"Sol\",\"pos\":[0,0],\"zone\":\"grove\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.sol\"}],\"number\":3,\"request\":\"Place a gold lantern called Sol in Grove\",\"roles\":[\"level\"]},{\"commands\":[\"Add a teal console named Pulse in zones.pier\"],\"depends\":[2],\"diff\":[{\"after\":{\"color\":\"#238f88\",\"kind\":\"console\",\"name\":\"Pulse\",\"pos\":[0,0],\"zone\":\"pier\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.pulse\"}],\"number\":4,\"request\":\"Put a teal console called Pulse in Pier\",\"roles\":[\"level\"]},{\"commands\":[\"Give Pulse a metal texture\"],\"depends\":[2,4],\"diff\":[{\"after\":\"metal\",\"before\":null,\"field\":\"texture\",\"record\":\"props.pulse\"}],\"number\":5,\"request\":\"Give Pulse a metal texture\",\"roles\":[\"textures\"]},{\"commands\":[\"Add a sign named Post in zones.main at (-2, 2)\"],\"depends\":[],\"diff\":[{\"after\":{\"kind\":\"sign\",\"name\":\"Post\",\"pos\":[-2.0,2.0],\"zone\":\"main\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.post\"}],\"number\":6,\"request\":\"Add a sign named Post in Main at (-2, 2)\",\"roles\":[\"level\"]},{\"commands\":[\"Set the text of Post to \\\"Follow the light. Bring the signal home.\\\"\"],\"depends\":[6],\"diff\":[{\"after\":\"Follow the light. Bring the signal home.\",\"before\":null,\"field\":\"text\",\"record\":\"props.post\"}],\"number\":7,\"request\":\"Set the text of Post to \\\"Follow the light. Bring the signal home.\\\"\",\"roles\":[\"writing\"]},{\"commands\":[\"Add a goal named Return Signal: use props.sol then use props.pulse then enter zones.main\"],\"depends\":[3,5],\"diff\":[{\"after\":{\"name\":\"Return Signal\",\"steps\":[{\"label\":\"Use Sol\",\"on\":\"interact\",\"target\":\"sol\"},{\"label\":\"Use Pulse\",\"on\":\"interact\",\"target\":\"pulse\"},{\"label\":\"Enter Main\",\"on\":\"enter\",\"target\":\"main\"}]},\"before\":null,\"field\":\"Add\",\"record\":\"goals.return_signal\"}],\"number\":1,\"request\":\"To complete Return Signal, light Sol, activate Pulse and return to Main\",\"roles\":[\"gameplay\"]},{\"commands\":[\"Connect grove → main\",\"Connect pier → grove\"],\"depends\":[2],\"diff\":[{\"after\":{\"arrival\":[0,-3],\"kind\":\"portal\",\"name\":\"To Main\",\"pos\":[0,10],\"to\":\"main\",\"zone\":\"grove\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.grove_to_main\"},{\"after\":{\"arrival\":[0,-3],\"kind\":\"portal\",\"name\":\"To Grove\",\"pos\":[0,10],\"to\":\"grove\",\"zone\":\"pier\"},\"before\":null,\"field\":\"Add\",\"record\":\"props.pier_to_grove\"}],\"number\":9,\"request\":\"Repair return travel\",\"roles\":[\"level\"]}],\"timeout\":{\"actions\":[{\"id\":\"main_to_grove\",\"kind\":\"prop\"},{\"id\":\"sol\",\"kind\":\"prop\"},{\"id\":\"grove_to_pier\",\"kind\":\"prop\"},{\"id\":\"pulse\",\"kind\":\"prop\"},{\"id\":\"pier_to_grove\",\"kind\":\"prop\"},{\"id\":\"grove_to_main\",\"kind\":\"prop\"}],\"engine\":\"4.8-stable (official)\",\"events\":[{\"action\":{\"id\":\"main_to_grove\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"\",\"tick\":60,\"x\":0.0,\"z\":3.9,\"zone\":\"main\"},\"start\":{\"panel\":\"\",\"target\":\"\",\"tick\":5,\"x\":0.0,\"z\":7.0,\"zone\":\"main\"}}],\"format\":1,\"input_changes\":2,\"instruction\":\"Complete goal.return_signal within 1 seconds\",\"legs\":1,\"limit\":1,\"meters\":3.1,\"objective\":\"goal.return_signal\",\"passed\":false,\"reason\":\"Time budget exhausted\",\"searches\":1,\"shape_queries\":1675,\"signature\":\"6afe2b9dc1d3f7b9d1c0a8965acd4efffb5e25b90103395cffb0ecc615687561\",\"ticks\":60,\"turn_ticks\":0,\"world_hash\":\"1ca6b66291d016569b83372651d18d9da42fb8a34771d05a85a1ea3d897de0c8\"},\"trial\":{\"actions\":[{\"id\":\"main_to_grove\",\"kind\":\"prop\"},{\"id\":\"sol\",\"kind\":\"prop\"},{\"id\":\"grove_to_pier\",\"kind\":\"prop\"},{\"id\":\"pulse\",\"kind\":\"prop\"},{\"id\":\"pier_to_grove\",\"kind\":\"prop\"},{\"id\":\"grove_to_main\",\"kind\":\"prop\"}],\"engine\":\"4.8-stable (official)\",\"events\":[{\"action\":{\"id\":\"main_to_grove\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":195,\"x\":0.0,\"z\":6.0,\"zone\":\"grove\"},\"start\":{\"panel\":\"\",\"target\":\"\",\"tick\":5,\"x\":0.0,\"z\":7.0,\"zone\":\"main\"}},{\"action\":{\"id\":\"sol\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":265,\"x\":0.0,\"z\":3.02,\"zone\":\"grove\"},\"start\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":195,\"x\":0.0,\"z\":6.0,\"zone\":\"grove\"}},{\"action\":{\"id\":\"grove_to_pier\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":411,\"x\":0.0,\"z\":6.0,\"zone\":\"pier\"},\"start\":{\"panel\":\"\",\"target\":\"sol\",\"tick\":265,\"x\":0.0,\"z\":3.02,\"zone\":\"grove\"}},{\"action\":{\"id\":\"pulse\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":481,\"x\":0.0,\"z\":3.02,\"zone\":\"pier\"},\"start\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":411,\"x\":0.0,\"z\":6.0,\"zone\":\"pier\"}},{\"action\":{\"id\":\"pier_to_grove\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"grove_to_pier\",\"tick\":657,\"x\":0.0,\"z\":-3.0,\"zone\":\"grove\"},\"start\":{\"panel\":\"\",\"target\":\"pulse\",\"tick\":481,\"x\":0.0,\"z\":3.02,\"zone\":\"pier\"}},{\"action\":{\"id\":\"grove_to_main\",\"kind\":\"prop\"},\"end\":{\"panel\":\"\",\"target\":\"main_to_grove\",\"tick\":949,\"x\":0.0,\"z\":-3.0,\"zone\":\"main\"},\"start\":{\"panel\":\"\",\"target\":\"grove_to_pier\",\"tick\":657,\"x\":0.0,\"z\":-3.0,\"zone\":\"grove\"}}],\"format\":1,\"input_changes\":116,\"instruction\":\"Complete goal.return_signal within 60 seconds\",\"legs\":9,\"limit\":60,\"meters\":36.217,\"objective\":\"goal.return_signal\",\"passed\":true,\"reason\":\"\",\"searches\":15,\"shape_queries\":6017,\"signature\":\"9dcfb2acc1f29bea9cf2c4874dc9520954c0726946f0d8a6eed8f4a2e2c32755\",\"ticks\":949,\"turn_ticks\":217,\"world_hash\":\"1ca6b66291d016569b83372651d18d9da42fb8a34771d05a85a1ea3d897de0c8\"}}\nStudio plan · 22 checks, 0 failures"
+    },
+    {
+      "test": "planner_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/planner_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PLAN_SYSTEM {\"checks\":42,\"distance\":36.217,\"failures\":0,\"order\":[2,3,4,5,6,7,1,9],\"relocation\":{\"after\":true,\"before\":\"No physical route to a visible interaction point\",\"position\":[0.0,4.4]},\"ticks\":949,\"writes\":12}\nPlan and test · 42 checks, 0 failures"
+    },
+    {
+      "test": "portable_export_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/portable_export_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Portable export · 95 checks, 0 failures"
+    },
+    {
+      "test": "portable_import_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/portable_import_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Portable import · 35 checks, 0 failures"
+    },
+    {
+      "test": "production_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/production_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Production specialists 28 checks, 0 failed"
+    },
+    {
+      "test": "production_ui_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/production_ui_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Production UI 21 checks, 0 failures"
+    },
+    {
+      "test": "profile_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/profile_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Audited 180 rendered frames · software rendering · p95 173.667 ms · 8 passed, 2 missed, 1 unavailable\nProfile math and controls · 66 checks, 0 failures · no headless timing claims"
+    },
+    {
+      "test": "rehearsal_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/rehearsal_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Rehearsal · 146 checks, 0 failures"
+    },
+    {
+      "test": "residents_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/residents_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Residents: 86 checks, 0 failures"
+    },
+    {
+      "test": "retarget_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/retarget_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Retarget · 326 checks, 0 failures · 72 transfers, 10872 poses · max salute error 0.00029 mm, min wave sweep 259.9 mm, max fingertip step 93.1 mm at 60 Hz"
+    },
+    {
+      "test": "rig_specialist_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/rig_specialist_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Rigging specialist · 55 checks, 0 failures"
+    },
+    {
+      "test": "rig_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/rig_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Rig · 203 checks, 0 failures · three fits and gaits, max sampled stance drift 0.0711 mm"
+    },
+    {
+      "test": "saves_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/saves_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Campaign • 43,200 simulation ticks, 720 game hours, 30 fresh sessions, 390 autosaves, two approved upgrades\nSAVES TESTS • 518 checks, 0 failures"
+    },
+    {
+      "test": "semantic_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/semantic_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Semantic terms · 60608 · first load 32.1 ms\nSemantic search · 10004 entries · 32 probes · baseline hit@5 0 · semantic top1 22 · hit@5 24 · MRR@5 0.719 · rebuild 586.5 ms · three runs/probe 146.7 ms\nSemantic misses · [\"Which educator has the flower?\", \"Which driver has the wheel?\", \"Which baker has the bread?\", \"Which astronomer has the comet?\", \"Which farmer has the harvest?\", \"Which author has the novel?\", \"Which florist has the bouquet?\", \"Which reporter has the photograph?\"]\nRecombined queries · 1024 · baseline hit@5 0 · semantic top1 698 · hit@5 732 · MRR@5 0.698\nCampaign evidence · [\"Stale source · sunrise [clear] cites props.depot.text. Review the source before confirming it.\", \"Stale dependent · sunrise [clear] expects props.stand.text to say “Bring kerosene.”.\", \"Contradiction · dispute (clear, petrol) and sunrise (clear, kerosene) disagree on actors.kai / stock during days 4–6. Sources props.hall.text and props.depot.text.\"]\nRepair · 10006 facts · 3 alerts before · 0 after · protected claim retained\nSemantic retrieval · 101 checks, 0 failures"
+    },
+    {
+      "test": "series_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/series_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Series · 484 checks, 0 failures"
+    },
+    {
+      "test": "site_migration_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/site_migration_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Site migration • 75 checks, 0 failures"
+    },
+    {
+      "test": "site_roles_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/site_roles_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Site specialists · 84 checks, 0 failures"
+    },
+    {
+      "test": "specialists_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--script",
+            "tests/specialists_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Specialist permissions · 67 checks, 0 failures"
+    },
+    {
+      "test": "speech_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/speech_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Speech • FFmpeg Flite, 3 recorded lines, 189868 bytes, multi-actor branch and packed playback, 58 checks, 0 failures"
+    },
+    {
+      "test": "state_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/state_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "STATE TESTS • 81 checks, 0 failures"
+    },
+    {
+      "test": "stream_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/stream_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Stream benchmark | 16384 props, 618.8 ms boot, 66.7 m sprint, 787.1 ms elapsed for 640 physics ticks | 187 region nodes, 36 mounted, 84 loads, 48 evictions, 12 cell hits, 5 worker batches, 3 peak mounts/frame, 0 stalls\nStreaming • 53 checks, 0 failures"
+    },
+    {
+      "test": "studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Studio 38 checks, 0 failures."
+    },
+    {
+      "test": "surface_trial_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/surface_trial_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "SURFACE_TRIAL {\"atlas_peak_bytes\":174752,\"budget_bytes\":180224,\"checks\":270,\"distance_m\":32.9601441891864,\"encoded_bytes\":220804,\"failures\":0,\"normal_z_max_error\":0.0053542806585728,\"observed_frames\":950,\"peak_frame_uploads\":1,\"raw_bytes\":306376,\"readback\":\"headless mirror, all mips\",\"readbacks\":54,\"recipes\":7,\"scene\":\"Echo Kiln\",\"targets\":4}\nEcho Kiln · 270 checks, 0 failures · 32.96 m walked"
+    },
+    {
+      "test": "tactics_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/tactics_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Relay Arena  { \"damage\": 26, \"armor\": 1 } / { \"damage\": 24, \"armor\": 3 }\nTactics 87 checks, 0 failures"
+    },
+    {
+      "test": "terrain_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/terrain_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Extent 45 · 9 tiles · 16928 triangles · 376 shared samples · 94 rays · max vertical error 0.00005 m · 82.7 ms build\nExtent 1024 · 81 tiles · 133128 triangles · 4208 shared samples · 4 rays · max vertical error 0.00002 m · 579.7 ms build\nTerrain · 357 checks, 0 failures"
+    },
+    {
+      "test": "texture_atlas_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_atlas_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Texture atlas · 115 checks, 0 failures · headless"
+    },
+    {
+      "test": "texture_bake_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_bake_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PACKED_TILES off · 4 checks, 0 failures\nPACKED_TILES raw · 18 checks, 0 failures\nPACKED_TILES zstd · 18 checks, 0 failures\nTexture bake · 19 checks, 0 failures"
+    },
+    {
+      "test": "texture_english_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_english_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Texture English · 174 checks, 0 failures"
+    },
+    {
+      "test": "texture_jobs_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_jobs_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Texture workers · 177 checks, 0 failures · 15 exact image-pair comparisons, raw and Zstd, queue pressure, invalidation and shutdown"
+    },
+    {
+      "test": "texture_stream_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_stream_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Shared recipes · 131064 peak bytes · 3 layers in an 8-layer maximum · 8 total uploads\nMixed sizes · 218448 / 219136 bytes including empty slots and every mip\nRapid reversal · 4 / 4 staged jobs · 1 upload per frame\nTexture streaming · 134 checks, 0 failures"
+    },
+    {
+      "test": "texture_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "review at 3\ninspect at 131\nlimit at 142\ndefer at 192\nreduce at 194\nfit at 226\nrestore at 228\nplay at 332\nblue at 409\nbrass at 433\nTEXTURE_UI {\"checks\":28,\"draws\":0,\"events\":{\"blue\":409,\"brass\":433,\"defer\":192,\"fit\":226,\"inspect\":131,\"limit\":142,\"play\":332,\"reduce\":194,\"restore\":228,\"review\":3},\"failures\":0,\"meter\":{\"blue\":[9,4,0,699040,1048576],\"brass\":[9,5,0,873800,1048576],\"initial\":[9,4,0,699040,2097152],\"limited\":[3,2,2,349520,393216],\"reduced\":[9,4,0,174752,393216],\"restored\":[9,4,0,699040,1048576],\"review\":[9,4,0,699040,2097152]}}\nTexture studio · 28 checks, 0 failures"
+    },
+    {
+      "test": "texture_tile_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/texture_tile_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Texture codec · 380 checks, 0 failures · 115712 base texels, 158 mip levels, max normal Z error 0.008768, raw 1235112 B, zstd 780870 B, 36.78% saved"
+    },
+    {
+      "test": "tidewatch_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/tidewatch_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Tidewatch · 53.1 m walked · { \"active_cells\": 9, \"prefetched\": 40, \"mounted\": 18, \"pending\": 0, \"loads\": 29, \"evictions\": 11, \"worker_jobs\": 5, \"hits\": 12, \"stalls\": 0, \"peak_mounts\": 4, \"cell_x\": -1, \"cell_z\": -3 }\nTidewatch 23 checks, 0 failures"
+    },
+    {
+      "test": "timeline_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/timeline_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Timeline 15 checks, 0 failures"
+    },
+    {
+      "test": "walk_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/walk_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "WALK TESTS • 103 checks, 54.2 m walked, 14 targets, 3 endings, 0 failures"
+    },
+    {
+      "test": "walkthrough_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/walkthrough_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Course 1 · 25.71 m · 5 segments · 602 physics ticks\nCourse 7 · 21.08 m · 4 segments · 454 physics ticks\nCourse 173 · 24.05 m · 5 segments · 554 physics ticks\nCourse 419 · 26.54 m · 5 segments · 594 physics ticks\nCourse 11043 · 24.00 m · 5 segments · 615 physics ticks\nCourse 45273 · 24.91 m · 6 segments · 660 physics ticks\nCourse 410233 · 28.12 m · 6 segments · 708 physics ticks\nCourse 2134001 · 20.95 m · 4 segments · 432 physics ticks\nCourse 878129760 · 26.17 m · 7 segments · 733 physics ticks\nCourse 980924000 · 21.74 m · 4 segments · 464 physics ticks\nAuthored sky_post · 4 actions · 2 zones · 43.04 m\nAuthored ridge_house · 3 actions · 1 zone · 22.06 m\nAuthored prism_garden · 5 actions · 1 zone · 8.52 m\nAuthored glass_choir · 6 actions · 3 zones · 21.50 m\nAuthored salt_line · 9 actions · 3 zones · 36.99 m\nAuthored tidewatch · 2 actions · 1 zone · 54.02 m\nAutonomous traversal · 136 checks, 0 failures · 10 generated layouts, 243.27 m, 51 segments"
+    },
+    {
+      "test": "workspace_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/workspace_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Workspace 55 checks, 0 failures."
+    },
+    {
+      "test": "regions",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/scale_benchmark.gd"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "REGIONS • 128 zones, 20608 authored props, 161 active, load 768 ms, swaps [29, 36, 53] ms, 0 failures"
+    },
+    {
+      "test": "encounter endurance",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/encounter_test.gd",
+            "--",
+            "--soak"
+          ],
+          "cwd": "project",
+          "timeout": 1200,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Exchange 5/90 · player HP 99 · remaining rounds 85\nExchange 10/90 · player HP 99 · remaining rounds 80\nExchange 15/90 · player HP 99 · remaining rounds 75\nExchange 20/90 · player HP 99 · remaining rounds 70\nExchange 25/90 · player HP 99 · remaining rounds 65\nExchange 30/90 · player HP 99 · remaining rounds 60\nExchange 35/90 · player HP 99 · remaining rounds 55\nExchange 40/90 · player HP 99 · remaining rounds 50\nExchange 45/90 · player HP 99 · remaining rounds 45\nExchange 50/90 · player HP 99 · remaining rounds 40\nExchange 55/90 · player HP 99 · remaining rounds 35\nExchange 60/90 · player HP 99 · remaining rounds 30\nExchange 65/90 · player HP 99 · remaining rounds 25\nExchange 70/90 · player HP 99 · remaining rounds 20\nExchange 75/90 · player HP 99 · remaining rounds 15\nExchange 80/90 · player HP 99 · remaining rounds 10\nExchange 85/90 · player HP 99 · remaining rounds 5\nFinished 90 exchanges · 108000 physics ticks plus setup and restores · 99 HP · 12 XP\nExchange 5/90 · player HP 99 · remaining rounds 85\nExchange 10/90 · player HP 99 · remaining rounds 80\nExchange 15/90 · player HP 99 · remaining rounds 75\nExchange 20/90 · player HP 99 · remaining rounds 70\nExchange 25/90 · player HP 99 · remaining rounds 65\nExchange 30/90 · player HP 99 · remaining rounds 60\nExchange 35/90 · player HP 99 · remaining rounds 55\nExchange 40/90 · player HP 99 · remaining rounds 50\nExchange 45/90 · player HP 99 · remaining rounds 45\nExchange 50/90 · player HP 99 · remaining rounds 40\nExchange 55/90 · player HP 99 · remaining rounds 35\nExchange 60/90 · player HP 99 · remaining rounds 30\nExchange 65/90 · player HP 99 · remaining rounds 25\nExchange 70/90 · player HP 99 · remaining rounds 20\nExchange 75/90 · player HP 99 · remaining rounds 15\nExchange 80/90 · player HP 99 · remaining rounds 10\nExchange 85/90 · player HP 99 · remaining rounds 5\nFinished 90 exchanges · 108000 physics ticks plus setup and restores · 99 HP · 12 XP\nEncounters 840 checks, 0 failures"
+    },
+    {
+      "test": "bridge",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "tools/bridge/bridge.test.mjs"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "✔ loopback bridge rejects browser, oversized and unknown requests and keeps system separate (102.28779ms)\n✔ duplicate names are rejected before model allocation (1.096717ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 497.167238"
+    },
+    {
+      "test": "samples",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/sample_packs.gd",
+            "--",
+            "<run>"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Sun-Archive.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Relay-Arena.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Signal-Atlas.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Prism-Garden.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Ridge-House.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Sky-Post.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "First-Light.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Glaze-Study.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--main-pack",
+            "Night-Signal.pck",
+            "--script",
+            "<run>/project/tests/pack_probe.gd"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Packed Sky Post\nPacked Ridge House\nPacked Prism Garden\nPacked Signal Atlas\nPacked Sun Archive\nPacked Relay Arena\nPacked Tidewatch\nPacked Crosswinds\nPacked Glass Choir\nPacked Salt Line\nPacked The Last Relay\nPacked First Light\nPacked Glaze Study\nPacked Night Signal\nVerified packed play Sun Archive\nVerified packed play Relay Arena\nVerified packed play Signal Atlas\nVerified packed play Prism Garden\nVerified packed play Ridge House\nVerified packed play Sky Post\nVerified packed play First Light\nVerified packed play Glaze Study\nNight Signal · 4 packed phone tracks, Spanish HUD, 3 choices, live interruption and alternate morning line\nVerified packed play Night Signal"
+    },
+    {
+      "test": "cli",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture",
+            "--apply",
+            "mismatch"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 1,
+          "exit": 1
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture",
+            "--apply",
+            "d4316523401322f75f46e858d1098df16bf9fa40660ed4d8ef31aebbe937f06c"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--select",
+            "props.rations",
+            "--text",
+            "Give it a rusty metal texture",
+            "--apply",
+            "d4316523401322f75f46e858d1098df16bf9fa40660ed4d8ef31aebbe937f06c"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 1,
+          "exit": 1
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "brief",
+            "--input",
+            "examples/salt_line.brief.txt"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "brief",
+            "--input",
+            "examples/salt_line.brief.txt",
+            "--apply",
+            "05c110aba680a8ed35d1315cc46ce9ffe66606883853c2bbef8cc25ecbba8c4d"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--text",
+            "Color Ada teal",
+            "--keep-saves",
+            "yes"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--text",
+            "Color Ada teal",
+            "--keep-saves",
+            "yes",
+            "--apply",
+            "80a670d5b03ab13e83780396ee302c64ed59e4a846a210eb7fd3bdb96e37558f"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "brief",
+            "--input",
+            "examples/tidewatch.brief.txt"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "brief",
+            "--input",
+            "examples/tidewatch.brief.txt",
+            "--apply",
+            "784fc9df5ae12f9afcfb5d3b1aef35a423a02024cda8b155188827ec3ccfe4c0"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--text",
+            "Set clock rate to 4 minutes per second"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--text",
+            "Set clock rate to 4 minutes per second",
+            "--apply",
+            "7b7e9747d92c42d3b6dc6399332a2e61e83f23cd0b3128ab9d4ed5c794d42a87"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/pack.gd",
+            "--",
+            "<run>/tidewatch.pck"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "plan",
+            "--input",
+            "examples/return_signal.plan.txt"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "plan",
+            "--input",
+            "examples/return_signal.plan.txt",
+            "--apply",
+            "1a9f0b3e60b1429567642b401637860c34f981074660da66afba5ce403da4701"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/direct.gd",
+            "--",
+            "--mode",
+            "plan",
+            "--text",
+            "Color Post blue. Test Return Signal within 1 second.",
+            "--apply",
+            "1a9f0b3e60b1429567642b401637860c34f981074660da66afba5ce403da4701"
+          ],
+          "cwd": "project",
+          "timeout": 45,
+          "expected_exit": 1,
+          "exit": 1
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--main-pack",
+            "tidewatch.pck",
+            "--quit-after",
+            "12"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Dry run, commit, stale rejection, three-zone brief repair, approved migration, clock tuning and playtest-gated revisions verified."
+    },
+    {
+      "test": "replay",
+      "commands": [
+        {
+          "argv": [
+            "python",
+            "tools/check_replay.py"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "PASS replay checks • failure captured twice, world intact, changed source rejected"
+    },
+    {
+      "test": "build game pack",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/pack.gd",
+            "--",
+            "<run>/test.pck"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Created game pack for The Last Relay"
+    },
+    {
+      "test": "play game pack",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tools/pack.gd",
+            "--",
+            "<run>/test.pck"
+          ],
+          "cwd": "project",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        },
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--main-pack",
+            "test.pck",
+            "--quit-after",
+            "4"
+          ],
+          "cwd": ".",
+          "timeout": 90,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Game pack loaded in a clean working directory."
+    }
+  ],
+  "skipped": [],
+  "parallel_jobs": 3
+}

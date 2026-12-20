@@ -1,0 +1,114 @@
+Name the game "The Last Relay"
+Set the theme to desert, PS2 graphics, philosophical
+Add a desert zone called Relay 09 [relay]
+Add an industrial zone called Glass Basin [basin]
+Start in relay at (0, 7)
+Remove main
+Set the description of relay to "An old weather station where two water lines share a single switch."
+Set the description of basin to "A flooded turbine yard. The salvage crew left the sentries running."
+Add a faction called The Keepers [keepers]
+Add a faction called The Canal Union [union]
+Add a key called Ceramic fuse [fuse]
+Set the description of fuse to "A brass filament under cracked white ceramic. Good for one high-current start."
+Add a weapon named Coilgun worth 24
+Set the description of coilgun to "A survey rifle repurposed for clearing machines. Equip to fire at range."
+Add a healing item named Field wrap [wrap] worth 35
+Set the description of wrap to "Sterile linen and cooling gel. Restores 35 health."
+Add an armor named Copper vest [vest] worth 4
+Add a quest called A debt of water [water]
+Set the description of water to "One fuse survives. Two stations have a claim on it."
+Add stage find to water: "Take the freight lift beyond Mara. Find the ceramic fuse in Glass Basin."
+Add stage choose to water: "Return through the lift. Tell Mara at Relay 09 where to send the water."
+Add final stage ridge to water: "The hill tanks filled. Below, a line of empty jars stretches around the clinic."
+Add final stage canal to water: "The clinic opened. Mara is counting how many families can leave before noon."
+Add final stage shared to water: "Two watch crews walk the switch every hour. Both settlements have water."
+Add a quest called The night ledger [ledger]
+Add stage inspect to ledger: "Read the green terminal at Relay 09. Learn to alternate the lines."
+Add final stage learned to ledger: "You recovered the missing switching procedure. Repair increased."
+Add an actor named Mara Vale [mara] in relay at (-0.65, 2.6)
+Make mara a member of keepers
+Give mara the role "Switch keeper"
+Color mara #d0813d
+Add an actor named Ivo Reed [ivo] in basin at (-1.4, 2.9)
+Make ivo a member of union
+Give ivo the role "Clinic runner"
+Color ivo #3e9188
+Make ivo patrol (-1.4, 2.9) and (-2.9, 1.6)
+Add a console named Log station [logbook] in relay at (2.1, 0.4)
+Color logbook #51bca0
+Add a pickup named Survey case [gun_case] in relay at (1.1, 3.4) for coilgun
+Add a pickup named Medical pouch [med_case] in relay at (-3.2, 0.6) for wrap
+Add a portal named Freight lift [lift] in relay at (-1, -13) to basin at (0, 7)
+Require assigned is true for lift
+Set the text of lift to "Mara holds the release code."
+Add a portal named Return lift [back] in basin at (0, 11) to relay at (-1, -9.6)
+Add a pickup named White ceramic [cache] in basin at (1, -9) for fuse
+Add a pickup named Crew locker [locker] in basin at (2.3, 3.6) for vest
+Add a drone named Watcher [watcher] in basin at (2, -5)
+Set the health of watcher to 42
+Set the damage of watcher to 9
+Set the range of watcher to 7
+Make watcher drop 1 wrap
+Add dialogue hello for mara: "You're the courier? Hold your canteen under this tap. Hear that click? That's all the water nine families got today."
+Add dialogue job for mara: "A spare fuse is sitting in Glass Basin. Take the coilgun from the case on your right. The lift is under the mast. I'll leave it open."
+Add dialogue warning for mara: "There used to be a night crew. One night they took a screwdriver to the log station and left. Ask Ivo what happened."
+Add dialogue reason for mara: "The clinic has twenty beds. My sister sleeps in one of them. You think I haven't counted?"
+Add dialogue hill_end for mara: "Hear the pipes knocking? My father would wake me up for that sound. I'll go down to the clinic myself."
+Add dialogue canal_end for mara: "I'll pack light. When you see my sister, ask if she still has room on her floor."
+Add dialogue both_end for mara: "The switch needs a hand on it every hour. I'll take the first watch. Wake me if it sticks."
+Add dialogue walk for mara: "North through the lift, past the yellow sentry. The white case sits between the pumps. The return lift is behind you when you arrive."
+Add dialogue return_line for mara: "Once that fuse goes in, the switch locks. Are you sure which line you want?"
+Connect mara to hello
+Add choice "Give me the release code. I'll find your fuse." to hello if water is none then set water to find and set assigned true -> job
+Add choice "Where did the maintenance crew go?" to hello if ledger is none then set ledger to inspect -> warning
+Add choice "Tell me how to reach the spare." to hello if water is find -> walk
+Add choice "I have the fuse. We need to talk." to hello if water is find and have 1 fuse then set water to choose -> return_line
+Add choice "I've made up my mind." to hello if water is choose -> return_line
+Add choice "How are the tanks?" to hello if water is ridge -> hill_end
+Add choice "Is your sister safe?" to hello if water is canal -> canal_end
+Add choice "I'll cover the next watch." to hello if water is shared -> both_end
+Add choice "Leave the station." to hello
+Add choice "What happens to the clinic?" to return_line -> reason
+Add choice "Fill the hill tanks." to return_line if have 1 fuse then take 1 fuse and set water to ridge and give 3 rep with keepers and give -2 rep with union and give 40 xp -> hill_end
+Add choice "Open the canal to the clinic." to return_line if have 1 fuse then take 1 fuse and set water to canal and give 3 rep with union and give -2 rep with keepers and give 40 xp -> canal_end
+Add choice "Alternate the lines. I'll recruit the second crew." to return_line if have 1 fuse and repair >= 2 and speech >= 2 then take 1 fuse and set water to shared and give 2 rep with union and give 2 rep with keepers and give 80 xp -> both_end
+Add choice "Keep the fuse out for now." to return_line
+Add choice "Back to the switch." to reason -> return_line
+Add dialogue runner for ivo: "We signed away the water when they built that station. My thumbprint's still on the brass plate. My daughter was born three days later."
+Add dialogue secret for ivo: "I used to work the night shift. The switch locks under load. Give me one minute in the dark and I'll turn it by hand. Tell Mara I can put a crew together."
+Add dialogue hope for ivo: "I'll knock on every door before nightfall. You'll have your crew."
+Connect ivo to runner
+Add choice "Can I count on you if we share the line?" to runner if promised is false then set promised true and give 1 speech and give 1 rep with union -> secret
+Add choice "Tell me about the second crew." to runner if promised is true -> hope
+Add choice "I'll come back." to runner
+Add dialogue log for logbook: "NIGHT SHIFT  •  Isolate the load. Wait sixty seconds. Move the lever. If the contact sings, pull it back. Repeat every hour."
+Connect logbook to log
+Add choice "Trace the switching diagram." to log if ledger is inspect and repair >= 1 then set ledger to learned and give 1 repair and give 15 xp
+Add choice "Close the log." to log
+Add a tower named Relay mast [mast] in relay at (4, -9)
+Give it a rusty metal texture
+Add a house named Station house [station] in relay at (-6, -4)
+Rotate it to 18 degrees
+Add a lantern named Oil light [lamp] in relay at (-1.8, 1.6)
+Add a cactus named Tall saguaro [tall] in relay at (6.8, -2)
+Add a crate named Rations in relay at (-3.8, 0)
+Give it a wood texture
+Add a fence named Guardrail in relay at (4.6, -3)
+Add a fence named Railing in relay at (-5, -10)
+Add a barrel named Tank in relay at (-3.1, -1.8)
+Add an antenna named Repeater in relay at (-5.3, -10)
+Add a sign named Milepost in relay at (1.3, -11)
+Set the text of milepost to "Freight to Glass Basin. Keep the yellow line clear."
+Add a rock named Flint in relay at (-5, 4)
+Add a cactus named Bloom in relay at (-6.2, 3.6)
+Add a house named Pumpworks in basin at (-7.1, -6)
+Add a tower named Pressure tower [tower_b] in basin at (7, -11)
+Add a barrel named Drum in basin at (3, -10)
+Add a barrel named Drum two [drum_b] in basin at (-1.3, -10)
+Add a fence named Lattice in basin at (-4.4, -2)
+Add a lantern named Beacon in basin at (1, -10.6)
+Add a sign named Notice in basin at (-2, 9)
+Set the text of notice to "Walk south to return to Relay 09."
+Add a rock named Shale in basin at (5, 4)
+Add a crate named Stores in basin at (4, 0)
+Give it a metal texture

@@ -1,0 +1,82 @@
+{
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "backend": "OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)",
+  "probe_sha256": "5510ea717f0153036a451da85ae2346e81fecef69e7ecbad8fc07f5e1ee504a4",
+  "result": {
+    "checks": 34,
+    "clips": [
+      {
+        "duration": 3.638875,
+        "frame": 103,
+        "id": "signal",
+        "key": "16183ea717096c2e3664610be6c4a15004e8f3d33c6a426fb06fff839e16251b"
+      },
+      {
+        "duration": 3.638875,
+        "frame": 399,
+        "id": "signal",
+        "key": "16183ea717096c2e3664610be6c4a15004e8f3d33c6a426fb06fff839e16251b"
+      },
+      {
+        "duration": 3.6166875,
+        "frame": 501,
+        "id": "reply",
+        "key": "bb6fa1d6e028be2841fd9ef7de272472895b034ff9d390cb1ff419742a02492c"
+      },
+      {
+        "duration": 2.5199375,
+        "frame": 599,
+        "id": "home",
+        "key": "75e6078314296e0a680941ce1520f3101707618448bdef8e687e105e67b8799b"
+      }
+    ],
+    "draws": 768,
+    "events": {
+      "alternate": 713,
+      "closed": 202,
+      "direction": 311,
+      "edit": 349,
+      "end": 749,
+      "happy": 599,
+      "neutral": 272,
+      "reply": 501,
+      "review": 60,
+      "round": 236,
+      "sample": 5,
+      "smile": 671,
+      "surprised": 399,
+      "worried": 103
+    },
+    "failures": 0,
+    "shapes": [
+      "rest",
+      "pucker",
+      "wide",
+      "tongue",
+      "open",
+      "closed",
+      "hiss",
+      "teeth",
+      "round"
+    ]
+  },
+  "frames": {
+    "worried": {
+      "frame": 144,
+      "sha256": "eb373f9829e5d114b6942b76199890b842cd1a6991b41d5e34bb4adf318d8440"
+    },
+    "surprised": {
+      "frame": 440,
+      "sha256": "2c7c6d4567501f3ab52c2f3ab64ba18a754fdef64be5503b97d982218914bde4"
+    }
+  },
+  "comparison": {
+    "key": "16183ea717096c2e3664610be6c4a15004e8f3d33c6a426fb06fff839e16251b",
+    "pcm_sha256": "fd4f34f118f4ba9fa268f91dcfee0d66f18b33314b31ed68b5c3ec7c8d41c16f",
+    "track_sha256": "0d02e30ae6b2b2c5469a8a9442c00d7ee54c7d6478ed42dfbb50650003a7fcfd",
+    "sha256": "3d135645cddef7b0486e4d0b485cd0470b59ebfed4895f7941139fac165caed1",
+    "fps": 24,
+    "notes": "Two 480 px crops of the rendered takes. First picture held for one additional frame during the viewport transition. Audio from the shared original."
+  },
+  "source_sha256": "b5a50748e56e41f3266d476dc42b245b9c7650f7242d8d6667d0f2ee26b33f4b"
+}

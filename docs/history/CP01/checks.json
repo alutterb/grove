@@ -1,0 +1,97 @@
+{
+  "engine": "4.8.stable.official.6b1d9928d",
+  "platform": "Linux",
+  "fixture_sha256": "eda28fad2c4e47c0b8a4222709c65cd28b6f4f3de3b15d3081b8104b04d75d96",
+  "scale": true,
+  "live_models": [
+    "qwen15.gguf",
+    "qwen.gguf"
+  ],
+  "results": [
+    {
+      "test": "rebuild",
+      "passed": true,
+      "output": "PASS    114 operations from English generated the same playable sample."
+    },
+    {
+      "test": "art_test",
+      "passed": true,
+      "output": "Art kit: 91 checks, 0 failed"
+    },
+    {
+      "test": "english_test",
+      "passed": true,
+      "output": "English checks 85, failures 0"
+    },
+    {
+      "test": "explorer_test",
+      "passed": true,
+      "output": "Last Relay quest search • 11.8 ms\n7 / 7 quest stages reached · 213 states checked\nLogic only. Assumes free movement within zones and victory in combat. Geometry, timing and combat difficulty are untested.\nStage ledger.inspect · Reached in 2 steps\nEnding ledger.learned · Reached in 5 steps\nEnding water.canal · Reached in 9 steps\nStage water.choose · Reached in 8 steps\nStage water.find · Reached in 2 steps\nEnding water.ridge · Reached in 9 steps\nEnding water.shared · Reached in 17 steps\nEXPLORER TESTS • 163 checks, 0 failures"
+    },
+    {
+      "test": "game_test",
+      "passed": true,
+      "output": "Gameplay • 35 checks, 0 failures"
+    },
+    {
+      "test": "graph_test",
+      "passed": true,
+      "output": "5,000 extra props across 50 zones · validation 48.85 ms · index build 194.75 ms · lookup 14.73 ms · references 0.47 us\nGrove graph: 101 checks, 0 failed"
+    },
+    {
+      "test": "legacy_test",
+      "passed": true,
+      "output": "Grove browser import: 39 checks, 0 failed"
+    },
+    {
+      "test": "model_test",
+      "passed": true,
+      "output": "Live Writing qwen15.gguf { \"ops\": [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"greet\", \"value\": { \"text\": \"The lock remembers.\" } }] }\nLive Textures qwen.gguf { \"ops\": [{ \"op\": \"patch\", \"table\": \"props\", \"id\": \"chest\", \"value\": { \"texture\": \"rust\" } }] }\nSet the dialogue to \"The lock remembers.\" → { \"ops\": [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"hello\", \"value\": { \"text\": \"The lock remembers.\" } }] }\nSet texture to rust. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"props\", \"id\": \"drum\", \"value\": { \"texture\": \"rust\" } }] }\nSet health to 60 and damage to 14. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"enemies\", \"id\": \"watcher\", \"value\": { \"hp\": 60.0, \"damage\": 14.0 } }] }\nMake it twice as big. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"props\", \"id\": \"drum\", \"value\": { \"scale\": 2.0 } }] }\nMake him patrol from (1,2) to (4,3). → { \"ops\": [{ \"op\": \"patch\", \"table\": \"actors\", \"id\": \"ivo\", \"value\": { \"patrol\": [[1.0, 2.0], [4.0, 3.0]] } }] }\nWrite an ominous line about a dying signal. → { \"ops\": [{ \"op\": \"patch\", \"table\": \"dialogue\", \"id\": \"hello\", \"value\": { \"text\": \"The signal is fading, a whisper in the wind.\" } }] }\nModel checks: 65, failures: 0"
+    },
+    {
+      "test": "state_test",
+      "passed": true,
+      "output": "STATE TESTS • 81 checks, 0 failures"
+    },
+    {
+      "test": "studio_test",
+      "passed": true,
+      "output": "Studio 33 checks, 0 failures."
+    },
+    {
+      "test": "walk_test",
+      "passed": true,
+      "output": "WALK TESTS • 103 checks, 54.2 m walked, 14 targets, 3 endings, 0 failures"
+    },
+    {
+      "test": "workspace_test",
+      "passed": true,
+      "output": "Workspace 55 checks, 0 failures."
+    },
+    {
+      "test": "regions",
+      "passed": true,
+      "output": "REGIONS • 128 zones, 20608 authored props, 161 active, load 645 ms, swaps [13, 14, 16] ms, 0 failures"
+    },
+    {
+      "test": "bridge",
+      "passed": true,
+      "output": "✔ loopback bridge rejects browser, oversized and unknown requests and keeps system separate (53.084366ms)\n✔ duplicate names are rejected before model allocation (0.702212ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 231.542622"
+    },
+    {
+      "test": "cli",
+      "passed": true,
+      "output": "Preview, revision guard, commit and stale replay verified on a temporary world."
+    },
+    {
+      "test": "build game pack",
+      "passed": true,
+      "output": "Created game pack for The Last Relay"
+    },
+    {
+      "test": "play game pack",
+      "passed": true,
+      "output": ""
+    }
+  ]
+}

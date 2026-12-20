@@ -1,0 +1,26 @@
+{
+  "results": {
+    "texture_atlas": {
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nRendered · 7056/7056 correct colors · 7056/7056 unrelated pixels unchanged · llvmpipe (LLVM 19.1.7, 256 bits)\nMips · 7 levels per bank · 1 maximum channel error out of 255\nTexture atlas · 134 checks, 0 failures · X11\n",
+      "probe_sha256": "f95990dcaa29ec615eacc4535a1b680fb3ed66bc3977cfa9ec78ac6da9357d31"
+    },
+    "texture_stream": {
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nShared recipes · 131064 peak bytes · 3 layers in an 8-layer maximum · 8 total uploads\nMixed sizes · 218448 / 219136 bytes including empty slots and every mip\nRapid reversal · 4 / 4 staged jobs · 1 upload per frame\nTexture streaming · 134 checks, 0 failures\n",
+      "probe_sha256": "24f587d9e93cbd903ef9628860dea8a75c1387244debdada467624ebf9a3b009"
+    },
+    "surface_trial": {
+      "output": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org\nWARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.\n     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)\nOpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)\n\nSURFACE_TRIAL {\"atlas_peak_bytes\":174752,\"budget_bytes\":180224,\"checks\":270,\"distance_m\":32.9601441891864,\"encoded_bytes\":220804,\"failures\":0,\"normal_z_max_error\":0.0053542806585728,\"observed_frames\":844,\"peak_frame_uploads\":1,\"raw_bytes\":306376,\"readback\":\"GPU, base level\",\"readbacks\":54,\"recipes\":7,\"scene\":\"Echo Kiln\",\"targets\":4}\nEcho Kiln · 270 checks, 0 failures · 32.96 m walked\n",
+      "probe_sha256": "559f8f4c07ab454c36a21959735dd0ce844e67c4f64928e86a996e81f7dca46d"
+    }
+  },
+  "engine": "Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org",
+  "options": [
+    "--rendering-method",
+    "gl_compatibility",
+    "--resolution",
+    "480x300",
+    "--fixed-fps",
+    "60"
+  ],
+  "source_sha256": "b5a50748e56e41f3266d476dc42b245b9c7650f7242d8d6667d0f2ee26b33f4b"
+}

@@ -1,0 +1,125 @@
+{
+  "engine": "4.8.stable.official.6b1d9928d",
+  "source_sha256": "e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9",
+  "probe_sha256": "edc4d76ecd06a4684ec737345f0a8bfe8bbf5b572a6ab977abed236d6f6396d9",
+  "ci_sha256": "60f1822aae694f2433e5ef5c9125d916be8ca2a67e6ffbb3bb97491c31c6ecd6",
+  "checks": 242,
+  "failures": 0,
+  "diagnostic": "No lantern named “Dawn” in Hall.",
+  "cases": [
+    {
+      "case": "missing lantern",
+      "exit": 1,
+      "source": "aaf05a735bc809c81d3a1c3132120eae3e3bf97cad850fc937029169e95c76d1",
+      "replay": "matched"
+    },
+    {
+      "case": "replay saved failure",
+      "exit": 0,
+      "source": "aaf05a735bc809c81d3a1c3132120eae3e3bf97cad850fc937029169e95c76d1",
+      "replay": "matched"
+    },
+    {
+      "case": "refuse overwrite",
+      "exit": 2
+    },
+    {
+      "case": "refuse changed report",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse truncated report",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse modified results.xml",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse modified replayed.json",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse modified index.html",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse different runtime",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse different code",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse different instructions",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "refuse changed world",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "restored lantern",
+      "exit": 0,
+      "source": "a97cfdad6a6d5b7a6f39febbe1725461ed306ac2b66859a045e80ab571891138",
+      "replay": "not_needed"
+    },
+    {
+      "case": "refuse successful bundle",
+      "exit": 2,
+      "replay": "refused"
+    },
+    {
+      "case": "literal punctuation",
+      "exit": 1,
+      "source": "b637330de04d549eea8e61f5f8e6537e308da3acaa1fe59a8aea2a93c5a31484",
+      "replay": "matched"
+    },
+    {
+      "case": "unsupported request",
+      "exit": 1,
+      "source": "405ea1fb6ad92807985947467c14a7fa75a066bc687ef79ef40122fd327b7ee2",
+      "replay": "matched"
+    },
+    {
+      "case": "missing suite",
+      "exit": 1,
+      "source": "fccf62c720d7a5ed7edfff7de6a3f5cdf405dc941ee93c25cb3f5bc1cf9b9c68",
+      "replay": "matched"
+    },
+    {
+      "case": "invalid starting location",
+      "exit": 1,
+      "source": "cb013a5db546b87569e1fb0a07e7d722f1618f0157e2b5b1d8c5d9c52aa79e57",
+      "replay": "matched"
+    },
+    {
+      "case": "partitioned game",
+      "exit": 0,
+      "source": "beadb2bb58540f711653cf3f13f0c2db26d8f61a3b87d2c12f121966d69856c1",
+      "replay": "not_needed"
+    },
+    {
+      "case": "missing payload",
+      "exit": 1,
+      "source": "8085dd8b982e881044c54bb0fe8e67162ba6c19c7b1185b4afdede3b61c444bf",
+      "replay": "matched"
+    },
+    {
+      "case": "repaired partition",
+      "exit": 0,
+      "source": "beadb2bb58540f711653cf3f13f0c2db26d8f61a3b87d2c12f121966d69856c1",
+      "replay": "not_needed"
+    }
+  ]
+}

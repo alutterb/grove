@@ -1,0 +1,272 @@
+@tool
+extends RefCounted
+## An optional per-editor session for open-source ChatGPT plan usage.
+## The persisted registration contains no OAuth tokens, prompt or email.
+const P=preload("res://addons/grove/plan_protocol.gd")
+const REG="user://grove_registration.cfg"
+var enabled=false
+var selected=""
+var catalog=[]
+var identity=""
+var _client=""
+var _access=""
+var _refresh=""
+var _until=0
+var _scope=""
+var _identity_key=""
+var _working=false
+var cancel=false
+var registration_path=REG
+
+func connected()->bool:
+	return _client!="" and identity!=""
+
+func allowed()->bool:
+	return connected() and _access!="" and P.has_grant(_scope)
+
+func registration()->Dictionary:
+	var meta=ConfigFile.new()
+	var existing=FileAccess.file_exists(registration_path)
+	if existing and meta.load(registration_path)!=OK:return {"error":"Cannot open the saved client registration."}
+	var host=meta.get_value("device","id","")
+	if not host:
+		host=P.host_id()
+		meta.set_value("device","id",host)
+		if meta.save(registration_path)!=OK:return {"error":"Cannot save the device registration in user data."}
+	if not host is String or not RegEx.create_from_string("^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$").search(host):
+		return {"error":"Invalid saved device registration."}
+	var client=meta.get_value("account","client","")
+	var key=meta.get_value("account","key","")
+	if not client is String or (client and (not P.safe(client) or not key is String or key.length()!=64)):return {"error":"Invalid client registration."}
+	var profiles=meta.get_value("device","profiles",{})
+	if not profiles is Dictionary:return {"error":"Invalid account list."}
+	if client and not profiles.has(client):profiles[client]=key
+	for id in profiles:
+		if not P.safe(id) or not profiles[id] is String or profiles[id].length()!=64 or not profiles[id].is_valid_hex_number(false):
+			return {"error":"Cannot read saved account registration."}
+	if client and profiles[client]!=key:return {"error":"Account record does not match."}
+	return {"host":host,"client":client,"key":key,"profiles":profiles}
+
+func _register(host:String,client:String,key:String)->bool:
+	var old=registration()
+	if old.has("error") or old.host!=host or not P.safe(client) or key.length()!=64 or not key.is_valid_hex_number(false):return false
+	var profiles=old.profiles
+	if profiles.has(client) and profiles[client]!=key:return false
+	profiles[client]=key
+	var cfg=ConfigFile.new()
+	cfg.set_value("device","id",host)
+	cfg.set_value("device","profiles",profiles)
+	cfg.set_value("account","client",client)
+	cfg.set_value("account","key",key)
+	return cfg.save(registration_path)==OK
+
+static func problem(status:int)->Dictionary:
+	var msg="ChatGPT connection failed. Check the internet connection and try again."
+	match status:
+		401:msg="Open AI setup, sign out and sign in again to renew this session."
+		403:msg="This workspace or plan does not allow this request. Review plan access in AI setup."
+		429:msg="Usage limit reached. Open Manage usage to review your ChatGPT limits."
+		400,404:msg="ChatGPT rejected this request. Recheck the selected model and permissions."
+		500,502,503,504:msg="OpenAI is temporarily unavailable. Your project is unchanged."
+	return {"error":msg+(" (HTTP %d)"%status if status else ""),"http_status":status}
+
+func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
+	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
+	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return problem(0)
+	if api!=bool(bearer.length()) or "\n" in bearer or "\r" in bearer:return problem(401)
+	var req=HTTPRequest.new()
+	req.max_redirects=0
+	req.timeout=150 if url.ends_with("/responses") else 25
+	req.body_size_limit=4194304
+	node.add_child(req)
+	var headers=PackedStringArray()
+	if api:headers.append("Authorization: Bearer "+bearer)
+	if payload:headers.append("Content-Type: "+("application/json" if api else "application/x-www-form-urlencoded"))
+	if url.ends_with("/responses"):headers.append("Accept: text/event-stream")
+	var start=req.request(url,headers,HTTPClient.METHOD_POST if payload else HTTPClient.METHOD_GET,payload)
+	if start!=OK:
+		req.queue_free()
+		return problem(0)
+	var reply=await req.request_completed
+	req.queue_free()
+	if reply[0]!=HTTPRequest.RESULT_SUCCESS:return problem(0)
+	if reply[1]!=200:
+		var issue=problem(reply[1])
+		for h in reply[2]:
+			if h.to_lower().begins_with("x-request-id:"):issue.request_id=h.substr(13).strip_edges().left(100)
+		var details=P.parse(reply[3].get_string_from_utf8()).get("error",{})
+		if details is Dictionary and details.get("code") is String and P.safe(details.code):issue.code=details.code.left(100)
+		return issue
+	if url==P.REVOKE:return {"revoked":true}
+	var raw=reply[3].get_string_from_utf8()
+	if url.ends_with("/responses"):return P.completion(raw)
+	var data=P.parse(raw)
+	if not data or data.has("error"):return problem(0)
+	return data
+
+func _listen(node,server:TCPServer,attempt:Dictionary)->Dictionary:
+	var expires=Time.get_ticks_msec()+180000
+	var peer
+	var buf=""
+	var limit=0
+	while not cancel and Time.get_ticks_msec()<expires and is_instance_valid(node) and node.is_inside_tree():
+		await node.get_tree().process_frame
+		if not peer and server.is_connection_available():
+			peer=server.take_connection()
+			buf=""
+			limit=Time.get_ticks_msec()+2500
+		if not peer:continue
+		peer.poll()
+		if peer.get_status()!=StreamPeerTCP.STATUS_CONNECTED or Time.get_ticks_msec()>limit or buf.length()>16384:
+			peer.disconnect_from_host()
+			peer=null
+			continue
+		var n=mini(peer.get_available_bytes(),16385)
+		if n<=0:continue
+		buf+=peer.get_string(n)
+		if not "\r\n\r\n" in buf:continue
+		var grant=P.callback(buf,attempt)
+		var message="Return to Grove Studio to finish connecting. You can close this tab." if grant else "This address is only for the pending Grove sign-in."
+		var code="200 OK" if grant else "400 Bad Request"
+		peer.put_data(("HTTP/1.1 "+code+"\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: "+str(message.length())+"\r\n\r\n"+message).to_utf8_buffer())
+		peer.disconnect_from_host()
+		peer=null
+		if grant:return grant
+	return {"error":"Sign-in cancelled." if cancel else "Sign-in timed out. Open AI setup to try again."}
+
+func sign_in(node,other=false,chosen="")->Dictionary:
+	if _working:return {"error":"Already connecting."}
+	if connected() and allowed():return {"error":"Disconnect before changing accounts."}
+	cancel=false
+	_working=true
+	var result=await _login(node,other,chosen)
+	_working=false
+	return result
+
+func _login(node,other:bool,chosen:String)->Dictionary:
+	var reg=registration()
+	if reg.has("error"):return reg
+	if chosen:
+		if other or not reg.profiles.has(chosen):return {"error":"Select a saved registration."}
+		reg.client=chosen
+		reg.key=reg.profiles[chosen]
+	var server=TCPServer.new()
+	if server.listen(0,"127.0.0.1")!=OK:return {"error":"Grove could not open a local browser callback."}
+	var attempt=P.begin(server.get_local_port(),reg.host,"" if other else reg.client,connected() and not allowed())
+	if OS.shell_open(attempt.url)!=OK:
+		server.stop()
+		return {"error":"Your browser could not open the OpenAI sign-in page."}
+	var grant=await _listen(node,server,attempt)
+	server.stop()
+	if grant.has("error") or cancel:return {"error":grant.get("error","Cancelled.")}
+	return await _exchange(node,grant,attempt,reg)
+
+func _exchange(node,grant:Dictionary,attempt:Dictionary,reg:Dictionary)->Dictionary:
+	var doc=await _send(node,P.TOKEN,P.form(grant))
+	if doc.has("error"):return doc
+	var keys=await _send(node,P.JWKS)
+	if keys.has("error"):return keys
+	if not doc.get("id_token") is String or cancel:return {"error":"No verified sign-in was returned."}
+	var subject=P.identity(doc.id_token,keys,grant.client_id,attempt.nonce,int(Time.get_unix_time_from_system()))
+	if not subject:return {"error":"Grove could not verify the OpenAI ID token. Check your clock and sign in again."}
+	var key=(subject+"|"+grant.client_id).sha256_text()
+	if attempt.client and (grant.client_id!=attempt.client or key!=reg.key):return {"error":"Wrong ChatGPT account. Choose a different account explicitly."}
+	if not _tokens(doc,true):return {"error":"The sign-in did not include a usable access token."}
+	if not _register(reg.host,grant.client_id,key):return {"error":"Unable to save the registration."}
+	_clear()
+	_identity_key=key
+	_client=grant.client_id
+	identity="ChatGPT · "+key.left(8)
+	if not _tokens(doc):return {"error":"The sign-in did not include a usable access token."}
+	if not allowed():return {"error":"Signed in without plan access. Choose Enable plan usage to grant it, or use a local model."}
+	return await _models(node)
+
+func _tokens(doc:Dictionary,validate_only=false)->bool:
+	var token=doc.get("access_token")
+	var refresh=doc.get("refresh_token","")
+	var scope=doc.get("scope",_scope)
+	if not token is String or not token or not refresh is String or not scope is String:return false
+	if str(doc.get("token_type","")).to_lower()!="bearer":return false
+	var lifetime=doc.get("expires_in")
+	if not typeof(lifetime) in [TYPE_FLOAT,TYPE_INT] or lifetime<=0:return false
+	if validate_only:return true
+	_access=token
+	_refresh=refresh
+	_scope=scope
+	_until=int(Time.get_unix_time_from_system())+int(lifetime)
+	return true
+
+func _renew(node)->Dictionary:
+	if not allowed():return problem(403)
+	if _until>int(Time.get_unix_time_from_system())+30:return {}
+	if not _refresh:return problem(401)
+	var doc=await _send(node,P.TOKEN,P.form({"grant_type":"refresh_token","refresh_token":_refresh,"client_id":_client,"resource":P.RESOURCE}))
+	if doc.has("error"):return doc
+	if not _tokens(doc) or not allowed():return problem(401)
+	return {}
+
+func _models(node)->Dictionary:
+	var fresh=await _renew(node)
+	if fresh.has("error"):return fresh
+	var rows=await _send(node,P.RESOURCE+"/models","",_access)
+	if rows.has("error"):return rows
+	catalog=P.models(rows)
+	if not catalog:
+		selected=""
+		return {"error":"No models are listed for this account."}
+	if not catalog.any(func(r):return r.slug==selected):selected=catalog[0].slug
+	return {"count":catalog.size()}
+
+func test_connection(node)->Dictionary:
+	if _working:return {"error":"Please wait for the current request."}
+	_working=true
+	var result=await _models(node)
+	_working=false
+	return result
+
+func ask(node,system:String,query:String)->Dictionary:
+	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}
+	if _working:return {"error":"Wait for the active model request."}
+	if not selected or not catalog.any(func(r):return r.slug==selected):return {"error":"Choose an available ChatGPT model in AI setup."}
+	_working=true
+	var result=await _renew(node)
+	if not result.has("error"):
+		var body=P.request(selected,system,query)
+		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+	_working=false
+	return result
+
+func probe(node,slug:String)->Dictionary:
+	if _working or not allowed() or not catalog.any(func(r):return r.slug==slug):return problem(403)
+	_working=true
+	var reply=await _renew(node)
+	if not reply.has("error"):
+		var body=P.request(slug,"Reply in plain JSON only.",'Return exactly {"ready":true}')
+		reply=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+	_working=false
+	if reply.has("error"):return reply
+	if P.parse(reply.get("raw",""))!={"ready":true}:return {"error":"The model responded, but the test expected a JSON object. Try another model."}
+	return {"ready":true}
+
+func _clear():
+	enabled=false
+	_client=""
+	_identity_key=""
+	_scope=""
+	_until=0
+	_refresh=""
+	_access=""
+	identity=""
+	catalog=[]
+	selected=""
+
+func sign_out(node)->Dictionary:
+	if _working:return {"error":"Wait for the current request."}
+	_working=true
+	enabled=false
+	var status={}
+	if _refresh:status=await _send(node,P.REVOKE,P.form({"token":_refresh,"token_type_hint":"refresh_token","client_id":_client}))
+	_clear()
+	_working=false
+	if status.has("error"):return {"error":"Local session cleared. Revocation could not be confirmed. Disconnect Grove in ChatGPT settings."}
+	return {"signed_out":true}

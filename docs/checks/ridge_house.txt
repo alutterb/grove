@@ -1,0 +1,4 @@
+Check the world.
+Expect a building named Haven in Main.
+Keep at most 20 props.
+Complete Trail within 60 seconds.

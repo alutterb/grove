@@ -1,0 +1,229 @@
+{
+  "checks": 46578,
+  "collections": 12,
+  "collision_levels": [
+    128,
+    128,
+    128
+  ],
+  "collision_triangles": [
+    746496,
+    239104,
+    133376
+  ],
+  "commands": [
+    "Disable combat, inventory, journal and progression.\nEnable streaming.\nSet world extent to 192 meters.\nStart in Main at (-160, -112).\nEnable world partitioning.\nSet partition size to 16 meters.\nCache 4 world pages.",
+    "Apply oak material to Orbit with seed 31 and resolution 128 and tiles 2 and rotation 15.\nApply brass material to the trim of Orbit with seed 21 and resolution 64.\nApply steel material to part Blades of Orbit with seed 5 and resolution 128 and relief 0.65 and metallic 0.82 and roughness 0.33 and tint #6688cc.\nUse fitted collision for Orbit at near detail.\nExclude part Blades from collision on Orbit.\nApply slate material to Brass with seed 31 and resolution 128 and tiles 2 and rotation 15.\nApply copper material to the trim of Brass with seed 21 and resolution 64.\nApply steel material to part Shoe of Brass with seed 5 and resolution 128 and relief 0.65 and metallic 0.82 and roughness 0.33 and tint #6688cc.\nUse fitted collision for Brass at mid detail.\nExclude part Shoe from collision on Brass.\nApply ceramic material to Bloom with seed 31 and resolution 128 and tiles 2 and rotation 15.\nApply brass material to the trim of Bloom with seed 21 and resolution 64.\nApply enamel material to part Plinth of Bloom with seed 5 and resolution 128 and relief 0.65.\nUse fitted collision for Bloom at far detail.\nExclude part Plinth from collision on Bloom.\nApply concrete material to Haven with seed 31 and resolution 128 and tiles 2 and rotation 15.\nApply basalt material to the trim of Haven with seed 21 and resolution 64.\nApply marble material to part Pillars of Haven with seed 5 and resolution 128 and relief 0.65.\nUse fitted collision for Haven at near detail.\nApply leather material to Vector with seed 31 and resolution 128 and tiles 2 and rotation 15.\nApply brass material to the trim of Vector with seed 21 and resolution 64.\nApply enamel material to part Strip of Vector with seed 5 and resolution 128 and relief 0.65.\nUse fitted collision for Vector at mid detail.\nApply linen material to Tide with seed 31 and resolution 128 and tiles 2 and rotation 15.\nApply copper material to the trim of Tide with seed 21 and resolution 64.\nApply steel material to part Spine of Tide with seed 5 and resolution 128 and relief 0.65 and metallic 0.82 and roughness 0.33 and tint #6688cc.\nUse fitted collision for Tide at far detail.",
+    "Create 64 copies of Orbit named Stars at (-144, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Brass named Echoes at (-96, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Bloom named Petals at (-48, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Haven named Shelters at (0, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Vector named Arrows at (48, -96) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Tide named Currents at (96, -96) in 8 columns spaced 6 meters with seed 8.",
+    "Create 64 copies of Orbit named Stars East at (-144, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Brass named Echoes East at (-96, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Bloom named Petals East at (-48, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Haven named Shelters East at (0, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Vector named Arrows East at (48, 48) in 8 columns spaced 6 meters with seed 8.\nCreate 64 copies of Tide named Currents East at (96, 48) in 8 columns spaced 6 meters with seed 8.",
+    "Lock the design of Stars 2.\nApply leather material to part Blades of the Stars collection with seed 91 and resolution 64.",
+    "Use box collision for it."
+  ],
+  "copies": 2,
+  "degenerate_faces": 0,
+  "degenerate_uvs": 0,
+  "draw_meshes": 1152,
+  "edited_sha256": "4b823eaeff530727804d6e24899160cca7b5a4406271cfc354a64d1d900edcc9",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "errors": [],
+  "excluded_shapes": 192,
+  "excluded_triangles": 50176,
+  "failures": 0,
+  "families": {
+    "Bloom": {
+      "parts": 27,
+      "triangles": [
+        449536,
+        150528,
+        75264
+      ],
+      "variants": 64
+    },
+    "Brass": {
+      "parts": 40,
+      "triangles": [
+        236544,
+        110592,
+        55296
+      ],
+      "variants": 64
+    },
+    "Haven": {
+      "parts": 33,
+      "triangles": [
+        369408,
+        153856,
+        78080
+      ],
+      "variants": 64
+    },
+    "Orbit": {
+      "parts": 25,
+      "triangles": [
+        420096,
+        177152,
+        88576
+      ],
+      "variants": 64
+    },
+    "Tide": {
+      "parts": 40,
+      "triangles": [
+        395776,
+        96000,
+        59136
+      ],
+      "variants": 64
+    },
+    "Vector": {
+      "parts": 42,
+      "triangles": [
+        356096,
+        134656,
+        74240
+      ],
+      "variants": 64
+    }
+  },
+  "geometry_sha256": "0d882707dedaceafd3f7781f6fd6c6018ee5966666e83630a1dc99a2f4b53177",
+  "invalid_normals": 0,
+  "invalid_signs": 0,
+  "invalid_tangents": 0,
+  "invalid_uvs": 0,
+  "invalid_vertices": 0,
+  "map_bytes": 1437696,
+  "map_sha256": {
+    "basalt": {
+      "albedo": "4becd3d68ce1e9020121e0fd014c6e9997ec3eb3579df11573f72a48405f5e7b",
+      "normal": "02eac50c3f5c7636cc03e385d5d25fd3749d6264eb51e7da1880fdf001011dce",
+      "orm": "ce5219d4c5fb38783ebc54ffe64ce9d9aab872e7ca3f96d468627557e7910713"
+    },
+    "brass": {
+      "albedo": "d210507bfc4e9a0d2b2b5f51fce092465f36c44f1a5027f975b8b0d030dbfab4",
+      "normal": "f0569e030bfb5da54f86589dd6761902bb1b1b763f9ca1177be0afaef08fa22e",
+      "orm": "473ae5517f65bb4cb0e2c7f360c5671bf3f12180bb99224822787ecdbae23f92"
+    },
+    "ceramic": {
+      "albedo": "3d187a8d1e71d093710ab1fb2ab4167a144b59ae6e536f1dc56a9476f7d28d9c",
+      "normal": "3cf33b687fddfafc4d13eff0ec1713afa7296fc28aba99b5e547e6977b32e265",
+      "orm": "deb934471af48f6c98b44b02e82c58f64177dc042fdec39aa234b4af255c9146"
+    },
+    "concrete": {
+      "albedo": "4aa731417f2712e5f9ec9f11c35d8a097dc24840433251c608688abad2ab4a04",
+      "normal": "39000ea8677d9ff698e926437689393a330c3c05e82a307e2ddfb9ca7a23078d",
+      "orm": "7015e520ca88f060682fde9659b3da206fd883317553d0927423b7341967296e"
+    },
+    "copper": {
+      "albedo": "a8d2d1b4b827d46b0dca4ad39eb65b09ca7d782fa7e48d9d888aebc7f6e45fc3",
+      "normal": "94715cf339b934794779b577466acb86e4190a501794ede4f3e14ca16da0f5af",
+      "orm": "51a0b3788f6ff96230b578a8bd009f79025e09355041c7f23d188536ffe0b402"
+    },
+    "enamel": {
+      "albedo": "f82e6083bc105b00437a1e8c8d86b3cdf35c496986334291e8c6db6e6ec71b65",
+      "normal": "e6da64e1681c9196c27dd245e31d48c2790014ca72a548754c0e1cf2a74b796a",
+      "orm": "47835e8896affe60856fbfa89b33e488f62ba504293d6becfaeb61cf54ecb526"
+    },
+    "leather": {
+      "albedo": "36f09662354d497148e97efb552d6c8b403789c3cdf00ccffe3efbc82e04c309",
+      "normal": "3aecf2627062ec508fd40bd301f6045a28ef578f9ad5319a1761072271d8f44c",
+      "orm": "1ba98ee16aeb48c5266860a4c45b67572180072985280a602c414dfc25342dfa"
+    },
+    "linen": {
+      "albedo": "49ca2fe77b4c2b976c77162d00d5cc696f666b5b03c150117ce3f60671f11344",
+      "normal": "dc60a8b97b12af4fadd22c9931da3d8f9dfc92e46cd52cf7b6369d7eb439979e",
+      "orm": "ad90c132475f628fce25f90efaeb050bcb289a31627998994f9858e4a785e14f"
+    },
+    "marble": {
+      "albedo": "a1f2ca3d60c9b7b1128c8808ecc64848c2a33728045e8d40d504a03c41001315",
+      "normal": "337134e9ef747dfe3e6bb6ad8db813fe9661ef74a54966389a61e7450fdd6815",
+      "orm": "e27374231b7fa971ba5175f9c1b5dcf23f39092fdbdef1f5b3aad05bb59c7a0f"
+    },
+    "oak": {
+      "albedo": "b9bb9bcbdc25ef301c8ce5fc1bd9bd0cdacb58750c4064bd0e2475861d6dfa48",
+      "normal": "9a14beaf1c3230a31e0c6411709cda6f0159d5b2dfc8a32e0a09634ca03ac591",
+      "orm": "e1a625d19289913794e0ad64725592dabec76140abecd17e9803b0b0bc3caf07"
+    },
+    "slate": {
+      "albedo": "4934260200388be4bdd35dc2c32191d8261d6a954adb31d4c2225c71ee346bb8",
+      "normal": "76e42e28583a9bb01ef4056581437bf360fefd7aa73fc3916ff93050de3d04fe",
+      "orm": "0d729e9375d8bf94892c6dd569b0a0078bc920cefd6319988f9539812279cdae"
+    },
+    "steel": {
+      "albedo": "70379d2d594e961710b7857f8fd2dc1a2e9ddd797d006a9ebd4a6ef9eac78575",
+      "normal": "e1080c19e58fa90077489337c48fb167c47c3ae6ec4acbd1192faed1adcd029f",
+      "orm": "5ff6814d5a10dbe8f41420e1b15187a44620b2422bb9d1ea86f247ca2c55817a"
+    }
+  },
+  "material_bindings": 3456,
+  "milliseconds": {
+    "author": 4351,
+    "geometry_and_validation": 37534,
+    "regenerate": 17498,
+    "revise_undo_redo": 20205,
+    "save_and_reopen": 5693,
+    "selected_undo": 11822
+  },
+  "negative_signs": 4654488,
+  "original_triangles": 34804,
+  "originals": 6,
+  "passed": true,
+  "patterns": [
+    "basalt",
+    "brass",
+    "ceramic",
+    "concrete",
+    "copper",
+    "enamel",
+    "leather",
+    "linen",
+    "marble",
+    "oak",
+    "slate",
+    "steel"
+  ],
+  "payload_pages": 112,
+  "peak_triangles": 7024,
+  "placements": 768,
+  "positive_signs": 4777791,
+  "probe_sha256": "20f1f4a2043b6476522e3ca91c698d06156e9f1a471e6021d9d9ea288602aa0c",
+  "projection_errors": 0,
+  "rebuilt_geometry_sha256": "0d882707dedaceafd3f7781f6fd6c6018ee5966666e83630a1dc99a2f4b53177",
+  "recipes": 384,
+  "reopened_bindings": 3456,
+  "restyled": 63,
+  "reused_payload_pages": 103,
+  "revision_bytes": 8270251,
+  "scripts": {
+    "addons/grove/patterns/bloom.txt": "0ca23ff6210ba239f085a55a59c01445b0caccc09162cc59ab38e99f4a65b611",
+    "addons/grove/patterns/brass.txt": "a4e826736ce738268f6b4e33228569d565a6e7eecc06fd7c06db356dde583c7e",
+    "addons/grove/patterns/haven.txt": "3807a53f1b0155e852f5f0f65e69d2c2f78683416bfc3bc1bd62aee9d6d77ecc",
+    "addons/grove/patterns/orbit.txt": "df8441b5a50bf4535455767efa5c57bac3cede94c8076e02ea6bf18419a636d5",
+    "addons/grove/patterns/tide.txt": "74527b0e0e625a63fb9f255720ec4063e97abf2293cceba0bfb9690fb0459866",
+    "addons/grove/patterns/vector.txt": "218b12245f46d11c41037139ba997e7e3e8edef2eac9275c6879938c9adbae66",
+    "docs/measurements/assembly_scale.gd": "cf2f61b4ff893267a0fcd28cf9122bcb5ded73e71c5fa839a9f3d6f7b08d4996",
+    "docs/measurements/atelier_scale.gd": "866b3de8d18c5f4bda4dafa8ce6b282840f2cbfa1081b4474d0d90cf8e96fb36",
+    "docs/measurements/coating_scale.gd": "20f1f4a2043b6476522e3ca91c698d06156e9f1a471e6021d9d9ea288602aa0c"
+  },
+  "selected": "stars_3",
+  "selected_reused_pages": 111,
+  "shared_materials": 0,
+  "shared_meshes": 1152,
+  "shared_shapes": 384,
+  "shared_textures": 10332,
+  "surfaces": 3456,
+  "total_triangles": 4489716,
+  "triangles": [
+    2227456,
+    822784,
+    430592
+  ],
+  "twin_materials": 3456,
+  "unique_geometry": 384,
+  "unique_materials": 3456,
+  "unique_textures": 36,
+  "uv_corners": 10442496,
+  "vertices": 9432279,
+  "world_props": 774,
+  "world_sha256": "686234ca9396e6284682bd2cd64a9bb8b59a95e98aaf7346933bd69607727ac3",
+  "source_sha256": "12d79e3114c9c4cef92e08560a1c9a6b0f49e7df744b806ec3870e24a2ada04a"
+}

@@ -1,0 +1,27 @@
+Call the game "First Light".
+Disable combat, inventory, journal and progression.
+Start in Main at (0, 4).
+Add an actor named Ada at (-1.6, 0).
+Rig Ada as a tall traveler.
+Color Ada teal.
+Attach a gold lantern to Ada’s left hand.
+Have Ada wave with her right hand.
+Add an actor named Ivo at (0, 0).
+Rig Ivo as a compact mechanic.
+Color Ivo orange.
+Set Ivo’s body width to 112%.
+Attach a gold baton to Ivo’s left hand.
+Retarget Ada’s motion to Ivo.
+Add an actor named Sol at (1.6, 0).
+Rig Sol as a regular pilot.
+Color Sol blue.
+Attach a brown pack to Sol’s back.
+Retarget Ada’s motion to Sol.
+Set Sol’s motion hand to left.
+Add a teal fluted vase named Receiver at (0, -2).
+Give Receiver 36 sides.
+Set the mesh size of Receiver to (0.8, 1.2, 0.8).
+Set the text of Receiver to "Three signals. One rhythm."
+Add a goal named Echo: use Receiver.
+When Echo is complete set heard true.
+Set the triangle budget for Main to 18,000.

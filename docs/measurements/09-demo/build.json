@@ -1,0 +1,12 @@
+{
+  "actors": 2,
+  "checks": 7,
+  "errors": [],
+  "json": "dedf258a89415201c8ffadd2f5281cfc1621bd552f1d396be21ff3cafb34e30f",
+  "ops": 104,
+  "pack": "651bda21978299a5cb707b0627161762e2fb7f4ef425c7be684918f3211c6682",
+  "passed": true,
+  "props": 50,
+  "source": "f47ddeef95c00c8590d653f1363f182a5b5a248060691a7a7da7e7c6df621450",
+  "title": "Lantern Exchange"
+}

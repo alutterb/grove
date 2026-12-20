@@ -1,0 +1,29 @@
+Call the game "Ridge House". Disable combat, inventory, journal and progression.
+Set the style of Main to oasis. Set the theme to dreamlike, standard graphics, poetic.
+Start in Main at (0, 13). Start the clock at 15:45. Freeze time. Enable navigation and daylight.
+Set the biome of Main to meadow. Set the maximum slope of Main to 38 degrees.
+Raise a hill named Ridge in Main at (0, -10) by 4 meters with radius 29.
+Dig a basin named Hollow in Main at (15, 6) by 3 meters with radius 10.
+Raise a hill named Peak in Main at (-22, -21) by 9 meters with radius 14.
+Paint a snow patch named Cap in Main at (-22, -21) with radius 12.
+Paint a heath patch named Heather in Main at (11, 5) with radius 11.
+Flatten a pad named Site in Main at (0, -10) to 4 meters with radius 9.
+Build a lodge named Haven at (0, -10). Give Haven front and back doors. Add a partition across Haven.
+Set the doorway width of Haven to 3 meters. Enable occlusion for Haven.
+Add a gold lantern named Signal at (-1.2, 10). Make Signal say "Touch the copper vessel inside the lodge to wake the wind."
+Add a fluted urn named Vessel at (0, -12.2). Finish Vessel with weathered copper. Give Vessel 48 sides. Give Vessel 12 flutes.
+Set the mesh size of Vessel to (1.4, 2.2, 1.4). Twist Vessel by 55 degrees. Give Vessel detail distances of 5 and 16 meters.
+When restored is true finish Vessel with polished jade marble. Make Vessel say "The wind returns to the house."
+Add a goal named Trail: use Signal then use Vessel. When Trail is complete set restored true.
+Set the description of Trail to "Light the lantern and find the copper vessel inside the lodge."
+Add an actor named Reed at (2.7, -8). Rig Reed as a regular pilot. Color Reed teal. Enable foot placement for Reed.
+Give Reed a goal named Watch with priority 80 when restored is true in Main at (2.5, -12) to watch the valley.
+Add a gold lantern named Sol at (-2.3, -12.1). Add a blue lantern named Luna at (3, -12.6).
+Add a bottle named Sky at (-3.2, -8). Finish Sky with glazed cobalt ceramic.
+Add a tree named Birch at (-5.7, 6). Add a tree named Willow at (5.2, 5.2).
+Add a tree named Rowan at (7.4, 8.2). Add a tree named Ash at (-8.8, 1.1).
+Add a tree named Cedar at (9.2, -7). Add a tree named Pine at (-7.5, -8.6).
+Add a tree named Linden at (6.5, -16). Add a tree named Fir at (-6.2, -19).
+Add a teal lantern named Dew at (-2, -4.8). Add a gold lantern named Sun at (2, -4.8).
+Add a spire named North at (0, -26). Finish North with brushed brass. Give North 36 sides. Set the mesh size of North to (2.4, 11, 2.4). Give North detail distances of 10 and 26 meters.
+Set the description of zones.main to "Follow the wind from the lantern to the vessel inside Ridge House."

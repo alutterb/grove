@@ -1,0 +1,5 @@
+Add a sphere named TideOrb at (-1.8, 0).
+Create component Tide with parameters rate = 1, contrast = 1.
+For Tide set shader red = 0.006 + 0.12 * pow((0.5 + 0.5 * cos(20 * y + 5 * x + 7 * sin(4 * x + 3 * z + time * rate) + 3 * cos(8 * y - 2 * z - time * rate) - 3 * time * rate)), 13), green = 0.035 + 0.31 * (0.5 + 0.5 * cos(20 * y + 5 * x + 7 * sin(4 * x + 3 * z + time * rate) + 3 * cos(8 * y - 2 * z - time * rate) - 3 * time * rate)) + 0.5 * pow((0.5 + 0.5 * cos(20 * y + 5 * x + 7 * sin(4 * x + 3 * z + time * rate) + 3 * cos(8 * y - 2 * z - time * rate) - 3 * time * rate)), 13), blue = 0.14 + 0.19 * (0.5 + 0.5 * cos(20 * y + 5 * x + 7 * sin(4 * x + 3 * z + time * rate) + 3 * cos(8 * y - 2 * z - time * rate) - 3 * time * rate)) + 0.4 * pow((0.5 + 0.5 * cos(20 * y + 5 * x + 7 * sin(4 * x + 3 * z + time * rate) + 3 * cos(8 * y - 2 * z - time * rate) - 3 * time * rate)), 13).
+For Tide set shader roughness = 0.31, metallic = 0.2, glow = contrast * (0.13 + 0.62 * pow((0.5 + 0.5 * cos(20 * y + 5 * x + 7 * sin(4 * x + 3 * z + time * rate) + 3 * cos(8 * y - 2 * z - time * rate) - 3 * time * rate)), 13)).
+Attach Tide to props.tideorb.

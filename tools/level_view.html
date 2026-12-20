@@ -1,0 +1,239 @@
+<style>
+#levels{--bg8:#111e21;--line8:#31474c;--f8:#91efca;--m8:#bad1d1;--g8:#f6be70;color:#ecf6f2;font-variant-numeric:tabular-nums;margin:20px 0 27px}
+#levels :is(h2,h3,p,button,div,a){overflow-wrap:anywhere}
+#levels .nav8,#levels .row8{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#levels .nav8{gap:16px;margin:16px 0 24px;font-size:14px}
+#levels .nav8 a{color:var(--f8);text-decoration:none;border-bottom:1px solid #46685d}
+#levels .box8{border:1px solid var(--line8);border-radius:17px;background:var(--bg8);overflow:hidden;margin:12px 0 28px}
+#levels .two8{display:grid;grid-template-columns:minmax(0,1.53fr) minmax(255px,1fr);align-items:stretch}
+#levels .cover8{position:relative;display:grid;place-items:center;background:#0d3037;min-width:0}
+#levels .cover8 img{display:block;width:100%;height:auto}
+#levels .cap8{letter-spacing:.1em;color:var(--f8);font:600 11px/1.3 ui-monospace,monospace;text-transform:uppercase}
+#levels .flag8{position:absolute;top:13px;left:15px;background:#0b2127ed;padding:7px 10px;border-radius:5px}
+#levels .pad8{padding:clamp(15px,2.3vw,24px);min-width:0}
+#levels .spread8{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#levels label{font-size:14px;display:block;color:var(--m8)}
+#levels .number8{color:white;font-size:33px;letter-spacing:-.04em;font-weight:620;line-height:1.1}
+#levels input[type=range]{width:100%;accent-color:var(--f8);margin:8px 0;height:28px;padding:0;cursor:ew-resize}
+#levels button{border:1px solid #466168;border-radius:7px;color:#e2f4ef;background:#17292c;min-height:40px;cursor:pointer;padding:8px 12px;font:600 14px/1.2 system-ui,sans-serif}
+#levels button[aria-pressed=true],#levels button.go8{color:#0f2927;background:var(--f8);border-color:var(--f8)}
+#levels a:hover,#levels button:hover{border-color:white}
+#levels :focus-visible{outline:3px solid var(--g8);outline-offset:3px}
+#levels .options8{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0 16px}
+#levels .facts8{display:grid;grid-template-columns:1fr 1fr;gap:13px 7px;line-height:1.32}
+#levels .facts8 strong{display:block;font-size:21px;font-weight:580;letter-spacing:-.02em}
+#levels small{display:block;font-size:13px;color:var(--m8)}
+#levels textarea{width:100%;margin:10px 0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical;min-height:80px;font:14px/1.6 ui-monospace,monospace;color:#e6efeb;border:1px solid #3e5758;border-radius:8px;background:#0a171a}
+#levels .cut8{border-top:1px solid var(--line8)}
+#levels .ink8,#levels .ink8 p{font-size:15px;color:var(--m8);line-height:1.55}
+#levels .ink8 strong{color:white}
+#levels .notice8{font-size:13px;color:var(--f8);min-height:20px}
+#levels h2{font-size:clamp(24px,3vw,31px);margin:36px 0 9px;line-height:1.17}
+#levels .media8{display:block;width:100%;height:auto;background:#091417;border:0}
+#levels .clip8{display:flex;align-items:center;background:#0b161a}
+#levels .clip8 video{max-height:540px;aspect-ratio:8/5}
+#levels .rail8{margin-top:12px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;align-items:end;height:46px}
+#levels .rail8 span{display:block;background:#5fbbab;opacity:.9;border-radius:2px 2px 0 0}
+#levels .rail8 span.active{background:var(--g8)}
+#levels .tabs8{padding:14px}
+#levels .pict8{width:100%;aspect-ratio:8/5;object-fit:contain}
+#levels .good8{color:var(--f8)}#levels .bad8{color:var(--g8)}
+#levels .log8{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin:3px 0 10px}
+#levels .log8 i{display:block;height:7px;background:var(--f8);border-radius:3px}
+#levels .log8 i.stop{background:var(--g8)}
+#levels details{margin:10px 0 0;background:transparent}
+#levels summary{display:list-item;font-size:14px;color:var(--f8);padding:9px}
+#levels .small8{font-size:13px}
+#levels [hidden]{display:none!important}
+@media(max-width:740px){#levels .two8{grid-template-columns:minmax(0,1fr)}#levels .options8{grid-template-columns:1fr 1fr 1fr 1fr}#levels .facts8{grid-template-columns:repeat(4,1fr)}#levels .facts8 strong{font-size:18px}#levels .cover8 img{max-width:480px}#levels button{padding:8px}#levels .nav8{gap:8px 16px}}
+@media(max-width:490px){#levels .facts8,#levels .options8{grid-template-columns:1fr 1fr}#levels .tabs8{gap:6px;padding:10px}#levels button{font-size:13px}#levels .nav8{font-size:13px}}
+</style>
+<section id="levels" aria-label="Multilevel worlds">
+<div class="nav8"><a href="#tower8">Tower designer</a><a href="#editor8">Floor inspector</a><a href="#plays8">Try two games</a><a href="#district8">Explore a district</a><a href="#remaining">Open gaps</a><a href="#work">All systems</a></div>
+<div class="box8" id="tower8">
+<div class="two8">
+<div class="cover8"><img id="v8-image" alt="A tower generated from the selected English request" width="832" height="624"><span class="cap8 flag8" id="v8-title"></span></div>
+<div class="pad8">
+<div class="spread8"><label for="v8-floors">Stories</label><output class="number8" for="v8-floors" id="v8-count"></output></div>
+<input type="range" min="1" max="12" value="5" step="1" id="v8-floors">
+<div class="cap8">Architectural style</div>
+<div class="options8" id="v8-styles" role="group" aria-label="Architectural style"><button>Studio</button><button>Lodge</button><button>Gallery</button><button>Workshop</button></div>
+<div class="facts8" aria-live="polite"><div><strong id="v8-rise"></strong><small>Top floor</small></div><div><strong id="v8-parts"></strong><small>Editable parts</small></div><div><strong id="v8-meter"></strong><small>Horizontal travel</small></div><div><strong id="v8-time"></strong><small>Game time</small></div></div>
+</div></div>
+<div class="pad8 cut8">
+<div class="spread8"><span class="cap8">Paste into Grove</span><div class="row8" id="v8-swap"><button>Design</button><button>Route check</button></div></div>
+<textarea id="v8-ask" readonly rows="2" aria-label="Tower request"></textarea>
+<div class="spread8"><button class="go8" data-copy="ask" id="v8-copy">Copy design</button><small id="v8-passed"></small></div>
+<div class="notice8" role="status"></div>
+<div class="ink8" id="v8-guide"></div>
+<details><summary>Inspect the recorded walk</summary><div class="pad8">
+<div id="v8-bars" class="rail8" aria-hidden="true"></div>
+<input type="range" id="v8-leg" min="1" max="10" value="1" aria-label="Stop along the recorded route">
+<div class="spread8"><b id="v8-stage"></b><small id="v8-condition"></small></div>
+</div></details>
+</div></div>
+<p class="ink8">Each choice loads a Godot render and a recorded keyboard test. All 48 combinations reached the top room. The route follows the exterior stairs, turns at each corner and crosses the landing. Time includes turning and stopping.</p>
+<h2 id="editor8">Edit one floor at a time</h2>
+<p class="ink8">Open <strong>Floors</strong> above the Studio viewport. Switch between these captures to see what the same coordinates look like at different heights.</p>
+<div class="box8"><div class="row8 tabs8" id="v8-exhibits"></div>
+<a id="v8-zoom" download="Grove-Studio.webp" title="Save the full-size screenshot"><img class="media8" id="v8-shot" width="1440" height="900" alt="Floor inspector"></a>
+<div class="pad8"><b id="v8-shotname"></b><p class="ink8" id="v8-shotinfo"></p><small>Tap the image to save it at full resolution.</small></div></div>
+<h2 id="plays8">Play the same geometry two ways</h2>
+<p class="ink8">Tides turns an overpass into a spatial puzzle. Kiln turns a ramp and an elevated portal into a race against a clock. Both games switch off combat, inventory, the journal and progression.</p>
+<div class="box8">
+<div class="row8 tabs8" id="v8-games"><button>Tides</button><button>Kiln</button></div>
+<div class="clip8"><video class="media8" id="v8-film" controls playsinline preload="metadata" aria-label="Godot recorded gameplay"></video></div>
+<div class="pad8">
+<div class="row8" id="v8-jumps"></div>
+<p id="v8-live" class="ink8" aria-live="off"></p>
+<div class="cap8" id="v8-mode"></div>
+<p id="v8-description" class="ink8"></p>
+<div class="row8" id="v8-walk"><button>Door open</button><button>Door closed</button></div>
+<div id="v8-path"><div class="log8" id="v8-stops"></div><strong id="v8-status"></strong><p class="ink8" id="v8-contract"></p></div>
+<details><summary>Copy the full design and saved checks</summary><div class="pad8">
+<p class="ink8">In a blank project, paste the design into <strong>English</strong>, preview it and apply. In <strong>Project → Game checks</strong>, paste the separate check list and choose <strong>Run checks</strong>.</p>
+<textarea readonly rows="8" id="v8-source" aria-label="Game design"></textarea><button data-copy="source">Copy design</button>
+<textarea readonly rows="4" id="v8-suite" aria-label="Game checks"></textarea><button data-copy="suite">Copy checks</button>
+<div class="notice8" role="status"></div>
+</div></details></div></div>
+<h2 id="district8">Follow the High Line</h2>
+<p class="ink8">Take the elevated path out and the street back. The streamed district contains <strong>8,481 props</strong>, including 2,329 walkable structures, and <strong>80 ground-based residents</strong>. The test covers 23 distinct cells.</p>
+<div class="box8">
+<div class="two8"><div class="cover8"><img id="v8-photo" class="pict8" alt="District walkthrough" width="640" height="400"><span class="cap8 flag8" id="v8-label"></span></div>
+<div class="pad8"><div class="spread8"><span class="cap8" id="v8-index"></span><div class="row8"><button id="v8-prev" aria-label="Previous photo">←</button><button id="v8-next" aria-label="Next photo">→</button></div></div>
+<p id="v8-caption"></p>
+<input type="range" id="v8-lens" min="0" max="28" value="3" aria-label="District photo">
+<div class="facts8" id="v8-measures"></div>
+</div></div>
+<div class="cut8 pad8"><div id="v8-stations" class="row8"></div>
+<p class="ink8">The player traveled 309.72 m in the headless test, with no missed ground contacts. A save on the upper walkway restored the player to the same place. The two focused edits each rewrote one page and reused 3,089. The route crosses a repeating street plan. Physical device performance and multilevel NPC navigation remain open.</p>
+<details><summary>Try the core route in an empty project</summary><div class="pad8">
+<p class="ink8">This first English request builds the route. The full stress test adds residents and side streets in 13 more requests. The examples archive includes every request.</p>
+<textarea id="v8-street" rows="7" readonly aria-label="High Line core design"></textarea>
+<button data-copy="street">Copy route design</button><div class="notice8" role="status"></div>
+</div></details>
+</div></div>
+</section>
+<script id="v8-payload" type="application/json">PAYLOAD_08</script>
+<script>
+(()=>{
+'use strict'
+const by=id=>document.getElementById('v8-'+id), data=JSON.parse(by('payload').textContent)
+document.dispatchEvent(new CustomEvent('grove-buildings',{detail:Object.fromEntries(Object.entries(data.towers).map(([k,t])=>[k,t.image]))}))
+by('payload').remove()
+const say=(id,txt)=>{by(id).textContent=txt}
+const on=(id,fn)=>by(id).addEventListener('input',fn)
+const choose=(id,fn,initial=0)=>{
+ const buttons=[...by(id).querySelectorAll('button')]
+ const set=i=>{buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));fn(i,buttons[i].textContent)}
+ buttons.forEach((b,i)=>b.onclick=()=>set(i))
+ set(initial)
+}
+const button=(id,label,fn)=>{
+ let b=document.createElement('button');b.textContent=label;b.onclick=fn;by(id).append(b)
+}
+document.querySelectorAll('#levels [data-copy]').forEach(b=>b.onclick=async()=>{
+ const area=by(b.dataset.copy)
+ let msg=b.closest('.pad8').querySelector('.notice8')
+ try{await navigator.clipboard.writeText(area.value);msg.textContent='Copied to clipboard.'}
+ catch{area.focus();area.select();msg.textContent=document.execCommand('copy')?'Copied to clipboard.':'Text selected. Use Copy on your device.'}
+})
+let style='lodge',mode=0,tower
+function point(){
+ const j=+by('leg').value-1, [name,t,x,y,z]=tower.route[j]
+ say('stage',name);say('condition',(t/60).toFixed(2)+' s  ·  '+Math.max(0,y).toFixed(2)+' m up  ·  ('+x.toFixed(1)+', '+z.toFixed(1)+')')
+ ;[...by('bars').children].forEach((b,i)=>b.classList.toggle('active',i===j))
+}
+function showPrompt(){
+ by('ask').value=mode?tower.suite:tower.source
+ by('ask').rows=mode?Math.min(10,3+Math.ceil(tower.suite.length/59)):3
+ say('copy',mode?'Copy checks':'Copy design')
+ say('guide',mode?'After applying the design, paste these lines into Project → Game checks. Choose Run checks to walk the path using keyboard inputs.':'Open a blank project in Godot 4.8 and choose Grove → English. Preview this request, inspect the floors and apply. Then select Route check above.')
+}
+function draw(){
+ const count=+by('floors').value, key=style+'-'+count
+ tower=data.towers[key];by('image').src=tower.image
+ by('image').alt=count+'-story '+style+' building in Godot'
+ say('title','Ray   /   '+style);say('count',count)
+ say('rise',Math.round(tower.height)+' m');say('parts',tower.props)
+ say('meter',tower.meters.toFixed(1)+' m');say('time',(tower.ticks/60).toFixed(2)+' s')
+ say('passed','Passed  ·  '+tower.legs+' of '+tower.legs+' stops')
+ by('leg').max=tower.legs;by('leg').value=tower.legs
+ by('bars').replaceChildren();by('bars').style.gridTemplateColumns='repeat('+tower.legs+',1fr)'
+ tower.route.forEach(r=>{let s=document.createElement('span');s.style.height=(8+36*r[3]/Math.max(1,tower.height))+'px';by('bars').append(s)})
+ showPrompt();point()
+}
+on('leg',point);on('floors',draw)
+choose('styles',(_,label)=>{style=label.toLowerCase();draw()},1)
+choose('swap',i=>{mode=i;showPrompt()})
+const views=[
+ ['tides','Crossing','Open the Tides example.','The bridge crosses a tunnel. Both structures are centered at (0, 0). The elevation diagram separates the two walking surfaces.'],
+ ['steps','Stairs','Select Steps, then Frame.','The endpoints meet the ground and the Sunrise deck. The gold line shows the change in elevation.'],
+ ['upper','Upstairs','Show floor plan at 4 meters.','The plan isolates the upper walkway and the observatory.'],
+ ['archive','Downstairs','Pick 0 m and select Archive.','The observatory disappears from this view so the ground floor is easy to reach.'],
+ ['lodge','Restyle','Set the style of it to lodge.','Preview the change to the selected room. Review changes returns to Studio to apply or discard it.'],
+ ['tower','Five floors','Build a five-story lodge building named Beacon at (0, 0).','Click a single floor in the diagram to work on that floor.'],
+ ['orbit','Orbit','Switch to Orbit.','Look around the outside stairs and compare the landings on each face.'],
+ ['kiln','Ramp','Open the Kiln example.','A workshop ramp leads to the elevated gate.'],
+ ['foundry','Arrival','Choose Foundry.','The player appears on a deck in another zone and takes the ramp down to the furnace.']
+]
+views.forEach(v=>button('exhibits',v[1],null))
+choose('exhibits',i=>{
+ const [key,label,caption,note]=views[i]
+ by('shot').src=by('zoom').href=data.ui[key];by('shot').alt=label+' in Grove’s Floor inspector'
+ say('shotname',caption);say('shotinfo',note)
+})
+const film=by('film')
+let current
+function transport(){
+ let draw=Math.round(film.currentTime*10)
+ let row=current.trace[Math.max(0,Math.min(current.trace.length-1,draw-current.trace[0][1]))]
+ say('live',film.currentTime.toFixed(1)+' s  ·  '+(row[2]==='main'?'Main':'Foundry')+'  ·  Elevation '+Math.max(0,row[4]).toFixed(2)+' m')
+}
+film.ontimeupdate=transport
+function seek(at){
+ const go=()=>{film.pause();film.currentTime=Math.min(at,Math.max(film.duration-0.12,0));transport()}
+ if(film.readyState)go()
+ else{film.addEventListener('loadedmetadata',go,{once:true});film.load()}
+}
+choose('games',(i,label)=>{
+ const game=label.toLowerCase();current=data.plays[game]
+ film.pause();film.poster=current.poster;film.src=current.movie;film.load()
+ by('source').value=current.source;by('suite').value=current.suite
+ by('jumps').replaceChildren()
+ const links=i?[['start','Start'],['gate','Portal'],['arrived','Arrival'],['low','Street'],['quench','Finish']]:[['under','Underpass'],['stair','Climb'],['over','Overpass'],['inside','Enter'],['tide','Use pearl'],['restored','Reload']]
+ for(const [k,txt] of links)button('jumps',txt,()=>seek(current.events[k].draw/10))
+ by('walk').hidden=by('path').hidden=!!i
+ say('mode',i?'Kiln   /   Timed crossing':'Tides   /   One-door revision')
+ say('description',i?'The timer starts after travel. Arrive four meters up, descend and use the furnace within ten seconds. The recorded player finished with 4.17 seconds left.':'The video shows the complete game. Compare two saved walking checks below. The second uses one additional English edit, “Remove the right door from Observatory.”')
+ say('live',label+'  ·  Use the video controls or jump to a marked moment.')
+})
+choose('walk',i=>{
+ const r=i?data.failure:data.route
+ by('stops').replaceChildren()
+ for(let j=0;j<8;j++){let p=document.createElement('i');if(j>=r.legs)p.className='stop';by('stops').append(p)}
+ say('status',(r.passed?'Passed':'Blocked')+'  ·  '+r.legs+' of 8 stops')
+ by('status').className=i?'bad8':'good8'
+ say('contract',i?'The player stopped at the wall at X = −7.71 m. The intended destination was inside at X = −11 m on the same floor. Restoring the doorway restores the route.':'The controller reached the observatory in '+(r.ticks/60).toFixed(2)+' game seconds. It passed beneath the walkway before crossing above it.')
+})
+const lens=by('lens')
+function frame(n){
+ lens.value=Math.max(0,Math.min(28,n))
+ const f=data.photos[+lens.value]
+ by('photo').src=f.image;by('photo').alt=f.label
+ say('index',String(+lens.value+1).padStart(2,'0')+'   /   29');say('caption',f.label)
+ say('label',f.phase+'  ·  '+(f.tick/60).toFixed(1)+' s')
+ by('prev').disabled=+lens.value===0;by('next').disabled=+lens.value===28
+ by('measures').replaceChildren()
+ for(const [n,lab] of [[Math.max(f.y,0).toFixed(1)+' m','Elevation'],[f.cell_x+', '+f.cell_z,'Stream cell'],[f.mounted,'Mounted'],[f.residents,'Nearby residents']]){
+  const p=document.createElement('div'),b=document.createElement('strong'),s=document.createElement('small')
+  b.textContent=n;s.textContent=lab;p.append(b,s);by('measures').append(p)
+ }
+}
+by('prev').onclick=()=>frame(+lens.value-1);by('next').onclick=()=>frame(+lens.value+1)
+on('lens',()=>frame(+lens.value))
+for(const [n,caption] of [[0,'Start'],[4,'Above Ari'],[9,'Save'],[10,'Reload'],[15,'Descend'],[26,'Revisit Ari'],[28,'Finish']])button('stations',caption,()=>frame(n))
+by('street').value=data.street
+frame(3)
+})()
+</script>

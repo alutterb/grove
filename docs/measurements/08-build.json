@@ -1,0 +1,23 @@
+{
+  "builds": {
+    "Kiln": {
+      "json": "04f6c9498e166c710f16efb11f406a6cbb65f44f2ed179dffc3918548d19baff",
+      "ops": 50,
+      "pack": "d52adfe23c4463c1c7e6535f6b843f1203e3304f9ef63701a69fdc646a13f042",
+      "props": 25,
+      "source": "c96b102917e121660ca374397d0038254fc7a1905b7233efda1259f4dcc155a6"
+    },
+    "Tides": {
+      "json": "aa3343f00e0dd72f7bd56a892aa44353f50b7c7af5b5567cbbeeb8b2910e924f",
+      "ops": 72,
+      "pack": "c601ff4edb7283607bd7425024d9dab09b38b1628d44bd54060d8b9529706860",
+      "props": 37,
+      "source": "2465d3d922b2de55c3fb45121cb373083395894c3ecd8bf872aa03a316f1a7a1"
+    }
+  },
+  "checks": 15,
+  "errors": [],
+  "events": {},
+  "passed": true,
+  "trace": []
+}

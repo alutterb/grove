@@ -1,0 +1,4 @@
+Check the world.
+Expect a console named Press in Main.
+Keep exactly 3 items.
+Complete Harvest within 30 seconds.

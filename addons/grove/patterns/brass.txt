@@ -1,0 +1,46 @@
+Create a design named Brass sized (2.21, 2.35, 1.5) at (-3, -3).
+Add a trim rod named Outrigger to Brass from (0.8408, 0.063, 0.1786) to (0.1422, 1.278, 0.0243) with radius 0.039 and tip 0.067 repeat 3 times around y at (0, 0, 0).
+Add an accent rod named Shoe to Brass from (0.858, 0.033, 0.1824) to (0.7637, 0.197, 0.1615) with radius 0.043 and tip 0.054 repeat 3 times around y at (0, 0, 0).
+Add a dark rod named Pad to Brass from (0.8557, 0.002, 0.1819) to (0.8557, 0.054, 0.1819) with radius 0.059 and tip 0.051 repeat 3 times around y at (0, 0, 0).
+Add an accent rod named Cuff to Brass from (0.6424, 0.408, 0.1347) to (0.5958, 0.489, 0.1245) with radius 0.059 and tip 0.061 repeat 3 times around y at (0, 0, 0).
+Add a dark rod named Stay to Brass from (0, 0.341, 0) to (0.6171, 0.452, 0.1292) with radius 0.021 repeat 3 times around y at (0, 0, 0).
+Add an accent rod named Pivot to Brass from (0, 0.295, 0) to (0, 0.412, 0) with radius 0.074 and tip 0.108.
+Add a body rod named Tray to Brass from (0, 0.389, 0) to (0, 0.431, 0) with radius 0.255 and tip 0.269.
+Add an accent ring named Bead to Brass at (0, 0.431, 0) around y with radius 0.261 and tube 0.017.
+Add an accent rod named Socket to Brass from (0.2468, 1.096, 0.0474) to (0.1324, 1.295, 0.0221) with radius 0.082 and tip 0.093 repeat 3 times around y at (0, 0, 0).
+Add a dark rod named Plinth to Brass from (0, 1.213, 0) to (0, 1.308, 0) with radius 0.235 and tip 0.226.
+Add an accent rod named Turntable to Brass from (0, 1.3, 0) to (0, 1.395, 0) with radius 0.235 and tip 0.165.
+Add a light ring named Vernier to Brass at (0, 1.319, 0) around y with radius 0.228 and tube 0.012 near only.
+Add a body rod named Post to Brass from (0, 1.375, 0) to (0, 1.638, 0) with radius 0.149 and tip 0.105.
+Add an accent ring named Seal to Brass at (0, 1.446, 0) around y with radius 0.138 and tube 0.023.
+Add an accent rod named Barrel to Brass from (-0.4334, 1.4933, -0.2208) to (0.4974, 1.8943, 0.2535) with radius 0.116 and tip 0.162.
+Add a body rod named Sleeve to Brass from (-0.3003, 1.5506, -0.153) to (0.376, 1.842, 0.1916) with radius 0.143 and tip 0.175.
+Add a trim rod named Saddle to Brass from (-0.1031, 1.6356, -0.0526) to (0.1048, 1.7252, 0.0534) with radius 0.179 and tip 0.192.
+Add an accent rod named Clasp to Brass from (-0.1231, 1.627, -0.0627) to (-0.0832, 1.6442, -0.0424) with radius 0.196 and tip 0.2.
+Add an accent rod named Brace to Brass from (0.0832, 1.7158, 0.0424) to (0.1231, 1.733, 0.0627) with radius 0.196 and tip 0.2.
+Add an accent rod named Trunnion to Brass from (0.123, 1.595, -0.1696) to (-0.0835, 1.595, 0.2358) with radius 0.095.
+Add a dark rod named Escapement to Brass from (-0.064, 1.595, 0.1975) to (-0.0922, 1.595, 0.2527) with radius 0.114.
+Add a light rod named Dial to Brass from (-0.0894, 1.595, 0.2474) to (-0.0972, 1.595, 0.2625) with radius 0.092.
+Add an accent ball named Knob to Brass at (-0.1031, 1.595, 0.2741) sized (0.12, 0.12, 0.12) varying 15 percent.
+Add a trim rod named Focuser to Brass from (-0.658, 1.3965, -0.3353) to (-0.4126, 1.5022, -0.2102) with radius 0.081 and tip 0.109.
+Add an accent rod named Bushing to Brass from (-0.6962, 1.38, -0.3548) to (-0.6139, 1.4155, -0.3128) with radius 0.088 and tip 0.095.
+Add a dark rod named Ocular to Brass from (-0.8967, 1.2937, -0.4569) to (-0.6538, 1.3983, -0.3331) with radius 0.049 and tip 0.067.
+Add an accent rod named Eyecup to Brass from (-0.9549, 1.2686, -0.4866) to (-0.8693, 1.3055, -0.4429) with radius 0.081 and tip 0.052.
+Add a dark rod named Rubber to Brass from (-0.9732, 1.2607, -0.4959) to (-0.9375, 1.2761, -0.4777) with radius 0.085.
+Add a body rod named Bell to Brass from (0.4392, 1.8692, 0.2238) to (0.8135, 2.0305, 0.4145) with radius 0.184 and tip 0.231.
+Add an accent rod named Hood to Brass from (0.7328, 1.9957, 0.3734) to (0.9084, 2.0713, 0.4628) with radius 0.239 and tip 0.27.
+Add a dark rod named Baffle to Brass from (0.9059, 2.0703, 0.4616) to (0.9275, 2.0796, 0.4726) with radius 0.231 and tip 0.219.
+Add a body rod named Lens to Brass from (0.9242, 2.0781, 0.4709) to (0.9358, 2.0832, 0.4768) with radius 0.197.
+Add a light ball named Gleam to Brass at (0.8799, 2.168, 0.5078) sized (0.063, 0.063, 0.063) varying 16 percent near only.
+Add a light ball named Spark to Brass at (0.029, -0.052, 0.032) sized (0.032, 0.032, 0.032) relative to Gleam near only.
+Add an accent rod named Riser to Brass from (-0.2278, 1.6847, -0.1161) to (-0.2824, 1.8443, -0.1439) with radius 0.042 and tip 0.024.
+Add a body rod named Finder to Brass from (-0.5097, 1.7528, -0.2597) to (-0.078, 1.9388, -0.0398) with radius 0.033 and tip 0.051.
+Add an accent rod named Scope to Brass from (-0.1121, 1.9241, -0.0571) to (-0.0215, 1.9632, -0.0109) with radius 0.057 and tip 0.066.
+Add a dark rod named Viewfinder to Brass from (-0.558, 1.732, -0.2843) to (-0.4681, 1.7707, -0.2385) with radius 0.026 and tip 0.039.
+Add a trim rod named Handle to Brass from (-0.1586, 1.0753, -0.0056) to (-0.0035, 1.5479, 0.0667) with radius 0.024.
+Add an accent ball named Grip to Brass at (-0.158, 1.068, -0.0053) sized (0.105, 0.105, 0.105) varying 16 percent.
+Set the body color of Brass to #156877.
+Set the trim color of Brass to #994726.
+Set the accent color of Brass to #f5af3d.
+Set the dark color of Brass to #102038.
+Set the light color of Brass to #ffe6ae.

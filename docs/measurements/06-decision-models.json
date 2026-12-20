@@ -1,0 +1,84 @@
+{
+  "source_sha256": "4a6d35593182c19382a6e635bd501e5f50e6357225d3d18b73e005266f08a55d",
+  "script_sha256": "5c4ae1110b045fe89e04e58fb1f9087b758bf45f860a7e718dcf1f7ee6436168",
+  "query": "Paint this lamp in our signal color.",
+  "target": "props.pilot1",
+  "notes": [
+    {
+      "instruction": "Remember decision pilot_color about props.pilot1: \"Our signal color is violet, #9944cc. Use this color whenever I ask for the signal color.\"",
+      "requested": "#9944cc",
+      "trials": [
+        {
+          "model": "qwen15.gguf",
+          "error": null,
+          "changes": [
+            {
+              "after": "#9944cc",
+              "before": "#3077cc",
+              "field": "color",
+              "record": "props.pilot1"
+            },
+            {
+              "after": "stone",
+              "before": null,
+              "field": "texture",
+              "record": "props.pilot1"
+            }
+          ],
+          "matched": true
+        },
+        {
+          "model": "qwen.gguf",
+          "error": null,
+          "changes": [
+            {
+              "after": "stone",
+              "before": null,
+              "field": "texture",
+              "record": "props.pilot1"
+            }
+          ],
+          "matched": false
+        }
+      ]
+    },
+    {
+      "instruction": "Revise decision pilot_color about props.pilot1: \"Our signal color is orange, #ee7722. Use this color whenever I ask for the signal color.\"",
+      "requested": "#ee7722",
+      "trials": [
+        {
+          "model": "qwen15.gguf",
+          "error": null,
+          "changes": [
+            {
+              "after": "#ee7722",
+              "before": "#3077cc",
+              "field": "color",
+              "record": "props.pilot1"
+            },
+            {
+              "after": "stone",
+              "before": null,
+              "field": "texture",
+              "record": "props.pilot1"
+            }
+          ],
+          "matched": true
+        },
+        {
+          "model": "qwen.gguf",
+          "error": null,
+          "changes": [
+            {
+              "after": "stone",
+              "before": null,
+              "field": "texture",
+              "record": "props.pilot1"
+            }
+          ],
+          "matched": false
+        }
+      ]
+    }
+  ]
+}

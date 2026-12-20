@@ -1,0 +1,95 @@
+{
+  "batches": [
+    {
+      "file": "High-Line.txt",
+      "instructions": 68.0,
+      "ops": 68.0,
+      "sha256": "bc67138ee2f7740a0ab3a9ae310c9e10319802d7b9ece5ec734ddae49daaaba0"
+    },
+    {
+      "file": "Streets/00-residents.txt",
+      "instructions": 161.0,
+      "ops": 161.0,
+      "sha256": "480ef89c2edda3794d6b14290124914556d649df1ff479cecf233026d3eff327"
+    },
+    {
+      "file": "Streets/01-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "bc340038acfee9c2d51bb1567d164f844372148b5b8cf100a138cf3e2e4271ed"
+    },
+    {
+      "file": "Streets/02-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "36eebd0a623b900986ad6e665dcf3e030edaa110545a26a67da45ccd60872dd7"
+    },
+    {
+      "file": "Streets/03-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "ccd7ce7b1683309650f1b204b3691efbe22c24443649305583274ca283863c86"
+    },
+    {
+      "file": "Streets/04-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "2d15b3afb32bc812eebb7b302b32f9fca569ef45b0e4ecde142d4acf5e823b38"
+    },
+    {
+      "file": "Streets/05-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "82707f0d3f9cfd6a4bf402419ce0f5833b5322a1357093f13560c2ddb549819c"
+    },
+    {
+      "file": "Streets/06-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "e94970fb7fbd087746c606f9b6c5c456bab3ddd23a0fb3546ef906f9db451d4d"
+    },
+    {
+      "file": "Streets/07-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "dcd503653b0d2ee87f5f9bda1e773a1113bfe79640fdafb2ae786b1f49c4b932"
+    },
+    {
+      "file": "Streets/08-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "3d01e3a4f3608324117ec07321cfe7b77fecf53a916316dee44497a5306cf81b"
+    },
+    {
+      "file": "Streets/09-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "8e5d8cffbcfa89c112d16124472bfc6d8f8b8163552c67b107f6177b56bcf714"
+    },
+    {
+      "file": "Streets/10-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "64b8b0db1659dc11989ebcc147a470658ec1cfaac4d8de74e789fea070f5fefc"
+    },
+    {
+      "file": "Streets/11-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "e0ff53a20ece89dc3a121ff0a2d109bd0e7dfdf9a66479b991b5e79251a0d9a8"
+    },
+    {
+      "file": "Streets/12-avenue.txt",
+      "instructions": 1024.0,
+      "ops": 1024.0,
+      "sha256": "ab2e56f37ccf43e4fe954c710e3b76e3cf091c1208ca3f7774ed6ab6ef1e960d"
+    }
+  ],
+  "build_ms": 20663.0,
+  "compile_ms": 15457.0,
+  "instructions": 12517.0,
+  "manifest": "27ff63d4ad7cd85098f98319669f945d4415fd51c64e8208753a42515d6aab45",
+  "operations": 12517.0,
+  "pack": "05cce93b5fdd9e706d4d6868c6cfdb5c7c168fa9750aadf0bbe0d3280eb208a2",
+  "reopened": true
+}

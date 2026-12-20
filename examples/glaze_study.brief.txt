@@ -1,0 +1,17 @@
+Call the game "Glaze Study". Disable combat, inventory, journal and progression.
+Set the style of Main to oasis. Set the theme to dreamlike, standard graphics, poetic.
+Start in Main at (0, 3.6). Start the clock at 15:45. Freeze time. Enable navigation, daylight and streaming.
+Enable world partitioning. Set partition size to 16 meters. Cache 8 world pages. Prefetch 1 partition ring. Set the page budget to 256 KiB.
+Enable texture streaming. Set texture resolution to 128 pixels. Use 4 layers per atlas. Set the texture budget to 2 MiB. Stream textures within 24 meters. Upload 1 texture per frame. Set texture compression to Zstd. Show texture stats.
+Add a fluted vase named Bloom at (0, 0). Finish Bloom with glazed cobalt ceramic. Twist Bloom by 36 degrees.
+Set the mesh size of Bloom to (1.45, 2.35, 1.45). Give Bloom 48 sides. Give Bloom 12 flutes.
+Add a goal named Fire: use Bloom. When Fire is complete set fired true. When fired is true finish Bloom with brushed brass.
+Add a bottle named Echo at (-1.8, -0.55). Finish Echo with glazed cobalt ceramic. Set the mesh size of Echo to (1, 1.6, 1).
+Add a fluted urn named Moss at (1.8, -0.55). Give Moss a polished jade marble finish. Set the mesh size of Moss to (1.25, 1.45, 1.25).
+Add a column named Dawn at (-3.65, -1.65). Finish Dawn with ivory marble. Add a column named Dusk at (3.65, -1.65). Finish Dusk with ivory marble.
+Add a column named Spring at (-2, -5.5). Finish Spring with ivory marble. Add a column named Harvest at (2, -5.5). Finish Harvest with ivory marble.
+Add a spire named West at (-5.3, -6). Finish West with weathered copper. Add a spire named East at (5.3, -6). Finish East with weathered copper.
+Add a gold lantern named Candle at (-3.2, 0.5). Add a gold lantern named Flame at (3.2, 0.5).
+Add a tree named Magnolia at (-6, -1). Add a tree named Olive at (6.5, -1).
+Add a tree named Willow at (-4, -7). Add a tree named Cedar at (4, -8).
+Rename zones.main to Sun Court. Set the description of zones.main to "Press E to fire Bloom. Watch the glaze change on just one vessel."

@@ -1,0 +1,4 @@
+Set the text of props.score11 to "Movement 2 / Salt Bloom.".
+Change fact phrase11 to "Salt Bloom".
+Confirm source for fact phrase11.
+Repair fact phrase11.

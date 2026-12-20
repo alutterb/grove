@@ -1,0 +1,33 @@
+Call the game "Prism Garden". Disable combat. Enable inventory, journal and progression.
+Set the style of Main to oasis. Set the theme to dreamlike, standard graphics, poetic.
+Start in Main at (0, 7). Start the clock at 16:45. Set clock rate to 0.25 minutes per second. Enable daylight and navigation.
+Name save slot 1 Greenhouse. Name save slot 2 Before the light.
+Add a faction named Dawn. Add a faction named Dusk.
+Share reputation from Dawn to Dusk by 50%. Track relations between Dawn and Dusk as Equinox.
+Set Equinox's alliance threshold to 3. Set Equinox's conflict threshold to 8.
+Add a key named Petal. Add a key named Shard. Add a key named Prism.
+Add a pickup named Satchel at (0, 4) for 4 Petal.
+Add an actor named Iris at (-2.8, 1.4). Rig Iris as a regular pilot. Color Iris teal. Enable foot placement for Iris.
+Set Iris's witness radius to 9 meters. When Iris sees me collect Satchel remember harvest and add 4 trust.
+When Iris trusts me at least 4 set invited true.
+Add a console named Kiln at (2.8, 1.4). Add a gold lantern named Retry at (3.2, -2).
+Use Petal as currency. Set the inventory cap of Prism to 1.
+Stock Iris with 2 Shard at 2 Petal each. Require invited is true to buy Shard at Iris.
+At Kiln craft 1 Prism from 2 Shard. Require have 2 Shard for Kiln.
+Set the text of Kiln to "Fuse the shards. Carry the prism to the copper flower before the light fades."
+Add a fluted urn named Flower at (0, -4.6). Finish Flower with weathered copper. Give Flower 48 sides. Give Flower 12 flutes.
+Set the mesh size of Flower to (1.6, 2.45, 1.6). Twist Flower by 55 degrees.
+Require have 1 Prism for Flower. When equinox_allied is true finish Flower with polished jade marble.
+Add a goal named Gather: collect Satchel then talk to Iris then use Kiln.
+Set the description of Gather to "Bring Iris the satchel. Buy both shards, then use the kiln."
+Add a goal named Bloom: use Flower. Give Bloom a deadline of 12 seconds. Start Bloom at Kiln.
+Restart Bloom at Retry. When Bloom fails set faded true. When Bloom restarts set faded false.
+When Bloom is complete set restored true and give 6 rep with Dawn.
+Give Iris a goal named Admire with priority 80 when restored is true in Main at (-1.8, -4) to admire the garden.
+Add a column named Pearl at (-3, -5.4). Finish Pearl with ivory marble.
+Add a column named Coral at (3, -5.4). Finish Coral with ivory marble.
+Add a blue lantern named Dew at (-1.8, -2.3). Add a teal lantern named Moss at (-4, 2.4).
+Add a tree named Linden at (-6, -2.4). Add a tree named Maple at (6, -2.4).
+Add a tree named Birch at (2.1, -10). Add a tree named Alder at (-2.1, -10).
+Add a spire named Sundial at (0, -12). Finish Sundial with brushed brass. Set the mesh size of Sundial to (2.4, 8, 2.4).
+Rename zones.main to Conservatory.

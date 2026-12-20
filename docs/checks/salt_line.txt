@@ -1,0 +1,4 @@
+Check the world.
+Expect a crate named Freight in Jetty.
+Keep exactly 3 zones.
+Complete low_water.done within 90 seconds.

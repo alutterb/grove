@@ -1,0 +1,42 @@
+Apply leather material to the trim of Arcade with seed 18 and tiles 3.
+Use fitted collision for Arcade at mid detail.
+Use box collision for Arcade.
+Exclude part Pedestals from collision on Arcade.
+Show collision of Arcade.
+Inspect surfaces of Arcade.
+Import material from Filigree onto part Pedestals of Arcade.
+Apply leather material to the trim of Lens with seed 18 and tiles 3.
+Use fitted collision for Lens at near detail.
+Use box collision for Lens.
+Exclude part Runners from collision on Lens.
+Show collision of Lens.
+Inspect surfaces of Lens.
+Import material from Filigree onto part Runners of Lens.
+Apply leather material to the trim of Lyra with seed 18 and tiles 3.
+Use fitted collision for Lyra at mid detail.
+Use box collision for Lyra.
+Exclude part Shoe from collision on Lyra.
+Show collision of Lyra.
+Inspect surfaces of Lyra.
+Import material from Filigree onto part Shoe of Lyra.
+Apply leather material to the trim of Haven with seed 18 and tiles 3.
+Use fitted collision for Haven at near detail.
+Use box collision for Haven.
+Exclude part Bedrock from collision on Haven.
+Show collision of Haven.
+Inspect surfaces of Haven.
+Import material from Filigree onto part Bedrock of Haven.
+Apply leather material to the trim of Orbit with seed 18 and tiles 3.
+Use fitted collision for Orbit at mid detail.
+Use box collision for Orbit.
+Exclude part Foot from collision on Orbit.
+Show collision of Orbit.
+Inspect surfaces of Orbit.
+Import material from Filigree onto part Foot of Orbit.
+Apply leather material to the trim of Tide with seed 18 and tiles 3.
+Use fitted collision for Tide at near detail.
+Use box collision for Tide.
+Exclude part Envelope from collision on Tide.
+Show collision of Tide.
+Inspect surfaces of Tide.
+Import material from Filigree onto part Envelope of Tide.

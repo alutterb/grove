@@ -1,0 +1,50 @@
+[
+  {
+    "archive": "Grove-Studio-CP10-Linux.zip",
+    "host": "Linux",
+    "architecture": "amd64",
+    "sha256": "9d4cd5f82857a7497d423ff992a44489aa8c72859fc27b6e0051062cc88922bb",
+    "bytes": 103490527,
+    "editor_files_matched": 1,
+    "verified_manifest_files": 526,
+    "editor": "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a",
+    "template": "b82e14a8372e07ac58abf333459175bbe2c156e2c66258390dcc7adb4900a535",
+    "status": "passed"
+  },
+  {
+    "archive": "Grove-Studio-CP10-Windows.zip",
+    "host": "Windows",
+    "architecture": "amd64",
+    "sha256": "f264de7e5705b489cccda8ea7735ff9746e0ac213a80e9831750d8ca49a5db21",
+    "bytes": 113964712,
+    "editor_files_matched": 2,
+    "verified_manifest_files": 527,
+    "editor": "8c7728414c31641c0ce9411dc0e00f2f06915890d7fbf94e63b6592379ee491c",
+    "template": "582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb",
+    "status": "passed"
+  },
+  {
+    "archive": "Grove-Studio-CP10-Mac-Apple-Silicon.zip",
+    "host": "Mac-Apple-Silicon",
+    "architecture": "arm64",
+    "sha256": "1d1d7c6e3d7385108189eb685c160b82f4bf9cc06b05d7dd504fe3b9317b4a21",
+    "bytes": 99627890,
+    "editor_files_matched": 80,
+    "verified_manifest_files": 605,
+    "editor": "c10b61184966c27232258c8d9a803a73d1baa311c246a1b31c540393f822c64b",
+    "template": "6daf29e72ac0d77c2125573208bbf5e65692dcad419b9f6293208bb897f9d782",
+    "status": "passed"
+  },
+  {
+    "archive": "Grove-Studio-CP10-Mac-Intel.zip",
+    "host": "Mac-Intel",
+    "architecture": "amd64",
+    "sha256": "16ef9b66f63b9b23445afb2068426d90283d7c8fb510e7e1d209f848becc250a",
+    "bytes": 109685210,
+    "editor_files_matched": 80,
+    "verified_manifest_files": 605,
+    "editor": "549ff9705538e0196103bc7c8f1f4f64fe2d1cabe4f6858a526c9043e44005d8",
+    "template": "ed7a129d338004cfd5e1a30ad3e062c88ed546ee59595a394d596d827362d406",
+    "status": "passed"
+  }
+]

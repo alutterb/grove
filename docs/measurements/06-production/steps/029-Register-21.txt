@@ -1,0 +1,7 @@
+For each number from 201 to 210:
+Set the style of zones.reed{n} to industrial.
+Set the role of actors.keeper{n} to "Tuner {n} / register 21".
+Color props.pipe{n} #c0697b.
+Rotate props.pipe{n} to 252 degrees.
+Move props.droplet{n} to (-4, -1).
+End repeat.

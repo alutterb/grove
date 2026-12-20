@@ -1,0 +1,54 @@
+[
+  {
+    "host": "Grove-Studio-CP10-Linux.zip",
+    "matching_account_guides": 2,
+    "account_button": true,
+    "account_picker": true,
+    "first_games": 3,
+    "first_game_checks": 3,
+    "systems": 17,
+    "capabilities": 213,
+    "launch_tasks": 5,
+    "playtest": true,
+    "empty_sky": true
+  },
+  {
+    "host": "Grove-Studio-CP10-Mac-Apple-Silicon.zip",
+    "matching_account_guides": 2,
+    "account_button": true,
+    "account_picker": true,
+    "first_games": 3,
+    "first_game_checks": 3,
+    "systems": 17,
+    "capabilities": 213,
+    "launch_tasks": 5,
+    "playtest": true,
+    "empty_sky": true
+  },
+  {
+    "host": "Grove-Studio-CP10-Mac-Intel.zip",
+    "matching_account_guides": 2,
+    "account_button": true,
+    "account_picker": true,
+    "first_games": 3,
+    "first_game_checks": 3,
+    "systems": 17,
+    "capabilities": 213,
+    "launch_tasks": 5,
+    "playtest": true,
+    "empty_sky": true
+  },
+  {
+    "host": "Grove-Studio-CP10-Windows.zip",
+    "matching_account_guides": 2,
+    "account_button": true,
+    "account_picker": true,
+    "first_games": 3,
+    "first_game_checks": 3,
+    "systems": 17,
+    "capabilities": 213,
+    "launch_tasks": 5,
+    "playtest": true,
+    "empty_sky": true
+  }
+]

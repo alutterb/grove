@@ -1,0 +1,85 @@
+{
+  "frames": 8,
+  "items": [
+    {
+      "brief_error": "",
+      "english_error": "",
+      "id": "lens",
+      "parts": 32,
+      "pieces": 52,
+      "same": true,
+      "source": "6e6079c4dcd63a59f470d1781d9ce1ea496b86f1e54691d9c9457683e552351f",
+      "triangles": [
+        4864,
+        1784,
+        832
+      ],
+      "prompt": "A whimsical deep-sea survey drone, hovering just above its landing skids, one large central camera lens under an orange hood and twin side thrusters, a quirky antenna, bold teal and orange enamel. It must read clearly at a distance."
+    },
+    {
+      "brief_error": "",
+      "english_error": "",
+      "id": "lyra",
+      "parts": 53,
+      "pieces": 77,
+      "same": true,
+      "source": "d367e146d234b2c583a968d1d4de072896e9ce78bff71c91bd3f554d3ac18b9a",
+      "triangles": [
+        5640,
+        2752,
+        1448
+      ],
+      "prompt": "Design a playable-looking concert harp that could belong to a stargazer. A midnight blue and brass triangular frame with a graceful curving neck. Make the strings fan beautifully and cap the column with a tiny starburst."
+    }
+  ],
+  "before_palette_fix": {
+    "frames": 4,
+    "items": [
+      {
+        "brief_error": "",
+        "english_error": "",
+        "id": "lens",
+        "parts": 32,
+        "pieces": 52,
+        "same": true,
+        "source": "6e6079c4dcd63a59f470d1781d9ce1ea496b86f1e54691d9c9457683e552351f",
+        "triangles": [
+          4864,
+          1784,
+          832
+        ]
+      },
+      {
+        "brief_error": "Line 2 · Include 1 to 64 named parts in a design.",
+        "english_error": "Line 2 · Include 1 to 64 named parts in a design.",
+        "id": "lyra",
+        "source": "d367e146d234b2c583a968d1d4de072896e9ce78bff71c91bd3f554d3ac18b9a"
+      }
+    ]
+  },
+  "scripts": {
+    "docs/measurements/assembly_blind.gd": "440653d028b6ac68cbcd154046c8e93adbf7823c142f49ebf10d1dcd184d8b7c",
+    "docs/measurements/assembly_gallery.gd": "371c885d7ac7e180b1891034f048f8f881e46d96defb7c9d70ed147c043858c0",
+    "docs/ASSEMBLY_ENGLISH.md": "ec061b6a025102d766450793b6b5aedd42ad9b7bdd161b57c0f86b03a11ae58e",
+    "docs/ATELIER_ENGLISH.md": "2d8f027009de7cfe0181461a0d3f901f1dd9bc39153b63aaeef6777f322e8484",
+    "docs/measurements/05L-lens-first.txt": "6e6079c4dcd63a59f470d1781d9ce1ea496b86f1e54691d9c9457683e552351f",
+    "docs/measurements/05L-lyra-first.txt": "d367e146d234b2c583a968d1d4de072896e9ce78bff71c91bd3f554d3ac18b9a",
+    "docs/measurements/assembly_link.gd": "e97e4694181084df86d1d8f11eb394dece081bef44b51075b0c2d1380d5d2297",
+    "docs/measurements/05L-Link.pck": "dc64387f06cec91779f7dc3fa09b2a59eec47aaf97b1becae30e819bd5e4ce14"
+  },
+  "passed": true,
+  "source_sha256": "b0db776292bc4c6a58ec239b1d2a28b364e12a653fc096c7024871ceb5a3c794",
+  "engine": "4.8.stable.official.6b1d9928d",
+  "link": {
+    "commands": [
+      "Call the game \"Link study\".\nDisable combat, inventory, journal and progression.\nStart in Main at (0, 2).\nAdd a console named Station at (0, 0).\nAdd a goal named Listen: use Station.\nWhen Listen is complete set heard true.",
+      "Copy the design of Lyra to Station.\nSet the channel of part Diadem of Station to light.\nResize Station to 1.2 by 2 by 0.4 meters."
+    ],
+    "flag": true,
+    "kind": "console",
+    "passed": true,
+    "shape": "Lyra",
+    "target": "station",
+    "triangles": 5640
+  }
+}

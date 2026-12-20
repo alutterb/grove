@@ -1,0 +1,73 @@
+{
+  "batch": "Create 12 radios named Echo in 4 columns at (-4, -4) spaced 2.5 meters apart with seed 40 and lagoon palette.",
+  "checks": 43,
+  "detail": {
+    "far": 500,
+    "mid": 1804,
+    "near": 5444
+  },
+  "draws": 803,
+  "events": {
+    "accent": 561,
+    "batch": 143,
+    "blank": 0,
+    "cabinet": 79,
+    "collection": 629,
+    "end": 767,
+    "far": 365,
+    "hue": 484,
+    "library": 295,
+    "lock": 595,
+    "mid": 337,
+    "near": 393,
+    "orbit": 421,
+    "plant": 109,
+    "preview": 225,
+    "proposal": 189,
+    "protected": 665,
+    "redo": 739,
+    "scene": 263,
+    "selected": 519,
+    "starter": 31,
+    "undo": 709
+  },
+  "failures": 0,
+  "scripts": {
+    "tests/atelier_studio_test.gd": "0930d48aa3ad69d404709720802a8e294181c51d1db015373af554178a3d9fc5",
+    "addons/grove/studio.gd": "5b5febcb42848bb87e6d5b8a0969fa3c46d3cf44700c315006934937304b335c",
+    "addons/grove/atelier_board.gd": "8203f32d004328c0051e735a50f391abc84e00ae6158939dd38f776fa0879f67"
+  },
+  "frames": {
+    "starter": {
+      "frame": 43,
+      "sha256": "4e3ce300a55ab59477da69335539be6f25e47bb443f5eadeca2e983795a841ac"
+    },
+    "scene": {
+      "frame": 275,
+      "sha256": "86929badf4ccea8d3f521250171cc6e85e11aef4e09132905e9830978603c14d"
+    },
+    "proposal": {
+      "frame": 201,
+      "sha256": "33b11fff128e78d4a23cf3a1d315355b63291bce5329339640ae577cc86268ab"
+    },
+    "library": {
+      "frame": 307,
+      "sha256": "a54283fe18b5e0ddc0bdb13b04ed3191aa7a0df636c3751a5dbd70fa7e046f52"
+    },
+    "selected": {
+      "frame": 531,
+      "sha256": "5c471b7c007bbe8c997943f0330bb7e5cf8d3fceb3b9355885b8e6b27d5b1ae9"
+    },
+    "protected": {
+      "frame": 677,
+      "sha256": "aa6d4804b90b5324cda888567706b29f7738cc62fd11913c825382ea5e17f98c"
+    },
+    "end": {
+      "frame": 779,
+      "sha256": "8071d8e502b1d21b439350f677b87549bca2baf6eb40d2f4e5318b7511076bcb"
+    }
+  },
+  "passed": true,
+  "source_sha256": "dc3ad306bc2733e42ca99b95e4b1929bc9d1f546b1a761c7848775d811ee1bc3",
+  "engine": "4.8.stable.official.6b1d9928d"
+}

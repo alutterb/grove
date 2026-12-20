@@ -1,0 +1,120 @@
+{
+  "checks": 589826,
+  "engine": "4.8.stable.official.6b1d9928d",
+  "examples": [],
+  "failures": 0,
+  "families": {
+    "cabinets": {
+      "max": [
+        820,
+        1952,
+        4920
+      ],
+      "max_seed": [
+        3959,
+        3959,
+        5263
+      ],
+      "min": [
+        280,
+        728,
+        2136
+      ],
+      "min_seed": [
+        165,
+        165,
+        9
+      ],
+      "non_monotone": 0,
+      "over_budget": 0,
+      "seeds": 65536,
+      "total": [
+        31184020,
+        78654776,
+        193621524
+      ]
+    },
+    "plants": {
+      "max": [
+        1368,
+        3032,
+        6708
+      ],
+      "max_seed": [
+        7,
+        7,
+        7
+      ],
+      "min": [
+        652,
+        1220,
+        2612
+      ],
+      "min_seed": [
+        48,
+        48,
+        48
+      ],
+      "non_monotone": 0,
+      "over_budget": 0,
+      "seeds": 65536,
+      "total": [
+        67554432,
+        134792400,
+        290081012
+      ]
+    },
+    "radios": {
+      "max": [
+        648,
+        2036,
+        5588
+      ],
+      "max_seed": [
+        4,
+        4,
+        20
+      ],
+      "min": [
+        346,
+        1328,
+        3596
+      ],
+      "min_seed": [
+        3,
+        7,
+        15
+      ],
+      "non_monotone": 0,
+      "over_budget": 0,
+      "seeds": 65536,
+      "total": [
+        33505280,
+        110051328,
+        309346232
+      ]
+    }
+  },
+  "levels": [
+    "far",
+    "middle",
+    "high"
+  ],
+  "limit": 8192,
+  "mode": "dry",
+  "passed": true,
+  "scripts": {
+    "docs/measurements/atelier_census.gd": "b4d9092c777d2a050730f0d3cebd775cccd68102068e0d87471547ea7abb2246",
+    "runtime/atelier.gd": "0887147256de87de03d96f42e813bae6bd1cd1a703884e03edf26d002a169d5e",
+    "runtime/atelier_cabinets.gd": "29ff22fd604898f2f60beab0d7f66a64a3a5d4760f02c1f290f56d485a2ff5ad",
+    "runtime/atelier_plants.gd": "c89fab30b37f017573d8af50435603d67477456c2661d64bf474df4465a6d2b6",
+    "runtime/atelier_radios.gd": "c7a06725a9f32af3304a049d8bc2d3e0a6770d1138f66c51c316798f86b7bade"
+  },
+  "seeds": 196608,
+  "total": [
+    132243732,
+    323498504,
+    793048768
+  ],
+  "source_sha256": "dc3ad306bc2733e42ca99b95e4b1929bc9d1f546b1a761c7848775d811ee1bc3"
+}

@@ -1,0 +1,35 @@
+name: Feature request
+description: Describe what you want to create and how you would ask Grove for it.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a fictional example you can share. Keep private game material, model transcripts and account details out of the request.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to make?
+      description: Describe the part of your workflow that is difficult or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: How would you ask Grove to do it?
+      description: Give an example instruction or describe a Studio interaction. Include the selection or scene when relevant.
+      placeholder: With a platform selected, I want to say “Raise this platform by two meters and bring everything standing on it.”
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How would you check the result?
+      description: Describe what you expect to see in Preview or Play, including anything that should stay untouched.
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Other uses or workarounds
+      description: An example from a different kind of game can help identify a more general solution.

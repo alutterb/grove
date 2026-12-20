@@ -1,0 +1,7 @@
+For each number from 211 to 220:
+Set the style of zones.reed{n} to oasis.
+Set the role of actors.keeper{n} to "Tuner {n} / register 22".
+Color props.pipe{n} #347769.
+Rotate props.pipe{n} to 264 degrees.
+Move props.droplet{n} to (-4, -2).
+End repeat.

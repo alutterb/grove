@@ -1,0 +1,374 @@
+{
+	"actors": {},
+	"dialogue": {},
+	"enemies": {},
+	"factions": {},
+	"items": {},
+	"modules": {
+		"combat": false,
+		"inventory": false,
+		"journal": false,
+		"progression": false
+	},
+	"props": {
+		"echo_1": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Echo",
+				"inks": {
+					"accent": "#ffc663"
+				},
+				"kind": "radios",
+				"locked": true,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 40,
+				"size": [
+					1.48,
+					1.17,
+					0.52
+				],
+				"slot": 1
+			},
+			"name": "Echo 1",
+			"pos": [
+				-3.6,
+				2.0
+			],
+			"zone": "main"
+		},
+		"echo_2": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Echo",
+				"kind": "radios",
+				"locked": false,
+				"palette": "ember",
+				"profile": "atelier",
+				"seed": 41,
+				"size": [
+					0.88,
+					1.37,
+					0.46
+				],
+				"slot": 2
+			},
+			"name": "Echo 2",
+			"pos": [
+				-1.2000000000000002,
+				2.0
+			],
+			"zone": "main"
+		},
+		"echo_3": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Echo",
+				"kind": "radios",
+				"locked": false,
+				"palette": "glacier",
+				"profile": "atelier",
+				"seed": 42,
+				"size": [
+					1.39,
+					1.23,
+					0.58
+				],
+				"slot": 3
+			},
+			"name": "Echo 3",
+			"pos": [
+				1.1999999999999997,
+				2.0
+			],
+			"zone": "main"
+		},
+		"echo_4": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Echo",
+				"kind": "radios",
+				"locked": false,
+				"palette": "orchid",
+				"profile": "atelier",
+				"seed": 43,
+				"size": [
+					1.07,
+					1.16,
+					0.55
+				],
+				"slot": 4
+			},
+			"name": "Echo 4",
+			"pos": [
+				3.599999999999999,
+				2.0
+			],
+			"zone": "main"
+		},
+		"leaf_1": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Leaf",
+				"kind": "plants",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 28,
+				"size": [
+					0.84,
+					0.72,
+					0.84
+				],
+				"slot": 1
+			},
+			"name": "Leaf 1",
+			"pos": [
+				-3.6,
+				-1.0
+			],
+			"zone": "main"
+		},
+		"leaf_2": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Leaf",
+				"kind": "plants",
+				"locked": false,
+				"palette": "orchid",
+				"profile": "atelier",
+				"seed": 29,
+				"size": [
+					1.24,
+					1.26,
+					1.22
+				],
+				"slot": 2
+			},
+			"name": "Leaf 2",
+			"pos": [
+				-1.2000000000000002,
+				-1.0
+			],
+			"zone": "main"
+		},
+		"leaf_3": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Leaf",
+				"kind": "plants",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 30,
+				"size": [
+					0.91,
+					1.18,
+					0.83
+				],
+				"slot": 3
+			},
+			"name": "Leaf 3",
+			"pos": [
+				1.1999999999999997,
+				-1.0
+			],
+			"zone": "main"
+		},
+		"leaf_4": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Leaf",
+				"kind": "plants",
+				"locked": false,
+				"palette": "dune",
+				"profile": "atelier",
+				"seed": 31,
+				"size": [
+					1.6,
+					2.08,
+					1.55
+				],
+				"slot": 4
+			},
+			"name": "Leaf 4",
+			"pos": [
+				3.599999999999999,
+				-1.0
+			],
+			"zone": "main"
+		},
+		"reed_1": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Reed",
+				"kind": "cabinets",
+				"locked": false,
+				"palette": "lagoon",
+				"profile": "atelier",
+				"seed": 12,
+				"size": [
+					1.36,
+					2.12,
+					0.75
+				],
+				"slot": 1
+			},
+			"name": "Reed 1",
+			"pos": [
+				-3.6,
+				-4.0
+			],
+			"zone": "main"
+		},
+		"reed_2": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Reed",
+				"kind": "cabinets",
+				"locked": false,
+				"palette": "forest",
+				"profile": "atelier",
+				"seed": 13,
+				"size": [
+					1.52,
+					1.28,
+					0.65
+				],
+				"slot": 2
+			},
+			"name": "Reed 2",
+			"pos": [
+				-1.2000000000000002,
+				-4.0
+			],
+			"zone": "main"
+		},
+		"reed_3": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Reed",
+				"kind": "cabinets",
+				"locked": false,
+				"palette": "dune",
+				"profile": "atelier",
+				"seed": 14,
+				"size": [
+					1.42,
+					0.91,
+					0.77
+				],
+				"slot": 3
+			},
+			"name": "Reed 3",
+			"pos": [
+				1.1999999999999997,
+				-4.0
+			],
+			"zone": "main"
+		},
+		"reed_4": {
+			"color": "#ffffff",
+			"kind": "box",
+			"lod": {
+				"far": 30.0,
+				"near": 10.0
+			},
+			"mesh": {
+				"collection": "Reed",
+				"kind": "cabinets",
+				"locked": false,
+				"palette": "ember",
+				"profile": "atelier",
+				"seed": 15,
+				"size": [
+					1.58,
+					1.86,
+					0.62
+				],
+				"slot": 4
+			},
+			"name": "Reed 4",
+			"pos": [
+				3.599999999999999,
+				-4.0
+			],
+			"zone": "main"
+		}
+	},
+	"quests": {},
+	"spawn": [
+		0.0,
+		5.0
+	],
+	"start": "main",
+	"theme": {
+		"graphics": "standard",
+		"mood": "neutral",
+		"notes": "",
+		"voice": "neutral"
+	},
+	"title": "Studio Twelve",
+	"version": 1,
+	"zones": {
+		"main": {
+			"name": "Main",
+			"style": "empty"
+		}
+	}
+}

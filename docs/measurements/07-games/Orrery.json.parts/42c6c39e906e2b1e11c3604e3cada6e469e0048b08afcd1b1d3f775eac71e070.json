@@ -1,0 +1,1 @@
+{"relight_the_sun":{"name":"Relight the sun","steps":[{"label":"Use Sun","on":"interact","target":"sun"},{"label":"Use Sun","on":"interact","target":"sun"},{"label":"Use Sun","on":"interact","target":"sun"},{"label":"Enter Dawn","on":"enter","target":"dawn"}]}}

@@ -1,0 +1,4 @@
+Check the world.
+Expect an actor named Ada in Main.
+Keep exactly 3 actors.
+Complete Echo within 30 seconds.

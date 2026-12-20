@@ -1,0 +1,4 @@
+Check the world.
+Expect a console named Kiln in Conservatory.
+Keep at most 16 props in Conservatory.
+Complete Bloom within 60 seconds.

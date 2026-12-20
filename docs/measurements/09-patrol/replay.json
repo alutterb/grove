@@ -1,0 +1,79 @@
+{
+	"actors": 81,
+	"away": 4200,
+	"checks": 760,
+	"engine": "4.8-stable (official)",
+	"errors": [],
+	"legs": [
+		[
+			244,
+			4.0,
+			4.0,
+			60.0
+		],
+		[
+			2134,
+			4.0,
+			4.0,
+			-60.0
+		],
+		[
+			2494,
+			4.0,
+			0.0,
+			-74.0
+		],
+		[
+			2794,
+			4.0,
+			4.0,
+			-60.0
+		],
+		[
+			4652,
+			4.0,
+			4.0,
+			60.0
+		],
+		[
+			4966,
+			4.0,
+			0.0,
+			74.0
+		]
+	],
+	"manifest": "46cd7cd6d15c4401cced5bf17c66ff1a4fc17b44dae88f4d8f9f794dd3a29067",
+	"on_screen": 748,
+	"partition": {
+		"bytes": 7485,
+		"bytes_read": 14943,
+		"capacity": 12,
+		"cell_x": 0,
+		"cell_z": 9,
+		"demand_reads": 30,
+		"discarded": 0,
+		"enabled": true,
+		"error": "",
+		"evictions": 22,
+		"hits": 84,
+		"last_prefetch_error": "",
+		"pages": 3090,
+		"peak": 12,
+		"peak_bytes": 7728,
+		"pending": 0,
+		"pinned": 57,
+		"prefetch_errors": 0,
+		"prefetch_hits": 4,
+		"reads": 34,
+		"resident": 12,
+		"waits": 0,
+		"worker_jobs": 4
+	},
+	"passed": true,
+	"peak_error": 1.1461454230143886e-08,
+	"props": 8481,
+	"restored_height": 1.5205841039139376,
+	"returned": true,
+	"saved": true,
+	"ticks": 4966
+}

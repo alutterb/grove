@@ -1,0 +1,4 @@
+Set the text of props.score121 to "Movement 13 / Evening Pollen.".
+Change fact phrase121 to "Evening Pollen".
+Confirm source for fact phrase121.
+Repair fact phrase121.

@@ -1,0 +1,4 @@
+Check the world.
+Expect an actor named Pia in Main.
+Keep at least 2 zones.
+Expect a sign named Log in Main.

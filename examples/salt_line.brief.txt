@@ -1,0 +1,11 @@
+Call the game "Salt Line". Enable inventory, journal and progression. Disable combat.
+Set the theme to desert, wry. Route through Main (desert) to Jetty (industrial) to Fen (oasis).
+Add an actor named Ada in Main at (-1, 3). Make Ada say "We ran out of salt before we ran out of sea."
+Add a tower named Watch in Main at (6, -8). Give Watch a rusty metal texture.
+Add a key named Salt. Add a pickup named Cask in Fen at (0, 1) for 1 Salt.
+Give Ada a fetch quest called Low Water for 1 Salt and reward 20 xp.
+Add a goal named Survey: enter Jetty then enter Fen then collect Cask then talk to Ada.
+Rename zones.main to Brine Point. Set the description of zones.main to "Ada guards the relay at the western end of a long-dry sea."
+Add a house named Shelter in Main at (-8, -7). Add a barrel named Keg in Main at (-5, -3).
+Add a metal crate named Freight in Jetty at (-4, 2). Add a tower named Derrick in Jetty at (6, -5).
+Add a tree named Willow in Fen at (-5, 1). Add a small wooden crate named Stock in Fen at (4, 0).

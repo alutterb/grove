@@ -1,0 +1,95 @@
+Call the game "Lantern Exchange".
+Disable combat, inventory, journal and progression.
+Set the theme to dreamlike, standard, poetic.
+Set the style of Main to oasis.
+Set the description of Main to "Ari crosses above. Neri passes below. Follow the lights to the bell."
+Start in Main at (0, 13).
+Enable world partitioning.
+Set partition size to 8 meters.
+Cache 16 world pages.
+Enable simulation.
+Start the clock at 17:12.
+Freeze time.
+Enable daylight, navigation and streaming.
+Set cell size to 12 meters.
+Set active radius to 2 cells.
+Prefetch 3 rings.
+Load 8 models per frame.
+
+Build a 4 by 8 staircase named Steps in Main at (-11, 0) from elevation 0 to 4 facing east.
+Set the style of Steps to lodge.
+Build a 4 by 4 deck named West at (-5, 0) at elevation 4.
+Set the style of West to lodge.
+Disable rails on West.
+Build a 4 by 6 footbridge named Crossing at (0, 0) at elevation 4 facing east.
+Set the style of Crossing to lodge.
+Build a 4 by 4 deck named East at (5, 0) at elevation 4.
+Set the style of East to lodge.
+Disable rails on East.
+Build a 4 by 8 ramp named Slope in Main at (11, 0) from elevation 0 to 4 facing west.
+Set the style of Slope to lodge.
+Build a 4 by 4 room named Tea at (-5, 0) at elevation 0.
+Set the style of Tea to lodge.
+Disable roof on Tea.
+Set the rise of Tea to 3.6.
+Build a 4 by 4 room named Spice at (5, 0) at elevation 0.
+Set the style of Spice to lodge.
+Disable roof on Spice.
+Set the rise of Spice to 3.6.
+
+Add an actor named Ari at (-16.5, 0).
+Rig Ari as a tall traveler.
+Color Ari orange.
+Attach a gold lantern to Ari's right hand.
+Set the elevation of Ari to 0.
+Set the walking speed of Ari to 2.9.
+Have Ari patrol Crossing then (16.5, 0) at elevation 0 then Crossing then (-16.5, 0) at elevation 0.
+Add an actor named Neri at (0, -9).
+Rig Neri as a regular pilot.
+Color Neri teal.
+Attach a cyan lantern to Neri's left hand.
+Set the elevation of Neri to 0.
+Set the walking speed of Neri to 1.33.
+Have Neri patrol (0, 9) at elevation 0 then (0, -9) at elevation 0.
+
+Add a gold lantern named Sunset at (-6.4, 1.55) at elevation 4.
+Add a gold lantern named Dawn at (6.4, 1.55) at elevation 4.
+Add a gold lantern named Earth at (-3.5, -1.5) at elevation 4.
+Add a gold lantern named Cloud at (3.5, -1.5) at elevation 4.
+Add a gold lantern named Shore at (-3.5, 1.5) at elevation 4.
+Add a gold lantern named Sea at (3.5, 1.5) at elevation 4.
+Add a gold lantern named Star at (-15.5, 2).
+Add a cyan lantern named Drop at (15.5, 2).
+Add a cyan lantern named Spark at (-2.1, 4.5).
+Add a cyan lantern named Wick at (2.1, 4.5).
+Add a cyan lantern named Kite at (-2.1, -4.5).
+Add a cyan lantern named Sail at (2.1, -4.5).
+
+Add a tree named Aspen at (-8, -5).
+Scale Aspen to 1.55.
+Add a tree named Maple at (8, -5).
+Scale Maple to 1.5.
+Add a tree named Ash at (-17, -7).
+Add a tree named Pear at (17, -6).
+Add a tree named Plum at (-13, -8).
+Add a tree named Fig at (13, -8).
+Add a tree named Willow at (-7, 8).
+Add a tree named Pine at (7, 8).
+Add a tree named Palm at (-14, 11).
+Add a tree named Peach at (14, 11).
+Add a tree named Oak at (20, 1).
+Add a tree named Elm at (-20, 2).
+Add a tree named Vine at (-6, -16).
+Add a tree named Citrus at (5, -17).
+
+Build a 9 by 7 room named Hall at (-18, -14).
+Set the style of Hall to gallery.
+Stack a room named Library above Hall.
+Build a 9 by 7 room named Gallery at (18, -14).
+Set the style of Gallery to lodge.
+Stack a room named Studio above Gallery.
+Build a three-story lodge building named Pagoda at (0, -30).
+Add a gold fluted vase named Bell at (0, -12).
+Set the mesh size of Bell to (1.2, 2.2, 1.2).
+Set the text of Bell to "Two lights crossed without ever meeting."
+Add a goal named At dusk: use Bell.

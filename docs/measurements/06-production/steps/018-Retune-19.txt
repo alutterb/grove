@@ -1,0 +1,4 @@
+Set the text of props.score181 to "Movement 19 / Broken Spoke.".
+Change fact phrase181 to "Broken Spoke".
+Confirm source for fact phrase181.
+Repair fact phrase181.

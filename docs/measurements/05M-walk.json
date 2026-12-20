@@ -1,0 +1,183 @@
+{
+  "airborne_ticks": 0,
+  "center_end_z": -2.977,
+  "checks": 25,
+  "collision_triangles": 3488,
+  "east_stop_z": 0.883,
+  "engine": "4.8.stable.official.6b1d9928d",
+  "errors": [],
+  "failures": 0,
+  "inlay_pixels": 256,
+  "max_step_m": 0.1042,
+  "meters": 30.898,
+  "nav": {
+    "box_steps": 3,
+    "fitted_steps": 1,
+    "projections": 1
+  },
+  "passed": true,
+  "return_end_z": 3.046,
+  "seconds": 10.483,
+  "segments": [
+    {
+      "contact_ticks": 0,
+      "end": [
+        0.0,
+        -2.977
+      ],
+      "end_tick": 172,
+      "held": 164,
+      "key": "W",
+      "label": "Cross the opening",
+      "meters": 9.986,
+      "sprint": false,
+      "start": [
+        0.0,
+        7.0
+      ],
+      "stopped_ticks": 0
+    },
+    {
+      "contact_ticks": 0,
+      "end": [
+        0.0,
+        3.046
+      ],
+      "end_tick": 279,
+      "held": 99,
+      "key": "S",
+      "label": "Return through the opening",
+      "meters": 6.027,
+      "sprint": false,
+      "start": [
+        0.0,
+        -2.977
+      ],
+      "stopped_ticks": 0
+    },
+    {
+      "contact_ticks": 0,
+      "end": [
+        -2.083,
+        3.046
+      ],
+      "end_tick": 313,
+      "held": 20,
+      "key": "A",
+      "label": "Align west",
+      "meters": 2.096,
+      "sprint": true,
+      "start": [
+        0.0,
+        3.046
+      ],
+      "stopped_ticks": 0
+    },
+    {
+      "contact_ticks": 1,
+      "end": [
+        -2.083,
+        0.884
+      ],
+      "end_tick": 401,
+      "held": 80,
+      "key": "W",
+      "label": "Press against west",
+      "meters": 2.167,
+      "sprint": false,
+      "start": [
+        -2.083,
+        3.046
+      ],
+      "stopped_ticks": 40
+    },
+    {
+      "contact_ticks": 0,
+      "end": [
+        -2.083,
+        3.013
+      ],
+      "end_tick": 444,
+      "held": 35,
+      "key": "S",
+      "label": "Back away from west",
+      "meters": 2.136,
+      "sprint": false,
+      "start": [
+        -2.083,
+        0.884
+      ],
+      "stopped_ticks": 0
+    },
+    {
+      "contact_ticks": 0,
+      "end": [
+        2.083,
+        3.013
+      ],
+      "end_tick": 498,
+      "held": 40,
+      "key": "D",
+      "label": "Align east",
+      "meters": 4.171,
+      "sprint": true,
+      "start": [
+        -2.083,
+        3.013
+      ],
+      "stopped_ticks": 0
+    },
+    {
+      "contact_ticks": 2,
+      "end": [
+        2.083,
+        0.883
+      ],
+      "end_tick": 586,
+      "held": 80,
+      "key": "W",
+      "label": "Press against east",
+      "meters": 2.175,
+      "sprint": false,
+      "start": [
+        2.083,
+        3.013
+      ],
+      "stopped_ticks": 40
+    },
+    {
+      "contact_ticks": 0,
+      "end": [
+        2.083,
+        3.013
+      ],
+      "end_tick": 629,
+      "held": 35,
+      "key": "S",
+      "label": "Back away from east",
+      "meters": 2.14,
+      "sprint": false,
+      "start": [
+        2.083,
+        0.883
+      ],
+      "stopped_ticks": 0
+    }
+  ],
+  "spawn": [
+    0.0,
+    7.0
+  ],
+  "ticks": 629,
+  "visual_surfaces": 6,
+  "west_stop_z": 0.884,
+  "world_sha256": "3a416de72c7a4b9b0454899cad5a0103b84b771364cbb3cdb1f2358444895ba8",
+  "pack_sha256": "24ff48b830e87cdf365d45cc7f147f1ccecced7d5f3091dcb3e14677c1698f1b",
+  "scripts": {
+    "docs/measurements/arcade_walk.gd": "1f3af75a2254d2277c902abf61b2dbdf9ae261634f14535928f2f5bb0991492d",
+    "runtime/forge.gd": "f70425f7c32873c711974b905547d176b5f71ec3e773f6bd1975a35317951937",
+    "runtime/navigation.gd": "09edd70114715f9c8f0f4e7e76f1af0ac9dc8cbbe96dd146461b937dca2ec099"
+  },
+  "video_sha256": "1d4d215c068be4b13ac99597397eb9aad065ae4fe93bc3660462347c92e5acb7",
+  "source_sha256": "12d79e3114c9c4cef92e08560a1c9a6b0f49e7df744b806ec3870e24a2ada04a"
+}

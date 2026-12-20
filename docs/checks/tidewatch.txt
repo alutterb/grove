@@ -1,0 +1,4 @@
+Check the world.
+Expect a console named Siren in Dawn Coast.
+Keep at most 30 props.
+Complete Finish within 60 seconds.

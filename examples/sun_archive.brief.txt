@@ -1,0 +1,28 @@
+Call the game "Sun Archive". Disable combat, inventory, journal and progression.
+Set the style of Main to oasis. Set the theme to dreamlike, standard graphics, poetic.
+Start in Main at (0, 6). Start the clock at 15:45. Freeze time. Enable navigation and streaming.
+Add an actor named Mina at (-1.35, 2.7). Rig Mina as a regular pilot. Color Mina teal. Give Mina a lively gesture.
+Give Mina a bright voice. Set Mina's speaking speed to 0.94.
+Add an actor named Otis at (1.45, 2.7). Rig Otis as a tall mechanic. Color Otis amber. Give Otis a deep voice.
+Add a fluted vase named Vessel at (0, 0). Finish Vessel with weathered copper. Twist Vessel by 36 degrees.
+Set the mesh size of Vessel to (1.35, 2.1, 1.35). Give Vessel 48 sides. Give Vessel 12 flutes.
+When listening is true finish Vessel with polished jade marble.
+Add a line named Welcome for Mina: "Our friends sent a song from across the sea. Can you find where we keep it?"
+Add a line named Hint for Otis: "Look for the twisted vase. The copper turns green where the waves touched it."
+Add a line named Clue for Mina: "The little blue bottle holds a storm. Try the one in the middle."
+Add a choice "Otis, can you give me a hint?" to Welcome then set listening true -> hint.
+Add a choice "Is it the blue bottle?" to Welcome then set listening true -> clue.
+Add a choice "I will look around." to Welcome then set listening true.
+Add a choice "I hear it now." to Hint then set listening true.
+Make Vessel say "A chorus rises from the green copper. You hear the ocean, and then a hundred people singing."
+Require listening is true for Vessel. Add a goal named Listen: talk to Mina. To finish, use Vessel.
+Add a bottle named Storm at (-2.7, -0.55). Finish Storm with glazed cobalt ceramic. Set the mesh size of Storm to (0.95, 1.5, 0.95).
+Add a fluted urn named Moss at (2.7, -0.55). Give Moss a polished jade marble finish.
+Add a column named Dawn at (-4.3, -1.3). Finish Dawn with ivory marble. Add a column named Dusk at (4.3, -1.3). Finish Dusk with ivory marble.
+Add a column named Spring at (-2.6, -4.5). Finish Spring with marble. Add a column named Autumn at (2.6, -4.5). Finish Autumn with marble.
+Add an armillary named Orrery at (1.5, -1.85).
+Add a gold lantern named Candle at (-3.4, 2.3). Add a gold lantern named Flame at (3.4, 2.3).
+Add a tree named Magnolia at (-6, 1). Add a tree named Olive at (6.5, 1.1).
+Add a tree named Willow at (-5, -7). Add a tree named Ash at (5, -8).
+Add a spire named Sun at (0, -10). Finish Sun with brushed brass. Set the mesh size of Sun to (2.4, 6, 2.4).
+Rename zones.main to Sun Court. Set the description of zones.main to "Talk to the curators and find the sound of the ocean."

@@ -1,0 +1,4 @@
+Check the world.
+Expect a console named Dispatch in Red Valley.
+Keep at least 2 zones.
+Complete Delivery within 60 seconds.

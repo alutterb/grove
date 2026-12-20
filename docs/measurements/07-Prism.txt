@@ -1,0 +1,5 @@
+Add a sphere named PrismOrb at (1.8, 0).
+Create component Prism with parameters rate = 1, contrast = 1.
+For Prism set shader red = 0.06 + 0.18 * (0.5 + 0.5 * sin(15 * (x + y) - 2 * time * rate + 2 * cos(8 * z)) * sin(15 * (y - x) + time * rate)) + 0.38 * smoothstep(0.12, 0.01, abs((0.5 + 0.5 * sin(15 * (x + y) - 2 * time * rate + 2 * cos(8 * z)) * sin(15 * (y - x) + time * rate)) - 0.47)), green = 0.017 + 0.12 * smoothstep(0.12, 0.01, abs((0.5 + 0.5 * sin(15 * (x + y) - 2 * time * rate + 2 * cos(8 * z)) * sin(15 * (y - x) + time * rate)) - 0.47)), blue = 0.13 + 0.38 * (0.5 + 0.5 * sin(15 * (x + y) - 2 * time * rate + 2 * cos(8 * z)) * sin(15 * (y - x) + time * rate)) + 0.3 * smoothstep(0.12, 0.01, abs((0.5 + 0.5 * sin(15 * (x + y) - 2 * time * rate + 2 * cos(8 * z)) * sin(15 * (y - x) + time * rate)) - 0.47)).
+For Prism set shader roughness = 0.26, metallic = 0.56, glow = contrast * (0.2 + 0.68 * smoothstep(0.12, 0.01, abs((0.5 + 0.5 * sin(15 * (x + y) - 2 * time * rate + 2 * cos(8 * z)) * sin(15 * (y - x) + time * rate)) - 0.47))).
+Attach Prism to props.prismorb.

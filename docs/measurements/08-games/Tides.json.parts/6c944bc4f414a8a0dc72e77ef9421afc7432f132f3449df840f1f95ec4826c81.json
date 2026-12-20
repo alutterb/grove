@@ -1,0 +1,1 @@
+{"lookout":{"elevation":4.0,"kind":"level","level":{"depth":4.0,"rails":false,"rise":4.0,"shape":"deck","width":4.0},"name":"Lookout","pos":[10.0,0.0],"yaw":0.0,"zone":"main"},"sandbar":{"kind":"tree","name":"Sandbar","pos":[13.9,2.3],"zone":"main"},"signalwest":{"color":"#e5983d","elevation":4.0,"kind":"lantern","name":"SignalWest","pos":[11.4,1.4],"zone":"main"}}

@@ -1,0 +1,160 @@
+<style>
+#g10{--a:#91e5bd;--b:#faC083;--dim:#b7cdd0;--stroke:#324b50;--panel:#14252b;color:#eff9f5;line-height:1.54;font-size:16px;margin:18px 0}
+#g10 *{box-sizing:border-box;min-width:0}
+#g10 :is(h2,h3,p,div,button,summary,small){overflow-wrap:anywhere}
+#g10 h2{font-size:clamp(23px,4vw,30px);margin:32px 0 9px;line-height:1.25;letter-spacing:-.035em}
+#g10 h3{font-size:20px;color:#f5faf6;text-transform:none;letter-spacing:-.02em;line-height:1.27;margin:4px 0 9px}
+#g10 p{margin:6px 0 13px;color:var(--dim);font-size:15px}
+#g10 small{font-size:13px;color:var(--dim);display:block}
+#g10 .mono{font:600 12px/1.35 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.09em;color:var(--a);margin-bottom:7px}
+#g10 .flex{display:flex;flex-wrap:wrap;gap:7px 9px;align-items:center}
+#g10 .between{justify-content:space-between}
+#g10 :is(a,summary){color:var(--a)}
+#g10 a{text-decoration:none;border-bottom:1px solid #486e62}
+#g10 a:hover{border-bottom-color:currentColor}
+#g10 nav{font-size:14px;margin:14px 0 22px;gap:8px 17px!important}
+#g10 .pane{background:var(--panel);border:1px solid var(--stroke);border-radius:16px;overflow:hidden;margin:12px 0 19px}
+#g10 .pad{padding:clamp(15px,2.7vw,23px)}
+#g10 .compact{padding:12px 17px}
+#g10 img{width:100%;height:auto;display:block}
+#g10 .shell{background:#0b1c21}
+#g10 .columns{display:grid;grid-template-columns:1fr 1fr;gap:17px;margin-top:13px}
+#g10 .columns .pane{margin:0}
+#g10 button{border:1px solid #415f66;color:#e9f6f1;background:#1d333b;border-radius:8px;cursor:pointer;font:560 14px/1.35 system-ui,sans-serif;padding:9px 13px}
+#g10 button:is(:hover,:focus-visible){border-color:var(--a)}
+#g10 button[aria-pressed=true],#g10 button.copy{background:var(--a);color:#122821;border-color:var(--a)}
+#g10 textarea{width:100%;display:block;resize:vertical;background:#0c191d;border:1px solid var(--stroke);border-radius:10px;padding:14px;color:#e3f7f0;height:176px;margin:13px 0 9px;font:14px/1.5 ui-monospace,monospace}
+#g10 .file{font:14px/1.6 ui-monospace,monospace;color:#ffcb92;overflow-wrap:anywhere}
+#g10 .warn{border-left:2px solid var(--b);padding-left:12px;margin:12px 0 5px}
+#g10 details{margin:8px 0;border:1px solid var(--stroke);border-radius:10px;background:var(--panel)}
+#g10 summary{display:flex;justify-content:space-between;cursor:pointer;font-weight:600;padding:14px 18px;align-items:center}
+#g10 details .pad{padding-top:2px}
+#g10 ol{margin:10px 0;padding-left:22px}
+#g10 li{font-size:15px;color:var(--dim);margin:6px 0}
+#g10 li::marker{color:var(--a)}
+#g10 strong{color:#f7faf8;font-weight:600}
+#g10 [hidden]{display:none}
+#g10 .frame{background:#102026;padding:12px}
+#g10 .frame img{border-radius:6px}
+#g10 .tag{color:var(--b);font:600 13px ui-monospace,monospace}
+@media(max-width:690px){#g10 .columns{grid-template-columns:1fr;gap:10px}#g10 button{font-size:13px;padding:9px 11px}#g10 textarea{font-size:13px;height:211px}#g10 .frame{padding:5px}}
+</style>
+<section id="g10" aria-label="Grove creator handbook">
+<nav class="flex"><a href="#c10-install">Install</a><a href="#c10-first">First game</a><a href="#c10-ai">AI setup</a><a href="#c10-ideas">Three projects</a><a href="#c10-share">Share a build</a><a href="#c10-help">Recovery and support</a></nav>
+<div class="pane">
+<div class="frame"><img id="c10-hero" alt="Grove’s first-run guide with editable instructions beside a sunlit grove"></div>
+<div id="c10-install" class="pad">
+<div class="mono">01 &nbsp; Choose a computer</div><h3>Get the desktop edition</h3>
+<p>One download includes Studio, Godot 4.8, a game player and the starter scene. Choose the archive that matches the computer where you’ll build the game.</p>
+<div class="flex" id="c10-os"><button>Windows</button><button>Mac · Apple silicon</button><button>Mac · Intel</button><button>Linux</button></div>
+<div class="file" style="margin-top:15px" id="c10-zip"></div>
+<p id="c10-launch"></p><small id="c10-state" class="warn"></small>
+</div></div>
+<h2 id="c10-first">Make a lantern light up a clearing</h2>
+<p>Open the guide from the toolbar. The example stays separate until you apply it. You can also choose <strong>Open empty sky</strong> to start your own design.</p>
+<div class="pane">
+<div id="c10-tour" class="flex compact"><button>1 &nbsp; Describe</button><button>2 &nbsp; Select</button><button>3 &nbsp; Revise</button><button>4 &nbsp; Play</button></div>
+<img id="c10-shot" alt="Studio tutorial with scene and English edit" loading="lazy">
+<div class="pad">
+<div class="flex between"><h3 id="c10-heading"></h3><button class="copy" data-c10="prompt">Copy English</button></div>
+<p id="c10-advice"></p>
+<textarea id="c10-prompt" aria-label="First game prompt" readonly></textarea>
+<small id="c10-place"></small>
+</div></div>
+<h2 id="c10-ai">Choose how to describe a change</h2>
+<div class="pane">
+<div id="c10-modes" class="flex compact"><button>Offline English</button><button>ChatGPT plan</button><button>Local models</button><button>External</button></div>
+<div class="pad">
+<h3 id="c10-method"></h3>
+<p id="c10-hint"></p>
+<div id="c10-source" class="file"></div>
+<div id="c10-plan" hidden>
+<ol>
+<li>Choose <strong>Guide → AI setup → Continue with ChatGPT</strong>. Your browser handles sign-in. Review the permissions and return to Grove.</li>
+<li>Choose a listed model. <strong>Test connection</strong> refreshes the list. <strong>Try one prompt</strong> makes one live request without project content and uses your plan allowance.</li>
+<li>Choose <strong>Use ChatGPT plan</strong> to enable editing. Try one selected object. AI team can send several requests. Preview the result before applying.</li>
+</ol>
+<p><strong>What leaves your machine?</strong> Instructions, your prompt and relevant world records go to OpenAI when you use a connected mode. Session tokens stay in memory. Use Sign out to revoke the session. No API key, model weights or sign-in data are bundled with the game.</p>
+<small class="warn">Experimental connection. Protocol and team tests used a simulated account. Live availability depends on account eligibility, limits and workspace permissions. In a browser, review <a href="https://chatgpt.com/settings/usage" rel="noreferrer">plan usage</a> or the <a href="https://developers.openai.com/siwc/token-sharing-open-source" rel="noreferrer">OpenAI guide</a>.</small>
+</div>
+</div><img id="c10-login" alt="Grove AI setup model picker and account controls" loading="lazy" hidden>
+</div>
+<h2 id="c10-ideas">Try another kind of game</h2>
+<p>Pick a project, start from a new empty sky and paste its design in <strong>English</strong>. Preview, apply and play. To keep the game working through later edits, paste its checks into <strong>Project → Game checks</strong>.</p>
+<div class="pane pad">
+<div id="c10-games" class="flex"><button>Tin Orchard</button><button>Paper Moon</button><button>Bell Sprint</button></div>
+<h3 id="c10-title" style="margin-top:18px"></h3><p id="c10-goal"></p>
+<div class="flex between"><div id="c10-versions" class="flex"><button>Design</button><button>Checks</button></div><button class="copy" data-c10="sourcebox">Copy text</button></div>
+<textarea id="c10-sourcebox" aria-label="Starter project English" style="height:242px" readonly></textarea>
+<small id="c10-count"></small>
+</div>
+<h2 id="c10-share">Give someone a game they can run</h2>
+<div class="pane">
+<img id="c10-player" loading="lazy" alt="Tides running independently on Linux">
+<div class="pad"><div class="mono">Standalone export &nbsp; / &nbsp; Tides, Linux</div>
+<h3>Build on the target operating system</h3>
+<ol><li>Save your changes. Enter <strong>Build a standalone game.</strong> in English or choose it from Project.</li><li>Choose a parent folder outside the editor project. Open the new game, play a few steps, save with F5 and reload with F9.</li><li>Share the entire new folder. It contains the player, game data and notices. Keep the player executable and data together.</li></ol>
+<p>Players run <strong>Game.exe</strong> on Windows, <strong>Game.app</strong> on Mac or <strong>Game</strong> on Linux. They don’t need Studio, a model or a Godot installation.</p>
+<small class="warn">Grove uses the MIT license. You retain your rights to original game content. Carry the included licenses and attribution files into the release and check separate rights for imported and generated material. See docs/LICENSING.md.</small>
+</div></div>
+<h2 id="c10-help">Keep your work safe</h2>
+<details><summary>Restore a version or finish an interrupted save</summary><div class="pad"><p>Enter <strong>Show my backups.</strong> in English. Review a version before restoring. If Studio finds an interrupted transaction, close other editors of this project first and follow the recovery prompt.</p><p>The latest five verified local snapshots include world pages and saved checks. Keep a separate copy of the project for drive failure, source assets and recordings. Player saves are separate.</p><img id="c10-restore" loading="lazy" alt="Recovery screen with revision details and a confirmation step"></div></details>
+<details><summary>Continue a CP09 project</summary><div class="pad"><p>Keep the original folder. In a spare CP10 project choose <strong>Project → Import world or browser Grove JSON</strong>. Keep the original .json.parts folder next to its matching manifest, then bring over your checks and imported assets. Review the change, apply and retest. Earlier player saves can require an approved migration.</p></div></details>
+<details><summary>Report a bug or join a playtest</summary><div class="pad"><p>Enter <strong>Report a bug.</strong> Provide the smallest reproducible example. Device details are optional. Review the report and choose Copy report. Post only what you intend to share at the project’s distribution page. Avoid sharing sign-in information or private scenes.</p><img id="c10-contact" loading="lazy" alt="User-controlled bug report preview"><p>To run a first-time creator study, open docs/PLAYTEST.html in the downloaded project. It records observations locally. Separate assisted and independent runs.</p></div></details>
+</section>
+<script type="application/json" id="c10-payload">PAYLOAD_10</script>
+<script>
+(()=>{
+const el=id=>document.getElementById('c10-'+id),data=JSON.parse(el('payload').textContent),text=(id,s)=>el(id).textContent=s
+el('payload').remove()
+function tabs(id,fn,n=0){
+ const list=[...el(id).querySelectorAll('button')]
+ function choose(i){list.forEach((btn,j)=>btn.setAttribute('aria-pressed',i===j));fn(i)}
+ list.forEach((b,j)=>b.onclick=()=>choose(j));choose(n);return choose
+}
+for(const [node,photo] of Object.entries({hero:'welcome',login:'connect',player:'standalone',restore:'board',contact:'report'}))el(node).src=data.images[photo]
+const platform=['Windows','Mac-Apple-Silicon','Mac-Intel','Linux']
+tabs('os',i=>{
+ text('zip','Grove-Studio-CP10-'+platform[i]+'.zip')
+ const command=['.cmd','.command','.command','.sh'][i]
+ text('launch','Extract the whole ZIP. Open “Open Grove Studio'+command+'” beside the Files folder. Keep about 1 GB free. The first run creates a personal copy. Reopen it from the desktop shortcut or the same launcher.')
+ text('state',i===3?'Linux x86-64 ran through installation, reopening and standalone play. Preserve executable permissions when extracting.':'Unsigned preview. '+(i===0?'Windows x64':'Check the chip in About This Mac.')+' Package contents have been inspected on Linux. Native launch and export are unverified. Follow your device’s security policy if launch is blocked.')
+},/Linux/.test(navigator.platform)&&!/Android/.test(navigator.userAgent)?3:/Mac/.test(navigator.platform)?1:0)
+const chapter=[
+ ['preview','Preview the clearing','Try one of the mood choices. Compare the scene and its English, then choose Apply & save.','Paste into the guide or an empty project in English mode.',data.steps[0]],
+ ['object','Select Beacon','Select the lantern in the viewport or the Object list. The word “it” now refers to Beacon.','Try the whole request or change one line.',data.steps[1]],
+ ['change','Keep the rest of the scene','Choose Preview edit and switch between the saved and proposed versions. Check the trees and goal. Apply & save to keep the revision.','Discard the preview to revise the wording.',data.steps[1]],
+ ['play','Complete First light','Choose Play game. Move with WASD, face the lantern and press E. F5 and F9 save and reload your play session.','Paste this test into Project → Game checks.',"Complete First light within 30 seconds."]]
+tabs('tour',i=>{
+ const [shot,title,advice,where,source]=chapter[i]
+ el('shot').src=data.images[shot];el('shot').alt=title;text('heading',title);text('advice',advice);text('place',where)
+ el('prompt').value=source;el('prompt').style.height=[178,105,105,68][i]+'px'
+})
+const mode=[
+ ['Begin without an account','English and Brief use documented phrasing. Name your object, change it and keep the operations you like.','Set the walking speed of Ari to 3.'],
+ ['Bring your ChatGPT subscription','Eligible Plus and Pro accounts can authorize plan usage through OpenAI’s browser sign-in for open-source clients.',''],
+ ['Use a model on this computer','Start Ollama with a local model or start the GGUF bridge. In AI setup choose the matching tab, test the connection, pick a model and choose Use model. Configure specialist defaults in grove.agents.json.','See docs/MODELS.md for the local setup instructions.'],
+ ['Bring a reply from another assistant','Choose External and prepare an edit. Review the request before copying it, then paste the JSON reply into the editor. Grove validates it and previews the proposed changes.','You choose what to copy and where to send it.']]
+tabs('modes',i=>{
+ text('method',mode[i][0]);text('hint',mode[i][1]);text('source',mode[i][2])
+ for(const id of ['plan','login'])el(id).hidden=i!==1
+})
+let chosen=0,version=0
+const stories=[['Craft a mechanical pear','Find both cases, craft at the press and bring the pear to the copper urn.'],['Choose where a letter goes','Talk to Orla. Try both choices to see how the ending changes.'],['Race across the raised course','Start at the left console. Run up the slope, turn right and ring the bell. Use the second lantern to retry.']]
+function fill(){
+ const g=data.games[chosen];text('title',stories[chosen][0]);text('goal',stories[chosen][1])
+ el('sourcebox').value=g[version]
+ text('count',g[1].split('\n').length+' saved checks · '+(version?'Run after applying the design.':'Use a blank project to avoid conflicting names.'))
+}
+const versions=tabs('versions',i=>{version=i;fill()})
+tabs('games',i=>{chosen=i;versions(0)})
+document.querySelectorAll('#g10 [data-c10]').forEach(btn=>btn.onclick=async()=>{
+ const box=el(btn.dataset.c10),was=btn.textContent
+ box.focus();box.select()
+ let ok=false
+ try{await navigator.clipboard.writeText(box.value);ok=true}catch(err){try{ok=document.execCommand('copy')}catch(e){}}
+ btn.textContent=ok?'Copied':'Select and copy'
+ setTimeout(()=>btn.textContent=was,1700)
+})
+})()
+</script>

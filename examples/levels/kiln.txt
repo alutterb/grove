@@ -1,0 +1,51 @@
+Call the game "Kiln".
+Disable combat, inventory, journal and progression.
+Set the theme to noir, standard, poetic.
+Set the style of Main to industrial.
+Set the description of Main to "Climb the ramp. The clock starts when you travel. After a miss, use the return gate and restart at the console."
+Add a desert zone named Foundry.
+Set the description of Foundry to "Run down the slope and press E on the furnace before it cools."
+Start in Main at (0, 14).
+Enable world partitioning.
+Set partition size to 8 meters.
+Cache 8 world pages.
+Build a 4 by 10 ramp named Ramp in Main at (0, 5) from elevation 0 to 4 facing north.
+Set the style of Ramp to workshop.
+Build a 6 by 6 deck named Gantry in Main at (0, -3) at elevation 4.
+Set the style of Gantry to workshop.
+Add an amber portal named Forge in Main at (0, -4) to Foundry at (0, 9).
+Set the elevation of Forge to 4.
+Set the arrival elevation of Forge to 4.
+Add a cyan console named Restart in Main at (-2.1, -1.5) at elevation 4.
+Add an amber antenna named Mast in Main at (-3.9, -4).
+Add an amber antenna named Aerial in Main at (3.9, -4).
+Add a red tower named Flue in Main at (6, 2).
+Add a red tower named Vent in Main at (-6, 2).
+Add a navy barrel named Pitch in Main at (4.6, 8.5).
+Add a yellow barrel named Flux at (3.6, 8.5).
+Add a silver crate named Cargo in Main at (-5, 8).
+Add an amber lantern named Arc in Main at (-2.5, 10).
+
+Build a 6 by 6 deck named Catwalk in Foundry at (0, 9) at elevation 4.
+Set the style of Catwalk to workshop.
+Build a 4 by 10 ramp named Slide in Foundry at (0, 1) from elevation 0 to 4 facing south.
+Set the style of Slide to workshop.
+Add a cyan portal named Return in Foundry at (5, -7) to Main at (0, -1).
+Set the arrival elevation of Return to 4.
+Add an amber sphere named Furnace in Foundry at (0, -9).
+Scale Furnace to 2.
+Add an amber lantern named Coal in Foundry at (-2.5, -8).
+Add an amber lantern named Coke in Foundry at (2.5, -8).
+Add a red tower named Chimney in Foundry at (-5, -11).
+Add a silver tower named Steam in Foundry at (5, -11).
+Add a yellow barrel named Dust in Foundry at (-5, -4).
+Add a red barrel named Iron in Foundry at (-4, -4.5).
+Add a red crate named Anvil in Foundry at (4, -1).
+Add an amber antenna named Stack in Foundry at (-6, 2).
+Add an amber antenna named Wire in Foundry at (6, 2).
+Add a goal named Quench: enter Foundry then use Furnace.
+Give Quench a deadline of 10 seconds.
+Restart Quench by using Restart.
+When Quench expires set cold true.
+When Quench restarts set cold false.
+When Quench is complete set quenched true.

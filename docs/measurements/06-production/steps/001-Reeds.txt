@@ -1,0 +1,23 @@
+Call the game "The Rain Organ".
+Disable combat, inventory, journal and progression.
+Set the theme to dreamlike, standard graphics, poetic.
+Set the theme notes to "A submerged conservatory. Follow the blue lights. Each choice sends a low or high tone to a different keeper."
+Start in Main at (0, 6).
+Set the style of Main to oasis.
+Set the description of Main to "The Rain Organ. Play one note per reed. Your first note decides which city wakes at the end."
+Add a sign named Overture in Main at (2, 2).
+Set the text of Overture to "Choose the low note for rain. Choose the high note for glass. Follow the blue lantern, or retrace your steps to change your mind."
+Add an oasis scene named Rain.
+Add an industrial scene named Glass.
+Add a sign named Downpour in zones.rain at (0, 3).
+Set the text of props.downpour to "Rain drips from the unbroken ceiling. A thousand dry seeds uncurl."
+Add a sign named Chime in zones.glass at (0, 3).
+Set the text of props.chime to "The city has become a bell. Its windows answer you in perfect unison."
+For each number from 1 to 240:
+Add an empty scene named Reed{n}.
+Add a blue lantern named Pilot{n} in zones.reed{n} at (1.7, -4).
+Add an amber lantern named Wake{n} in zones.reed{n} at (-3.3, 8).
+Add a teal actor named Keeper{n} in zones.reed{n} at (0, 2.8).
+Add a sign named Score{n} in zones.reed{n} at (3, 2.8).
+Add a sign named Rumor{n} in zones.reed{n} at (-3, 2.8).
+End repeat.

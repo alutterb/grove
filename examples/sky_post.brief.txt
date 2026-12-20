@@ -1,0 +1,41 @@
+Call the game "Sky Post". Disable combat, inventory, journal and progression.
+Enable world partitioning. Set partition size to 16 meters. Cache 8 world pages. Prefetch 1 partition ring. Set the page budget to 256 KiB. Show partition stats.
+Enable streaming, navigation and daylight. Set cell size to 12 meters. Set active radius to 2 cells. Prefetch 3 rings. Set world extent to 96 meters. Load 8 models per frame.
+Start the clock at 16:00. Freeze time. Set the theme to dreamlike, standard graphics, poetic.
+Set the biome of Main to canyon. Add an oasis zone named Summit. Set the biome of Summit to snow.
+Start in Main at (0, 17).
+Raise a hill named Pass in Main at (0, -21) by 5 meters with radius 32.
+Raise a hill named Mesa in Main at (-19, -4) by 12 meters with radius 16.
+Raise a hill named Horizon in Main at (20, 4) by 10 meters with radius 17.
+Paint a dune patch named Dust in Main at (0, 8) with radius 17.
+Add a portal named Arch in Main at (0, -21) to Summit at (0, 8).
+Add a portal named Descent in Summit at (0, 12) to Main at (0, -17).
+Add a teal console named Dispatch in Main at (-1.3, 14.5).
+Make Dispatch say "Carry the last light through the arch. Find the brass bell in the snow."
+Add a goal named Pickup: use Dispatch. When Pickup is complete set posted true. Require posted is true for Arch.
+Add a gold lantern named Sun in Main at (2.5, 11).
+Add a teal lantern named East in Main at (2.5, 4). Add a teal lantern named West in Main at (-2.5, 4).
+Add a gold lantern named North in Main at (-2.5, -5). Add a gold lantern named South in Main at (2.5, -5).
+Add a teal lantern named Lapis in Main at (2.5, -15). Add a teal lantern named Pine in Main at (-2.5, -15).
+Add a spire named Needle in Main at (5.5, 8). Finish Needle with brushed brass. Set the mesh size of Needle to (2.6, 8, 2.6).
+Add a column named Cairn in Main at (-5.5, 8). Finish Cairn with ivory marble.
+Add a column named Axel in Main at (-4.3, -10). Finish Axel with ivory marble.
+Add a column named Spool in Main at (4.3, -10). Finish Spool with ivory marble.
+Add a tall cactus named Barb in Main at (4.8, 14). Add a cactus named Rush in Main at (-3.2, 9).
+Add a rock named Stone in Main at (-4.8, 12). Add a large rock named Brick in Main at (4.6, 1).
+Add a cactus named Fennel in Main at (-4.8, -1). Add a tall cactus named Agave in Main at (-6, -12).
+Add a tower named Signal in Main at (7.8, -16). Add an antenna named Wire in Main at (-7, -20).
+Add a spire named Cone in Main at (0, -29). Finish Cone with polished jade marble. Set the mesh size of Cone to (3.5, 11, 3.5).
+Add a tower named Rise in Main at (19, 4). Add a tower named Cross in Main at (-19, -4).
+Add an antenna named Broadcast in Main at (-24, -18). Add a tower named Outpost in Main at (24, -18).
+Add a large rock named Ridge in Main at (-18, 18). Add a tall cactus named Brush in Main at (22, 21).
+Flatten a pad named DepotSite in Main at (-29, -38) to 1 meter with radius 10. Add a workshop named Depot in Main at (-29, -38).
+Add a bell named Bell in Summit at (0, -3). Set the mesh size of Bell to (1.9, 2.5, 1.9). Finish Bell with brushed brass.
+Give Bell 48 sides. Give Bell detail distances of 6 and 18 meters.
+Make Bell say "The light made it home. Every peak answers."
+Add a goal named Delivery: enter Summit then use Bell. When Delivery is complete set delivered true. When delivered is true finish Bell with polished jade marble.
+Add a tree named Willow in Summit at (-5.4, 0). Add a tree named Alder in Summit at (5.4, 0).
+Add a tree named Grove in Summit at (-7, -6). Add a tree named Rowan in Summit at (7, -6).
+Add a gold lantern named Day in Summit at (2.4, -2.9). Add a gold lantern named Night in Summit at (-2.4, -2.9).
+Add a lodge named Refuge in Summit at (0, -13). Paint the trim of Refuge navy.
+Rename zones.main to Red Valley. Set the description of zones.main to "Take the dispatch and follow the lamps north."

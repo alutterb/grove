@@ -1,0 +1,4 @@
+Check the world.
+Expect an actor named Mira in Main.
+Keep exactly 2 actors in Main.
+Expect an actor named Bruno in Main.
