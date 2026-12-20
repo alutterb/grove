@@ -2,6 +2,23 @@
 extends SubViewportContainer
 ## A separate World3D, with no gameplay scripts or edits to the user's scene.
 signal picked(table:String,id:String)
+signal transform_requested(table:String,id:String,patch:Dictionary)
+const Gizmo=preload("res://addons/grove/stage_gizmo.gd")
+var gizmo
+var cutaway_enabled=false:
+	set(value):
+		cutaway_enabled=value
+		if gizmo:
+			gizmo.visible=editing_enabled or cutaway_enabled
+			gizmo.refresh()
+var editing_enabled=false:
+	set(value):
+		if editing_enabled==value:return
+		editing_enabled=value
+		if gizmo:
+			cancel_transform()
+			gizmo.visible=value or cutaway_enabled
+			gizmo.refresh()
 const Nav = preload("res://runtime/navigation.gd")
 var preview_window=Rect2()
 var limited=false
@@ -61,7 +78,15 @@ func _ready():
 	ring.material_override = mat
 	ring.visible = false
 	vp.add_child(ring)
+	gizmo=Gizmo.new()
+	gizmo.visible=editing_enabled or cutaway_enabled
+	add_child(gizmo)
+	gizmo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pose()
+
+func cancel_transform():
+	down=false
+	if gizmo:gizmo.cancel()
 
 # Compatibility GL queues radiance setup even when an editor view is replaced
 # in the same frame. Keep each temporary sky alive through the first draw.
@@ -70,6 +95,7 @@ static func _finish_sky_upload(_sky:Sky) -> void:
 
 func render(w:Dictionary,place:String,focus:Dictionary,minute:float=-1):
 	if not vp: return
+	cancel_transform()
 	preview_world=w
 	var changing = place != zone or terrain_zone.get("terrain")!=w.zones[place].get("terrain")
 	terrain_zone = w.zones[place]
@@ -132,18 +158,20 @@ func render(w:Dictionary,place:String,focus:Dictionary,minute:float=-1):
 			land.add_child(model)
 			if textures and obj.has("finish"):
 				textures.mount(tag.trim_prefix("props."),model,obj.finish)
-			var bounds = _box(model)
-			handles[tag] = {"node":model,"box":bounds,"shell":obj.get("kind") in ["building","level"],"actor":not tag.begins_with("props.")}
+			var local = _local_box(model)
+			handles[tag] = {"node":model,"box":model.transform*local,"local":local,"shell":obj.get("kind") in ["building","level"],"actor":not tag.begins_with("props.")}
+			if obj.get("level",{}).get("shape")=="room":handles[tag].room=obj.level
 		if changing: home()
 		if changing and limited and rec.get("zone")==zone:
 			frame_near(Vector2(rec.pos[0],rec.pos[1]))
 	if dynamic: art.set_time(land,minute)
 	selected = focus.get("table","")+"."+focus.get("id","")
-	ring.visible = handles.has(selected)
+	ring.visible = handles.has(selected) and not (cutaway_enabled and handles[selected].has("room"))
 	if ring.visible:
 		var b = handles[selected].box
 		ring.position = handles[selected].node.position + Vector3.UP*0.04
 		ring.scale = Vector3.ONE*clampf(max(b.size.x,b.size.z)*1.12,0.88,9)
+	if editing_enabled or cutaway_enabled:gizmo.refresh()
 
 func _grid():
 	var lines = ImmediateMesh.new()
@@ -165,12 +193,14 @@ func _grid():
 	grid.mesh = lines
 	land.add_child(grid)
 
-func _box(node:Node3D) -> AABB:
-	var bounds = AABB(node.position,Vector3.ZERO)
+func _local_box(node:Node3D) -> AABB:
+	var bounds = AABB()
+	var inverse=node.global_transform.affine_inverse()
 	var first = true
 	for child in node.find_children("*","MeshInstance3D",true,false):
-		if child.mesh:
-			var b = child.global_transform * child.get_aabb()
+		# Transparent contact shadows extend beyond the pickable geometry.
+		if child.mesh and not child.mesh is PlaneMesh:
+			var b = (inverse*child.global_transform) * child.get_aabb()
 			bounds = b if first else bounds.merge(b)
 			first = false
 	return bounds.grow(0.055)
@@ -220,9 +250,35 @@ func frame_selected():
 	pivot = b.get_center()
 	radius = clampf(b.size.length()*1.22,1.8,52)
 	pitch = 0.87 if handles[selected].get("shell",false) else 0.14
+	if cutaway_enabled and handles[selected].has("room"):_frame_room(handles[selected])
 	_pose()
 
+func _frame_room(entry:Dictionary):
+	# Fit the oriented corners. Perspective makes the near floor project
+	# farther than the opposite wall, so center the screen extents too.
+	var aspect=size.x/maxf(1,size.y)
+	if aspect<=0:return
+	if plan_view:
+		radius=maxf(entry.box.size.x/(aspect*0.76),entry.box.size.z/0.69)
+		return
+	var back=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+	var axes=Basis.looking_at(-back)
+	var slope=Vector2(aspect*0.76,0.69)*tan(deg_to_rad(camera.fov*0.5))
+	var low=Vector2(INF,INF)
+	var high=-low
+	for i in 8:
+		var corner=axes.transposed()*(entry.node.transform*entry.local.get_endpoint(i)-pivot)
+		var at=Vector2(corner.x,corner.y)
+		low=low.min(at-slope*corner.z)
+		high=high.max(at+slope*corner.z)
+	var fit=(high-low)*0.5/slope
+	radius=maxf(fit.x,fit.y)
+	var shift=(high+low)*0.5
+	pivot+=axes.x*shift.x+axes.y*shift.y
+
 func _pose():
+	if gizmo and gizmo.active:cancel_transform()
+	if cutaway_enabled and gizmo:gizmo.update_walls()
 	if plan_view:
 		camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 		camera.size=radius
@@ -238,6 +294,9 @@ func _pose():
 
 func _gui_input(event):
 	if not camera or not is_inside_tree(): return
+	if editing_enabled and gizmo.route(event):
+		accept_event()
+		return
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			radius = clampf(radius*(0.87 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15),0.6,500)
@@ -252,7 +311,7 @@ func _gui_input(event):
 			if not event.pressed: down = false
 			if event.double_click: frame_selected()
 		accept_event()
-	elif event is InputEventMouseMotion and event.button_mask:
+	elif event is InputEventMouseMotion and ((down and event.button_mask & MOUSE_BUTTON_MASK_LEFT) or event.button_mask & MOUSE_BUTTON_MASK_MIDDLE):
 		drag += event.relative
 		if plan_view or event.shift_pressed or event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 			var speed = 1.08*radius/maxf(size.y,1)
@@ -264,24 +323,32 @@ func _gui_input(event):
 		_pose()
 		accept_event()
 
-func _select(pixel:Vector2):
-	if size.x * size.y < 1: return
+func _hit(pixel:Vector2)->Dictionary:
+	if size.x * size.y < 1: return {}
 	var coords = pixel * Vector2(vp.size) / size
 	var origin = camera.project_ray_origin(coords)
 	var ray = camera.project_ray_normal(coords)
 	var near = INF
-	var best = ""
+	var best = {}
 	for k in handles:
 		if not handles[k].node.visible: continue
-		var hit = handles[k].box.intersects_ray(origin,ray)
-		if hit == null: continue
+		var entry=handles[k]
+		if entry.box.intersects_ray(origin,ray)==null:continue
+		var inverse=entry.node.transform.affine_inverse()
+		var hit=entry.local.intersects_ray(inverse*origin,inverse.basis*ray)
+		if hit==null:continue
+		hit=entry.node.transform*hit
 		# A roofless structure's enclosing box also contains every object in
 		# the room. Leave those interior objects selectable through the roof.
 		var distance=origin.distance_to(hit) + (10000 if handles[k].get("shell",false) else 0)
 		if distance < near:
 			near = distance
-			best = k
-	if best != "": picked.emit(best.get_slice(".",0),best.get_slice(".",1))
+			best = {"tag":k,"point":hit}
+	return best
+
+func _select(pixel:Vector2):
+	var best = _hit(pixel)
+	if best: picked.emit(best.tag.get_slice(".",0),best.tag.get_slice(".",1))
 	else: picked.emit("zones",zone)
 
 func _release_textures():
@@ -293,6 +360,7 @@ func _exit_tree():
 	snapshot=""
 
 func reset_scene():
+	cancel_transform()
 	_release_textures()
 	if is_instance_valid(land):land.free()
 	land=null
@@ -302,3 +370,4 @@ func reset_scene():
 	selected=""
 	terrain_zone={}
 	if ring:ring.hide()
+	if gizmo:gizmo.refresh()

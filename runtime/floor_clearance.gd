@@ -119,6 +119,7 @@ func setup(state,nav):
 	ids.sort()
 	for id in ids:
 		var p=state.world.props[id]
+		if not p.get("solid",true): continue
 		var zone:String=p.zone
 		var pos=Vector2(p.pos[0],p.pos[1])
 		var base:float=p.elevation if p.has("elevation") else Terrain.height(state.world.zones[zone],pos,_extent)
@@ -153,7 +154,8 @@ func setup(state,nav):
 						bound.fitted=p.mesh
 						bound.scale=scale
 				elif HEIGHTS.has(p.kind):
-					_insert(zone,pos,axis,nav.SIZE[p.kind]*scale,base,base+HEIGHTS[p.kind]*scale)
+					var height=p.box_size[1] if p.has("box_size") else HEIGHTS[p.kind]
+					_insert(zone,pos,axis,nav.kit_size(p)*scale,base,base+height*scale)
 
 func _wall(zone:String,wall:Dictionary,base:float,top:float):
 	var dir=Vector2.from_angle(-deg_to_rad(wall.yaw))

@@ -1,0 +1,2469 @@
+@tool
+extends Control
+## Native Godot main screen. Also runs independently via studio.tscn.
+const Saves=preload("res://runtime/saves.gd")
+const Locales=preload("res://runtime/locales.gd")
+const Lore=preload("res://runtime/lore.gd")
+const Audit=preload("res://addons/grove/audit.gd")
+var audit_report={}
+const Store = preload("res://addons/grove/workspace.gd")
+const Graph = preload("res://addons/grove/graph.gd")
+const English = preload("res://addons/grove/english.gd")
+const Model = preload("res://addons/grove/model.gd")
+const Explorer = preload("res://addons/grove/explorer.gd")
+const FocusDesk=preload("res://addons/grove/focus_desk.gd")
+const FocusWords=preload("res://addons/grove/focus_english.gd")
+const PageLens=preload("res://addons/grove/page_lens.gd")
+var focused
+var full_screen
+var enter_after_apply=false
+const Parts=preload("res://runtime/partitions.gd")
+const PageMap=preload("res://addons/grove/partition_map.gd")
+var page_map=PageMap.new()
+var page_button:Button
+var _layout_info={}
+const Terrain = preload("res://runtime/terrain.gd")
+const Architecture = preload("res://runtime/architecture.gd")
+const LOD = preload("res://runtime/lod.gd")
+const Stage = preload("res://addons/grove/stage.gd")
+const Brief = preload("res://addons/grove/brief.gd")
+const Forge=preload("res://runtime/forge.gd")
+const Imported=preload("res://addons/grove/import_mesh.gd")
+const Finish=preload("res://runtime/finish.gd")
+const Builds=preload("res://runtime/builds.gd")
+const Speech=preload("res://runtime/speech.gd")
+const Bake=preload("res://addons/grove/bake.gd")
+const Lineup=preload("res://addons/grove/lineup.gd")
+const Geometry=preload("res://addons/grove/geometry.gd")
+var lineup
+const PerformanceReview=preload("res://addons/grove/performance.gd")
+var performance
+const Planner=preload("res://addons/grove/planner.gd")
+const PlanBoard=preload("res://addons/grove/plan_board.gd")
+var plan_board
+const ChecksBoard=preload("res://addons/grove/checks_board.gd")
+var checks_board
+const AtelierBoard=preload("res://addons/grove/atelier_board.gd")
+var atelier_board
+const ContinuityBoard=preload("res://addons/grove/continuity_board.gd")
+var continuity_board
+const ComponentBoard=preload("res://addons/grove/component_board.gd")
+var component_board
+const TravelBoard=preload("res://addons/grove/travel_board.gd")
+const TravelCheck=preload("res://addons/grove/travel_check.gd")
+var travel_board
+var route_button
+const Welcome=preload("res://addons/grove/welcome.gd")
+const RecoveryBoard=preload("res://addons/grove/recovery_board.gd")
+const Standalone=preload("res://addons/grove/standalone.gd")
+const LaunchTools=preload("res://addons/grove/launch_tools.gd")
+var welcome=Welcome.new()
+var ai_label
+var manage_usage
+var ai_button
+const LevelBoard=preload("res://addons/grove/level_board.gd")
+var level_board
+var floors_button
+var planning_active=false
+var stop_plan=false
+var cancel_plan:Button
+const TexturePanel=preload("res://addons/grove/texture_panel.gd")
+var texture_meter=TexturePanel.new()
+const Production=preload("res://addons/grove/production.gd")
+var preview_voice=Speech.new()
+const Modules = preload("res://runtime/modules.gd")
+const Settings = preload("res://runtime/settings.gd")
+const State = preload("res://runtime/state.gd")
+const Simulation = preload("res://runtime/simulation.gd")
+var rehearsal
+var timeline
+var seconds_shown := 0
+const Migration = preload("res://runtime/migration.gd")
+const INK = Color("0d1419")
+const PANEL = Color("162026")
+const LIGHT = Color("202e35")
+const LINE = Color("324249")
+const TEXT = Color("edf3f1")
+const SOFT = Color("a2b5be")
+const MINT = Color("87e4c2")
+const AMBER = Color("ffbf75")
+const RED = Color("ff9983")
+const FILL = Control.SIZE_EXPAND_FILL
+const ORDER = ["zones","actors","props","goals","enemies","quests","dialogue","items","factions"]
+const LABEL = {"goals":"Goals","zones":"Zones","props":"Objects","actors":"Characters","enemies":"Enemies","items":"Items","quests":"Quests","dialogue":"Dialogue","factions":"Factions"}
+var db = Store.new()
+var graph = Graph.new()
+var index_world = {}
+var model = Model.new()
+var stage = Stage.new()
+var tree = Tree.new()
+var filter = LineEdit.new()
+var input = TextEdit.new()
+var provider = OptionButton.new()
+var specialist = OptionButton.new()
+var model_id = LineEdit.new()
+var info = RichTextLabel.new()
+var note = Label.new()
+var heading = Label.new()
+var title = Label.new()
+var scope_label = Label.new()
+var zone_pick = OptionButton.new()
+var focus = {}
+var zone = ""
+var busy = false
+var pending = {}
+var request_context = {}
+var active_examples = []
+var history_buttons = []
+var blocked = []
+var row_index = {}
+var outline
+var details
+var upper
+var bar
+var mode_bar
+var submit_btn
+var apply_btn
+var dismiss_btn
+var test_btn
+var play_btn
+var examples
+var inspector_btn
+var external
+var file_menu
+var expert_tag
+var force_details = false
+var _filling = false
+var _show_left = true
+
+func _skin(color:Color, corner=6, h=9, v=6, edge=Color.TRANSPARENT):
+	var s = StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(corner)
+	s.content_margin_left = h
+	s.content_margin_right = h
+	s.content_margin_top = v
+	s.content_margin_bottom = v
+	if edge.a:
+		s.border_color = edge
+		s.set_border_width_all(1)
+	return s
+
+func _add(parent,child,wide=false,tall=false):
+	parent.add_child(child)
+	if wide: child.size_flags_horizontal = FILL
+	if tall: child.size_flags_vertical = FILL
+	return child
+
+func _box(parent,vertical=false,wide=false,tall=false,gap=7):
+	var v = VBoxContainer.new() if vertical else HBoxContainer.new()
+	v.add_theme_constant_override("separation",gap)
+	return _add(parent,v,wide,tall)
+
+func _card(parent,bg= PANEL,pad=10,wide=false,tall=false):
+	var panel = _add(parent,PanelContainer.new(),wide,tall)
+	panel.add_theme_stylebox_override("panel",_skin(bg,0,pad,pad))
+	return panel
+
+func _font(node,size=14,color=TEXT):
+	node.add_theme_font_size_override("font_size",size)
+	node.add_theme_color_override("font_color",color)
+	return node
+
+func _label(parent,s,color=SOFT,sz=13,wide=false,item= null):
+	var node = Label.new() if item == null else item
+	node.text = s
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if wide: node.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return _font(_add(parent,node,wide),sz,color)
+
+func _button(parent,s,action,accent=false,tip=""):
+	var b = _add(parent,Button.new())
+	b.text = s
+	b.tooltip_text = tip
+	b.pressed.connect(action)
+	_style_button(b,accent)
+	return b
+
+func _style_button(b,accent=false):
+	_font(b,13,INK if accent else TEXT)
+	b.add_theme_color_override("font_hover_color",INK if accent else MINT)
+	b.add_theme_color_override("font_focus_color",INK if accent else TEXT)
+	b.add_theme_color_override("font_pressed_color",INK if accent else TEXT)
+	b.add_theme_color_override("font_disabled_color",Color("80929a"))
+	for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
+		var c = (MINT if accent else LIGHT) if state=="normal" else (Color("b5f9e1") if accent else LINE)
+		if state == "disabled": c = PANEL.lightened(0.015)
+		var style = _skin(c,5,10,6)
+		if state == "focus": style = _skin(Color.TRANSPARENT,5,10,6,MINT.darkened(0.25))
+		b.add_theme_stylebox_override(state,style)
+
+func _entry(node):
+	_font(node,14)
+	node.add_theme_color_override("font_placeholder_color",SOFT.darkened(0.08))
+	node.add_theme_color_override("caret_color",MINT)
+	node.add_theme_color_override("selection_color",Color("316956"))
+	node.add_theme_stylebox_override("normal",_skin(INK,6,9,7,LINE))
+	node.add_theme_stylebox_override("focus",_skin(Color.TRANSPARENT,6,9,7,MINT))
+
+func _ready():
+	if file_menu != null: return
+	add_child(model)
+	add_child(preview_voice)
+	stage.preview_audio=preview_voice
+	theme = Theme.new()
+	theme.default_font_size = 14
+	theme.default_font = ThemeDB.fallback_font
+	var outer = _card(self,INK,0)
+	full_screen=outer
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var page = _box(outer,true,true,true,2)
+	upper = _box(_card(page,PANEL,8),false,true,false,6)
+	_label(upper,"  GROVE  ",MINT,16)
+	file_menu = _add(upper,MenuButton.new())
+	file_menu.text = "Project ▾"
+	_style_button(file_menu)
+	var m = file_menu.get_popup()
+	for item in ["New empty sky","Open Last Relay sample","Import world or browser Grove JSON…","Export current world…","Reload from disk","Restore last backup","Open specialist configuration","Show project folder","Checkpoint tracker","English commands","Build playable pack…","Puzzle brief  ·  Glass Choir","Delivery brief  ·  Salt Line","Game systems","Simulation preview","World brief  ·  Tidewatch","Faction brief  ·  Crosswinds","Voiced scene  ·  Sun Archive","Combat brief  ·  Relay Arena","Assets and builds","Prepare voices","Import GLB on selection…","Campaign brief  ·  Signal Atlas","Campaign tools","Audit campaign","World facts","Crafting puzzle  ·  Prism Garden","World rules","Landscape brief  ·  Ridge House","Terrain and buildings","World partitions","Travel brief  ·  Sky Post"]:
+		m.add_item(item)
+	if FileAccess.file_exists("res://weather-trial/Weather-Archive.json"):
+		m.add_item("Scale example  ·  Weather Archive",32)
+	m.add_item("Focused object editor",33)
+	m.add_item("Motion study  ·  First Light",34)
+	m.add_item("Texture study  ·  Glaze Study",35)
+	m.add_item("Texture atlas",36)
+	m.add_item("Voice study  ·  Night Signal",37)
+	m.add_item("Review performance",38)
+	m.add_item("Plan & test  ·  Return Signal",39)
+	m.add_item("Game checks",40)
+	m.add_item("Asset library",41)
+	m.add_item("Design from parts",42)
+	m.add_item("Surfaces and collision",43)
+	m.add_item("Continuity",44)
+	m.add_item("Production study  ·  The Rain Organ",45)
+	m.add_item("Component lab",46)
+	m.add_item("Component study  ·  Orrery",47)
+	m.add_item("Component study  ·  Garden",48)
+	m.add_item("Floor inspector",49)
+	m.add_item("Floor study  ·  Tides",50)
+	m.add_item("Floor study  ·  Kiln",51)
+	m.add_item("Actor routes",52)
+	m.add_item("Route study  ·  Lantern Exchange",53)
+	m.add_separator()
+	m.add_item("Welcome guide",54)
+	m.add_item("AI setup",55)
+	m.add_item("Backups and recovery",56)
+	m.add_item("Build standalone game…",57)
+	m.add_item("Creator handbook",58)
+	m.add_item("Feedback and bug reports",59)
+	m.id_pressed.connect(_file_command)
+	for entry in [["Undo",true],["Redo",false]]:
+		history_buttons.append(_button(upper,entry[0],_history.bind(entry[1])))
+	_label(upper,"",TEXT,15,true,title)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(upper,"World",_toggle_tree,false,"Show or hide the world browser")
+	inspector_btn = _button(upper,"Details",_toggle_inspector)
+	test_btn = _button(upper,"Check routes",_test)
+	play_btn = _button(upper,"▶   Play",_play,true,"Run the last accepted world")
+	blocked = [file_menu,play_btn]
+	var work = _box(page,false,true,true,2)
+	outline = _card(work,PANEL,10,false,true)
+	var left = _box(outline,true,true,true)
+	var head = _box(left)
+	_label(head,"WORLD",MINT,12,true)
+	var add = _button(head,"+  Object",_placeholder,false,"Create a box here, then describe it")
+	blocked.append(add)
+	filter.placeholder_text = "Search all records"
+	filter.clear_button_enabled = true
+	_entry(_add(left,filter))
+	filter.text_changed.connect(func(_s): _populate())
+	_add(left,tree,true,true)
+	tree.hide_root = true
+	tree.allow_reselect = true
+	tree.hide_folding = false
+	tree.add_theme_constant_override("v_separation",7)
+	tree.add_theme_constant_override("item_margin",12)
+	tree.add_theme_color_override("font_color",TEXT)
+	tree.add_theme_color_override("font_selected_color",MINT)
+	tree.add_theme_stylebox_override("panel",_skin(PANEL,1,1,1))
+	for n in ["selected","selected_focus","hovered_selected","hovered_selected_focus"]:
+		tree.add_theme_stylebox_override(n,_skin(Color("21413d"),5,6,5))
+	tree.add_theme_stylebox_override("hovered",_skin(LIGHT,4))
+	tree.item_selected.connect(_tree_pick)
+	tree.item_activated.connect(func(): stage.frame_selected())
+	var main = _box(work,true,true,true,2)
+	var viewbar = _box(_card(main,PANEL,6),false,true)
+	_add(viewbar,zone_pick,true)
+	_style_button(zone_pick)
+	zone_pick.fit_to_longest_item = false
+	zone_pick.clip_text = true
+	zone_pick.item_selected.connect(func(i): _select("zones",zone_pick.get_item_metadata(i)))
+	page_button=_button(viewbar,"Partitions",_toggle_pages,false,"Inspect the saved or proposed page layout")
+	route_button=_button(viewbar,"Paths",_travel,false,"Preview actor routes")
+	floors_button=_button(viewbar,"Floors",_floors,false,"Plan, section and cutaway")
+	_button(viewbar,"Frame",_frame_focus,false,"Frame the selected object")
+	_button(viewbar,"Reset view",_reset_camera)
+	_add(main,stage,true,true)
+	stage.custom_minimum_size = Vector2(100,94)
+	stage.picked.connect(_select)
+	stage.add_child(page_map)
+	page_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_map.chosen.connect(_pick_page)
+	page_map.hide()
+	bar = _box(_card(main,PANEL,10),true,true,false,7)
+	var editline = _box(bar)
+	_label(editline,"",MINT,13,true,scope_label)
+	examples = _add(editline,MenuButton.new())
+	examples.text = "Examples ▾"
+	_style_button(examples)
+	examples.get_popup().id_pressed.connect(_use_example)
+	blocked.append(examples)
+	_add(bar,input,true)
+	_entry(input)
+	input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	input.placeholder_text = "Describe a change, one instruction per line…"
+	input.custom_minimum_size.y = 72
+	input.gui_input.connect(_shortcut)
+	input.text_changed.connect(_route)
+	var tools = _box(bar)
+	for s in ["English","Local LLM","External","Brief","AI team","Plan & test","Plan + local AI"]: provider.add_item(s)
+	_style_button(_add(tools,provider))
+	provider.item_selected.connect(_mode)
+	blocked.append(provider)
+	provider.tooltip_text = "Plan & test checks a paragraph in the player before you apply it. Plan + local AI can also interpret tours and delegate edits."
+	for s in ["auto"]+Model.roles(): specialist.add_item(s.capitalize())
+	_style_button(_add(tools,specialist))
+	specialist.item_selected.connect(func(_i): _route())
+	specialist.tooltip_text = "Auto routes by request. Pin a specialist to enforce its permissions."
+	blocked.append(specialist)
+	_add(tools,Control.new(),true)
+	submit_btn = _button(tools,"Preview",_submit,true,"Ctrl or Cmd + Enter")
+	cancel_plan = _button(tools,"Cancel test",_stop_planning)
+	cancel_plan.hide()
+	apply_btn = _button(tools,"Apply",_accept,true)
+	dismiss_btn = _button(tools,"Discard",_discard)
+	mode_bar = _box(bar)
+	model_id.placeholder_text = "Optional model ID or local .gguf filename"
+	_entry(_add(mode_bar,model_id,true))
+	ai_label=_label(mode_bar,"On this device",SOFT,12)
+	manage_usage=_button(mode_bar,"Manage usage",func(): OS.shell_open("https://chatgpt.com/settings/usage"))
+	manage_usage.hide()
+	ai_button=_button(mode_bar,"AI setup",_ai_setup)
+	blocked.append(ai_button)
+	details = _card(work,PANEL,12,false,true)
+	var right = _box(details,true,true,true)
+	_label(right,"",MINT,12,true,heading)
+	_add(right,texture_meter,true)
+	texture_meter.setup(self)
+	_add(right,info,true,true)
+	info.add_theme_font_size_override("normal_font_size",14)
+	info.add_theme_font_size_override("bold_font_size",15)
+	info.add_theme_color_override("default_color",TEXT)
+	info.add_theme_constant_override("line_separation",4)
+	info.selection_enabled = true
+	info.meta_clicked.connect(_follow)
+	var footer = _box(_card(page,PANEL,5),false,true,false,5)
+	_label(footer,"",SOFT,12,true,note)
+	expert_tag = _label(footer,"",MINT,12)
+	resized.connect(_layout)
+	welcome.install(self)
+	_mode(0)
+	var meta=PageLens.probe(db.path)
+	var pref=FocusDesk.preferences(db.path)
+	if meta.get("partitioned",false) and pref.get("mode","focused" if meta.total>=FocusDesk.BIG else "full")=="focused":
+		if _enter_focus():return
+	var err = db.open()
+	if err:
+		db.world = Store.blank()
+		zone = db.world.start
+		_refresh(true)
+		_failure(err+" Open Project → Backups and recovery to check earlier versions.")
+	else:
+		zone = db.world.start
+		_refresh(true)
+		_notify("Drag to orbit   ·   Shift + drag to pan   ·   Scroll to zoom   ·   Click a model to edit")
+		welcome.start.call_deferred()
+	call_deferred("_layout")
+
+func _layout():
+	if not details: return
+	var wide = size.x
+	outline.custom_minimum_size.x = 216 if wide > 1160 else 188
+	details.custom_minimum_size.x = 280 if wide > 1160 else 224
+	outline.visible = _show_left and (wide >= 866 or not force_details) and wide >= 586
+	details.visible = wide >= 975 or force_details
+	if wide < 918 and details.visible: outline.visible = false
+	upper.get_child(0).visible = wide > 706
+	title.visible = wide > 900
+	for b in history_buttons: b.visible = wide > 630
+	input.custom_minimum_size.y = 70 if size.y < 710 else 102
+	if wide < 710: expert_tag.hide()
+	else: expert_tag.show()
+	if wide < 640 and details.visible:
+		details.custom_minimum_size.x = 195
+		specialist.visible = false
+	else: specialist.visible = provider.selected<3
+
+func _toggle_tree():
+	_show_left = not outline.visible
+	if size.x < 975: force_details = false
+	_layout()
+
+func _toggle_inspector():
+	if size.x >= 975:
+		details.visible = not details.visible
+		return
+	force_details = not force_details
+	_layout()
+
+func _notify(msg:String,color=SOFT):
+	note.text = "  " + msg.get_slice("\n",0)
+	note.tooltip_text = msg
+	note.add_theme_color_override("font_color",color)
+
+func _shortcut(event:InputEvent):
+	if focused or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER and event.is_command_or_control_pressed():
+		input.accept_event()
+		if not submit_btn.disabled and submit_btn.visible: _submit()
+
+func _world():
+	return db.world if pending.is_empty() else pending.world
+
+func _select(table:String,id:String):
+	if busy or not request_context.is_empty(): return
+	var w = _world()
+	if not w.has(table) or not w[table].has(id): return
+	focus = {"table":table,"id":id}
+	var dest = id if table == "zones" else w[table][id].get("zone",zone)
+	var changed = dest != zone
+	zone = dest
+	_refresh(changed)
+	if changed: stage.home()
+	if details.visible and not pending.is_empty(): _inspect()
+
+func _tree_pick():
+	if _filling: return
+	var item = tree.get_selected()
+	if item and item.get_metadata(0):
+		var key = item.get_metadata(0)
+		_select.call_deferred(key.table,key.id)
+
+func _populate():
+	if _world().is_empty(): return
+	_filling = true
+	var w = _world()
+	var query = filter.text.strip_edges()
+	var collapsed = {}
+	var root = tree.get_root()
+	if root:
+		for old in root.get_children(): collapsed[old.get_text(0).get_slice("  ",0)] = old.collapsed
+	tree.clear()
+	row_index = {}
+	root = tree.create_item()
+	if query != "":
+		for row in graph.lookup(query,120):
+			_row(root,row.table,row.id,row.name,row.detail)
+	else:
+		for table in ORDER:
+			var list = w.get(table,{})
+			var ids = []
+			for id in list:
+				if list[id].has("zone") and list[id].zone != zone: continue
+				ids.append(id)
+			if ids.is_empty() and not table in ["props","actors"]: continue
+			var group = tree.create_item(root)
+			group.set_text(0,LABEL[table]+"  "+str(ids.size()))
+			group.set_selectable(0,false)
+			group.set_custom_color(0,SOFT)
+			group.set_custom_font_size(0,12)
+			for id in ids:
+				_row(group,table,id,list[id].get("name",id.capitalize()),table+"."+id)
+			group.collapsed = collapsed.get(LABEL[table],table in ["items","factions","dialogue"])
+	_sync_tree()
+	_filling = false
+
+func _row(parent,table,id,s,tip):
+	var item = tree.create_item(parent)
+	item.set_text(0,s.left(70))
+	item.set_text_overrun_behavior(0,TextServer.OVERRUN_TRIM_ELLIPSIS)
+	item.set_tooltip_text(0,tip)
+	item.set_metadata(0,{"table":table,"id":id})
+	row_index[table+"."+id] = item
+
+func _sync_tree():
+	var was = _filling
+	_filling = true
+	var tag = focus.get("table","")+"."+focus.get("id","")
+	if row_index.has(tag):
+		var row = row_index[tag]
+		row.get_parent().collapsed = false
+		row.select(0)
+		tree.ensure_cursor_is_visible()
+	elif tree.get_selected(): tree.deselect_all()
+	_filling = was
+
+
+func _refresh(relist=false):
+	var w = _world()
+	if w.is_empty(): return
+	if zone not in w.zones: zone = w.start
+	if not focus.is_empty() and not w.get(focus.table,{}).has(focus.id): focus = {}
+	if relist:
+		if not is_same(index_world,w):
+			_layout_info={}
+			index_world = w
+			graph.build_index(w)
+		zone_pick.clear()
+		for id in w.zones:
+			zone_pick.add_item(w.zones[id].name)
+			zone_pick.set_item_metadata(zone_pick.item_count-1,id)
+		_populate()
+	else: _sync_tree()
+	for i in zone_pick.item_count:
+		if zone_pick.get_item_metadata(i) == zone: zone_pick.select(i)
+	title.text = w.title
+	stage.render(w,zone,focus)
+	page_button.visible=w.has("partition")
+	var label = "Zone   /   "+w.zones[zone].name
+	if not focus.is_empty() and focus.table != "zones":
+		label = LABEL[focus.table]+"   /   "+w[focus.table][focus.id].get("name",focus.id.capitalize())
+	if stage.limited: label+="    ·    Streamed view"
+	scope_label.text = label
+	input.placeholder_text = "Describe a change, one instruction per line…" if focus.get("table") != "props" else "Give it a rusty metal texture"
+	if provider.selected==3: input.placeholder_text="Link Main (oasis) to Loft (industrial). To win, enter Loft."
+	if provider.selected==4: input.placeholder_text="Describe a design, or add @role tasks below a structured brief…"
+	_examples()
+	_controls()
+	_route()
+	if pending.is_empty(): _inspect()
+	else: _review()
+
+func _controls():
+	var review = not pending.is_empty()
+	var waiting = not request_context.is_empty()
+	var lock = busy or review or waiting
+	for b in blocked: b.disabled = lock
+	history_buttons[0].disabled = lock or db.history.is_empty()
+	history_buttons[1].disabled = lock or db.future.is_empty()
+	zone_pick.disabled = busy or waiting
+	floors_button.disabled=busy or waiting
+	route_button.disabled=busy or waiting
+	model_id.editable = not lock
+	input.editable = not lock
+	submit_btn.disabled = busy
+	submit_btn.visible = not review and not waiting
+	test_btn.disabled = busy or waiting
+	cancel_plan.visible=planning_active
+	apply_btn.disabled=review and pending.summary.get("planning",{}).get("blocked",false)
+	apply_btn.visible = review
+	dismiss_btn.visible = review or waiting
+	apply_btn.text = "Apply"
+	examples.visible = not lock
+	submit_btn.text = "Working…" if busy else ("Prepare" if provider.selected == 2 else "Preview")
+	if provider.selected>=5 and not busy:submit_btn.text="Plan & test"
+	if review: submit_btn.hide()
+
+func _clear(head:String):
+	texture_meter.hide()
+	page_map.hide()
+	preview_voice.stop_line()
+	stage.preview_clip=""
+	if rehearsal and head!="SIMULATION":
+		rehearsal=null
+		timeline=null
+		stage.render(_world(),zone,focus)
+	heading.text = head
+	info.clear()
+	info.scroll_to_line(0)
+
+func _text(s:String,col=TEXT,sz=14,breaks=1):
+	info.push_color(col)
+	info.push_font_size(sz)
+	info.add_text(s+"\n".repeat(breaks))
+	info.pop()
+	info.pop()
+
+func _link(s:String,meta):
+	info.push_meta(meta)
+	_text(s,MINT,13)
+	info.pop()
+
+func _follow(meta):
+	if meta is Dictionary and meta.has("review_offset") and pending:
+		_review(meta.review_offset)
+	elif meta is Dictionary and meta.has("table"):
+		_select(meta.table,meta.id)
+		stage.frame_selected()
+	elif meta == "changes" and pending: _review()
+	elif meta=="plan_board":_review_plan()
+	elif meta=="game_checks":_game_checks()
+	elif meta=="floors":_floors()
+	elif meta=="travel":_travel()
+	elif meta=="components":_components()
+	elif meta=="continuity":_continuity("Review continuity.")
+	elif meta=="memory":_continuity("Recall project memory.")
+	elif meta=="impact":_continuity("Review pending impact.")
+	elif meta=="trace":_continuity("Trace impact of it.")
+	elif meta=="asset_library":_asset_library()
+	elif meta=="surface_view":_asset_library("",0,{"surface":true,"target":""})
+	elif meta=="part_workshop":_asset_library("",0,{"target":""})
+	elif meta=="plan_example":_plan_example()
+	elif meta=="campaign": _campaign()
+	elif meta=="rules": _rules()
+	elif meta=="sites": _sites()
+	elif meta=="pages": _pages()
+	elif meta=="focused": _request_focus()
+	elif meta=="route_sample": _sample("sky_post")
+	elif meta=="ridge": _sample("ridge_house")
+	elif meta=="garden": _sample("prism_garden")
+	elif meta=="atlas": _sample("signal_atlas")
+	elif meta=="facts": _facts()
+	elif meta=="audit": _audit()
+	elif meta=="rewards": _audit("Audit rewards")
+	elif meta=="dependencies": _audit("Audit dependencies")
+	elif meta=="deadlocks": _audit("Audit deadlocks")
+	elif meta is String and meta.begins_with("evidence:"): _evidence(int(meta.trim_prefix("evidence:")))
+	elif meta=="modules": _modules()
+	elif meta=="archive": _sample("sun_archive")
+	elif meta=="arena": _sample("relay_arena")
+	elif meta=="production": _production()
+	elif meta=="lineup": _compare({"ids":[focus.id],"view":"Front"})
+	elif meta=="geometry": _geometry()
+	elif meta=="performance": _performance({})
+	elif meta=="voice_review": _performance(focus)
+	elif meta=="texture_atlas": _textures()
+	elif meta is Dictionary and meta.has("texture_offset"): _textures(meta.texture_offset)
+	elif meta=="bake": _prepare_voice()
+	elif meta=="import": _choose_glb()
+	elif meta=="globe": _import_glb("res://examples/assets/Armillary.glb","Grove · original Armillary sample for this project",focus.get("id",""),db.revision)
+	elif meta is String and meta.begins_with("listen:"): _audition(meta.trim_prefix("listen:"))
+	elif meta is String and meta.begins_with("clip:"):
+		preview_voice.stop_line()
+		stage.preview_clip=meta.trim_prefix("clip:")
+		stage.frame_selected()
+		_notify("Previewing "+stage.preview_clip+"   ·   Select a different record to stop.",MINT)
+	elif meta=="time": _simulate()
+	elif meta is String and meta.begins_with("skip:"): _simulate(int(meta.trim_prefix("skip:")))
+	elif meta=="tides": _sample("tidewatch")
+	elif meta=="winds": _sample("crosswinds")
+	elif meta=="carry" and pending: _carry()
+	elif meta=="puzzle": _sample("glass_choir")
+	elif meta=="delivery": _sample("salt_line")
+	elif meta is String and meta.begins_with("switch:"): _switch(meta.trim_prefix("switch:"))
+	elif meta == "details": _inspect()
+	elif meta == "test": _test()
+	elif meta == "roadmap": _roadmap()
+	elif meta == "guide": _guide()
+	elif meta == "data":
+		if focus.is_empty(): return
+		_clear("RECORD DATA")
+		_link("Back to details","details")
+		_text(JSON.stringify(Production.public_record(_world()[focus.table][focus.id]),"  "),TEXT,13)
+	elif meta is String and meta.begins_with("path:"):
+		var run = Explorer.explore(_world())
+		var key = meta.trim_prefix("path:")
+		_clear("ROUTE")
+		_link("Back to results","test")
+		_text(key,MINT,16,2)
+		var n = 1
+		for step in run.paths.get(key,[]):
+			_text(str(n)+". "+step,TEXT,13,2)
+			n+=1
+
+func _inspect():
+	var w = _world()
+	if w.is_empty(): return
+	if focus.is_empty() or focus.table == "zones":
+		_clear("ZONE")
+		var loc = w.zones[zone]
+		_text(loc.name,TEXT,21)
+		_text(loc.get("style","desert").capitalize()+"   /   "+str(w.theme.get("graphics","standard")).to_upper(),AMBER,13,2)
+		_text(loc.get("description","An empty scene. Add a first object or try an example."),TEXT,14,2)
+		_text("GAME DIRECTION",MINT,12)
+		_text("Mood   "+str(w.theme.get("mood","neutral")).capitalize()+"\nVoice    "+str(w.theme.get("voice","neutral")).capitalize(),TEXT,14,2)
+		if w.theme.get("notes","") != "": _text(w.theme.notes,SOFT,13,2)
+		_link("World partitions","pages")
+		_link("Floor inspector","floors")
+		_link("Component lab","components")
+		_link("Terrain and buildings","sites")
+		_link("Assets and builds","production")
+		_link("Inspect geometry budgets","geometry")
+		_link("Inspect texture atlas","texture_atlas")
+		_link("Campaign tools","campaign")
+		_link("Game systems","modules")
+		_link("Simulation preview","time")
+		if not w.get("goals",{}).is_empty():
+			_text("\nGOALS",MINT,12)
+			for id in w.goals: _link(w.goals[id].name,{"table":"goals","id":id})
+		if not w.quests.is_empty():
+			_text("\nQUESTS",MINT,12)
+			for id in w.quests: _link(w.quests[id].name,{"table":"quests","id":id})
+		if pending.is_empty() and not busy and request_context.is_empty():
+			_text("\nTRY A BRIEF",MINT,12)
+			_link("Sky Post   /   Partitions","route_sample")
+			_link("Ridge House   /   Landscape","ridge")
+			_link("Sun Archive   /   Voiced scene","archive")
+			_link("Relay Arena   /   Tactics","arena")
+			_link("Tidewatch   /   Living world","tides")
+			_link("Crosswinds   /   Factions","winds")
+			_link("Glass Choir   /   Puzzle","puzzle")
+			_link("Salt Line   /   Delivery","delivery")
+		_text("\nWORKSPACE",MINT,12)
+		_link("English commands","guide")
+		_link("Checkpoint tracker","roadmap")
+	else:
+		var t = focus.table
+		var id = focus.id
+		var obj = w[t][id]
+		_clear(LABEL[t].to_upper())
+		_text(obj.get("name",id.capitalize()),TEXT,19)
+		_text(id,AMBER,12,2)
+		for field in ["description","text"]:
+			if obj.get(field,"") != "": _text(obj[field],TEXT,14,2)
+		for field in ["role","kind","style","pos","elevation","arrival_elevation","level","texture","color","scale","yaw","hp","damage","range","value","count","patrol","requires","speed","links","drift"]:
+			if obj.has(field):
+				var v = obj[field]
+				_text(field.capitalize()+"   ",SOFT,13,0)
+				_text(str(v) if v is String else JSON.stringify(v),TEXT,13)
+		if t=="props":_link("Floor inspector","floors")
+		if t=="props" and obj.kind not in ["portal","pickup","level"]:
+			var custom=w.get("bindings",{}).get(id,{}).get("component","")
+			_link("Component lab"+("   /   "+custom if custom else ""),"components")
+		_asset_details(t,id,obj,w)
+		if t=="actors":
+			_link("Inspect actor route","travel")
+			for entry in obj.get("schedule",[]):
+				_text(Settings.time_text(entry.at)+"   "+entry.activity,AMBER,14)
+				_link(w.zones[entry.zone].name+"  "+str(entry.pos),{"table":"zones","id":entry.zone})
+			if obj.has("reaction"):
+				var e = obj.reaction
+				_text("When "+e.flag+" is "+str(e.value)+"   →   "+e.activity,AMBER,14)
+				_link(w.zones[e.zone].name+"  "+str(e.pos),{"table":"zones","id":e.zone})
+		if t in ["actors","factions"]: _link("Simulation preview","time")
+		for field in ["dialogue","item","faction","to","speaker"]:
+			if obj.get(field,"") == "": continue
+			var dest = {"item":"items","dialogue":"dialogue","faction":"factions","to":"zones","speaker":"actors" if obj.get(field) in w.actors else "props"}[field]
+			_link(field.capitalize()+"  →  "+obj[field],{"table":dest,"id":obj[field]})
+		var n = 0
+		for step in obj.get("steps",[]):
+			n+=1
+			_link(str(n)+"   "+step.label,{"table":preload("res://runtime/goals.gd").TARGETS[step.on],"id":step.target})
+		if obj.has("effects"): _text("Effects   "+JSON.stringify(obj.effects),TEXT,13)
+		for key in obj.get("stages",{}):
+			_text("\n"+key.capitalize()+("   /   End" if key in obj.end else ""),AMBER,13)
+			_text(obj.stages[key],TEXT,13)
+		for choice in obj.get("choices",[]):
+			_text("\n"+choice.label,TEXT,14)
+			for k in ["requires","effects"]:
+				if k in choice: _text(k.capitalize()+"  "+JSON.stringify(choice[k]),SOFT,12)
+			if choice.get("next",""): _link("→  "+choice.next,{"table":"dialogue","id":choice.next})
+		var refs = graph.incoming(t,id)
+		_text("\nREFERENCED BY   "+str(refs.size()),MINT,12)
+		if refs.is_empty(): _text("No incoming links",SOFT,13)
+		for ref in refs:
+			var parts = ref.split(".")
+			if parts.size()>=2 and parts[0] in Graph.TABLES:
+				_link(ref,{"table":parts[0],"id":parts[1]})
+			else: _text(ref,SOFT,13)
+		_text("")
+		if t=="props" and (obj.has("building") or obj.has("lod")): _link("Inspect terrain and buildings","sites")
+		_link("Trace impact","trace")
+		_link("View record data","data")
+	if not pending.is_empty(): _link("Review changes","changes")
+
+func _guide():
+	_open_right("ENGLISH COMMANDS")
+	_link("Back to details","details")
+	_text("\nSelect a model, then refer to it as “it”. Enter one instruction per line. Use Preview to inspect the complete batch.",TEXT,14,2)
+	_text("Brief mode",AMBER,16)
+	_text("Combine instructions in a paragraph. Link zones and add goals. Preview checks routes before Apply. Use AI team for your local models.",TEXT,13,2)
+	_link("Try Plan & test  ·  Return Signal","plan_example")
+	_link("Save and run game checks","game_checks")
+	_link("Review continuity and project memory","continuity")
+	_text("Try “Review performance for Signal.” in Project → Voice study to hear and scrub a voiced line.",SOFT,13,2)
+	_text("Try “Compare Ada and Ivo.” or “Show triangle budgets.” in a full project. Project → Motion study opens an example.",SOFT,13,2)
+	_link("World partitions and page settings","pages")
+	_link("Show texture atlas","texture_atlas")
+	_link("Show asset library","asset_library")
+	_link("Design from parts","part_workshop")
+	_link("Surfaces and collision","surface_view")
+	_text("Try Export all assets as GLB with all detail levels.",SOFT,12)
+	_link("Floor inspector","floors")
+	_text("Try “Open the Tides example.” Then use Floors to inspect the preview.",SOFT,13)
+	_link("Terrain, buildings and mesh detail","sites")
+	_text("Starter edits",AMBER,16)
+	for entry in active_examples:
+		_text(entry[1],TEXT,13,2)
+	_text("See docs/PHRASES.md for the complete grammar. Local LLM accepts freer wording, with a model you run on this computer.",SOFT,13)
+
+func _roadmap():
+	var data = Store.parse(FileAccess.get_file_as_string("res://docs/checkpoints.json"))
+	_open_right("CHECKPOINT "+str(data.get("release",""))+"   /   PROGRESS")
+	_link("Back to details","details")
+	_text("\nCapability tracker",TEXT,19)
+	_text("Closure requires meeting each system’s full acceptance criteria. See docs/CHECKPOINTS.md.",SOFT,13,2)
+	for item in data.get("systems",[]):
+		_text(item.name+"   /   "+item.status,AMBER if item.status!="Closed" else MINT,15)
+		_text(item.now,TEXT,13)
+		_text("Next   "+item.next,SOFT,13,1)
+		for feature in item.verified:
+			if feature.checkpoint==data.checkpoint and feature.get("release","05A")==data.get("release",""):
+				_text("✓   "+feature.deliverable,MINT,12)
+		_text(("Open   "+" · ".join(item.remaining) if item.remaining else "Qualification   "+item.get("acceptance_pending","Complete")),SOFT,12)
+		_text("Closure test   "+item.closure_test,SOFT,12,2)
+
+func _open_right(label):
+	force_details = true
+	_layout()
+	_clear(label)
+
+func _test():
+	if busy or _world().is_empty(): return
+	var w = _world()
+	var report = Explorer.explore(w)
+	_open_right("ROUTES   /   "+("PREVIEW" if not pending.is_empty() else "SAVED"))
+	if not pending.is_empty(): _link("Review changes","changes")
+	else: _link("Back to details","details")
+	_link("Audit campaign","audit")
+	_text("\n"+report.lines[0],TEXT,16,2)
+	if report.lines.size() > 1: _text(report.lines[1],SOFT,13,2)
+	if report.paths.size():
+		_text("VIEW A ROUTE",MINT,12)
+		for key in report.paths:
+			_link(key+"  ·  "+str(report.paths[key].size())+" steps","path:"+key)
+	for line in report.lines.slice(2):
+		if "Reached in" not in line: _text(line,AMBER,13,2)
+	var alerts = Graph.warnings(w)
+	if alerts.size() > 0:
+		_text("\nGRAPH NOTES",AMBER,12)
+		for warning in alerts: _text(warning,SOFT,13,2)
+	_notify("Logic checked. Play to check physical paths and timing.",AMBER)
+
+func _examples():
+	active_examples.clear()
+	var menu = examples.get_popup()
+	menu.clear()
+	var t = focus.get("table","")
+	var selected = focus.get("id","")
+	if t == "props" and "level" in _world().props[selected]:
+		active_examples.append(["Restyle structure","Set the style of it to lodge."])
+		active_examples.append(["Set floor height","Set the elevation of it to 4."])
+	elif t == "props":
+		active_examples.append(["Weather this surface","Give it a rusty metal texture"])
+		if _world().props[selected].kind not in ["portal","pickup"]:
+			active_examples.append(["Change its shape","Make it a red lantern named Beacon"])
+		active_examples.append(["Scale this object","Scale it to 1.4"])
+		if _world().props[selected].kind not in ["portal","pickup","bridge"]:
+			active_examples.append(["Sculpt a twisted vase","Shape it into a fluted vase\nTwist it by 45 degrees\nFinish it with weathered copper"])
+		active_examples.append(["Glaze this surface","Finish it with glazed cobalt ceramic\nSet "+selected+"'s UV scale to 2"])
+	if t == "actors":
+		active_examples.append(["Rig and voice this actor","Rig it as a tall traveler\nGive it a lively gesture\nGive it a deep voice"])
+		active_examples.append(["Schedule this actor","Set "+selected+"'s speed to 1.5 meters per second\nAt 08:00 send "+selected+" to "+zone+" at (-4, 2) to open the workshop"])
+		active_examples.append(["Set a patrol","Make "+selected+" patrol (1, 2) and (3, 4)"])
+		active_examples.append(["Change jacket color","Color "+selected+" teal"])
+	if t == "enemies":
+		active_examples.append(["Give cover tactics","Give it cover tactics\nAssign it to squad Amber"])
+		active_examples.append(["Adjust this encounter","Set the health of "+selected+" to 55\nSet the damage of "+selected+" to 12"])
+	active_examples.append(["Build a room","Build a 10 by 8 room named Hall in "+zone+" at (0, -6) at elevation 0."])
+	active_examples.append(["Place a lantern","Add a red lantern at (2, 1)"])
+	active_examples.append(["Build a desert scene","Set the style of "+zone+" to desert\nAdd a tower named Lookout in "+zone+" at (5, -10)\nAdd a crate named Supplies in "+zone+" at (-2, 2)"])
+	active_examples.append(["Write an encounter",'Add an actor named Lio in '+zone+' at (1, 1)\nAdd dialogue greeting for lio: "I keep a light on for anyone coming home."\nAdd dialogue reply for lio: "The sea went away one night. We kept the boats."\nAdd choice "What happened here?" to greeting -> reply\nConnect lio to greeting'])
+	active_examples.append(["Build a fetch quest","Add an actor named Neri at (1, 3)\nAdd a key named Token\nAdd a pickup named Satchel at (-2, 2) for 1 token\nGive Neri a fetch quest called Small Change for 1 token and reward 15 xp"])
+	active_examples.append(["Preview sunset","Start the clock at 17:30\nSet clock rate to 5 minutes per second\nEnable daylight"])
+	active_examples.append(["Stream nearby scenery","Enable streaming\nSet cell size to 16 meters\nSet active radius to 1 cell\nPrefetch 2 rings\nLoad 6 models per frame"])
+	active_examples.append(["Set a theme","Set the theme to horror, PS2 graphics, philosophical"])
+	for i in active_examples.size(): menu.add_item(active_examples[i][0],i)
+
+func _use_example(index):
+	input.text = active_examples[index][1]
+	provider.select(0)
+	specialist.select(0)
+	_mode(0)
+	input.grab_focus()
+
+func _mode(i):
+	mode_bar.visible = i in [1,4,6]
+	specialist.visible = i<3
+	if i<3: input.placeholder_text = "Describe a change, one instruction per line…"
+	if i==3: input.placeholder_text = "Link Main (oasis) to Loft (industrial). To win, enter Loft."
+	if i in [5,6]:input.placeholder_text="Describe connected places, objects and goals. Add a sentence such as “Test Return Signal within 60 seconds.”"
+	if i==4: input.placeholder_text = "Describe a design, or add @role tasks below a structured brief…"
+	_route()
+	_controls()
+
+func _role():
+	return specialist.get_item_text(specialist.selected).to_lower() if specialist.selected > 0 else "auto"
+
+func _route():
+	if not expert_tag: return
+	var route = _role()
+	var body = input.text.strip_edges()
+	if route == "auto": route = Model.role_for(body,focus,_world())
+	expert_tag.text = ("Offline commands" if provider.selected==0 and _role()=="auto" else route.capitalize())+"   "
+	if provider.selected==3: expert_tag.text = "Offline brief   "
+	if provider.selected==4: expert_tag.text = "ChatGPT specialists   " if _cloud() else "Local specialists   "
+	if provider.selected==5:expert_tag.text="Offline · Playtest   "
+	if provider.selected==6:expert_tag.text="ChatGPT · Playtest   " if _cloud() else "Local AI · Playtest   "
+	if pending.is_empty() and not busy and not request_context and body != "":
+		_notify("Ctrl / Cmd + Enter to preview your edit")
+
+func _failure(message):
+	_open_right("NEEDS ATTENTION")
+	_text(message,RED,14,2)
+	_text("No change was applied. Adjust your request or check the project file.",SOFT,13,2)
+	if not db.world.is_empty(): _link("English commands","guide")
+	_notify(message,RED)
+
+func _plan_example():
+	if pending or request_context or busy:return
+	provider.select(5)
+	_mode(5)
+	input.text=FileAccess.get_file_as_string("res://examples/return_signal.plan.txt").strip_edges()
+	input.scroll_vertical=0
+	input.grab_focus()
+	_notify("This example extends the current world. Read or edit it, then choose Plan & test.")
+
+func _stop_planning():
+	stop_plan=true
+	cancel_plan.disabled=true
+	_notify("Cancelling this draft…")
+
+func _review_plan():
+	if plan_board or not pending or not pending.summary.has("planning"):return
+	plan_board=PlanBoard.new()
+	add_child(plan_board)
+	plan_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	plan_board.open(self,pending)
+
+func _design(s:String):
+	var version=db.revision
+	planning_active=true
+	stop_plan=false
+	cancel_plan.disabled=false
+	busy=true
+	_controls()
+	_notify("Checking instructions and dependencies…")
+	var local=model if provider.selected==6 else null
+	var answer=await Planner.prepare(s,db.world,focus,local,model_id.text.strip_edges(),_notify,self,func():return stop_plan)
+	planning_active=false
+	busy=false
+	_controls()
+	if stop_plan:
+		_notify("Plan cancelled. The project and request are unchanged.")
+		return
+	if version!=db.revision or db.check_disk():
+		_failure("The project changed during planning. Reload and preview again.")
+		return
+	_show_plan(answer,false)
+	if pending and pending.summary.has("planning"):
+		_review_plan()
+
+func _asset_library(search:="",band:=0,parts:Dictionary={}):
+	if busy or request_context or travel_board or level_board or component_board or continuity_board or atelier_board or checks_board or plan_board or focused or lineup or performance:return
+	if _world().is_empty():return
+	preview_voice.stop_line()
+	atelier_board=AtelierBoard.new()
+	add_child(atelier_board)
+	atelier_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	atelier_board.open(self,search,band)
+	if parts.has("surface"):atelier_board.inspect_surfaces(parts.target,parts.get("collision",false))
+	elif parts:atelier_board.inspect_parts(parts.target)
+
+const AssetExport=preload("res://addons/grove/asset_export.gd")
+
+func _choose_assets(request:Dictionary):
+	if request.has("error"):
+		_failure(request.error)
+		return
+	var d=FileDialog.new()
+	d.access=FileDialog.ACCESS_FILESYSTEM
+	d.file_mode=FileDialog.FILE_MODE_SAVE_FILE
+	d.filters=PackedStringArray(["*.zip ; Grove GLB files and manifest"])
+	d.title="Export %d designs · %d detail levels each"%[request.ids.size(),request.levels.size()]
+	d.current_file="Grove-assets.zip"
+	add_child(d)
+	d.file_selected.connect(_export_assets.bind(request,db.revision))
+	d.visibility_changed.connect(func():
+		if not d.visible:d.queue_free())
+	d.popup_centered_ratio(0.76)
+
+func _export_assets(path:String,request:Dictionary,version):
+	if version!=db.revision or db.check_disk() or busy or pending:
+		_failure("The project changed. Review it before exporting these assets.")
+		return
+	var result=AssetExport.write(db.world,request,path)
+	if result.has("error"):
+		_failure(result.error)
+		return
+	_open_right("ASSETS EXPORTED")
+	_text("%d GLB files · %d placements"%[result.files,result.instances],MINT,16,2)
+	_text(path,TEXT,13,2)
+	_text("The manifest records each design, placement and detail level. Each mesh was reopened in Godot.",SOFT,13,2)
+	_link("Back to details","details")
+	_notify("Verified the model archive",MINT)
+
+func _travel(options:Dictionary={}):
+	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if not _world():return
+	preview_voice.stop_line()
+	travel_board=TravelBoard.new()
+	add_child(travel_board)
+	travel_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	travel_board.open(self,options)
+
+func _floors(options:Dictionary={}):
+	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if not _world():return
+	preview_voice.stop_line()
+	level_board=LevelBoard.new()
+	add_child(level_board)
+	level_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	level_board.open(self,options)
+
+func _components():
+	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if _world().is_empty():return
+	preview_voice.stop_line()
+	component_board=ComponentBoard.new()
+	add_child(component_board)
+	component_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	component_board.open(self)
+
+func _continuity(command:String,report:Dictionary={}):
+	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if _world().is_empty():return
+	preview_voice.stop_line()
+	continuity_board=ContinuityBoard.new()
+	add_child(continuity_board)
+	continuity_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	continuity_board.open(self,command,report)
+
+func _game_checks():
+	if busy or pending or request_context or checks_board or travel_board or level_board or component_board or continuity_board or atelier_board or plan_board or focused or lineup or performance:return
+	if db.failure or db.world.is_empty():
+		_failure("Reload a valid world before testing.")
+		return
+	preview_voice.stop_line()
+	checks_board=ChecksBoard.new()
+	add_child(checks_board)
+	checks_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	checks_board.open(self)
+
+func _submit():
+	if checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
+	if not pending.is_empty() or busy or input.text.strip_edges().is_empty():
+		if input.text.strip_edges().is_empty(): _guide()
+		return
+	if db.world.is_empty(): return
+	var role = _role()
+	var s = input.text.strip_edges()
+	var version = db.revision
+	var plan = {}
+	if provider.selected in [0,3]:
+		var action=s.to_lower().trim_suffix(".")
+		if action in ["show the guide","open the guide","show welcome guide","help me get started","show the welcome guide","open welcome guide"]:
+			welcome.show_guide()
+			return
+		if action in ["ai setup","open ai setup","connect chatgpt","sign in with chatgpt","connect a model","set up ai","test my connection","set up my model"]:
+			_ai_setup()
+			return
+		if action in ["show backups","show my backups","restore a backup","open recovery","open backups","backups and recovery","recover my project"]:
+			_recovery()
+			return
+		if action in ["report a bug","share feedback","show support","get support"]:
+			_support()
+			return
+		if action in ["open the handbook","open the manual","open creator handbook"]:
+			_guide_docs()
+			return
+		if Standalone.matches(s):
+			_standalone()
+			return
+		var trip=TravelCheck.request(action)
+		if trip:
+			_travel(trip)
+			return
+		if action in ["open the lantern exchange example","open lantern exchange example","preview the lantern exchange example"]:
+			_file_command(53)
+			return
+		var levels=LevelBoard.request(action)
+		if levels:
+			_floors(levels)
+			return
+		for sample in ["tides","kiln"]:
+			if action in ["open the "+sample+" example","open "+sample+" example","preview the "+sample+" example"]:
+				_file_command(50 if sample=="tides" else 51)
+				return
+		if action in ["inspect components","show components","review components","open component lab","open the component lab","inspect component","inspect its component"]:
+			_components()
+			return
+		if action in ["open the orrery example","open orrery example","preview the orrery example"]:
+			_file_command(47)
+			return
+		if action in ["open the garden example","open garden example","preview the garden example","open borrowed sun example"]:
+			_file_command(48)
+			return
+		if action in ["open the rain organ example","open rain organ example","preview the rain organ example"]:
+			_file_command(45)
+			return
+		var continuity=ContinuityBoard.Query.query(s,db.world,focus)
+		if continuity:
+			_continuity(s,continuity)
+			return
+		var imported=preload("res://addons/grove/portable.gd").plan(s,db.world,focus)
+		if imported:
+			_propose(imported)
+			return
+		var export_request=AssetExport.parse(s,db.world,focus)
+		if export_request:
+			_choose_assets(export_request)
+			return
+		var surfaces=AtelierBoard.surface_request(s)
+		if surfaces:
+			_asset_library("",0,surfaces)
+			return
+		var parts=AtelierBoard.parts_request(s)
+		if parts:
+			_asset_library("",0,parts)
+			return
+		var library=AtelierBoard.request(s)
+		if library:
+			_asset_library(library.search,library.band)
+			return
+		if action in ["review game checks","show game checks","edit game checks","open game checks","run game checks"]:
+			_game_checks()
+			if checks_board and action=="run game checks":await checks_board.run_checks()
+			return
+		if s.length()<256 and (s.to_lower().contains("focus") or s.to_lower().contains("paged")):
+			var control=FocusWords.parse(s)
+			if not control.has("error") and control.ops.size()==1 and control.ops[0].kind=="mode" and control.ops[0].value=="focused":
+				_request_focus()
+				return
+		if s.to_lower().trim_suffix(".") in ["show texture atlas","inspect texture atlas","show texture budget","show texture budgets","show the texture atlas","inspect texture budget"]:
+			_textures()
+			return
+		if s.to_lower().trim_suffix(".") in ["show geometry budgets","show triangle budgets","show geometry","show triangle counts"]:
+			_geometry()
+			return
+		var portrait=PerformanceReview.parse(s,db.world,focus)
+		if portrait:
+			_performance(portrait)
+			return
+		var compare=Lineup.parse(s,db.world,focus)
+		if compare:
+			_compare(compare)
+			return
+		if Audit.recognizes(s):
+			_audit(s)
+			return
+		var lookup=RegEx.create_from_string(r"(?i)^(?:find|search|show) (?:world )?(?:lore|facts?)(?: (?:about |for )?(.*?))?(?: on branch ([a-z][a-z0-9_]*))?(?: on day ([0-9]+))?\.?$").search(s)
+		if lookup:
+			_facts(lookup.get_string(1).strip_edges(),lookup.get_string(2).to_lower(),-1 if not lookup.get_string(3) else int(lookup.get_string(3)))
+			return
+	if provider.selected in [5,6]:
+		await _design(s)
+		return
+	if provider.selected>=3:
+		var result
+		if provider.selected==3:
+			result = Brief.compile(s,db.world,focus)
+		else:
+			busy=true
+			_controls()
+			result = await Brief.team(s,db.world,focus,model,model_id.text.strip_edges(),_notify)
+			busy=false
+			_controls()
+			if version!=db.revision:
+				_failure("Project changed during planning.")
+				return
+		_show_plan(result,false)
+		return
+	if provider.selected == 0:
+		plan = English.plan(s,db.world,focus)
+		if not plan.has("error") and role != "auto":
+			var issue = Model.authorize(plan,role)
+			if issue == "": issue = Model.check_scope(plan,focus,db.world,role)
+			if issue: plan = {"error":issue}
+	elif provider.selected == 1:
+		busy = true
+		_controls()
+		_notify("Waiting for ChatGPT…" if _cloud() else "Waiting for the local model…",AMBER)
+		plan = await model.request(s,db.world,focus,role,model_id.text.strip_edges())
+		busy = false
+		_controls()
+		if version != db.revision:
+			_failure("Project changed during inference.")
+			return
+	else:
+		_prepare_external(s,role)
+		return
+	_propose(plan)
+
+func _prepare_external(s:String,role:String):
+	if role == "auto": role = Model.role_for(s,focus,db.world)
+	request_context = {"role":role, "prompt":Model.prompt(s,db.world,focus,role),"stamp":db.revision}
+	_controls()
+	_open_right("EXTERNAL MODEL   /   "+role.to_upper())
+	_text("Inspect the context before sharing. Copy the request into your model, then paste its JSON response in the text area below.",SOFT,13,2)
+	_text(request_context.prompt,TEXT,13)
+	external = _card(bar,INK,6)
+	var pane = _box(external,true,true)
+	var buttons = _box(pane)
+	_button(buttons,"Copy request",func(): DisplayServer.clipboard_set(request_context.prompt); _notify("Copied the model request."))
+	_button(buttons,"Review reply",_receive,true)
+	var reply = _add(pane,TextEdit.new(),true)
+	reply.name = "Reply"
+	reply.custom_minimum_size.y = 84
+	reply.placeholder_text = "Paste JSON from your model"
+	_entry(reply)
+	input.hide()
+
+func _receive():
+	var text = external.find_child("Reply",true,false).text.strip_edges()
+	if text.begins_with("```"):
+		text = text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
+	var plan = Store.parse(text)
+	var role = request_context.role
+	if role == "structures" and not plan.has("error"):plan = Model.structure_plan(plan,db.world,focus)
+	var issue = str(plan.error) if plan.has("error") else Model.authorize(plan,role)
+	if issue == "": issue = Model.check_scope(plan,focus,db.world,role)
+	if issue == "" and request_context.stamp!=db.revision: issue = "Stale request. Discard and start again."
+	if issue:
+		_failure(issue)
+		return
+	_close_external()
+	_propose(plan)
+
+func _close_external():
+	request_context.clear()
+	if is_instance_valid(external):
+		bar.remove_child(external)
+		external.queue_free()
+		external = null
+	input.show()
+	_controls()
+
+func _propose(plan:Dictionary):
+	var r = Store.apply(db.world,plan)
+	if r.has("error"):
+		_failure(r.error)
+		return
+	var last = {}
+	for e in plan.ops:
+		if e.op in ["put","patch"] and r.world[e.table].has(e.id):
+			last = {"table":e.table,"id":e.id}
+	_preview(r.world,last)
+
+
+func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
+	var res = Store.verify(w)
+	if res.has("error"):
+		_failure(res.error)
+		return
+	var diff = Store.compare(db.world,w)
+	if diff.is_empty() and not (replace and db.failure):
+		_notify("The current project already matches this request.",AMBER)
+		return
+	pending = {"world":w,"revision":db.revision,"old_focus":focus,"old_zone":zone,
+		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":[]}
+	# Loss of a reachable route can be a deliberate rewrite. Show the impact
+	# alongside the diff so the author can decide before committing.
+	if not replace and (db.world.quests or db.world.get("goals",{})):
+		var old = Explorer.explore(db.world)
+		var changed = Explorer.explore(w)
+		for path in old.paths:
+			if not changed.paths.has(path):
+				pending.warnings.append(path+" was reachable. No route was found in the preview.")
+		if old.truncated or changed.truncated:
+			pending.warnings.append("Quest search reached its limit. Some routes remain unverified.")
+	if not replace:
+		for warning in Graph.warnings(w):
+			pending.warnings.append(warning)
+		if db.world.has("lore") or w.has("lore"):
+			for warning in Lore.impact(db.world,w):
+				pending.warnings.append(warning)
+	if replace:
+		focus = {}
+		zone = w.start
+		filter.clear()
+	if not last.is_empty():
+		focus = last
+		zone = w[last.table][last.id].get("zone",last.id if last.table=="zones" else zone)
+	_refresh(true)
+	if replace: stage.home()
+	elif last.get("table")=="props" and AtelierBoard.assembled(w.props[last.id]):
+		AtelierBoard.frame_group(stage,diff)
+	_notify("Preview only. Apply to save this revision, or discard.",AMBER)
+
+func _review(offset:=0):
+	_open_right("REVIEW   /   %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
+	if pending.summary.has("planning"):
+		_link("Review plan and playtests","plan_board")
+		if pending.summary.planning.blocked:_text("Playtest failed. Revise before applying.",RED,14,2)
+	if pending.replace: _text("Replace the whole world",AMBER,16,2)
+	if db.world and not db.failure:_link("Review pending impact","impact")
+	_link("Inspect floors","floors")
+	if pending.world.actors:_link("Inspect actor routes","travel")
+	if pending.world.has("components") or db.world.has("components"):
+		_link("Inspect components and tests","components")
+	if pending.world.has("saves") or pending.world.has("localization") or pending.world.has("lore"):
+		_link("Check campaign settings","campaign")
+	if pending.has("backup"): _text("Restore the reviewed backup. The unreadable root will be replaced.",AMBER,14,2)
+	if pending.world.dialogue and pending.world.actors.values().any(func(a):return a.has("rig") and a.has("voice")):_link("Review performance","performance")
+	if focus.get("table")=="props" and AtelierBoard.assembled(pending.world.props.get(focus.id,{})):
+		_link("Inspect named parts","part_workshop")
+	if focus.get("table")=="props" and AtelierBoard.generated(pending.world.props.get(focus.id,{})):
+		_link("Inspect surfaces and collision","surface_view")
+	if pending.world.props.values().any(AtelierBoard.generated): _link("Inspect asset library","asset_library")
+	if pending.world.has("textures") or db.world.has("textures"): _link("Inspect texture atlas","texture_atlas")
+	if pending.world.has("partition") or db.world.has("partition"): _link("Inspect world partitions","pages")
+	if _has_sites(pending.world): _link("Inspect terrain and buildings","sites")
+	if _has_rules(pending.world): _link("Inspect world rules","rules")
+	if pending.world.has("simulation"): _link("Preview time and movement","time")
+	if pending.world.has("builds") or pending.world.actors.values().any(func(a): return a.has("rig") or a.has("voice")) or pending.world.props.values().any(func(a): return a.has("mesh") or a.has("finish")):
+		_link("Inspect assets and builds","production")
+	var sumup = pending.summary
+	if sumup:
+		_text(str(sumup.tasks.size())+" tasks   /   "+str(sumup.routes.size())+" routes replayed",TEXT,15)
+		_text(str(sumup.visited)+" logic states checked",SOFT,13,2)
+		for message in sumup.repairs:
+			_text("REPAIR",AMBER,12)
+			_text(message,AMBER,13,2)
+	_link("Inspect preview","details")
+	_link("Check routes","test")
+	if not pending.replace and not pending.summary.has("planning"):
+		if pending.diff.all(func(d):return d.record=="World" and d.field in ["textures","partition"]) and pending.diff.any(func(d):return d.field=="textures"):
+			_text("\nTexture and page settings keep existing saves.",MINT,13)
+		elif pending.diff.all(func(d):return d.record=="World" and d.field=="partition"):
+			_text("\nChanging partition settings keeps existing saves.",MINT,13)
+		elif pending.has("uncarried"):
+			_text("\nCompatible saves can load after this edit.",MINT,13)
+			_link("Undo save compatibility","carry")
+		else:
+			_text("\nSaves are tied to the prior revision.",SOFT,13)
+			_link("Keep compatible saves","carry")
+		if pending.has("carry_error"): _text(pending.carry_error,AMBER,13)
+	if sumup:
+		_text("\nDESIGN TASKS",MINT,12)
+		for item in sumup.tasks:
+			_text(item.role.capitalize()+"   ·   "+str(item.edits),TEXT,13)
+			_text(item.task,SOFT,12)
+		_text("\nCHANGES",MINT,12)
+	if not pending.warnings.is_empty():
+		_text("\nCHANGE IMPACT",AMBER,13)
+		for warning in pending.warnings: _text(warning,AMBER,13,1)
+	if not pending.notes.is_empty():
+		_text("\nIMPORT NOTES",AMBER,13)
+		for message in pending.notes: _text(message,AMBER,12,2)
+	const PAGE=80
+	offset=clampi(offset,0,maxi(0,pending.diff.size()-1))
+	var stop=mini(offset+PAGE,pending.diff.size())
+	if pending.diff.size()>PAGE:
+		_text("\nChanges %d–%d of %d    ·    Apply includes all pages." % [offset+1,stop,pending.diff.size()],SOFT,13,2)
+		if offset>0: _link("Previous changes",{"review_offset":maxi(0,offset-PAGE)})
+		if stop<pending.diff.size(): _link("Next changes",{"review_offset":stop})
+	var previous = ""
+	for change in pending.diff.slice(offset,stop):
+		if change.record=="World" and change.field in ["components","bindings"]:
+			var prior=change.before if change.before else {}
+			var draft=change.after if change.after else {}
+			var keys=draft.keys()
+			for id in prior:
+				if not draft.has(id):keys.append(id)
+			var changed=keys.filter(func(id):return prior.get(id)!=draft.get(id))
+			_link(change.field.capitalize()+"   /   %d changed"%changed.size(),"components")
+			for id in changed.slice(0,8):
+				var action="Removed" if not draft.has(id) else ("Added" if not prior.has(id) else "Updated")
+				var label=id if change.field=="components" else "props."+id
+				_text(action+"   "+label,RED if not draft.has(id) else TEXT,13)
+			if changed.size()>8:_text("Showing eight changes here. Open Component lab for details.",SOFT,12)
+			continue
+		if change.record=="World" and change.field=="memory":
+			var prior=change.before if change.before else {}
+			var updated=change.after if change.after else {}
+			var ids=updated.keys()
+			for id in prior:
+				if not updated.has(id):ids.append(id)
+			var altered=ids.filter(func(id):return prior.get(id)!=updated.get(id))
+			_link("Project memory   /   %d changed"%altered.size(),"memory")
+			for id in altered.slice(0,8):
+				_text(id,MINT,13)
+				if prior.has(id):_text("− "+prior[id].text.left(200),RED,13)
+				if updated.has(id):
+					_text("+ "+updated[id].text.left(200),TEXT,13)
+					if updated[id].watch:_text("Watches "+", ".join(updated[id].watch.keys()),SOFT,12)
+					if prior.has(id) and prior[id].watch!=updated[id].watch:_text("Watch list or reviewed version updated.",AMBER,12)
+			if altered.size()>8:_text("Showing eight decision changes. Review project memory for the full draft.",SOFT,12)
+			continue
+		if change.record=="World" and change.field=="lore":
+			_link("World facts   /   "+str(change.after.facts.size() if change.after else 0),"facts")
+			continue
+		if change.record=="World" and change.field=="migrations":
+			_text("Save history   /   "+str(change.after.size() if change.after else 0)+" approved steps",SOFT,13)
+			continue
+		if previous != change.record:
+			_text("\n"+change.record,MINT,15)
+			previous = change.record
+		_text(change.field.capitalize(),SOFT,13)
+		if change.before != null: _text("− "+_short_value(change.before),RED,13)
+		if change.after != null: _text("+ "+_short_value(change.after),TEXT,13)
+	if stop<pending.diff.size(): _link("Next changes",{"review_offset":stop})
+	info.scroll_to_line(0)
+
+func _accept():
+	if pending.is_empty(): return
+	if pending.summary.has("planning"):
+		var proposal=pending.summary.planning
+		if proposal.blocked:
+			_notify("Revise the failed playtest before applying.",RED)
+			return
+		if proposal.world_hash!=Store.encode(pending.world).sha256_text() or proposal.source_hash!=Store.encode(db.world).sha256_text():
+			_failure("This draft changed after the checks. Preview again.")
+			return
+		if plan_board:plan_board.dismiss()
+	var recovered=pending.has("backup")
+	var err = db.restore_backup(pending.revision,pending.backup) if recovered else db.commit(pending.world,pending.revision)
+	if err:
+		_failure(err)
+		return
+	pending = {}
+	input.clear()
+	if enter_after_apply:
+		enter_after_apply=false
+		if _enter_focus():return
+	_refresh(true)
+	if recovered: _notify("Recovered the reviewed backup. Undo history cleared.",MINT)
+	else: _notify("Saved   ·   "+db.revision.left(8)+"   ·   Undo restores the previous world",MINT)
+
+func _discard():
+	if plan_board:plan_board.dismiss()
+	enter_after_apply=false
+	if request_context:
+		_close_external()
+	if pending:
+		focus = pending.old_focus
+		zone = pending.old_zone
+		pending = {}
+	_refresh(true)
+	_notify("Preview discarded")
+
+func _history(back):
+	var err = db.travel(back)
+	if err:
+		_failure(err)
+		return
+	_refresh(true)
+	_notify("Restored revision "+db.revision.left(8),MINT)
+
+func _placeholder():
+	var w = db.world
+	if w.is_empty(): return
+	var n = 1
+	while w.props.has("object_"+str(n)): n += 1
+	var p = stage.pivot
+	var spot = Vector2(p.x,p.z)
+	var spots = []
+	for t in ["props","actors","enemies"]:
+		for obj in w[t].values():
+			if obj.zone == zone:
+				spots.append(Vector2(obj.pos[0],obj.pos[1]))
+	for i in 512:
+		var q = Vector2(p.x,p.z)+Vector2.from_angle(i*2.4)*sqrt(float(i))*0.84
+		q = q.snapped(Vector2(0.1,0.1))
+		if maxf(absf(q.x),absf(q.y)) > 44: continue
+		if spots.all(func(pt):return pt.distance_to(q)>1.25):
+			spot = q
+			break
+	var id = "object_"+str(n)
+	var result = Store.apply(w,{"ops":[{"op":"put","table":"props","id":id,"value":{
+		"name":"Object "+str(n),"pos":[spot.x,spot.y],"zone":zone,"kind":"box"}}]})
+	if result.has("error"):
+		_failure(result.error)
+		return
+	var err = db.commit(result.world,db.revision)
+	if err:
+		_failure(err)
+		return
+	focus = {"table":"props","id":id}
+	filter.clear()
+	input.clear()
+	input.placeholder_text = "Make it a red lantern named Beacon"
+	_refresh(true)
+	input.grab_focus()
+	_notify("Object created   ·   Describe it below or use Undo",MINT)
+
+func check_disk():
+	if focused:
+		focused.check_disk()
+		return
+	if db.revision!="" and FileAccess.get_file_as_string(db.path).sha256_text() != db.revision:
+		_notify("World changed on disk. Choose Project → Reload from disk.",AMBER)
+
+func _play():
+	if not pending.is_empty() or not db.failure.is_empty(): return
+	var issue=db.check_disk()
+	if issue:
+		_failure(issue)
+		return
+	_launch(db.world)
+
+func _launch(world:Dictionary):
+	preview_voice.stop_line()
+	var audio=Bake.prepare(world)
+	if audio.has("error"): _notify("Playing with subtitles. "+audio.error,AMBER)
+	if Engine.is_editor_hint():
+		EditorInterface.play_main_scene()
+	else:
+		var process = OS.create_process(OS.get_executable_path(),["--path",ProjectSettings.globalize_path("res://"),"res://main.tscn"])
+		if process < 0: _failure("Could not launch a second Godot process.")
+
+func _recovery():
+	RecoveryBoard.show_for(self)
+
+func _recovered():
+	focus={}
+	zone=db.world.start
+	input.clear()
+	_refresh(true)
+	_notify("Recovered the project. Check the world, then press Play.",MINT)
+
+func _standalone():
+	Standalone.choose(self)
+
+func _ai_setup():
+	if busy or pending or request_context:return
+	LaunchTools.connect_ai(self)
+
+func _support():
+	LaunchTools.report(self)
+
+func _guide_docs():
+	var path="res://docs/CP10-Guide.html"
+	if not FileAccess.file_exists(path) or OS.shell_open(ProjectSettings.globalize_path(path))!=OK:
+		_notify("Open docs/CP10-Guide.html in your web browser.",AMBER)
+
+func _cloud():
+	return model.get("plan_account")!=null and model.plan_account.enabled
+
+func _ai_changed():
+	var cloud=_cloud()
+	provider.set_item_text(1,"ChatGPT" if cloud else "Local LLM")
+	provider.set_item_text(6,"Plan + ChatGPT" if cloud else "Plan + local AI")
+	ai_label.text="Using ChatGPT plan" if cloud else "On this device"
+	manage_usage.visible=cloud
+	model_id.visible=not cloud
+	_mode(provider.selected)
+
+func _file_command(i):
+	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
+	match i:
+		0: _preview(Store.blank(),{},[],true)
+		1: _load_file("res://examples/last_relay.json")
+		2,3,10:
+			var d = FileDialog.new()
+			d.access = FileDialog.ACCESS_FILESYSTEM
+			d.filters = PackedStringArray(["*.pck ; Godot game pack" if i==10 else "*.json ; Grove project"])
+			d.file_mode = FileDialog.FILE_MODE_OPEN_FILE if i==2 else FileDialog.FILE_MODE_SAVE_FILE
+			d.title = "Import Grove project" if i==2 else "Export world"
+			if i==3: d.current_file = "Grove-world.json"
+			if i==10:
+				d.title = "Build playable pack"
+				d.current_file = db.world.title.validate_filename()+".pck"
+			add_child(d)
+			d.file_selected.connect(_load_file if i==2 else (_pack_game if i==10 else _export))
+			d.visibility_changed.connect(func():
+				if not d.visible: d.queue_free())
+			d.popup_centered_ratio(0.76)
+		4:
+			var err = db.open()
+			if err: _failure(err)
+			else:
+				focus = {}
+				zone = db.world.start
+				_refresh(true)
+				_notify("Loaded the current file. Undo history cleared.",MINT)
+		5: _load_file(db.path+".bak")
+		6: OS.shell_open(ProjectSettings.globalize_path("res://grove.agents.json"))
+		7: OS.shell_open(ProjectSettings.globalize_path("res://"))
+		8: _roadmap()
+		9: _guide()
+		11: _sample("glass_choir")
+		12: _sample("salt_line")
+		13: _modules()
+		14: _simulate()
+		15: _sample("tidewatch")
+		16: _sample("crosswinds")
+		17: _sample("sun_archive")
+		18: _sample("relay_arena")
+		19: _production()
+		20: _prepare_voice()
+		21: _choose_glb()
+		22: _sample("signal_atlas")
+		23: _campaign()
+		24: _audit()
+		25: _facts()
+		26: _sample("prism_garden")
+		27: _rules()
+		28: _sample("ridge_house")
+		29: _sites()
+		30: _pages()
+		31: _sample("sky_post")
+		32: _load_file("res://weather-trial/Weather-Archive.json")
+		33: _request_focus()
+		34: _sample("first_light")
+		35: _sample("glaze_study")
+		36: _textures()
+		37: _sample("night_signal")
+		38: _performance(focus if focus.get("table") in ["actors","dialogue"] else {})
+		39: _plan_example()
+		40: _game_checks()
+		41: _asset_library()
+		42: _asset_library("",0,{"target":""})
+		43: _asset_library("",0,{"target":"","surface":true})
+		44: _continuity("Review continuity.")
+		45: _load_file("res://examples/production/rain_organ.json")
+		46: _components()
+		47: _component_sample("orrery")
+		48: _component_sample("garden")
+		49: _floors()
+		52:_travel()
+		54:welcome.show_guide()
+		55:_ai_setup()
+		56:_recovery()
+		57:_standalone()
+		58:_guide_docs()
+		59:_support()
+		50,51,53:
+			var sample="tides" if i==50 else "kiln"
+			var instructions=FileAccess.get_file_as_string("res://examples/travel/lantern_exchange.txt" if i==53 else "res://examples/levels/"+sample+".txt")
+			if not instructions:
+				_failure("Missing example file.")
+				return
+			var blank=Store.blank()
+			var result=Store.apply(blank,English.plan(instructions,blank))
+			if result.has("error"):_failure(result.error)
+			else:_preview(result.world,{},[],true)
+
+func _component_sample(stem:String):
+	if pending or busy or request_context:return
+	var instructions=FileAccess.get_file_as_string("res://examples/components/"+stem+".txt")
+	if instructions.is_empty():
+		_failure("Missing component study file.")
+		return
+	var blank=Store.blank()
+	var result=Store.apply(blank,English.plan(instructions,blank))
+	if result.has("error"):
+		_failure(result.error)
+		return
+	_preview(result.world,{},[],true)
+
+func _pack_game(path:String):
+	var err = preload("res://addons/grove/pack.gd").build(db.world,path)
+	if err: _failure(err)
+	else:
+		_open_right("GAME EXPORTED")
+		_text("Built "+path,TEXT,14,2)
+		_text("Use Godot 4.8 to run this pack from a terminal. No editor plugins, models or project history are included.",SOFT,13,2)
+		_text('godot --main-pack "'+path+'"',MINT,13,2)
+		_link("Back to details","details")
+		_notify("Saved the playable pack",MINT)
+
+func _load_file(path:String):
+	if not db.failure and not path.ends_with(".bak"):
+		var meta=PageLens.probe(path)
+		if meta.get("partitioned",false) and meta.total>=FocusDesk.BIG and path!=db.path:
+			_enter_focus(path)
+			return
+	var loaded=Parts.read(path)
+	if loaded.has("error"):
+		_failure(str(loaded.error))
+		return
+	var original=loaded.world
+	if original.has("scenes"):
+		var converted = preload("res://addons/grove/legacy.gd").convert(original)
+		if converted.has("error"):
+			_failure(str(converted.error))
+			return
+		_preview(converted.world,{},converted.notes,true)
+	else:
+		_preview(original,{},[],true)
+		if pending and db.failure and path==db.path+".bak":
+			pending.backup=loaded.revision
+			_review()
+
+func _export(path:String):
+	var target=ProjectSettings.globalize_path(path).simplify_path()
+	for reserved in [db.path,db.path+".bak","res://grove.agents.json","res://examples/last_relay.json"]:
+		if target==ProjectSettings.globalize_path(reserved).simplify_path() or not path.ends_with(".json"):
+			_failure("Choose a different JSON file.")
+			return
+	var issue=Store.export_world(db.world,path)
+	if issue:
+		_failure(issue)
+		return
+	_notify("Exported "+path+(" and its .parts folder" if db.world.has("partition") else ""),MINT)
+
+
+func _show_plan(result:Dictionary,replace:bool):
+	if result.has("error"):
+		_failure(result.error)
+		return
+	var summary = {}
+	for field in ["tasks","routes","visited","repairs"]: summary[field] = result[field]
+	if result.has("planning"):summary.planning=result.planning
+	_preview(result.world,{},[],replace,summary)
+
+func _sample(stem:String):
+	if pending or busy or request_context: return
+	var body = FileAccess.get_file_as_string("res://examples/"+stem+".brief.txt")
+	provider.select(3)
+	_mode(3)
+	input.text = body
+	input.scroll_vertical=0
+	_show_plan(Brief.compile(body,Store.blank()),not Brief.is_blank(db.world))
+
+func _modules():
+	_open_right("GAME SYSTEMS")
+	_link("Back to details","details")
+	_text("\nChoose what players can do",TEXT,17)
+	_text("Enabled systems follow the contents of your world until you set switches explicitly.",SOFT,13,2)
+	var modes = Modules.resolve(_world())
+	var labels = {"combat":"Attacks, hostile AI and weapons","inventory":"Pack, equipment and item use","journal":"Quest journal and tracking","progression":"Experience, skills and standing displays"}
+	for key in modes:
+		var label = ("On    " if modes[key] else "Off   ")+key.capitalize()
+		if not pending and not busy and not request_context:
+			_link(label,"switch:"+key)
+		else: _text(label,MINT,14)
+		_text(labels[key],SOFT,13,2)
+	_text("Goals, movement, interactions and saving work independently. Collectible data can still drive conditions with the pack hidden.",SOFT,13)
+	if pending: _link("Review changes","changes")
+
+func _switch(key:String):
+	if pending or busy or request_context or not key in Modules.KEYS: return
+	var settings = Modules.resolve(db.world)
+	settings[key] = not settings[key]
+	_propose({"ops":[{"op":"project","value":{"modules":settings}}]})
+
+func _carry():
+	if pending.is_empty() or pending.replace or pending.summary.has("planning"): return
+	if pending.has("uncarried"):
+		pending.world = pending.uncarried
+		pending.erase("uncarried")
+	else:
+		var migrated = Migration.prepare(db.world,pending.world)
+		if migrated.has("error"):
+			pending.carry_error = migrated.error
+		else:
+			pending.erase("carry_error")
+			pending.uncarried = pending.world
+			pending.world = migrated.world
+	pending.diff = Store.compare(db.world,pending.world)
+	_review()
+
+
+## Rehearse a draft without playing, touching a save or changing the editor revision.
+func _simulate(skip:=0):
+	if busy or request_context: return
+	var w = _world()
+	_open_right("SIMULATION")
+	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
+	if not w.has("simulation"):
+		_text("\nClock stopped",TEXT,19,2)
+		_text("Try these lines in Brief mode",SOFT,13)
+		_text("Start the clock at 17:30.\nSet clock rate to 4 minutes per second.\nEnable daylight, navigation and streaming.",TEXT,14,2)
+		if not pending: _link("Open the Tidewatch brief","tides")
+		return
+	if skip<=0 or not rehearsal or not is_same(w,rehearsal.world):
+		rehearsal=State.new()
+		rehearsal.reset(w)
+		timeline=Simulation.new()
+		timeline.setup(rehearsal)
+		seconds_shown=0
+	var cfg = Settings.resolve(w)
+	var st = cfg.streaming
+	var data = rehearsal.data.sim
+	var player = Vector2(w.spawn[0],w.spawn[1])
+	var near = {}
+	for tick in skip*10:
+		if tick%5==0:
+			near.clear()
+			for id in data.actors:
+				var a = data.actors[id]
+				if a.zone!=w.start: continue
+				if st.enabled and (absi(floori(a.pos[0]/float(st.size))-floori(player.x/st.size))>st.radius or absi(floori(a.pos[1]/float(st.size))-floori(player.y/st.size))>st.radius): continue
+				near[id]=true
+		timeline.tick(0.1,near,player,w.get("spawn_elevation"))
+	seconds_shown+=skip
+	var pose = w.duplicate()
+	pose.actors=w.actors.duplicate(true)
+	for id in pose.actors:
+		pose.actors[id].pos=data.actors[id].pos
+		pose.actors[id].zone=data.actors[id].zone
+		if data.actors[id].has("elevation"):pose.actors[id].elevation=data.actors[id].elevation
+	stage.render(pose,zone,focus,data.minute)
+	_text("\n"+Settings.time_text(data.minute)+"     Day "+str(1+floori(data.minute/1440.0)),TEXT,22)
+	_text("%d s elapsed   /   %s min per second"%[seconds_shown,str(cfg.rate)],AMBER,13,2)
+	_link("Advance 5 seconds","skip:5")
+	_link("Advance 30 seconds","skip:30")
+	_link("Reset preview","time")
+	_text("\nACTORS   /   "+str(data.actors.size()),MINT,12)
+	var count = 0
+	for id in data.actors:
+		var a = data.actors[id]
+		_link(w.actors[id].name+"   ·   "+a.activity,{"table":"actors","id":id})
+		_text("%s   (%0.1f, %0.1f)"%[w.zones[a.zone].name,a.pos[0],a.pos[1]]+("   ·   %.1f m"%a.elevation if a.has("elevation") else ""),SOFT,13)
+		count+=1
+		if count==16 and count<data.actors.size():
+			_text("And %d more"%[data.actors.size()-count],SOFT,13)
+			break
+	if cfg.factions:
+		_text("\nSTANDINGS",MINT,12)
+		for id in w.factions.keys().slice(0,16):
+			_text("%s   %+d"%[w.factions[id].name,rehearsal.data.rep.get(id,0)])
+	_text("\nWORLD",MINT,12)
+	_text("Navigation "+("on" if cfg.navigation else "off")+"   /   Daylight "+("on" if cfg.daylight else "off"))
+	if st.enabled:
+		_text("%d m cells   /   %d active rings\n%d prefetch rings   /   %d models per frame"%[st.size,st.radius,st.prefetch,st.budget],TEXT,13)
+	if timeline.stats().blocked: _text("Blocked route attempts   "+str(timeline.stats().blocked),AMBER,13)
+	_text("\nPreview starts at spawn. Actors move in 0.1 s steps. Use Play to test interactions, collisions and cell loading.",SOFT,13)
+
+func _short_value(value:Variant)->String:
+	if value is Dictionary:
+		if value.get("profile")=="glb":
+			value=value.duplicate()
+			value.erase("data")
+		elif value.get("profile")=="atelier":
+			value=Production.public_record({"mesh":value}).mesh
+		else: value=Production.public_record(value)
+	return JSON.stringify(value)
+
+func _performance(ref:Dictionary):
+	if busy or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or request_context:return
+	if ref.has("error"):
+		_failure(ref.error)
+		return
+	var rows=PerformanceReview.candidates(_world())
+	var start=0
+	if ref:
+		var field="who" if ref.get("table")=="actors" else "id"
+		start=rows.find_custom(func(r):return r[field]==ref.get("id",""))
+	if not rows or start==-1:
+		_failure("Choose a dialogue line with a rigged actor. Try Project → Voice study.")
+		return
+	preview_voice.stop_line()
+	performance=PerformanceReview.new()
+	add_child(performance)
+	performance.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	performance.open(self,_world(),rows,start)
+
+func _compare(options:Dictionary):
+	if lineup or busy or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
+	if options.has("error"):
+		_failure(options.error)
+		return
+	preview_voice.stop_line()
+	lineup=Lineup.new()
+	add_child(lineup)
+	lineup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lineup.open(self,_world(),options.ids,options.view)
+
+func _geometry():
+	if busy or request_context:return
+	_open_right("GEOMETRY BUDGETS")
+	_link("Back to assets","production")
+	var w=_world()
+	var counts=Geometry.report(w)
+	_text("\n%d triangles"%counts.total,TEXT,21)
+	_text("Authored models at highest detail in each starting zone. Includes roofs and accessories. Excludes terrain, effects and shadow decals.",SOFT,13,2)
+	var zones=w.zones.keys()
+	zones.erase(zone)
+	zones.push_front(zone)
+	for key in zones.slice(0,48):
+		var loc=w.zones[key]
+		var used=counts.zones[key]
+		_link(loc.name,{"table":"zones","id":key})
+		if loc.has("triangle_limit"):
+			var limit=int(loc.triangle_limit)
+			_text("%d / %d     ·     %d free"%[used,limit,limit-used],AMBER if used>=0.9*limit else TEXT,14,2)
+		else:
+			_text("%d    ·    No limit"%used,TEXT,14,2)
+	if zones.size()>48:_text("Select another zone to bring it to the top.",SOFT)
+	_text("LARGEST MODELS",AMBER,12)
+	var paths=counts.objects.keys()
+	paths.sort_custom(func(a,b):return counts.objects[a]>counts.objects[b] if counts.objects[a]!=counts.objects[b] else a<b)
+	for path in paths.slice(0,10):
+		var t=path.get_slice(".",0)
+		var id=path.get_slice(".",1)
+		_link("%d   /   %s"%[counts.objects[path],w[t][id].name],{"table":t,"id":id})
+	_text("\nTry “Set the triangle budget for zones."+zone+" to 50000.”",SOFT)
+
+func _textures(offset:=0):
+	if busy or request_context or _world().is_empty(): return
+	_open_right("TEXTURE ATLAS")
+	texture_meter.display(self,_world(),offset)
+
+func _production():
+	if busy or request_context: return
+	_open_right("ASSETS AND BUILDS")
+	var w=_world()
+	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
+	var count=0
+	var triangles=0
+	var voiced=0
+	var cast=0
+	var finishes={}
+	var records=[]
+	for id in w.props:
+		var prop=w.props[id]
+		if prop.has("mesh"):
+			triangles+=Forge.triangles(prop.mesh)
+			count+=1
+		if prop.has("finish"): finishes[JSON.stringify(prop.finish)]=true
+		if prop.has("mesh") or prop.has("finish"): records.append(["props",id])
+	for id in w.actors:
+		var actor=w.actors[id]
+		if actor.has("rig"): cast+=1
+		if actor.has("rig") or actor.has("voice"): records.append(["actors",id])
+	for id in w.dialogue:
+		if not Speech.describe(w,id).is_empty(): voiced+=1
+	_text("\n"+w.title,TEXT,20)
+	_text("%d custom meshes   /   %d triangles\n%d finishes   /   %d rigs\n%d voiced lines"%[count,triangles,finishes.size(),cast,voiced],SOFT,14,2)
+	_link("Inspect geometry budgets","geometry")
+	_link("Inspect texture atlas","texture_atlas")
+	if voiced:
+		_link("Review performance","performance")
+		_link("Prepare voices","bake")
+	if w.has("builds"):
+		_text("\nPLAYER BUILDS",AMBER,12)
+		_text("%d points   /   %d XP per level"%[w.builds.budget,w.builds.step],SOFT)
+		for id in Builds.ids(w):
+			_text(w.builds.profiles[id].name,TEXT,16)
+			_text(Builds.describe(w,id),SOFT,13)
+		if not Builds.enabled(w): _text("Enable progression to use builds.",AMBER,13)
+	if records:
+		_text("\nSELECT A MODEL",AMBER,12)
+		for row in records.slice(0,48):
+			var o=w[row[0]][row[1]]
+			var tags=[]
+			for field in ["mesh","finish","rig","voice"]:
+				if o.has(field): tags.append(field)
+			_link(o.name+"    /    "+", ".join(tags),{"table":row[0],"id":row[1]})
+		if records.size()>48: _text("Search the world browser for more models.",SOFT,13)
+	elif not pending:
+		_text("\nTRY A BRIEF",AMBER,12)
+		_link("Ridge House   /   Landscape","ridge")
+		_link("Sun Archive   /   Voiced scene","archive")
+		_link("Relay Arena   /   Tactics","arena")
+	_text("\nDescribe a change",TEXT,16)
+	_text("Select a prop and try “Shape it into a fluted vase” or “Finish it with weathered copper”. Select an actor and try “Rig it as a tall traveler”.",SOFT,13,2)
+	_text("The summary counts custom props. Inspect geometry budgets for all authored models. Export bakes streamed textures and only the voice clips used by this world.",SOFT,12)
+
+func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
+	if obj.has("mesh"):
+		var spec=obj.mesh
+		_text("\n"+spec.profile.to_upper()+"   /   "+str(Forge.triangles(spec))+" TRIS",MINT,12)
+		var dims=Forge.size_of(spec)*float(obj.get("scale",1))
+		_text("%.2f × %.2f × %.2f m"%[dims.x,dims.y,dims.z],TEXT,14)
+		if spec.profile=="atelier":
+			_text(Forge.Atelier.title(spec)+"   /   "+spec.palette.capitalize(),TEXT,14)
+			_text("Seed %d%s"%[int(spec.seed),"    ·    Locked" if spec.locked else ""],SOFT,13)
+			if spec.collection:_text("%s    /    #%d"%[spec.collection,int(spec.slot)],SOFT,13)
+			if spec.kind=="assembly":
+				_link("Inspect %d named parts"%spec.design.parts.size(),"part_workshop")
+			_text("%d material rules    /    %s collision"%[spec.get("surfaces",{}).size(),spec.get("collision",{}).get("mode","box")],SOFT,13)
+			_link("Inspect surfaces and collision","surface_view")
+			_link("Inspect asset library","asset_library")
+		elif spec.profile=="glb":
+			_text(spec.credit,AMBER,13)
+			_text("SHA-256  "+spec.source_sha256.left(16)+"…",SOFT,12)
+		else: _text("%d sides    %d flutes    %s° twist"%[spec.sides,spec.flutes,str(spec.twist)],SOFT,13)
+	if obj.has("finish"):
+		var spec=obj.finish
+		if w.has("textures"): _link("Inspect texture atlas","texture_atlas")
+		var maps=Finish.maps(spec)
+		_text("\n"+spec.pattern.to_upper()+"   /   "+str(maps.albedo.get_width())+" PX",MINT,12)
+		var sz=clampi(int(info.size.x/5.6),26,52)
+		for channel in ["albedo","normal","roughness","metallic","ao"]:
+			info.add_image(maps[channel],sz,sz,Color.WHITE,INLINE_ALIGNMENT_CENTER,Rect2(),null,false,channel.capitalize())
+			info.add_text(" ")
+		_text("\nColor · Normal · Roughness · Metal · AO",SOFT,12)
+		_text("%s    %s×    %s°"%[spec.get("mapping","uv").to_upper(),str(spec.get("tiles",1)),str(spec.get("rotation",0))],TEXT,13)
+		if spec.has("when"): _text("If %s is %s   →   %s"%[spec.when.flag,str(spec.when.value),spec.when.finish.pattern],AMBER,13)
+	if t=="props" and obj.kind not in ["pickup","portal","bridge"] and not pending:
+		_link("Import GLB on selection…","import")
+		_link("Attach example armillary","globe")
+	if obj.has("rig"):
+		var rig=obj.rig
+		_text("\nRIG   /   "+rig.get("style","traveler").to_upper(),MINT,12)
+		_text(rig.get("body","regular").capitalize()+"   ·   "+rig.get("gait","steady")+" gait",TEXT,13)
+		_text("%d tris   ·   %s detail"%[Geometry.triangles(t,obj,w),rig.get("detail","full")],SOFT,13)
+		_text("Width %d%%   ·   Legs %d%%"%[roundi(100*rig.get("width",1)),roundi(100*rig.get("leg_ratio",1))],SOFT,13)
+		if rig.has("accessory"): _text(rig.accessory.item.capitalize()+"   ·   "+rig.accessory.socket,SOFT,13)
+		if rig.has("motion"):
+			var motion=rig.motion
+			_text("%s   ·   %s×   ·   %d%%"%[motion.clip.capitalize(),str(motion.speed),roundi(motion.amount*100)],AMBER,14)
+			_text("Source   %s   /   %.2f m"%[motion.source.body,motion.source.height],SOFT,13)
+		_link("Review motion","lineup")
+		_link("Inspect geometry budgets","geometry")
+		for clip in ["Walk","Talk","Guard","Idle"]:
+			info.push_meta("clip:"+clip)
+			_text(clip+"    ",MINT,14,0)
+			info.pop()
+		_text("")
+	if obj.has("expression"):
+		_text("EXPRESSION   /   %s   %d%%"%[obj.expression.mood.to_upper(),roundi(100*obj.expression.get("intensity",1))],AMBER,13)
+	if (t=="dialogue" and w.actors.get(obj.get("speaker",""),{}).has("rig")) or (t=="actors" and obj.has("rig") and obj.get("dialogue","")):
+		_link("Review performance","voice_review")
+	if obj.has("voice"):
+		_text("VOICE   /   "+obj.voice.profile.to_upper(),AMBER,12)
+		_text("Speed %s×    Pitch %s×"%[str(obj.voice.get("speed",1)),str(obj.voice.get("pitch",1))],TEXT,13)
+		for line in w.dialogue:
+			if w.dialogue[line].get("speaker")==id: _link("▶   "+w.dialogue[line].text.left(36),"listen:"+line)
+	if t=="dialogue" and not Speech.describe(w,id).is_empty(): _link("▶   Play line","listen:"+id)
+	for key in ["tactics","weapon"]:
+		if obj.has(key):
+			_text("\n"+key.to_upper(),MINT,12)
+			for field in obj[key]: _text(field.capitalize()+"   "+str(obj[key][field]),TEXT,13)
+
+func _prepare_voice():
+	if busy or request_context: return
+	preview_voice.stop_line()
+	var report=Bake.prepare(_world())
+	if "error" in report:
+		_notify(report.error,AMBER)
+		return
+	var status="%d voiced lines   ·   %d prepared   ·   %d cached   ·   %d aligned"%[report.lines,report.created,report.cached,report.aligned]
+	if report.unaligned:
+		_notify(status+"   ·   %d volume only   ·   "%report.unaligned+report.alignment_error,AMBER)
+	else:_notify(status,MINT)
+
+func _audition(line:String):
+	if busy or request_context: return
+	var w=_world()
+	var data=Speech.describe(w,line)
+	if data.is_empty(): return
+	_select("actors",data.speaker)
+	stage.frame_selected()
+	var one={"actors":{data.speaker:w.actors[data.speaker]},"dialogue":{line:w.dialogue[line]}}
+	var result=Bake.prepare(one)
+	if result.has("error"):
+		_notify(result.error,AMBER)
+		return
+	if preview_voice.play_line(w,line): _notify(data.text,MINT)
+	else: _notify("Recording unavailable. Choose Prepare voices.",AMBER)
+
+func _choose_glb():
+	if pending or busy or request_context: return
+	if focus.get("table")!="props" or db.world.props[focus.id].kind in ["portal","pickup","bridge"]:
+		_notify("Select a solid prop first. Use + Object to create one.",AMBER)
+		return
+	var d=FileDialog.new()
+	d.access=FileDialog.ACCESS_FILESYSTEM
+	d.filters=PackedStringArray(["*.glb ; Static GLB 2.0 mesh"])
+	d.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	d.title="Replace mesh on "+db.world.props[focus.id].name
+	add_child(d)
+	d.file_selected.connect(_credit_glb.bind(focus.id,db.revision))
+	d.visibility_changed.connect(func():
+		if not d.visible: d.queue_free())
+	d.popup_centered_ratio(0.8)
+
+func _credit_glb(path:String,id:String,rev:String):
+	var confirm=ConfirmationDialog.new()
+	confirm.title="Mesh attribution"
+	confirm.ok_button_text="Preview"
+	var box=VBoxContainer.new()
+	confirm.add_child(box)
+	_label(box,path.get_file().left(45),TEXT,16)
+	_label(box,"Record the creator and permission to use this model.",SOFT,13)
+	var credit=LineEdit.new()
+	credit.max_length=240
+	credit.placeholder_text="e.g. Studio North, original work"
+	box.add_child(credit)
+	add_child(confirm)
+	confirm.confirmed.connect(func(): _import_glb(path,credit.text,id,rev))
+	confirm.visibility_changed.connect(func():
+		if not confirm.visible: confirm.queue_free())
+	confirm.popup_centered(Vector2i(506,164))
+	credit.grab_focus()
+
+func _import_glb(path:String,credit:String,id:String,rev:String):
+	if pending or busy or request_context or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
+		_notify("Selection changed. Select the target prop and import again.",AMBER)
+		return
+	var result=Imported.read_glb(path,credit)
+	if result.has("error"):
+		_failure(result.error)
+		return
+	var fields={"mesh":result.mesh}
+	if path=="res://examples/assets/Armillary.glb": fields.color="#ffffff"
+	_propose({"ops":[{"op":"patch","table":"props","id":id,"value":fields}]})
+	if pending: stage.frame_selected()
+
+func _frame_focus():
+	if page_map.visible: _toggle_pages()
+	stage.frame_selected()
+
+func _reset_camera():
+	if page_map.visible: _toggle_pages()
+	if stage.limited: _select("zones",zone)
+	stage.home()
+
+func _toggle_pages():
+	if page_map.visible:
+		if pending: _review()
+		else: _inspect()
+	elif not busy and not request_context: _pages()
+
+func _page_size(n:int)->String:
+	return "%.2f MiB"%(n/1048576.0) if n>=1048576 else "%.1f KiB"%(n/1024.0)
+
+func _pages():
+	var w=_world()
+	_open_right("WORLD PARTITIONS   /   "+("PREVIEW" if pending else "SAVED"))
+	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
+	if w.has("partition"):
+		var cfg=Parts.config(w)
+		if not _layout_info: _layout_info=Parts.preview(w)
+		if _layout_info.has("error"):
+			_text(_layout_info.error,RED,14)
+			return
+		var total=0
+		var active=0
+		var records=0
+		var cells={}
+		var largest=0
+		for part in _layout_info.payloads:
+			total+=int(part.bytes)
+			largest=maxi(largest,int(part.bytes))
+			if part.zone==zone:
+				active+=1
+				records+=int(part.count)
+				cells[Vector2i(part.x,part.z)]=true
+		_text("\n"+w.zones[zone].name,TEXT,20)
+		_text("%d occupied cells   ·   %d pages\n%d objects   ·   %d m cells"%[cells.size(),active,records,cfg.size],MINT,14,2)
+		_text("Select a cell on the map to see its objects.",SOFT,13,2)
+		_text("ENTIRE WORLD",MINT,12)
+		_text("%d zones   ·   %d object pages"%[w.zones.size(),_layout_info.payloads.size()],TEXT,14)
+		_text("Object data    "+_page_size(total)+"\nShared data and index    "+_page_size(_layout_info.total-total),SOFT,13,2)
+		_text("RUNTIME CACHE",MINT,12)
+		_text("%d pages   ·   %d prefetch rings"%[cfg.cache,cfg.prefetch],TEXT,14)
+		_text("Page target    %d KiB\nLargest object page    %s"%[cfg.page_kib,_page_size(largest)],SOFT,13)
+		var stream=Settings.resolve(w).streaming
+		_text(("Models stream in %d m cells. The editor follows your selection."%stream.size if stream.enabled else "All models in the current zone load together. Enable streaming to limit active models."),AMBER,13,2)
+		_text("Live monitor    "+("On" if cfg.get("monitor",false) else "Off"),TEXT,13)
+		_text("The index and mounted objects use memory outside this cache.",SOFT,13)
+		page_map.display(w,zone,_layout_info.payloads,focus)
+	else:
+		_text("\nSingle file",TEXT,20)
+		_text("Enable world partitioning to store objects in separate pages and load them as you travel.",SOFT,14,2)
+	_text("\nTRY IN ENGLISH",MINT,12)
+	_text("Enable world partitioning.\nSet partition size to 16 meters.\nCache 8 world pages.\nPrefetch 1 partition ring.\nSet the page budget to 256 KiB.\nShow partition stats.",TEXT,13,2)
+	if not pending:
+		_link("Open focused editor","focused")
+		_link("Preview the Sky Post brief","route_sample")
+
+func _pick_page(cell:Vector2i):
+	if busy or request_context:return
+	var w=_world()
+	var edge=int(Parts.config(w).size)
+	var ids=[]
+	for id in w.props:
+		var obj=w.props[id]
+		if obj.zone==zone and Parts.cell_of(obj,edge)==cell:ids.append(id)
+	if not ids:return
+	ids.sort()
+	var row=page_map.cells[cell]
+	_select("props",ids[0])
+	var pos=w.props[ids[0]].pos
+	stage.frame_near(Vector2(pos[0],pos[1]),minf(28.0,edge*1.15))
+	_open_right("PARTITION   /   "+str(cell))
+	_link("Back to world map","pages")
+	if pending:_link("Review changes","changes")
+	_text("\n"+w.zones[zone].name,TEXT,20)
+	_text("%d objects   ·   %d pages   ·   %s"%[ids.size(),row.pages,_page_size(row.bytes)],MINT,14)
+	_text("X   %d to %d m    Z   %d to %d m"%[edge*cell.x,edge*(cell.x+1),edge*cell.y,edge*(cell.y+1)],SOFT,13,2)
+	_text("Select an object to frame and edit it.",SOFT,13,2)
+	for i in mini(ids.size(),80):
+		var obj=w.props[ids[i]]
+		_link(obj.name+"    /    "+obj.kind,{"table":"props","id":ids[i]})
+	if ids.size()>80:_text("Search the world browser for the remaining objects.",SOFT,13)
+	
+func _has_sites(w):
+	return w.zones.values().any(func(area): return area.has("terrain")) or w.props.values().any(func(p): return p.has("building") or p.has("lod"))
+
+func _sites():
+	var w=_world()
+	_open_right("TERRAIN & BUILDINGS   /   "+("PREVIEW" if pending else "SAVED"))
+	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
+	var area=w.zones[zone]
+	_text("\n"+area.name,TEXT,20)
+	var extent=Settings.extent(w)
+	var land=area.get("terrain",{})
+	if land:
+		_text("%s   ·   %d° walking limit   ·   %s m grid"%[land.biome.capitalize(),land.get("slope",40),Terrain.spacing(area,extent)],AMBER,14)
+	else:
+		_text("Flat ground   ·   No terrain edits",SOFT,13)
+	for id in w.props:
+		var p=w.props[id]
+		if p.zone!=zone or not p.has("building"): continue
+		var spec=Architecture.DEFAULTS.duplicate()
+		spec.merge(p.building,true)
+		_link("\n"+spec.style.to_upper()+"    /    "+p.name,{"table":"props","id":id})
+		var elevation=Terrain.height(area,Vector2(p.pos[0],p.pos[1]),extent)
+		_text("%s × %s m   ·   %s m high   ·   base %s m"%[spec.width,spec.depth,spec.height,elevation],TEXT,14)
+		_text("%s m doorways   ·   %s\nPartition %s   ·   Occlusion %s"%[spec.door_width,", ".join(spec.doors),spec.partition,"on" if spec.occlusion else "off"],SOFT,13)
+		if spec.roof: _text("Roof hidden in editor. Play to go inside.",SOFT,12)
+	for id in w.props:
+		var p=w.props[id]
+		if p.zone!=zone or not p.has("lod"): continue
+		_link("\nMESH DETAIL    /    "+p.name,{"table":"props","id":id})
+		_text("%d  →  %d  →  %d triangles"%LOD.budget(p),TEXT,14)
+		_text("Switch at %s m and %s m"%[p.lod.near,p.lod.far],SOFT,13)
+	if land.get("features",[]): _text("\nLANDFORMS & PAINT",MINT,12)
+	for feature in land.get("features",[]):
+		var pos=Vector2(feature.pos[0],feature.pos[1])
+		var kind=feature.get("biome",feature.kind)
+		_text("%s   /   %s    %s"%[feature.id.capitalize(),kind.capitalize(),pos],TEXT,14)
+		_text("Radius %s m   ·   ground %.2f m"%[feature.radius,Terrain.height(area,pos,extent)],SOFT,13)
+	_text("\nTRY IN ENGLISH",MINT,12)
+	_text("Set the biome of %s to heath.\nRaise a hill named Crown in %s at (0, -8) by 3 meters with radius 24.\nFlatten a pad named Court in %s at (0, -8) to 3 meters with radius 9.\nBuild a gallery named Loft at (0, -8)."%[area.name,area.name,area.name],TEXT,13,2)
+	if not pending: _link("Preview the Ridge House brief","ridge")
+
+func _has_rules(w):
+	return w.has("exchange") or w.has("diplomacy") or w.actors.values().any(func(a): return a.has("mind")) or w.get("goals",{}).values().any(func(g): return g.has("timer"))
+
+func _rules():
+	var w = _world()
+	_open_right("WORLD RULES   /   "+("PREVIEW" if pending else "SAVED"))
+	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
+	_text("\n"+w.title,TEXT,20)
+	_text("Inspect a rule, then describe your change in English.",SOFT,13,2)
+	if not _has_rules(w):
+		_text("No rules configured. Add an actor or objective, then try a command below.",TEXT,14,2)
+	for id in w.get("goals",{}):
+		var goal = w.goals[id]
+		if not goal.has("timer"): continue
+		_link("DEADLINE    /    "+goal.name,{"table":"goals","id":id})
+		_text("%s seconds of play time" % String.num(goal.timer.seconds,3).trim_suffix(".0"),TEXT,16)
+		var controls = PackedStringArray()
+		for key in ["start","pause","resume","fail","restart"]:
+			if goal.timer.has(key): controls.append("%s at %s" % [key.capitalize(), w.props[goal.timer[key]].name])
+		if controls: _text("   ·   ".join(controls),SOFT,13,2)
+	for id in w.actors:
+		var actor = w.actors[id]
+		if not actor.has("mind"): continue
+		_link("MEMORY    /    "+actor.name,{"table":"actors","id":id})
+		var mind = actor.mind
+		for event in mind.get("witnesses",{}).values():
+			_text("%s %s    ·    %+d trust" % [event.on.capitalize(),w[preload("res://runtime/goals.gd").TARGETS[event.on]][event.target].name,event.get("change",0)],TEXT,15)
+		if mind.has("bond"): _text("Trust ≥ %s activates %s" % [mind.bond.minimum,mind.bond.flag],SOFT,13)
+		for task in mind.get("goals",{}).values():
+			_text("Priority %d   ·   %s" % [task.priority,task.activity],SOFT,13)
+		_text("",SOFT,10)
+	var economy = w.get("exchange",{})
+	for key in economy.get("stations",{}):
+		var station = economy.stations[key]
+		var parts = key.split(".")
+		_link("STATION    /    "+w[parts[0]][parts[1]].name,{"table":parts[0],"id":parts[1]})
+		for item in station.get("offers",{}):
+			var offer = station.offers[item]
+			_text("%s × %d    ·    %d %s each" % [w.items[item].name,offer.stock,offer.price,w.items[economy.currency].name],TEXT,15)
+		for item in station.get("recipes",{}):
+			var recipe = station.recipes[item]
+			var cost = PackedStringArray()
+			for part in recipe.ingredients: cost.append("%d %s" % [recipe.ingredients[part],w.items[part].name])
+			_text("%s   →   %d %s" % [" + ".join(cost),recipe.count,w.items[item].name],TEXT,15)
+		_text("",SOFT,10)
+	var relations = w.get("diplomacy",{})
+	for id in relations.get("pacts",{}):
+		var pact = relations.pacts[id]
+		_text("RELATIONS    /    "+id.capitalize(),MINT,13)
+		_text("%s   ↔   %s" % [w.factions[pact.a].name,w.factions[pact.b].name],TEXT,15)
+		_text("Alliance ≥ %d each    ·    Conflict gap ≥ %d"%[pact.alliance,pact.conflict],SOFT,13,2)
+	_link("Check routes and rewards","audit")
+	if not pending: _link("Try Prism Garden","garden")
+	_text("\nTRY IN ENGLISH",MINT,12)
+	_text("Give Bloom a deadline of 30 seconds.\nSet Iris’s witness radius to 8 meters.\nSet the inventory cap of Prism to 2.",SOFT,13)
+
+func _campaign():
+	var w=_world()
+	_open_right("CAMPAIGN   /   "+("PREVIEW" if pending else "SAVED"))
+	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
+	_text("\n"+w.title,TEXT,20)
+	_text("%d regions    ·    %d objectives    ·    %d conversations"%[w.zones.size(),w.get("goals",{}).size(),w.dialogue.size()],SOFT,13,2)
+	_text("REVIEW",MINT,12)
+	_link("Inspect world rules","rules")
+	_link("Audit campaign","audit")
+	_link("Look for dead ends","deadlocks")
+	_link("Check repeat rewards","rewards")
+	_link("Trace dependencies","dependencies")
+	_text("\nWORLD FACTS",MINT,12)
+	_link("Inspect facts   /   "+str(w.get("lore",{}).get("facts",{}).size()),"facts")
+	_text("Try “Find facts about the harbor” in English mode.",SOFT,13,2)
+	_text("DIALOGUE",MINT,12)
+	var variants=0
+	for line in w.dialogue.values(): variants+=line.get("variants",[]).size()
+	_text("Default   "+Locales.current(w)+"    ·    "+str(variants)+" alternate lines",TEXT,15)
+	_text("Languages    "+", ".join(Locales.available(w)),SOFT,13,2)
+	_text("SAVE POLICY",MINT,12)
+	var c=Saves.config(w)
+	_text("Slots   "+(", ".join(c.slots) if c.slots else "Quick save only"),TEXT,14)
+	_text("%d automatic slots   ·   %s   ·   %s"%[c.autosaves,("%d s"%c.interval if c.interval else "No timer"),"On travel" if c.travel else "Travel off"],SOFT,13,2)
+	_text("Try “Name save slot 1 Dawn” and “Autosave every 3 minutes” on separate lines.",SOFT,13,2)
+	if not pending: _link("Try Signal Atlas","atlas")
+
+func _facts(query:String="",branch:String="",day:int=-1):
+	var w=_world()
+	_open_right("WORLD FACTS")
+	_link("Campaign tools","campaign")
+	var hits=Lore.search(w,query,32,branch,day)
+	_text("\n"+(query if query else "Timeline"),TEXT,19)
+	_text("%s   ·   %s   ·   Up to 32 matches"%[branch if branch else "All branches","Day %d"%day if day>=0 else "All days"],SOFT,12,2)
+	if not hits:
+		_text("No matching facts. Add a source such as a sign, then try this in English.",SOFT,14)
+		_text('Record fact home: Main’s name is "Bay" from props.log.text',TEXT,14,2)
+	for problem in Lore.warnings(w): _text(problem,AMBER,13,2)
+	for hit in hits:
+		_text(hit.id.to_upper()+"   /   "+hit.branch,MINT,12)
+		_text("%s   ·   %s   ·   %s"%[hit.name,hit.field,hit.value],TEXT,15)
+		_text("Day %s – %s"%[hit.from_day,"ongoing" if hit.to_day==Lore.END_DAY else str(hit.to_day)],SOFT,12)
+		if query and hit.get("match",""): _text(hit.match,SOFT,12)
+		if hit.get("stale",false): _text("Source changed since this fact was recorded",AMBER,13)
+		if hit.exception: _text(hit.exception,AMBER,13)
+		for path in [hit.source]+hit.targets:
+			var keys=path.split(".")
+			_link(("Source   " if path==hit.source else "Used in   ")+path,{"table":keys[0],"id":keys[1]})
+		_text("",SOFT,12)
+
+func _audit(request:String="Audit campaign"):
+	audit_report=Audit.run(_world(),request)
+	_open_right("CAMPAIGN AUDIT")
+	_link("Campaign tools","campaign")
+	if pending: _link("Review changes","changes")
+	if audit_report.has("error"):
+		_text(audit_report.error,RED,14)
+		return
+	_text("\n"+audit_report.lines[0],TEXT,17,2)
+	if audit_report.truncated: _text("Incomplete   ·   "+", ".join(audit_report.limits),AMBER,14,2)
+	_text("Investigate findings in Play. Logical routes assume perfect movement and hold the clock at the starting time.",SOFT,13,2)
+	if audit_report.findings:
+		_text("FINDINGS",AMBER,12)
+		for i in audit_report.findings.size():
+			var f=audit_report.findings[i]
+			_link(f.kind.capitalize()+"   /   "+f.target,"evidence:"+str(i))
+			_text(f.message,SOFT,13,2)
+		if audit_report.findings_clipped: _text("Some findings omitted. Narrow the audit.",AMBER,13)
+	elif not audit_report.truncated:
+		_text("No issues found within the checked rules.",MINT,14,2)
+	for key in audit_report.targets.keys().slice(0,80):
+		var t=audit_report.targets[key]
+		_text(key+"    ·    "+t.status,TEXT,14)
+		if t.steps: _text(" → ".join(t.steps).left(700),SOFT,12,2)
+	if audit_report.scope=="dependencies":
+		for item in audit_report.dependencies.needs.keys().slice(0,80):
+			_text(item,TEXT,14)
+			_text("Needs   "+", ".join(audit_report.dependencies.needs[item]),SOFT,13,2)
+
+func _evidence(i:int):
+	if i<0 or i>=audit_report.get("findings",[]).size(): return
+	var f=audit_report.findings[i]
+	_open_right("AUDIT   /   "+f.kind.to_upper())
+	_link("Campaign tools","campaign")
+	_text("\n"+f.target,TEXT,17)
+	_text(f.message,AMBER,14,2)
+	if f.replayed:
+		_text("REPLAYED FROM SPAWN",MINT,12)
+		for n in f.steps.size(): _text("%02d   %s"%[n+1,f.steps[n]],TEXT,13)
+	else: _text("Review these dependencies in the editor. No replay attached.",SOFT,13)
+
+
+func _request_focus():
+	if busy or pending or request_context or focused:return
+	if db.failure:
+		_failure(db.failure)
+		return
+	if not db.world.has("partition"):
+		_propose(English.plan("Enable world partitioning.",db.world,{}))
+		enter_after_apply=not pending.is_empty()
+		if enter_after_apply:_notify("Apply to enable world partitioning and enter focused editing.",AMBER)
+		return
+	_enter_focus()
+
+func _release_full():
+	preview_voice.stop_line()
+	stage.reset_scene()
+	page_map.hide()
+	tree.clear()
+	row_index.clear()
+	info.clear()
+	graph=Graph.new()
+	index_world={}
+	_layout_info={}
+	rehearsal=null
+	timeline=null
+	audit_report={}
+	db=Store.new(db.path)
+	focus={}
+	input.clear()
+	zone=""
+
+func _enter_focus(source:String="")->bool:
+	if focused or pending or busy or request_context:return false
+	var candidate=FocusDesk.new()
+	candidate.host=self
+	var err=candidate.session.open(source if source else db.path,FocusDesk.preferences(db.path))
+	if err:
+		candidate.dispose_unattached()
+		if db.world:_failure(err)
+		return false
+	candidate.source=source
+	candidate.destination_revision=db.revision
+	if not source:
+		var target=candidate.session.store
+		if db.revision==target.revision:
+			# Carry only contiguous manifest history. A flat-world snapshot
+			# would keep the entire design alive in the focused editor.
+			for pair in [[db.history,target.history],[db.future,target.future]]:
+				for i in range(pair[0].size()-1,-1,-1):
+					if not pair[0][i] is String:break
+					pair[1].push_front(pair[0][i])
+		_release_full()
+	if _cloud():
+		model.plan_account.enabled=false
+		_ai_changed()
+	full_screen.hide()
+	focused=candidate
+	add_child(candidate)
+	if not source:FocusDesk.save_options(db.path,focused.session.options,"focused")
+	return true
+
+func _exit_focus(cancelled:bool):
+	if not focused:return
+	var old=focused
+	if not cancelled:
+		var loaded=Store.new(db.path)
+		var err=loaded.open()
+		if err:
+			old._fail(err)
+			return
+		if loaded.revision==old.session.store.revision:
+			loaded.history=old.session.store.history.duplicate()
+			loaded.future=old.session.store.future.duplicate()
+		db=loaded
+		FocusDesk.save_options(db.path,old.session.options,"full")
+		zone=old.session.zone if db.world.zones.has(old.session.zone) else db.world.start
+		focus={"table":"props","id":old.session.selected} if db.world.props.has(old.session.selected) else {}
+	focused=null
+	old.hide()
+	old.queue_free()
+	full_screen.show()
+	if not cancelled:
+		filter.clear()
+		input.clear()
+		_refresh(true)
+		if focus:stage.frame_selected()
+		_notify("Full editor   ·   All records available",MINT)
+	_layout()
+

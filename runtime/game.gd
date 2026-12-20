@@ -810,6 +810,8 @@ func _prop_aim(def: Dictionary) -> float:
 	var scale_factor = float(def.get("scale",1))
 	if def.has("mesh"):
 		return minf(1.35,art.forge.size_of(def.mesh).y*scale_factor*0.62)
+	if def.has("box_size"):
+		return minf(1.35,def.box_size[1]*scale_factor*0.62)
 	return {"pickup": 0.77, "portal": 1.45}.get(def.get("kind",""),1.12)*scale_factor
 
 func _target() -> void:

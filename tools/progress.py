@@ -5,12 +5,14 @@ from datetime import date
 import json
 import hashlib
 import base64
+from history_report import checkpoint10, current_source
 docs=Path(__file__).resolve().parents[1]/"docs"
 data=json.loads((docs/"checkpoints.json").read_text())
 report=json.loads((docs/"history/CP07/checks.json").read_text())
 release=json.loads((docs/"checks.json").read_text())
 assert release["passed"] and release["scale"] and not release.get("only") and not release.get("skipped")
-assert report["engine"]==release["engine"]
+previous10,memory=checkpoint10(docs)
+assert report["engine"]==previous10["engine"]==release["engine"]
 prior_report=json.loads((docs/"history/CP05J/checks.json").read_text())
 assert prior_report["passed"] and prior_report["source_sha256"]=="e12f898d2d93afe63d9993b4bf4254002537b0d4a89fd2eec582e03513b27bc9"
 systems=data["systems"]
@@ -23,7 +25,7 @@ for name,item in render["results"].items():
     assert item["passed"] and "0 failures" in item["output"] and "OpenGL API" in item["output"]
     results["render_"+name]=item
 compat=json.loads((docs/"measurements/10-compatibility.json").read_text())
-assert compat["passed"] and compat["engine"]==report["engine"] and compat["source_sha256"]==release["source_sha256"]
+assert compat["passed"] and compat["engine"]==report["engine"] and compat["source_sha256"]==previous10["source_sha256"]
 for name in ["docs/measurements/compatibility.gd","docs/measurements/compatibility_player.gd","tools/partition_compatibility.py"]:
     assert hashlib.sha256((docs.parent/name).read_bytes()).hexdigest()==compat["scripts"][name]
 assert len(compat["results"])==len({r["name"] for r in compat["results"]})==14
@@ -36,9 +38,7 @@ for row in compat["results"]:
     descriptions.append(f'{row["title"]} · {row["zones"]} zones · {row["props"]} props · peak {boot["peak"]} of {boot["capacity"]} pages at startup')
     if row.get("interaction"):descriptions.append(row["interaction"])
 results["partition_compatibility"]={"passed":True,"output":"14 designs converted, reopened, compared and launched from fresh packs. Nine interactive probes passed.\n"+"\n".join(descriptions)}
-from focus_benchmark import check_report,phase_peak
-memory=json.loads((docs/"measurements/10-memory.json").read_text())
-check_report(memory)
+from focus_benchmark import phase_peak
 assert memory["repetitions"]==3 and memory["platform"]=="Linux" and memory["engine"]==report["engine"]
 metrics=memory["summary"]
 full=metrics["full"]
@@ -373,8 +373,8 @@ production_panel=production(docs,prod_prior,results)
 from component_report import components
 component_panel=components(docs,report,results)
 collection_panel=catalog(docs,library_report,results,workshop)
-current_keys={row["test"] for row in report["results"]}|{"partition_compatibility","focus_memory","worker_full","render_lod","render_terrain","render_occlusion","component_lab","component_delivery","component_orrery","component_garden","component_gallery","component_dials"}
-assert current_keys<=set(results)
+archived07={row["test"] for row in report["results"]}|{"worker_full","component_lab","component_delivery","component_orrery","component_garden","component_gallery","component_dials"}
+assert archived07<=set(results)
 assert len(systems)==17 and len(set(s["id"] for s in systems))==17
 def closure(row):
     if row["status"]=="Closed":
@@ -390,8 +390,9 @@ def closure(row):
 assert report.get("passed") and report.get("scale") and report.get("live_models"), "Require complete --scale --live report"
 base = data["baseline"]
 prior=json.loads((docs/"history"/("CP"+base["release"])/"checkpoints.json").read_text())
-assert prior["checkpoint"] == base["checkpoint"] == 9 and data["checkpoint"] == 10
-assert prior["release"] == base["release"] == "09" and data["release"] == "10"
+assert prior["checkpoint"] == base["checkpoint"] == 10 and data["checkpoint"] == 11
+assert prior["release"] == base["release"] == "10" and data["release"] == "11"
+assert prior["milestones"]==data["milestones"][:-1]
 def version(item):
     return item.get("release", "05A" if item["checkpoint"]==5 else "%02d"%item["checkpoint"])
 def current(item):
@@ -400,6 +401,7 @@ assert sum(len(s["remaining"]) for s in prior["systems"]) == base["unfinished"]
 assert sum(len(s["verified"]) for s in prior["systems"]) == base["verified_before"]
 assert len(report["live_models"])==2 and not report.get("only") and not report.get("skipped")
 assert all(row["passed"] for row in results.values())
+current_source(docs,release)
 assert {p.stem for p in (docs.parent/"tests").glob("*_test.gd")}<={r["test"] for r in release["results"]}
 assert all("--live" in results[k]["commands"][0]["argv"] for k in ["model_test","brief_test","config_test","production_test","campaign_test","specialists_test","site_roles_test","partition_language_test","focus_english_test","focus_plan_test","rig_specialist_test","atlas_specialist_test","acting_specialist_test","planner_test","plan_model_test"])
 assert results["focus_english_test"]["output"].count("Live editor · ")==6 and "Live focused texture " in results["focus_plan_test"]["output"]
@@ -435,14 +437,15 @@ assert trace["summary"]["page_prefetch_hits"]==2 and trace["summary"]["page_evic
 assert trace["summary"]["frame_ms"]["p95"]==143.737
 
 # Every original task remains accounted for, by its exact name and system.
-assert len(prior["systems"])==16 and base["new_systems"]==["G17"]
+assert len(prior["systems"])==17 and base["new_systems"]==[]
 # Keep prior two-model and detached-worker evidence tied to its original build.
-archived07=current_keys.copy()
 report=release
 run={row["test"]:row for row in report["results"]}
 assert all(r["passed"] for r in run.values()) and len(run)==len(report["results"])
+prior10={row["test"]:row for row in previous10["results"]}
+assert prior10.keys()<=run.keys(), "An existing test group was omitted."
 for k in ["partition_compatibility","focus_memory","render_lod","render_terrain","render_occlusion"]:
-    run[k]=results[k]
+    prior10[k]=results[k]
 from level_report import levels
 previous=json.loads((docs/"history/CP08/checks.json").read_text())
 assert previous["passed"] and previous["scale"]
@@ -458,12 +461,17 @@ assert previous9["passed"] and previous9["scale"]
 travel_panel=travelers(docs,previous9,prior9)
 results.update(prior9)
 from launch_report import launch
-launch_panel=launch(docs,report,run)
+launch_panel=launch(docs,previous10,prior10)
 current_keys=set(run)
+room_tests={"stage_gizmo_test","box_size_test","room_design_test","room_model_test",
+            "furniture_test","room_group_test","room_studio_test"}
+assert room_tests<=current_keys
+assert room_tests<=set(data["milestones"][-1]["evidence"]) and data["milestones"][-1]["id"]==11
 archived_live={"07_"+k:v for k,v in results.items() if k in run and any("--live" in c.get("argv",[]) for c in v.get("commands",[]))}
 archived07.update(archived_live)
+results.update(prior10)
 results={**run,**{k:v for k,v in results.items() if k not in run},**archived_live}
-assert all(results[k]["passed"] for finding in data.get("findings",[]) for k in finding["tests"])
+assert all(k in current_keys and results[k]["passed"] for finding in data.get("findings",[]) for k in finding["tests"])
 for m in data["milestones"]:
     if m["status"]=="Closed" and m["id"]>=2:
         assert m.get("evidence") and m.get("observation")
@@ -491,14 +499,17 @@ resolved=[(s,v) for s,v in latest if v.get("closes_prior_gap")]
 newly_closed=[s for old,s in zip(prior["systems"],systems) if old["status"]!="Closed" and s["status"]=="Closed"]
 assert [item["id"] for item in newly_closed]==[] and any(s["id"]=="G01" and not s["remaining"] and s["acceptance_pending"] for s in systems)
 assert any(s["id"]=="G10" and s["status"]=="Partial" and s["acceptance_pending"] for s in systems)
-assert len(resolved)==data["baseline"]["closed_in_checkpoint"]
+assert len(resolved)==data["baseline"]["closed_in_checkpoint"]==0
+assert all(old["status"]==s["status"] for old,s in zip(prior["systems"],systems))
+assert room_tests<={key for _,item in latest for key in item["evidence"]}
 assert len(resolved)+sum(len(s["remaining"]) for s in systems)==data["baseline"]["unfinished"]+base["added"]
 closed=sum(s["status"]=="Closed" for s in systems)
 n=sum(len(s["verified"]) for s in systems)
 todo=sum(len(s["remaining"]) for s in systems)
 tested=sum(results[key]["passed"] for key in current_keys)
 lines=["# Grove · Capability ledger", "",f"Checkpoint {data['release']} · {data['as_of']}. {n} specific capabilities verified. {closed} of {len(systems)} complete systems meet their production acceptance tests.","",
-       data["summary"],"",f"New production tasks tracked · {base["added"]} · Tracked open items · {todo} · {len(latest)} newly verified capabilities","","## Verified in this checkpoint",""]
+       data["summary"],"",f"{tested} automated groups passed in CP{data['release']}. Supplemental studies through CP10 are historical.",
+       "",f"{len(latest)} enhancements · {todo} tracked open items · {len(resolved)} prior gaps closed","","## Verified in this checkpoint",""]
 for s,x in latest:
     lines.append(f"- **{s['id']} · {x['deliverable']}**  {x['scope']} Evidence · "+", ".join(x["evidence"]))
 for row in newly_closed:
@@ -673,14 +684,22 @@ for key,job_row,photo in (("failure",red,"failed"),("success",green,"passed")):
 <details class="recorded"><summary><span>See the recorded editor result</span></summary>
 <div class="panel"><img width="1280" height="800" src="{embedded('checks-'+photo+'.webp')}" alt="{e(finding)}"></div></details></div>"""
 
+room_image=""
+room_path=docs/"measurements/11-room.webp"
+if room_path.is_file():
+    from level_report import media
+    room_image=f'<div class="journey"><img src="{media(room_path)}" alt="Art classroom with an individually editable table and chairs in Grove Studio"></div>'
+
 page.append(f'''<div class="brand"><span>GROVE &nbsp; / &nbsp; ENGINE TRACKER</span><span>CP {e(data["release"])} · {data["as_of"]}</span></div>
-<h1>Create your first game</h1>
+<h1>Place a cube and build a room</h1>
 <p class="lead">{e(data["summary"])}</p>
-{launch_panel}\n<div class="stats"><div><strong>{len(latest)}</strong><span>New capabilities</span></div><div><strong>{todo}</strong><span>Tracked open {"item" if todo==1 else "items"}</span></div><div><strong>{tested} / {len(current_keys)}</strong><span>10 test groups passed</span></div></div>
-<p class="hint">{n} capabilities verified across {len(systems)} systems. {closed} passed their original acceptance tests. Five public release tasks join the three existing open items. Linux ran end to end. Live ChatGPT access, independent creators, physical GPUs and native Mac and Windows launches await trials.</p>
+{room_image}\n<div class="stats"><div><strong>{len(latest)}</strong><span>Enhancements</span></div><div><strong>{todo}</strong><span>Tracked open {"item" if todo==1 else "items"}</span></div><div><strong>{tested} / {len(current_keys)}</strong><span>CP{e(data["release"])} groups passed</span></div></div>
+<p class="hint">{n} capabilities verified across {len(systems)} systems. {closed} passed their original acceptance tests. No earlier gaps closed. <a href="#evidence">Inspect the test results</a>.</p>
 {remaining_html}
+<h2>Enhancements in {e(data["release"])}</h2><section class="gaps">{cards}</section>{highlights}
+<h2>Historical studies</h2>
 <div class="jump"><a href="#levels">Design a tower</a><a href="#editor8">Inspect floors</a><a href="#plays8">Playthroughs 08</a><a href="#district8">Visit High Line</a><a href="#workbench">Try the sun</a><a href="#games7">Playthroughs</a><a href="#make7">Copy English</a><a href="#model7">Model results</a><a href="#production">Try six paths</a><a href="#restore">Watch the saves</a><a href="#author">Try the English</a><a href="#surfaces">Compare surfaces</a><a href="#arcade-run">Walk the gateway</a><a href="#artwork">Earlier designs</a><a href="#saved-checks">Compare checks</a><a href="#starter-checks">Try 14 examples</a><a href="#route">Watch the trip</a><a href="#review">Review the quest</a><a href="#direction">Compare performances</a><a href="#calculator">Budget calculator</a><a href="#work">All {len(systems)} systems</a><a href="#findings">Test highlights</a><a href="#roadmap">Checkpoints</a><a href="#evidence">Verification record</a></div>
-<h2>New in 10</h2><section class="gaps">{cards}</section>{highlights}
+<h2>10 · Desktop setup and first projects</h2>{launch_panel}
 <h2>09 · Resident routes</h2>{travel_panel}\n<h2>08 · Walkable structures</h2>{level_panel}\n<h2>07 · Custom mechanics</h2>
 {component_panel}
 {production_panel}
@@ -822,9 +841,9 @@ for s in systems:
 page.append('</section><p id="empty" hidden>No matching systems.</p><h2 id="roadmap">Checkpoints</h2>')
 for c in data["milestones"]:
     page.append(f'''<details><summary><b>{c['id']:02d}</b><span>{e(c['name'])}</span><em class="{'done' if c['date'] else ''}">{e(c['status'])}</em></summary><div class="panel">{e(c['test'])}<p>{e(c.get("observation",""))}</p><small>{refs(c.get("evidence",[]))}</small><br><small>{c['date'] or ('Testing in progress. No closure date.' if c['status']=='In progress' else 'Proposed scope. No date set.')}</small></div></details>''')
-page.append(f'''<h2 id="evidence">Verification record</h2><p class="hint">Godot {e(report['engine'])} · {report['platform']}. {len(report["results"])} automated groups with scale tests, plus three renderer probes, compatibility, memory, and five release studies. Earlier records retain their checkpoint labels and are excluded from the 10 count. Live model probes and the detached Git run belong to 07. Rendering used software. Hardware performance remains open. The guide and AI setup passed 82 checks under OpenGL. Sign-in tests used simulated replies.</p>''')
+page.append(f'''<h2 id="evidence">Verification record</h2><p class="hint">Godot {e(report['engine'])} · {report['platform']}. {len(report["results"])} automated groups including scale tests. CP11 room model tests use scripted replies. CP10 renderer, compatibility, memory and release studies and CP07 live model runs are historical and excluded from this total.</p>''')
 for t,r in results.items():
-    page.append(f'''<details id="test-{t.replace(" ","-")}"><summary><span>{e(t)}</span><em class="done">{"10" if t in current_keys else "09" if t in prior9 else "08" if t in prior8 else "07" if t in archived07 else ("06" if t in {"long_world","long_play","long_walk","continuity_studio","production_review"} else "05M" if t in {"coating_scale","coating_studio","portable_gallery","portable_exchange","arcade_walk"} else "05K" if t.startswith("atelier_") else "05L" if t.startswith("assembly_") else "05J")} · {"Passed" if r["passed"] else "Failed"}</em></summary><div class="panel"><pre>{e(r["output"] or "Game pack loaded in a clean working directory. The process exited successfully.")}</pre></div></details>''')
+    page.append(f'''<details id="test-{t.replace(" ","-")}"><summary><span>{e(t)}</span><em class="done">{data["release"] if t in current_keys else "10" if t in prior10 else "09" if t in prior9 else "08" if t in prior8 else "07" if t in archived07 else ("06" if t in {"long_world","long_play","long_walk","continuity_studio","production_review"} else "05M" if t in {"coating_scale","coating_studio","portable_gallery","portable_exchange","arcade_walk"} else "05K" if t.startswith("atelier_") else "05L" if t.startswith("assembly_") else "05J")} · {"Passed" if r["passed"] else "Failed"}</em></summary><div class="panel"><pre>{e(r["output"] or "Game pack loaded in a clean working directory. The process exited successfully.")}</pre></div></details>''')
 page.append('''<footer>Snapshot from docs/checkpoints.json, docs/checks.json and the stored compatibility, rendering, memory and page measurements in the project. Update the ledger after each checkpoint and regenerate with python3 tools/progress.py. No live connection or automatic updates.</footer></main>
 <script>
 const suiteData=JSON.parse(document.querySelector('#suite-data').textContent)
@@ -951,5 +970,5 @@ window.addEventListener('hashchange',jump);jump()
 window.onbeforeprint=()=>document.querySelectorAll('details').forEach(d=>d.open=true)
 </script></html>''')
 (docs/"Grove-Progress.html").write_text("".join(page))
-print(f"Checkpoint {data['release']} · {n} capabilities checked, {todo} open {("item" if todo==1 else "items")}, {closed}/{len(systems)} complete systems.")
+print(f"Checkpoint {data['release']} · {n} capabilities checked, {todo} open {'item' if todo==1 else 'items'}, {closed}/{len(systems)} complete systems.")
 

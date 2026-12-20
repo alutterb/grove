@@ -16,6 +16,8 @@ static func plan(text: String, w: Dictionary, scope: Dictionary = {}) -> Diction
 
 
 class Compiler:
+	const Store = preload("res://addons/grove/workspace.gd")
+	const Rooms = preload("res://addons/grove/room_design.gd")
 	const Travel = preload("res://addons/grove/travel_english.gd")
 	const Walkable = preload("res://addons/grove/level_english.gd")
 	const FEATURES = [
@@ -229,10 +231,10 @@ class Compiler:
 		if not issue.is_empty() or ref.is_empty():
 			return
 		var record = _get_record(ref)
-		record.merge(fields.duplicate(true), true)
-		for field in fields:
-			if fields[field] == null:
-				record.erase(field)
+		if ref.table=="props":
+			for child in Store.RoomGroup.children(draft,ref.id,fields):
+				draft.props[child.id].merge(child.value,true)
+		Store.merge_record(record,ref.table,fields)
 		batches.append({"op":"patch", "table":ref.table, "id":ref.id, "value":fields})
 		here = ref
 
@@ -264,6 +266,7 @@ class Compiler:
 		# Action words such as “reach for” inside a spoken line are dialogue.
 		if s.ends_with('"') and _speech_literal(s): return
 		if Travel.spawn(self,s):return
+		if Rooms.parse(self,s):return
 		if Walkable.parse(self,s):return
 		var raised=_match("((?:start|spawn|add|create|place|build|put|move|position) .+?) at elevation ("+NUMBER+")"+LENGTH,s)
 		if raised:
@@ -1055,6 +1058,12 @@ class Compiler:
 				_fail("Configure pickups and portals with their own creation commands.")
 				return true
 			var fields = {"kind":"box" if kind == "cube" else kind}
+			var previous=_get_record(ref)
+			if previous.has("room_id") and previous.has("mesh"):
+				fields=Rooms.item_patch(previous,fields)
+				if fields.has("error"):
+					_fail(fields.error)
+					return true
 			if shape.get_string(2):
 				fields.color = _color(shape.get_string(2))
 			if shape.get_string(3):
@@ -1171,6 +1180,8 @@ class Compiler:
 			var ref = _find(TABLES,m.get_string(1))
 			if not ref.is_empty():
 				batches.append({"op":"remove","table":ref.table,"id":ref.id})
+				if ref.table=="props" and Store.RoomGroup.is_room(_get_record(ref)):
+					for child in Store.RoomGroup.members(draft,ref.id):draft.props[child].erase("room_id")
 				draft[ref.table].erase(ref.id)
 				if here == ref:
 					here = {}

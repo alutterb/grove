@@ -88,9 +88,9 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 		else:
 			var blocked=Store.design_change(next,op.value)
 			if blocked:return {"error":blocked}
-			next.merge(op.value.duplicate(true),true)
-			for field in Store.REMOVABLE.props:
-				if op.value.has(field) and op.value[field]==null: next.erase(field)
+			if Store.RoomGroup.children(world,target,op.value):
+				return {"error":"Switch to full editing to move a room with its contents."}
+			Store.merge_record(next,"props",op.value)
 	if next==prior: return {"error":"This object already matches the request."}
 	# Validate incoming references as well as the new record, without
 	# repacking any routing records as if they were the real payload.

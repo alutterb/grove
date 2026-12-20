@@ -1,7 +1,7 @@
 {
   "version": 1,
   "as_of": "2026-12-19",
-  "checkpoint": 10,
+  "checkpoint": 11,
   "milestones": [
     {
       "id": 1,
@@ -295,6 +295,23 @@
         "plan_connection_test"
       ],
       "observation": "A Linux pilot, three games and test-account simulations passed. External creator, native desktop and live account trials are open."
+    },
+    {
+      "id": 11,
+      "name": "Object placement and editable rooms",
+      "status": "Closed",
+      "date": "2026-12-19",
+      "test": "Position a blank cube, describe a room, apply the proposed design and edit one generated item without changing its neighbors.",
+      "evidence": [
+        "stage_gizmo_test",
+        "box_size_test",
+        "room_design_test",
+        "room_model_test",
+        "furniture_test",
+        "room_group_test",
+        "room_studio_test"
+      ],
+      "observation": "Room and item edits retain separate IDs. Public release testing remains open under CP10."
     }
   ],
   "systems": [
@@ -303,7 +320,7 @@
       "name": "World",
       "status": "Partial",
       "previous": "24 scenes and 160 objects per scene.",
-      "now": "Players and autonomous residents can use stacked floors, bridges, ramps, stairs and elevated portals. Paths account for clearance and door conditions. Resident height persists through streaming and save restoration. Actors can share a space with one another. Enemies still use their own movement.",
+      "now": "Players and autonomous residents can use stacked floors, bridges, ramps, stairs and elevated portals. Paths account for clearance and door conditions. Resident height persists through streaming and save restoration. Actors can share a space with one another. Enemies still use their own movement. Use Shift and left-drag to place objects. Moving a room also moves its contents.",
       "verified": [
         {
           "deliverable": "Portal-linked zones",
@@ -597,6 +614,31 @@
             "tower_patrols"
           ],
           "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Place objects with the cursor",
+          "checkpoint": 11,
+          "release": "11",
+          "closed": "2026-12-19",
+          "scope": "Hold Shift and drag an object with the left mouse button. Hold Ctrl to snap or press Esc to cancel. Drag on empty space with Shift to pan the camera.",
+          "evidence": [
+            "stage_gizmo_test",
+            "room_studio_test"
+          ],
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Move a room and its contents together",
+          "checkpoint": 11,
+          "release": "11",
+          "closed": "2026-12-19",
+          "scope": "Move, lift or turn a room to carry its props with it. Changing the footprint adjusts their spacing. Select a prop to edit it independently.",
+          "evidence": [
+            "room_group_test",
+            "stage_gizmo_test",
+            "room_studio_test"
+          ],
+          "closes_prior_gap": false
         }
       ],
       "remaining": [],
@@ -653,7 +695,10 @@
         "travel_portal_test",
         "travel_integration_test",
         "district_patrol",
-        "tower_patrols"
+        "tower_patrols",
+        "stage_gizmo_test",
+        "room_studio_test",
+        "room_group_test"
       ],
       "next": "Measure continuity and frame times in a dense district on declared hardware. Test crowd avoidance and more varied connections between structures.",
       "closed_on": null,
@@ -664,7 +709,7 @@
       "name": "3D modeling",
       "status": "Closed",
       "previous": "Primitive assemblies of up to 64 parts.",
-      "now": "English descriptions can create and revise single-story buildings, fitted humanoids, procedural instruments and static GLB props. Asset counts cover actors, enemies and props in their starting zones. The Soundhouse trial passed on both revisions. This acceptance covers individual models. See G14 for collection production and art review.",
+      "now": "English descriptions can create and revise single-story buildings, fitted humanoids, procedural instruments and static GLB props. Asset counts cover actors, enemies and props in their starting zones. The Soundhouse trial passed on both revisions. This acceptance covers individual models. See G14 for collection production and art review. A selected cube can become a walkable room. Each generated prop has a separate ID.",
       "verified": [
         {
           "deliverable": "Inspectable props with stable IDs",
@@ -748,6 +793,32 @@
           ],
           "scope": "Use English to cap the triangles in a zone. See the largest contributors and spare capacity. Over-budget proposals are rejected before saving. The focused editor reads complete records in the destination zone and rechecks every capped zone on publication. Limits exclude scenery generated from the environment, effects, shadows and lower detail bands.",
           "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Resize a cube on each axis",
+          "checkpoint": 11,
+          "release": "11",
+          "closed": "2026-12-19",
+          "scope": "Drag Width, Height or Depth. The rendered box, collision shape and route checks use the new dimensions.",
+          "evidence": [
+            "stage_gizmo_test",
+            "box_size_test"
+          ],
+          "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Turn a cube into a furnished room",
+          "checkpoint": 11,
+          "release": "11",
+          "closed": "2026-12-19",
+          "scope": "The room keeps the cube’s ID and position. Each furnishing gets a unique ID, including repeated objects. The room can use different floor and wall finishes.",
+          "evidence": [
+            "room_design_test",
+            "furniture_test",
+            "box_size_test",
+            "room_studio_test"
+          ],
+          "closes_prior_gap": false
         }
       ],
       "remaining": [],
@@ -772,7 +843,12 @@
         "modeling_trial_test",
         "lineup_test",
         "focus_examples",
-        "cast_scale"
+        "cast_scale",
+        "stage_gizmo_test",
+        "box_size_test",
+        "room_design_test",
+        "furniture_test",
+        "room_studio_test"
       ],
       "next": "Optional extensions include imported skinned characters, multiple simultaneous accessories, multi-story buildings and closer surface contact for concave props.",
       "closed_on": "2026-12-18",
@@ -1590,7 +1666,7 @@
       "name": "AI specialists",
       "status": "Partial",
       "previous": "Eight configurable browser roles.",
-      "now": "Thirty game-design profiles and one editor-only profile share a configuration file. Focused proposals are scoped to one object. View controls are separate from game data. Pattern-based English works offline. The atlas specialist can change project texture settings independently of object appearance. The acting specialist edits expression and intensity on one named actor or line. Plan & test combines supported instructions across scenes. It shows dependencies and repairs, checks playable routes and commits a reviewed draft as one change. Optional local inference handles constrained tours and assigned specialist work. The structures role can propose English construction commands or structured edits using the active selection. The checkpoint tested the integration with supplied responses. The level, animation, simulation and resident specialists can propose actor placement, routines and reactions on named surfaces. Their response handling has been tested with scripted replies. A desktop setup panel can route a specialist, a team or a plan to a creator’s eligible ChatGPT account, Ollama or a local GGUF bridge. CP10 validated the account flow with simulated responses only.",
+      "now": "Thirty game-design profiles and one editor-only profile share a configuration file. Focused proposals are scoped to one object. View controls are separate from game data. Pattern-based English works offline. The atlas specialist can change project texture settings independently of object appearance. The acting specialist edits expression and intensity on one named actor or line. Plan & test combines supported instructions across scenes. It shows dependencies and repairs, checks playable routes and commits a reviewed draft as one change. Optional local inference handles constrained tours and assigned specialist work. The structures role can propose English construction commands or structured edits using the active selection. The checkpoint tested the integration with supplied responses. The level, animation, simulation and resident specialists can propose actor placement, routines and reactions on named surfaces. Their response handling has been tested with scripted replies. A desktop setup panel can route a specialist, a team or a plan to a creator’s eligible ChatGPT account, Ollama or a local GGUF bridge. CP10 validated the account flow with simulated responses only. A room proposal can specify a layout and custom assemblies. Grove assigns the IDs.",
       "verified": [
         {
           "deliverable": "Role-specific instructions and permissions",
@@ -1886,6 +1962,18 @@
             "creator_interface"
           ],
           "closes_prior_gap": false
+        },
+        {
+          "deliverable": "Preview a model’s room layout",
+          "checkpoint": 11,
+          "release": "11",
+          "closed": "2026-12-19",
+          "scope": "The model can describe room dimensions, doors and individual items in room coordinates. Grove checks the layout and assigns IDs before applying the proposal. Tests used scripted replies.",
+          "evidence": [
+            "room_model_test",
+            "room_design_test"
+          ],
+          "closes_prior_gap": false
         }
       ],
       "remaining": [],
@@ -1931,7 +2019,9 @@
         "travel_english_test",
         "plan_connection_test",
         "creator_setup_test",
-        "creator_interface"
+        "creator_interface",
+        "room_model_test",
+        "room_design_test"
       ],
       "next": "Ask a game designer to supply new paragraphs, inspect the changes against each request and record which proposals meet the intent. Keep a refusal separate from a successful build.",
       "closed_on": null,
@@ -3304,7 +3394,7 @@
       "name": "Public release",
       "status": "Partial",
       "previous": "Grove required a Godot installation. Distribution, onboarding and support were unqualified.",
-      "now": "The desktop packages include the editor, a blank starting project, a local guide and a player for the host platform. Linux passed a clean installation and standalone launch. The other builds await native trials. No public channel is live.",
+      "now": "The MIT source is public at https://github.com/alutterb/grove. CP10 verified a Linux installation and standalone launch. Signed downloads, published release checksums, private reporting and the moderated update cycle remain open.",
       "verified": [
         {
           "deliverable": "Install Studio without a separate Godot download",
@@ -3384,77 +3474,45 @@
       ],
       "closed_on": null,
       "closure_test": "On clean supported desktops, independent creators install Grove, create a game, reopen it, recover an edit and share a working export. Verify live plan access, downloads and support.",
-      "next": "Start a small external alpha on Linux, verify other platforms natively and collect consented, anonymous session notes.",
+      "next": "Verify private reporting and release checksums. Run native desktop trials, sign distribution builds and collect feedback from independent creators.",
       "acceptance_pending": "A public release still needs signed downloads, account and device trials and a staffed support path."
     }
   ],
-  "summary": "Start with an empty sky, describe a game in English and export a desktop player. Try three small projects offline, or connect an AI specialist. This is a limited alpha.",
+  "summary": "Click + Object. Hold Shift and drag the cube with the left mouse button. In English mode, enter “Turn this cube into an art classroom with a table and four chairs.” Choose Preview, then Apply. Select a chair and enter “Color it red.” Preview and apply the change.",
   "baseline": {
-    "checkpoint": 9,
-    "release": "09",
-    "verified_before": 203,
+    "checkpoint": 10,
+    "release": "10",
+    "verified_before": 213,
     "closed_in_checkpoint": 0,
-    "unfinished": 3,
-    "added": 5,
-    "new_tasks": [
-      {
-        "system": "G17",
-        "task": "Run clean installs, reopen, upgrade, export and play on Windows x64 and both Apple silicon and Intel Macs."
-      },
-      {
-        "system": "G17",
-        "task": "Verify live ChatGPT consent, an account model, a proposed edit, model limit handling and disconnection with a willing tester."
-      },
-      {
-        "system": "G17",
-        "task": "Observe independent creators making and exporting three kinds of game. Record the first-play time, aim for under ten minutes and reproduce blockers."
-      },
-      {
-        "system": "G17",
-        "task": "Sign distribution builds and complete macOS notarization. Verify the downloaded packages on clean operating systems."
-      },
-      {
-        "system": "G17",
-        "task": "Publish the reviewed source, release checksums, support and private reporting channels. Complete a moderated issue and update cycle."
-      }
-    ],
-    "new_systems": [
-      "G17"
-    ]
+    "unfinished": 8,
+    "added": 0,
+    "new_tasks": [],
+    "new_systems": []
   },
   "findings": [
     {
-      "title": "Can I begin without signing in?",
-      "detail": "Yes. Open the guide or an empty sky and use English. A specialist is optional. Sign-in tests used fixtures. A live request would require the creator’s own permission and plan allowance.",
+      "title": "Drag behavior",
+      "detail": "An ordinary left drag orbits in 3D. Holding Shift while dragging an object keeps the camera still. Canceling restores the preview.",
       "tests": [
-        "welcome_test",
-        "plan_connection_test"
+        "stage_gizmo_test"
       ]
     },
     {
-      "title": "What survived the upgrade?",
-      "detail": "An original CP09 world and its pages opened in CP10. Recovery can restore a complete design and its checks. Back up imported assets, player saves and the whole project separately.",
+      "title": "Repeated objects",
+      "detail": "Two copies of one item get distinct IDs. An edit can target one copy without moving or replacing the other.",
       "tests": [
-        "recovery_test",
-        "recovery_studio_test"
+        "room_design_test",
+        "room_studio_test"
       ]
     },
     {
-      "title": "How fast did the examples run?",
-      "detail": "Across 120 frames per game at 960 × 600, the shared Linux software renderer averaged 3.00 to 3.80 FPS. This is slow. A dedicated GPU and independent creator sessions are still needed to judge usability.",
+      "title": "Custom objects",
+      "detail": "For an unfamiliar item, the offline editor creates a named placeholder. A model can provide a custom shape made from parts.",
       "tests": [
-        "software_playtests"
-      ]
-    },
-    {
-      "title": "Can I share a build?",
-      "detail": "Linux completed installation, export and a standalone launch. Windows and both Mac builds need native tests. The distribution is unsigned and has no public support endpoint yet.",
-      "tests": [
-        "linux_install_pilot",
-        "desktop_export",
-        "release_materials"
+        "furniture_test",
+        "room_model_test"
       ]
     }
   ],
-  "release": "10"
+  "release": "11"
 }

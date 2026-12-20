@@ -2,6 +2,7 @@
 extends RefCounted
 ## Single source of truth for both editor and command line. A plan is pure data.
 ## A model proposes changes to the world. Only the editor chooses disk paths.
+const RoomGroup = preload("res://addons/grove/room_group.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const Parts = preload("res://runtime/partitions.gd")
 const Limits = preload("res://addons/grove/limits.gd")
@@ -11,7 +12,7 @@ const MAX_BYTES = 16777216
 const LIMIT = 24
 const GLOBALS = ["title","theme","start","spawn","modules","simulation","builds","localization","lore","memory","components","bindings","saves","exchange","diplomacy","partition","textures","spawn_elevation"]
 const REMOVABLE = {"dialogue":["translations","variants","expression"],"actors":["speed","elevation","schedule","reaction","rig","voice","mind","expression"],"goals":["timer"],"factions":["links","drift"],
-	"zones":["terrain","triangle_limit"],"props":["mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics"],"items":["weapon"]}
+	"zones":["terrain","triangle_limit"],"props":["box_size","room_id","texture","solid","mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics"],"items":["weapon"]}
 var path: String
 var world: Dictionary = {}
 var history: Array = []
@@ -90,6 +91,17 @@ static func design_change(obj:Dictionary,patch:Dictionary)->String:
 	if patch.mesh==candidate or patch.mesh==before:return ""
 	return "Unlock the design of "+str(obj.get("name","this asset"))+" before changing its mesh."
 
+static func merge_record(record:Dictionary,tab:String,patch:Dictionary):
+	# Drop geometry-specific settings when replacing the object's shape.
+	if tab=="props":
+		var box=patch.get("kind",record.get("kind"))=="box"
+		var mesh=patch.get("mesh",record.get("mesh"))!=null
+		if not box or mesh:record.erase("box_size")
+		if not box or not mesh:record.erase("solid")
+	record.merge(patch.duplicate(true),true)
+	for key in REMOVABLE.get(tab,[]):
+		if patch.has(key) and patch[key]==null:record.erase(key)
+
 static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 	if plan.has("error"):
 		return {"error":str(plan.error)}
@@ -130,14 +142,17 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 		elif not items.has(id):
 			return {"error":at + "Unknown record " + tab + "." + id + "."}
 		elif edit.op == "remove":
+			if tab=="props" and RoomGroup.is_room(items[id]):
+				# Deleting a shell must never silently delete its contents.
+				for child in RoomGroup.members(w,id):items[child].erase("room_id")
 			items.erase(id)
 		else:
 			if tab=="props":
 				var blocked=design_change(items[id],v)
 				if blocked:return {"error":at+blocked}
-			items[id].merge(v.duplicate(true),true)
-			for key in REMOVABLE.get(tab,[]):
-				if v.has(key) and v[key]==null: items[id].erase(key)
+				for change in RoomGroup.children(w,id,v):
+					items[change.id].merge(change.value,true)
+			merge_record(items[id],tab,v)
 	return verify(w)
 
 static func verify(w:Dictionary) -> Dictionary:

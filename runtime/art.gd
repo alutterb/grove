@@ -146,6 +146,17 @@ func _paint(style: String) -> StandardMaterial3D:
 	_materials[style] = mat
 	return mat
 
+# Project in the room's local space so seams continue across window bays
+# and courses of masonry stay aligned when the whole room is rotated.
+func _room_paint(style:String) -> StandardMaterial3D:
+	var key="room:"+style
+	if not _materials.has(key):
+		var mat:StandardMaterial3D=_paint(style).duplicate()
+		mat.uv1_triplanar=true
+		mat.uv1_scale=Vector3.ONE*0.75
+		_materials[key]=mat
+	return _materials[key]
+
 func _batch(n: Node3D, style: String) -> SurfaceTool:
 	if not _batches.has(n):
 		_batches[n] = {}
@@ -766,7 +777,7 @@ func _terminal(n: Node3D, c: Color, tex: String) -> void:
 func prop(def: Dictionary, item: Dictionary = {}, preview:bool=false, stream_finishes:bool=false) -> Node3D:
 	var model: Node3D
 	if def.get("kind")=="level":
-		model=Levels.model(def,preview)
+		model=Levels.model(def,preview,_room_paint)
 		if not stream_finishes and def.has("finish"): finish.apply(model,def.finish)
 	elif def.get("kind")=="building":
 		model=Architecture.model(def,preview)
@@ -926,8 +937,9 @@ func _kit_prop(def: Dictionary, item: Dictionary) -> Node3D:
 			_blob(n,UP*0.53,Vector3.ONE*1.08,c,14,Basis.IDENTITY,tex)
 			size = Vector3(0.87,0.94,0.87)
 		_:
-			size = Vector3.ONE
-			_box(n,UP*0.5,size,c,tex)
+			var dims=def.get("box_size",[1,1,1])
+			size = Vector3(dims[0],dims[1],dims[2])
+			_box(n,UP*size.y*0.5,size,c,tex)
 	if size!=Vector3.ZERO:
 		_solid(n,UP*size.y*0.5,size)
 		_contact(n,size.x*1.52+0.35,size.z*1.52+0.35)

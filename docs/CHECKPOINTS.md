@@ -1,30 +1,26 @@
 # Grove · Capability ledger
 
-Checkpoint 10 · 2026-12-19. 213 specific capabilities verified. 10 of 17 complete systems meet their production acceptance tests.
+Checkpoint 11 · 2026-12-19. 218 specific capabilities verified. 10 of 17 complete systems meet their production acceptance tests.
 
-Start with an empty sky, describe a game in English and export a desktop player. Try three small projects offline, or connect an AI specialist. This is a limited alpha.
+Click + Object. Hold Shift and drag the cube with the left mouse button. In English mode, enter “Turn this cube into an art classroom with a table and four chairs.” Choose Preview, then Apply. Select a chair and enter “Color it red.” Preview and apply the change.
 
-New production tasks tracked · 5 · Tracked open items · 8 · 10 newly verified capabilities
+174 automated groups passed in CP11. Supplemental studies through CP10 are historical.
+
+5 enhancements · 8 tracked open items · 0 prior gaps closed
 
 ## Verified in this checkpoint
 
-- **G10 · Connect a specialist through a ChatGPT plan**  Opt-in browser setup and a shared model for individual, team and planned edits. Local protocol tests cover identity, consent, model selection, errors and proposal routing. A live session remains untested. Evidence · plan_connection_test, creator_setup_test
-- **G10 · Select a local model without editing a config file**  List available models, test the connection and choose a local service in Studio. Setup was exercised with local fixtures. Weights are separate. Evidence · creator_setup_test, creator_interface
-- **G12 · Recover a previous design and its tests**  Keep five verified versions. Review and restore a snapshot of the world, referenced pages and checks. The selected version is rechecked before replacement. Evidence · recovery_test, recovery_studio_test
-- **G12 · Bring a partitioned CP09 project forward**  The archived Lantern Exchange opens and copies with its original pages. Recovery exercises stale revisions, damaged pages, concurrent writes and interrupted updates. Evidence · recovery_test
-- **G13 · Replay a crafting game, a story and a timed trial**  Tin Orchard, Paper Moon and Bell Sprint passed 13 game checks. Four keyboard runs covered crafting, both story endings and a timed challenge. A worksheet records future independent trials. Evidence · first_games_test, software_playtests
-- **G17 · Install Studio without a separate Godot download**  Self-contained platform packages. The Linux pilot used a Unicode profile, preserved existing data, detected tampering and ran an exported player. Other operating systems still need launch tests. Evidence · linux_install_pilot
-- **G17 · Go from an empty sky to a first playable goal**  Preview an optional Firefly Grove lesson, change an object and play. The guide keeps the example separate from saved work until you apply it. Evidence · welcome_test, creator_interface
-- **G17 · Share a game that opens without the editor**  The desktop command combines the game and matching player with notices. Linux accepted keyboard input, saving and pause. Windows and both Mac layouts passed structural inspection. Evidence · standalone_test, desktop_export
-- **G17 · Prepare redistribution and credits**  Grove and its runtime use MIT. A creator keeps rights to original game content. Exported builds carry notices. Third-party assets need their own permissions. Evidence · release_materials, standalone_test
-- **G17 · Prepare feedback and contribution channels**  The editor prepares a local report for review. The source includes issue forms, support instructions, contributor guidance and a private disclosure policy. Publication and moderation are pending. Evidence · creator_setup_test, release_materials
+- **G01 · Place objects with the cursor**  Hold Shift and drag an object with the left mouse button. Hold Ctrl to snap or press Esc to cancel. Drag on empty space with Shift to pan the camera. Evidence · stage_gizmo_test, room_studio_test
+- **G01 · Move a room and its contents together**  Move, lift or turn a room to carry its props with it. Changing the footprint adjusts their spacing. Select a prop to edit it independently. Evidence · room_group_test, stage_gizmo_test, room_studio_test
+- **G02 · Resize a cube on each axis**  Drag Width, Height or Depth. The rendered box, collision shape and route checks use the new dimensions. Evidence · stage_gizmo_test, box_size_test
+- **G02 · Turn a cube into a furnished room**  The room keeps the cube’s ID and position. Each furnishing gets a unique ID, including repeated objects. The room can use different floor and wall finishes. Evidence · room_design_test, furniture_test, box_size_test, room_studio_test
+- **G10 · Preview a model’s room layout**  The model can describe room dimensions, doors and individual items in room coordinates. Grove checks the layout and assigns IDs before applying the proposal. Tests used scripted replies. Evidence · room_model_test, room_design_test
 
 ## Verification highlights
 
-- **Can I begin without signing in?**  Yes. Open the guide or an empty sky and use English. A specialist is optional. Sign-in tests used fixtures. A live request would require the creator’s own permission and plan allowance. Evidence · welcome_test, plan_connection_test
-- **What survived the upgrade?**  An original CP09 world and its pages opened in CP10. Recovery can restore a complete design and its checks. Back up imported assets, player saves and the whole project separately. Evidence · recovery_test, recovery_studio_test
-- **How fast did the examples run?**  Across 120 frames per game at 960 × 600, the shared Linux software renderer averaged 3.00 to 3.80 FPS. This is slow. A dedicated GPU and independent creator sessions are still needed to judge usability. Evidence · software_playtests
-- **Can I share a build?**  Linux completed installation, export and a standalone launch. Windows and both Mac builds need native tests. The distribution is unsigned and has no public support endpoint yet. Evidence · linux_install_pilot, desktop_export, release_materials
+- **Drag behavior**  An ordinary left drag orbits in 3D. Holding Shift while dragging an object keeps the camera still. Canceling restores the preview. Evidence · stage_gizmo_test
+- **Repeated objects**  Two copies of one item get distinct IDs. An edit can target one copy without moving or replacing the other. Evidence · room_design_test, room_studio_test
+- **Custom objects**  For an unfamiliar item, the offline editor creates a named placeholder. A model can provide a custom shape made from parts. Evidence · furniture_test, room_model_test
 
 ## Outstanding work
 
@@ -95,12 +91,15 @@ New production tasks tracked · 5 · Tracked open items · 8 · 10 newly verifie
 - **10 · First public release** — In progress   
   Create and share a game from a clean desktop. Confirm native support, account consent, hardware performance, recovery and publication readiness.
   A Linux pilot, three games and test-account simulations passed. External creator, native desktop and live account trials are open.
+- **11 · Object placement and editable rooms** — Closed 2026-12-19  
+  Position a blank cube, describe a room, apply the proposed design and edit one generated item without changing its neighbors.
+  Room and item edits retain separate IDs. Public release testing remains open under CP10.
 
 ## System status
 
 ### G01 · World — Partial 
 
-Players and autonomous residents can use stacked floors, bridges, ramps, stairs and elevated portals. Paths account for clearance and door conditions. Resident height persists through streaming and save restoration. Actors can share a space with one another. Enemies still use their own movement.
+Players and autonomous residents can use stacked floors, bridges, ramps, stairs and elevated portals. Paths account for clearance and door conditions. Resident height persists through streaming and save restoration. Actors can share a space with one another. Enemies still use their own movement. Use Shift and left-drag to place objects. Moving a room also moves its contents.
 
 - [x] Portal-linked zones · CP01 · 2026-12-18
 - [x] Active region unloading · CP01 · 2026-12-18
@@ -128,6 +127,8 @@ Players and autonomous residents can use stacked floors, bridges, ramps, stairs 
 - [x] Resume a climb after saving or leaving the area · CP09 · 2026-12-19  A save midway up the stairs restores the actor at the saved height. A streamed resident can finish a trip offscreen and return to the upper level. The district test preserved 8,481 props and added a route to an existing project. Evidence · travel_integration_test, district_patrol
 - [x] Measure the distance to someone above or below you · CP09 · 2026-12-19  Witness and interaction range account for vertical separation. A short-range witness on a higher floor ignores an event directly below. Range alone does not model acoustics. Evidence · travel_integration_test, travel_sim_test
 - [x] Exercise four building styles in one simulation · CP09 · 2026-12-19  All 48 guides reached their highest room and returned to their starting point. Each ran in a separate zone, one per building, with a support check at each simulation step. Evidence · tower_patrols
+- [x] Place objects with the cursor · CP11 · 2026-12-19  Hold Shift and drag an object with the left mouse button. Hold Ctrl to snap or press Esc to cancel. Drag on empty space with Shift to pan the camera. Evidence · stage_gizmo_test, room_studio_test
+- [x] Move a room and its contents together · CP11 · 2026-12-19  Move, lift or turn a room to carry its props with it. Changing the footprint adjusts their spacing. Select a prop to edit it independently. Evidence · room_group_test, stage_gizmo_test, room_studio_test
 
 **Qualification pending**  Traverse a densely authored district on target hardware. Check collision, actor continuity, frame-time percentiles and memory at cell boundaries.
 
@@ -135,11 +136,11 @@ Players and autonomous residents can use stacked floors, bridges, ramps, stairs 
 
 **Closure test**  Traverse a dense authored district and cross cell boundaries without a loading cut. Verify collision, continuous NPCs, bounded memory and frame-time percentiles on declared target hardware.
 
-**Evidence**  `regions`, `graph_test`, `walk_test`, `habitat_test`, `art_test`, `district_walk_test`, `stream_test`, `tidewatch_test`, `daylight_test`, `language_test`, `timeline_test`, `profile_test`, `terrain_test`, `architecture_test`, `highland_test`, `render_terrain`, `samples`, `nav_tiles_test`, `lod_test`, `render_occlusion`, `render_lod`, `partition_scale_test`, `partition_store_test`, `partition_play_test`, `page_cache_test`, `partition_tools_test`, `partition_studio_test`, `walkthrough_test`, `partition_compatibility`, `page_lens_test`, `focus_desk_test`, `focus_render`, `focus_plan_test`, `focus_examples`, `levels_geometry_test`, `geometry_test`, `levels_english_test`, `levels_routes_test`, `tower_climbs`, `levels_studio_test`, `levels_player_test`, `levels_examples_test`, `levels_district_test`, `high_line`, `travel_solver_test`, `travel_clearance_test`, `travel_sim_test`, `travel_english_test`, `travel_portal_test`, `travel_integration_test`, `district_patrol`, `tower_patrols`
+**Evidence**  `regions`, `graph_test`, `walk_test`, `habitat_test`, `art_test`, `district_walk_test`, `stream_test`, `tidewatch_test`, `daylight_test`, `language_test`, `timeline_test`, `profile_test`, `terrain_test`, `architecture_test`, `highland_test`, `render_terrain`, `samples`, `nav_tiles_test`, `lod_test`, `render_occlusion`, `render_lod`, `partition_scale_test`, `partition_store_test`, `partition_play_test`, `page_cache_test`, `partition_tools_test`, `partition_studio_test`, `walkthrough_test`, `partition_compatibility`, `page_lens_test`, `focus_desk_test`, `focus_render`, `focus_plan_test`, `focus_examples`, `levels_geometry_test`, `geometry_test`, `levels_english_test`, `levels_routes_test`, `tower_climbs`, `levels_studio_test`, `levels_player_test`, `levels_examples_test`, `levels_district_test`, `high_line`, `travel_solver_test`, `travel_clearance_test`, `travel_sim_test`, `travel_english_test`, `travel_portal_test`, `travel_integration_test`, `district_patrol`, `tower_patrols`, `stage_gizmo_test`, `room_studio_test`, `room_group_test`
 
 ### G02 · 3D modeling — Closed 2026-12-18
 
-English descriptions can create and revise single-story buildings, fitted humanoids, procedural instruments and static GLB props. Asset counts cover actors, enemies and props in their starting zones. The Soundhouse trial passed on both revisions. This acceptance covers individual models. See G14 for collection production and art review.
+English descriptions can create and revise single-story buildings, fitted humanoids, procedural instruments and static GLB props. Asset counts cover actors, enemies and props in their starting zones. The Soundhouse trial passed on both revisions. This acceptance covers individual models. See G14 for collection production and art review. A selected cube can become a walkable room. Each generated prop has a separate ID.
 
 - [x] Inspectable props with stable IDs · CP01 · 2026-12-18
 - [x] Procedural architecture and character kit · CP01 · 2026-12-18
@@ -149,6 +150,8 @@ English descriptions can create and revise single-story buildings, fitted humano
 - [x] Interior and environment construction tools · CP05C · 2026-12-18  Describe and revise a studio, workshop, lodge or gallery. Set footprint, wall height, entrances, windows, a divider, roof and colors. Each building has one rectangular story. Inspect the cutaway and review the terrain underneath before applying changes. Evidence · architecture_test, terrain_test, highland_test, site_roles_test
 - [x] Rigging, retargeting, geometry budgets and variations · CP05F · 2026-12-18  Grove humanoids now have independent width and leg controls, two mesh detail levels and one head, back or hand accessory. Four portable upper-body gestures adapt to different proportions. Zone triangle limits count the highest authored detail for every placed model. Evidence · fitting_test, retarget_test, fitting_english_test, geometry_test, geometry_budget_test, modeling_trial_test
 - [x] Model counts and enforceable scene budgets · CP05F · 2026-12-18  Use English to cap the triangles in a zone. See the largest contributors and spare capacity. Over-budget proposals are rejected before saving. The focused editor reads complete records in the destination zone and rechecks every capped zone on publication. Limits exclude scenery generated from the environment, effects, shadows and lower detail bands. Evidence · geometry_test, geometry_budget_test, lineup_test, focus_examples, cast_scale
+- [x] Resize a cube on each axis · CP11 · 2026-12-19  Drag Width, Height or Depth. The rendered box, collision shape and route checks use the new dimensions. Evidence · stage_gizmo_test, box_size_test
+- [x] Turn a cube into a furnished room · CP11 · 2026-12-19  The room keeps the cube’s ID and position. Each furnishing gets a unique ID, including repeated objects. The room can use different floor and wall finishes. Evidence · room_design_test, furniture_test, box_size_test, room_studio_test
 
 **Acceptance evidence**  Soundhouse passed 79 checks with combat, inventory, journal and progression off. Both saved versions supported a 14 m walk through the gallery, correctly placed walls and doorways, hand contact with the instrument, a moving baton and the same three linked interactions. This covers Grove’s native geometry and humanoids.
 
@@ -156,7 +159,7 @@ English descriptions can create and revise single-story buildings, fitted humano
 
 **Closure test**  Create a previously unseen building, articulated actor and interactive prop from descriptions. Revise each without breaking the collider, attachments, navigation or links.
 
-**Evidence**  `art_test`, `studio_test`, `english_test`, `forge_test`, `archive_walk_test`, `production_ui_test`, `samples`, `architecture_test`, `terrain_test`, `highland_test`, `site_roles_test`, `fitting_test`, `retarget_test`, `fitting_english_test`, `geometry_test`, `geometry_budget_test`, `modeling_trial_test`, `lineup_test`, `focus_examples`, `cast_scale`
+**Evidence**  `art_test`, `studio_test`, `english_test`, `forge_test`, `archive_walk_test`, `production_ui_test`, `samples`, `architecture_test`, `terrain_test`, `highland_test`, `site_roles_test`, `fitting_test`, `retarget_test`, `fitting_english_test`, `geometry_test`, `geometry_budget_test`, `modeling_trial_test`, `lineup_test`, `focus_examples`, `cast_scale`, `stage_gizmo_test`, `box_size_test`, `room_design_test`, `furniture_test`, `room_studio_test`
 
 ### G03 · Textures — Closed 2026-12-18
 
@@ -306,7 +309,7 @@ Fit body proportions, change gestures and props, or direct a speaker or one line
 
 ### G10 · AI specialists — Partial 
 
-Thirty game-design profiles and one editor-only profile share a configuration file. Focused proposals are scoped to one object. View controls are separate from game data. Pattern-based English works offline. The atlas specialist can change project texture settings independently of object appearance. The acting specialist edits expression and intensity on one named actor or line. Plan & test combines supported instructions across scenes. It shows dependencies and repairs, checks playable routes and commits a reviewed draft as one change. Optional local inference handles constrained tours and assigned specialist work. The structures role can propose English construction commands or structured edits using the active selection. The checkpoint tested the integration with supplied responses. The level, animation, simulation and resident specialists can propose actor placement, routines and reactions on named surfaces. Their response handling has been tested with scripted replies. A desktop setup panel can route a specialist, a team or a plan to a creator’s eligible ChatGPT account, Ollama or a local GGUF bridge. CP10 validated the account flow with simulated responses only.
+Thirty game-design profiles and one editor-only profile share a configuration file. Focused proposals are scoped to one object. View controls are separate from game data. Pattern-based English works offline. The atlas specialist can change project texture settings independently of object appearance. The acting specialist edits expression and intensity on one named actor or line. Plan & test combines supported instructions across scenes. It shows dependencies and repairs, checks playable routes and commits a reviewed draft as one change. Optional local inference handles constrained tours and assigned specialist work. The structures role can propose English construction commands or structured edits using the active selection. The checkpoint tested the integration with supplied responses. The level, animation, simulation and resident specialists can propose actor placement, routines and reactions on named surfaces. Their response handling has been tested with scripted replies. A desktop setup panel can route a specialist, a team or a plan to a creator’s eligible ChatGPT account, Ollama or a local GGUF bridge. CP10 validated the account flow with simulated responses only. A room proposal can specify a layout and custom assemblies. Grove assigns the IDs.
 
 - [x] Role-specific instructions and permissions · CP01 · 2026-12-18
 - [x] Scoped context and local inference · CP01 · 2026-12-18
@@ -334,6 +337,7 @@ Thirty game-design profiles and one editor-only profile share a configuration fi
 - [x] Give the model a focused way to edit resident movement · CP09 · 2026-12-19  The four roles use selected records, available surfaces and editing conventions. Structured replies and four-role team routing were tested with supplied responses. Live creative interpretation remains unmeasured. Evidence · travel_english_test
 - [x] Connect a specialist through a ChatGPT plan · CP10 · 2026-12-19  Opt-in browser setup and a shared model for individual, team and planned edits. Local protocol tests cover identity, consent, model selection, errors and proposal routing. A live session remains untested. Evidence · plan_connection_test, creator_setup_test
 - [x] Select a local model without editing a config file · CP10 · 2026-12-19  List available models, test the connection and choose a local service in Studio. Setup was exercised with local fixtures. Weights are separate. Evidence · creator_setup_test, creator_interface
+- [x] Preview a model’s room layout · CP11 · 2026-12-19  The model can describe room dimensions, doors and individual items in room coordinates. Grove checks the layout and assigns IDs before applying the proposal. Tests used scripted replies. Evidence · room_model_test, room_design_test
 
 **Qualification pending**  Human review of fresh multi-scene requests and long-running edits. Verify that inferred interactions and repairs match the author's intent and preserve unrelated work over many revisions.
 
@@ -341,7 +345,7 @@ Thirty game-design profiles and one editor-only profile share a configuration fi
 
 **Closure test**  Give one paragraph describing a new multi-location quest. Have the engine plan, delegate, build, run, repair and report it repeatedly on unseen prompts with human review and no unauthorized edits.
 
-**Evidence**  `model_test`, `bridge`, `studio_test`, `workspace_test`, `brief_test`, `brief_studio_test`, `district_walk_test`, `cli`, `language_test`, `config_test`, `timeline_test`, `daylight_test`, `production_test`, `production_ui_test`, `campaign_test`, `specialists_test`, `garden_test`, `site_roles_test`, `partition_language_test`, `partition_studio_test`, `focus_english_test`, `focus_plan_test`, `rig_specialist_test`, `fitting_english_test`, `atlas_specialist_test`, `texture_english_test`, `acting_specialist_test`, `expression_english_test`, `planner_test`, `plan_model_test`, `plan_trials`, `plan_live`, `plan_long`, `plan_studio_test`, `plan_render`, `plan_play_test`, `levels_english_test`, `travel_english_test`, `plan_connection_test`, `creator_setup_test`, `creator_interface`
+**Evidence**  `model_test`, `bridge`, `studio_test`, `workspace_test`, `brief_test`, `brief_studio_test`, `district_walk_test`, `cli`, `language_test`, `config_test`, `timeline_test`, `daylight_test`, `production_test`, `production_ui_test`, `campaign_test`, `specialists_test`, `garden_test`, `site_roles_test`, `partition_language_test`, `partition_studio_test`, `focus_english_test`, `focus_plan_test`, `rig_specialist_test`, `fitting_english_test`, `atlas_specialist_test`, `texture_english_test`, `acting_specialist_test`, `expression_english_test`, `planner_test`, `plan_model_test`, `plan_trials`, `plan_live`, `plan_long`, `plan_studio_test`, `plan_render`, `plan_play_test`, `levels_english_test`, `travel_english_test`, `plan_connection_test`, `creator_setup_test`, `creator_interface`, `room_model_test`, `room_design_test`
 
 ### G11 · World memory — Closed 2026-12-18
 
@@ -517,7 +521,7 @@ New reusable components run generated GDScript functions and spatial shaders. En
 
 ### G17 · Public release — Partial 
 
-The desktop packages include the editor, a blank starting project, a local guide and a player for the host platform. Linux passed a clean installation and standalone launch. The other builds await native trials. No public channel is live.
+The MIT source is public at https://github.com/alutterb/grove. CP10 verified a Linux installation and standalone launch. Signed downloads, published release checksums, private reporting and the moderated update cycle remain open.
 
 - [x] Install Studio without a separate Godot download · CP10 · 2026-12-19  Self-contained platform packages. The Linux pilot used a Unicode profile, preserved existing data, detected tampering and ran an exported player. Other operating systems still need launch tests. Evidence · linux_install_pilot
 - [x] Go from an empty sky to a first playable goal · CP10 · 2026-12-19  Preview an optional Firefly Grove lesson, change an object and play. The guide keeps the example separate from saved work until you apply it. Evidence · welcome_test, creator_interface
@@ -532,7 +536,7 @@ The desktop packages include the editor, a blank starting project, a local guide
 
 **Qualification pending**  A public release still needs signed downloads, account and device trials and a staffed support path.
 
-**Next**  Start a small external alpha on Linux, verify other platforms natively and collect consented, anonymous session notes.
+**Next**  Verify private reporting and release checksums. Run native desktop trials, sign distribution builds and collect feedback from independent creators.
 
 **Closure test**  On clean supported desktops, independent creators install Grove, create a game, reopen it, recover an edit and share a working export. Verify live plan access, downloads and support.
 

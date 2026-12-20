@@ -9,6 +9,7 @@ const OLLAMA = "http://127.0.0.1:11434"
 const BRIDGE = "http://127.0.0.1:4389"
 const TABLES = ["zones","actors","props","dialogue","quests","items","factions","enemies","goals"]
 const AssemblyModel=preload("res://addons/grove/assembly_model.gd")
+const RoomModel=preload("res://addons/grove/room_model.gd")
 const Production = preload("res://addons/grove/production.gd")
 const Lore = preload("res://runtime/lore.gd")
 const Decisions = preload("res://addons/grove/memory_english.gd")
@@ -69,6 +70,7 @@ static func role_for(text:String, scope:Dictionary = {}, world:Dictionary = {}) 
 	# A quote is content. A word like 'rust' inside a line is not a texture request.
 	var quoted = RegEx.create_from_string("\"[^\"]*\"|“[^”]*”")
 	words = quoted.sub(words," line ",true)
+	if RoomModel.wants(words,world,scope):return "structures"
 	if table=="props" and AssemblyModel.wants(words):return "sculpting"
 	if scope.get("table","") in ["actors","dialogue"] and _has(words,"(?:facial )?expression|smile|frown|(?:look|sound|seem|feel) (?:more |less |a little |very )?(?:neutral|happy|sad|angry|surprised|worried|curious)"):return "acting"
 	if _has(words,"(?:texture|atlas) (?:streaming|atlas|layers?|budget|memory|resolution|compression|stats|statistics|monitor|overlay|radius|uploads?|size)|(?:raw|compressed|zstd) textures|(?:stream|upload|prefetch) (?:[0-9]+ )?textures|layers? per (?:texture )?atlas|textures? per frame|texture streaming"): return "atlas"
@@ -220,6 +222,11 @@ static func _zone_context(scope:Dictionary,role:String) -> bool:
 	# The zone selector also supplies the active area for new records.
 	return scope.get("table") == "zones" and role != "writing"
 
+static func _single_target(w:Dictionary,scope:Dictionary,role:String)->bool:
+	if role in ROLES_FOCUSED:return not _zone_context(scope,role)
+	# Moving a selected furnishing must not translate the room or its siblings.
+	return role in ["level","structures"] and scope.get("table")=="props" and w.get("props",{}).get(scope.get("id",""),{}).has("room_id")
+
 static func check_scope(plan:Dictionary,scope:Dictionary,w:Dictionary,role:String) -> String:
 	if role in Campaign.ROLES: return Campaign.scope(plan,scope,role)
 	if role in Production.TARGETS:
@@ -233,7 +240,7 @@ static func check_scope(plan:Dictionary,scope:Dictionary,w:Dictionary,role:Strin
 		if scope.get("table","") in ["","zones","project"]:
 			return "" if plan.ops[0].get("op")=="project" else "Select an actor or faction to modify its behavior."
 		if scope.get("table") not in ["actors","factions"]: return "Select a zone, actor or faction for simulation edits."
-	elif scope.get("id","") == "" or not role in ROLES_FOCUSED or _zone_context(scope,role): return ""
+	elif scope.get("id","") == "" or not _single_target(w,scope,role): return ""
 	var focus = _target(w,scope,role)
 	if focus.is_empty(): return "Selection changed. Select that record again."
 	if not plan.get("ops") is Array or plan.ops.size() != 1: return "This specialist may edit only the selected record."
@@ -299,11 +306,14 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 
 # Both local and pasted plans use the same command compiler. Return ordinary
 # operations so the same permission, scope and whole-world checks still run.
-static func structure_plan(reply:Dictionary,w:Dictionary,scope:Dictionary={}) -> Dictionary:
+static func structure_plan(reply:Dictionary,w:Dictionary,scope:Dictionary={},text:String="") -> Dictionary:
 	if reply.has("error"):return reply
-	if reply.size()!=1:return {"error":"Return commands or ops as a single JSON field."}
+	if reply.size()!=1:return {"error":"Return a room, commands or ops as a single JSON field."}
 	var plan=reply
-	if not reply.has("ops"):
+	if reply.has("room") or reply.has("item") or RoomModel.wants(text,w,scope):
+		plan=RoomModel.plan(reply,w,scope)
+		if plan.has("error"):return plan
+	elif not reply.has("ops"):
 		var lines=[reply.command] if reply.has("command") else reply.get("commands")
 		if not lines is Array or lines.is_empty() or lines.size()>256:
 			return {"error":"Return an array of 1 to 256 Grove commands."}
@@ -317,6 +327,7 @@ static func structure_plan(reply:Dictionary,w:Dictionary,scope:Dictionary={}) ->
 	return {"error":error} if error else plan
 
 static func _structure_query(text:String,w:Dictionary,scope:Dictionary,cfg:Dictionary)->String:
+	if RoomModel.wants(text,w,scope):return RoomModel.query(text,w,scope)
 	var task="""Return {"commands":["..."]} only. One Grove instruction per string. Use the requested names and dimensions. Examples illustrate syntax only.
 Build a 10 by 8 gallery room named Hall at (0, -8) at elevation 4.
 Build a 4 by 8 staircase named Steps at (0, 0) from elevation 0 to 4 facing north.
@@ -340,6 +351,7 @@ Reset the elevation of Lamp.
 Start in Main at (0, -8) at elevation 4.
 Set the arrival elevation of Gate to 4.
 """
+	if _single_target(w,scope,"structures"):task+="Only edit the selected prop "+scope.id+".\n"
 	return task+"Permissions: "+_grants(cfg)+"\nScene: "+_context(text,w,scope)+"\nRequest: "+text
 
 static func _full(text:String,w:Dictionary,scope:Dictionary,role:String,cfg:Dictionary) -> String:
@@ -387,7 +399,7 @@ Allowed permissions override all examples and schemas above: %s.
 		task = task.replace("between -45 and 45","within ±"+str(preload("res://runtime/settings.gd").extent(w)))
 		task += "Optional project.simulation: start 0..1439, rate 0..60 game minutes per second, step 0.1..10, navigation, daylight and factions booleans, clearance 0.4..1.5, streaming {enabled:bool,size:8..64,radius:1..4,prefetch:radius..6,budget:1..128,extent:45..1024}. Actors may set speed 0.1..8, schedule [{at:minute,zone:id,pos:[x,z],activity:string}] sorted by minute, reaction {flag:id,value:bool,zone:id,pos:[x,z],activity:string}. Factions may set links {other_id:percentage} and drift per hour, both signed integers up to 100. Preserve unrelated fields.\n"
 	var focus = _target(w,scope,role)
-	if not focus.is_empty() and role in ROLES_FOCUSED and not _zone_context(scope,role):
+	if not focus.is_empty() and _single_target(w,scope,role):
 		task += "Return exactly one patch on %s/%s.\n" % [focus.table,focus.id]
 	if role in Production.TARGETS:
 		var key=Production.field(role,scope.get("table",""))
@@ -620,7 +632,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if not reply.get("raw") is String or doc.parse(reply.raw) != OK or not doc.data is Dictionary:
 		return {"error":"Expected a JSON object from the selected model. Simplify the edit."}
 	var plan = doc.data
-	if role=="structures":return structure_plan(plan,w,scope)
+	if role=="structures":return structure_plan(plan,w,scope,text)
 	if role in Campaign.ROLES:
 		plan=Campaign.compile(plan,w,scope,role)
 		if plan.has("error"): return plan

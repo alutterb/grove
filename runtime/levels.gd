@@ -8,11 +8,15 @@ const SHAPES = ["room","deck","bridge","stairs","ramp","tunnel"]
 const SIDES = ["front","right","back","left"]
 const SLOPES = ["stairs","ramp"]
 const ENCLOSED = ["room","tunnel"]
+const FINISHES = ["wood","stone","brick","metal","marble","plain"]
 const DOOR = 2.4
 const WALL = 0.18
 const RAIL = 0.12
 const SLAB = 0.18
 const GUARD = 1.05
+
+static func is_room(obj:Variant)->bool:
+	return obj is Dictionary and obj.get("kind")=="level" and obj.get("level") is Dictionary and obj.level.get("shape")=="room"
 
 static func _range(v:Variant,lo:float,hi:float)->bool:
 	return (v is int or v is float) and is_finite(v) and v>=lo and v<=hi
@@ -20,9 +24,13 @@ static func _range(v:Variant,lo:float,hi:float)->bool:
 static func validate(spec:Variant)->String:
 	if not spec is Dictionary: return "Supply the shape, width, depth and rise of the level."
 	for k in spec:
-		if k not in ["shape","width","depth","rise"] and not DEFAULTS.has(k):
+		if k not in ["shape","width","depth","rise","floor_finish","wall_finish"] and not DEFAULTS.has(k):
 			return "Unknown level setting %s."%str(k)
 	if spec.get("shape") not in SHAPES: return "Choose a room, deck, bridge, ramp, stairs or tunnel."
+	for k in ["floor_finish","wall_finish"]:
+		if not spec.has(k): continue
+		if spec.shape!="room": return "Only rooms support %s."%k
+		if spec[k] not in FINISHES: return "Choose wood, stone, brick, metal, marble or plain for %s."%k
 	var minimum = 4 if spec.shape in ENCLOSED else 2
 	for k in ["width","depth"]:
 		if not _range(spec.get(k),minimum,64): return "Choose a %s of %d to 64 meters."%[k,minimum]
@@ -80,10 +88,10 @@ static func walls(p:Dictionary)->Array:
 			out.append({"pos":[at.x,at.y],"size":[span[1],face.thick],"yaw":yaw})
 	return out
 
-static func model(p:Dictionary,preview:bool=false)->Node3D:
+static func model(p:Dictionary,preview:bool=false,room_paint:Callable=Callable())->Node3D:
 	var builder=Kit.new()
 	builder.draw(p,DEFAULTS.merged(p.level,true),preview,_faces(p.level))
-	return builder.finish()
+	return builder.finish(room_paint)
 
 static func triangles(p:Dictionary)->int:
 	var builder=Kit.new()
@@ -93,6 +101,8 @@ static func triangles(p:Dictionary)->int:
 	return builder.count
 
 class Kit extends Architecture.Shell:
+	const TINTS={"wood":Color("e0c09d"),"stone":Color("d7d5cd"),"brick":Color("f1dbcd"),
+		"metal":Color("a6b5c4"),"marble":Color("fffbef"),"plain":Color("d4cebf")}
 	var count_only=false
 	var count=0
 	var width:float
@@ -145,6 +155,7 @@ class Kit extends Architecture.Shell:
 		root.add_child(body)
 		var palette=PALETTES[c.style]
 		outer=Color(p.get("color",palette[0]))
+		if c.has("wall_finish") and not p.has("color"): outer=TINTS[c.wall_finish]
 		wood=Color(palette[1])
 		accent=Color(palette[2])
 		top=Color(palette[3])
@@ -192,6 +203,11 @@ class Kit extends Architecture.Shell:
 				box(nose+UP*0.006,Vector3(width-0.35,0.009,0.043),accent)
 				if i%4==0:
 					box(nose+FRONT*0.035-UP*(step*0.5),Vector3(width*0.26,0.039,0.009),lantern,"Lamps")
+			return
+		if c.has("floor_finish"):
+			# One continuous surface above terrain, below the contact shadows.
+			# The finish supplies its own seams without raised style inlays.
+			box(-UP*0.008,Vector3(width,0.024,depth),TINTS[c.floor_finish].darkened(0.12),"Floor")
 			return
 		var pitch={"studio":0.78,"lodge":0.36,"workshop":0.59,"gallery":1.4}[c.style]
 		var n=ceili(run/pitch)
@@ -269,7 +285,7 @@ class Kit extends Architecture.Shell:
 
 	func wall(x:float,y:float,w:float,h:float):
 		hit(wall_basis*Vector3(x,y,offset),Vector3(w,h,WALL),wall_basis)
-		panel(x,y,0,w,h,WALL,outer,"Surface")
+		panel(x,y,0,w,h,WALL,outer,"Wall" if c.has("wall_finish") else "Surface")
 
 	# Each bay is repeated on both the interior and the exterior. Keep
 	# decorations above the lintel or within the footprint of a solid pier.
@@ -364,13 +380,21 @@ class Kit extends Architecture.Shell:
 			box(pt-UP*0.054,Vector3(width-WALL*2,0.108,0.22),wood)
 			box(pt-UP*0.116,Vector3(width*0.47,0.025,0.12),lantern,"Lamps")
 
-	func finish()->Node3D:
+	func finish(room_paint:Callable)->Node3D:
 		for group in batches:
-			var material=StandardMaterial3D.new()
-			material.vertex_color_use_as_albedo=true
-			material.vertex_color_is_srgb=true
-			material.roughness=0.85
-			if group.begins_with("Lamps"): material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			var material:StandardMaterial3D
+			# Explicit surface finishes keep their own batches and take
+			# precedence over an optional whole-prop finish.
+			if group=="Floor" and room_paint.is_valid():
+				material=room_paint.call(c.floor_finish)
+			elif group.begins_with("Wall") and room_paint.is_valid():
+				material=room_paint.call(c.wall_finish)
+			else:
+				material=StandardMaterial3D.new()
+				material.vertex_color_use_as_albedo=true
+				material.vertex_color_is_srgb=true
+				material.roughness=0.85
+				if group.begins_with("Lamps"): material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 			var batch:SurfaceTool=batches[group]
 			batch.set_material(material)
 			batch.index()

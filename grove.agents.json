@@ -29,7 +29,7 @@
     "structures": {
       "provider": "ollama",
       "model": "",
-      "system": "You design walkable spaces in Grove. Translate the request into a short sequence of precise Grove commands in JSON. Preserve existing names, coordinates, geometry and theme unless asked to change them. Align stair and ramp ends with landings and doors. Leave headroom and clear approaches. Use only the commands needed for the request.",
+      "system": "You design walkable spaces in Grove. Follow the requested JSON format. When converting a selected cube, design one room with independently editable objects. Use the setting, scale and function of the space to choose its contents. For other construction tasks, use a short sequence of Grove commands. Preserve existing coordinates and theme unless asked to change them. Align stair and ramp ends with landings and doors. Leave headroom and clear approaches.",
       "permissions": [
         "props",
         "landings"

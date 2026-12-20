@@ -146,10 +146,14 @@ static func _mesh_size(p:Dictionary)->Vector2:
 	var dims:Vector3 = factory.size_of(p.mesh)
 	return Vector2(dims.x,dims.z)
 
+static func kit_size(p:Dictionary)->Vector2:
+	if p.has("box_size"): return Vector2(p.box_size[0],p.box_size[2])
+	return SIZE.get(p.get("kind",""),Vector2.ZERO)
+
 ## Conservative, orientation-independent blocker radius for streaming.
 static func radius(p:Dictionary)->float:
 	var kind = p.get("kind","")
-	var size:Vector2 = SIZE.get(kind,Vector2.ZERO)
+	var size:Vector2 = kit_size(p)
 	match kind:
 		"level": return Levels.radius(p)
 		"building": return Architecture.radius(p)
@@ -199,11 +203,15 @@ func setup(state)->void:
 	ids.sort()
 	for id in ids:
 		var p = state.world.props[id]
+		if not p.get("solid",true): continue
 		var k = p.kind
 		var scale = float(p.get("scale",1.0))
 		if p.has("elevation"):
 			var site=Terrain.height(state.world.zones[p.zone],_pt(p.pos),_extent)
 			var rise=p.elevation-site
+			# A sized block can sit entirely below a flat ground plane.
+			# Uneven terrain may expose an edge, so retain it conservatively.
+			if p.has("box_size") and not _surfaces.has(p.zone) and rise+p.box_size[1]*scale<=0: continue
 			if rise>=2.05:
 				if k=="portal":_blocked_doors[id]=true
 				continue
@@ -245,7 +253,7 @@ func setup(state)->void:
 			var bounds=_insert(p,_mesh_size(p))
 			if Fitted.enabled(p.mesh):bounds.fitted=p
 		elif _enabled and SIZE.has(k):
-			_insert(p,SIZE[k])
+			_insert(p,kit_size(p))
 
 # On terrain the actor's ground level may rise above the prop base. Bound
 # this rise with the highest vertex of every overlapping terrain triangle.

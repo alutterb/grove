@@ -236,6 +236,7 @@ static func make(def:Dictionary) -> Node3D:
 	instance.name="Solid"
 	instance.mesh=solid_mesh(def)
 	root.add_child(instance)
+	if not def.get("solid",true):return root
 	var body=StaticBody3D.new()
 	var shape=CollisionShape3D.new()
 	if Fitted.enabled(def.mesh):

@@ -6,7 +6,7 @@
   "arch": "x86_64",
   "python": "3.12.16",
   "fixture_sha256": "eda28fad2c4e47c0b8a4222709c65cd28b6f4f3de3b15d3081b8104b04d75d96",
-  "source_sha256": "3de4dbf1087f40f1d599d99cb6bb1bb4e5e6410d0a21d89ee2880505e24e33a5",
+  "source_sha256": "824224c1989e57ca111008f067bf72c152151419e1572ee3afb99e5ab54f621c",
   "scale": true,
   "live_models": [],
   "only": null,
@@ -337,6 +337,28 @@
       ],
       "passed": true,
       "output": "Balance • pilot • 207 ticks, 64 HP left, 8 shots, 2 reloads, 4 hits received\nBalance • warden • 273 ticks, 51 HP left, 10 shots, 3 reloads, 7 hits received\nBalance 13 checks, 0 failures"
+    },
+    {
+      "test": "box_size_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/box_size_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Box sizes and room finishes · 114 checks, 0 failures"
     },
     {
       "test": "brief_studio_test",
@@ -1034,7 +1056,7 @@
         }
       ],
       "passed": true,
-      "output": "Last Relay quest search • 26.6 ms\n7 / 7 quest stages reached · 213 states checked\nLogic only. Assumes free movement within zones and victory in combat. World time stays at spawn. Timers advance only at explicit waits. Actor schedules, geometry and combat difficulty are untested.\nStage ledger.inspect · Reached in 2 steps\nEnding ledger.learned · Reached in 5 steps\nEnding water.canal · Reached in 9 steps\nStage water.choose · Reached in 8 steps\nStage water.find · Reached in 2 steps\nEnding water.ridge · Reached in 9 steps\nEnding water.shared · Reached in 17 steps\nEXPLORER TESTS • 163 checks, 0 failures"
+      "output": "Last Relay quest search • 22.7 ms\n7 / 7 quest stages reached · 213 states checked\nLogic only. Assumes free movement within zones and victory in combat. World time stays at spawn. Timers advance only at explicit waits. Actor schedules, geometry and combat difficulty are untested.\nStage ledger.inspect · Reached in 2 steps\nEnding ledger.learned · Reached in 5 steps\nEnding water.canal · Reached in 9 steps\nStage water.choose · Reached in 8 steps\nStage water.find · Reached in 2 steps\nEnding water.ridge · Reached in 9 steps\nEnding water.shared · Reached in 17 steps\nEXPLORER TESTS • 163 checks, 0 failures"
     },
     {
       "test": "expression_english_test",
@@ -1122,7 +1144,7 @@
         }
       ],
       "passed": true,
-      "output": "FIRST_GAME tin_orchard\nFIRST_GAME_STUDIO {\"bytes\":817920,\"changes\":27,\"elapsed_ms\":5429,\"id\":\"tin_orchard\",\"pack_sha256\":\"c0d3cb3dcac30639d72b3b12043d0023dec2dcb8dc04d4167155eec32f48398c\",\"rows\":[\"World validated · Zones 1 · Props 16\",\"Found props.press in Main.\",\"3 items.\",\"5.18 of 30 s · 9.06 m · 4 interactions.\"],\"title\":\"Tin Orchard\",\"world_revision\":\"b5fed791dc4520e3e4413741e920272fedfa08d8b0dd5a45519797caa644f9ea\"}\nFIRST_GAME paper_moon\nFIRST_GAME_STUDIO {\"bytes\":818688,\"changes\":21,\"elapsed_ms\":8663,\"id\":\"paper_moon\",\"pack_sha256\":\"bc8fa9272c18b370684faff3d76af39b4fe2751335afcb0fec1f4f9233153e7d\",\"rows\":[\"World validated · Zones 1 · Props 9\",\"Found actors.orla in Main.\",\"1 quest.\",\"0.97 of 20 s · 2.01 m · 2 interactions.\",\"0.97 of 20 s · 2.01 m · 2 interactions.\"],\"title\":\"Paper Moon\",\"world_revision\":\"6c8d54db3e13f90786519843ca66cf2e09372bb92c21a8c9a3b9c22865e6e4d1\"}\nFIRST_GAME bell_sprint\nFIRST_GAME_STUDIO {\"bytes\":818336,\"changes\":24,\"elapsed_ms\":6166,\"id\":\"bell_sprint\",\"pack_sha256\":\"aa66bbef500cadd10c68bcd62b6c2ff048a0d411d63d77de005bfff93a9c1d5d\",\"rows\":[\"World validated · Zones 1 · Props 17\",\"Start and portal arrivals passed the floor and clearance check.\",\"Found props.go in Main.\",\"11.93 of 14 s · 33.93 m across 4 stops · 4.00 m elevation\"],\"title\":\"Bell Sprint\",\"world_revision\":\"7658806534f9a5d2e3476cc8c9f1b618adbb900aebb807e68c9b918e14f4585a\"}\nFirst games · 79 checks, 0 failures"
+      "output": "FIRST_GAME tin_orchard\nFIRST_GAME_STUDIO {\"bytes\":821280,\"changes\":27,\"elapsed_ms\":6402,\"id\":\"tin_orchard\",\"pack_sha256\":\"b185ff23927d13c7bf5123d0b0546e5c1d1a5b6415f0893772cff183ea272943\",\"rows\":[\"World validated · Zones 1 · Props 16\",\"Found props.press in Main.\",\"3 items.\",\"5.18 of 30 s · 9.06 m · 4 interactions.\"],\"title\":\"Tin Orchard\",\"world_revision\":\"b5fed791dc4520e3e4413741e920272fedfa08d8b0dd5a45519797caa644f9ea\"}\nFIRST_GAME paper_moon\nFIRST_GAME_STUDIO {\"bytes\":822048,\"changes\":21,\"elapsed_ms\":9524,\"id\":\"paper_moon\",\"pack_sha256\":\"3e999b3e4dda9075b2f9d7442f7ed42169567c97aa6e17d30eda65247940e081\",\"rows\":[\"World validated · Zones 1 · Props 9\",\"Found actors.orla in Main.\",\"1 quest.\",\"0.97 of 20 s · 2.01 m · 2 interactions.\",\"0.97 of 20 s · 2.01 m · 2 interactions.\"],\"title\":\"Paper Moon\",\"world_revision\":\"6c8d54db3e13f90786519843ca66cf2e09372bb92c21a8c9a3b9c22865e6e4d1\"}\nFIRST_GAME bell_sprint\nFIRST_GAME_STUDIO {\"bytes\":821696,\"changes\":24,\"elapsed_ms\":5740,\"id\":\"bell_sprint\",\"pack_sha256\":\"183b4ab80bada3002a0736d46c7101a3a2cc528863fa6b1d1d3515b6aca778cb\",\"rows\":[\"World validated · Zones 1 · Props 17\",\"Start and portal arrivals passed the floor and clearance check.\",\"Found props.go in Main.\",\"11.93 of 14 s · 33.93 m across 4 stops · 4.00 m elevation\"],\"title\":\"Bell Sprint\",\"world_revision\":\"7658806534f9a5d2e3476cc8c9f1b618adbb900aebb807e68c9b918e14f4585a\"}\nFirst games · 79 checks, 0 failures"
     },
     {
       "test": "fitted_test",
@@ -1144,7 +1166,7 @@
         }
       ],
       "passed": true,
-      "output": "Fitted navigation · 384 generated props · setup 4464 µs · first sweep 21758 µs · 1000 repeated sweeps 44368 µs\nFitted collision · 190 checks, 0 failures"
+      "output": "Fitted navigation · 384 generated props · setup 4549 µs · first sweep 17659 µs · 1000 repeated sweeps 52863 µs\nFitted collision · 190 checks, 0 failures"
     },
     {
       "test": "fitting_english_test",
@@ -1295,6 +1317,28 @@
       ],
       "passed": true,
       "output": "Mesh forge • 247 checks, 0 failures"
+    },
+    {
+      "test": "furniture_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/furniture_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Furniture · 270 checks, 0 failures"
     },
     {
       "test": "fuzz_test",
@@ -1472,7 +1516,7 @@
         }
       ],
       "passed": true,
-      "output": "5,000 extra props across 50 zones · validation 80.60 ms · index build 156.74 ms · lookup 21.20 ms · references 0.70 us\nGrove graph: 102 checks, 0 failed"
+      "output": "5,000 extra props across 50 zones · validation 210.44 ms · index build 461.30 ms · lookup 27.00 ms · references 0.68 us\nGrove graph: 102 checks, 0 failed"
     },
     {
       "test": "habitat_test",
@@ -1846,7 +1890,7 @@
         }
       ],
       "passed": true,
-      "output": "Living benchmark | 2048 actors, 180 ticks at 1/60 s, 1 s coarse step, straight paths, simulation only | Godot static memory, world +5.59 MiB\n  64 active, 1984 coarse | setup 400.9 ms, runtime +10.12 MiB | tick mean 23.817, p95 69.729, max 149.270 ms | near/far updates 11520/16192, routes 4032, deferred attempts 29888, pending 1920\n  2048 active, 0 coarse | setup 415.8 ms, runtime +10.28 MiB | tick mean 31.526, p95 55.672, max 166.937 ms | near/far updates 368640/0, routes 4096, deferred attempts 63488, pending 0\nLiving benchmark: 30 checks, 0 failed"
+      "output": "Living benchmark | 2048 actors, 180 ticks at 1/60 s, 1 s coarse step, straight paths, simulation only | Godot static memory, world +5.59 MiB\n  64 active, 1984 coarse | setup 144.8 ms, runtime +10.12 MiB | tick mean 8.811, p95 12.662, max 29.353 ms | near/far updates 11520/16192, routes 4032, deferred attempts 29888, pending 1920\n  2048 active, 0 coarse | setup 148.3 ms, runtime +10.28 MiB | tick mean 37.182, p95 67.627, max 190.216 ms | near/far updates 368640/0, routes 4096, deferred attempts 63488, pending 0\nLiving benchmark: 30 checks, 0 failed"
     },
     {
       "test": "locale_test",
@@ -1912,7 +1956,7 @@
         }
       ],
       "passed": true,
-      "output": "Campaign lore · 10004 facts · 4318520 bytes · index 490.9 ms · 100 sparse concept lookups 2.9 ms · first hit role_8427\nWorld memory · 191 checks, 0 failures"
+      "output": "Campaign lore · 10004 facts · 4318520 bytes · index 429.4 ms · 100 sparse concept lookups 3.0 ms · first hit role_8427\nWorld memory · 191 checks, 0 failures"
     },
     {
       "test": "memory_test",
@@ -2064,7 +2108,7 @@
         }
       ],
       "passed": true,
-      "output": "Navigation 2048 m, 1001 props, 7 box tests, cold 521 us, 1000 cached 9102 us\nNavigation: 574 checks, 0 failed"
+      "output": "Navigation 2048 m, 1001 props, 7 box tests, cold 642 us, 1000 cached 4641 us\nNavigation: 574 checks, 0 failed"
     },
     {
       "test": "page_cache_test",
@@ -2194,7 +2238,7 @@
         }
       ],
       "passed": true,
-      "output": "PACKED_ARCHIVE {\"bytes_read\":5812718,\"checks\":589,\"evictions\":95,\"failures\":0,\"longest_portal_us\":156925,\"peak_page_bytes\":388520,\"peak_pages\":4,\"peak_pinned\":6,\"portals\":96,\"reads\":99}\nPARTITION_SCALE {\"boot_ms\":393,\"boot_payload_bytes\":277846,\"boot_payload_reads\":2,\"boot_props\":6,\"catalog_bytes\":1030570,\"catalog_pages\":7,\"cell_crossings\":7,\"charts\":6144,\"current_revision_bytes\":22519407,\"edit_commit_ms\":4304,\"editor_reopen_ms\":2161,\"flat_compact_bytes\":21416277,\"initial_commit_ms\":2669,\"initial_design_bytes\":1360701,\"largest_part_or_manifest\":262010,\"manifest_bytes\":52285,\"new_catalog_pages\":[\"index\",\"index\"],\"new_part_files\":3,\"observations\":245760,\"pack_build_ms\":4744,\"packed_bytes\":23392224,\"payload_bytes\":21436552,\"payload_pages\":385,\"props\":6241,\"reused_payload_pages\":384,\"walk_m\":56.04,\"zones\":96}\nPartition scale · 50 checks, 0 failures"
+      "output": "PACKED_ARCHIVE {\"bytes_read\":5812718,\"checks\":589,\"evictions\":95,\"failures\":0,\"longest_portal_us\":106657,\"peak_page_bytes\":388520,\"peak_pages\":4,\"peak_pinned\":6,\"portals\":96,\"reads\":99}\nPARTITION_SCALE {\"boot_ms\":373,\"boot_payload_bytes\":277846,\"boot_payload_reads\":2,\"boot_props\":6,\"catalog_bytes\":1030570,\"catalog_pages\":7,\"cell_crossings\":7,\"charts\":6144,\"current_revision_bytes\":22519407,\"edit_commit_ms\":4387,\"editor_reopen_ms\":2954,\"flat_compact_bytes\":21416277,\"initial_commit_ms\":3140,\"initial_design_bytes\":1360701,\"largest_part_or_manifest\":262010,\"manifest_bytes\":52285,\"new_catalog_pages\":[\"index\",\"index\"],\"new_part_files\":3,\"observations\":245760,\"pack_build_ms\":4457,\"packed_bytes\":23395584,\"payload_bytes\":21436552,\"payload_pages\":385,\"props\":6241,\"reused_payload_pages\":384,\"walk_m\":56.04,\"zones\":96}\nPartition scale · 50 checks, 0 failures"
     },
     {
       "test": "partition_store_test",
@@ -2717,6 +2761,94 @@
       "output": "Rig · 203 checks, 0 failures · three fits and gaits, max sampled stance drift 0.0711 mm"
     },
     {
+      "test": "room_design_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/room_design_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Room design · 228 checks, 0 failures"
+    },
+    {
+      "test": "room_group_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/room_group_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Room groups · 50 checks, 0 failures"
+    },
+    {
+      "test": "room_model_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/room_model_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Room model · 92 checks, 0 failures"
+    },
+    {
+      "test": "room_studio_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/room_studio_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Room Studio · 56 checks, 0 failures"
+    },
+    {
       "test": "saves_test",
       "commands": [
         {
@@ -2758,7 +2890,7 @@
         }
       ],
       "passed": true,
-      "output": "Semantic terms · 60608 · first load 196.4 ms\nSemantic search · 10004 entries · 32 probes · baseline hit@5 0 · semantic top1 22 · hit@5 24 · MRR@5 0.719 · rebuild 1465.6 ms · three runs/probe 200.8 ms\nSemantic misses · [\"Which educator has the flower?\", \"Which driver has the wheel?\", \"Which baker has the bread?\", \"Which astronomer has the comet?\", \"Which farmer has the harvest?\", \"Which author has the novel?\", \"Which florist has the bouquet?\", \"Which reporter has the photograph?\"]\nRecombined queries · 1024 · baseline hit@5 0 · semantic top1 698 · hit@5 732 · MRR@5 0.698\nCampaign evidence · [\"Stale source · sunrise [clear] cites props.depot.text. Review the source before confirming it.\", \"Stale dependent · sunrise [clear] expects props.stand.text to say “Bring kerosene.”.\", \"Contradiction · dispute (clear, petrol) and sunrise (clear, kerosene) disagree on actors.kai / stock during days 4–6. Sources props.hall.text and props.depot.text.\"]\nRepair · 10006 facts · 3 alerts before · 0 after · protected claim retained\nSemantic retrieval · 101 checks, 0 failures"
+      "output": "Semantic terms · 60608 · first load 30.4 ms\nSemantic search · 10004 entries · 32 probes · baseline hit@5 0 · semantic top1 22 · hit@5 24 · MRR@5 0.719 · rebuild 725.7 ms · three runs/probe 160.8 ms\nSemantic misses · [\"Which educator has the flower?\", \"Which driver has the wheel?\", \"Which baker has the bread?\", \"Which astronomer has the comet?\", \"Which farmer has the harvest?\", \"Which author has the novel?\", \"Which florist has the bouquet?\", \"Which reporter has the photograph?\"]\nRecombined queries · 1024 · baseline hit@5 0 · semantic top1 698 · hit@5 732 · MRR@5 0.698\nCampaign evidence · [\"Stale source · sunrise [clear] cites props.depot.text. Review the source before confirming it.\", \"Stale dependent · sunrise [clear] expects props.stand.text to say “Bring kerosene.”.\", \"Contradiction · dispute (clear, petrol) and sunrise (clear, kerosene) disagree on actors.kai / stock during days 4–6. Sources props.hall.text and props.depot.text.\"]\nRepair · 10006 facts · 3 alerts before · 0 after · protected claim retained\nSemantic retrieval · 101 checks, 0 failures"
     },
     {
       "test": "series_test",
@@ -2867,6 +2999,28 @@
       "output": "Speech • FFmpeg Flite, 3 recorded lines, 189868 bytes, multi-actor branch and packed playback, 58 checks, 0 failures"
     },
     {
+      "test": "stage_gizmo_test",
+      "commands": [
+        {
+          "argv": [
+            "godot",
+            "--headless",
+            "--no-header",
+            "--fixed-fps",
+            "60",
+            "--script",
+            "tests/stage_gizmo_test.gd"
+          ],
+          "cwd": "project",
+          "timeout": 120,
+          "expected_exit": 0,
+          "exit": 0
+        }
+      ],
+      "passed": true,
+      "output": "Stage transforms · 47 checks, 0 failures"
+    },
+    {
       "test": "standalone_test",
       "commands": [
         {
@@ -2930,7 +3084,7 @@
         }
       ],
       "passed": true,
-      "output": "Stream benchmark | 16384 props, 1310.9 ms boot, 66.7 m sprint, 1671.3 ms elapsed for 640 physics ticks | 187 region nodes, 36 mounted, 84 loads, 48 evictions, 12 cell hits, 5 worker batches, 3 peak mounts/frame, 0 stalls\nStreaming • 53 checks, 0 failures"
+      "output": "Stream benchmark | 16384 props, 685.9 ms boot, 66.7 m sprint, 611.9 ms elapsed for 640 physics ticks | 187 region nodes, 36 mounted, 84 loads, 48 evictions, 12 cell hits, 5 worker batches, 3 peak mounts/frame, 0 stalls\nStreaming • 53 checks, 0 failures"
     },
     {
       "test": "studio_test",
@@ -2974,7 +3128,7 @@
         }
       ],
       "passed": true,
-      "output": "SURFACE_TRIAL {\"atlas_peak_bytes\":174752,\"budget_bytes\":180224,\"checks\":270,\"distance_m\":32.9601441891864,\"encoded_bytes\":220804,\"failures\":0,\"normal_z_max_error\":0.0053542806585728,\"observed_frames\":966,\"peak_frame_uploads\":1,\"raw_bytes\":306376,\"readback\":\"headless mirror, all mips\",\"readbacks\":54,\"recipes\":7,\"scene\":\"Echo Kiln\",\"targets\":4}\nEcho Kiln · 270 checks, 0 failures · 32.96 m walked"
+      "output": "SURFACE_TRIAL {\"atlas_peak_bytes\":174752,\"budget_bytes\":180224,\"checks\":270,\"distance_m\":32.9601441891864,\"encoded_bytes\":220804,\"failures\":0,\"normal_z_max_error\":0.0053542806585728,\"observed_frames\":928,\"peak_frame_uploads\":1,\"raw_bytes\":306376,\"readback\":\"headless mirror, all mips\",\"readbacks\":54,\"recipes\":7,\"scene\":\"Echo Kiln\",\"targets\":4}\nEcho Kiln · 270 checks, 0 failures · 32.96 m walked"
     },
     {
       "test": "tactics_test",
@@ -3018,7 +3172,7 @@
         }
       ],
       "passed": true,
-      "output": "Extent 45 · 9 tiles · 16928 triangles · 376 shared samples · 94 rays · max vertical error 0.00005 m · 93.8 ms build\nExtent 1024 · 81 tiles · 133128 triangles · 4208 shared samples · 4 rays · max vertical error 0.00002 m · 923.7 ms build\nTerrain · 357 checks, 0 failures"
+      "output": "Extent 45 · 9 tiles · 16928 triangles · 376 shared samples · 94 rays · max vertical error 0.00005 m · 89.0 ms build\nExtent 1024 · 81 tiles · 133128 triangles · 4208 shared samples · 4 rays · max vertical error 0.00002 m · 590.5 ms build\nTerrain · 357 checks, 0 failures"
     },
     {
       "test": "texture_atlas_test",
@@ -3150,7 +3304,7 @@
         }
       ],
       "passed": true,
-      "output": "review at 3\ninspect at 133\nlimit at 144\ndefer at 207\nreduce at 209\nfit at 246\nrestore at 248\nplay at 317\nblue at 404\nbrass at 429\nTEXTURE_UI {\"checks\":28,\"draws\":0,\"events\":{\"blue\":404,\"brass\":429,\"defer\":207,\"fit\":246,\"inspect\":133,\"limit\":144,\"play\":317,\"reduce\":209,\"restore\":248,\"review\":3},\"failures\":0,\"meter\":{\"blue\":[9,4,0,699040,1048576],\"brass\":[9,5,0,873800,1048576],\"initial\":[9,4,0,699040,2097152],\"limited\":[3,2,2,349520,393216],\"reduced\":[9,4,0,174752,393216],\"restored\":[9,4,0,699040,1048576],\"review\":[9,4,0,699040,2097152]}}\nTexture studio · 28 checks, 0 failures"
+      "output": "review at 3\ninspect at 127\nlimit at 138\ndefer at 200\nreduce at 202\nfit at 243\nrestore at 245\nplay at 337\nblue at 397\nbrass at 419\nTEXTURE_UI {\"checks\":28,\"draws\":0,\"events\":{\"blue\":397,\"brass\":419,\"defer\":200,\"fit\":243,\"inspect\":127,\"limit\":138,\"play\":337,\"reduce\":202,\"restore\":245,\"review\":3},\"failures\":0,\"meter\":{\"blue\":[9,4,0,699040,1048576],\"brass\":[9,5,0,873800,1048576],\"initial\":[9,4,0,699040,2097152],\"limited\":[3,2,2,349520,393216],\"reduced\":[9,4,0,174752,393216],\"restored\":[9,4,0,699040,1048576],\"review\":[9,4,0,699040,2097152]}}\nTexture studio · 28 checks, 0 failures"
     },
     {
       "test": "texture_tile_test",
@@ -3502,7 +3656,7 @@
         }
       ],
       "passed": true,
-      "output": "REGIONS • 128 zones, 20608 authored props, 161 active, load 891 ms, swaps [31, 34, 35] ms, 0 failures"
+      "output": "REGIONS • 128 zones, 20608 authored props, 161 active, load 763 ms, swaps [35, 53, 34] ms, 0 failures"
     },
     {
       "test": "encounter endurance",
@@ -3544,7 +3698,7 @@
         }
       ],
       "passed": true,
-      "output": "✔ loopback bridge rejects browser, oversized and unknown requests and keeps system separate (77.017879ms)\n✔ duplicate names are rejected before model allocation (1.128695ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 320.739165"
+      "output": "✔ loopback bridge rejects browser, oversized and unknown requests and keeps system separate (136.293864ms)\n✔ duplicate names are rejected before model allocation (0.966464ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 497.032665"
     },
     {
       "test": "samples",

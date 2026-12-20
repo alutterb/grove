@@ -363,6 +363,12 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 			if prop.kind=="level":
 				allowed.append("structures")
 				options += ', "structures" (walkable geometry, elevation, doors, windows, rails, roof and stairs)'
+			elif Model.RoomModel.can_design(source,active):
+				allowed.append("structures")
+				options += ', "structures" (convert this cube into any walkable interior and describe all its furnishings together as one task)'
+			elif prop.has("room_id"):
+				allowed.append("structures")
+				options += ', "structures" (replace this furnishing with a different object)'
 			if site_role:
 				allowed.append(site_role)
 				options += ', "architecture" (building layout, doors, roof, windows, walls)' if site_role=="architecture" else ', "detail" (mesh detail distances or LOD)'
@@ -432,6 +438,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 	var own = {}
 	var accepted = []
 	var decisions = []
+	var expanding=false
 	for original in plan.ops:
 		var op=original.duplicate(true)
 		if scope.get("table")=="project":
@@ -440,10 +447,14 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 			# Simulation and partitioning are resolved by changed subfield below.
 		elif scope.is_empty():
 			if op.op!="put": return {"error":"A new-record task can only create records."}
+		elif expanding and op.op=="put" and op.table=="props" and op.value.get("room_id")==scope.id:
+			if draft.props.has(op.id):return {"error":"Room furnishings need new IDs."}
 		else:
 			var target = Model._target(draft,scope,role)
 			if op.op!="patch" or op.table!=target.table or op.id!=target.id:
 				return {"error":"Only patch the assigned target."}
+			if role=="structures" and Model.RoomModel.can_design(draft,scope) and op.value.get("kind")=="level" and op.value.get("level") is Dictionary and op.value.level.get("shape")=="room":
+				expanding=true
 			if not explicit and source.get(op.table,{}).has(op.id) and op.table!=scope.table:
 				if source.get(scope.table,{}).get(scope.id,{}).get("dialogue")!=op.id:
 					return {"error":"A dialogue handoff cannot redirect edits to another record."}

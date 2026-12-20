@@ -402,7 +402,26 @@ func _actor(o: Dictionary, p: String) -> void:
 
 func _prop(o: Dictionary, p: String) -> void:
 	var required = SPATIAL + ["kind"]
-	var optional = ["color", "texture", "scale", "yaw", "text", "requires", "dialogue","mesh","finish","lod","elevation"]
+	var optional = ["color", "texture", "scale", "yaw", "text", "requires", "dialogue","mesh","finish","lod","elevation","room_id"]
+	if o.has("room_id"):
+		var path=p+".room_id"
+		if o.get("kind")=="level" or p=="props."+str(o.room_id):
+			_issue(path,"Only individual objects can belong to a room.")
+		elif _edge("props",o.room_id,path):
+			var owner=_world.props[o.room_id]
+			if not Levels.is_room(owner) or owner.get("zone")!=o.get("zone"):
+				_issue(path,"Choose a room in the same zone.")
+	if o.get("kind")=="box":
+		if o.has("mesh"):
+			optional.append("solid")
+			if o.has("solid") and not o.solid is bool: _issue(p+".solid","Use true or false.")
+		else:
+			optional.append("box_size")
+			if o.has("box_size"):
+				if not o.box_size is Array or o.box_size.size()!=3:
+					_issue(p+".box_size","Use [width, height, depth] in meters.")
+				else:
+					for axis in 3: _number(o.box_size[axis],p+".box_size[%d]"%axis,0.15,12 if axis==1 else 64,false)
 	if o.has("elevation"): _number(o.elevation,p+".elevation",-128,256,false)
 	if o.has("lod"): _check_feature(p+".lod",LOD.validate(o))
 	if o.has("mesh"):

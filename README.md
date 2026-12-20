@@ -22,6 +22,16 @@
 3. Move with **WASD**, look with the mouse and press **E** near the lantern to complete the goal.
 4. Stop the game with **F8** in Godot.
 
+## Turn a cube into a room
+
+1. Click **+ Object**. Hold **Shift** and left-drag the cube into place.
+2. Drag **Width**, **Depth**, **Height**, **Turn** or **Lift** to adjust it. Hold **Ctrl** to snap. Press **Esc** to cancel a drag.
+3. With the cube selected, enter `Turn this cube into an art classroom with a table and four chairs.` in **English**. Click **Preview → Apply**.
+4. Click a chair in the viewport or expand the room under **World → Objects**. Enter `Color it red.` and click **Preview → Apply**.
+5. Select the room to move all its contents. Shift-drag an individual item to move just that item. Use **Undo** to reverse the last change.
+
+[Camera controls, object IDs and room prompts](docs/ROOMS.md)
+
 ## Connect a model (optional)
 
 Open **Guide → AI setup**.

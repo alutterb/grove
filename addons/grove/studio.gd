@@ -6,6 +6,7 @@ const Locales=preload("res://runtime/locales.gd")
 const Lore=preload("res://runtime/lore.gd")
 const Audit=preload("res://addons/grove/audit.gd")
 var audit_report={}
+const RoomGroup = preload("res://addons/grove/room_group.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const English = preload("res://addons/grove/english.gd")
@@ -271,7 +272,7 @@ func _ready():
 	var left = _box(outline,true,true,true)
 	var head = _box(left)
 	_label(head,"WORLD",MINT,12,true)
-	var add = _button(head,"+  Object",_placeholder,false,"Create a box here, then describe it")
+	var add = _button(head,"+  Object",_placeholder,false,"Create a box, Shift-drag it into place, then describe it")
 	blocked.append(add)
 	filter.placeholder_text = "Search all records"
 	filter.clear_button_enabled = true
@@ -306,6 +307,8 @@ func _ready():
 	_add(main,stage,true,true)
 	stage.custom_minimum_size = Vector2(100,94)
 	stage.picked.connect(_select)
+	stage.cutaway_enabled=true
+	stage.transform_requested.connect(_transform_object)
 	stage.add_child(page_map)
 	page_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page_map.chosen.connect(_pick_page)
@@ -381,7 +384,7 @@ func _ready():
 	else:
 		zone = db.world.start
 		_refresh(true)
-		_notify("Drag to orbit   ·   Shift + drag to pan   ·   Scroll to zoom   ·   Click a model to edit")
+		_notify("Shift-drag an object to move it   ·   Drag to orbit   ·   Middle-drag to pan   ·   Scroll to zoom")
 		welcome.start.call_deferred()
 	call_deferred("_layout")
 
@@ -442,6 +445,21 @@ func _select(table:String,id:String):
 	if changed: stage.home()
 	if details.visible and not pending.is_empty(): _inspect()
 
+func _transform_object(table:String,id:String,patch:Dictionary):
+	if busy or pending or request_context or focused or not stage.editing_enabled or not patch:return
+	if not is_same(stage.preview_world,db.world) or focus!={"table":table,"id":id}:return
+	var result=Store.apply(db.world,{"ops":[{"op":"patch","table":table,"id":id,"value":patch}]})
+	if result.has("error"):
+		_failure(result.error)
+		return
+	if result.world==db.world:return
+	var error=db.commit(result.world,db.revision)
+	if error:
+		_failure(error)
+		return
+	_refresh(true)
+	_notify("Saved   ·   "+db.world[table][id].name+"   ·   Undo restores the previous placement",MINT)
+
 func _tree_pick():
 	if _filling: return
 	var item = tree.get_selected()
@@ -477,8 +495,19 @@ func _populate():
 			group.set_selectable(0,false)
 			group.set_custom_color(0,SOFT)
 			group.set_custom_font_size(0,12)
+			var children={}
+			if table=="props":
+				for id in ids:
+					var owner=list[id].get("room_id","")
+					if not owner or not list.has(owner):continue
+					if not children.has(owner):children[owner]=[]
+					children[owner].append(id)
 			for id in ids:
-				_row(group,table,id,list[id].get("name",id.capitalize()),table+"."+id)
+				if children.has(list[id].get("room_id","")):continue
+				var tag=table+"."+id
+				_row(group,table,id,list[id].get("name",id.capitalize()),tag)
+				for child in children.get(id,[]):
+					_row(row_index[tag],table,child,list[child].name,table+"."+child)
 			group.collapsed = collapsed.get(LABEL[table],table in ["items","factions","dialogue"])
 	_sync_tree()
 	_filling = false
@@ -497,7 +526,10 @@ func _sync_tree():
 	var tag = focus.get("table","")+"."+focus.get("id","")
 	if row_index.has(tag):
 		var row = row_index[tag]
-		row.get_parent().collapsed = false
+		var ancestor=row.get_parent()
+		while ancestor:
+			ancestor.collapsed=false
+			ancestor=ancestor.get_parent()
 		row.select(0)
 		tree.ensure_cursor_is_visible()
 	elif tree.get_selected(): tree.deselect_all()
@@ -531,6 +563,14 @@ func _refresh(relist=false):
 	if stage.limited: label+="    ·    Streamed view"
 	scope_label.text = label
 	input.placeholder_text = "Describe a change, one instruction per line…" if focus.get("table") != "props" else "Give it a rusty metal texture"
+	if focus.get("table")=="props":
+		var prop=w.props[focus.id]
+		if RoomGroup.is_room(prop):
+			input.placeholder_text="Add a back door to it."
+		elif prop.kind=="box" and not prop.has("mesh"):
+			input.placeholder_text="Turn this cube into an art classroom with a table and four chairs."
+		elif prop.has("room_id"):
+			input.placeholder_text="Describe a change to "+prop.name+"…"
 	if provider.selected==3: input.placeholder_text="Link Main (oasis) to Loft (industrial). To win, enter Loft."
 	if provider.selected==4: input.placeholder_text="Describe a design, or add @role tasks below a structured brief…"
 	_examples()
@@ -543,6 +583,7 @@ func _controls():
 	var review = not pending.is_empty()
 	var waiting = not request_context.is_empty()
 	var lock = busy or review or waiting
+	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
 	for b in blocked: b.disabled = lock
 	history_buttons[0].disabled = lock or db.history.is_empty()
 	history_buttons[1].disabled = lock or db.future.is_empty()
@@ -719,9 +760,27 @@ func _inspect():
 		_clear(LABEL[t].to_upper())
 		_text(obj.get("name",id.capitalize()),TEXT,19)
 		_text(id,AMBER,12,2)
+		if t=="props" and obj.has("room_id"):
+			_link("Room   /   "+w.props[obj.room_id].name,{"table":"props","id":obj.room_id})
+		var room=t=="props" and RoomGroup.is_room(obj)
+		if room:
+			var spec=obj.level
+			_text("%s × %s m    ·    %s m high"%[spec.width,spec.depth,spec.rise],TEXT,14)
+			var sides=", ".join(spec.get("doors",["front","back"]))
+			_text("Doors    "+(sides if sides else "None"),SOFT,13)
+			for key in ["floor_finish","wall_finish"]:
+				if spec.has(key):_text(key.get_slice("_",0).capitalize()+"    "+spec[key].capitalize(),SOFT,13)
+			_text("",SOFT,7)
+			var members=RoomGroup.members(w,id)
+			if members:
+				_text("CONTENTS   ·   "+str(members.size()),MINT,12)
+				for child in members:
+					_link(w.props[child].name+"   /   "+child,{"table":"props","id":child})
+				_text("",SOFT,8)
 		for field in ["description","text"]:
 			if obj.get(field,"") != "": _text(obj[field],TEXT,14,2)
-		for field in ["role","kind","style","pos","elevation","arrival_elevation","level","texture","color","scale","yaw","hp","damage","range","value","count","patrol","requires","speed","links","drift"]:
+		for field in ["role","kind","style","pos","box_size","elevation","arrival_elevation","level","texture","color","scale","yaw","hp","damage","range","value","count","patrol","requires","speed","links","drift"]:
+			if room and field in ["level","scale","kind"]:continue
 			if obj.has(field):
 				var v = obj[field]
 				_text(field.capitalize()+"   ",SOFT,13,0)
@@ -759,6 +818,7 @@ func _inspect():
 				if k in choice: _text(k.capitalize()+"  "+JSON.stringify(choice[k]),SOFT,12)
 			if choice.get("next",""): _link("→  "+choice.next,{"table":"dialogue","id":choice.next})
 		var refs = graph.incoming(t,id)
+		if room: refs=refs.filter(func(path):return not path.ends_with(".room_id"))
 		_text("\nREFERENCED BY   "+str(refs.size()),MINT,12)
 		if refs.is_empty(): _text("No incoming links",SOFT,13)
 		for ref in refs:
@@ -776,6 +836,9 @@ func _guide():
 	_open_right("ENGLISH COMMANDS")
 	_link("Back to details","details")
 	_text("\nSelect a model, then refer to it as “it”. Enter one instruction per line. Use Preview to inspect the complete batch.",TEXT,14,2)
+	_text("Move or build",AMBER,16)
+	_text("Click + Object. Shift-drag it into place. Drag the edge controls to turn, lift or resize it. Hold Ctrl to snap, or press Esc to cancel.",TEXT,13,2)
+	_text("Try “Turn this cube into a research lab with two machines and a desk.” Apply, then select an item in the room or in the World tree and describe your next change.",TEXT,13,2)
 	_text("Brief mode",AMBER,16)
 	_text("Combine instructions in a paragraph. Link zones and add goals. Preview checks routes before Apply. Use AI team for your local models.",TEXT,13,2)
 	_link("Try Plan & test  ·  Return Signal","plan_example")
@@ -850,6 +913,12 @@ func _examples():
 		active_examples.append(["Restyle structure","Set the style of it to lodge."])
 		active_examples.append(["Set floor height","Set the elevation of it to 4."])
 	elif t == "props":
+		var prop=_world().props[selected]
+		if prop.kind=="box" and not prop.has("mesh"):
+			active_examples.append(["Create a furnished room","Turn this cube into an art classroom with a table and four chairs."])
+		if prop.has("room_id"):
+			active_examples.append(["Recolor this object","Color it red."])
+			active_examples.append(["Detach from room","Detach it from its room."])
 		active_examples.append(["Weather this surface","Give it a rusty metal texture"])
 		if _world().props[selected].kind not in ["portal","pickup"]:
 			active_examples.append(["Change its shape","Make it a red lantern named Beacon"])
@@ -1202,7 +1271,7 @@ func _submit():
 
 func _prepare_external(s:String,role:String):
 	if role == "auto": role = Model.role_for(s,focus,db.world)
-	request_context = {"role":role, "prompt":Model.prompt(s,db.world,focus,role),"stamp":db.revision}
+	request_context = {"role":role,"text":s,"focus":focus.duplicate(),"prompt":Model.prompt(s,db.world,focus,role),"stamp":db.revision}
 	_controls()
 	_open_right("EXTERNAL MODEL   /   "+role.to_upper())
 	_text("Inspect the context before sharing. Copy the request into your model, then paste its JSON response in the text area below.",SOFT,13,2)
@@ -1220,15 +1289,17 @@ func _prepare_external(s:String,role:String):
 	input.hide()
 
 func _receive():
+	if request_context.get("focus",focus)!=focus or request_context.stamp!=db.revision:
+		_failure("Selection or revision changed. Discard and prepare the request again.")
+		return
 	var text = external.find_child("Reply",true,false).text.strip_edges()
 	if text.begins_with("```"):
 		text = text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
 	var plan = Store.parse(text)
 	var role = request_context.role
-	if role == "structures" and not plan.has("error"):plan = Model.structure_plan(plan,db.world,focus)
+	if role == "structures" and not plan.has("error"):plan = Model.structure_plan(plan,db.world,focus,request_context.get("text",""))
 	var issue = str(plan.error) if plan.has("error") else Model.authorize(plan,role)
 	if issue == "": issue = Model.check_scope(plan,focus,db.world,role)
-	if issue == "" and request_context.stamp!=db.revision: issue = "Stale request. Discard and start again."
 	if issue:
 		_failure(issue)
 		return
@@ -1287,12 +1358,24 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
 		focus = {}
 		zone = w.start
 		filter.clear()
+	var converted=""
+	if not replace:
+		for change in diff:
+			if change.field=="kind" and change.record.begins_with("props.") and change.before=="box" and change.after=="level":
+				var candidate=change.record.trim_prefix("props.")
+				if RoomGroup.is_room(w.props[candidate]):
+					converted=candidate
+					if focus.get("id")==candidate:break
+	if converted:
+		last={"table":"props","id":converted}
+		pending.camera=[stage.pivot,stage.yaw,stage.pitch,stage.radius]
 	if not last.is_empty():
 		focus = last
 		zone = w[last.table][last.id].get("zone",last.id if last.table=="zones" else zone)
 	_refresh(true)
 	if replace: stage.home()
-	elif last.get("table")=="props" and AtelierBoard.assembled(w.props[last.id]):
+	elif converted:stage.frame_selected()
+	elif last.get("table")=="props" and not w.props[last.id].has("room_id") and AtelierBoard.assembled(w.props[last.id]):
 		AtelierBoard.frame_group(stage,diff)
 	_notify("Preview only. Apply to save this revision, or discard.",AMBER)
 
@@ -1441,11 +1524,18 @@ func _discard():
 	enter_after_apply=false
 	if request_context:
 		_close_external()
+	var camera=pending.get("camera",[])
 	if pending:
 		focus = pending.old_focus
 		zone = pending.old_zone
 		pending = {}
 	_refresh(true)
+	if camera:
+		stage.pivot=camera[0]
+		stage.yaw=camera[1]
+		stage.pitch=camera[2]
+		stage.radius=camera[3]
+		stage._pose()
 	_notify("Preview discarded")
 
 func _history(back):
@@ -1471,7 +1561,7 @@ func _placeholder():
 	for i in 512:
 		var q = Vector2(p.x,p.z)+Vector2.from_angle(i*2.4)*sqrt(float(i))*0.84
 		q = q.snapped(Vector2(0.1,0.1))
-		if maxf(absf(q.x),absf(q.y)) > 44: continue
+		if maxf(absf(q.x),absf(q.y)) > stage.extent-1: continue
 		if spots.all(func(pt):return pt.distance_to(q)>1.25):
 			spot = q
 			break
@@ -1488,10 +1578,13 @@ func _placeholder():
 	focus = {"table":"props","id":id}
 	filter.clear()
 	input.clear()
-	input.placeholder_text = "Make it a red lantern named Beacon"
 	_refresh(true)
+	stage.frame_selected()
+	stage.radius=8.0
+	stage.pitch=0.6
+	stage._pose()
 	input.grab_focus()
-	_notify("Object created   ·   Describe it below or use Undo",MINT)
+	_notify("Shift-drag to move   ·   Drag handles to transform   ·   Ctrl snaps   ·   Esc cancels",MINT)
 
 func check_disk():
 	if focused:
@@ -1990,7 +2083,7 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 		_text("\nColor · Normal · Roughness · Metal · AO",SOFT,12)
 		_text("%s    %s×    %s°"%[spec.get("mapping","uv").to_upper(),str(spec.get("tiles",1)),str(spec.get("rotation",0))],TEXT,13)
 		if spec.has("when"): _text("If %s is %s   →   %s"%[spec.when.flag,str(spec.when.value),spec.when.finish.pattern],AMBER,13)
-	if t=="props" and obj.kind not in ["pickup","portal","bridge"] and not pending:
+	if t=="props" and obj.kind not in ["pickup","portal","bridge","building","level"] and not pending:
 		_link("Import GLB on selection…","import")
 		_link("Attach example armillary","globe")
 	if obj.has("rig"):
