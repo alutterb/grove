@@ -3,8 +3,9 @@ extends RefCounted
 ## Grove's zone view: one Godot scene, res://world/grove_view.tscn, shows the
 ## zone Grove is showing as real nodes, so a designer can move objects with
 ## Godot's own 3D tools. Grove's world stays the only source of truth. At each
-## editor boundary reconcile() turns handle moves into one Grove commit and
-## rebuilds the scene from the world. The plugin keeps one dictionary:
+## editor boundary reconcile() turns handle moves, deletes and copies into one
+## Grove commit and rebuilds the scene from the world. The plugin keeps one
+## dictionary:
 ##   view = {"root":Node3D, "zone":String, "base":Dictionary, "history":int, "known":Dictionary}
 ## base is the world the scene was last built from. known maps "table.id" to
 ## the handle node built for that record.
