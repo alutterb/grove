@@ -33,9 +33,9 @@ If saving reports a backup error, check disk space, write permissions, and `chec
 
 ## What Grove backs up
 
-Before each world edit, Undo, Redo, focused edit, or checks save, Grove writes the prior state to `world/game.json.grove-backups`. Grove keeps five verified snapshots, each containing the root manifest, referenced partition pages, and `checks.txt` if present. Grove reopens and verifies each snapshot before publishing the new root, so a failed backup cannot overwrite a working one. Legacy `game.json.bak` stores the prior root alone and depends on the live `.parts` directory.
+Before each world edit, Undo, Redo, focused edit, or checks save, Grove writes the prior state to `world/game.json.grove-backups`. Grove keeps five verified snapshots, each containing the root manifest, referenced partition pages, `checks.txt` if present, and copies of the [pinned Godot scenes](FORGE.md#show-a-godot-scene-on-a-prop) the world uses. Grove reopens and verifies each snapshot before publishing the new root, so a failed backup cannot overwrite a working one. Legacy `game.json.bak` stores the prior root alone and depends on the live `.parts` directory.
 
-Five snapshots can use up to five times the scene's size on disk, plus space for retired pages or interrupted staging files. These backups live on the same drive as your project; keep separate off-drive copies of the full project folder, imported assets, voice recordings, and `grove.agents.json`.
+Five snapshots can use up to five times the scene's size on disk, plus their copies of pinned Godot scenes and space for retired pages or interrupted staging files. These backups live on the same drive as your project; keep separate off-drive copies of the full project folder, imported assets, voice recordings, and `grove.agents.json`.
 
 ## Verification
 

@@ -20,8 +20,8 @@ static func validate(p:Dictionary)->String:
 	# Decimal hundredths such as 1.12 and 1.13 round independently.
 	if bands_spec.far-bands_spec.near < 0.01-1e-12:
 		return "Separate the two distances by at least 0.01 meters, nearest first."
-	if not p.get("mesh") is Dictionary or p.mesh.get("profile")=="glb" or Forge.validate(p.mesh)!="":
-		return "Use a valid procedural mesh for distance detail. Disable LOD before switching to an imported model."
+	if not p.get("mesh") is Dictionary or p.mesh.get("profile") in ["glb","scene"] or Forge.validate(p.mesh)!="":
+		return "Use a valid procedural mesh for distance detail. Disable LOD before switching to an imported model or Godot scene."
 	if p.mesh.profile=="atelier":return ""
 	if p.mesh.sides<MIN_SIDES:
 		return "Give this mesh at least %d sides or disable LOD."%MIN_SIDES

@@ -429,6 +429,8 @@ func _prop(o: Dictionary, p: String) -> void:
 		_check_feature(p+".mesh",Forge.validate(o.mesh))
 		if o.has("finish") and o.mesh is Dictionary and o.mesh.has("surfaces"):
 			_issue(p+".mesh","Clear the shader finish before applying a portable material.")
+		if o.has("finish") and o.mesh is Dictionary and o.mesh.get("profile")=="scene":
+			_issue(p+".finish","Godot owns this scene's materials. Clear the finish.")
 	if o.has("finish"): _check_feature(p+".finish",Finish.validate(o.finish))
 	_enum(o.get("kind"), p + ".kind", KINDS)
 	if o.get("kind") is String:

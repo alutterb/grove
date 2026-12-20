@@ -25,7 +25,7 @@ static func _modify(c,label:String,fields:Dictionary)->bool:
 	if spec.profile=="atelier" and not fields.has("size"):
 		c._fail("Use an asset seed to vary this design. Sides, flutes and twist require a radial mesh.")
 		return true
-	if spec.profile=="glb" and not fields.has("size"):
+	if spec.profile in ["glb","scene"] and not fields.has("size"):
 		c._fail("Imported meshes can be resized. Choose a procedural shape before editing rings.")
 		return true
 	spec.merge(fields,true)

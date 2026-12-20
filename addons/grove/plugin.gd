@@ -2,6 +2,7 @@
 extends EditorPlugin
 const Studio = preload("res://addons/grove/studio.gd")
 const ZoneView = preload("res://addons/grove/zone_view.gd")
+const SceneSync = preload("res://addons/grove/scene_sync.gd")
 const VIEW_PATH = "res://world/grove_view.tscn"
 var screen
 # The zone view's state (see zone_view.gd), empty while the view is closed.
@@ -28,26 +29,36 @@ func _on_main_screen_changed(screen_name: String):
 	if not is_instance_valid(screen): return
 	if screen_name == _get_plugin_name():
 		screen.check_disk()
+		SceneSync.boundary(screen)
 		_reconcile()
 	# Entering 3D only brings Grove's own changes into the view, so a visit
 	# to the Script or 2D screen keeps Godot's undo history for the view.
-	elif screen_name == "3D" and _view_open() and (not is_same(screen.db.world, view.base) or screen.zone != view.zone):
-		_reconcile()
+	elif screen_name == "3D":
+		SceneSync.boundary(screen)
+		if _view_open() and (not is_same(screen.db.world, view.base) or screen.zone != view.zone):
+			_reconcile()
 
 func _on_scene_changed(scene_root):
 	if not is_instance_valid(screen): return
 	if scene_root and scene_root.scene_file_path == VIEW_PATH and not (_view_open() and view.root == scene_root):
 		view = ZoneView.adopt(scene_root, screen.zone, get_undo_redo().get_object_history_id(scene_root))
+	SceneSync.boundary(screen)
 	_reconcile()
 
 # Godot calls this before it saves a scene (Ctrl+S, and the save before F5).
+# Edited art scenes are re-pinned first, so the rebuilt view shows them.
 func _apply_changes():
+	SceneSync.boundary(screen)
 	_reconcile()
 
 # Godot calls this before it runs the game. Returning false stops the run.
 func _build():
-	if not _reconcile().get("held", false): return true
-	EditorInterface.get_editor_toaster().push_toast("Grove stopped the run because your Godot edits are not saved in Grove yet.", EditorToaster.SEVERITY_ERROR)
+	var reasons = []
+	var art = SceneSync.boundary(screen)
+	if art: reasons.append(art)
+	if _reconcile().get("held", false): reasons.append("Your Godot edits are not saved in Grove yet.")
+	if reasons.is_empty(): return true
+	EditorInterface.get_editor_toaster().push_toast("Grove stopped the run. " + " ".join(reasons), EditorToaster.SEVERITY_ERROR)
 	return false
 
 func _on_godot_view_pressed():

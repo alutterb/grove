@@ -36,6 +36,7 @@ const Brief = preload("res://addons/grove/brief.gd")
 const GameDraft = preload("res://addons/grove/game_draft.gd")
 const Forge=preload("res://runtime/forge.gd")
 const Imported=preload("res://addons/grove/import_mesh.gd")
+const SceneSync=preload("res://addons/grove/scene_sync.gd")
 const Finish=preload("res://runtime/finish.gd")
 const Builds=preload("res://runtime/builds.gd")
 const Speech=preload("res://runtime/speech.gd")
@@ -253,6 +254,7 @@ func _ready():
 	m.add_item("AI setup",55)
 	m.add_item("Specialist config",6)
 	m.add_item("Import GLB on selection...",21)
+	m.add_item("Use Godot scene on selection...",62)
 	m.add_item("Prepare voices",20)
 	m.add_separator()
 	var tools_menu = PopupMenu.new()
@@ -751,6 +753,7 @@ func _follow(meta):
 	elif meta is Dictionary and meta.has("texture_offset"): _textures(meta.texture_offset)
 	elif meta=="bake": _prepare_voice()
 	elif meta=="import": _choose_glb()
+	elif meta=="scene": _choose_scene()
 	elif meta=="globe": _import_glb("res://examples/assets/Armillary.glb","Grove · original Armillary sample for this project",focus.get("id",""),db.revision)
 	elif meta is String and meta.begins_with("listen:"): _audition(meta.trim_prefix("listen:"))
 	elif meta is String and meta.begins_with("clip:"):
@@ -1849,6 +1852,7 @@ func _file_command(i):
 		19: _production()
 		20: _prepare_voice()
 		21: _choose_glb()
+		62: _choose_scene()
 		22: _sample("signal_atlas")
 		23: _campaign()
 		24: _audit()
@@ -2223,6 +2227,13 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 		elif spec.profile=="glb":
 			_text(spec.credit,AMBER,13)
 			_text("SHA-256  "+spec.source_sha256.left(16)+"…",SOFT,12)
+		elif spec.profile=="scene":
+			_text("Made in Godot   ·   "+spec.source,TEXT,13)
+			_text("SHA-256  "+spec.sha256.left(16)+"…",SOFT,12)
+			var sha=FileAccess.get_sha256(spec.source) if FileAccess.file_exists(spec.source) else ""
+			if sha=="": _text("The source scene is gone. The approved copy stays in the game.",AMBER,13)
+			elif sha!=spec.sha256 and sha!=SceneSync.seen.get(spec.source): _text("The source has edits that are not in the game yet. Grove takes them when you switch to Grove or 3D, save or run.",AMBER,13)
+			elif sha!=spec.sha256: _text("This approved version stays in the game. Grove takes the source's next edit when you switch to Grove or 3D, save or run.",AMBER,13)
 		else: _text("%d sides    %d flutes    %s° twist"%[spec.sides,spec.flutes,str(spec.twist)],SOFT,13)
 	if obj.has("finish"):
 		var spec=obj.finish
@@ -2238,6 +2249,7 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 		if spec.has("when"): _text("If %s is %s   →   %s"%[spec.when.flag,str(spec.when.value),spec.when.finish.pattern],AMBER,13)
 	if t=="props" and obj.kind not in ["pickup","portal","bridge","building","level"] and not pending:
 		_link("Import GLB on selection...","import")
+		_link("Use Godot scene on selection...","scene")
 	if obj.has("rig"):
 		var rig=obj.rig
 		_text("\nRIG   /   "+rig.get("style","traveler").to_upper(),MINT,12)
@@ -2313,6 +2325,33 @@ func _choose_glb():
 	d.visibility_changed.connect(func():
 		if not d.visible: d.queue_free())
 	d.popup_centered_ratio(0.8)
+
+func _choose_scene():
+	if pending or busy or request_context: return
+	if focus.get("table")!="props" or db.world.props[focus.id].kind in ["portal","pickup","bridge","building","level"]:
+		_notify("Select a solid prop first. Use + Object to create one.",AMBER)
+		return
+	var d=FileDialog.new()
+	d.access=FileDialog.ACCESS_RESOURCES
+	d.filters=PackedStringArray(["*.tscn ; Godot scene"])
+	d.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	d.title="Show a Godot scene on "+db.world.props[focus.id].name
+	add_child(d)
+	d.file_selected.connect(_attach_scene.bind(focus.id,db.revision))
+	d.visibility_changed.connect(func():
+		if not d.visible: d.queue_free())
+	d.popup_centered_ratio(0.8)
+
+func _attach_scene(path:String,id:String,rev:String):
+	if pending or busy or request_context or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
+		_notify("Selection changed. Select the target prop and try again.",AMBER)
+		return
+	var result=Imported.read_scene(path)
+	if result.has("error"):
+		_failure(result.error)
+		return
+	_propose({"ops":[{"op":"patch","table":"props","id":id,"value":{"mesh":result.mesh}}]})
+	if pending: stage.frame_selected()
 
 func _credit_glb(path:String,id:String,rev:String):
 	var confirm=ConfirmationDialog.new()

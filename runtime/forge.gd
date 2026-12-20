@@ -1,8 +1,10 @@
 @tool
 extends RefCounted
 ## Parametric radial profiles and a deliberately small runtime format for
-## imported solids. The runtime never opens a source path or loads a scene.
+## imported solids. The runtime never opens a source path. It loads only the
+## checked, pinned copy of a Godot scene (scene_art.gd).
 const Atelier=preload("res://runtime/atelier.gd")
+const SceneArt=preload("res://runtime/scene_art.gd")
 const Fitted=preload("res://runtime/fitted.gd")
 const MAX_TRIANGLES = 8192
 const STRIDE = 20 # Packed little-endian float32 XYZ, UV, one corner at a time.
@@ -42,6 +44,7 @@ static func _points(spec:Dictionary)->Array:
 static func triangles(spec:Dictionary)->int:
 	if spec.profile=="atelier":return Atelier.count(spec)
 	if spec.profile=="glb": return int(spec.data.length()/80.0)
+	if spec.profile=="scene": return int(spec.triangles)
 	var rings=1
 	var points=_points(spec)
 	for i in range(1,points.size()):
@@ -57,6 +60,10 @@ static func validate(value:Variant) -> String:
 		if not _number(n,0.1,12): return "Use mesh dimensions from 0.1 to 12 meters."
 	if value.profile=="atelier":return Atelier.validate(value)
 	if value.profile=="glb": return _validate_glb(value)
+	if value.profile=="scene":
+		var issue=SceneArt.validate(value)
+		if not issue and value.triangles>MAX_TRIANGLES: issue="Mesh exceeds the triangle budget."
+		return issue
 	if value.profile=="custom":
 		if not value.get("points") is Array or value.points.size()<2 or value.points.size()>24:
 			return "Give 2 to 24 profile points."
@@ -232,10 +239,15 @@ static func solid_mesh(def:Dictionary) -> ArrayMesh:
 static func make(def:Dictionary) -> Node3D:
 	var root=Node3D.new()
 	var size=size_of(def.mesh)
-	var instance=MeshInstance3D.new()
-	instance.name="Solid"
-	instance.mesh=solid_mesh(def)
-	root.add_child(instance)
+	if def.mesh.profile=="scene":
+		var art=SceneArt.instance(def.mesh)
+		if art.has("error"): push_warning(art.error)
+		else: root.add_child(art.node)
+	else:
+		var instance=MeshInstance3D.new()
+		instance.name="Solid"
+		instance.mesh=solid_mesh(def)
+		root.add_child(instance)
 	if not def.get("solid",true):return root
 	var body=StaticBody3D.new()
 	var shape=CollisionShape3D.new()
