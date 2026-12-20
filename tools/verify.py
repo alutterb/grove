@@ -182,6 +182,10 @@ class Suite:
             self.command(["node", "--test", "tools/bridge/bridge.test.mjs"])
         elif name == "replay":
             self.command(["python", "tools/check_replay.py"], marker="PASS replay checks")
+        elif name == "disk_check":
+            cfg = self.project / "addons/grove/plugin.cfg"
+            cfg.write_text(cfg.read_text(encoding="utf-8").replace('script="plugin.gd"', 'script="../../tests/disk_check_probe.gd"'), encoding="utf-8")
+            self.command(["godot", "--headless", "--no-header", "--editor"], marker="PASS disk_check: 1 checks")
         elif name == "samples":
             self.command(script("tools/sample_packs.gd", [str(self.root)]), marker="Packed Relay Arena")
             for sample in ("Sun-Archive", "Relay-Arena", "Signal-Atlas", "Prism-Garden", "Ridge-House", "Sky-Post", "First-Light", "Glaze-Study", "Night-Signal"):
@@ -245,7 +249,7 @@ class Suite:
         else:
             report["skipped"].append("bridge")
             print("SKIP optional Node bridge")
-        groups.extend(["samples", "cli", "replay", PACK, PLAY])
+        groups.extend(["disk_check", "samples", "cli", "replay", PACK, PLAY])
         if args.only:
             check(args.only in groups, f"Unknown or unavailable group {args.only!r}. Available groups: {', '.join(groups)}")
             return [args.only]

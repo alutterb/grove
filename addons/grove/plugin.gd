@@ -6,6 +6,9 @@ var screen
 func _enter_tree():
 	# A headless import has no main screen or usable viewport.
 	if DisplayServer.get_name() == "headless": return
+	_setup_screen()
+
+func _setup_screen():
 	screen = Studio.new()
 	screen.name = "Grove"
 	screen.visible = false
@@ -13,6 +16,11 @@ func _enter_tree():
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_screen_changed.connect(_on_main_screen_changed)
+
+func _on_main_screen_changed(screen_name: String):
+	if is_instance_valid(screen) and screen_name == _get_plugin_name():
+		screen.check_disk()
 
 func _exit_tree():
 	if not is_instance_valid(screen): return
