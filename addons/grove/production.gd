@@ -28,10 +28,11 @@ const SCHEMA={
 }
 
 static func public_record(obj:Dictionary)->Dictionary:
-	if not obj.get("mesh") is Dictionary or not (obj.mesh.has("data") or obj.mesh.has("surfaces")): return obj
+	if not obj.get("mesh") is Dictionary or not (obj.mesh.has("data") or obj.mesh.has("surfaces") or obj.mesh.get("profile")=="scene"): return obj
 	var copy=obj.duplicate()
 	copy.mesh=obj.mesh.duplicate()
 	copy.mesh.erase("data")
+	if obj.mesh.get("profile")=="scene": copy.mesh.erase("source")
 	if copy.mesh.has("surfaces"):
 		copy.mesh.surfaces=copy.mesh.surfaces.duplicate(true)
 		for surface in copy.mesh.surfaces.values():surface.erase("source")

@@ -1,9 +1,12 @@
 @tool
 extends RefCounted
 ## Private backup records. Each record contains a bounded metadata block, the
-## exact root, optional editor checks and one copy of each referenced page.
+## exact root, optional editor checks, one copy of each referenced page and
+## one copy of each pinned Godot scene the world uses.
 ## Page order and length come only from the verified partition manifest.
+## Each pinned scene follows as a 32-bit length and its bytes.
 const Parts=preload("res://runtime/partitions.gd")
+const SceneArt=preload("res://runtime/scene_art.gd")
 const LIMIT=5
 const MAX_CHECKS=16384
 const MAX_META=8192
@@ -126,7 +129,7 @@ static func _read(path:String,id:String,include_data=false)->Dictionary:
 	if not _id(id):return damaged
 	var file=folder(path).path_join(id)
 	var fp=FileAccess.open(file,FileAccess.READ) if _plain(file) else null
-	if not fp or fp.get_length()<4 or fp.get_length()>Parts.MAX_TOTAL+MAX_META+MAX_CHECKS+4:return damaged
+	if not fp or fp.get_length()<4 or fp.get_length()>2*Parts.MAX_TOTAL+MAX_META+MAX_CHECKS+4:return damaged
 	var total=fp.get_length()
 	if FileAccess.get_sha256(file)!=id.substr(17,64):return damaged
 	var bytes=fp.get_32()
@@ -155,6 +158,12 @@ static func _read(path:String,id:String,include_data=false)->Dictionary:
 		var data=fp.get_buffer(int(page.bytes))
 		if Parts._sha(data)!=page.sha:return damaged
 		result.blobs[page.sha]=data
+	result.scenes={}
+	while fp.get_position()+4<=total:
+		var size=fp.get_32()
+		if size<1 or size>SceneArt.MAX_BYTES or fp.get_position()+size>total:return damaged
+		var data=fp.get_buffer(size)
+		result.scenes[Parts._sha(data)]=data
 	if fp.get_position()!=total or FileAccess.get_sha256(file)!=id.substr(17,64):return damaged
 	return result
 
@@ -200,6 +209,8 @@ static func capture(path:String,expected:String,reason="World edit")->String:
 	if not fp:return BLOCKED+"Cannot create a backup file."
 	var ok=fp.store_32(meta.size()) and fp.store_buffer(meta) and fp.store_buffer(raw)
 	if not text.is_empty():ok=ok and fp.store_buffer(text)
+	var pins={}
+	if not root.head.has("format"):_pins(root.head,pins)
 	for entry in _pages(root.head):
 		if not ok:break
 		var source=FileAccess.open(Parts.blob_path(path,entry.sha),FileAccess.READ)
@@ -209,6 +220,15 @@ static func capture(path:String,expected:String,reason="World edit")->String:
 		var data=source.get_buffer(int(entry.bytes))
 		source.close()
 		ok=Parts._sha(data)==entry.sha and fp.store_buffer(data)
+		if entry.has("zone"):_pins({"props":Parts._decode(data.get_string_from_utf8()).get("data",{})},pins)
+	var total=0
+	for sha in pins:
+		# A lost or altered copy cannot be backed up. Keep saving the world.
+		if not ok or not FileAccess.file_exists(SceneArt.path(sha)):continue
+		var data=FileAccess.get_file_as_bytes(SceneArt.path(sha))
+		if Parts._sha(data)!=sha:continue
+		total+=data.size()
+		ok=total<=Parts.MAX_TOTAL and fp.store_32(data.size()) and fp.store_buffer(data)
 	fp.flush()
 	fp.close()
 	var seq=int(Time.get_unix_time_from_system()*1000000)
@@ -304,6 +324,25 @@ static func _finish(path:String)->String:
 	if DirAccess.remove_absolute(file)!=OK:return "Cannot close the restore journal."
 	return ""
 
+# Collect the pinned scenes used by a table of props.
+static func _pins(world:Dictionary,pins:Dictionary):
+	for prop in world.get("props",{}).values():
+		var mesh=prop.get("mesh") if prop is Dictionary else null
+		if mesh is Dictionary and mesh.get("profile")=="scene":pins[mesh.sha256]=true
+
+# Write a scene to its pinned path, named by its SHA-256. A verified pinned
+# copy is never rewritten. Godot's editor does not list the folder.
+static func pin(data:PackedByteArray,sha:String)->String:
+	var target=SceneArt.path(sha)
+	if stamp(target)==sha:return ""
+	var dir=SceneArt.DIRECTORY
+	if not DirAccess.dir_exists_absolute(dir) and DirAccess.make_dir_recursive_absolute(dir)!=OK:return "Cannot create "+dir+"."
+	var ignore=dir.path_join(".gdignore")
+	if not FileAccess.file_exists(ignore):
+		var issue=_write(ignore,PackedByteArray(),"".sha256_text())
+		if issue:return issue
+	return _write(target,data,sha)
+
 # Repair a page only from bytes whose digest matches its immutable filename.
 # A verified existing page is never rewritten.
 static func _repair(path:String,blobs:Dictionary)->String:
@@ -347,6 +386,8 @@ static func _restore_locked(db,path:String,id:String,reviewed:String)->String:
 		var issue=capture(path,before,"Before restore")
 		if issue:return issue
 	var problem=_repair(path,backup.blobs)
+	for sha in backup.get("scenes",{}):
+		if not problem:problem=pin(backup.scenes[sha],sha)
 	if problem:return problem
 	# Resolve and validate the complete design before publishing the root.
 	var candidate=Parts.read_snapshot(path,backup.raw) if backup.blobs else {"world":db.parse(backup.raw)}

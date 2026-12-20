@@ -1,6 +1,7 @@
 @tool
 extends EditorPlugin
 const Studio = preload("res://addons/grove/studio.gd")
+const SceneSync = preload("res://addons/grove/scene_sync.gd")
 var screen
 
 func _enter_tree():
@@ -21,6 +22,15 @@ func _setup_screen():
 func _on_main_screen_changed(screen_name: String):
 	if is_instance_valid(screen) and screen_name == _get_plugin_name():
 		screen.check_disk()
+	SceneSync.on_screen(screen, screen_name)
+
+# Runs before Godot writes a saved scene. Check after the save, so a
+# Ctrl+S on the art scene itself is seen.
+func _apply_changes():
+	SceneSync.boundary.call_deferred(screen)
+
+func _build():
+	return SceneSync.boundary(screen) == ""
 
 func _exit_tree():
 	if not is_instance_valid(screen): return

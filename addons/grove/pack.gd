@@ -6,6 +6,7 @@ const Parts = preload("res://runtime/partitions.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Bake = preload("res://addons/grove/bake.gd")
 const TextureBake=preload("res://addons/grove/texture_bake.gd")
+const SceneArt=preload("res://runtime/scene_art.gd")
 const CONTENT = ["runtime/altitude.gd","runtime/floor_routes.gd","runtime/floor_clearance.gd","runtime/levels.gd","runtime/landings.gd","runtime/component_shader.gd","runtime/component_formula.gd","runtime/components.gd","runtime/partitions.gd","runtime/page_cache.gd","main.tscn", "addons/grove/graph.gd", "runtime/game.gd", "runtime/hud.gd",
 	"runtime/texture_stream.gd", "runtime/texture_tile.gd", "runtime/texture_jobs.gd", "runtime/texture_atlas.gd", "runtime/texture_atlas.gdshader",
 	"runtime/terrain.gd", "runtime/terrain.gdshader", "runtime/architecture.gd", "runtime/lod.gd",
@@ -13,7 +14,7 @@ const CONTENT = ["runtime/altitude.gd","runtime/floor_routes.gd","runtime/floor_
 	"runtime/state.gd", "runtime/effects.gd", "runtime/goals.gd", "runtime/deadlines.gd", "runtime/exchange.gd", "runtime/residents.gd", "runtime/diplomacy.gd", "runtime/migration.gd", "runtime/modules.gd",
 	"runtime/settings.gd", "runtime/navigation.gd", "runtime/simulation.gd", "runtime/stream.gd",
 	"runtime/coating.gd","runtime/fitted.gd","runtime/assembly.gd","runtime/atelier.gd","runtime/atelier_radios.gd","runtime/atelier_plants.gd","runtime/atelier_cabinets.gd",
-	"runtime/forge.gd", "runtime/finish.gd", "runtime/finish.gdshader", "runtime/texture_settings.gd", "runtime/rig.gd", "runtime/face.gd", "runtime/transition_support.gd", "runtime/phonemes.gd", "runtime/expressions.gd", "runtime/retarget.gd", "runtime/speech.gd",
+	"runtime/forge.gd", "runtime/scene_art.gd", "runtime/finish.gd", "runtime/finish.gdshader", "runtime/texture_settings.gd", "runtime/rig.gd", "runtime/face.gd", "runtime/transition_support.gd", "runtime/phonemes.gd", "runtime/expressions.gd", "runtime/retarget.gd", "runtime/speech.gd",
 	"runtime/builds.gd", "runtime/tactics.gd", "runtime/locales.gd", "runtime/saves.gd", "runtime/lore.gd"]
 
 static func build(world:Dictionary, output:String) -> String:
@@ -73,8 +74,25 @@ static func _write(pack:PCKPacker,world:Dictionary,config:String,compiled:Dictio
 	if problem: return problem
 	problem=TextureBake.add_to_pack(world,pack)
 	if problem: return problem
+	problem=_add_scenes(world,pack)
+	if problem: return problem
 	for filename in CONTENT:
 		if pack.add_file("res://"+filename,"res://"+filename)!=OK:
 			return "Missing runtime file "+filename
 	if pack.flush()!=OK: return "Pack write failed. Is there free space?"
+	return ""
+
+# Ship each pinned Godot scene the world uses, after the same check the
+# game runs before it loads one.
+static func _add_scenes(world:Dictionary,pack:PCKPacker)->String:
+	var done={}
+	for id in world.props:
+		var mesh=world.props[id].get("mesh",{})
+		if mesh.get("profile")!="scene" or done.has(mesh.sha256): continue
+		var art=SceneArt.instance(mesh)
+		if art.has("error"): return "props.%s: %s"%[id,art.error]
+		art.node.free()
+		var file=SceneArt.path(mesh.sha256)
+		if pack.add_file(file,file)!=OK: return "Could not pack the Godot scene on props.%s."%id
+		done[mesh.sha256]=true
 	return ""

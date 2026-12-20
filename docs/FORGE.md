@@ -57,4 +57,32 @@ In Blender, join the intended static parts into one mesh, export just that mesh 
 
 The prop stores attributed, normalized triangle corners and color groups in its `mesh` field. The source path stays out of the world. A SHA-256 fingerprint identifies the selected file. A second digest covers the embedded geometry, palette, source fingerprint and credit. Resizing keeps the receipt valid. These integrity checks catch accidental changes. They cannot establish ownership, authenticate a creator or verify a license. Keep your original asset and permission records separately.
 
+## Show a Godot scene on a prop
+
+You can build a prop's look in Godot's own editor and ship it in the game. Grove keeps the prop's ID, placement, collision box, interactions and gameplay. Godot keeps the scene's meshes, materials and child nodes.
+
+1. Build the art as a `.tscn` in this project, for example `res://art/lamp.tscn`. Use `Node3D` and `MeshInstance3D` nodes with meshes and standard materials made in the Inspector.
+2. Select an ordinary prop in Grove and choose **Use Godot scene on selection…**. Pick the `.tscn`. Grove checks it, saves an exact copy in `res://world/assets/<sha256>.tscn` and opens the usual Preview and Apply review. The review shows the triangle count and the measured box, and it reports any zone budget the scene would exceed.
+3. Apply. The game, Stage and the Godot zone view load the saved copy. The prop's collision and navigation use the measured box, standing on the floor at the center of the art. `Resize it to 1 by 2 by 1 meters` stretches the art to the new box, as it does for an imported GLB.
+
+Keep editing the source scene in Godot. Your edits reach the game only when you switch to the Grove or 3D screen, save or run. At that moment Grove checks every changed source scene and saves a new copy for each scene that passes. Every prop that used the old copy moves to the new one, all as one Grove undo entry. A scene that fails a check or a budget keeps its approved copy, a note explains why, and Grove cancels the run until you fix the scene. While a Grove review or request is open, Grove leaves the edits for the next switch, save or run. Grove reads the scene file as you saved it. Godot calls Grove before it writes a scene to disk, so after you press Ctrl+S, Grove checks the art once the save finishes.
+
+Grove never rewrites or deletes a saved copy. Undo, history and backup restore bring back the old record, and the old record still points at its own copy, so the art you approved returns with it. Backups carry a copy of each saved scene they use, and a restore puts back any copy that went missing. A missing or changed copy shows no art in the game and stops a pack build. A moved or deleted source scene leaves the approved copy in use.
+
+### What a scene may contain
+
+Godot runs code from any script a scene refers to as soon as it loads the scene. So Grove reads the file as text first and refuses it before Godot parses it if it contains:
+
+- a reference to another file, including PNG textures, imported meshes and other scenes, or an inline `Object(...)` or `Resource(...)` value;
+- an embedded resource other than `StandardMaterial3D`, `ORMMaterial3D`, `ArrayMesh`, `BoxMesh`, `CapsuleMesh`, `CylinderMesh`, `PlaneMesh`, `PrismMesh`, `QuadMesh`, `SphereMesh`, `TorusMesh`, `Image` or `ImageTexture`, which rules out scripts, shaders, sounds and collision shapes.
+
+After Godot loads the copy, Grove checks Godot's own record of the scene and refuses:
+
+- any node other than `Node3D` or `MeshInstance3D`, including lights, physics bodies, sounds and particles;
+- scripts, instanced scenes and signal connections.
+
+Grove refuses a scene with no mesh, more than 8,192 triangles, more than 8 MiB or a side longer than 12 m. A side shorter than 0.1 m counts as 0.1 m. A scene cannot take a shader finish or distance detail, because Godot owns its materials. Grove runs the same checks when you attach a scene, each time Stage or the game loads one, and when it builds a pack. Prompts and model requests see the prop's mesh record without its source path.
+
+Run `godot --headless --fixed-fps 60 --script tests/scene_art_test.gd` to exercise the refusals, pinning, re-pinning, budgets, Stage and runtime mounting, recovery and the exported pack.
+
 Run `godot --headless --fixed-fps 60 --script tests/forge_test.gd` to exercise the presets, editable profiles, navigation, GLB bounds, color groups, malformed inputs, source-independent reload and the supplied Blender asset.

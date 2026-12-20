@@ -2,7 +2,10 @@
 extends RefCounted
 ## Static GLB 2.0 geometry reader. Only bytes from one bounded file are
 ## consumed. No import plugins, scenes, scripts, images or external resources.
+## read_scene pins a checked, visual-only Godot scene instead.
 const Forge=preload("res://runtime/forge.gd")
+const SceneArt=preload("res://runtime/scene_art.gd")
+const Recovery=preload("res://addons/grove/recovery.gd")
 const MAX_BYTES=8*1024*1024
 const MAX_JSON=1024*1024
 const MAX_VERTS=24576
@@ -189,4 +192,28 @@ static func read_glb(path:String,credit:String)->Dictionary:
 	spec.digest=Forge.signature(spec)
 	var err=Forge.validate(spec)
 	if err: return _error(err)
+	return {"mesh":spec}
+
+# Check a Godot scene in this project, pin an exact copy and describe it.
+# Godot parses only the pinned copy, after its text has passed the check.
+static func read_scene(source:String)->Dictionary:
+	if not source.begins_with("res://") or source.get_extension()!="tscn" or source.begins_with(SceneArt.DIRECTORY+"/"):
+		return _error("Choose a .tscn scene inside this project.")
+	var file=SceneArt.read(source)
+	if file.has("error"): return file
+	var target=SceneArt.path(file.sha256)
+	var existed=FileAccess.file_exists(target)
+	var issue=Recovery.pin(file.bytes,file.sha256)
+	if issue: return _error(issue)
+	var art=SceneArt.open(target)
+	var spec={}
+	if not art.has("error"):
+		var size=SceneArt.measured(art.bounds)
+		art.scene.free()
+		spec={"profile":"scene","source":source,"sha256":file.sha256,"triangles":art.triangles,"size":[size.x,size.y,size.z]}
+		issue=Forge.validate(spec)
+	if art.has("error") or issue:
+		# Only a scene that passed is ever referenced. Drop a copy made just now.
+		if not existed: DirAccess.remove_absolute(target)
+		return _error(art.get("error",issue))
 	return {"mesh":spec}
