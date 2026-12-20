@@ -662,6 +662,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if role=="general" and scope.has("game"):
 		for key in ["next","missing"]:
 			if plan.has(key): review[key] = plan[key]
+			else: review.erase(key)
 			plan.erase(key)
 	if role=="structures":return structure_plan(plan,w,scope,text)
 	if role in Campaign.ROLES:

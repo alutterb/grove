@@ -87,6 +87,7 @@ func _added() -> String:
 
 # Place, check and keep one authorized reply.
 func _take(plan:Dictionary,review:Dictionary) -> String:
+	if operations.size()+plan.ops.size()>2048: return "The change would pass Grove's limit of 2,048 operations."
 	# Check the reply with a stand-in position, then place the new objects
 	# that had none or that overlap another object.
 	var unplaced = []

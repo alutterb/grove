@@ -148,6 +148,17 @@ func continued(original:Dictionary):
 	await screen._submit()
 	check(provider.calls.size()==1 and screen.pending.world.title=="Short" and screen.revision.button.visible,"A short edit is one request and keeps Revise")
 	screen._discard()
+	provider.reply={"missing":["Falling rain"],"ops":[{"op":"put","table":"props","id":"crate","value":{"name":"Crate","zone":"main","kind":"crate"}}]}
+	screen.input.text="Add a crate."
+	await screen._submit()
+	provider.reply={"ops":[{"op":"put","table":"props","id":"crate","value":{"name":"Crate","zone":"main","kind":"crate","color":"#aa2222"}}]}
+	screen.revision.button.pressed.emit()
+	screen.revision.text="Make it red."
+	screen.revision.text_submitted.emit(screen.revision.text)
+	while screen.busy: await process_frame
+	var crate = screen.pending.get("world",{}).get("props",{}).get("crate",{})
+	check(crate.get("color")=="#aa2222" and crate.has("pos") and "Falling rain" not in screen.info.get_parsed_text(),"Revise places a new object again and drops old missing parts")
+	screen._discard()
 	provider.reply=GAME
 	check(screen.db.world==original,"Discard leaves the project unchanged")
 

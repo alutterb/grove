@@ -1338,11 +1338,12 @@ func _model_preview(request:Dictionary):
 	var notes = []
 	var replies = 1
 	var target = previous.get("old_focus",focus)
+	var named = Model.named_role(request.text)
 	if request.has("component"):
 		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
-	elif Model.named_role(request.text).role=="general" and not request.has("proposal"):
-		# The general model may take several replies. A revision stays one.
-		var built = await GameDraft.extend(request.text,db.world,target,model,ai_model,request)
+	elif named.role=="general":
+		# The general model may take several replies.
+		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request)
 		plan = built.get("plan",built)
 		notes = built.get("notes",[])
 		replies = built.get("replies",1)

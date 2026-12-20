@@ -162,6 +162,12 @@ func stops():
 	for i in 257: huge.ops.append({"op":"put","table":"items","id":"coin_%d"%i,"value":{"name":"Coin","kind":"misc"}})
 	result = await draft("Coins.",Replies.new([huge]))
 	check("1–256 operations" in result.get("error",""),"One reply still holds at most 256 operations")
+	var full = []
+	for reply in 9:
+		full.append({"next":"More coins.","ops":[]})
+		for i in 256: full[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+	result = await draft("Coins.",Replies.new(full))
+	check(result.has("world") and result.world.items.size()==2048 and result.repairs.any(func(note):return "Grove stopped after reply 8. Reply 9 failed: The change would pass" in note),"A reply past 2,048 operations keeps the replies before it")
 	var endless = Replies.new([],true)
 	result = await draft("Stones forever.",endless)
 	check(endless.prompts.size()==GameDraft.MAX_REPLIES and result.world.props.size()==GameDraft.MAX_REPLIES,"A model that never finishes stops at the reply limit")
