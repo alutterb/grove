@@ -54,6 +54,7 @@ var cam_spawn = Vector2(0,7)
 func _ready():
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_CLICK
 	vp = SubViewport.new()
 	vp.size = Vector2i(640,360)
 	vp.own_world_3d = true
@@ -207,6 +208,17 @@ func _local_box(node:Node3D) -> AABB:
 
 func _process(delta:float):
 	if not is_visible_in_tree() or not land: return
+	if has_focus() and camera:
+		var move := Vector3.ZERO
+		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move += fwd
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move -= fwd
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move += right
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move -= right
+		if move.length_squared() > 0.0:
+			pivot += move.normalized() * maxf(radius * 0.9, 4.0) * delta
+			_pose()
 	if textures:textures.tick(camera.position,{})
 	clock += delta
 	for k in handles:

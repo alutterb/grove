@@ -469,6 +469,26 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 	if alerts:_notify("Saved · "+" ".join(alerts),AMBER)
 	else:_saved("Saved",db.world[table][id].name)
 
+func _delete_selected():
+	if busy or pending or request_context or focused: return
+	if focus.is_empty() or focus.table == "zones": return
+	var table: String = focus.table
+	var id: String = focus.id
+	var w = _world()
+	if not w.has(table) or not w[table].has(id): return
+	var label = str(w[table][id].get("name", id))
+	var result = Store.apply(db.world, {"ops": [{"op": "remove", "table": table, "id": id}]})
+	if result.has("error"):
+		_notify(str(result.error), AMBER)
+		return
+	var error = db.commit(result.world, db.revision)
+	if error:
+		_failure(error)
+		return
+	focus = {}
+	_refresh(true)
+	_saved("Deleted", label)
+
 func _tree_pick():
 	if _filling: return
 	var item = tree.get_selected()
@@ -697,6 +717,7 @@ func _follow(meta):
 	elif meta=="memory":_continuity("Recall project memory.")
 	elif meta=="impact":_continuity("Review pending impact.")
 	elif meta=="trace":_continuity("Trace impact of it.")
+	elif meta=="delete":_delete_selected()
 	elif meta=="asset_library":_asset_library()
 	elif meta=="surface_view":_asset_library("",0,{"surface":true,"target":""})
 	elif meta=="part_workshop":_asset_library("",0,{"target":""})
@@ -878,6 +899,7 @@ func _inspect():
 		if t=="props" and (obj.has("building") or obj.has("lod")): _link("Inspect terrain and buildings","sites")
 		_link("Trace impact","trace")
 		_link("View record data","data")
+		_link("Delete object","delete")
 	if not pending.is_empty(): _link("Review changes","changes")
 
 func _guide():

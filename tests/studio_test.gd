@@ -161,6 +161,38 @@ func run():
 	check(not s.pending.is_empty(),"Generate from sample English")
 	s._accept()
 	check(FileAccess.get_file_as_string(path)==FileAccess.get_file_as_string("res://examples/last_relay.json"),"File matches")
+	s._file_command(0)
+	s._accept()
+	s._placeholder()
+	check(s.db.world.props.has("object_1"),"Created object for delete test")
+	s._follow("delete")
+	check(not s.db.world.props.has("object_1") and s.focus.is_empty(),"Delete removes selected object")
+	s._history(true)
+	check(s.db.world.props.has("object_1"),"Undo restores deleted object")
+	s._file_command(1)
+	s._accept()
+	s._select("actors","mara")
+	var rev_before = s.db.revision
+	s._follow("delete")
+	check(s.db.world.actors.has("mara") and s.db.revision==rev_before and not s.note.text.is_empty(),"Refused delete keeps object and shows notice")
+	s.input.grab_focus()
+	s.stage.yaw = 0.0
+	var p0 = s.stage.pivot
+	var ev_w = InputEventKey.new()
+	ev_w.keycode = KEY_W
+	ev_w.pressed = true
+	Input.parse_input_event(ev_w)
+	await process_frame
+	s.stage._process(0.1)
+	check(s.stage.pivot == p0,"Stage ignores movement keys without focus")
+	s.stage.grab_focus()
+	await process_frame
+	s.stage._process(0.1)
+	check(s.stage.pivot.z < p0.z,"Stage moves forward on W when focused")
+	var ev_w_up = InputEventKey.new()
+	ev_w_up.keycode = KEY_W
+	ev_w_up.pressed = false
+	Input.parse_input_event(ev_w_up)
 	s.free()
 	await process_frame
 	for suffix in ["",".bak",".grove-tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
