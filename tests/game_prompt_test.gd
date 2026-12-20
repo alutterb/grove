@@ -26,9 +26,12 @@ const GAME = {"ops":[
 class Provider extends "res://addons/grove/model_http.gd":
 	var calls = []
 	var reply = GAME
+	# Replies to send in order before falling back to reply.
+	var queue = []
 	func request(node:Node,url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,reader=null) -> Array:
 		calls.append({"url":url,"body":Store.parse(payload),"payload":payload})
-		var raw = reply if reply is String else JSON.stringify(reply)
+		var next = queue.pop_front() if queue else reply
+		var raw = next if next is String else JSON.stringify(next)
 		reader.line("data: "+JSON.stringify({"type":"response.output_text.delta","delta":raw}))
 		reader.line("")
 		await node.get_tree().process_frame
@@ -72,6 +75,7 @@ func run():
 	screen._set_ai("chatgpt","gpt-6.3-astra","max")
 	var original = screen.db.world.duplicate(true)
 	await whole_game(original)
+	await continued(original)
 	await named_question(original)
 	await prose_reply(original)
 	await unknown_name(original)
@@ -101,7 +105,7 @@ func whole_game(original:Dictionary):
 	check(call.body.get("reasoning",{}).get("effort")=="max","Saved effort")
 	check("Build what the request describes" in call.payload and "ONE Grove English sentence" not in call.payload,"The prompt reaches the general model, not the archivist")
 	check("builds" in call.payload and "rig" in call.payload,"The general model sees optional record fields without a keyword")
-	check("at most 256 operations" in call.payload,"The general model is told its operation limit")
+	check("at most 25 operations in each reply" in call.payload and "If the request needs more" in call.payload,"The general model is told its reply size and how to continue")
 	var shown = screen.info.get_parsed_text()
 	check("couldn't parse" not in shown,"No reply is read as an instruction")
 	if not check(screen.pending.has("world"),"Preview the drafted records. "+shown.left(300)): return
@@ -112,6 +116,51 @@ func whole_game(original:Dictionary):
 	check(screen.db.world.actors.has("mei") and Store.read_world(path).world.actors.has("mei"),"Apply saves the game")
 	screen._history(true)
 	check(screen.db.world==original,"One Undo restores the previous game")
+
+# A prompt too big for one reply continues and adds to the current game.
+func continued(original:Dictionary):
+	provider.calls.clear()
+	var first = {"next":"Add the cast, the hatch and the goal.","ops":GAME.ops.slice(0,4)}
+	var second = {"missing":["A party the player switches between: Grove has one player character."],"ops":GAME.ops.slice(4)}
+	provider.queue=[first,second]
+	screen.input.text=REQUEST
+	await screen._submit()
+	if not check(provider.calls.size()==2,"Two replies"): return
+	var later = provider.calls[1].payload
+	check("Your note on what is left: Add the cast, the hatch and the goal." in later and "host_intro" in later,"The second reply sees its note and the records added so far")
+	if not check(screen.pending.has("world"),"Preview the continued change. "+screen.info.get_parsed_text().left(300)): return
+	var w = screen.pending.world
+	check(w.actors.size()==5 and w.props.has("hatch") and w.goals.has("descend"),"Both replies build ordinary records")
+	check(original.zones.keys().all(func(id):return w.zones.has(id)),"The change adds to the current game")
+	var shown = screen.info.get_parsed_text()
+	check("Not built, Grove cannot express it: A party the player switches between" in shown,"The review names what the model could not build")
+	check(not screen.revision.button.visible,"A change built over several replies has no Revise")
+	screen._discard()
+	provider.queue=[first,"Sorry, I lost track."]
+	await screen._submit()
+	shown = screen.info.get_parsed_text()
+	check(screen.pending.has("world") and screen.pending.world.actors.has("host") and not screen.pending.world.props.has("hatch"),"A failed later reply keeps the first")
+	check("Grove stopped after reply 1. Reply 2 failed: The model replied “Sorry, I lost track.”" in shown,"Say why it stopped. "+shown.left(300))
+	screen._discard()
+	provider.calls.clear()
+	provider.reply={"ops":[{"op":"project","value":{"title":"Short"}}]}
+	screen.input.text="Rename the game Short."
+	await screen._submit()
+	check(provider.calls.size()==1 and screen.pending.world.title=="Short" and screen.revision.button.visible,"A short edit is one request and keeps Revise")
+	screen._discard()
+	provider.reply={"missing":["Falling rain"],"ops":[{"op":"put","table":"props","id":"crate","value":{"name":"Crate","zone":"main","kind":"crate"}}]}
+	screen.input.text="Add a crate."
+	await screen._submit()
+	provider.reply={"ops":[{"op":"put","table":"props","id":"crate","value":{"name":"Crate","zone":"main","kind":"crate","color":"#aa2222"}}]}
+	screen.revision.button.pressed.emit()
+	screen.revision.text="Make it red."
+	screen.revision.text_submitted.emit(screen.revision.text)
+	while screen.busy: await process_frame
+	var crate = screen.pending.get("world",{}).get("props",{}).get("crate",{})
+	check(crate.get("color")=="#aa2222" and crate.has("pos") and "Falling rain" not in screen.info.get_parsed_text(),"Revise places a new object again and drops old missing parts")
+	screen._discard()
+	provider.reply=GAME
+	check(screen.db.world==original,"Discard leaves the project unchanged")
 
 func named_question(original:Dictionary):
 	provider.calls.clear()

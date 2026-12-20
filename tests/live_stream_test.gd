@@ -73,11 +73,11 @@ func _init():
 	check(Review.proposal({"parts":[{"name":"Tripod","shape":"rod"},{"name":"Lens","shape":"ball"}]},w,box_focus).edits == PackedStringArray(["Build Object 1 with Tripod, Lens"]),"Multi-part assembly")
 	var cmds = Review.proposal({"commands":["Build a 10 by 8 gallery room named Hall at (0, -8).","Give Hall front and back doors."]},w,box_focus)
 	check(cmds.steps.size() == 2 and cmds.edits.is_empty(),"Command list grouped under steps")
-	var draft = Review.proposal({"title":"Last Watch","mood":"noir","scenes":[
-		{"name":"Harbor","objects":[{"kind":"guide","name":"Nell"},{"kind":"sign","name":"Directions"}]},
-		{"name":"Docks","room":{"name":"Engine room"},"objects":[{"kind":"desk","name":"Pilot desk"}]}
+	var draft = Review.proposal({"next":"Add the docks.","ops":[
+		{"op":"put","table":"zones","id":"harbor","value":{"name":"Harbor"}},
+		{"op":"put","table":"actors","id":"nell","value":{"name":"Nell","zone":"harbor","pos":[0,0]}}
 	]},w,{})
-	check(draft.edits == PackedStringArray(["Name the game Last Watch","Add scene Harbor with Nell, Directions","Add room Engine room with Pilot desk"]),"Game draft summary")
+	check(draft.edits == PackedStringArray(["Add Harbor","Add Nell"]),"Game draft reply with a note")
 	check(Review.proposal({"texture":"rust"},w,{"table":"props","id":"sign"}).edits == PackedStringArray(["Give Sign a rust texture"]),"Compact texture patch")
 	check(Review.proposal({"scale":2.5},w,{"table":"props","id":"sign"}).edits == PackedStringArray(["Scale Sign to 2.5×"]),"Compact scale patch")
 	check(Review.proposal({"pattern":"copper","roughness":0.4},w,box_focus).edits == PackedStringArray(["Give Object 1 a copper finish"]),"Compact surface finish patch")

@@ -178,37 +178,6 @@ static func _room_ops(room:Dictionary,before:Dictionary,focus:Dictionary)->Array
 		ops.append({"op":"put","table":"props","id":"%s_item_%d"%[id,i+1],"value":{"name":label,"room_id":id}})
 	return ops
 
-static func _scene_lines(doc:Dictionary)->PackedStringArray:
-	var result=PackedStringArray()
-	if doc.get("title") is String and doc.title.strip_edges():
-		result.append_array(lines([{"op":"project","value":{"title":doc.title.strip_edges()}}]))
-	var scenes=doc.get("scenes")
-	if not scenes is Array:return result
-	for i in scenes.size():
-		var scene=scenes[i]
-		if not scene is Dictionary:continue
-		var scene_name=scene.get("name") if scene.get("name") is String and scene.name.strip_edges() else ""
-		var objects=scene.get("objects") if scene.get("objects") is Array else []
-		var room=scene.get("room")
-		if room is Dictionary and room.get("name") is String and room.name.strip_edges():
-			var room_id="room_%d"%(i+1)
-			var ops=[{"op":"put","table":"props","id":room_id,"value":{"name":room.name.strip_edges(),"kind":"level","level":{"shape":"room"}}}]
-			for j in objects.size():
-				if not objects[j] is Dictionary:continue
-				var label=_item_label(objects[j])
-				if label:ops.append({"op":"put","table":"props","id":"%s_%d"%[room_id,j+1],"value":{"name":label,"room_id":room_id}})
-			result.append_array(lines(ops))
-		elif scene_name:
-			var names=PackedStringArray()
-			for obj in objects:
-				if not obj is Dictionary:continue
-				var label=_item_label(obj)
-				if label:names.append(label)
-			var line="Add scene "+scene_name
-			if not names.is_empty():line+=" with "+", ".join(names)
-			result.append(line)
-	return result
-
 # Format any partial or complete model proposal without applying it.
 static func proposal(doc:Dictionary,before:Dictionary={},focus:Dictionary={})->Dictionary:
 	var steps=PackedStringArray()
@@ -238,8 +207,6 @@ static func proposal(doc:Dictionary,before:Dictionary={},focus:Dictionary={})->D
 		var raw=[doc.command] if doc.get("command") is String else doc.commands
 		for entry in raw:
 			if entry is String and entry.strip_edges():steps.append(_snippet(entry,160))
-	elif doc.get("scenes") is Array or (focus.is_empty() and doc.get("title") is String and doc.title.strip_edges()):
-		edits=_scene_lines(doc)
 	else:
 		var clean={}
 		for key in doc:
