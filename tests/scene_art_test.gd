@@ -292,7 +292,7 @@ func sync(spec:Dictionary):
 	check("open review" in SceneSync.boundary(host) and host.db.world.props.lamp.mesh.sha256==spec.sha256,"wait for an open review")
 	host.pending={}
 	host.focused={"table":"props","id":"lamp"}
-	check("focused mode" in SceneSync.boundary(host) and host.db.world.props.lamp.mesh.sha256==spec.sha256,"wait for focused mode")
+	check(SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh.sha256==spec.sha256 and host.db.history.is_empty(),"focused mode keeps the approved art")
 	host.focused=null
 	check(SceneSync.boundary(host)=="","take the edited scene")
 	var next=host.db.world.props.lamp.mesh

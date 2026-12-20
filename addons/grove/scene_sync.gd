@@ -16,11 +16,11 @@ static var seen={}
 # also shows in Studio's note line. plugin.gd's _build cancels the run on a
 # reason and names it in its toast.
 static func boundary(screen)->String:
-	if not is_instance_valid(screen) or screen.db.failure or screen.db.revision=="": return ""
+	if not is_instance_valid(screen) or screen.db.failure or screen.db.revision=="" or screen.focused: return ""
 	var changed=_changed(screen.db.world)
 	if changed.is_empty(): return ""
-	if screen.focused or screen.busy or screen.pending or screen.request_context:
-		return _report(screen,"Apply or discard the open review, or leave focused mode. Grove has not taken the edited Godot scenes.")
+	if screen.busy or screen.pending or screen.request_context:
+		return _report(screen,"Apply or discard the open review first. Grove has not taken the edited Godot scenes.")
 	var issue=screen.db.check_disk()
 	if issue: return _report(screen,issue)
 	var next=screen.db.world
