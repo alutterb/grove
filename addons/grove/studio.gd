@@ -28,6 +28,7 @@ const Architecture = preload("res://runtime/architecture.gd")
 const LOD = preload("res://runtime/lod.gd")
 const Stage = preload("res://addons/grove/stage.gd")
 const Brief = preload("res://addons/grove/brief.gd")
+const GameDraft = preload("res://addons/grove/game_draft.gd")
 const Forge=preload("res://runtime/forge.gd")
 const Imported=preload("res://addons/grove/import_mesh.gd")
 const Finish=preload("res://runtime/finish.gd")
@@ -228,6 +229,7 @@ func _ready():
 	_style_button(file_menu)
 	var m = file_menu.get_popup()
 	m.add_item("New empty scene",0)
+	m.add_item("Draft game from prompt...",61)
 	m.add_item("Open sample (Last Relay)",1)
 	m.add_item("Import JSON...",2)
 	m.add_item("Export JSON...",3)
@@ -416,6 +418,7 @@ func _select(table:String,id:String):
 	if busy or not request_context.is_empty(): return
 	var w = _world()
 	if not w.has(table) or not w[table].has(id): return
+	if _input_mode=="game" and not pending: _input_mode=""
 	focus = {"table":table,"id":id}
 	var dest = id if table == "zones" else w[table][id].get("zone",zone)
 	var changed = dest != zone
@@ -538,11 +541,6 @@ func _refresh(relist=false):
 	page_button.visible=w.has("partition")
 	route_button.visible=not w.actors.is_empty()
 	floors_button.visible=w.props.values().any(func(p):return p.has("level") or p.has("elevation"))
-	var label = "Zone / "+w.zones[zone].name
-	if not focus.is_empty() and focus.table != "zones":
-		label = LABEL[focus.table]+" / "+w[focus.table][focus.id].get("name",focus.id.capitalize())
-	if stage.limited: label+="  ·  Streamed"
-	scope_label.text = label
 	_update_placeholder(w)
 	_examples()
 	_controls()
@@ -550,6 +548,17 @@ func _refresh(relist=false):
 	else: _review()
 
 func _update_placeholder(w:Dictionary):
+	# AI setup can refresh before Studio has selected a starting zone.
+	if not w.get("zones",{}).has(zone): return
+	if _input_mode=="game" and not pending:
+		scope_label.text = "New game  ·  Apply replaces the current game"
+		input.placeholder_text = "Describe the places, objects and goals in your game."
+		return
+	var label = "Zone / "+w.zones[zone].name
+	if not focus.is_empty() and focus.table != "zones":
+		label = LABEL[focus.table]+" / "+w[focus.table][focus.id].get("name",focus.id.capitalize())
+	if stage.limited: label+="  ·  Streamed"
+	scope_label.text = label
 	if _configured_provider() == "" and _input_mode == "" and no_provider_mode == NoProviderMode.BLOCK_AND_PROMPT:
 		input.placeholder_text = "Connect an AI provider in AI setup to send prompts."
 		return
@@ -611,7 +620,9 @@ func _controls():
 	apply_btn.disabled=busy or (review and pending.summary.get("planning",{}).get("blocked",false))
 	apply_btn.visible = review
 	dismiss_btn.disabled = busy
-	dismiss_btn.visible = review or waiting
+	var drafting = _input_mode=="game" and not review and not busy
+	dismiss_btn.visible = review or waiting or drafting
+	dismiss_btn.text = "Cancel" if drafting else "Discard"
 	apply_btn.text = "Apply"
 	submit_btn.text = "Working..." if busy else ("Plan & test" if _input_mode == "plan" else "Preview")
 	if review: submit_btn.hide()
@@ -974,16 +985,36 @@ func _review_plan():
 	plan_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	plan_board.open(self,pending)
 
+func _draft_game():
+	if _configured_provider()=="":
+		_no_provider_prompt()
+		return
+	_input_mode="game"
+	_update_placeholder(_world())
+	_controls()
+	input.grab_focus()
+	input.select_all()
+	_notify("Describe a new game, then click Preview.")
+
 func _design(s:String):
+	var game = _input_mode=="game"
+	if game and _configured_provider()=="":
+		_no_provider_prompt()
+		return
 	var version=db.revision
 	planning_active=true
 	stop_plan=false
 	cancel_plan.disabled=false
 	busy=true
 	_controls()
-	_notify("Checking plan and dependencies...")
-	var local=model if _configured_provider() != "" else null
-	var answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return stop_plan)
+	var answer:Dictionary
+	if game:
+		_notify("Drafting scenes and goals...")
+		answer=await GameDraft.prepare(s,model,ai_model)
+	else:
+		_notify("Checking plan and dependencies...")
+		var local=model if _configured_provider() != "" else null
+		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return stop_plan)
 	planning_active=false
 	busy=false
 	_controls()
@@ -993,7 +1024,7 @@ func _design(s:String):
 	if version!=db.revision or db.check_disk():
 		_failure("Project changed during planning. Reload and try again.")
 		return
-	_show_plan(answer,false)
+	_show_plan(answer,game)
 	if pending and pending.summary.has("planning"):
 		_review_plan()
 
@@ -1091,12 +1122,15 @@ func _game_checks():
 func _submit():
 	if checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if not pending.is_empty() or busy or input.text.strip_edges().is_empty():
-		if input.text.strip_edges().is_empty(): _guide()
+		if input.text.strip_edges().is_empty() and _input_mode=="game":
+			input.grab_focus()
+			_notify("Describe the game first.",AMBER)
+		elif input.text.strip_edges().is_empty(): _guide()
 		return
 	if db.world.is_empty(): return
 	var s = input.text.strip_edges()
 	var active = _configured_provider()
-	if _input_mode == "plan":
+	if _input_mode in ["plan","game"]:
 		await _design(s)
 		return
 	if active == "" or _input_mode == "brief":
@@ -1296,10 +1330,10 @@ func _propose(plan:Dictionary):
 	for e in plan.ops:
 		if e.op in ["put","patch"] and r.world[e.table].has(e.id):
 			last = {"table":e.table,"id":e.id}
-	_preview(r.world,last)
+	_preview(r.world,last,[],false,{},Array(plan.get("room_warnings",[])))
 
 
-func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
+func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]):
 	var res = Store.verify(w)
 	if res.has("error"):
 		_failure(res.error)
@@ -1309,7 +1343,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
 		_notify("Nothing to change.",AMBER)
 		return
 	pending = {"world":w,"revision":db.revision,"old_focus":focus,"old_zone":zone,
-		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":[]}
+		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":warnings}
 	# Loss of a reachable route can be a deliberate rewrite. Show the impact
 	# alongside the diff so the author can decide before committing.
 	if not replace and (db.world.quests or db.world.get("goals",{})):
@@ -1349,14 +1383,34 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
 	elif converted:stage.frame_selected()
 	elif last.get("table")=="props" and not w.props[last.id].has("room_id") and AtelierBoard.assembled(w.props[last.id]):
 		AtelierBoard.frame_group(stage,diff)
-	_notify("Click Apply to save this preview.",AMBER)
+	if summary.has("scenes"): _notify("Preview. Click Apply to save, or Discard.",AMBER)
+	else: _notify("Click Apply to save this preview.",AMBER)
+
+func _review_game():
+	_text("Apply replaces the current game.",AMBER,15,2)
+	_text(pending.world.title,TEXT,18)
+	if pending.summary.scenes.size()>1: _text("Complete each goal to open the next portal.",SOFT,13,2)
+	if pending.summary.repairs:
+		_text("DRAFT NOTES",AMBER,12)
+		for message in pending.summary.repairs: _text(message,AMBER,13,2)
+	for scene in pending.summary.scenes:
+		var name = pending.world.zones[scene.zone].name
+		if scene.room:
+			_link(name+"  /  "+pending.world.props[scene.room].name,{"table":"props","id":scene.room})
+		else: _link(name,{"table":"zones","id":scene.zone})
+		_text(str(scene.count)+(" object" if scene.count==1 else " objects"),SOFT,13)
+		_link(pending.world.goals[scene.goal].name,{"table":"goals","id":scene.goal})
+		_text("",SOFT,6)
+	_link("Check routes","test")
 
 func _review(offset:=0):
 	_open_right("REVIEW  /  %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
 		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
-	if pending.replace: _text("Replaces the whole scene",AMBER,16,2)
+	var game = pending.summary.has("scenes")
+	if game: _review_game()
+	elif pending.replace: _text("Replaces the whole scene",AMBER,16,2)
 	if db.world and not db.failure and (db.world.has("memory") or db.world.has("lore") or pending.world.has("memory") or pending.world.has("lore") or pending.diff.size()>3):
 		_link("Review impact","impact")
 	if pending.world.props.values().any(func(p):return p.has("level") or p.has("elevation")) or db.world.props.values().any(func(p):return p.has("level") or p.has("elevation")):
@@ -1380,7 +1434,7 @@ func _review(offset:=0):
 	if pending.world.has("simulation"): _link("Simulation preview","time")
 	if pending.world.has("builds") or pending.world.actors.values().any(func(a): return a.has("rig") or a.has("voice")) or pending.world.props.values().any(func(p): return p.has("mesh") or p.has("finish")):
 		_link("Assets and builds","production")
-	var sumup = pending.summary
+	var sumup = {} if game else pending.summary
 	if sumup:
 		_text(str(sumup.tasks.size())+" tasks  /  "+str(sumup.routes.size())+" routes checked",TEXT,15)
 		_text(str(sumup.visited)+" logic states checked",SOFT,13,2)
@@ -1388,7 +1442,7 @@ func _review(offset:=0):
 			_text("REPAIR",AMBER,12)
 			_text(message,AMBER,13,2)
 	_link("Inspect preview","details")
-	if pending.world.quests or pending.world.get("goals",{}): _link("Check routes","test")
+	if not game and (pending.world.quests or pending.world.get("goals",{})): _link("Check routes","test")
 	if not pending.replace and not pending.summary.has("planning"):
 		if pending.diff.all(func(d):return d.record=="World" and d.field in ["textures","partition"]) and pending.diff.any(func(d):return d.field=="textures"):
 			_text("\nTexture and page settings keep existing saves.",MINT,13)
@@ -1484,6 +1538,7 @@ func _accept():
 	if err:
 		_failure(err)
 		return
+	if pending.summary.has("scenes"): _input_mode=""
 	pending = {}
 	input.clear()
 	if enter_after_apply:
@@ -1495,6 +1550,11 @@ func _accept():
 
 func _discard():
 	if busy: return
+	if not pending and _input_mode=="game":
+		_input_mode=""
+		_refresh()
+		_notify("Game draft cancelled.")
+		return
 	if plan_board:plan_board.dismiss()
 	enter_after_apply=false
 	if request_context:
@@ -1651,8 +1711,10 @@ func _ai_changed():
 
 func _file_command(i):
 	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
+	if _input_mode=="game" and i!=61: _reset_input_mode()
 	match i:
 		0: _preview(Store.blank(),{},[],true)
+		61: _draft_game()
 		1: _load_file("res://examples/last_relay.json")
 		2,3,10:
 			var d = FileDialog.new()
@@ -1807,6 +1869,7 @@ func _show_plan(result:Dictionary,replace:bool):
 	var summary = {}
 	for field in ["tasks","routes","visited","repairs"]: summary[field] = result[field]
 	if result.has("planning"):summary.planning=result.planning
+	if result.has("scenes"):summary.scenes=result.scenes
 	_preview(result.world,{},[],replace,summary)
 
 func _sample(stem:String):

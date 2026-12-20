@@ -508,6 +508,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		if result.has("error"): return result
 		repairs.append_array(decisions)
 	elif not Store.compare(draft,result.world): return {"error":"No changes to the assigned target."}
+	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted
 	return result
