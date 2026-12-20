@@ -551,6 +551,8 @@ func _refresh(relist=false):
 	else: _review()
 
 func _update_placeholder(w:Dictionary):
+	# AI setup can refresh before Studio has selected a starting zone.
+	if not w.get("zones",{}).has(zone): return
 	if _input_mode=="game" and not pending:
 		scope_label.text = "New game  ·  Apply replaces the current game"
 		input.placeholder_text = "Describe the places, objects and goals in your game."
