@@ -7,23 +7,16 @@ const Explorer = preload("res://addons/grove/explorer.gd")
 const Model = preload("res://addons/grove/model.gd")
 
 # Answers the general model's requests through the GGUF bridge route, one
-# queued reply per request. With endless set it never stops asking for more.
+# queued reply per request.
 class Replies extends "res://addons/grove/model_http.gd":
 	var queue = []
 	var prompts = []
-	var endless = false
-	func _init(replies:Array,forever:=false):
+	func _init(replies:Array):
 		queue = replies
-		endless = forever
 	func request(_node:Node,_url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,_reader=null) -> Array:
 		prompts.append(Store.parse(payload).prompt)
-		var body = {}
-		if endless:
-			var n = prompts.size()
-			body.raw = JSON.stringify({"next":"More stones.","ops":[{"op":"put","table":"props","id":"stone_%d"%n,"value":{"name":"Stone %d"%n,"zone":"main","kind":"rock"}}]})
-		else:
-			var reply = queue[prompts.size()-1]
-			body = reply if reply.has("error") else {"raw":JSON.stringify(reply)}
+		var reply = queue[prompts.size()-1]
+		var body = reply if reply.has("error") else {"raw":JSON.stringify(reply)}
 		return [HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),JSON.stringify(body).to_utf8_buffer()]
 
 var model = Model.new()
@@ -39,9 +32,9 @@ func check(ok:bool,label:String) -> bool:
 		printerr("FAILED: ",label)
 	return ok
 
-func draft(text:String,replies:Replies) -> Dictionary:
+func draft(text:String,replies:Replies,cancelled:=Callable()) -> Dictionary:
 	model._transport = replies
-	return await GameDraft.prepare(text,model,"sizes.gguf")
+	return await GameDraft.prepare(text,model,"sizes.gguf",Callable(),cancelled)
 
 func run():
 	root.add_child(model)
@@ -131,8 +124,8 @@ func open_world():
 		if i: goal.requires = {"flags":{"shell_%d"%(i-1):true}}
 		ops.append({"op":"put","table":"goals","id":"shell_goal_%d"%i,"value":goal})
 	var replies = []
-	for start in range(0,ops.size(),GameDraft.REPLY_OPS):
-		replies.append({"ops":ops.slice(start,start+GameDraft.REPLY_OPS),"next":"Keep adding islands."})
+	for start in range(0,ops.size(),25):
+		replies.append({"ops":ops.slice(start,start+25),"next":"Keep adding islands."})
 	replies.back().erase("next")
 	check(ops.size()>256 and replies.size()==11,"Fixture exceeds one reply's 256-operation cap")
 	var replies_in = Replies.new(replies)
@@ -163,15 +156,37 @@ func stops():
 	result = await draft("Coins.",Replies.new([huge]))
 	check("1–256 operations" in result.get("error",""),"One reply still holds at most 256 operations")
 	var full = []
-	for reply in 9:
+	for reply in 26:
 		full.append({"next":"More coins.","ops":[]})
-		for i in 256: full[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+		for i in 25: full[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+	full.back().erase("next")
 	result = await draft("Coins.",Replies.new(full))
-	check(result.has("world") and result.world.items.size()==2048 and result.repairs.any(func(note):return "Grove stopped after reply 8. Reply 9 failed: The change would pass" in note),"A reply past 2,048 operations keeps the replies before it")
-	var endless = Replies.new([],true)
-	result = await draft("Stones forever.",endless)
-	check(endless.prompts.size()==GameDraft.MAX_REPLIES and result.world.props.size()==GameDraft.MAX_REPLIES,"A model that never finishes stops at the reply limit")
-	check(result.repairs.back()=="Grove stopped after %d replies. The model still planned: More stones."%GameDraft.MAX_REPLIES,"Say the reply limit was reached")
+	check(result.has("world") and result.world.items.size()==650 and result.game.replies==26,"A build runs past the old 24-reply and 600-record limits until the model stops")
+	var seams = []
+	for reply in 9:
+		seams.append({"next":"More coins.","ops":[]})
+		for i in (255 if reply<8 else 7): seams[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+	seams.back().erase("next")
+	seams.back().ops.append({"op":"put","table":"actors","id":"keeper","value":{"name":"Keeper","zone":"main","pos":[3,3],"dialogue":"greet"}})
+	seams.back().ops.append({"op":"put","table":"dialogue","id":"greet","value":{"text":"Count them twice.","speaker":"keeper","choices":[]}})
+	result = await draft("A vault.",Replies.new(seams))
+	check(result.has("world") and result.plan.ops.size()==2049 and result.world.items.size()==2047 and result.world.actors.keeper.dialogue=="greet","A game past 2,048 operations keeps a reply whose links cross operation 2,048. "+str(result.get("error","")))
+	var more = {"next":"More.","ops":[{"op":"put","table":"items","id":"coin","value":{"name":"Coin","kind":"misc"}}]}
+	var gem = {"ops":[{"op":"put","table":"items","id":"gem","value":{"name":"Gem","kind":"misc"}}]}
+	for third in [gem,{"error":"Check the local Grove bridge on port 4389."}]:
+		var cancel_in = Replies.new([first,more,third])
+		result = await draft("A house.",cancel_in,func():return cancel_in.prompts.size()==3)
+		check(result.has("world") and result.world.zones.has("cellar") and result.world.items.has("coin") and not result.world.items.has("gem") and result.game.replies==2,"Cancel during a reply keeps the replies before it")
+		check(cancel_in.prompts.size()==3 and result.repairs.has("Cancelled during reply 3. Grove kept the replies before it.") and not result.repairs.any(func(note):return "failed" in note),"Cancel is not reported as a failed reply")
+	result = await draft("A house.",Replies.new([first]),func():return true)
+	check(result.get("error")=="Cancelled.","Cancel during the first reply builds nothing")
+	var m = Model.new()
+	check(m.reply_limit()==25,"GGUF bridge and Ollama use 25-operation replies")
+	m.api_provider = "claude"
+	check(m.reply_limit()==64,"Hosted providers use 64-operation replies")
+	m.api_provider = ""
+	m.plan_account.enabled = true
+	check(m.reply_limit()==64,"ChatGPT (Astra) uses 64-operation replies")
 	var lost = {"missing":["Day and night","Day and night"],"ops":[
 		{"op":"put","table":"props","id":"lever","value":{"name":"Lever","zone":"main","kind":"console","pos":[3,3],"requires":{"flags":{"never":true}}}},
 		{"op":"put","table":"goals","id":"pull","value":{"name":"Pull the lever","requires":{"flags":{"never":true}},"steps":[{"on":"interact","target":"lever","label":"Pull it"}]}}]}

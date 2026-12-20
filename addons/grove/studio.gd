@@ -1085,7 +1085,7 @@ func _design(s:String):
 	var answer:Dictionary
 	if game:
 		_notify("Building the game...")
-		answer=await GameDraft.prepare(s,model,ai_model,_notify)
+		answer=await GameDraft.prepare(s,model,ai_model,_notify,func():return cancel_requested)
 	else:
 		_notify("Checking plan and dependencies...")
 		var local=model if _configured_provider() != "" else null
@@ -1093,7 +1093,7 @@ func _design(s:String):
 	planning_active=false
 	busy=false
 	_controls()
-	if cancel_requested:
+	if cancel_requested and (not game or answer.has("error")):
 		_notify("Cancelled. Nothing changed.")
 		return
 	if version!=db.revision or db.check_disk():
@@ -1335,6 +1335,7 @@ func _model_preview(request:Dictionary):
 	_waiting()
 	request_clock.start(1.0)
 	var plan
+	var world = {}
 	var notes = []
 	var replies = 1
 	var target = previous.get("old_focus",focus)
@@ -1343,8 +1344,9 @@ func _model_preview(request:Dictionary):
 		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
 	elif named.role=="general":
 		# The general model may take several replies.
-		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request)
+		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested)
 		plan = built.get("plan",built)
+		world = built.get("world",{})
 		notes = built.get("notes",[])
 		replies = built.get("replies",1)
 	else:
@@ -1352,13 +1354,13 @@ func _model_preview(request:Dictionary):
 	request_clock.stop()
 	busy = false
 	_controls()
-	if cancel_requested:
+	if cancel_requested and (named.role!="general" or plan.has("error")):
 		_notify("Request cancelled. Nothing changed.")
 		return
 	if version != db.revision:
 		_failure("Project changed while waiting for the model.")
 		return
-	_propose(plan,notes)
+	_propose(plan,notes,world)
 	if is_same(previous,pending): return
 	# Revise rewrites one reply, so a change built over several has no Revise.
 	if replies==1: pending.model_request = request
@@ -1417,8 +1419,8 @@ func _close_external():
 	input.show()
 	_controls()
 
-func _propose(plan:Dictionary,notes:=[]):
-	var r = Store.apply(db.world,plan)
+func _propose(plan:Dictionary,notes:=[],world:={}):
+	var r = {"world":world} if world else Store.apply(db.world,plan)
 	if r.has("error"):
 		_failure(r.error)
 		return
