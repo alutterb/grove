@@ -45,7 +45,7 @@ An [approved migration](MIGRATION.md) checks the saved revision, remaps records 
 
 Grove checks the staged file before committing it. It separately stages and verifies the previous valid copy as `.bak`. If the current file is damaged, use **Recover**. When both committed copies are unavailable, a complete validated staging file can also appear as a recovery option. Partial files are rejected. If every copy is unreadable, restore your independent backup. A single previous copy per slot offers limited rollback. These checks do not protect against loss of the entire device.
 
-The same save data carries quest steps, inventory, flags, relationship scores, actor state, player choices, ammunition and the active dialogue line. A resumed line starts again. In-flight shots and unfinished reloads reset.
+The same save data carries quest steps, inventory, flags, relationship scores, actor state, player choices, ammunition, [game script](SCRIPTS.md) variables and the active dialogue line. A resumed line starts again. In-flight shots and unfinished reloads reset.
 
 ## Campaign test diary
 

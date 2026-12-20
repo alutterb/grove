@@ -48,7 +48,7 @@ A pack includes the runtime, world data and recordings used by the dialogue. It 
 
 ## Object identity and edits
 
-The world version is 1. IDs are stable within each collection. Use lowercase letters, digits and underscores with a leading letter, up to 48 characters. Renaming a display name keeps all its links. Structured references are checked after the whole batch. The eight original tables hold zones, actors, props, enemies, dialogue, quests, items and factions. An optional ninth table, `goals`, defines named sequences of typed events and completion effects.
+The world version is 1. IDs are stable within each collection. Use lowercase letters, digits and underscores with a leading letter, up to 48 characters. Renaming a display name keeps all its links. Structured references are checked after the whole batch. The eight original tables hold zones, actors, props, enemies, dialogue, quests, items and factions. An optional ninth table, `goals`, defines named sequences of typed events and completion effects. An optional tenth table, `scripts`, holds [game scripts](SCRIPTS.md): each record has a `name` and its `source` text.
 
 ```json
 {

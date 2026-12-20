@@ -8,7 +8,7 @@ const Settings = preload("res://runtime/settings.gd")
 const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start.
 """
 const CONTINUE = """Return at most %d operations in each reply. If the request needs more, add "next" beside ops with a short note to yourself about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
-If the request asks for something these records cannot express, add "missing" beside ops with a list naming each part and what Grove lacks for it.
+If the request asks for behavior these records cannot express, write a script for it when your permissions include scripts. Add "missing" beside ops with a list naming each part you still cannot build and what Grove lacks for it.
 You may leave out pos on new actors, props and enemies. Grove then places them in a free spot.
 """
 const OBJECTS = ["actors","props","enemies"]

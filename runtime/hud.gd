@@ -350,6 +350,14 @@ func _texture_monitor(w:float,h:float)->void:
 	var label="%d uploads    ·    %d evicted    ·    %d over cap"%[s.uploads,s.evictions,s.denied]
 	_text(field,face,14,start+Vector2(17,82),s.last_error if s.errors else label,RED if s.errors else ASH,270)
 
+# The one line a game script keeps on screen, above the health plate.
+func _script_status(h: float) -> void:
+	var line: String = state.data.get("script_status", "")
+	if line == "": return
+	var width = minf(field.size.x - 56, tracking.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 32)
+	_plate(field, Rect2(28, h - 124, width, 30), PLATE)
+	_text(field, tracking, 14, Vector2(44, h - 103), line, PAPER, width - 32)
+
 func _field_draw() -> void:
 	if state == null:
 		return
@@ -359,6 +367,7 @@ func _field_draw() -> void:
 	_compass(w)
 	_objective_plate(minf(392, w * 0.32))
 	_controls(w)
+	_script_status(h)
 	_page_monitor(w,h)
 	_texture_monitor(w,h)
 	if modules.combat:

@@ -27,8 +27,9 @@ const Deadlines = preload("res://runtime/deadlines.gd")
 const Residents = preload("res://runtime/residents.gd")
 const Goals = preload("res://runtime/goals.gd")
 const Migration = preload("res://runtime/migration.gd")
+const ScriptParse = preload("res://runtime/script_parse.gd")
 const REQUIRED = ["zones", "actors", "props", "enemies", "items", "factions", "quests", "dialogue"]
-const TABLES = REQUIRED + ["goals"]
+const TABLES = REQUIRED + ["goals", "scripts"]
 const MODULES = ["combat", "inventory", "journal", "progression"]
 const KINDS = ["box", "crate", "rock", "tree", "lantern", "tower", "portal", "house", "fence", "sign", "console", "pickup", "sphere", "barrel", "bridge", "antenna", "cactus", "wall", "building","level"]
 const TEXTURES = ["plain", "wood", "stone", "brick", "metal", "rust", "cloth", "marble", "moss"]
@@ -177,7 +178,7 @@ func _edge(table: String, id, path: String) -> bool:
 func _scan(w: Dictionary, indexing: bool) -> void:
 	_world = w
 	_indexing = indexing
-	_fields(w, "world", ["title", "version", "theme", "spawn", "start"] + REQUIRED, ["goals", "modules", "migrations", "simulation", "builds", "saves", "localization", "lore", "memory", "components", "bindings", "exchange", "diplomacy", "partition", "textures", "spawn_elevation"])
+	_fields(w, "world", ["title", "version", "theme", "spawn", "start"] + REQUIRED, ["goals", "scripts", "modules", "migrations", "simulation", "builds", "saves", "localization", "lore", "memory", "components", "bindings", "exchange", "diplomacy", "partition", "textures", "spawn_elevation"])
 	if w.has("memory"): _check_feature("memory",validate_memory(w.memory))
 	_extent = Settings.extent(w)
 	if w.has("simulation"): _simulation(w.simulation)
@@ -290,6 +291,12 @@ func _scan(w: Dictionary, indexing: bool) -> void:
 					_dialogue(obj, p)
 				"goals":
 					_goal(obj, p, id)
+				"scripts":
+					_fields(obj, p, ["name", "source"])
+					var program = ScriptParse.parse(obj.get("source"))
+					if program.has("error"): _issue(p + ".source", program.error)
+					else:
+						for ref in program.refs: _edge(ref[0], ref[1], p + ".source")
 	for flag in _writes:
 		if _outputs.has(flag): _issue(_writes[flag],"is controlled by "+_outputs[flag]+".")
 

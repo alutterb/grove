@@ -68,6 +68,7 @@ var facing_id := ""
 var _heading := 0.0
 var _pitch := 0.0
 var _pending_action := ""
+var _script_clock := 0.0
 var _grace := 0.0
 var _intro := 0.0
 var _last_step := 0
@@ -546,6 +547,10 @@ func _input(event: InputEvent) -> void:
 			tactics.start_reload(self)
 		elif key == KEY_SPACE and _enabled("combat"):
 			_pending_action = "attack"
+		elif ((key >= KEY_1 and key <= KEY_9) or (key >= KEY_A and key <= KEY_Z)) and state.scripts.keys.has(String.chr(key).to_lower()):
+			state.run_scripts([["key", String.chr(key).to_lower()]])
+			_after_scripts()
+			_update_header()
 		else:
 			return
 	elif panel == "dialogue" and key == KEY_T and not station.is_empty():
@@ -602,6 +607,30 @@ func _advance_components(dt: float) -> void:
 	state.components.sync_visuals(data, props)
 	if flags != data.flags: _update_header()
 
+# Script ticks run 20 times a second. Handlers that ran during the last
+# frame's interaction also land here before the player moves again.
+func _advance_scripts(dt: float) -> void:
+	_script_clock += dt
+	while _script_clock + 1e-9 >= State.COMPONENT_STEP and not state.script_error:
+		_script_clock = maxf(0.0, _script_clock - State.COMPONENT_STEP)
+		state.run_scripts([["tick"]], State.COMPONENT_STEP)
+	_after_scripts()
+
+# A script may stop with an error, move the player, end their health or
+# leave a message.
+func _after_scripts() -> void:
+	if state.script_error:
+		_world_error(state.script_error)
+		return
+	var lines = state.scripts.take_messages()
+	if lines: hud.tell("\n".join(lines.slice(-3)), 3.5)
+	if state.scripts.moved:
+		state.scripts.moved = false
+		rebuild_zone()
+	if state.data.hp <= 0:
+		open_panel("death")
+	hud.field.queue_redraw()
+
 func _physics_process(dt: float) -> void:
 	if not _active:
 		return
@@ -629,6 +658,9 @@ func _physics_process(dt: float) -> void:
 	_intro = maxf(0, _intro - dt)
 	_grace = maxf(0, _grace - dt)
 	attack_clock = maxf(0, attack_clock - dt)
+	if state.data.has("scripts"):
+		_advance_scripts(dt)
+		if not _active or panel != "": return
 	_move(dt)
 	if state.data.has("components"):
 		_advance_components(dt)

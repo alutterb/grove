@@ -1,0 +1,258 @@
+extends SceneTree
+## A one-shot prompt asks for a party the player switches between, with
+## permanent death per hero. Grove's records cannot express that, so the
+## mocked model writes a script. Studio shows it before Apply, lists and
+## edits it, and the game runs it: in the game state, in saves and in play.
+const Studio = preload("res://addons/grove/studio.gd")
+const Store = Studio.Store
+const State = preload("res://runtime/state.gd")
+const Game = preload("res://runtime/game.gd")
+const Pack = preload("res://addons/grove/pack.gd")
+const REQUEST = "A barrow raid with a party of four. The player switches between them with the number keys, and a hero who falls is gone for good."
+const PARTY = """# Four heroes. Keys 1 to 4 pick the leader. A hero who falls stays dead.
+var names = ["Mara", "Ilo", "Bren", "Sefa"]
+var health = [100, 100, 100, 100]
+var alive = [true, true, true, true]
+var lead = 0
+
+on start:
+	show_party()
+
+on key "1":
+	switch_to(0)
+on key "2":
+	switch_to(1)
+on key "3":
+	switch_to(2)
+on key "4":
+	switch_to(3)
+
+on fall:
+	alive[lead] = false
+	health[lead] = 0
+	say(names[lead] + " has fallen for good.")
+	for i in range(4):
+		if alive[i]:
+			lead = i
+			set_hp(health[i])
+			say(names[i] + " takes the lead.")
+			break
+	show_party()
+
+func switch_to(i):
+	if i == lead:
+		return
+	if not alive[i]:
+		say(names[i] + " has fallen.")
+		return
+	health[lead] = hp()
+	lead = i
+	set_hp(health[i])
+	say(names[i] + " takes the lead.")
+	show_party()
+
+func show_party():
+	var line = ""
+	for i in range(4):
+		var value = health[i]
+		if i == lead:
+			value = hp()
+		if alive[i]:
+			line += names[i] + " " + str(value) + "   "
+		else:
+			line += names[i] + " (fallen)   "
+	status(line)
+"""
+const DAWN = """var elapsed = 0
+
+on tick:
+	elapsed += dt()
+	if elapsed >= 0.5 and not flag("dawn"):
+		set_flag("dawn", true)
+		say("Dawn breaks over the barrow.")
+
+on key "t":
+	move_to("camp", 2, 3)
+"""
+const NOTE = "Add the camp sign."
+const FIRST = {"next":NOTE,"ops":[
+	{"op":"project","value":{"title":"Barrow Raid","theme":{"mood":"horror","graphics":"standard","voice":"terse","notes":"Cold stone."}}},
+	{"op":"patch","table":"zones","id":"main","value":{"name":"Barrow Gate"}},
+	{"op":"put","table":"zones","id":"camp","value":{"name":"Camp","style":"empty"}},
+	{"op":"put","table":"enemies","id":"wight","value":{"name":"Wight","zone":"main","pos":[6,-6],"hp":30,"damage":12}},
+	{"op":"put","table":"scripts","id":"party","value":{"name":"Party","source":PARTY}},
+	{"op":"put","table":"scripts","id":"dawn","value":{"name":"Dawn","source":DAWN}}
+]}
+const SECOND = {"missing":["Portraits for each hero: Grove has no character art beyond its built-in figures."],"ops":[
+	{"op":"put","table":"props","id":"camp_sign","value":{"name":"Camp sign","zone":"camp","kind":"sign","pos":[0,-3],"text":"Rest here."}}
+]}
+
+class Provider extends "res://addons/grove/model_http.gd":
+	var calls = []
+	var replies = []
+	var turn = 0
+	func play(queue:Array):
+		replies = queue
+		turn = 0
+	func request(_node:Node,url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,reader=null) -> Array:
+		if url.ends_with("/api/tags"):
+			return [HTTPRequest.RESULT_SUCCESS,200,[],'{"models":[{"name":"party"}]}'.to_utf8_buffer()]
+		var reply = replies[mini(turn,replies.size()-1)]
+		turn += 1
+		calls.append({"url":url,"body":Store.parse(payload)})
+		var raw = JSON.stringify(reply)
+		reader.line(JSON.stringify({"delta":raw}))
+		reader.line(JSON.stringify({"raw":raw}))
+		return [HTTPRequest.RESULT_SUCCESS,200,[],PackedByteArray()]
+
+var path = "user://game-scripts-%s.json"%Time.get_ticks_usec()
+var slot = "user://game-scripts-slot-%s.json"%Time.get_ticks_usec()
+var screen = Studio.new()
+var provider = Provider.new()
+var checks = 0
+var failures = 0
+
+func _init(): run.call_deferred()
+
+func check(ok:bool,label:String) -> bool:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAILED: ",label)
+	return ok
+
+func run():
+	if not check(not Store.export_world(Store.blank(),path),"Disposable game"):
+		quit(1)
+		return
+	screen.db=Store.new(path)
+	screen.model._transport=provider
+	root.add_child(screen)
+	await process_frame
+	var w = await draft()
+	if not w.is_empty():
+		await edit(w)
+		play(screen.db.world)
+		await live(screen.db.world)
+	check("runtime/script_parse.gd" in Pack.CONTENT and "runtime/script_run.gd" in Pack.CONTENT,"Exported games carry the interpreter")
+	screen.free()
+	for file in [path,path+".bak",path+".grove-tmp",slot,slot+".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	print("Game scripts · %d checks, %d failures"%[checks,failures])
+	quit(int(failures>0))
+
+func draft() -> Dictionary:
+	screen._set_ai("gguf","party.gguf")
+	screen._file_command(61)
+	screen.input.text=REQUEST
+	provider.play([FIRST,SECOND])
+	await screen._submit()
+	if not check(screen.pending.get("replace",false),"Preview the game · "+screen.info.get_parsed_text().left(300)): return {}
+	var prompt = provider.calls[0].body.prompt
+	check("Game functions, the only way to reach the game" in prompt and "on key \"1\"" in prompt,"The model learns the script language")
+	check("write a script for it" in prompt and "No paths or configuration" in provider.calls[0].body.system,"Scripts for behavior records cannot express")
+	var w = screen.pending.world
+	check(w.scripts.party.source==PARTY and w.scripts.dawn.name=="Dawn","Scripts arrive as records")
+	var review = screen.info.get_parsed_text()
+	check("SCRIPTS" in review and "Read this code before you apply" in review,"The review shows code before Apply")
+	check("Party   ·   " in review and "new" in review and "takes the lead" in review,"The review shows each script's full source")
+	check("Listens for   start, key 1, key 2, key 3, key 4, fall" in review,"The review says what a script listens for")
+	check("Changes   HUD messages, health, HUD status" in review and "Changes   player position" not in review,"The review says what a script changes · "+review.substr(review.find("Changes"),80))
+	check(review.find("SCRIPTS") < review.find("NOT BUILT") and "Portraits for each hero" in review,"Scripts sit above what stays not built")
+	screen._accept()
+	check(screen.db.world==w and Store.read_world(path).world.scripts.party.source==PARTY,"Apply saves the scripts")
+	return w
+
+func edit(w:Dictionary):
+	check(screen.row_index.has("scripts.party") and screen.row_index.has("scripts.dawn"),"The World tree lists scripts")
+	screen._select("scripts","party")
+	var shown = screen.info.get_parsed_text()
+	check("Edit script" in shown and "switch_to(0)" in shown and "Listens for" in shown,"Select a script to read it")
+	screen._follow({"edit_script":"party"})
+	var code = screen.external.find_child("Source",true,false) if is_instance_valid(screen.external) else null
+	if not check(code is CodeEdit and code.text==PARTY,"Open the script editor"): return
+	code.text = PARTY.replace("show_party()\n\non key \"1\"","show_party()\n\tOS.execute(\"rm\", [])\n\non key \"1\"")
+	_press("Preview edit")
+	check(is_instance_valid(screen.external) and "Line 9" in screen.info.get_parsed_text() and not screen.pending,"The editor rejects an escaping line and keeps the text")
+	code.text = PARTY.replace(" takes the lead.\")\n\tshow_party()\n"," steps forward.\")\n\tshow_party()\n")
+	_press("Preview edit")
+	if not check(screen.pending.get("diff",[]).size()==1 and screen.pending.diff[0].record=="scripts.party","Preview the edit · "+screen.info.get_parsed_text().left(200)): return
+	check("changed" in screen.info.get_parsed_text(),"The review marks the script changed")
+	screen._accept()
+	check("steps forward" in Store.read_world(path).world.scripts.party.source,"Apply saves the author's edit")
+	screen._history(true)
+	check(screen.db.world==w,"Undo restores the model's script")
+	screen._history(false)
+
+func _press(label:String):
+	for button in screen.external.find_children("*","Button",true,false):
+		if button.text==label:
+			button.pressed.emit()
+			return
+
+func play(w:Dictionary):
+	var state = State.new()
+	state.reset(w)
+	var party = func(): return state.data.scripts.party
+	check(state.script_error=="" and state.data.script_status.begins_with("Mara 100   Ilo 100"),"on start shows the party · "+state.script_error)
+	state.run_scripts([["key","2"]])
+	check(party.call().lead==1 and state.data.hp==100,"Key 2 switches to Ilo")
+	state.hurt(40)
+	check(state.data.hp==60,"Ilo takes a hit")
+	state.run_scripts([["key","3"]])
+	check(party.call().lead==2 and state.data.hp==100 and party.call().health[1]==60,"Bren takes over with full health and Ilo keeps 60")
+	state.run_scripts([["key","2"]])
+	check(state.data.hp==60,"Ilo returns with 60")
+	state.hurt(500)
+	check(state.data.hp==100 and party.call().lead==0 and party.call().alive==[true,false,true,true],"Ilo falls for good and Mara takes the lead")
+	check("Ilo (fallen)" in state.data.script_status,"The HUD line shows the fallen hero")
+	var lines = state.scripts.take_messages()
+	check(lines.size()>=2 and "Ilo has fallen for good." in lines,"Messages for the HUD · "+str(lines))
+	state.run_scripts([["key","2"]])
+	check(party.call().lead==0 and "Ilo has fallen." in state.scripts.take_messages(),"A fallen hero cannot lead")
+	check(state.save_game(slot)=="","Save the party")
+	var loaded = State.new()
+	loaded.reset(w)
+	check(loaded.load_game(slot)=="" and loaded.data.scripts.party.alive==[true,false,true,true],"Load keeps who fell")
+	loaded.run_scripts([["key","2"]])
+	check(loaded.data.scripts.party.lead==0,"A loaded game still refuses the fallen hero")
+	loaded.run_scripts([["key","3"]])
+	check(loaded.data.scripts.party.lead==2 and loaded.script_error=="","A loaded game switches heroes")
+	var tampered = loaded.data.duplicate(true)
+	tampered.scripts.party.stolen = 1
+	check(not loaded._valid_data(tampered),"A save with unknown script variables is refused")
+	for i in 3: loaded.hurt(500)
+	check(loaded.data.hp==0 and loaded.data.script_status.count("(fallen)")==4,"When every hero falls the game ends")
+
+func live(w:Dictionary):
+	var game_path = "user://game-scripts-play-%s.json"%Time.get_ticks_usec()
+	check(Store.export_world(w,game_path)=="","Publish the game")
+	var g = Game.new()
+	g._world_path = game_path
+	root.add_child(g)
+	for i in 12: await physics_frame
+	if check(g._active and g.state.data.script_status.begins_with("Mara 100"),"Boot the game with its scripts · "+g.state.script_error):
+		_key(KEY_2)
+		for i in 2: await physics_frame
+		check(g.state.data.scripts.party.lead==1 and "Ilo steps forward." in g.hud.message,"A number key switches heroes in play · "+g.hud.message)
+		for i in 40: await physics_frame
+		check(g.state.data.flags.get("dawn",false),"Ticks run in play")
+		g.state.hurt(500)
+		for i in 2: await physics_frame
+		check(g.panel=="" and g.state.data.hp==100,"A fallen hero hands over without the death panel")
+		_key(KEY_T)
+		for i in 2: await physics_frame
+		check(g.state.data.zone=="camp" and g.region.name=="Region_camp","move_to takes the player to the camp")
+		for i in 3: g.state.hurt(500)
+		for i in 2: await physics_frame
+		check(g.panel=="death","The death panel opens when the whole party has fallen")
+	g.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
+
+func _key(code:int):
+	for pressed in [true,false]:
+		var event = InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()

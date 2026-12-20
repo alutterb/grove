@@ -140,7 +140,7 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 			return {"error":at + "Use a valid world table and ID."}
 		if edit.size() != (3 if edit.op == "remove" else 4):
 			return {"error":at + "Unexpected operation fields."}
-		if tab == "goals" and not w.has(tab): w[tab] = {}
+		if tab in ["goals", "scripts"] and not w.has(tab): w[tab] = {}
 		var items = w[tab]
 		if edit.op == "put":
 			if items.has(id):
