@@ -162,6 +162,7 @@ static func _zone_context(scope:Dictionary,role:String) -> bool:
 
 static func _single_target(w:Dictionary,scope:Dictionary,role:String)->bool:
 	if role in ROLES_FOCUSED:return not _zone_context(scope,role)
+	if role=="general":return scope.get("single_object",false)==true
 	# Moving a selected furnishing must not translate the room or its siblings.
 	return role in ["level","structures"] and scope.get("table")=="props" and w.get("props",{}).get(scope.get("id",""),{}).has("room_id")
 
@@ -184,7 +185,7 @@ static func check_scope(plan:Dictionary,scope:Dictionary,w:Dictionary,role:Strin
 	if not plan.get("ops") is Array or plan.ops.size() != 1: return "This specialist may edit only the selected record."
 	var op = plan.ops[0]
 	if not op is Dictionary or op.get("op") != "patch" or op.get("id") != focus.id or op.get("table") != focus.table:
-		return "Only patch %s/%s for this request. Choose General for mixed edits." % [focus.table,focus.id]
+		return "Only patch %s/%s for this request. %s" % [focus.table,focus.id,"Use full editing for mixed edits." if role=="general" else "Choose General for mixed edits."]
 	return ""
 
 static func _grants(cfg:Dictionary) -> String:
@@ -650,7 +651,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if not reply.get("raw") is String or doc.parse(reply.raw) != OK or not doc.data is Dictionary:
 		# A question or remark in prose is the model talking to the author. Show it.
 		var said = reply.raw.strip_edges() if reply.get("raw") is String else ""
-		if said and said[0] not in "{[":
+		if said and said[0] not in "{[" and not said.begins_with("```"):
 			return {"error":"The model replied “%s” instead of JSON edits. Nothing changed." % said.left(400)}
 		return {"error":"Expected a JSON object from the selected model. Simplify the edit."}
 	# A revision needs the model's JSON before Grove compiles it into operations.

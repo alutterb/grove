@@ -189,3 +189,22 @@ func focused():
 	check(desk.session.pending.edits.sign.text=="Closed" and not desk.live_reply.visible,"Replace the focused preview")
 	desk._discard()
 	check(Store.read_world(path).world.props.sign.text=="Keep me.","Focused discard leaves the sign unchanged")
+	provider.sent.clear()
+	provider.reply = {"ops":[{"op":"patch","table":"props","id":"sign","value":{"text":"Fresh fish today."}}]}
+	desk.input.text = "Write a friendly line on the sign."
+	await desk._submit()
+	var asked = provider.sent[-1] if provider.sent else {}
+	check("Build what the request describes" in asked.get("system","") and "Return exactly one patch on props/sign" in asked.get("prompt",""),"An unnamed focused edit asks the general model for one patch")
+	if not check(desk.session.pending and desk.session.pending.edits.sign.text=="Fresh fish today.","An unnamed focused edit previews the sign. "+desk.error): return
+	desk._discard()
+	var stall = {"op":"put","table":"props","id":"stall","value":{"name":"Stall","zone":"main","kind":"box","pos":[3,3]}}
+	provider.reply = {"ops":[provider.reply.ops[0],stall]}
+	desk.input.text = "Write a friendly line on the sign."
+	await desk._submit()
+	check(not desk.session.pending and "only the selected record" in desk.error,"An unnamed focused edit changes only the selected object. "+desk.error)
+	provider.reply = {"ops":[stall]}
+	desk.input.text = "Write a friendly line on the sign."
+	await desk._submit()
+	check(not desk.session.pending and "Only patch props/sign for this request. Use full editing" in desk.error,"An unnamed focused edit cannot swap the selection for a new object. "+desk.error)
+	check(Store.read_world(path).world.props.sign.text=="Keep me.","A rejected focused edit leaves the sign unchanged")
+	check("Return exactly one patch" not in Studio.Model.prompt("Write a friendly line on the sign.",Store.read_world(path).world,{"table":"props","id":"sign"}),"The full editor's general model may edit several records")

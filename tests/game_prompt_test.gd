@@ -133,7 +133,7 @@ func prose_reply(original:Dictionary):
 	var shown = screen.info.get_parsed_text()
 	check("The model replied “Do you want the island above ground too?”" in shown,"Show a prose reply. "+shown.left(300))
 	check(not screen.pending and screen.db.world==original,"Nothing changes after prose")
-	for broken in ['{"ops":[{"op":"project","value":{"title":"The Lattices"}}', '[{"op":"project","value":{"title":"The Lattices"}}]']:
+	for broken in ['{"ops":[{"op":"project","value":{"title":"The Lattices"}}', '[{"op":"project","value":{"title":"The Lattices"}}]', '```json\n{"ops":[{"op":"project","value":{"title":"The Lattices"}}]}\n```']:
 		provider.reply=broken
 		screen.input.text="Build the resort."
 		await screen._submit()

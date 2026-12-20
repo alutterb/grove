@@ -494,7 +494,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			var stream=live_stream.add_text.bind(ctx.world,ctx.focus)
 			host.model.text_delta.connect(stream)
 			host.model.thinking_delta.connect(live_stream.add_thinking)
-			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",host.ai_model,review)
+			var plan=await host.model.request(text,ctx.world,ctx.focus.merged({"single_object":true}),"auto",host.ai_model,review)
 			host.model.text_delta.disconnect(stream)
 			host.model.thinking_delta.disconnect(live_stream.add_thinking)
 			result=Plan.propose(lens,session.selected,plan)
