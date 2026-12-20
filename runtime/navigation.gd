@@ -148,6 +148,9 @@ static func _mesh_size(p:Dictionary)->Vector2:
 
 static func kit_size(p:Dictionary)->Vector2:
 	if p.has("box_size"): return Vector2(p.box_size[0],p.box_size[2])
+	match p.get("kind"):
+		"bridge": return Vector2(3.01,6)
+		"portal": return Vector2(3.23,0.98)
 	return SIZE.get(p.get("kind",""),Vector2.ZERO)
 
 ## Conservative, orientation-independent blocker radius for streaming.
@@ -157,8 +160,6 @@ static func radius(p:Dictionary)->float:
 	match kind:
 		"level": return Levels.radius(p)
 		"building": return Architecture.radius(p)
-		"bridge": size=Vector2(3.01,6)
-		"portal": size=Vector2(3.23,0.98)
 	if p.has("mesh"): size=_mesh_size(p)
 	return maxf(1.0,0.5*size.length())*p.get("scale",1.0)
 

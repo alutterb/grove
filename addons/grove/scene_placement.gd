@@ -2,60 +2,57 @@
 extends RefCounted
 ## Studio placement and review use the same oriented footprints.
 const Nav=preload("res://runtime/navigation.gd")
-const Forge=preload("res://runtime/forge.gd")
+const Clearance=preload("res://runtime/floor_clearance.gd")
 const Altitude=preload("res://runtime/altitude.gd")
 const Rooms=preload("res://addons/grove/room_group.gd")
 const SPATIAL=["Add","pos","zone","yaw","elevation","kind","level","box_size","mesh","scale","building"]
 
-class Footprint:
-	var center:Vector2
-	var axis:Vector2
-	var normal:Vector2
-	var half:Vector2
-	var height:float
+static func _bounds(obj:Dictionary)->Clearance.Prism:
+	var shape=Clearance.Prism.new()
+	shape.center=Vector2(obj.pos[0],obj.pos[1])
+	shape.right=Vector2.from_angle(-deg_to_rad(obj.get("yaw",0)))
+	shape.front=shape.right.orthogonal()
+	var span=Nav.kit_size(obj)
+	var height=Clearance.HEIGHTS.get(obj.kind,1.0)
+	if obj.has("level"):
+		span=Vector2(obj.level.width,obj.level.depth)
+		height=obj.level.rise
+	elif obj.has("building"):
+		var cfg=Nav.Architecture.DEFAULTS.merged(obj.building,true)
+		span=Vector2(cfg.width,cfg.depth)+Vector2.ONE*Nav.Architecture.THICK
+		height=cfg.height
+	elif obj.has("mesh"):
+		var dims=Clearance.Forge.size_of(obj.mesh)
+		span=Vector2(dims.x,dims.z)
+		height=dims.y
+	elif obj.has("box_size"):
+		height=obj.box_size[1]
+	elif span==Vector2.ZERO:
+		span=Vector2.ONE
+	var scale=obj.get("scale",1)
+	shape.half=span*0.5*scale
+	shape.low=obj.get("elevation",0.0)
+	shape.high=shape.low+height*scale
+	return shape
 
-	func _init(obj:Dictionary):
-		center=Vector2(obj.pos[0],obj.pos[1])
-		axis=Vector2.from_angle(-deg_to_rad(obj.get("yaw",0)))
-		normal=axis.orthogonal()
-		var span=Nav.kit_size(obj)
-		height=1.0
-		if obj.has("level"):
-			span=Vector2(obj.level.width,obj.level.depth)
-			height=obj.level.rise
-		elif obj.has("building"):
-			var cfg=Nav.Architecture.DEFAULTS.merged(obj.building,true)
-			span=Vector2(cfg.width,cfg.depth)+Vector2.ONE*Nav.Architecture.THICK
-			height=cfg.height
-		elif obj.has("mesh"):
-			var dims=Forge.size_of(obj.mesh)
-			span=Vector2(dims.x,dims.z)
-			height=dims.y
-		elif obj.has("box_size"):height=obj.box_size[1]
-		elif obj.kind=="bridge":span=Vector2(3.01,6)
-		elif obj.kind=="portal":span=Vector2(3.23,0.98)
-		elif span==Vector2.ZERO:span=Vector2.ONE
-		half=span*0.5*obj.get("scale",1)
-		height*=obj.get("scale",1)
-
-	func radius_on(direction:Vector2)->float:
-		return absf(axis.dot(direction))*half.x+absf(normal.dot(direction))*half.y
-
-	func overlaps(other:Footprint,margin:=0.0)->bool:
-		var delta=other.center-center
-		if absf(delta.x)>half.x+half.y+other.half.x+other.half.y+margin:return false
-		# A shared edge is fine. Test both rectangles' axes to allow rotated corners.
-		for direction in [axis,normal,other.axis,other.normal]:
-			if absf(delta.dot(direction))>=radius_on(direction)+other.radius_on(direction)+margin-0.0001:return false
-		return true
+# A shared edge is fine. Test both rectangles' axes to allow rotated corners.
+static func _overlap(a:Clearance.Prism,b:Clearance.Prism)->bool:
+	var delta=b.center-a.center
+	for axis in [a.right,a.front,b.right,b.front]:
+		var reach_a=absf(a.right.dot(axis))*a.half.x+absf(a.front.dot(axis))*a.half.y
+		var reach_b=absf(b.right.dot(axis))*b.half.x+absf(b.front.dot(axis))*b.half.y
+		if absf(delta.dot(axis))>=reach_a+reach_b-0.0001:
+			return false
+	return true
 
 static func free_spot(world:Dictionary,zone:String,origin:Vector2,extent:float)->Vector2:
 	var occupied=[]
 	for table in ["props","actors","enemies"]:
 		for obj in world[table].values():
 			if obj.zone!=zone:continue
-			occupied.append(Footprint.new(obj if table=="props" else {"kind":"box","pos":obj.pos}))
-	var cube=Footprint.new({"kind":"box","pos":[0,0]})
+			occupied.append(_bounds(obj if table=="props" else {"kind":"box","pos":obj.pos}))
+	var cube=_bounds({"kind":"box","pos":[0,0]})
+	cube.half+=Vector2.ONE*0.25
 	var edge=Vector2.ONE*(extent-1)
 	origin=origin.clamp(-edge,edge)
 	# Search far enough to leave even a 64 m room, starting at the camera pivot.
@@ -63,7 +60,8 @@ static func free_spot(world:Dictionary,zone:String,origin:Vector2,extent:float)-
 		var point=(origin+Vector2.from_angle(i*2.4)*sqrt(float(i))*0.84).snapped(Vector2(.1,.1))
 		if maxf(absf(point.x),absf(point.y))>extent-1:continue
 		cube.center=point
-		if not occupied.any(func(box):return box.overlaps(cube,0.25)):return point
+		if not occupied.any(func(box):return _overlap(box,cube)):
+			return point
 	return Vector2.INF
 
 static func warnings(world:Dictionary,diff:Array)->Array:
@@ -74,21 +72,27 @@ static func warnings(world:Dictionary,diff:Array)->Array:
 	if changed.is_empty():return []
 	var rooms={}
 	for id in world.props:
-		if Rooms.is_room(world.props[id]):rooms[id]=Footprint.new(world.props[id])
+		if Rooms.is_room(world.props[id]):rooms[id]=_bounds(world.props[id])
 	if rooms.is_empty():return []
 	var alerts=[]
 	for id in changed:
-		var obj=world.props.get(id)
-		if not obj:continue
-		var box=Footprint.new(obj)
-		var y=Altitude.y(world,obj.zone,box.center,obj.get("elevation"))
+		var obj=world.props[id]
+		var box=_bounds(obj)
+		if not obj.has("elevation"):
+			box.low=Altitude.ground(world,obj.zone,box.center)
+			box.high+=box.low
+		var owner=obj.get("room_id","")
 		for key in rooms:
-			if key==id or key==obj.get("room_id"):continue
+			if key==id or key==owner:continue
 			if rooms.has(id) and changed.has(key) and str(key)<id:continue
 			var room=world.props[key]
-			if room.zone!=obj.zone or y>=room.elevation+room.level.rise or y+box.height<=room.elevation:continue
-			if box.overlaps(rooms[key]):
-				var owner=obj.get("room_id","")
-				if changed.has(owner) and rooms.has(owner) and rooms[owner].overlaps(rooms[key]):continue
-				alerts.append("%s overlaps room %s."%[obj.name,room.name])
+			var bounds=rooms[key]
+			if room.zone!=obj.zone or box.low>=bounds.high or box.high<=bounds.low:
+				continue
+			if not _overlap(box,bounds):
+				continue
+			# One warning for a moved room also covers its contents.
+			if changed.has(owner) and rooms.has(owner) and _overlap(rooms[owner],bounds):
+				continue
+			alerts.append("%s overlaps room %s."%[obj.name,room.name])
 	return alerts

@@ -68,7 +68,7 @@ const LevelBoard=preload("res://addons/grove/level_board.gd")
 var level_board
 var floors_button
 var planning_active=false
-var stop_plan=false
+var cancel_requested=false
 var cancel_plan:Button
 const TexturePanel=preload("res://addons/grove/texture_panel.gd")
 var texture_meter=TexturePanel.new()
@@ -121,7 +121,6 @@ var zone = ""
 var busy = false
 var request_clock=Timer.new()
 var request_started=0
-var request_cancelled=false
 var pending = {}
 var request_context = {}
 var active_examples = []
@@ -600,7 +599,7 @@ func _update_placeholder(w:Dictionary):
 		input.placeholder_text = "Describe what to add or change..."
 
 func _stream_text(delta:String):
-	if not busy or request_cancelled: return
+	if not busy or cancel_requested: return
 	# Plain text only. Keep a short tail here while the model builds the full proposal.
 	live_reply.text = (live_reply.text + delta).right(2048)
 	live_reply.show()
@@ -995,18 +994,13 @@ func _waiting():
 	_notify(("Waiting for ChatGPT" if _cloud() else "Waiting for local model")+" · %d s"%elapsed,AMBER)
 
 func _cancel_work():
-	if planning_active:
-		_stop_planning()
-	elif busy:
-		request_cancelled=true
-		cancel_plan.disabled=true
-		request_clock.stop()
-		model.cancel_request()
-
-func _stop_planning():
-	stop_plan=true
+	cancel_requested=true
 	cancel_plan.disabled=true
-	_notify("Cancelling...")
+	request_clock.stop()
+	if planning_active:
+		_notify("Cancelling...")
+	else:
+		model.cancel_request()
 
 func _review_plan():
 	if plan_board or not pending or not pending.summary.has("planning"):return
@@ -1018,17 +1012,17 @@ func _review_plan():
 func _design(s:String):
 	var version=db.revision
 	planning_active=true
-	stop_plan=false
+	cancel_requested=false
 	cancel_plan.disabled=false
 	busy=true
 	_controls()
 	_notify("Checking plan and dependencies...")
 	var local=model if _configured_provider() != "" else null
-	var answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return stop_plan)
+	var answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
 	planning_active=false
 	busy=false
 	_controls()
-	if stop_plan:
+	if cancel_requested:
 		_notify("Cancelled. Nothing changed.")
 		return
 	if version!=db.revision or db.check_disk():
@@ -1251,7 +1245,7 @@ func _submit():
 		return
 	if active != "":
 		busy = true
-		request_cancelled=false
+		cancel_requested=false
 		cancel_plan.disabled=false
 		request_started=Time.get_ticks_msec()
 		_controls()
@@ -1261,8 +1255,7 @@ func _submit():
 		request_clock.stop()
 		busy = false
 		_controls()
-		if request_cancelled:
-			request_cancelled=false
+		if cancel_requested:
 			_notify("Request cancelled. Nothing changed.")
 			return
 		if version != db.revision:
