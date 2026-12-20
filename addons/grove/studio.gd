@@ -107,7 +107,8 @@ var stage = Stage.new()
 var tree = Tree.new()
 var filter = LineEdit.new()
 var input = TextEdit.new()
-var live_reply = RichTextLabel.new()
+var revision = preload("res://addons/grove/revision.gd").new()
+var live_reply:RichTextLabel
 var info = RichTextLabel.new()
 var note = Label.new()
 var heading = Label.new()
@@ -321,12 +322,7 @@ func _ready():
 	input.custom_minimum_size.y = 72
 	input.gui_input.connect(_shortcut)
 	input.text_changed.connect(_on_input_changed)
-	_add(bar,live_reply,true)
-	live_reply.custom_minimum_size.y = 54
-	live_reply.add_theme_font_size_override("normal_font_size",13)
-	live_reply.add_theme_color_override("default_color",MINT)
-	live_reply.scroll_following = true
-	live_reply.hide()
+	live_reply = _reply_label(bar)
 	model.text_delta.connect(_stream_text)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
@@ -338,6 +334,7 @@ func _ready():
 	submit_btn = _button(tools,"Preview",_submit,true,"Ctrl or Cmd + Enter")
 	cancel_plan = _button(tools,"Cancel",_stop_planning)
 	cancel_plan.hide()
+	revision.setup(self,tools,_model_preview)
 	dismiss_btn = _button(tools,"Discard",_discard)
 	apply_btn = _button(tools,"Apply",_accept,true)
 	details = _card(work,PANEL,12,false,true)
@@ -575,11 +572,22 @@ func _update_placeholder(w:Dictionary):
 	else:
 		input.placeholder_text = "Describe what to add or change..."
 
+func _reply_label(parent):
+	var reply = _add(parent,RichTextLabel.new(),true)
+	reply.custom_minimum_size.y = 54
+	reply.add_theme_font_size_override("normal_font_size",13)
+	reply.add_theme_color_override("default_color",MINT)
+	reply.scroll_following = true
+	reply.hide()
+	return reply
+
 func _stream_text(delta:String):
-	if not busy: return
+	var reply = live_reply
+	if focused and focused.locked: reply = focused.live_reply
+	elif not busy: return
 	# Plain text only. Keep a short tail here while the model builds the full proposal.
-	live_reply.text = (live_reply.text + delta).right(2048)
-	live_reply.show()
+	reply.text = (reply.text + delta).right(2048)
+	reply.show()
 
 func _controls():
 	if not busy:
@@ -599,8 +607,10 @@ func _controls():
 	submit_btn.disabled = busy
 	submit_btn.visible = not review and not waiting
 	cancel_plan.visible=planning_active
-	apply_btn.disabled=review and pending.summary.get("planning",{}).get("blocked",false)
+	revision.sync(pending,busy)
+	apply_btn.disabled=busy or (review and pending.summary.get("planning",{}).get("blocked",false))
 	apply_btn.visible = review
+	dismiss_btn.disabled = busy
 	dismiss_btn.visible = review or waiting
 	apply_btn.text = "Apply"
 	submit_btn.text = "Working..." if busy else ("Plan & test" if _input_mode == "plan" else "Preview")
@@ -1085,9 +1095,7 @@ func _submit():
 		return
 	if db.world.is_empty(): return
 	var s = input.text.strip_edges()
-	var version = db.revision
 	var active = _configured_provider()
-	var plan = {}
 	if _input_mode == "plan":
 		await _design(s)
 		return
@@ -1199,22 +1207,39 @@ func _submit():
 		_show_plan(Brief.compile(s,db.world,focus),false)
 		return
 	if active != "":
-		busy = true
-		_controls()
-		_notify("Waiting for ChatGPT..." if _cloud() else "Waiting for local model...",AMBER)
-		plan = await model.request(s,db.world,focus,"auto",ai_model)
-		busy = false
-		_controls()
-		if version != db.revision:
-			_failure("Project changed while waiting for the model.")
-			return
-		_propose(plan)
+		await _model_preview({"text":s})
 		return
-	plan = English.plan(s,db.world,focus)
+	var plan = English.plan(s,db.world,focus)
 	if plan.has("error"):
 		_failure_no_provider(plan.error)
 		return
 	_propose(plan)
+
+func _model_preview(request:Dictionary):
+	var previous = pending
+	var version = previous.get("revision",db.revision)
+	busy = true
+	_controls()
+	_notify("Waiting for ChatGPT..." if _cloud() else "Waiting for local model...",AMBER)
+	var plan
+	if request.has("component"):
+		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
+	else:
+		var target = previous.get("old_focus",focus)
+		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
+	busy = false
+	_controls()
+	if version != db.revision:
+		_failure("Project changed while waiting for the model.")
+		return
+	_propose(plan)
+	if is_same(previous,pending): return
+	pending.model_request = request
+	# Discard returns to the view before the first proposal, even after inspecting a child.
+	for key in ["old_focus","old_zone","camera"]:
+		if previous.has(key): pending[key] = previous[key]
+	if previous.has("uncarried"): _carry()
+	_controls()
 
 func _prepare_external(s:String,role:String):
 	if role == "auto": role = Model.role_for(s,focus,db.world)
@@ -1324,7 +1349,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={}):
 	elif converted:stage.frame_selected()
 	elif last.get("table")=="props" and not w.props[last.id].has("room_id") and AtelierBoard.assembled(w.props[last.id]):
 		AtelierBoard.frame_group(stage,diff)
-	_notify("Preview. Click Apply to save, or Discard.",AMBER)
+	_notify("Click Apply to save this preview.",AMBER)
 
 func _review(offset:=0):
 	_open_right("REVIEW  /  %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
@@ -1444,7 +1469,7 @@ func _review(offset:=0):
 	info.scroll_to_line(0)
 
 func _accept():
-	if pending.is_empty(): return
+	if pending.is_empty() or busy: return
 	if pending.summary.has("planning"):
 		var proposal=pending.summary.planning
 		if proposal.blocked:
@@ -1469,6 +1494,7 @@ func _accept():
 	else: _notify("Saved ("+db.revision.left(8)+")",MINT)
 
 func _discard():
+	if busy: return
 	if plan_board:plan_board.dismiss()
 	enter_after_apply=false
 	if request_context:

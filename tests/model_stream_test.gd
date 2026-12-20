@@ -65,20 +65,23 @@ func delta(provider:String,text:String) -> String:
 		"GGUF": return JSON.stringify({"delta":text})+"\n"
 	return JSON.stringify({"message":{"content":text,"thinking":"private"},"done":false})+"\n"
 
-func terminal(provider:String) -> String:
+func terminal(provider:String,raw:String) -> String:
 	match provider:
 		"ChatGPT":
-			var full = {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":RAW}]}]}
+			var full = {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":raw}]}]}
 			return "data: "+JSON.stringify({"type":"response.completed","response":full})+"\n\ndata: [DONE]\n\n"
-		"GGUF": return JSON.stringify({"raw":RAW})+"\n"
+		"GGUF": return JSON.stringify({"raw":raw})+"\n"
 	return '{"message":{"content":""},"done":true}\n'
 
-func displayed(expected:String,provider:String):
+func displayed(expected:String,provider:String,previous:Dictionary):
 	for frame in 120:
 		await process_frame
 		if screen.live_reply.visible and screen.live_reply.get_parsed_text()==expected: break
 	check(screen.live_reply.visible and screen.live_reply.get_parsed_text()==expected,provider+" displayed "+expected)
-	check(screen.busy and screen.pending.is_empty() and not screen.apply_btn.visible,provider+" cannot apply partial text")
+	if previous:
+		check(screen.busy and is_same(screen.pending,previous) and screen.apply_btn.disabled,provider+" keeps the prior preview locked")
+	else:
+		check(screen.busy and screen.pending.is_empty() and not screen.apply_btn.visible,provider+" cannot apply partial text")
 
 func completed():
 	for frame in 300:
@@ -106,7 +109,15 @@ func configure(provider:String):
 
 func exercise(provider:String,interrupted=false):
 	configure(provider)
-	screen._submit()
+	var previous = screen.pending
+	var last = LAST
+	if previous:
+		screen.revision.button.pressed.emit()
+		screen.revision.text = "Change open to closed."
+		screen.revision.text_submitted.emit(screen.revision.text)
+		last = LAST.replace("open","closed")
+	else:
+		screen._submit()
 	var peer = await connection(true)
 	if not peer: return
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
@@ -116,10 +127,10 @@ func exercise(provider:String,interrupted=false):
 	chunk(peer,first.slice(0,split))
 	await process_frame
 	chunk(peer,first.slice(split))
-	await displayed(FIRST,provider)
-	chunk(peer,delta(provider,LAST).to_utf8_buffer())
-	await displayed(RAW,provider)
-	if not interrupted: chunk(peer,terminal(provider).to_utf8_buffer())
+	await displayed(FIRST,provider,previous)
+	chunk(peer,delta(provider,last).to_utf8_buffer())
+	await displayed(FIRST+last,provider,previous)
+	if not interrupted: chunk(peer,terminal(provider,FIRST+last).to_utf8_buffer())
 	peer.put_data("0\r\n\r\n".to_ascii_buffer())
 	await completed()
 	peer.disconnect_from_host()
@@ -164,6 +175,13 @@ func run():
 	for provider in ["Ollama","GGUF","ChatGPT"]:
 		await exercise(provider)
 		check(screen.pending.get("world")==expected and screen.apply_btn.visible,provider+" matches the ordinary preview")
+		screen._carry()
+		await exercise(provider)
+		check(screen.pending.world.props.sign.text=="Café [b]closed[/b]",provider+" replaces the preview after the final record")
+		check(screen.pending.has("uncarried") and screen.pending.world.has("migrations"),provider+" preserves the save compatibility choice")
+		var revised = screen.pending
+		await exercise(provider,true)
+		check(is_same(screen.pending,revised) and not screen.apply_btn.disabled,provider+" keeps the last preview on interruption")
 		screen._discard()
 		await exercise(provider,true)
 		check(not screen.pending and not screen.apply_btn.visible,provider+" rejects valid JSON without a final record")
