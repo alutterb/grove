@@ -10,6 +10,8 @@ __pycache__/
 *.grove-backups/
 *.grove-write/
 grove_registration.cfg
+# Grove rebuilds its Godot zone view from the world on demand.
+/world/grove_view.tscn
 .env
 .env.*
 !.env.example
