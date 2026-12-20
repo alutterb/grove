@@ -4,17 +4,17 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 
 ## Place a box
 
-1. Click **+ Object** in the **SCENE** panel (toggle that panel with **World** in the top toolbar). Grove places a box (`Object 1`), saves it to `world/game.json`, and selects it.
+1. Click **+ Object** in the **SCENE** panel (toggle that panel with **World** in the top toolbar). Grove places a box (`Object 1`) in an open spot near the camera pivot, saves it to `world/game.json`, and selects it.
 2. Move the pointer over the box, hold **Shift**, and left-drag it into place.
-3. Release to save. Click **Undo** to restore the previous placement.
+3. Release to save. If a move or resize overlaps another room, Grove warns you in the status bar after the drag saves (previews warn before you apply). Click **Undo** to restore the previous placement.
 
 | Action | Control |
 | --- | --- |
-| Select an object | Click the model or its name in **SCENE** (double-click to frame it) |
+| Select an object | Click the model in the viewport, or click its name in **SCENE** (clicking in **SCENE** frames it) |
 | Move on the ground | Shift + left-drag the object |
-| Raise or lower | Drag **Lift** up or down |
+| Raise or lower | Drag **Lift** up or down (sits beside the selection) |
 | Rotate | Drag **Turn** left or right |
-| Resize a box or room | Drag **Width**, **Depth**, or **Height** |
+| Resize a box or room | Drag **Width**, **Depth**, or **Height** (**Height** sits beside the selection) |
 | Resize a furnishing | Drag **Scale** |
 | Snap during a drag | Hold **Ctrl** |
 | Cancel a drag | Press **Esc** or right-click |
@@ -26,7 +26,7 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 
 ## Build a room offline
 
-Confirm the prompt bar reads `No AI · offline commands` (if a model is active, open **AI setup** and click **No AI (offline)**). Select a plain box, enter a prompt, and click **Preview**. Click **Apply** to save the room and its contents as one revision, or **Discard** to return to your box.
+Confirm the prompt bar reads `No AI · offline commands` (if a model is active, open **AI setup** and click **No AI (offline)**). Select a plain box, enter a prompt, and click **Preview**. **Details** shows a plain-English summary of the room, size, and items (click **Show JSON** to inspect raw fields). Click **Apply** to save the room and its contents as one revision, or **Discard** to return to your box.
 
 Try each prompt on a separate box:
 
@@ -48,7 +48,7 @@ List up to 64 items per request. Offline commands build built-in furniture types
 
 ## Edit one item
 
-1. Expand the room under **SCENE -> Objects**. Click an item in the tree or viewport. Double-click an item in the tree or click **Frame** to center the camera on it. Its ID appears under its name in **Details**.
+1. Expand the room under **SCENE -> Objects**. Click an item in the viewport or tree (clicking in **SCENE** frames it; click **Frame** or double-click to re-center). Its ID appears under its name in **Details**.
 2. Enter `Color it red.`, `Move it 1 meter left.`, or `Turn it into a desk.` Click **Preview**, then **Apply**.
 3. Search by ID in **Filter objects** under **SCENE**, or reference exact IDs in commands such as `Rotate object_1_chair_2 by 90 degrees.`
 
@@ -64,8 +64,10 @@ List up to 64 items per request. Offline commands build built-in furniture types
 
 For custom geometry and room layouts beyond the offline furniture set, connect a model in **AI setup**.
 
-1. Click **AI setup** in the prompt bar and connect [ChatGPT](CP10-AI.md) or a [local model](MODELS.md).
+1. Click **AI setup** in the prompt bar and connect [ChatGPT, Claude, or Gemini](CP10-AI.md) or a [local model](MODELS.md).
 2. Click **+ Object** to add a box, or select an existing room or item.
 3. Describe the room, dimensions, items, and layout in plain prose, then click **Preview**.
-4. Grove routes the prompt to the Structures specialist, streams reply text into the prompt bar, and shows the proposed diff in **Details**. To adjust the room before saving, click **Revise**, enter a note such as `Make the chairs darker.` and press **Enter**. Review the new preview, then click **Apply** to save, **Revise** to make another change or **Discard** to return to your prompt.
-5. Select one item in the room to revise it on its own, or open **AI setup** and click **No AI (offline)** to switch back to offline commands.
+4. Grove routes the prompt to the Structures specialist. As the model works, the prompt bar shows elapsed time, a **Cancel** button, and a live summary grouped into **Thinking** (if the model streams reasoning), **Steps**, and **Edits**. Once the reply finishes, **Details** shows a plain-English summary of the room and its items (click **Show JSON** to inspect raw fields).
+5. If a model-built room includes furnishings that cannot fit, Grove keeps the room and every piece it can place. **Details** names each skipped item and states whether it lacked floor space or exceeded the room height. Offline explicit room commands still reject the whole request if a listed item cannot fit.
+6. To adjust the room before saving, click **Revise** beside **Discard** and **Apply**, enter a note such as `Make the chairs darker.`, and press **Enter** (or click **Revise** again). You can click an item inside the preview to inspect it before clicking **Revise**; Grove still revises the full room proposal. If you click **Cancel** or the model returns an invalid room, Grove keeps the last valid preview and your note. Click **Apply** to save the final room as one **Undo** step, **Revise** to make another change, or **Discard** to restore the original object and camera.
+7. After saving, select one item in the room to edit or revise it on its own, or open **AI setup** and click **No AI (offline)** to switch back to offline commands.

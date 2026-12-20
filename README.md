@@ -30,7 +30,7 @@ Continue in the same scene, or start clean with **Project -> New empty scene**, 
 1. Click **+ Object**. Hold **Shift** and left-drag the box into place.
 2. Drag **Width**, **Depth**, **Height**, **Turn**, or **Lift** in the viewport to shape the box. Hold **Ctrl** to snap. Press **Esc** or right-click to cancel a drag.
 3. With the box selected, enter `Turn this cube into an art classroom with a table and four chairs.` Click **Preview**, then **Apply**.
-4. Select one chair in the viewport, or expand the room under **SCENE -> Objects** (double-click an item or click **Frame** to center the camera). Enter `Color it red.` Click **Preview**, then **Apply**.
+4. Select one chair in the viewport, or expand the room under **SCENE -> Objects** (clicking an item in **SCENE** selects and frames it; click **Frame** to re-center). Enter `Color it red.` Click **Preview**, then **Apply**.
 5. Select the room to move or turn the room and its attached items as a group. Shift-drag one item to move it on its own. Click **Undo** to reverse the last saved change.
 
 See [Place and edit objects](docs/ROOMS.md) for camera controls, object IDs, and room commands.
@@ -39,18 +39,18 @@ See [Place and edit objects](docs/ROOMS.md) for camera controls, object IDs, and
 
 Click **AI setup** in the prompt bar (or open **Project -> AI setup**).
 
-- **ChatGPT**: click **Continue with ChatGPT**, finish sign-in in your browser, pick a model, and click **Use ChatGPT plan**. See [ChatGPT plan and AI setup](docs/CP10-AI.md).
+- **ChatGPT**: click **Continue with ChatGPT**, finish sign-in in your browser, pick a model, and click **Use ChatGPT plan**. See [AI setup (ChatGPT, Claude, Gemini)](docs/CP10-AI.md).
 - **Claude**: run `ant auth login` or set `ANTHROPIC_API_KEY`, then start [the bridge](docs/CP10-AI.md#use-claude-or-gemini). Open the **Claude** tab, click **Test connection**, pick a model, and click **Use model**.
 - **Gemini**: set `GEMINI_API_KEY` to a key from Google AI Studio, then start [the bridge](docs/CP10-AI.md#use-claude-or-gemini). Open the **Gemini** tab, click **Test connection**, pick a model, and click **Use model**.
 - **Local model**: start Ollama or the GGUF bridge, open the **Ollama** or **GGUF bridge** tab, click **Test connection**, pick a model, and click **Use model** (or **Use grove.agents.json defaults** for per-role assignments). See [Local models](docs/MODELS.md).
 
-After you connect a provider, prompts in the chat box go straight to that model. Grove picks a specialist role for your selection and wording, streams reply text into the prompt bar while working, and shows the proposed diff for review before saving. To return to offline commands, open **AI setup** and click **No AI (offline)**.
+After you connect a provider, prompts in the chat box go to that model. Grove picks a specialist role for your selection and wording. As the model works, the prompt bar shows elapsed time, a **Cancel** button, and a live summary grouped into **Thinking** (if the model streams reasoning), **Steps**, and **Edits**. Once the reply finishes, Grove shows a plain-English change summary in **Details** (click **Show JSON** to inspect raw fields). If a model-built room contains an item that cannot fit, Grove keeps the pieces that fit and lists each skipped item with its reason. Click **Revise** beside **Discard** and **Apply** to send a follow-up change without losing the current preview, or click **Apply** to save. To return to offline commands, open **AI setup** and click **No AI (offline)**.
 
 ## Draft a game from one prompt
 
 With a model connected in **AI setup**, choose **Project -> Draft game from prompt...**. Describe what the player does in each place, then click **Preview**. For example, try `Relight a coastal beacon. Ask a keeper at the harbor for directions, repair the dynamo in a furnished workshop, then light the lantern on the cliff.`
 
-Click a scene or goal in the review to inspect it. **Discard** keeps your prompt for another try, and **Cancel** exits draft mode. **Apply replaces the current game** (click **Undo** to restore it). After applying, select a furnishing in **SCENE**, ask `Color it purple.`, and check that **Preview** changes only that object. See [Draft a game](docs/CP10-AI.md#draft-a-game) for how scenes, goals, and portals work.
+The prompt bar shows live **Thinking** and **Edits** sections as scenes stream in, and **Cancel** drops the draft without changing your game. Click a scene or goal in the review to inspect it. Whole-game drafts keep **Apply** and **Discard** without **Revise**: **Discard** keeps your prompt for another try, and **Cancel** exits draft mode. **Apply replaces the current game** (click **Undo** to restore it). After applying, select a furnishing in **SCENE**, ask `Color it purple.`, and check that **Preview** changes only that object; you can **Revise**, **Apply**, or **Discard** per-object edits from there. See [Draft a game](docs/CP10-AI.md#draft-a-game) for how scenes, goals, and portals work.
 
 ## Export a desktop game
 
@@ -64,7 +64,7 @@ Click a scene or goal in the review to inspect it. **Discard** keeps your prompt
 - [Welcome guide](docs/WELCOME.md) for the built-in Firefly Grove tutorial.
 - [Your first game in Grove](docs/FIRST_GAMES.md) for three ten-minute starter games (Tin Orchard, Paper Moon, Bell Sprint).
 - [Offline commands](docs/PHRASES.md) for the built-in command syntax.
-- [ChatGPT plan and AI setup](docs/CP10-AI.md) for browser OAuth sign-in, game drafting, data handling, and error recovery.
+- [AI setup (ChatGPT, Claude, Gemini)](docs/CP10-AI.md) for ChatGPT sign-in, Claude and Gemini bridge setup, live streaming, proposal revisions, game drafting, data handling, and error recovery.
 - [Local models](docs/MODELS.md) for Ollama, the GGUF bridge, and `grove.agents.json` specialist roles.
 - [Share a desktop game](docs/STANDALONE.md) for standalone builds, templates, and `.pck` export.
 - [Backups and recovery](docs/RECOVERY.md) for restoring earlier versions and handling interrupted writes.

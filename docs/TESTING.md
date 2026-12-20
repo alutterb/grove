@@ -15,11 +15,11 @@ Pass one group name to `--only` (quote names with spaces, such as `"play game pa
 
 ## Core UI, streaming, and AI tests
 
-- `studio_test`: full editor workflow, selection, diff review, undo/redo, configured-provider routing (Ollama and ChatGPT mocks), and offline fallback guidance.
+- `studio_test`: full editor workflow, selection, diff review, undo/redo, configured-provider routing (Ollama, ChatGPT, Claude, and Gemini mocks), and offline fallback guidance.
 - `welcome_test`: built-in Welcome guide walkthrough, preview comparison, save, and playable goal.
-- `room_studio_test` and `stage_gizmo_test`: box placement, Shift-drag, resize handles, cube-to-room conversion, room-group rotation, and per-item editing.
-- `creator_setup_test` and `plan_connection_test`: AI setup tabs, ChatGPT OAuth loopback callback, token validation, error handling, and bug report panel.
-- `model_test`, `model_stream_test`, and `bridge`: role routing, permissions, HTTP transport, NDJSON/SSE streaming for Ollama, GGUF bridge, and ChatGPT, plus Node bridge unit tests (`node --test tools/bridge/bridge.test.mjs`).
+- `room_studio_test`, `stage_gizmo_test`, `change_review_test`, and `scene_placement_test`: box placement outside occupied footprints, room overlap warnings, plain-English review summaries and **Show JSON**, Shift-drag, resize handles, cube-to-room conversion, room-group rotation, and per-item editing.
+- `creator_setup_test` and `plan_connection_test`: all five **AI setup** tabs (ChatGPT, Claude, Gemini, Ollama, GGUF bridge), ChatGPT OAuth loopback callback, token validation, error handling, and bug report panel.
+- `model_test`, `model_stream_test`, `live_stream_test`, `model_revision_test`, `game_draft_test`, and `bridge`: role routing, permissions, HTTP transport, NDJSON/SSE streaming across Ollama, GGUF bridge, ChatGPT, Claude, and Gemini, readable live view (**Thinking**, **Steps**, **Edits**), proposal **Revise** loops, one-prompt game drafting, plus Node bridge unit tests (`node --test tools/bridge/bridge.test.mjs`; run `npm test` in `tools/bridge` after `npm install` to include `providers.test.mjs` against mocked Claude and Gemini SDK servers).
 - `english_test`, `phrases_test`, and `first_games_test`: offline command syntax, `docs/PHRASES.md` runnable examples, optional modules, and the three starter games.
 - `recovery_test`, `recovery_studio_test`, and `standalone_test`: backup rotation, interrupted-write recovery, CP09 import, standalone export, and template checksum checks.
 
@@ -156,7 +156,7 @@ Run `python3 tools/render_checks.py --report fresh-render.json` with a desktop G
 
 Run `python3 tools/progress.py` to validate the archived ledger ([CHECKPOINTS.md](CHECKPOINTS.md)) and rebuild `Grove-Progress.html` from stored JSON reports without rerunning Godot.
 
-- **CP10**: [snapshot](checks.json), [release evidence](measurements/10-evidence.json), [Linux install pilot](measurements/10-install-pilot.json), [standalone export](measurements/10-standalone.json), [starter games](measurements/10-first-games.json), [compatibility](measurements/10-compatibility.json), [memory](measurements/10-memory.json), and [graphics](measurements/10-render.json). See [PLAYTEST.md](PLAYTEST.md) for human trials and [CP10-AI.md](CP10-AI.md#verification-scope) for live ChatGPT boundaries.
+- **CP10**: [snapshot](checks.json), [release evidence](measurements/10-evidence.json), [Linux install pilot](measurements/10-install-pilot.json), [standalone export](measurements/10-standalone.json), [starter games](measurements/10-first-games.json), [compatibility](measurements/10-compatibility.json), [memory](measurements/10-memory.json), and [graphics](measurements/10-render.json). See [PLAYTEST.md](PLAYTEST.md) for human trials and [CP10-AI.md](CP10-AI.md#verification-scope) for live provider boundaries.
 - **CP09**: [archived checks](history/CP09/checks.json), [travel studies](TRAVEL.md), [Lantern Exchange](TRAVEL_EXAMPLE.md), [route inspector](TRAVEL_STUDIO.md), [compatibility](measurements/09-compatibility.json), [render](measurements/09-render.json), and [memory](measurements/09-memory.json).
 - **CP08**: [archived checks](history/CP08/checks.json), [level routes](LEVEL_ROUTES.md), [tower climbs](measurements/08-climbs.json), [Tides and Kiln](LEVEL_STUDIES.md), [High Line](LEVEL_DISTRICT.md), [compatibility](measurements/08-compatibility.json), [render](measurements/08-render.json), and [memory](measurements/08-memory.json).
 - **CP07 and CP06**: [CP07 checks](history/CP07/checks.json), [component evidence](measurements/07-extensions.json), [CP06 checks](history/CP06/checks.json), and the optional [decision probe](measurements/decision_models.py) ([06-decision-models.json](measurements/06-decision-models.json)).

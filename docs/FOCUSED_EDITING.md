@@ -37,7 +37,7 @@ Clicking **+ Object** in Focused editor previews a new box near your current foc
 
 ## AI providers in Focused editor
 
-View, search, cache, and mode commands run offline. Object edits use offline commands by default, or your configured local model (`Ollama`, `GGUF bridge`, or `grove.agents.json` defaults) if you connected one in **AI setup** before entering Focused editor. Entering Focused editor disconnects ChatGPT; switch to **Project -> Full editor** to open **AI setup** or reconnect ChatGPT. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
+View, search, cache, and mode commands run offline. Object edits use offline commands by default, or your configured local model (`Ollama`, `GGUF bridge`, or `grove.agents.json` defaults) if you connected one in **AI setup** before entering Focused editor. As a local model works on an edit, the prompt bar shows the live **Thinking**, **Steps**, and **Edits** summary; once the preview opens, click **Revise** beside **Discard** and **Apply** to send a follow-up change before saving. Entering Focused editor disconnects ChatGPT, Claude, and Gemini; switch to **Project -> Full editor** to open **AI setup** or reconnect a hosted provider. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
 
 ## Memory and storage behavior
 

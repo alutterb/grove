@@ -45,6 +45,6 @@ To edit a rule in Bell Sprint, enter `Give Ring a deadline of 20 seconds.` Leave
 godot --main-pack "Tin Orchard.pck"
 ```
 
-Keep the source project for further edits. If an offline command fails to parse, read the reported line number, restore that line, and adjust one phrase at a time. For free-form prompts, connect a model in **AI setup** ([ChatGPT](CP10-AI.md) or [local models](MODELS.md)).
+Keep the source project for further edits. If an offline command fails to parse, read the reported line number, restore that line, and adjust one phrase at a time. For free-form prompts, connect a model in **AI setup** ([ChatGPT, Claude, or Gemini](CP10-AI.md) or [local models](MODELS.md)).
 
 [Run a playtest study](PLAYTEST.md) · [Game checks reference](GAME_CHECKS.md) · [World rules](WORLD_RULES.md)
