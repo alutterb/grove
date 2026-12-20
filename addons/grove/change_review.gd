@@ -43,6 +43,27 @@ static func _name(record:Dictionary,id:String)->String:
 	var label=record.get("name")
 	return label if label is String and label else id.capitalize()
 
+static func _edit(fields:Dictionary,original:String,label:String)->String:
+	if fields.size()==1:
+		var key=fields.keys()[0]
+		var value=fields[key]
+		match key:
+			"title":
+				if value is String:return "Name the game "+value
+			"name":return "Rename %s to %s"%[original,label]
+			"pos","box_size":
+				if value is Array and value.all(func(n):return n is int or n is float):
+					if key=="pos" and value.size()==2:return "Move %s to X %.2f m, Z %.2f m"%[label,value[0],value[1]]
+					if key=="box_size" and value.size()==3:return "Resize %s to %.2f × %.2f × %.2f m"%[label,value[0],value[1],value[2]]
+			"yaw":
+				if value is int or value is float:return "Rotate %s to %s°"%[label,String.num(value,2).trim_suffix(".0")]
+			"finish":
+				if value is Dictionary and value.get("pattern") is String:
+					return "Give %s a %s finish"%[label,value.pattern]
+	var names=[]
+	for key in fields:names.append(FIELDS.get(key,str(key).replace("_"," ")))
+	return "Change %s on %s"%[", ".join(names),label]
+
 # Accept any prefix of the operations, even if the last entry lacks fields.
 # The optional saved world supplies names for edits and removals.
 static func lines(ops:Array,before:Dictionary={})->PackedStringArray:
@@ -61,8 +82,8 @@ static func lines(ops:Array,before:Dictionary={})->PackedStringArray:
 	for op in ops:
 		if not op is Dictionary or op.get("op") not in ["put","patch","remove","project"]:continue
 		if op.op!="project" and (not op.get("table") is String or not op.get("id") is String):continue
-		var table=op.get("table","") if op.op!="project" else ""
-		var id=op.get("id","") if op.op!="project" else ""
+		var table=op.table if op.op!="project" else ""
+		var id=op.id if op.op!="project" else ""
 		var records=before.get(table)
 		var old=records.get(id,{}) if records is Dictionary and records.get(id) is Dictionary else {}
 		var original=_name(old,id)
@@ -83,16 +104,7 @@ static func lines(ops:Array,before:Dictionary={})->PackedStringArray:
 			if contents.has(id):line+=" with "+", ".join(contents[id])
 			result.append(line)
 		elif op.op=="put":result.append("Add "+label)
-		elif op.op=="project" and fields.keys()==["title"] and fields.title is String:
-			result.append("Name the game "+fields.title)
-		elif fields.keys()==["name"]:result.append("Rename %s to %s"%[original,label])
-		elif fields.keys()==["pos"]:result.append("Move "+label)
-		elif fields.keys()==["box_size"]:result.append("Resize "+label)
-		elif fields.keys()==["yaw"]:result.append("Rotate "+label)
-		else:
-			var names=[]
-			for key in fields:names.append(FIELDS.get(key,str(key).replace("_"," ")))
-			result.append("Change %s on %s"%[", ".join(names),"the game" if op.op=="project" else label])
+		else:result.append(_edit(fields,original,"the game" if op.op=="project" else label))
 	return result
 
 static func describe(before:Dictionary,diff:Array)->Dictionary:

@@ -31,7 +31,11 @@ func _init():
 	check(Review.describe(w,diff).label=="Room Horizon","Short history label")
 	check(ops==original and w.props.size()==1,"Formatting does not apply or edit operations")
 	var mixed=[{"op":"project","value":{"title":"Visitors"}},{"op":"patch","table":"props","id":"block","value":{"pos":[1,2]}},{"op":"remove","table":"props","id":"block"}]
-	check(Review.lines(mixed,w)==PackedStringArray(["Name the game Visitors","Move Object 1","Remove Object 1"]),"Other operations")
+	check(Review.lines(mixed,w)==PackedStringArray(["Name the game Visitors","Move Object 1 to X 1.00 m, Z 2.00 m","Remove Object 1"]),"Other operations")
+	mixed[1].value={"finish":{"pattern":"copper","metallic":0.38}}
+	check(Review.lines(mixed,w)[1]=="Give Object 1 a copper finish","Describe the finish without its JSON")
+	mixed[1].value={"pos":[1]}
+	check(Review.lines(mixed,w)[1]=="Change position on Object 1","Wait for both coordinates")
 	check(Review.lines([ops[1]],w)[0]=="Add Machine","Orphan child remains visible")
 	check(Review.lines([{"op":"patch","table":"props","id":"block","value":{"level":{"shape":"room","width":null}}}],w).size()==1,"Incomplete dimensions")
 	check(Review.detail([1.0700001716,19.3999996185])=="1.07, 19.40","Two decimal places")
