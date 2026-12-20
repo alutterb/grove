@@ -9,7 +9,7 @@ class MockModel:
 	extends Studio.Model
 	var calls = []
 	var reply = {}
-	func request(text:String,_w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="")->Dictionary:
+	func request(text:String,_w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="",_review:Dictionary={})->Dictionary:
 		calls.append({"text":text,"scope":scope.duplicate(),"role":role,"model":model_override,"cloud":plan_account.enabled,"slug":plan_account.selected})
 		return reply.duplicate(true)
 

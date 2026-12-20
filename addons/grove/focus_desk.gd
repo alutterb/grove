@@ -32,6 +32,9 @@ var info=RichTextLabel.new()
 var tree=Tree.new()
 var search=LineEdit.new()
 var input=TextEdit.new()
+var revision=preload("res://addons/grove/revision.gd").new()
+var live_stream=preload("res://addons/grove/live_stream.gd").new()
+var live_reply:RichTextLabel
 var ai_label=Label.new()
 var place=OptionButton.new()
 var hint=Label.new()
@@ -157,10 +160,13 @@ func _ready():
 	input.placeholder_text="Focus on an object or describe a change..."
 	host._entry(host._add(control,input,true))
 	input.gui_input.connect(_shortcut)
+	live_reply=host._add(control,RichTextLabel.new(),true)
+	live_stream.attach(live_reply)
 	var bar=host._box(control)
 	host._label(bar,"",SOFT,12,false,ai_label)
 	host._label(bar,"",SOFT,12,true,hint)
 	send=host._button(bar,"Preview",_submit,true)
+	revision.setup(host,bar,func(request):_run(request.text,1,request))
 	discard=host._button(bar,"Discard",_discard)
 	commit=host._button(bar,"Apply",_accept,true)
 	right=host._card(row,PANEL,12,false,true)
@@ -264,6 +270,8 @@ func _details():
 	discard.text="Cancel" if importing else "Discard"
 	commit.disabled=locked
 	discard.disabled=locked
+	revision.sync(session.pending,locked)
+	if not locked:live_stream.clear()
 	send.visible=not commit.visible
 	send.disabled=locked
 	input.editable=not hold
@@ -457,8 +465,8 @@ func _submit():
 	var channel = 1 if host._configured_provider() in ["ollama","gguf","local"] else 0
 	await _run(input.text.strip_edges(),channel)
 
-func _run(text:String,channel=0):
-	if locked or source or session.pending:return
+func _run(text:String,channel=0,review:Dictionary={}):
+	if locked or source or (session.pending and not review):return
 	error=""
 	var result={}
 	if not text:_report("Pick an example or enter a command.");return
@@ -466,7 +474,7 @@ func _run(text:String,channel=0):
 	if channel==0 and host._configured_provider() == "" and host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT:
 		_fail("No local AI connected. Switch to Full editor to open AI setup.")
 		return
-	if channel==1:
+	if channel==1 and not review:
 		var offline_cmd=Words.parse(text)
 		if not offline_cmd.has("error") and offline_cmd.ops.all(func(op):return op.kind!="edit"):
 			channel=0
@@ -482,7 +490,13 @@ func _run(text:String,channel=0):
 				locked=false
 				_fail(ctx.error)
 				return
-			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",host.ai_model)
+			if not review:review={"text":text}
+			var stream=live_stream.add_text.bind(ctx.world,ctx.focus)
+			host.model.text_delta.connect(stream)
+			host.model.thinking_delta.connect(live_stream.add_thinking)
+			var plan=await host.model.request(text,ctx.world,ctx.focus,"auto",host.ai_model,review)
+			host.model.text_delta.disconnect(stream)
+			host.model.thinking_delta.disconnect(live_stream.add_thinking)
 			result=Plan.propose(lens,session.selected,plan)
 		locked=false
 		var stale=lens.check_revision()
@@ -491,6 +505,7 @@ func _run(text:String,channel=0):
 	if channel==1:
 		if result.has("error"):_fail(result.error);return
 		session.pending=result
+		session.pending.model_request=review
 		result={"frame":true,"scene":true}
 	else:
 		if parsed.has("error"):_fail(parsed.error);return
@@ -519,7 +534,7 @@ func _run(text:String,channel=0):
 		_details()
 	if error:return
 	if pref:_report(pref,AMBER)
-	elif session.pending:_report("Preview ready. Apply to save, or Discard.",AMBER)
+	elif session.pending:_report("Click Apply to save this preview.",AMBER)
 	elif result.get("cleared",false):_report("Cleared editor cache.")
 	elif result.get("find",false):_report("Select a match to load it.")
 	else:_report("View updated.",MINT)
@@ -632,5 +647,5 @@ func check_disk():
 
 
 func dispose_unattached():
-	for view in [atlas,grid,stage,info,tree,search,input,ai_label,place,hint,status,title,results,scope,usage,nameplate]:view.free()
+	for view in [atlas,grid,stage,info,tree,search,input,revision,ai_label,place,hint,status,title,results,scope,usage,nameplate]:view.free()
 	free()

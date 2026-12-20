@@ -67,5 +67,5 @@ For custom geometry and room layouts beyond the offline furniture set, connect a
 1. Click **AI setup** in the prompt bar and connect [ChatGPT](CP10-AI.md) or a [local model](MODELS.md).
 2. Click **+ Object** to add a box, or select an existing room or item.
 3. Describe the room, dimensions, items, and layout in plain prose, then click **Preview**.
-4. Grove routes the prompt to the Structures specialist, streams reply text into the prompt bar, and shows the proposed diff in **Details**. Click **Apply** to save or **Discard** to edit your prompt.
+4. Grove routes the prompt to the Structures specialist, streams reply text into the prompt bar, and shows the proposed diff in **Details**. To adjust the room before saving, click **Revise**, enter a note such as `Make the chairs darker.` and press **Enter**. Review the new preview, then click **Apply** to save, **Revise** to make another change or **Discard** to return to your prompt.
 5. Select one item in the room to revise it on its own, or open **AI setup** and click **No AI (offline)** to switch back to offline commands.

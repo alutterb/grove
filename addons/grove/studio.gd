@@ -111,6 +111,7 @@ var stage = Stage.new()
 var tree = Tree.new()
 var filter = LineEdit.new()
 var input = TextEdit.new()
+var revision = preload("res://addons/grove/revision.gd").new()
 var live_reply = RichTextLabel.new()
 var live_stream = LiveStream.new()
 var info = RichTextLabel.new()
@@ -344,6 +345,7 @@ func _ready():
 	submit_btn = _button(tools,"Preview",_submit,true,"Ctrl or Cmd + Enter")
 	cancel_plan = _button(tools,"Cancel",_cancel_work)
 	cancel_plan.hide()
+	revision.setup(self,tools,_model_preview)
 	add_child(request_clock)
 	request_clock.timeout.connect(_waiting)
 	dismiss_btn = _button(tools,"Discard",_discard)
@@ -608,7 +610,8 @@ func _update_placeholder(w:Dictionary):
 
 func _stream_text(delta:String):
 	if not busy or cancel_requested: return
-	live_stream.add_text(delta,_world(),{} if _input_mode=="game" else focus)
+	var target = {} if _input_mode=="game" else pending.get("old_focus",focus)
+	live_stream.add_text(delta,db.world,target)
 
 func _stream_thinking(delta:String):
 	if not busy or cancel_requested: return
@@ -631,8 +634,10 @@ func _controls():
 	submit_btn.disabled = busy
 	submit_btn.visible = not review and not waiting and (not busy or planning_active)
 	cancel_plan.visible=busy
-	apply_btn.disabled=review and pending.summary.get("planning",{}).get("blocked",false)
+	revision.sync(pending,busy)
+	apply_btn.disabled=busy or (review and pending.summary.get("planning",{}).get("blocked",false))
 	apply_btn.visible = review
+	dismiss_btn.disabled = busy
 	var drafting = _input_mode=="game" and not review and not busy
 	dismiss_btn.visible = review or waiting or drafting
 	dismiss_btn.text = "Cancel" if drafting else "Discard"
@@ -1164,9 +1169,7 @@ func _submit():
 		return
 	if db.world.is_empty(): return
 	var s = input.text.strip_edges()
-	var version = db.revision
 	var active = _configured_provider()
-	var plan = {}
 	if _input_mode in ["plan","game"]:
 		await _design(s)
 		return
@@ -1278,30 +1281,47 @@ func _submit():
 		_show_plan(Brief.compile(s,db.world,focus),false)
 		return
 	if active != "":
-		busy = true
-		cancel_requested=false
-		cancel_plan.disabled=false
-		request_started=Time.get_ticks_msec()
-		_controls()
-		_waiting()
-		request_clock.start(1.0)
-		plan = await model.request(s,db.world,focus,"auto",ai_model)
-		request_clock.stop()
-		busy = false
-		_controls()
-		if cancel_requested:
-			_notify("Request cancelled. Nothing changed.")
-			return
-		if version != db.revision:
-			_failure("Project changed while waiting for the model.")
-			return
-		_propose(plan)
+		await _model_preview({"text":s})
 		return
-	plan = English.plan(s,db.world,focus)
+	var plan = English.plan(s,db.world,focus)
 	if plan.has("error"):
 		_failure_no_provider(plan.error)
 		return
 	_propose(plan)
+
+func _model_preview(request:Dictionary):
+	var previous = pending
+	var version = previous.get("revision",db.revision)
+	busy = true
+	cancel_requested=false
+	cancel_plan.disabled=false
+	request_started=Time.get_ticks_msec()
+	_controls()
+	_waiting()
+	request_clock.start(1.0)
+	var plan
+	if request.has("component"):
+		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
+	else:
+		var target = previous.get("old_focus",focus)
+		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
+	request_clock.stop()
+	busy = false
+	_controls()
+	if cancel_requested:
+		_notify("Request cancelled. Nothing changed.")
+		return
+	if version != db.revision:
+		_failure("Project changed while waiting for the model.")
+		return
+	_propose(plan)
+	if is_same(previous,pending): return
+	pending.model_request = request
+	# Discard returns to the view before the first proposal, even after inspecting a child.
+	for key in ["old_focus","old_zone","camera"]:
+		if previous.has(key): pending[key] = previous[key]
+	if previous.has("uncarried"): _carry()
+	_controls()
 
 func _prepare_external(s:String,role:String):
 	if role == "auto": role = Model.role_for(s,focus,db.world)
@@ -1413,7 +1433,8 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 	elif converted:stage.frame_selected()
 	elif last.get("table")=="props" and not w.props[last.id].has("room_id") and AtelierBoard.assembled(w.props[last.id]):
 		AtelierBoard.frame_group(stage,diff)
-	_notify("Preview. Click Apply to save, or Discard.",AMBER)
+	if summary.has("scenes"): _notify("Preview. Click Apply to save, or Discard.",AMBER)
+	else: _notify("Click Apply to save this preview.",AMBER)
 
 func _review_game():
 	_text("Apply replaces the current game.",AMBER,15,2)
@@ -1561,7 +1582,7 @@ func _review(offset:=0):
 	info.scroll_to_line(0)
 
 func _accept():
-	if pending.is_empty(): return
+	if pending.is_empty() or busy: return
 	if pending.summary.has("planning"):
 		var proposal=pending.summary.planning
 		if proposal.blocked:
@@ -1588,6 +1609,7 @@ func _accept():
 	else: _saved("Saved",description)
 
 func _discard():
+	if busy: return
 	if not pending and _input_mode=="game":
 		_input_mode=""
 		_refresh()

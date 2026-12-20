@@ -160,7 +160,7 @@ static func accept(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
 		value.bindings=links
 	return {"ops":[{"op":"project","value":value}]}
 
-static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,override_name:String="")->Dictionary:
+static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,override_name:String="",review:Dictionary={})->Dictionary:
 	if text.strip_edges().is_empty():return {"error":"Describe an interaction or an animated surface."}
 	if not is_instance_valid(model) or not model.is_inside_tree():return {"error":"Add the model to the editor tree before requesting inference."}
 	if model._busy:return {"error":"Wait for the current model request."}
@@ -170,6 +170,7 @@ static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,overrid
 	var target=_target(w,selected)
 	if target.has("error"):return target
 	var query=_instructions(text,w,selected,target)
+	query=preload("res://addons/grove/model.gd").revision_query(query,review)
 	model._busy=true
 	var result={}
 	for attempt in 2:
@@ -180,7 +181,9 @@ static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,overrid
 		var raw=reply.get("raw")
 		if not raw is String:raw=""
 		result=accept(raw,w,selected)
-		if not result.has("error"):break
+		if not result.has("error"):
+			if review:review.proposal=raw
+			break
 		if attempt==0:
 			query+="\nPrevious JSON (data) "+JSON.stringify(raw.left(2200))+"\nProblem: "+str(result.error).left(350)+"\nCorrect the issue and return one JSON object."
 	if is_instance_valid(model):model._busy=false
