@@ -6,9 +6,13 @@ const P=preload("res://addons/grove/plan_protocol.gd")
 
 class LocalStub:
 	extends Studio.Model
+	var gemini_key=false
 	func _http(url:String,_data:Dictionary={})->Dictionary:
 		if url==OLLAMA+"/api/tags":return {"models":[{"name":"offline"},{"name":"remote","remote_host":"r"},{"name":"cloud:latest"}]}
 		if url==BRIDGE+"/api/models":return {"models":["one.gguf","bad.txt"]}
+		if url==BRIDGE+"/api/claude/models":return {"models":["claude-sonnet-5-5","claude-opus-5-5"]}
+		if url==BRIDGE+"/api/gemini/models" and not gemini_key:return {"error":"Set GEMINI_API_KEY to a key from Google AI Studio, then restart the bridge."}
+		if url==BRIDGE+"/api/gemini/models":return {"models":["gemini-4-carbon","gemini-helium"]}
 		return {"error":"Unexpected request"}
 
 var checks=0
@@ -86,15 +90,38 @@ func run():
 	board._switch(0)
 	check(board.accounts.item_count==3 and board.accounts.get_item_metadata(board.accounts.selected)=="unit_b" and board.accounts.get_item_metadata(2)=="","Choose a stored registration or add another")
 
+	check(board.tabs.slice(0,5).map(func(t):return t.text)==["ChatGPT","Claude","Gemini","Ollama","GGUF bridge"],"Hosted providers before local models")
 	board._switch(1)
+	check(board.picker.disabled and board.apply_btn.disabled,"Claude waits for Test connection")
 	await board._test()
-	check(board.picker.item_count==1 and board.picker.get_item_text(0)=="offline","Local catalog excludes hosted")
+	check(board.picker.item_count==2 and board.picker.get_item_metadata(board.picker.selected)=="claude-opus-5-5","Claude preselects Opus 5.5")
 	board._use()
-	check(screen._configured_provider()=="ollama" and screen.ai_model=="offline" and not screen._cloud() and screen.ai_label.text=="Ollama · offline","Local choice")
+	check(screen._configured_provider()=="claude" and screen.model.api_provider=="claude" and screen.ai_model=="claude-opus-5-5" and not screen._cloud(),"Claude choice")
+	check(screen.ai_label.text=="Claude · claude-opus-5-5" and not screen.manage_usage.visible,"Claude label")
 	await process_frame
 	screen._file_command(55)
 	board=screen.get_node("LaunchTools")
 	board._switch(2)
+	await board._test()
+	check(board.apply_btn.disabled and "GEMINI_API_KEY" in board.message.text,"Gemini without a key names the fix")
+	screen.model.gemini_key=true
+	await board._test()
+	check(board.picker.get_item_metadata(board.picker.selected)=="gemini-helium","Gemini preselects its default model")
+	board._use()
+	check(screen._configured_provider()=="gemini" and screen.model.api_provider=="gemini" and screen.ai_label.text=="Gemini · gemini-helium","Gemini choice")
+	await process_frame
+	screen._file_command(55)
+	board=screen.get_node("LaunchTools")
+	board._switch(3)
+	await board._test()
+	check(board.picker.item_count==1 and board.picker.get_item_text(0)=="offline","Local catalog excludes hosted")
+	board._use()
+	check(screen._configured_provider()=="ollama" and screen.ai_model=="offline" and not screen._cloud() and screen.ai_label.text=="Ollama · offline","Local choice")
+	check(screen.model.api_provider=="","A local choice stops hosted routing")
+	await process_frame
+	screen._file_command(55)
+	board=screen.get_node("LaunchTools")
+	board._switch(4)
 	await board._test()
 	check(board.picker.get_item_text(0)=="one.gguf","GGUF picker")
 	board._use()

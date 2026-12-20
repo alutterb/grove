@@ -16,6 +16,7 @@ const REPLY="""{"id":"prism","look":{"red":"0.18 + 0.17*sin(y*30-time*4)","green
 class MockLocal:
 	extends Node
 	var _busy=false
+	var api_provider=""
 	var requested=""
 	var model_name=""
 	func _ask(_cfg,model_id,query):

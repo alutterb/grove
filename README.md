@@ -40,6 +40,8 @@ See [Place and edit objects](docs/ROOMS.md) for camera controls, object IDs, and
 Click **AI setup** in the prompt bar (or open **Project -> AI setup**).
 
 - **ChatGPT**: click **Continue with ChatGPT**, finish sign-in in your browser, pick a model, and click **Use ChatGPT plan**. See [ChatGPT plan and AI setup](docs/CP10-AI.md).
+- **Claude**: run `ant auth login` or set `ANTHROPIC_API_KEY`, then start [the bridge](docs/CP10-AI.md#use-claude-or-gemini). Open the **Claude** tab, click **Test connection**, pick a model, and click **Use model**.
+- **Gemini**: set `GEMINI_API_KEY` to a key from Google AI Studio, then start [the bridge](docs/CP10-AI.md#use-claude-or-gemini). Open the **Gemini** tab, click **Test connection**, pick a model, and click **Use model**.
 - **Local model**: start Ollama or the GGUF bridge, open the **Ollama** or **GGUF bridge** tab, click **Test connection**, pick a model, and click **Use model** (or **Use grove.agents.json defaults** for per-role assignments). See [Local models](docs/MODELS.md).
 
 After you connect a provider, prompts in the chat box go straight to that model. Grove picks a specialist role for your selection and wording, streams reply text into the prompt bar while working, and shows the proposed diff for review before saving. To return to offline commands, open **AI setup** and click **No AI (offline)**.

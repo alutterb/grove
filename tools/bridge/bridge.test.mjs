@@ -14,6 +14,7 @@ test('loopback bridge rejects browser, oversized and unknown requests and keeps 
   const headers={'x-grove-client':'editor','content-type':'application/json'}
   const post = (options,extra={})=>fetch(base+'/api/plan',{method:'POST',headers:{...headers,...extra},body:JSON.stringify({model:'demo.gguf',prompt:'Use wood.',system:'Materials',...options})})
   assert.deepEqual(await (await fetch(base+'/api/models',{headers})).json(),{models:['demo.gguf']})
+  assert.equal((await fetch(base+'/api/claude/models',{headers})).status,404)
   assert.equal((await post({},{origin:'https://example.com'})).status,403)
   assert.equal((await post({},{'x-grove-client':''})).status,403)
   assert.equal((await post({model:'other.gguf'})).status,400)
@@ -70,4 +71,50 @@ test('streamed plans deliver text before completion and preserve the final resul
   assert.equal(error.length,2)
   assert.match(error[1].error,/Model failed/)
   assert.doesNotMatch(failed,/internal detail/)
+})
+
+test('hosted providers stream thinking and reply rows and report their own errors', {timeout:5000}, async t => {
+  const calls = []
+  const claude = {
+    async models() { return ['claude-opus-5-5'] },
+    async plan(model, prompt, signal, system, onTextChunk, onThinking) {
+      calls.push({model, prompt, system})
+      if (prompt === 'fail') throw Error('not signed in')
+      onThinking?.('Check the sign.')
+      onTextChunk?.('{"text":')
+      if (prompt === 'late') throw Error('connection dropped')
+      onTextChunk?.('"Open"}')
+      return '{"text":"Open"}'
+    },
+    problem: e => 'Claude: ' + e.message
+  }
+  const gemini = { async models() { throw Error('no key') }, problem: e => 'Gemini: ' + e.message }
+  const bridge = serve([], {claude, gemini})
+  bridge.listen(0,'127.0.0.1')
+  await once(bridge,'listening')
+  t.after(()=>{ bridge.close(); bridge.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + bridge.address().port
+  const headers = {'x-grove-client':'editor','content-type':'application/json'}
+  const post = (route, options) => fetch(base+route,{method:'POST',headers,
+    body:JSON.stringify({model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing',...options})})
+  const rows = async reply => (await reply.text()).trim().split('\n').map(JSON.parse)
+  assert.deepEqual(await (await fetch(base+'/api/models',{headers})).json(),{models:[]})
+  assert.deepEqual(await (await fetch(base+'/api/claude/models',{headers})).json(),{models:['claude-opus-5-5']})
+  const noKey = await fetch(base+'/api/gemini/models',{headers})
+  assert.equal(noKey.status,502)
+  assert.deepEqual(await noKey.json(),{error:'Gemini: no key'})
+  assert.equal((await post('/api/other/plan',{})).status,404)
+  assert.equal((await post('/api/claude/plan',{model:' '})).status,400)
+  assert.equal((await post('/api/claude/plan',{system:'x'.repeat(8001)})).status,400)
+  assert.deepEqual(await (await post('/api/claude/plan',{})).json(),{raw:'{"text":"Open"}'})
+  const streamed = await post('/api/claude/plan',{stream:true})
+  assert.match(streamed.headers.get('content-type'),/^application\/x-ndjson/)
+  assert.deepEqual(await rows(streamed),
+    [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+  const failed = await post('/api/claude/plan',{prompt:'fail',stream:true})
+  assert.equal(failed.status,502)
+  assert.deepEqual(await failed.json(),{error:'Claude: not signed in'})
+  assert.deepEqual(await rows(await post('/api/claude/plan',{prompt:'late',stream:true})),
+    [{thinking:'Check the sign.'}, {delta:'{"text":'}, {error:'Claude: connection dropped'}])
+  assert.deepEqual(calls[0],{model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing'})
 })

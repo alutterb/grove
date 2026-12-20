@@ -671,7 +671,8 @@ func submit():
 	elif active != "":
 		busy=true
 		_mode()
-		_say("Waiting for ChatGPT..." if active=="chatgpt" else "Waiting for local model...",host.AMBER)
+		var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+		_say("Waiting for "+names.get(active,"local model")+"...",host.AMBER)
 		review={"text":text,"component":context.duplicate()}
 		plan=await Specialist.request(host.model,text,scene,context,host.ai_model,review)
 		if not is_instance_valid(host) or not is_inside_tree():return

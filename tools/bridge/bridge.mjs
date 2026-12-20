@@ -1,13 +1,16 @@
 // Standalone Grove model adapter. Only explicitly supplied local files can run.
+// Claude and Gemini requests use the official SDKs with the user's own sign-in or key.
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { loadGGUFs } from './gguf.mjs'
+import * as claude from './claude.mjs'
+import * as gemini from './gemini.mjs'
 
 const maxBytes = 256 * 1024
-function serve(models) {
+function serve(models, providers = {}) {
   const registry = new Map(models.map(model => [model.name, model]))
-  if (!registry.size || registry.size !== models.length) throw Error('Supply unique GGUF filenames.')
+  if (registry.size !== models.length) throw Error('Supply unique GGUF filenames.')
   return createServer({ requestTimeout: 10000, headersTimeout: 6000 }, async (req, res) => {
     function start(status, type) {
       res.writeHead(status, {
@@ -26,9 +29,16 @@ function serve(models) {
         req.headers.origin || req.headers['sec-fetch-site'] ||
         req.headers['x-grove-client'] !== 'editor')
       return fail(403, 'Use the local Grove editor.')
-    if (req.method === 'GET' && req.url === '/api/models')
-      return send(200,{models:[...registry.keys()]})
-    if (req.method !== 'POST' || req.url !== '/api/plan') return fail(404, 'Unknown request.')
+    // /api/models and /api/plan serve GGUF files; /api/claude/... and /api/gemini/... the hosted providers.
+    const [, name, action] = req.url.match(/^\/api\/(?:(claude|gemini)\/)?(models|plan)$/) || []
+    const provider = providers[name]
+    if (!action || (name && !provider)) return fail(404, 'Unknown request.')
+    if (req.method === 'GET' && action === 'models') {
+      if (!provider) return send(200,{models:[...registry.keys()]})
+      try { return send(200,{models:await provider.models()}) }
+      catch (e) { return fail(502, provider.problem(e)) }
+    }
+    if (req.method !== 'POST' || action !== 'plan') return fail(404, 'Unknown request.')
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''))
       return fail(415, 'Send JSON.')
     let data
@@ -43,7 +53,8 @@ function serve(models) {
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch { return fail(400, 'Invalid JSON.') }
     const {model, prompt, system} = data || {}
-    if (!registry.has(model)) return fail(400, 'Unknown model. Use the filename of a loaded GGUF.')
+    if (!provider && !registry.has(model)) return fail(400, 'Unknown model. Use the filename of a loaded GGUF.')
+    if (provider && (typeof model !== 'string' || !model.trim())) return fail(400, 'Choose a model.')
     if (typeof prompt !== 'string' || !prompt.trim() || typeof system !== 'string' ||
         !system.trim() || system.length > 8000)
       return fail(400, 'Check your model prompt and instructions.')
@@ -52,15 +63,21 @@ function serve(models) {
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(175000)])
     // Keep normal JSON errors until the first token. Once streaming, end
     // with exactly one raw result or error record, even if generation fails.
-    const onTextChunk = data.stream === true ? delta => {
-      if (!delta || signal.aborted || res.destroyed || res.writableEnded) return
+    // Reply text arrives as {delta} rows, reasoning summaries as {thinking} rows.
+    function write(row) {
+      if (signal.aborted || res.destroyed || res.writableEnded) return
       if (!res.headersSent) start(200, 'application/x-ndjson')
-      res.write(JSON.stringify({delta}) + '\n')
-    } : undefined
+      res.write(JSON.stringify(row) + '\n')
+    }
+    const onTextChunk = data.stream === true ? delta => { if (delta) write({delta}) } : undefined
+    const onThinking = data.stream === true ? thinking => { if (thinking) write({thinking}) } : undefined
     try {
-      const raw = await registry.get(model).plan(prompt, signal, system, onTextChunk)
+      const raw = provider
+        ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking)
+        : await registry.get(model).plan(prompt, signal, system, onTextChunk)
       send(200, {raw})
     } catch (e) {
+      if (provider) return fail(502, signal.aborted ? 'The model timed out. Try a shorter request.' : provider.problem(e))
       const context = e.message?.includes('local context')
       fail(422, context ? 'Prompt exceeds 6,000 tokens. Select a single object or shorten the request.' :
         'Model failed or busy. Retry with a shorter request.')
@@ -71,17 +88,17 @@ export {serve}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let models
   try {
-    const args = parseArgs({ options:{gguf:{type:'string',multiple:true}} }).values
-    if (!args.gguf?.length || args.gguf.some(f => !/\.gguf$/i.test(f)))
-      throw Error('Usage: node bridge.mjs --gguf /path/one.gguf [--gguf /path/two.gguf]')
-    models = await loadGGUFs(args.gguf)
-    const server = serve(models)
+    const files = parseArgs({ options:{gguf:{type:'string',multiple:true}} }).values.gguf || []
+    if (files.some(f => !/\.gguf$/i.test(f)))
+      throw Error('Usage: node bridge.mjs [--gguf /path/one.gguf] [--gguf /path/two.gguf]')
+    models = await loadGGUFs(files)
+    const server = serve(models, {claude, gemini})
     server.on('error', async e => {
       console.error(e.code === 'EADDRINUSE' ? 'Port 4389 is occupied. Stop the other Grove server first.' : e.message)
       await Promise.allSettled(models.map(m => m.dispose()))
       process.exitCode = 1
     })
-    server.listen(4389, '127.0.0.1', () => console.log('Grove GGUF ready at 127.0.0.1:4389',models.map(m=>m.name)))
+    server.listen(4389, '127.0.0.1', () => console.log('Grove bridge ready at 127.0.0.1:4389 for Claude, Gemini and GGUF',models.map(m=>m.name)))
   } catch (e) {
     console.error(e.code === 'ERR_MODULE_NOT_FOUND' ? 'Run npm install inside tools/bridge first.' : e.message)
     process.exitCode = 1
