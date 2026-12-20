@@ -1235,7 +1235,8 @@ func _submit():
 	if active != "":
 		busy = true
 		_controls()
-		_notify("Waiting for ChatGPT..." if _cloud() else "Waiting for local model...",AMBER)
+		var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+		_notify("Waiting for "+names.get(active,"local model")+"...",AMBER)
 		plan = await model.request(s,db.world,focus,"auto",ai_model)
 		busy = false
 		_controls()
@@ -1650,12 +1651,13 @@ func _cloud():
 
 func _configured_provider()->String:
 	if _cloud(): return "chatgpt"
-	if ai_backend in ["ollama","gguf","local"]: return ai_backend
+	if ai_backend in ["ollama","gguf","local","claude","gemini"]: return ai_backend
 	return ""
 
 func _set_ai(backend:String,chosen_model:String=""):
 	ai_backend = backend
 	ai_model = chosen_model
+	model.api_provider = backend if backend in ["claude","gemini"] else ""
 	_input_mode = ""
 	_ai_changed()
 
@@ -1675,6 +1677,10 @@ func _ai_changed():
 		ai_label.text = "GGUF · "+ai_model if ai_model else "GGUF bridge"
 	elif active == "local":
 		ai_label.text = "Local · "+ai_model if ai_model else "Local defaults"
+	elif active == "claude":
+		ai_label.text = "Claude · "+ai_model
+	elif active == "gemini":
+		ai_label.text = "Gemini · "+ai_model
 	else:
 		ai_label.text = "No AI · offline commands" if no_provider_mode == NoProviderMode.OFFLINE_FALLBACK else "No AI connected"
 	manage_usage.visible = active == "chatgpt"
@@ -2553,6 +2559,7 @@ func _enter_focus(source:String="")->bool:
 		model.plan_account.enabled=false
 		if ai_backend=="chatgpt":ai_backend=""
 		_ai_changed()
+	if ai_backend in ["claude","gemini"]:_set_ai("")
 	full_screen.hide()
 	focused=candidate
 	add_child(candidate)

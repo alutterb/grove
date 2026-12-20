@@ -1,6 +1,6 @@
 # Working with local models
 
-For **Guide → AI setup**, model selection and the optional ChatGPT plan preview, see [Choose a provider](CP10-AI.md). This page covers the local backends.
+For **Project → AI setup**, model selection, the optional ChatGPT plan preview and Claude or Gemini through the bridge, see [Choose a provider](CP10-AI.md). This page covers the local backends.
 
 You can build, preview, play and save without a model. The offline English commands use documented patterns. A local model interprets more varied wording and proposes world edits in Grove's schema. The installed project contains no weights, access tokens or automatic downloads.
 
@@ -20,7 +20,7 @@ Start your existing local Ollama service on loopback port 11434. Enter an instal
 
 ## Option B · Separate GGUF files
 
-The optional bridge needs Node.js 22.13 or newer, a compatible native build of `node-llama-cpp` and your own compatible instruction weights. Run in a terminal from the project directory. The install command fetches the optional runtime packages. Keep the server running during editing.
+The optional bridge needs Node.js 22.13 or newer, a compatible native build of `node-llama-cpp` and your own compatible instruction weights. Run in a terminal from the project directory. The install command fetches the optional runtime packages, including the official Claude and Gemini SDKs. Keep the server running during editing.
 
 ```sh
 cd tools/bridge
@@ -28,7 +28,7 @@ npm install
 node bridge.mjs --gguf /models/writer.gguf --gguf /models/artist.gguf
 ```
 
-Use your actual paths. Each file needs a distinct filename. All specified models stay in memory, and each turn gets a fresh context. Stop any older Grove web server using the same port first. The Godot bridge listens on `127.0.0.1:4389` and accepts only loaded filenames. To test a model once, enter its filename, including `.gguf`, in the model override field. Use the config file below for permanent per-role assignments. No Godot project data is served by the bridge.
+Use your actual paths. Without `--gguf`, `node bridge.mjs` serves only the [Claude and Gemini routes](CP10-AI.md#use-claude-or-gemini). Each file needs a distinct filename. All specified models stay in memory, and each turn gets a fresh context. Stop any older Grove web server using the same port first. The Godot bridge listens on `127.0.0.1:4389` and accepts only loaded filenames. To test a model once, enter its filename, including `.gguf`, in the model override field. Use the config file below for permanent per-role assignments. No Godot project data is served by the bridge.
 
 ## Configure roles
 

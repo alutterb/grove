@@ -20,14 +20,14 @@ var report_text
 var notes
 var include_device
 var pending=false
-var local_models=[]
+var models=[]
 var _was_editor=true
 
 static func connect_ai(editor):
 	_open(editor,0)
 
 static func report(editor):
-	_open(editor,3)
+	_open(editor,5)
 
 static func _open(editor,page:int):
 	if editor.get_node_or_null("LaunchTools") or editor.busy or editor.focused:return
@@ -57,7 +57,7 @@ func open(editor,page):
 	var sheet=host._box(root,true,true,true,14)
 	var top=host._box(sheet,false,true)
 	host._label(top,"GROVE  /",host.MINT,15)
-	host._label(top,"Bug report" if page==3 else "AI setup",host.TEXT,21,true)
+	host._label(top,"Bug report" if page==5 else "AI setup",host.TEXT,21,true)
 	leave_btn=host._button(top,"Back",close)
 	var scroll=host._add(sheet,ScrollContainer.new(),true,true)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -66,16 +66,16 @@ func open(editor,page):
 	var column=host._box(frame,true,true,false,14)
 	column.size_flags_stretch_ratio=5
 	host._add(frame,Control.new(),true)
-	if page!=3:
+	if page!=5:
 		var nav=host._box(column,false,true)
-		for title in ["ChatGPT","Ollama","GGUF bridge"]:
+		for title in ["ChatGPT","Claude","Gemini","Ollama","GGUF bridge"]:
 			tabs.append(host._button(nav,title,_switch.bind(tabs.size())))
 		host._add(nav,Control.new(),true)
 		tabs.append(host._button(nav,"No AI (offline)",_offline))
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
-	if page==3:
-		kind=3
+	if page==5:
+		kind=5
 		_feedback()
 	else:_switch(page)
 	leave_btn.grab_focus()
@@ -96,6 +96,7 @@ func _switch(i):
 	kind=i
 	for j in tabs.size():host._style_button(tabs[j],i==j)
 	if kind==0:_chat()
+	elif kind in [1,2]:_hosted()
 	else:_local()
 	_status("Applies to this editor session.",host.SOFT)
 
@@ -163,11 +164,29 @@ func _options(rows,preferred=""):
 	apply_btn.disabled=rows.is_empty()
 	if sample_btn:sample_btn.disabled=rows.is_empty()
 
-func _local():
-	local_models=[]
+func _hosted():
 	var panel=_section()
-	_label(panel,"Ollama" if kind==1 else "GGUF bridge",host.TEXT,23)
-	_label(panel,"Start Ollama with a local model installed. Grove skips remote and cloud models." if kind==1 else "Start tools/bridge with a local GGUF file. See docs/MODELS.md for setup.",host.SOFT)
+	if kind==1:
+		_label(panel,"Claude",host.TEXT,23)
+		_label(panel,"Run ant auth login in a terminal to sign in to the Claude Console, or set ANTHROPIC_API_KEY. Then start tools/bridge.",host.SOFT)
+		_label(panel,"Anthropic bills API use to your Console organization. Max, Ultra and Team plans include monthly API credits. Claim them in your claude.ai billing settings.",host.SOFT)
+		_label(panel,"Prompts send your request and scene data to Anthropic. Review each change before applying.",host.TEXT)
+	else:
+		_label(panel,"Gemini",host.TEXT,23)
+		_label(panel,"Create an API key in Google AI Studio and set GEMINI_API_KEY before you start tools/bridge.",host.SOFT)
+		_label(panel,"Google AI Pro and Ultra plans include monthly API credits for paid keys. Claim them in AI Studio.",host.SOFT)
+		_label(panel,"Prompts send your request and scene data to Google. Google can use free-tier prompts to improve its products.",host.TEXT)
+	_label(panel,"Test connection lists your models without sending scene data.",host.SOFT)
+	_picker(panel)
+	_options([])
+	var row=host._box(panel,false,true)
+	host._button(row,"Setup guide",func():OS.shell_open(ProjectSettings.globalize_path("res://docs/CP10-AI.md")))
+
+func _local():
+	models=[]
+	var panel=_section()
+	_label(panel,"Ollama" if kind==3 else "GGUF bridge",host.TEXT,23)
+	_label(panel,"Start Ollama with a local model installed. Grove skips remote and cloud models." if kind==3 else "Start tools/bridge with a local GGUF file. See docs/MODELS.md for setup.",host.SOFT)
 	_label(panel,"Test connection lists local models without sending scene data.",host.TEXT)
 	_picker(panel)
 	_options([])
@@ -215,18 +234,27 @@ func _test():
 	var r
 	if not kind:r=await account.test_connection(host.model)
 	else:
-		r=await host.model._http(host.Model.OLLAMA+"/api/tags" if kind==1 else host.Model.BRIDGE+"/api/models")
-		local_models=[]
+		var url=host.Model.BRIDGE+"/api/models"
+		if kind==1:url=host.Model.BRIDGE+"/api/claude/models"
+		if kind==2:url=host.Model.BRIDGE+"/api/gemini/models"
+		if kind==3:url=host.Model.OLLAMA+"/api/tags"
+		r=await host.model._http(url)
+		models=[]
 		if r.get("models") is Array:
 			for item in r.models:
 				var id=""
-				if kind==1 and item is Dictionary:id=host.Model._installed({"models":[item]},"")
-				if kind==2 and item is String and item.to_lower().ends_with(".gguf"):id=item
-				if id:local_models.append({"slug":id,"label":id})
+				if kind in [1,2] and item is String:id=item
+				if kind==3 and item is Dictionary:id=host.Model._installed({"models":[item]},"")
+				if kind==4 and item is String and item.to_lower().ends_with(".gguf"):id=item
+				if id:models.append({"slug":id,"label":id})
 	if not is_inside_tree():return
 	_working(false)
-	var choices=account.catalog if not kind else local_models
-	_options([] if r.has("error") else choices,account.selected if not kind else host.ai_model)
+	var choices=account.catalog if not kind else models
+	var preferred=account.selected if not kind else host.ai_model
+	# Preselect the provider's default model until the user picks one of its models.
+	if kind==1 and host.ai_backend!="claude":preferred="claude-opus-5-5"
+	if kind==2 and host.ai_backend!="gemini":preferred="gemini-helium"
+	_options([] if r.has("error") else choices,preferred)
 	if r.has("error"):_status(r.error,host.AMBER)
 	elif not choices:_status("No models found. Install or enable a model first.",host.AMBER)
 	else:_status("Found %d models."%choices.size(),host.MINT)
@@ -251,7 +279,7 @@ func _use():
 		_finish("chatgpt",choice,"AI set to ChatGPT ("+choice+").")
 	else:
 		account.enabled=false
-		var backend="ollama" if kind==1 else "gguf"
+		var backend=["chatgpt","claude","gemini","ollama","gguf"][kind]
 		_finish(backend,choice,"AI set to "+choice+".")
 
 func _defaults():

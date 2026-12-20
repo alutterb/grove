@@ -11,7 +11,9 @@ const RAW = FIRST + LAST
 # handle their own requests, including the ChatGPT status and event checks.
 class Loopback extends "res://addons/grove/model_http.gd":
 	var base:String
+	var urls = []
 	func request(node:Node,url:String,headers:PackedStringArray,payload:String,timeout:int,limit:int,reader=null) -> Array:
+		urls.append(url)
 		if url.ends_with("/api/tags"):
 			return [HTTPRequest.RESULT_SUCCESS,200,[],'{"models":[{"name":"test"}]}'.to_utf8_buffer()]
 		var path = "/responses" if url.ends_with("/responses") else "/api/"+url.get_file()
@@ -21,6 +23,8 @@ var server = TCPServer.new()
 var screen = Studio.new()
 var checks = 0
 var failures = 0
+var sent = {}
+var thinking = []
 
 func _init(): run.call_deferred()
 
@@ -46,6 +50,7 @@ func connection(stream:bool):
 		if parts.size()!=2: continue
 		var body = P.parse(parts[1])
 		if not body: continue
+		sent = body
 		check(body.get("stream")==stream,"Requested streaming only with an active listener")
 		if parts[0].begins_with("POST /responses "):
 			check("Accept: text/event-stream" in parts[0] and body.store==false,"Responses stream without storage")
@@ -62,7 +67,7 @@ func chunk(peer,bytes:PackedByteArray):
 func delta(provider:String,text:String) -> String:
 	match provider:
 		"ChatGPT": return "event: response.output_text.delta\r\ndata: "+JSON.stringify({"type":"response.output_text.delta","delta":text})+"\r\n\r\n"
-		"GGUF": return JSON.stringify({"delta":text})+"\n"
+		"GGUF", "Claude", "Gemini": return JSON.stringify({"delta":text})+"\n"
 	return JSON.stringify({"message":{"content":text,"thinking":"private"},"done":false})+"\n"
 
 func terminal(provider:String) -> String:
@@ -70,7 +75,7 @@ func terminal(provider:String) -> String:
 		"ChatGPT":
 			var full = {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":RAW}]}]}
 			return "data: "+JSON.stringify({"type":"response.completed","response":full})+"\n\ndata: [DONE]\n\n"
-		"GGUF": return JSON.stringify({"raw":RAW})+"\n"
+		"GGUF", "Claude", "Gemini": return JSON.stringify({"raw":RAW})+"\n"
 	return '{"message":{"content":""},"done":true}\n'
 
 func displayed(expected:String,provider:String):
@@ -102,6 +107,8 @@ func configure(provider:String):
 	match provider:
 		"ChatGPT": screen._set_ai("chatgpt","test")
 		"GGUF": screen._set_ai("gguf","test.gguf")
+		"Claude": screen._set_ai("claude","claude-opus-5-5")
+		"Gemini": screen._set_ai("gemini","gemini-helium")
 		_: screen._set_ai("ollama","test")
 
 func exercise(provider:String,interrupted=false):
@@ -111,12 +118,19 @@ func exercise(provider:String,interrupted=false):
 	if not peer: return
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
 	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+	if provider in ["Claude","Gemini"]:
+		var route = "/api/"+provider.to_lower()+"/plan"
+		check(screen.model._transport.urls.back()==screen.model.BRIDGE+route and sent.get("model")==screen.ai_model and sent.get("system"),provider+" plans through the bridge")
+		check(("Waiting for "+provider) in screen.note.text,provider+" names the provider while waiting")
+		thinking.clear()
+		chunk(peer,(JSON.stringify({"thinking":"Plan the sign."})+"\n").to_utf8_buffer())
 	var first = delta(provider,FIRST).to_utf8_buffer()
 	var split = first.find(0xc3)+1 # inside é
 	chunk(peer,first.slice(0,split))
 	await process_frame
 	chunk(peer,first.slice(split))
 	await displayed(FIRST,provider)
+	if provider in ["Claude","Gemini"]: check(thinking==["Plan the sign."],provider+" thinking stays out of the reply text")
 	chunk(peer,delta(provider,LAST).to_utf8_buffer())
 	await displayed(RAW,provider)
 	if not interrupted: chunk(peer,terminal(provider).to_utf8_buffer())
@@ -157,16 +171,18 @@ func run():
 	check(expected.get("props",{}).get("sign",{}).get("text")=="Café [b]open[/b]","Ordinary preview")
 	screen._discard()
 	screen.model.text_delta.connect(screen._stream_text)
+	screen.model.thinking_delta.connect(func(text): thinking.append(text))
 	configure("GGUF")
 	await single({"raw":RAW},true)
 	check(screen.pending.get("world")==expected,"Older bridge ignores stream and returns one JSON document")
 	screen._discard()
-	for provider in ["Ollama","GGUF","ChatGPT"]:
+	for provider in ["Ollama","GGUF","ChatGPT","Claude","Gemini"]:
 		await exercise(provider)
 		check(screen.pending.get("world")==expected and screen.apply_btn.visible,provider+" matches the ordinary preview")
 		screen._discard()
 		await exercise(provider,true)
 		check(not screen.pending and not screen.apply_btn.visible,provider+" rejects valid JSON without a final record")
+	configure("ChatGPT")
 	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
 	check(screen.db.world==before and FileAccess.get_sha256(path)==revision,"No edit before Apply")

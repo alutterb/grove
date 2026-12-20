@@ -47,10 +47,12 @@ func _run():
 	if not expect(desk.pending and not desk.focused,"Preview conversion before enabling focus"):return await _end()
 	desk._discard()
 	expect(not desk.db.world.has("partition"),"Cancel keeps flat document")
+	desk._set_ai("claude","claude-opus-5-5")
 	desk._file_command(33)
 	desk._accept()
 	await process_frame
 	if not expect(desk.focused!=null,"Open focused editor"):return await _end()
+	expect(desk.ai_backend=="" and desk.model.api_provider=="","Focused editing drops a hosted provider")
 	var f=desk.focused
 	expect(f.lens.stats().reads==0 and desk.db.world.is_empty(),"Blank focus keeps full graph released")
 	f._create()

@@ -9,6 +9,8 @@
 ## Connect your LLM
 Open **Project → AI setup**.
 - **ChatGPT** — Choose **Continue with ChatGPT**, authorize in your browser, select a model and click **Use ChatGPT plan**.
+- **Claude** — Run `ant auth login` or set `ANTHROPIC_API_KEY`, then start [the bridge](docs/CP10-AI.md#use-claude-or-gemini). Select **Claude**, click **Test connection**, choose a model and click **Use model**.
+- **Gemini** — Set `GEMINI_API_KEY` to a key from Google AI Studio, then start [the bridge](docs/CP10-AI.md#use-claude-or-gemini). Select **Gemini**, click **Test connection**, choose a model and click **Use model**.
 - **Local model** — Start [Ollama or the GGUF bridge](docs/MODELS.md), select it in Grove, click **Test connection**, choose a model and click **Use model**.
 
 ## Draft a game from one prompt

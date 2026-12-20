@@ -10,7 +10,7 @@ class MockModel:
 	var calls = []
 	var reply = {}
 	func request(text:String,_w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="")->Dictionary:
-		calls.append({"text":text,"scope":scope.duplicate(),"role":role,"model":model_override,"cloud":plan_account.enabled,"slug":plan_account.selected})
+		calls.append({"text":text,"scope":scope.duplicate(),"role":role,"model":model_override,"cloud":plan_account.enabled,"slug":plan_account.selected,"provider":api_provider})
 		return reply.duplicate(true)
 
 func _init():
@@ -110,8 +110,16 @@ func run():
 	check(s.pending.get("world",{}).get("props",{}).get("rations",{}).get("texture")=="stone","Configured ChatGPT preview")
 	s._discard()
 	mock.plan_account.enabled = false
+	s._set_ai("claude","claude-opus-5-5")
+	check(s.ai_label.text=="Claude · claude-opus-5-5" and not s.manage_usage.visible,"Claude provider label")
+	s.input.text = "Give it a carved stone surface"
+	await s._submit()
+	check(mock.calls.size()==3 and mock.calls[2].provider=="claude" and mock.calls[2].model=="claude-opus-5-5" and not mock.calls[2].cloud,"Routes directly to configured Claude model")
+	s._discard()
+	s._set_ai("gemini","gemini-helium")
+	check(s.ai_label.text=="Gemini · gemini-helium" and mock.api_provider=="gemini","Gemini provider label and route")
 	s._set_ai("","")
-	check(s._configured_provider()=="" and not s.manage_usage.visible,"Disconnected provider returns to offline")
+	check(s._configured_provider()=="" and mock.api_provider=="" and not s.manage_usage.visible,"Disconnected provider returns to offline")
 	s.remove_child(mock)
 	mock.free()
 	s.add_child(original_model)
