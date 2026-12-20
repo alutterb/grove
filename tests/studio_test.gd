@@ -5,6 +5,14 @@ var checks = 0
 var errors = 0
 var path = "user://test-studio-%d.json"%Time.get_ticks_usec()
 
+class MockModel:
+	extends Studio.Model
+	var calls = []
+	var reply = {}
+	func request(text:String,_w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="")->Dictionary:
+		calls.append({"text":text,"scope":scope.duplicate(),"role":role,"model":model_override,"cloud":plan_account.enabled,"slug":plan_account.selected})
+		return reply.duplicate(true)
+
 func _init():
 	call_deferred("run")
 
@@ -60,9 +68,7 @@ func run():
 	s._history(true)
 	s._select("actors","mara")
 	s.input.text='Set the dialogue to "Hello there."'
-	s.provider.select(2)
-	s._mode(2)
-	s._submit()
+	s._prepare_external(s.input.text,"auto")
 	check(s.request_context.get("role")=="writing","External context")
 	var reply = s.external.find_child("Reply",true,false)
 	reply.text = '{"ops":[{"op":"patch","table":"props","id":"rations","value":{"texture":"moss"}}]}'
@@ -72,8 +78,44 @@ func run():
 	s._receive()
 	check(s.pending.has("world") and s.pending.world.dialogue.hello.text=="Hello there.","Approved scope")
 	s._discard()
-	s.provider.select(0)
-	s._mode(0)
+	s._select("props","rations")
+	s.input.text = "Make it shimmer like wet sea glass"
+	s._submit()
+	check(s.pending.is_empty() and "AI setup" in s.info.get_parsed_text(),"Unparsed free-form prompt guides to AI setup")
+	s.no_provider_mode = Studio.NoProviderMode.BLOCK_AND_PROMPT
+	s.input.text = "Color it red."
+	s._submit()
+	check(s.pending.is_empty() and "AI setup" in s.info.get_parsed_text(),"Block mode requires configured AI provider")
+	s.no_provider_mode = Studio.NoProviderMode.OFFLINE_FALLBACK
+	var original_model = s.model
+	var mock = MockModel.new()
+	s.remove_child(original_model)
+	s.add_child(mock)
+	s.model = mock
+	mock.reply = {"ops":[{"op":"patch","table":"props","id":"rations","value":{"texture":"stone"}}]}
+	s._set_ai("ollama","mock-local")
+	check(s.ai_label.text=="Ollama · mock-local" and not s.manage_usage.visible,"Local provider label")
+	s.input.text = "Make it look like carved stone"
+	await s._submit()
+	check(mock.calls.size()==1 and mock.calls[0].model=="mock-local" and not mock.calls[0].cloud,"Routes directly to configured local model")
+	check(s.pending.get("world",{}).get("props",{}).get("rations",{}).get("texture")=="stone","Configured local model preview")
+	s._discard()
+	mock.plan_account.enabled = true
+	mock.plan_account.selected = "gpt-mock"
+	s._set_ai("chatgpt","gpt-mock")
+	check(s.ai_label.text=="ChatGPT · gpt-mock" and s.manage_usage.visible,"ChatGPT provider label and usage link")
+	s.input.text = "Give it a carved stone surface"
+	await s._submit()
+	check(mock.calls.size()==2 and mock.calls[1].cloud and mock.calls[1].slug=="gpt-mock","Routes directly to configured ChatGPT plan")
+	check(s.pending.get("world",{}).get("props",{}).get("rations",{}).get("texture")=="stone","Configured ChatGPT preview")
+	s._discard()
+	mock.plan_account.enabled = false
+	s._set_ai("","")
+	check(s._configured_provider()=="" and not s.manage_usage.visible,"Disconnected provider returns to offline")
+	s.remove_child(mock)
+	mock.free()
+	s.add_child(original_model)
+	s.model = original_model
 	var unreachable = s.db.world.duplicate(true)
 	unreachable.actors.erase("ivo")
 	for d in ["runner","secret","hope"]: unreachable.dialogue.erase(d)

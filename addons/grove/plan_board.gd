@@ -38,10 +38,10 @@ func open(editor,pending:Dictionary):
 	var body=host._box(sheet,true,true,true,13)
 	var bar=host._box(body,false,true,false,11)
 	host._label(bar,"GROVE",host.MINT,16)
-	host._label(bar,"/    Plan review",host.TEXT,18,true)
-	var mode="Local model" if plan.assisted or plan.get("specialist_calls",0)>0 else "Offline English"
+	host._label(bar,"/ Plan review",host.TEXT,18,true)
+	var mode="AI model" if plan.assisted or plan.get("specialist_calls",0)>0 else "Offline"
 	host._label(bar,mode,host.SOFT,13)
-	back_button=host._button(bar,"View in 3D",dismiss,false,"Close this review and keep the preview open  ·  Esc")
+	back_button=host._button(bar,"View in 3D",dismiss,false,"Close review and keep preview open (Esc)")
 	var nav=host._box(body,false,true,false,6)
 	for pair in [["Plan",show_steps],["Playtests",show_tests],["All changes",show_changes]]:
 		tabs.append(host._button(nav,pair[0],pair[1]))
@@ -50,8 +50,8 @@ func open(editor,pending:Dictionary):
 	stage=host._box(body,true,true,true,9)
 	var footer=host._box(body,false,true,false,9)
 	var blocked=plan.get("blocked",false)
-	var state="Preview only   ·   Apply saves one revision"
-	if blocked:state="Apply blocked   ·   Revise the brief and test again"
+	var state="Preview. Apply saves all changes in one step."
+	if blocked:state="Playtest failed. Revise and run again."
 	else:
 		var alerts=proposal.get("warnings",[]).size()
 		if alerts:state="Review %d warning%s in Playtests before applying"%[alerts,"" if alerts==1 else "s"]
@@ -168,7 +168,7 @@ func show_steps():
 		var repair=(step.request=="Repair return travel" or step.request in summary.repairs)
 		_row(_step_title(step),step.request,host.AMBER if repair else host.MINT,select_step.bind(i))
 	if plan.steps:select_step(selected)
-	else:_wrap(right,"This plan has no separate build steps.",host.SOFT)
+	else:_wrap(right,"No build steps.",host.SOFT)
 
 func _step_title(step:Dictionary)->String:
 	var tag="REPAIR" if (step.request=="Repair return travel" or step.request in summary.repairs) else "SENTENCE %02d"%int(step.number)
@@ -239,14 +239,14 @@ func _notes():
 	_note_box(right,"REPAIRS",summary.repairs,host.AMBER)
 	_note_box(right,"PLANNING",plan.notes,host.MINT)
 	_note_box(right,"PREVIEW",proposal.get("notes",[]),host.SOFT)
-	if right.get_child_count()==1:_wrap(right,"No additional notes for this revision.",host.SOFT)
+	if right.get_child_count()==1:_wrap(right,"No notes.",host.SOFT)
 
 func _logic():
 	_highlight(_tests.size())
 	var title=_panel(right,host.PANEL,18)
 	_caption(title,"RULES AND REACHABILITY",host.MINT)
-	_wrap(title,_count(summary.routes.size(),"route")+" replayed   ·   "+_count(summary.visited,"state")+" visited",host.TEXT,22)
-	_wrap(title,"These checks follow game rules. In-game runs also test movement and interaction." if _tests else "These checks follow game rules. No in-game movement was tested.",host.SOFT)
+	_wrap(title,_count(summary.routes.size(),"route")+" checked  ·  "+_count(summary.visited,"state")+" visited",host.TEXT,22)
+	_wrap(title,"Rule checks only. Playtests also check movement and interaction." if _tests else "Rule checks only. No playtest ran.",host.SOFT)
 	_note_box(right,"REPAIRS",summary.repairs,host.AMBER)
 	for key in summary.routes:
 		var path=summary.routes[key]
@@ -337,7 +337,7 @@ func _select_page(page:int):
 
 func _changes(parent,diff:Array,page:int,all:bool):
 	if not diff:
-		_wrap(parent,"This step leaves the current draft unchanged.",host.SOFT)
+		_wrap(parent,"No changes in this step.",host.SOFT)
 		return
 	var start=page*PAGE
 	var end=mini(start+PAGE,diff.size())

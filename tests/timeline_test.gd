@@ -47,8 +47,7 @@ func run():
 	s._follow("skip:5")
 	s._follow("details")
 	expect(s.stage.handles["actors.lio"].node.position==pose and s.db.world.actors.lio.pos==[4.0,0.0],"return to original pose")
-	s.provider.select(0)
-	s._mode(0)
+	s._reset_input_mode()
 	s.input.text="Set clock rate to 3 minutes per second."
 	s._submit()
 	expect(s.pending.world.simulation.rate==3 and s.pending.world.simulation.streaming.enabled,"one-field proposal")

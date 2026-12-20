@@ -106,8 +106,7 @@ func trial():
 	check(panel.bar.value==meter.initial[3] and not panel.pressure.visible,"live meter")
 	await orbit(0,0.26,57)
 	mark("limit")
-	desk.provider.select(0)
-	desk._mode(0)
+	desk._reset_input_mode()
 	await say("Set the texture budget to 384 KiB.",42)
 	if not check(desk.pending.get("world",{}).get("textures",{}).get("budget_kib")==384,"preview tighter limit"):return
 	check("keep existing saves" in desk.info.get_parsed_text(),"storage-only revision")

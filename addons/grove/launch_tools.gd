@@ -21,6 +21,7 @@ var notes
 var include_device
 var pending=false
 var local_models=[]
+var _was_editor=true
 
 static func connect_ai(editor):
 	_open(editor,0)
@@ -49,14 +50,15 @@ func open(editor,page):
 	host=editor
 	account=host.model.plan_account
 	previous=get_viewport().gui_get_focus_owner()
+	_was_editor=host.full_screen.visible
 	host.full_screen.hide()
 	var root=host._card(self,host.INK,18,true,true)
 	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var sheet=host._box(root,true,true,true,14)
 	var top=host._box(sheet,false,true)
-	host._label(top,"GROVE   /",host.MINT,15)
-	host._label(top,"Feedback and bug reports" if page==3 else "AI setup",host.TEXT,21,true)
-	leave_btn=host._button(top,"Back to scene",close)
+	host._label(top,"GROVE  /",host.MINT,15)
+	host._label(top,"Bug report" if page==3 else "AI setup",host.TEXT,21,true)
+	leave_btn=host._button(top,"Back",close)
 	var scroll=host._add(sheet,ScrollContainer.new(),true,true)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	var frame=host._box(scroll,false,true,true,0)
@@ -66,10 +68,10 @@ func open(editor,page):
 	host._add(frame,Control.new(),true)
 	if page!=3:
 		var nav=host._box(column,false,true)
-		for title in ["ChatGPT plan","Ollama","GGUF bridge"]:
+		for title in ["ChatGPT","Ollama","GGUF bridge"]:
 			tabs.append(host._button(nav,title,_switch.bind(tabs.size())))
 		host._add(nav,Control.new(),true)
-		tabs.append(host._button(nav,"Use offline English",_offline))
+		tabs.append(host._button(nav,"No AI (offline)",_offline))
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
 	if page==3:
@@ -95,7 +97,7 @@ func _switch(i):
 	for j in tabs.size():host._style_button(tabs[j],i==j)
 	if kind==0:_chat()
 	else:_local()
-	_status("Account choices apply to this editor session. English and Brief work without connecting.",host.SOFT)
+	_status("Applies to this editor session.",host.SOFT)
 
 func _status(text,color):
 	message.text=text
@@ -103,9 +105,9 @@ func _status(text,color):
 
 func _chat():
 	var panel=_section()
-	_label(panel,"Use your ChatGPT plan",host.TEXT,23)
-	_label(panel,"Eligible Plus and Pro users can authorize Grove in a browser. Your plan limits or available credits apply. Grove has no separate AI fee.",host.SOFT)
-	_label(panel,"When you use an AI mode, OpenAI receives your prompt, the specialist’s instructions and relevant project data. A team or plan can make several requests. Review proposals before applying them.",host.TEXT)
+	_label(panel,"ChatGPT",host.TEXT,23)
+	_label(panel,"Sign in with a ChatGPT Plus or Pro account in your browser. Requests use your plan limits.",host.SOFT)
+	_label(panel,"Prompts send your request and scene data to OpenAI. Review each change before applying.",host.TEXT)
 	var row=host._box(panel,false,true)
 	if account.connected():
 		host._label(row,account.identity,host.MINT,15,true)
@@ -129,15 +131,15 @@ func _chat():
 		host._button(row,"Continue with ChatGPT",_continue_login,true)
 	host._button(row,"Manage usage",func():OS.shell_open(Protocol.USAGE))
 	var panel2=_section()
-	_label(panel2,"Choose a model",host.MINT,16)
-	_label(panel2,"Test connection checks the model list without sending your scene. The selected model powers the current specialist, AI team and Plan + ChatGPT.",host.SOFT)
+	_label(panel2,"Model",host.MINT,16)
+	_label(panel2,"Test connection loads your available models without sending scene data.",host.SOFT)
 	_picker(panel2)
 	var try_row=host._box(panel2,false,true)
-	sample_btn=host._button(try_row,"Try one prompt",_try_model)
-	_label(try_row,"Uses plan allowance for one test, without sending any project content.",host.SOFT,13)
+	sample_btn=host._button(try_row,"Test one prompt",_try_model)
+	_label(try_row,"Sends one test prompt with no scene data.",host.SOFT,13)
 	_options(account.catalog,account.selected)
 	test_btn.disabled=not account.allowed()
-	_label(panel2,"Session tokens stay in memory. Sign out to request revocation. Only a device ID, client registration and account fingerprint persist locally.",host.SOFT,13)
+	_label(panel2,"Grove keeps session tokens in memory only. Sign out clears the session. Disk storage holds only a device ID and account hash.",host.SOFT,13)
 
 func _picker(section):
 	var row=host._box(section,false,true)
@@ -155,7 +157,7 @@ func _options(rows,preferred=""):
 		picker.add_item(rows[i].label)
 		picker.set_item_metadata(i,rows[i].slug)
 		if rows[i].slug==preferred:index=i
-	if not rows:picker.add_item("Connect to list available models")
+	if not rows:picker.add_item("Test connection to load models")
 	picker.select(index)
 	picker.disabled=rows.is_empty()
 	apply_btn.disabled=rows.is_empty()
@@ -164,21 +166,21 @@ func _options(rows,preferred=""):
 func _local():
 	local_models=[]
 	var panel=_section()
-	_label(panel,"Ollama on this computer" if kind==1 else "Local GGUF bridge",host.TEXT,23)
-	_label(panel,"Start Ollama and install a local model of your choice. This list excludes models marked as remotely hosted." if kind==1 else "Use tools/bridge to load a GGUF model on this computer. See docs/MODELS.md for the setup commands.",host.SOFT)
-	_label(panel,"Test connection lists installed models on the loopback interface. No project content is sent.",host.TEXT)
+	_label(panel,"Ollama" if kind==1 else "GGUF bridge",host.TEXT,23)
+	_label(panel,"Start Ollama with a local model installed. Grove skips remote and cloud models." if kind==1 else "Start tools/bridge with a local GGUF file. See docs/MODELS.md for setup.",host.SOFT)
+	_label(panel,"Test connection lists local models without sending scene data.",host.TEXT)
 	_picker(panel)
 	_options([])
 	var row=host._box(panel,false,true)
-	host._button(row,"Open setup instructions",func():OS.shell_open(ProjectSettings.globalize_path("res://docs/MODELS.md")))
-	host._button(row,"Use specialist defaults",_defaults)
-	_label(panel,"An individual model overrides grove.agents.json for this session. To assign different local models to different specialists, use Project → Open specialist configuration.",host.SOFT)
+	host._button(row,"Setup guide",func():OS.shell_open(ProjectSettings.globalize_path("res://docs/MODELS.md")))
+	host._button(row,"Use grove.agents.json defaults",_defaults)
+	_label(panel,"Picking a model here overrides grove.agents.json for this session. Edit grove.agents.json to set per-role models.",host.SOFT)
 
 func _working(value:bool):
 	pending=value
 	for node in tabs:node.disabled=value
 	for node in content.find_children("*","BaseButton",true,false):node.disabled=value
-	leave_btn.text="Cancel" if value else "Back to scene"
+	leave_btn.text="Cancel" if value else "Back"
 
 func _continue_login():
 	var client=accounts.get_item_metadata(accounts.selected) if accounts else ""
@@ -187,28 +189,29 @@ func _continue_login():
 func _signin(other:bool,client=""):
 	if pending:return
 	_working(true)
-	_status("Finish in your browser, then return here to choose the model.",host.MINT)
+	_status("Finish sign-in in your browser, then return here.",host.MINT)
 	var r=await account.sign_in(host.model,other,client)
 	if not is_inside_tree():return
 	_working(false)
 	_switch(0)
 	if r.has("error"):_status(r.error,host.AMBER)
-	else:_status("Connected. Select a model and choose Use ChatGPT plan.",host.MINT)
+	else:_status("Connected. Pick a model and click Use ChatGPT plan.",host.MINT)
 
 func _disconnect():
 	if pending:return
 	_working(true)
-	_status("Signing out…",host.SOFT)
+	_status("Signing out...",host.SOFT)
 	var r=await account.sign_out(host.model)
+	if host.ai_backend=="chatgpt":host.ai_backend=""
 	host._ai_changed()
 	_working(false)
 	_switch(0)
-	_status(r.get("error","Signed out. English mode is available offline."),host.AMBER if r.has("error") else host.MINT)
+	_status(r.get("error","Signed out. No AI connected."),host.AMBER if r.has("error") else host.MINT)
 
 func _test():
 	if pending:return
 	_working(true)
-	_status("Checking model access…",host.MINT)
+	_status("Checking connection...",host.MINT)
 	var r
 	if not kind:r=await account.test_connection(host.model)
 	else:
@@ -223,20 +226,20 @@ func _test():
 	if not is_inside_tree():return
 	_working(false)
 	var choices=account.catalog if not kind else local_models
-	_options([] if r.has("error") else choices,account.selected if not kind else host.model_id.text)
+	_options([] if r.has("error") else choices,account.selected if not kind else host.ai_model)
 	if r.has("error"):_status(r.error,host.AMBER)
-	elif not choices:_status("No available models. Install or enable a model first.",host.AMBER)
-	else:_status("Connection verified. %d available models."%choices.size(),host.MINT)
+	elif not choices:_status("No models found. Install or enable a model first.",host.AMBER)
+	else:_status("Found %d models."%choices.size(),host.MINT)
 
 func _try_model():
 	if pending or not account.allowed() or not sample_btn or sample_btn.disabled:return
 	var chosen=picker.get_item_metadata(picker.selected)
 	_working(true)
-	_status("Sending a single test prompt to ChatGPT…",host.MINT)
+	_status("Testing model...",host.MINT)
 	var result=await account.probe(host.model,chosen)
 	_working(false)
 	test_btn.disabled=not account.allowed()
-	_status(result.get("error","Answer verified. Choose Use ChatGPT plan to enable editing."),host.AMBER if result.has("error") else host.MINT)
+	_status(result.get("error","Test passed. Click Use ChatGPT plan to use this model."),host.AMBER if result.has("error") else host.MINT)
 
 func _use():
 	if pending or apply_btn.disabled:return
@@ -245,25 +248,24 @@ func _use():
 		if not account.allowed():return
 		account.selected=choice
 		account.enabled=true
+		_finish("chatgpt",choice,"AI set to ChatGPT ("+choice+").")
 	else:
 		account.enabled=false
-		host.model_id.text=choice
-	_finish(1,"Using ChatGPT plan · "+choice if not kind else "Using local model · "+choice)
+		var backend="ollama" if kind==1 else "gguf"
+		_finish(backend,choice,"AI set to "+choice+".")
 
 func _defaults():
 	if pending:return
 	account.enabled=false
-	host.model_id.text=""
-	_finish(1,"Using local specialist defaults.")
+	_finish("local","","AI set to grove.agents.json defaults.")
 
 func _offline():
 	if pending:return
 	account.enabled=false
-	_finish(0,"Using documented English commands offline.")
+	_finish("","","AI disconnected.")
 
-func _finish(index:int,text:String):
-	host.provider.select(index)
-	host._ai_changed()
+func _finish(backend:String,chosen_model:String,text:String):
+	host._set_ai(backend,chosen_model)
 	close()
 	host._notify(text,host.MINT)
 
@@ -275,19 +277,19 @@ static func diagnostic(detail:String,device:bool)->String:
 
 func _feedback():
 	var p=_section()
-	_label(p,"Help improve Grove",host.TEXT,23)
-	_label(p,"Describe the smallest example that reproduces the problem. Remove private project content, model replies, file paths and account details before sharing.",host.SOFT)
+	_label(p,"Bug report",host.TEXT,23)
+	_label(p,"Describe how to reproduce the issue. Remove private scene data, file paths, and account details before sharing.",host.SOFT)
 	notes=host._add(p,TextEdit.new(),true)
 	notes.custom_minimum_size.y=118
 	host._entry(notes)
-	notes.text="What I wanted to make\n\nSteps to reproduce\n\nWhat I expected\n\nWhat happened\n"
+	notes.text="What I wanted to do\n\nSteps to reproduce\n\nExpected\n\nActual\n"
 	notes.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
 	notes.text_changed.connect(_refresh_report)
 	include_device=host._add(p,CheckBox.new())
-	include_device.text="Include operating system, architecture and renderer"
+	include_device.text="Include OS, CPU architecture, and renderer"
 	include_device.toggled.connect(func(_v):_refresh_report())
 	var b=_section()
-	_label(b,"Review before sharing",host.MINT,15)
+	_label(b,"Report text",host.MINT,15)
 	report_text=host._add(b,TextEdit.new(),true)
 	report_text.custom_minimum_size.y=142
 	report_text.editable=false
@@ -297,9 +299,9 @@ func _feedback():
 	var row=host._box(b)
 	host._button(row,"Copy report",func():
 		DisplayServer.clipboard_set(report_text.text)
-		_status("Report copied. Paste it in the issue tracker where you downloaded Grove.",host.MINT),true)
+		_status("Copied to clipboard.",host.MINT),true)
 	host._button(row,"Support guide",func():OS.shell_open(ProjectSettings.globalize_path("res://SUPPORT.md")))
-	_status("Grove never sends this report. Share it with the distributor or repository yourself.",host.SOFT)
+	_status("Grove does not upload this report. Copy and paste it where you file issues.",host.SOFT)
 
 func _refresh_report():
 	report_text.text=diagnostic(notes.text,include_device.button_pressed)
@@ -307,9 +309,9 @@ func _refresh_report():
 func close():
 	if pending:
 		account.cancel=true
-		_status("Finishing the current connection check. No model has been selected.",host.AMBER)
+		_status("Cancelling connection check...",host.AMBER)
 		return
-	host.full_screen.show()
+	host.full_screen.visible=_was_editor
 	if is_instance_valid(previous) and previous.is_visible_in_tree():previous.grab_focus()
 	host.remove_child(self)
 	queue_free()

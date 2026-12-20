@@ -60,7 +60,7 @@ func display(desk,w:Dictionary,offset:int):
 		desk._text("%s   ·   %d upload%s per frame"%[cfg.compression.to_upper(),cfg.uploads,"" if cfg.uploads==1 else "s"],desk.TEXT,13,2)
 	else:
 		desk._text("Streaming off",desk.AMBER,17)
-		desk._text("Enter “Enable texture streaming.” to share layers across objects. Estimates below use the default settings.",desk.SOFT,13,2)
+		desk._text("Run \"Enable texture streaming.\" to share atlas layers across objects.",desk.SOFT,13,2)
 	desk._text("PROJECT   /   ALL STATES",desk.MINT,12)
 	desk._text("%d unique tiles   ·   %d uses"%[tiles.size(),refs],desk.TEXT,16)
 	desk._text("%s if all tiles were loaded"%desk._page_size(all_bytes),desk.SOFT,12,2)
@@ -78,6 +78,6 @@ func display(desk,w:Dictionary,offset:int):
 			desk._link("    "+w.props[id].name,{"table":"props","id":id})
 		if row.users.size()>3: desk._text("    + %d more"%(row.users.size()-3),desk.SOFT,12)
 	if end<tiles.size(): desk._link("More tiles",{"texture_offset":end})
-	desk._text("\nThe meter counts both atlas banks, including mipmaps and empty slots. Driver memory and other assets are separate.",desk.SOFT,12,2)
-	desk._text("Try “Set the texture budget to 2 MiB.” or “Show texture stats.”",desk.TEXT,13,2)
+	desk._text("\nCounts both atlas banks, including mipmaps and empty slots. Excludes driver memory and other assets.",desk.SOFT,12,2)
+	desk._text("Try \"Set the texture budget to 2 MiB.\" or \"Show texture stats.\"",desk.TEXT,13,2)
 	desk._link("Back to details","details")

@@ -78,10 +78,10 @@ func open(editor,opts:Dictionary):
 	frame=host._box(sheet,true,true,true,10)
 	var top=host._box(frame,false,true,false,13)
 	host._label(top,"GROVE",host.MINT,16)
-	host._label(top,"/    Actor routes",host.TEXT,20)
+	host._label(top,"/ Actor routes",host.TEXT,20)
 	host._label(top,world.title,host.SOFT,15,true)
 	badge=host._label(top,"PREVIEW" if host.pending else "SAVED",host.AMBER if host.pending else host.MINT,13)
-	back=host._button(top,"Review changes" if host.pending else "Back to scene",dismiss,false,"Esc")
+	back=host._button(top,"Review changes" if host.pending else "Back",dismiss,false,"Esc")
 	var main=host._box(frame,false,true,true,10)
 	var left=host._box(main,true,true,true,9)
 	var viewer=host._box(host._card(left,host.PANEL,8,true,true),true,true,true,7)
@@ -164,7 +164,7 @@ func open(editor,opts:Dictionary):
 	solver.setup(world)
 	if opts.has("actor"):
 		apply_request(opts)
-	elif not ids:empty("This scene has no actors. Open the Lantern Exchange example in a blank project to try a patrol.")
+	elif not ids:empty("No actors in this scene.")
 	else:choose(host.focus.id if host.focus.get("table")=="actors" and host.focus.id in ids else (first if first else ids.front()),"auto")
 
 func plans(key:String)->Array:
@@ -186,7 +186,7 @@ func empty(why:String):
 	stations.clear()
 	verify.disabled=true
 	go.disabled=not actor
-	info.text="Try “Inspect Ari's route to Crossing.”"
+	info.text="Try \"Inspect Ari's route to Crossing.\""
 	check_result.text=""
 	if actor:
 		var a=world.actors[actor]
@@ -215,7 +215,7 @@ func submit(text:String):
 		apply_request(query)
 		if report:run_check()
 		return
-	check_result.text="Try “Inspect Ari's patrol.”"
+	check_result.text="Try \"Inspect Ari's patrol.\""
 	host._font(check_result,14,host.AMBER)
 
 func choose(id:String,kind:String,destination:String=""):
@@ -234,7 +234,7 @@ func choose(id:String,kind:String,destination:String=""):
 		selector.set_item_metadata(i,item)
 		if mode==item:selector.select(i)
 	if not mode:
-		empty("This actor has no patrol, schedule or reaction. Test a route to a named level in the English field.")
+		empty("This actor has no patrol, schedule, or reaction. Enter a route query below.")
 		return
 	report=solver.plan(actor,mode,target)
 	if not report.has("path"):
@@ -258,7 +258,7 @@ func choose(id:String,kind:String,destination:String=""):
 		var k=stations.add_item("%02d    %s   ·   %.1f m"%[i+1,g.label,g.v.y])
 		stations.set_item_custom_fg_color(k,host.MINT if i<report.completed else (host.RED if i==report.completed else host.SOFT))
 		stations.set_item_tooltip(k,"%s   (%.2f, %.2f)   ·   %.2f m"%[world.zones[g.zone].name,g.v.x,g.v.z,g.v.y])
-	info.text="Preview skips pauses and time changes. Run check to simulate the patrol." if mode=="patrol" else "Starting conditions only. Time, pauses and behavior changes are excluded."
+	info.text="Skips pauses and clock changes. Click Run check to test the patrol." if mode=="patrol" else "Uses starting conditions only (skips time and pauses)."
 	verify.disabled=mode=="reaction"
 	go.disabled=false
 	command.text="Inspect actors."+actor+"'s reaction." if mode=="reaction" else sentence()

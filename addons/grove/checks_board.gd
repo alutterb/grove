@@ -43,17 +43,17 @@ func open(editor):
 	var page=host._box(sheet,true,true,true,14)
 	var title=host._box(page,false,true,false,12)
 	host._label(title,"GROVE",host.MINT,16)
-	host._label(title,"/    Game checks",host.TEXT,20,true)
-	close_button=host._button(title,"Back to scene",dismiss,false,"Esc")
+	host._label(title,"/ Game checks",host.TEXT,20,true)
+	close_button=host._button(title,"Back",dismiss,false,"Esc")
 	body=host._add(page,BoxContainer.new(),true,true)
 	body.add_theme_constant_override("separation",16)
 	left=_panel(body,host.PANEL,true)
 	var section=host._box(left,false,true)
-	host._label(section,"ENGLISH",host.MINT,13,true)
+	host._label(section,"CHECKS",host.MINT,13,true)
 	status=host._label(section,"",host.SOFT,13)
 	status.tooltip_text=path
-	_wrap(left,"What should stay true?",host.TEXT,23)
-	_wrap(left,"Write one check per line or add a rehearsal block. Test the saved world before saving these instructions.",host.SOFT,14)
+	_wrap(left,"Game checks",host.TEXT,23)
+	_wrap(left,"Write one check per line. Run checks against the saved scene before saving.",host.SOFT,14)
 	edit=host._add(left,CodeEdit.new(),true,true)
 	edit.accessibility_name="English game checks"
 	edit.gutters_draw_line_numbers=true
@@ -84,7 +84,7 @@ func open(editor):
 	host._button(hints,"+ World",_append.bind(DEFAULT))
 	host._button(hints,"+ Prop budget",_append.bind("Keep at most %d props."%maxi(1,host.db.world.props.size())))
 	examples=host._button(hints,"Examples",_toggle_examples)
-	_wrap(left,"Saving updates checks.txt beside the world. The game and its undo history stay intact.",host.SOFT,13).tooltip_text=path
+	_wrap(left,"Saves to checks.txt next to the scene file without changing the scene.",host.SOFT,13).tooltip_text=path
 	var right=host._box(body,true,true,true,10)
 	var info=host._box(right,false,true)
 	host._label(info,"SAVED WORLD",host.SOFT,13)
@@ -150,8 +150,8 @@ func _load():
 	_changed()
 	if unreadable:
 		_reset("Cannot open checks.txt",host.RED)
-		_wrap(list,"Use a readable UTF-8 file of at most 16 KiB beside the world. Check for a link or another writer.",host.TEXT)
-		_notice("Close this panel and check the file.",host.RED)
+		_wrap(list,"checks.txt must be a UTF-8 file under 16 KiB.",host.TEXT)
+		_notice("Close this panel and check checks.txt.",host.RED)
 
 func _dirty()->bool:
 	return edit.text!=original
@@ -159,12 +159,12 @@ func _dirty()->bool:
 func _controls():
 	examples.disabled=running or unreadable
 	edit.editable=not unreadable and not running
-	run_button.text=("Stopping…" if stopping else "Stop test") if running else "Run checks"
+	run_button.text=("Stopping..." if stopping else "Stop test") if running else "Run checks"
 	run_button.disabled=unreadable or stopping
 	add_goal.disabled=not edit.editable or add_goal.get_item_metadata(0)==null
 	add_button.disabled=add_goal.disabled
 	close_button.disabled=running
-	close_button.text="Discard edits" if confirm=="close" else "Back to scene"
+	close_button.text="Discard edits" if confirm=="close" else "Back"
 	var eligible=report.has("passed") and not report.has("error") and tested==edit.text
 	save_button.disabled=not edit.editable or not eligible or (not _dirty() and expected!="missing")
 	save_button.text="Save anyway" if confirm=="save" else "Save checks"
@@ -194,7 +194,7 @@ func _changed():
 	report={}
 	_controls()
 	_help()
-	_notice("Run this draft to review the results." if _dirty() else "Tests run locally in a private copy.",host.SOFT)
+	_notice("Run checks to test this draft." if _dirty() else "Runs against a private copy of the saved scene.",host.SOFT)
 
 func _append_goal():
 	if not add_goal.disabled:_append(add_goal.get_item_metadata(add_goal.selected))
@@ -215,8 +215,8 @@ func _toggle_examples():
 func _help():
 	if running:return
 	examples.text="Results" if report else "Examples"
-	if heading.text=="Start with one expectation":return
-	_reset("Start with one expectation",host.TEXT)
+	if heading.text=="Check examples":return
+	_reset("Check examples",host.TEXT)
 	for pair in [["WORLD","Check the world.","Validate the saved world, including linked records."],["OBJECT","Expect a lantern named Sol in Grove.","Replace the kind, name and location with your own."],["BUDGET","Keep at most 50 props.","Set a maximum across all scenes."],["PLAYTEST","Complete Return Signal within 60 seconds.","Choose a goal and add a time limit. The player walks and interacts in Godot."],["CONTINUITY","Expect no continuity findings.","Check unreachable content and project decisions that need review."],["DEPENDENCY","Expect a link from props.ledger to dialogue.greeting within 3 steps.","Track one link across future edits."],["LANDINGS","Check the landings.","Check support and clearance at spawn and portals."],["WALK","Walk to Hall then (0, -9) at elevation 4 within 20 seconds.","Verify a path through named surfaces or coordinates using player controls."],["PATROL","Check Ari's patrol.","Rehearse the selected patrol in isolation, including its return leg."],["SCHEDULE","Check Ari's schedule.","Check paths between daily destinations and back with the initial world conditions."],["ACTOR ROUTE","Check Ari's route to Crossing.","Check from the actor's start to the center of a walkable surface."],["REHEARSAL","Rehearse Opening.\nUse props.gate.\nExpect zone zones.hall.\nEnd rehearsal.","Test the sequence using game rules. This assumes free movement within a zone."]]:
 		var tile=_panel(list,host.PANEL)
 		host._label(tile,pair[0],host.MINT,12)
@@ -310,15 +310,15 @@ func run_checks():
 		return
 	var snapshot=Store.read_world(host.db.path)
 	if snapshot.get("revision","")!=revision:
-		_blocked("The saved world could not be verified. Reload the project.")
+		_blocked("Could not verify the saved scene. Reload the project.")
 		return
 	_unmark()
 	examples.text="Examples"
 	running=true
 	_controls()
-	_reset("Running %d checks…"%parsed.checks.size(),host.MINT)
-	_wrap(list,"The player uses a private copy of your saved world. You can stop this run without changing the game.",host.SOFT)
-	_notice("Waiting for Godot…",host.SOFT)
+	_reset("Running %d checks..."%parsed.checks.size(),host.MINT)
+	_wrap(list,"Running against a copy of the saved scene.",host.SOFT)
+	_notice("Running checks...",host.SOFT)
 	var result=await Checks.run(self,snapshot.world,text,func():return stopping)
 	running=false
 	var stopped=stopping
@@ -386,7 +386,7 @@ func dismiss():
 	if running:return
 	if _dirty() and confirm!="close":
 		confirm="close"
-		_notice("Leave without saving? Choose Discard edits to confirm.",host.AMBER)
+		_notice("Unsaved edits. Click Discard edits to leave.",host.AMBER)
 		_controls()
 		return
 	host.checks_board=null

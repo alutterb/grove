@@ -208,7 +208,7 @@ func exercise():
 	await hold("crossing",56)
 	board.dismiss()
 	screen._file_command(4)
-	screen.provider.select(3)
+	screen._input_mode="brief"
 	board=await send("Recall project memory.")
 	if not check(board and board.report.total==2 and board.report.rows[0].kind=="current","Decision retained after reopen"):return
 	await hold("reopen",35)

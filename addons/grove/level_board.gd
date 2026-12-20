@@ -80,10 +80,10 @@ func open(studio,options:Dictionary={}):
 	frame=host._box(sheet,true,true,true,10)
 	var top=host._box(frame,false,true,false,13)
 	host._label(top,"GROVE",host.MINT,16)
-	host._label(top,"/    Floor inspector",host.TEXT,20)
+	host._label(top,"/ Floor inspector",host.TEXT,20)
 	host._label(top,world.title,host.SOFT,15,true)
 	badge=host._label(top,"",host.AMBER,13)
-	back=host._button(top,"Back to scene",dismiss,false,"Esc")
+	back=host._button(top,"Back",dismiss,false,"Esc")
 	var body=host._box(frame,false,true,true,10)
 	var main=host._box(body,true,true,true,9)
 	var viewer=host._box(host._card(main,host.PANEL,8,true,true),true,true,true,7)
@@ -91,7 +91,7 @@ func open(studio,options:Dictionary={}):
 	title=host._label(bar,"",host.TEXT,15,true)
 	orbit=host._button(bar,"Orbit",set_plan.bind(false))
 	plan=host._button(bar,"Plan",set_plan.bind(true))
-	frames=host._button(bar,"Cutaway",_toggle_faces,false,"Hide camera-facing walls. Roofs are omitted in the editor.")
+	frames=host._button(bar,"Cutaway",_toggle_faces,false,"Hide camera-facing walls. Editor hides roofs.")
 	host._button(bar,"Fit",fit,false,"Fit all visible floor pieces")
 	host._add(viewer,stage,true,true)
 	stage.custom_minimum_size=Vector2(100,90)
@@ -208,7 +208,7 @@ func rebuild():
 	if selected and not matches(selected):selected=""
 	badge.text="%d changes   /   PREVIEW"%host.pending.diff.size() if host.pending else "SAVED"
 	host._font(badge,13,host.AMBER if host.pending else host.MINT)
-	back.text="Review changes" if host.pending else "Back to scene"
+	back.text="Review changes" if host.pending else "Back"
 	edit.get_parent().visible=not host.pending
 	_update()
 
@@ -242,8 +242,8 @@ func _update():
 	profile.queue_redraw()
 	_list()
 	_info()
-	var msg="Review changes to apply or discard this preview." if host.pending else "Edit the selection with “it” or build a new structure."
-	if slice_y!=INF and not entries.any(matches):msg="No floor here. Pick another height or show all floors."
+	var msg="Review changes to apply or discard." if host.pending else "Refer to the selection as \"it\", or build a new structure."
+	if slice_y!=INF and not entries.any(matches):msg="No floor at this height. Pick another height or show all floors."
 	_notice(msg)
 
 func _notice(message:String,failed=false):
@@ -309,7 +309,7 @@ func _info():
 		support.text="Doors   ·   "+", ".join(p.level.get("doors",["front","back"]))
 	else:
 		support.text="Below   ·   "+_surface(Vector2(p.pos[0],p.pos[1]),h)
-	support.tooltip_text=support.text+"\nThis samples nearby surfaces. Run a playtest to check traversal."
+	support.tooltip_text=support.text+"\nSamples nearby surfaces. Run Play to test traversal."
 
 func _surface(point:Vector2,h:float)->String:
 	var best=-INF
