@@ -184,7 +184,7 @@ static func check_scope(plan:Dictionary,scope:Dictionary,w:Dictionary,role:Strin
 	if not plan.get("ops") is Array or plan.ops.size() != 1: return "This specialist may edit only the selected record."
 	var op = plan.ops[0]
 	if not op is Dictionary or op.get("op") != "patch" or op.get("id") != focus.id or op.get("table") != focus.table:
-		return "Only patch %s/%s for this request. Choose General for mixed edits." % [focus.table,focus.id]
+		return "Only patch %s/%s for this request. Remove @%s for mixed edits." % [focus.table,focus.id,role]
 	return ""
 
 static func _grants(cfg:Dictionary) -> String:
@@ -618,7 +618,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 		var ok = focus.table in cfg.permissions
 		for p in cfg.permissions:
 			if FIELDS.get(p,{}).has(focus.table): ok = true
-		if not ok: return {"error":"%s cannot edit this %s record. Choose another specialist or General." % [role,focus.table]}
+		if not ok: return {"error":"%s cannot edit this %s record. Name another specialist or remove @%s." % [role,focus.table,role]}
 	var field=Production.field(role,focus.get("table",""))
 	var query=""
 	if role in Campaign.ROLES:
