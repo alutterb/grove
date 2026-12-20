@@ -51,12 +51,13 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 	var tls := TLSOptions.client() if parts[0]=="https:" else null
 	var port := host[1].to_int() if host.size()>1 else (443 if tls else 80)
 	var client := HTTPClient.new()
-	var failure := [HTTPRequest.RESULT_CONNECTION_ERROR]
-	if client.connect_to_host(host[0],port,tls)!=OK: return failure
-	var expires := Time.get_ticks_msec()+timeout*1000
+	var failure := [HTTPRequest.RESULT_CONNECTION_ERROR,0]
+	if client.connect_to_host(host[0],port,tls)!=OK: return [HTTPRequest.RESULT_CANT_CONNECT]
+	var last_activity := Time.get_ticks_msec()
 	var sent := false
 	var status := 0
 	var streaming := false
+	var event_stream := false
 	var fields := PackedStringArray()
 	var body := PackedByteArray()
 	var pending := PackedByteArray()
@@ -65,13 +66,19 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 		if _cancelled:
 			client.close()
 			return failure
-		if Time.get_ticks_msec()>=expires: return [HTTPRequest.RESULT_TIMEOUT]
-		if client.poll()!=OK: return failure
+		if Time.get_ticks_msec()-last_activity>=timeout*1000: return [HTTPRequest.RESULT_TIMEOUT,status]
+		if client.poll()!=OK:
+			match client.get_status():
+				HTTPClient.STATUS_CANT_RESOLVE: return [HTTPRequest.RESULT_CANT_RESOLVE]
+				HTTPClient.STATUS_CANT_CONNECT: return [HTTPRequest.RESULT_CANT_CONNECT]
+				HTTPClient.STATUS_TLS_HANDSHAKE_ERROR: return [HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR]
+			return failure
 		if client.get_status()==HTTPClient.STATUS_CONNECTED and not sent:
 			if client.request(HTTPClient.METHOD_POST,"/"+parts[3],headers,payload)!=OK: return failure
 			sent = true
 		if not status and client.has_response():
 			status = client.get_response_code()
+			failure[1] = status
 			fields = client.get_response_headers()
 			streaming = status==200
 			# Older local servers can ignore stream=true and send a single JSON document.
@@ -79,14 +86,19 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 				if field.to_lower().begins_with("content-type:"):
 					var mime := field.get_slice(":",1).get_slice(";",0).strip_edges().to_lower()
 					if mime=="application/json": streaming = false
-			if client.get_response_body_length()>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED]
+			if client.get_response_body_length()>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
+			# ChatGPT can send reasoning and keepalives long before the first edit.
+			# Only this stream uses an idle timeout. Local providers keep their deadline.
+			event_stream = streaming and "Accept: text/event-stream" in headers
+			if event_stream: last_activity = Time.get_ticks_msec()
 		# Drain small token chunks together, yielding regularly for the editor.
 		var budget := 65536
 		while client.get_status()==HTTPClient.STATUS_BODY and budget>0:
 			var chunk := client.read_response_body_chunk()
 			if chunk.is_empty(): break
+			if event_stream: last_activity = Time.get_ticks_msec()
 			received += chunk.size()
-			if received>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED]
+			if received>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
 			budget -= chunk.size()
 			if streaming: _lines(pending,chunk,on_line)
 			else: body.append_array(chunk)

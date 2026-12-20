@@ -45,7 +45,7 @@ After **Test connection** loads models (or on open for a signed-in ChatGPT catal
 - **Ollama**: reads named levels from `/api/show` (`thinking.values` strings and `thinking.default`, such as `low`, `medium`, and `high` on gpt-oss models) and sends `think`. Models with boolean on/off thinking or older Ollama versions without `thinking` metadata hide the menu.
 - **GGUF bridge**: has no effort control and hides the menu.
 
-If a model hides the menu, Grove sends no effort setting and the provider's default applies. Reopening **AI setup** on the active model keeps your saved level; picking another model resets to that model's default; switching to offline, `grove.agents.json` defaults, or a model without levels clears it. Higher effort thinks longer, uses more tokens or plan quota, and takes longer per request, which matters against the 175 s bridge limit, 150 s ChatGPT stream limit, and 180 s editor limit (above all for **Draft game from prompt...**).
+If a model hides the menu, Grove sends no effort setting and the provider's default applies. Reopening **AI setup** on the active model keeps your saved level; picking another model resets to that model's default; switching to offline, `grove.agents.json` defaults, or a model without levels clears it. Higher effort can take longer and use more tokens or plan quota. Grove keeps waiting while ChatGPT sends data, even before the first edit.
 
 ## Live progress, review, and revisions
 
@@ -53,7 +53,7 @@ As a connected model works on an edit in Studio, the status bar counts elapsed s
 
 Above the buttons, Grove formats streamed model output into up to three sections instead of showing raw JSON. Grove omits any section the model does not send:
 
-- **Thinking**: appears when the provider streams reasoning (Claude adaptive thinking summaries, Gemini thought summaries, Ollama thinking models such as Qwen3 or DeepSeek-R1, or ChatGPT endpoints that emit reasoning deltas; default ChatGPT responses and the GGUF bridge omit it). Grove displays a rolling 420-character tail and keeps thinking out of the proposal.
+- **Thinking** shows the last 420 characters of progress the model sends. Grove requests [ChatGPT reasoning summaries](https://developers.openai.com/api/docs/guides/reasoning#reasoning-summaries) when you use a reasoning effort other than `none`. Claude and Gemini can send summaries too, and some Ollama models stream thinking. If ChatGPT, Claude or Gemini reports a tool call or search, you see its name here. These updates stay out of the proposal. During quiet stretches, check the elapsed time in the status bar.
 - **Steps**: lists Grove commands when a specialist proposes command lines.
 - **Edits**: shows plain change lines as partial fields arrive. Until the first complete field parses, it shows `Writing changes...`.
 
@@ -81,7 +81,9 @@ Clicking **Preview** sends your prompt to the general model with Grove's record 
 - The review shows record counts and links to each zone and goal. **DRAFT NOTES** lists placements, a stopped draft, and goals **Check routes** could not reach. **NOT BUILT** lists parts of your prompt the model says Grove's records cannot express, such as a party the player switches between. Click **Check routes** to test goal logic, and **Play** after applying to check walking and sightlines.
 - Whole-game drafts show **Apply** and **Discard** without **Revise**. **Discard** returns to your original scene and keeps your prompt for another try; **Cancel** exits draft mode.
 
-Each reply is its own request, so the 150 s ChatGPT, 175 s bridge, and 180 s editor limits apply to one reply at a time. Every request also carries the record format and an index of the game so far, which grows with the game until it reaches 32,768 characters; past that it lists only the most recently built or changed records. The GGUF bridge refuses prompts over 6,000 tokens, so a GGUF model can draft only a small game.
+The status bar shows the reply number, edits so far and elapsed time for that reply. Each ChatGPT reply has a 4 MiB limit. Grove times out after 150 seconds without data from ChatGPT. Reasoning updates and keepalives count as data.
+
+Grove sends the record format with each request. Starting with the second request, Grove includes an index of records the model added or changed. The index holds up to 32,768 characters and gives priority to the most recent changes. The GGUF bridge refuses prompts over 6,000 tokens, so a GGUF model can draft only a small game.
 
 **Apply replaces the current game.** Click **Undo** to restore your previous game. Everything the model built becomes ordinary Grove records: select any item in **SCENE** (for example a lantern), ask `Make it blue.`, confirm **Preview** changes only that object, and use **Revise**, **Apply**, or **Discard** as usual.
 
@@ -111,7 +113,9 @@ Each reply is its own request, so the 150 s ChatGPT, 175 s bridge, and 180 s edi
 | Claude declined this request. Nothing changed. | Reword the prompt, retry, or choose another model. Grove leaves Anthropic's server-side refusal fallback off. |
 | Provider rejects the effort level | Open **AI setup** and pick another effort level or the model's default; the provider's supported levels may have changed. |
 | Set GEMINI_API_KEY | Create a key in Google AI Studio, set the variable, and restart the bridge. |
-| The model timed out. Try a shorter request. | Split the edit or select one target record. The bridge aborts requests at 175 s, ChatGPT streams time out at 150 s, and the editor waits up to 180 s for edits (6 s for model list checks). |
+| Grove waited 150 seconds for ChatGPT | Check your connection and retry. The message says whether Grove was waiting for the reply to start or for more data. |
+| The ChatGPT reply exceeded Grove's 4 MiB limit. | Ask for fewer changes per reply. The limit includes streamed progress and the final answer. |
+| The model timed out. Try a shorter request. | Split the edit or select one target record. The bridge stops requests at 175 s. The editor waits up to 180 s for bridge and Ollama edits (6 s for model list checks). |
 | Claude or Gemini reached its output limit | Split the change into smaller prompts. |
 
 ## Verification scope

@@ -128,6 +128,7 @@ var zone = ""
 var busy = false
 var request_clock=Timer.new()
 var request_started=0
+var draft_progress=""
 var pending = {}
 var request_context = {}
 var active_examples = []
@@ -1041,7 +1042,7 @@ func _plan_example():
 func _waiting():
 	var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
 	var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
-	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed,AMBER)
+	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
 
 func _cancel_work():
 	cancel_requested=true
@@ -1084,8 +1085,15 @@ func _design(s:String):
 	_controls()
 	var answer:Dictionary
 	if game:
-		_notify("Building the game...")
-		answer=await GameDraft.prepare(s,model,ai_model,_notify,func():return cancel_requested)
+		var progress=func(message):
+			live_stream.clear()
+			draft_progress=" · "+message
+			request_started=Time.get_ticks_msec()
+			_waiting()
+			request_clock.start(1.0)
+		answer=await GameDraft.prepare(s,model,ai_model,progress,func():return cancel_requested)
+		request_clock.stop()
+		draft_progress=""
 	else:
 		_notify("Checking plan and dependencies...")
 		var local=model if _configured_provider() != "" else null

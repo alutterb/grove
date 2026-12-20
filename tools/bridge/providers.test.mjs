@@ -74,10 +74,13 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
       ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'thinking_delta', thinking:'Check the sign.'}}],
       ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'signature_delta', signature:'unit'}}],
       ['content_block_stop', {type:'content_block_stop', index:0}],
-      ['content_block_start', {type:'content_block_start', index:1, content_block:{type:'text', text:''}}],
-      ['content_block_delta', {type:'content_block_delta', index:1, delta:{type:'text_delta', text:'{"text":'}}],
-      ['content_block_delta', {type:'content_block_delta', index:1, delta:{type:'text_delta', text:'"Open"}'}}],
+      ['content_block_start', {type:'content_block_start', index:1, content_block:{type:'server_tool_use', name:'web_search', id:'srvtoolu_1', input:{}}}],
+      ['content_block_delta', {type:'content_block_delta', index:1, delta:{type:'input_json_delta', partial_json:'{"query":"private"}'}}],
       ['content_block_stop', {type:'content_block_stop', index:1}],
+      ['content_block_start', {type:'content_block_start', index:2, content_block:{type:'text', text:''}}],
+      ['content_block_delta', {type:'content_block_delta', index:2, delta:{type:'text_delta', text:'{"text":'}}],
+      ['content_block_delta', {type:'content_block_delta', index:2, delta:{type:'text_delta', text:'"Open"}'}}],
+      ['content_block_stop', {type:'content_block_stop', index:2}],
       ['message_delta', {type:'message_delta', delta:{stop_reason:stop, stop_sequence:null}, usage:{output_tokens:12}}],
       ['message_stop', {type:'message_stop'}]
     ]))
@@ -88,13 +91,13 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
     {id:'claude-opus-5-5', efforts:['low', 'medium', 'high', 'xhigh', 'max'], effort:'medium'},
     {id:'claude-sonnet-4-6', efforts:['low', 'medium', 'high', 'max'], effort:'high'},
     {id:'claude-haiku-4-5', efforts:[], effort:'high'}])
-  assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5'),
-    [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+  const expected = [{thinking:'Check the sign.'}, {thinking:'\nTool · web search\n'},
+    {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}]
+  assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5'), expected)
   assert.deepEqual(api.requests.at(-1).body, {model:'claude-opus-5-5', max_tokens:64000, system:'Writing',
     thinking:{type:'adaptive', display:'summarized'}, messages:[{role:'user', content:'Write a sign.'}], stream:true})
   for (const effort of ['low', 'max']) {
-    assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5', {effort}),
-      [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+    assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5', {effort}), expected)
     assert.deepEqual(api.requests.at(-1).body.output_config, {effort})
     assert.deepEqual(api.requests.at(-1).body.thinking, {type:'adaptive', display:'summarized'})
   }
@@ -127,10 +130,12 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
       ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_summary', content:{type:'text', text:'Check the sign.'}}}],
       ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_signature', signature:'unit'}}],
       ['step.stop', {event_type:'step.stop', index:0}],
-      ['step.start', {event_type:'step.start', index:1, step:{type:'model_output'}}],
-      ['step.delta', {event_type:'step.delta', index:1, delta:{type:'text', text:'{"text":'}}],
-      ['step.delta', {event_type:'step.delta', index:1, delta:{type:'text', text:'"Open"}'}}],
+      ['step.start', {event_type:'step.start', index:1, step:{type:'google_search_call', id:'search1', queries:['private']}}],
       ['step.stop', {event_type:'step.stop', index:1}],
+      ['step.start', {event_type:'step.start', index:2, step:{type:'model_output'}}],
+      ['step.delta', {event_type:'step.delta', index:2, delta:{type:'text', text:'{"text":'}}],
+      ['step.delta', {event_type:'step.delta', index:2, delta:{type:'text', text:'"Open"}'}}],
+      ['step.stop', {event_type:'step.stop', index:2}],
       ['interaction.completed', {event_type:'interaction.completed',
         interaction:{id:'i1', status:model === 'long' ? 'incomplete' : 'completed', usage:{total_tokens:30}}}]
     ]))
@@ -140,16 +145,16 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   assert.deepEqual(await gemini.models(), [
     {id:'gemini-helium', efforts:['minimal', 'low', 'medium', 'high', 'xhigh'], effort:'high'},
     {id:'gemini-2.5-flash-lite', efforts:[], effort:''}])
-  assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium'),
-    [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+  const expected = [{thinking:'Check the sign.'}, {thinking:'\nTool · google search\n'},
+    {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}]
+  assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium'), expected)
   const sent = api.requests.at(-1)
   assert.equal(sent.url, '/v1/interactions')
   assert.equal(sent.headers['x-goog-api-key'], 'unit-test-only')
   assert.deepEqual(sent.body, {model:'gemini-helium', input:'Write a sign.', system_instruction:'Writing',
     generation_config:{thinking_summaries:'auto'}, store:false, stream:true})
   for (const effort of ['minimal', 'xhigh']) {
-    assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium', {effort}),
-      [{thinking:'Check the sign.'}, {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}])
+    assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium', {effort}), expected)
     assert.deepEqual(api.requests.at(-1).body.generation_config, {thinking_summaries:'auto', thinking_level:effort})
   }
   assert.equal(await gemini.plan('gemini-helium', 'Write a sign.', undefined, 'Writing'), '{"text":"Open"}')
