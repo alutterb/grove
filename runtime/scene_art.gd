@@ -41,10 +41,10 @@ static func check_text(text:String)->String:
 		return "Remove the control characters from the scene. Godot reads them as spaces."
 	if "ext_resource" in text or "ExtResource" in text or "instance_placeholder" in text:
 		return LOCAL
-	if RegEx.create_from_string("(?<![A-Za-z0-9_])(Resource|Object)\\s*\\(").search(text):
+	if RegEx.create_from_string("(?<![A-Za-z0-9_])(Resource|Object)(?:\\s|;[^\\n]*+)*+\\(").search(text):
 		return LOCAL
 	var exact=RegEx.create_from_string("\\[sub_resource type=\"([A-Za-z0-9_]+)\" id=\"[A-Za-z0-9_]+\"\\]")
-	for tag in RegEx.create_from_string("\\[\\s*(gd_resource|resource|sub_resource)\\b").search_all(text):
+	for tag in RegEx.create_from_string("\\[(?:\\s|;[^\\n]*+)*+(gd_resource|resource|sub_resource)\\b").search_all(text):
 		var found=exact.search(text,tag.get_start())
 		if found==null or found.get_start()!=tag.get_start():
 			return "Save the scene again in Godot. A resource entry has an unexpected form."
