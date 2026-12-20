@@ -73,87 +73,16 @@ static func _has(s:String, words:String) -> bool:
 	var re = RegEx.create_from_string("\\b(" + words + ")\\b")
 	return re.search(s) != null
 
-static func role_for(text:String, scope:Dictionary = {}, world:Dictionary = {}) -> String:
-	var words = text.to_lower()
-	var table = scope.get("table","")
-	# A quote is content. A word like 'rust' inside a line is not a texture request.
-	var quoted = RegEx.create_from_string("\"[^\"]*\"|“[^”]*”")
-	words = quoted.sub(words," line ",true)
-	if RoomModel.wants(words,world,scope):return "structures"
-	if table=="props" and AssemblyModel.wants(words):return "sculpting"
-	if scope.get("table","") in ["actors","dialogue"] and _has(words,"(?:facial )?expression|smile|frown|(?:look|sound|seem|feel) (?:more |less |a little |very )?(?:neutral|happy|sad|angry|surprised|worried|curious)"):return "acting"
-	if _has(words,"(?:texture|atlas) (?:streaming|atlas|layers?|budget|memory|resolution|compression|stats|statistics|monitor|overlay|radius|uploads?|size)|(?:raw|compressed|zstd) textures|(?:stream|upload|prefetch) (?:[0-9]+ )?textures|layers? per (?:texture )?atlas|textures? per frame|texture streaming"): return "atlas"
-	# A storage partition differs from a dividing wall or the active model window.
-	if _has(words,"partitioning|partition (?:the |this |my )?(?:world|project)|partition (?:size|width|prefetch(?:ing)?|rings?|cache|stats|statistics|monitor|overlay)|world partitions?|rings? of (?:world )?partitions") \
-	or _has(words,"(?:world|partition) pages?|page (?:budget|cache|size|limit)|(?:cache|keep|limit|cap) (?:up to |each )?(?:[0-9]+ )?pages?|(?:world|project) (?:as|in) (?:a single file|one file)") \
-	or _has(words,"[0-9]+[ -]?(?:metres?|meters?|m) partitions|(?:the |each )partitions? [0-9]+ ?(?:metres?|meters?|m)|(?:split|divide) (?:my |the |this )?(?:world|project) into (?:partitions|[0-9]+[ -]?(?:metres?|meters?|m))|pages? .+ kib|pages? to [0-9]+ ?kib"):
-		return "partition"
-	if _has(words,"automatic saves?|autosaves?|save slots?|save settings"): return "continuity"
-	if _has(words,"translate|translation|localization|subtitles?|dialogue language|alternate lines?"): return "translation"
-	if _has(words,"world facts?|lore|canon|record fact"): return "archivist"
-	if _has(words,"currency|inventory (?:cap|limit)|craft(?:ing)?|recipes?|buyback|offer for|till of|exchange|stock .+ with|let .+ buy|to (?:buy|trade) .+ at|at .+ make [0-9]+ .+ from"):
-		return "economy"
-	if _has(words,"diplomacy|pacts?|propagate reputation|reputation propagation|track relations|conflict threshold|alliance threshold|ceasefire"):
-		return "diplomacy"
-	if _has(words,"witness radius|starting trust|trusts me|remembers?|remembering|witnesses|trust flag|goal .+ with priority") or (table=="actors" and _has(words,"trust|memory|mind")):
-		return "residents"
-	if _has(words,"deadlines?|time limits?|failure effects|restart effects|(?:pause|suspend|resume|restart|fail) .+ (?:at|by using|when using)|when .+ (?:fails|expires|restarts)") or (table=="goals" and _has(words,"timer|control|start|countdown")):
-		return "deadlines"
-	if table=="zones" and _has(words,"biomes?|terrain|(?:walking|maximum) slope|(?:height|depth|elevation|radius) of .+ in .+ to|(?:raise|dig|flatten|move|add|remove|create|carve) (?:a |the )?(?:hill|pad|basin|patch)|(?:meadow|heath|snow|canyon|dune) patch"):
-		return "terrain"
-	if table=="props" and _has(words,"lod|levels? of detail|(?:mesh )?detail distances?|(?:reduce|lower|disable|enable) (?:the )?(?:mesh )?detail|simplify .+ (?:at|after|beyond)"):
-		return "detail"
-	# A destination can mention a staircase without requesting new geometry.
-	if _has(words,"(?:create|add|spawn) (?:a |an )?(?:actor|npc|character)"):return "gameplay"
-	if _has(words,"schedules?|(?:at .*?|when .*? is (?:true|false)),? (?:send|move)|reactions?|timetable"):return "simulation"
-	if _has(words,"patrols?|waypoints?") and (table=="actors" or _has(words,"(?:have|make) .+ patrol")):return "animation"
-	if table=="actors" and _has(words,"elevation|(?:put|place|position|move|relocate) .+ (?:on|onto)"):return "level"
-	var selected_level=table=="props" and world.get("props",{}).get(scope.get("id",""),{}).get("kind")=="level"
-	if selected_level and _has(words,"doors?|entrances?|windows?|roof|style|walls?|resize|enlarge|width|depth|wider|deeper|taller|shorter|footprint|rotate|move|stack|copy|duplicate|rise|shape|floor|railings?|rails?|gallery|lodge|studio|workshop"):
-		return "structures"
-	if _has(words,"stairs?|stairways?|staircases?|ramps?|footbridges?|walkable bridges?|elevated bridges?|decks?|tunnels?|[ -]stor(?:y|ey|ies|eys)|multi[ -]?(?:level|floor|storey|story)|[0-9]+[ -](?:levels?|floors?) (?:building|tower|block)|(?:spawn|arrival) elevation|at elevation|from elevation|elevation of|(?:build|create|stack|add|design|place|make|connect|copy|duplicate) .{0,80}(?:rooms?|platforms?|floors?|balconies)|connect .+ with (?:a )?bridge|[0-9]+ (?:by|x) [0-9]+ bridge"):
-		return "structures"
-	if table=="props" and _has(words,"doors?|doorways?|entrances?|(?:building|wall) height|building (?:depth|width|style)|architectural style|style of .+ to (?:studio|lodge|gallery|workshop)|footprint|partitions?|dividing wall|roof|(?:trim|floor) (?:of|on)|windows|occlusion|resize .+ to [0-9.]+ ?(?:by|x|×) ?[0-9.]+"):
-		return "architecture"
-	if _has(words,"voices?|speaking speed|pitch|speak faster|speak slower") and table=="actors": return "voices"
-	if _has(words,"rig|gait|stance|gesture|body (?:type|width)|leg (?:ratio|length)|(?:full|simple|character|actor|rig) detail|accessor(?:y|ies)|(?:left|right) hand|baton|hat|backpack|traveler|mechanic|pilot") and table=="actors": return "rigging"
-	if _has(words,"sculpt|lathe|fluted|flutes|twist|taper|mesh|vase|bowl|beacon profile|spire|urn") and table=="props": return "sculpting"
-	if _has(words,"roughness|metallic map|triplanar|uvs?|marble finish|copper|linen|ceramic|basalt|slate|polished brass|pbr|relief|surface seed") and table=="props": return "surfaces"
-	if _has(words,"magazine|tactics|flank|squad|reload|field of view|bolt|blade|pulse|stun") and table in ["enemies","items"]: return "tactics"
-	if _has(words,"player builds?|build budget|perks?|skill points?|xp per level"): return "progression"
-	if _has(words,"world extent|freeze time|(?:enable|disable|turn on|turn off) (?:daylight|factions)|models? per frame|start the day|(?:at .*?|when .*? is (?:true|false)),? (?:send|move)|clock|offscreen|streaming|navigation|simulation|prefetch|schedule[s]?|timetable|day.light cycle|daylight cycle|time of day|cell size|active radius|drift|clearance|speed|reactions?|share reputation|link reputation"):
-		return "simulation"
-	if _has(words,"quests?|choices?|branch(es|ing)?|require[s]?|conditions?|objectives?|rewards?|stages?|unlock[s]?|rep(utation)?"):
-		if _has(words,"enemies|enemy|zones?|towers?|props?|place|spawn"): return "general"
-		return "quests"
-	var create = _has(words,"create|add|spawn|place|build|delete|remove|introduce")
-	if _has(words,"patrol[s]?|waypoints?|stand still|animation"):
-		return "gameplay" if create and _has(words,"npc|character|actor") else "animation"
-	if _has(words,"theme|mood|graphics|lighting|ps2|daylight|environment|zone style"):
-		return "general" if create and _has(words,"props?|actor|npc|enemies|enemy") else "lighting"
-	if _has(words,"enemies|enemy|sentry|drones?|combat|damage|attack|armor|weapons?|health|hp|drops?|aggro"):
-		return "combat"
-	if _has(words,"portal[s]?|pickups?|factions?|link|connect|npc[s]?|characters?|actors?|items?|give.+item"):
-		if not create and _has(words,"dialogue|say[s]?|rephrase|rewrite|quote|line"): return "writing"
-		return "gameplay"
-	if create and _has(words,"zones?|areas?|props?|" + PROP_KINDS): return "level"
-	var write = _has(words,"dialogue|dialog|line[s]?|rewrit[e]|say[s]?|speak[s]?|text|wording|description|inscription|quote|message|lore|flavo[u]?r")
-	var paint = _has(words,"texture[s]?|materials?|rust[y]?|finish|tint|paint|colou?r[s]?|recolou?r|metallic|brick|marble|moss|wooden|red|blue|green|yellow|purple|orange|black|white")
-	var move = _has(words,"move|position|relocate|place|layout|offset|shift")
-	if write and (paint or move): return "general"
-	if write: return "writing"
-	if move: return "general" if paint else "level"
-	if table == "props" and _has(words,"rename|name it|call it"): return "modeling"
-	if _has(words,"scale|size|resize|rotate|yaw|bigger|larger|smaller|taller|twice|half as|double|model|turn it into|change its kind"):
-		return "modeling"
-	if paint: return "textures"
-	if table == "dialogue": return "writing"
-	if table in ["quests","goals"]: return "quests"
-	if table == "enemies": return "combat"
-	return "general"
+# An ordinary prompt goes to the general model, which sees the project and
+# every record type. A specialist runs only when the prompt names it first,
+# as in "@writing Make the sign friendlier."
+static func named_role(text:String) -> Dictionary:
+	var m = RegEx.create_from_string("^@([a-z]+)\\s+").search(text.strip_edges())
+	if not m: return {"role":"general","text":text}
+	return {"role":m.get_string(1),"text":text.strip_edges().substr(m.get_end())}
 
 static func _config(role:String) -> Dictionary:
-	if not CEILING.has(role): return {"error":"Choose a specific Grove role."}
+	if not CEILING.has(role): return {"error":"Grove has no specialist named @%s. Name one of @%s." % [role,", @".join(CEILING.keys())]}
 	return _profile(role,CEILING[role])
 
 # Editor view instructions are never game authoring roles. They cannot receive
@@ -404,7 +333,7 @@ quests: name, stages {stage_id:objective text}, end [terminal stage IDs], option
 dialogue: text, choices [{"label":"Ask","next":"reply","requires":{"flags":{"asked":false}},"effects":{"flags":{"asked":true}}}], optional speaker (actor or prop ID). Choice label required, next dialogue ID optional (omit to exit). Keep existing choices when appending. Optional requires checks exact flags {flag_id:bool}, quests {quest_id:stage_id or "none"} or minimum items {item_id:count}, skills {speech|combat|repair:level}, rep {faction_id:score}. Optional effects set flags or quest stages, add signed deltas to items, skills, rep or award heal and xp.
 Allowed permissions override all examples and schemas above: %s.
 """ % [PROP_KINDS,MATERIALS,_grants(cfg)]
-	if role=="simulation" or w.has("simulation") or _has(text.to_lower(),"clock|simulation|streaming|schedules?"):
+	if role in ["simulation","general"] or w.has("simulation"):
 		task = task.replace("between -45 and 45","within ±"+str(preload("res://runtime/settings.gd").extent(w)))
 		task += "Optional project.simulation: start 0..1439, rate 0..60 game minutes per second, step 0.1..10, navigation, daylight and factions booleans, clearance 0.4..1.5, streaming {enabled:bool,size:8..64,radius:1..4,prefetch:radius..6,budget:1..128,extent:45..1024}. Actors may set speed 0.1..8, schedule [{at:minute,zone:id,pos:[x,z],activity:string}] sorted by minute, reaction {flag:id,value:bool,zone:id,pos:[x,z],activity:string}. Factions may set links {other_id:percentage} and drift per hour, both signed integers up to 100. Preserve unrelated fields.\n"
 	var focus = _target(w,scope,role)
@@ -413,7 +342,7 @@ Allowed permissions override all examples and schemas above: %s.
 	if role in Production.TARGETS:
 		var key=Production.field(role,scope.get("table",""))
 		if key: task+="Use only the nested "+key+" field. Include all existing settings within that field. "+Production.SCHEMA[key]+"\n"
-	elif role=="general" and _has(text.to_lower(),"rig|mesh|voice|finish|tactics|builds|perks|magazine|roughness"):
+	elif role=="general":
 		task+="Optional fields on actors: rig, voice. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
@@ -421,7 +350,10 @@ Allowed permissions override all examples and schemas above: %s.
 	return task + "Project data (relevant_records are [table,id,value]): " + _context(text,w,scope) + "\nRequest: " + text
 
 static func prompt(text:String,w:Dictionary,scope:Dictionary,role:String="auto") -> String:
-	if role == "auto": role = role_for(text,scope,w)
+	if role == "auto":
+		var named = named_role(text)
+		role = named.role
+		text = named.text
 	var cfg = _config(role)
 	if cfg.has("error"): return cfg.error
 	return cfg.system + "\n" + SYSTEM + "\n\n" + Decisions.context(w,text,scope) + _full(text,w,scope,role,cfg)
@@ -669,7 +601,10 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if _busy: return {"error":"Wait for the current model request."}
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
 	if text.strip_edges().is_empty() or text.length() > 16000: return {"error":"Write a request of 1 to 16,000 characters."}
-	if role == "auto": role = role_for(text,scope,w)
+	if role == "auto":
+		var named = named_role(text)
+		role = named.role
+		text = named.text
 	var cfg = _config(role)
 	if cfg.has("error"): return cfg
 	var focus = _target(w,scope,role)
@@ -712,6 +647,9 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if reply.has("error"): return reply
 	var doc = JSON.new()
 	if not reply.get("raw") is String or doc.parse(reply.raw) != OK or not doc.data is Dictionary:
+		# A question or remark in prose is the model talking to the author. Show it.
+		if reply.get("raw") is String and reply.raw.strip_edges():
+			return {"error":"The model replied “%s” instead of JSON edits. Nothing changed." % reply.raw.strip_edges().left(400)}
 		return {"error":"Expected a JSON object from the selected model. Simplify the edit."}
 	# A revision needs the model's JSON before Grove compiles it into operations.
 	if review: review.proposal = reply.raw

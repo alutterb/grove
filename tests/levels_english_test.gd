@@ -132,12 +132,7 @@ Connect High to Far with a footbridge named Walk."""
 	check(Brief.compile(text,Store.blank()).get("world")==w,"Brief distinguishes physical connectors from zone routes")
 
 func _model(w:Dictionary):
-	for s in [TOWER,"Build a ramp","Add a footbridge","Set the spawn elevation to 3","Stack a room named Loft above Hall"]:
-		check(Model.role_for(s)=="structures","Auto role "+s)
-	check(Model.role_for("Disable windows on it",SCOPE,w)=="structures","Selection routes by record kind")
-	check(Model.role_for("Disable windows on it",SCOPE)=="architecture","Preserve two-argument fallback")
-	check(Model.role_for('Make it say "use the ramp"',SCOPE,w)=="writing","Quote stays inert")
-	var prompt=Model.prompt(TOWER,Store.blank(),{})
+	var prompt=Model.prompt(TOWER,Store.blank(),{},"structures")
 	check('"commands"' in prompt and "lodge" in prompt and TOWER in prompt,"External command contract")
 	var reply=Store.parse('{"commands":["Build a five-story lodge building named Ray at (0, 0).","Set the style of Ray 5 to gallery."]}')
 	var plan=Model.structure_plan(reply,Store.blank())
@@ -148,7 +143,7 @@ func _model(w:Dictionary):
 	var stub=Stub.new()
 	root.add_child(stub)
 	stub.replies=[{"command":"Disable windows on it."},{"command":TOWER},{"command":"Set the spawn elevation to 4."}]
-	var answer=await stub.request("Take out its windows",w,SCOPE)
+	var answer=await stub.request("@structures Take out its windows",w,SCOPE)
 	check(answer==English.plan("Disable windows on it.",w,SCOPE) and "commands" in stub.query,"Local response follows the same compiler")
 	var team=await Brief.team("@structures new: Design five floors.\n@structures world: Start four meters up.",Store.blank(),{},stub)
 	check(team.has("world") and team.world.props.size()==22 and team.world.spawn_elevation==4,"Team uses selected specialist for new geometry and spawn")

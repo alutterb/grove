@@ -85,26 +85,23 @@ Have Pax patrol Up then Up at (23, 5) then (18, 6).""")
 	check(before==w,"All proposals preserve input")
 
 func _model(w):
-	var phrases={"animation":"Have Ari patrol Ray 3 then (0, 0) at elevation 4.","level":"Place Ari on the upper deck.","simulation":"Schedule Ari at 08:00 to the observation deck for Display.","residents":"Give Ari a goal named Sound with priority 5 when alert is true to Ray 3 for Observe."}
-	for role in phrases:
-		check(Model.role_for(phrases[role],FOCUS,w)==role,"Route "+role+" request")
 	var bot=Stub.new()
 	root.add_child(bot)
 	var request="Have Ari patrol Ray 1 then Ray 3."
 	bot.reply={"patrol":[[0,0,0],[0,0,8]]}
-	var plan=await bot.request(request,w,FOCUS)
+	var plan=await bot.request("@animation "+request,w,FOCUS)
 	check(not plan.has("error") and bot.query.contains(JSON.stringify([[0.0,0.0,0.0],[0.0,0.0,8.0]])),"Exact model patrol includes resolved elevations")
 	bot.reply={"patrol":[[0,0],[0,0]]}
-	check((await bot.request(request,w,FOCUS)).has("error"),"Model must preserve named waypoint heights")
-	check((await bot.request("Patrol (0,0) at elevation 0 to (0,0) at elevation 8.",w,FOCUS)).has("error"),"Free-form numeric heights preserved")
+	check((await bot.request("@animation "+request,w,FOCUS)).has("error"),"Model must preserve named waypoint heights")
+	check((await bot.request("@animation Patrol (0,0) at elevation 0 to (0,0) at elevation 8.",w,FOCUS)).has("error"),"Free-form numeric heights preserved")
 	bot.reply={"schedule":[{"zone":"main","pos":[0,0],"at":480,"activity":"Display","elevation":8}]}
-	plan=await bot.request("Schedule Ari at 08:00 to Ray 3 for Display.",w,FOCUS)
+	plan=await bot.request("@simulation Schedule Ari at 08:00 to Ray 3 for Display.",w,FOCUS)
 	check(not plan.has("error") and bot.query.contains("Ray 3") and Store.apply(w,plan).has("world"),"Simulation model sees floors")
 	bot.reply={"command":"Give Ari a goal named Sound with priority 5 when alert is true to Ray 3 for Observe"}
-	plan=await bot.request(bot.reply.command,w,FOCUS)
+	plan=await bot.request("@residents "+bot.reply.command,w,FOCUS)
 	check(not plan.has("error") and bot.query.contains("Ray 3") and Store.apply(w,plan).has("world"),"Resident model creates elevated goal")
 	bot.reply={"ops":[{"op":"patch","table":"actors","id":"ari","value":{"zone":"main","pos":[0,0],"elevation":8}}]}
-	plan=await bot.request("Place Ari on Ray 3.",w,FOCUS)
+	plan=await bot.request("@level Place Ari on Ray 3.",w,FOCUS)
 	check(not plan.has("error") and bot.query.contains("Walkable centers") and Store.apply(w,plan).has("world"),"Level specialist can place actors")
 	check(Model.authorize(bot.reply,"animation")!="","Animation cannot change start position")
 	# Exercise the same specialists through the team dispatcher in one edit.

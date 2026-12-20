@@ -43,7 +43,6 @@ func run():
 	root.add_child(scripted)
 	var commands=[]
 	for item in REQUESTS:
-		check(Model.role_for(item[0],SCOPE)=="atlas","route "+item[0])
 		check("Halo" not in Campaign.query(item[0],w,SCOPE,"atlas"),"minimize context")
 		var plan=Campaign.compile({"command":item[1]},w,SCOPE,"atlas")
 		check(not plan.has("error") and not Model.authorize(plan,"atlas"),"authorize "+item[1])

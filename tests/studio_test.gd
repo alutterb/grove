@@ -67,7 +67,7 @@ func run():
 	check(s.db.world.props.rations.texture=="rust","Redo")
 	s._history(true)
 	s._select("actors","mara")
-	s.input.text='Set the dialogue to "Hello there."'
+	s.input.text='@writing Set the dialogue to "Hello there."'
 	s._prepare_external(s.input.text,"auto")
 	check(s.request_context.get("role")=="writing","External context")
 	var reply = s.external.find_child("Reply",true,false)

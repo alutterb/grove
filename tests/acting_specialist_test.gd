@@ -76,12 +76,11 @@ func run():
 	for entry in CASES:
 		var ref=entry[0]
 		var prompt=entry[1]
-		check(Model.role_for(prompt,ref)=="acting","auto route · "+prompt)
 		fake.reply=entry[2]
-		var plan=await fake.request(prompt,w,ref)
+		var plan=await fake.request("@acting "+prompt,w,ref)
 		review(w,plan,entry)
 		public_only(fake.query)
-		var external=Model.prompt(prompt,w,ref)
+		var external=Model.prompt("@acting "+prompt,w,ref)
 		public_only(external)
 		check('"table":"'+ref.table+'"' in external and '"id":"'+ref.id+'"' in external and '"expression"' in external,"single external patch")
 		var altered=plan.duplicate(true)
@@ -116,7 +115,6 @@ func run():
 	var stale=Model._target(w,ACTOR,"acting").duplicate(true)
 	stale.record.name="Changed"
 	check(Production.plan({"mood":"angry"},w,stale,"expression").has("error"),"stale selection")
-	check(Model.role_for('Write "Look angry and smile."',LINE)!="acting","ignore quoted words")
 	var team="@acting actors.ada: Make her look curious.\n@acting dialogue.welcome: Make the speaker look curious."
 	fake.reply={"mood":"curious"}
 	var batch=await Brief.team(team,w,{},fake)
@@ -131,7 +129,7 @@ func run():
 		var model=Model.new()
 		root.add_child(model)
 		for entry in CASES:
-			var plan=await model.request(entry[1],w,entry[0],"auto",args[1])
+			var plan=await model.request(entry[1],w,entry[0],"acting",args[1])
 			print("Live acting ",args[1]," · ",entry[1]," → ",plan.get("error",plan.get("ops",[])))
 			review(w,plan,entry)
 		model.queue_free()

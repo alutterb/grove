@@ -53,7 +53,6 @@ func _run():
 		var command = task[2]
 		assignments.append("@%s %s: %s" % task)
 		commands.append(command)
-		expect(Model.role_for(command,scope)==role,"routing "+role)
 		expect(not Model._config(role).has("error"),"config "+role)
 		var plan = Campaign.compile({"command":command},w,scope,role)
 		expect(not plan.has("error") and not Model.authorize(plan,role) and not Model.check_scope(plan,scope,w,role),"authorized "+role+str(plan.get("error","")))

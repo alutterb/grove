@@ -39,12 +39,6 @@ Request
 
 var scenes = []
 
-# A request for a whole game, such as "build a 3d horror rpg", in the
-# ordinary prompt box. A quoted line is content, not a request.
-static func wants(text:String) -> bool:
-	var words = RegEx.create_from_string('"[^"]*"|“[^”]*”').sub(text.to_lower()," line ",true)
-	return RegEx.create_from_string(r"\b(?:build|make|create|design|draft) (?:me )?(?:a|an) (?:[a-z0-9-]+ ){0,4}(?:game|rpg)\b").search(words) != null
-
 static func prepare(text:String,model,model_id:String) -> Dictionary:
 	if text.strip_edges().is_empty() or text.length()>16000:
 		return {"error":"Describe the game in 1 to 16,000 characters."}

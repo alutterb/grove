@@ -19,8 +19,6 @@ func run():
 	var before=w.duplicate(true)
 	var actor={"table":"actors","id":"mina"}
 	var prop={"table":"props","id":"vessel"}
-	for test in [[actor,"Give her a deep voice","voices"],[actor,"Change her gait","rigging"],[prop,"Set roughness to 0.4","surfaces"],[prop,"Twist this mesh","sculpting"],[{"table":"items"},"Add a magazine","tactics"],[{},"Add a player build","progression"]]:
-		expect(Model.role_for(test[1],test[0])==test[2],test[1])
 	for entry in [[actor,"rigging","rig",{"gait":"brisk"}],[actor,"voices","voice",{"pitch":1.15}],[prop,"surfaces","finish",{"roughness":0.4}],[prop,"sculpting","mesh",{"twist":-10}]]:
 		var focus=Model._target(w,entry[0],entry[1])
 		var edit=Production.plan(entry[3],w,focus,entry[2])

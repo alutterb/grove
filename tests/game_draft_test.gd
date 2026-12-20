@@ -165,7 +165,7 @@ func exercise(original:Dictionary):
 	screen._history(false)
 	check(screen.db.world==w,"Redo restores all scenes")
 	screen._select("props","room_2_machine")
-	screen.input.text="Color it purple."
+	screen.input.text="@textures Color it purple."
 	provider.reply={"color":"#8c43bb"}
 	await screen._submit()
 	if not check(screen.revision.button.visible,"A model edit on a drafted object can be revised"): return
@@ -271,13 +271,13 @@ func edit_every_record(w:Dictionary):
 			screen.row_index[key].select(0)
 			await process_frame
 			check(screen.focus=={"table":table,"id":id},"Selectable "+key)
-			screen.input.text="Color it purple."
+			screen.input.text="@textures Color it purple."
 			provider.reply={"color":"#8c43bb"}
 			if table=="zones":
-				screen.input.text="Rewrite the description."
+				screen.input.text="@writing Rewrite the description."
 				provider.reply={"description":"Mist at noon."}
 			elif table=="dialogue":
-				screen.input.text="Rewrite this line."
+				screen.input.text="@writing Rewrite this line."
 				provider.reply={"text":"Look for the arch."}
 			elif table=="goals":
 				screen.input.text="Rename this goal."

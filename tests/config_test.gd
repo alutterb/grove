@@ -18,8 +18,6 @@ func run():
 	w.actors.ada={"name":"Ada","pos":[1,2],"zone":"main"}
 	w.simulation={"daylight":false,"streaming":{"enabled":true,"budget":9,"extent":100}}
 	var before = w.duplicate(true)
-	for s in ["Tune the clock","Share reputation","Adjust navigation","Speed up the schedule","Change offscreen updates","Increase streaming distance"]:
-		expect(Model.role_for(s)=="simulation",s)
 	var plan = Model._sim_plan({"rate":3,"streaming":{"size":12}},w,{})
 	expect(not Model.authorize(plan,"simulation"),"specialist is enabled")
 	expect(Model.authorize(plan,"lighting")!="","lighting may not change time")

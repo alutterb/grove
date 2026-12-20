@@ -74,6 +74,7 @@ func room():
 	var saved = FileAccess.get_sha256(path)
 	var camera = screen.stage.pivot
 	provider.reply = ROOM
+	screen.input.text = "@structures "+ORIGINAL
 	await screen._submit()
 	var field = screen.revision
 	if not check(field.button.visible and not field.visible,"Revise appears for a model preview"): return
@@ -176,7 +177,7 @@ func focused():
 	var desk = screen.focused
 	desk._choose("sign")
 	provider.reply = {"text":"Open"}
-	desk.input.text = "Write a line on the sign."
+	desk.input.text = "@writing Write a line on the sign."
 	await desk._submit()
 	if not check(desk.revision.button.visible,"Focused model edit has Revise"): return
 	provider.reply = {"text":"Closed"}

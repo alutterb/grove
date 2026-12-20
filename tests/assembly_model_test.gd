@@ -39,12 +39,9 @@ func _run():
 	root.add_child(mock)
 	var orig=w.duplicate(true)
 	mock.reply={"parts":Assembly.EXAMPLE.duplicate(true)}
-	check(Model.role_for(REQUEST,FOCUS)=="sculpting","automatic routing")
-	check(Model.role_for("Design a lamp from named parts",FOCUS)=="sculpting","prose routing")
-	check(Model.role_for(REQUEST,{})!="sculpting","requires a prop")
-	var external=Model.prompt(REQUEST,w,FOCUS)
+	var external=Model.prompt(REQUEST,w,FOCUS,"sculpting")
 	check(external.contains('"id":"switch"') and external.contains('"ops"') and external.contains('"parts"') and not external.contains("Unrelated"),"external scoped schema")
-	var plan=await mock.request(REQUEST,w,FOCUS)
+	var plan=await mock.request("@sculpting "+REQUEST,w,FOCUS)
 	check(mock.sent.size()==1 and "Unrelated" not in mock.sent[0] and REQUEST in mock.sent[0],"minimum context")
 	check(plan.has("ops") and plan.ops.size()==1 and plan.ops[0].id=="switch" and plan.ops[0].value.keys()==["mesh"],"selected mesh only")
 	var made=Store.apply(w,plan).world
@@ -65,17 +62,17 @@ func _run():
 		check(Atelier.mesh(edit,level).get_faces()!=mesh.get_faces(),"part values in cache key")
 		check(Atelier.mesh(m,level)==mesh,"unchanged mesh stays shared")
 	var locked=Store.apply(made,English.plan("Lock the design of Switch.",made)).world
-	check((await mock.request(REQUEST,locked,FOCUS)).has("error") and mock.sent.size()==1,"locked before inference")
+	check((await mock.request("@sculpting "+REQUEST,locked,FOCUS)).has("error") and mock.sent.size()==1,"locked before inference")
 	var copy=made.duplicate(true)
 	copy.props.switch.mesh.size=[3,2,1]
-	var other=await mock.request(REQUEST,copy,FOCUS)
+	var other=await mock.request("@sculpting "+REQUEST,copy,FOCUS)
 	check(other.ops[0].value.mesh.size==[3,2,1],"existing bounds retained")
 	var support={"name":"Legs","shape":"box","size":[0.1,0.5,0.1],"channel":"trim","layout":"pair"}
 	var top={"name":"Seat","shape":"box","size":[1.8,0.15,0.5],"channel":"body","layout":"single"}
 	mock.reply={"parts":[support,top]}
 	for layout in ["pair","corners","single","bad"]:
 		support.layout=layout
-		var trial=await mock.request(REQUEST,w,FOCUS)
+		var trial=await mock.request("@sculpting "+REQUEST,w,FOCUS)
 		if layout=="bad":
 			check(trial.has("error"),"reject unknown layout")
 			continue
@@ -85,7 +82,7 @@ func _run():
 		check(is_equal_approx(proposed.size[0],1.8) and is_equal_approx(proposed.size[1],0.65),"preserve generated proportions")
 	for reply in [{"ops":[]},{"parts":[]},{"parts":[[],null]},{"parts":Assembly.EXAMPLE,"size":[1,1,1]},{"parts":[Assembly.EXAMPLE[0],Assembly.EXAMPLE[0]]},{"parts":[Assembly.EXAMPLE[0],{"shape":"script"}]}]:
 		mock.reply=reply
-		check((await mock.request(REQUEST,w,FOCUS)).has("error"),"reject bad model output")
+		check((await mock.request("@sculpting "+REQUEST,w,FOCUS)).has("error"),"reject bad model output")
 	for patch in [{"anchor":"Cap"},{"copies":32,"step":[0,0,0]},{"step":[1,2,3]},{"orbit":{"axis":"q","at":[]},"copies":4},{"anchor":{}},{"channel":false},{"rotate":[0,0,0]},{"radius":0},{"start":[NAN,0,0]},{"start":[0,1,0]},{"end":[0,INF,0]},{"name":"\nBad"},{"detail":3},{"script":"any"},{"vary":0.5}]:
 		var bad=m.duplicate(true)
 		bad.design.parts[0].merge(patch,true)

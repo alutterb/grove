@@ -40,7 +40,7 @@ Read the response first. Use only the commands for your intended design. Send th
 
 ### Optional selected-object model
 
-Make or select an ordinary solid prop. In **Local LLM**, choose **Sculpting** or use automatic routing. Begin with `Assemble` or include `from named parts`. Try `Assemble a small blue observation tower with four slim supports, a wide platform and a round light on top.` Review the proposed replacement. A local model must already be available through [Grove’s model configuration](MODELS.md). The sculpting entry in `grove.agents.json` selects a provider, default model and specialist instructions. No weights ship with the project.
+Make or select an ordinary solid prop. In **Local LLM**, choose **Sculpting**, or start the prompt with `@sculpting`. Begin the request with `Assemble` or include `from named parts`. Try `@sculpting Assemble a small blue observation tower with four slim supports, a wide platform and a round light on top.` Review the proposed replacement. A local model must already be available through [Grove’s model configuration](MODELS.md). The sculpting entry in `grove.agents.json` selects a provider, default model and specialist instructions. No weights ship with the project.
 
 Local generation uses a small layer schema. The prompt includes the project mood. A reply can propose boxes and balls in layers. Grove computes the positions. The model cannot use this route to edit a quest or another prop. The compiler retains an existing mesh’s bounds, collection, seed and colors. A bare prop gains bounds based on the new geometry. A locked design must be unlocked first. Imported models retain their separate import workflow. Use the English distance controls to add LOD thresholds to an ordinary prop that had none.
 

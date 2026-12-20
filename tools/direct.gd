@@ -117,7 +117,11 @@ func start():
 		plan = Store.parse(FileAccess.get_file_as_string(opts["--ops"]))
 		if role=="structures":plan=Model.structure_plan(plan,db.world,focus)
 	elif opts.has("--prompt"):
-		var chosen = role if role!="auto" else Model.role_for(text,focus,db.world)
+		var chosen = role
+		if role=="auto":
+			var named = Model.named_role(text)
+			chosen = named.role
+			text = named.text
 		return finish({"role":chosen,"revision":db.revision,"prompt":Model.prompt(text,db.world,focus,chosen)})
 	elif opts.has("--local"):
 		var model = Model.new()
