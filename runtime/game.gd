@@ -549,7 +549,7 @@ func _input(event: InputEvent) -> void:
 			tactics.start_reload(self)
 		elif key == KEY_SPACE and _enabled("combat"):
 			_pending_action = "attack"
-		elif ((key >= KEY_1 and key <= KEY_9) or (key >= KEY_A and key <= KEY_Z)) and state.scripts.keys.has(String.chr(key).to_lower()):
+		elif event.physical_keycode not in [KEY_W, KEY_A, KEY_S, KEY_D] and ((key >= KEY_1 and key <= KEY_9) or (key >= KEY_A and key <= KEY_Z)) and state.scripts.keys.has(String.chr(key).to_lower()):
 			state.run_scripts([["key", String.chr(key).to_lower()]])
 			_after_scripts()
 			_update_header()

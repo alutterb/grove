@@ -10,7 +10,7 @@ When a change adds, changes or removes a script, the review shows a **SCRIPTS** 
 
 After you apply, the World tree lists every script under **Scripts**. Select one to read it, then click **Edit script**. Change the code in the box below the details and click **Preview edit**. Grove checks your edit the same way it checks the model's scripts. A line it rejects keeps the editor open with the line number. An accepted edit opens the usual review, and **Apply** saves it with undo.
 
-**Check routes** never presses script keys or runs ticks and falls. Click **Play** to try those.
+**Check routes** never presses script keys or runs ticks and falls. Click **Play** to try those. Check routes may also report a goal unreachable when a script's `on talk`, `on use`, `on defeat` or `on enter` handler reads flags, items, defeated enemies, health or XP that the route search does not track. Play is unaffected.
 
 ## A party of four
 
@@ -57,7 +57,7 @@ Scripts look like GDScript and use tab or space indentation.
 | Operators | `+ - * / %`, `== != < <= > >=`, `and or not`, `in`. `+` joins two lists or two texts. Use `str(n)` to add a number to text. |
 | Helpers | `len`, `range`, `min`, `max`, `abs`, `floor`, `ceil`, `round`, `clamp`, `str`, `int` |
 
-Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries copy when you assign them or pass them to a function, so changing one copy leaves the other alone. Keys 1 to 9 and the letters b, c, f, h, k, l, m, n, o, p, q, t, u, v, x, y and z are free for scripts. Grove keeps W, A, S, D, E, R, G, I and J for movement and its own panels.
+Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries copy when you assign them or pass them to a function, so changing one copy leaves the other alone. Keys 1 to 9 and the letters b, c, f, h, k, l, m, n, o, p, q, t, u, v, x, y and z are free for scripts. Grove keeps W, A, S, D, E, R, G, I and J for movement and its own panels. The keys in the W, A, S and D positions move the player on every keyboard layout and never run a script. On an AZERTY keyboard those positions type z and q, so `on key "z"` and `on key "q"` cannot run there.
 
 ### Game functions
 

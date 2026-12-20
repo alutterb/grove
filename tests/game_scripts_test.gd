@@ -65,6 +65,7 @@ func show_party():
 	status(line)
 """
 const DAWN = """var elapsed = 0
+var presses = 0
 
 on tick:
 	elapsed += dt()
@@ -74,6 +75,9 @@ on tick:
 
 on key "t":
 	move_to("camp", 2, 3)
+
+on key "z":
+	presses += 1
 """
 const NOTE = "Add the camp sign."
 const FIRST = {"next":NOTE,"ops":[
@@ -258,6 +262,12 @@ func live(w:Dictionary):
 		check(g.state.data.scripts.party.lead==1 and "Ilo steps forward." in g.hud.message,"A number key switches heroes in play · "+g.hud.message)
 		for i in 40: await physics_frame
 		check(g.state.data.flags.get("dawn",false),"Ticks run in play")
+		_key(KEY_Z,KEY_W)
+		for i in 2: await physics_frame
+		check(g.state.data.scripts.dawn.presses==0,"Walking forward on an AZERTY keyboard, where W types z, runs no script")
+		_key(KEY_Z)
+		for i in 2: await physics_frame
+		check(g.state.data.scripts.dawn.presses==1,"A z press away from the movement keys runs on key \"z\"")
 		g.state.hurt(500)
 		for i in 2: await physics_frame
 		check(g.panel=="" and g.state.data.hp==100,"A fallen hero hands over without the death panel")
@@ -308,11 +318,11 @@ func stops():
 	g.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
 
-func _key(code:int):
+func _key(code:int,physical:=0):
 	for pressed in [true,false]:
 		var event = InputEventKey.new()
 		event.keycode = code
-		event.physical_keycode = code
+		event.physical_keycode = physical if physical else code
 		event.pressed = pressed
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
