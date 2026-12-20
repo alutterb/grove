@@ -608,7 +608,7 @@ func _update_placeholder(w:Dictionary):
 	if not w.get("zones",{}).has(zone): return
 	if _input_mode=="game" and not pending:
 		scope_label.text = "New game  ·  Apply replaces the current game"
-		input.placeholder_text = "Describe the places, objects and goals in your game."
+		input.placeholder_text = "Describe the game you want."
 		return
 	var label = "Zone / "+w.zones[zone].name
 	if not focus.is_empty() and focus.table != "zones":
@@ -1047,7 +1047,8 @@ func _cancel_work():
 	cancel_requested=true
 	cancel_plan.disabled=true
 	request_clock.stop()
-	if planning_active:
+	# A game draft drops its open request. A plan stops between its steps.
+	if planning_active and _input_mode!="game":
 		_notify("Cancelling...")
 	else:
 		model.cancel_request()
@@ -1083,8 +1084,8 @@ func _design(s:String):
 	_controls()
 	var answer:Dictionary
 	if game:
-		_notify("Drafting scenes and goals...")
-		answer=await GameDraft.prepare(s,model,ai_model)
+		_notify("Building the game...")
+		answer=await GameDraft.prepare(s,model,ai_model,_notify)
 	else:
 		_notify("Checking plan and dependencies...")
 		var local=model if _configured_provider() != "" else null
@@ -1470,24 +1471,30 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 	elif converted:stage.frame_selected()
 	elif last.get("table")=="props" and not w.props[last.id].has("room_id") and AtelierBoard.assembled(w.props[last.id]):
 		AtelierBoard.frame_group(stage,diff)
-	if summary.has("scenes"): _notify("Preview. Click Apply to save, or Discard.",AMBER)
+	if summary.has("game"): _notify("Preview. Click Apply to save, or Discard.",AMBER)
 	else: _notify("Click Apply to save this preview.",AMBER)
 
 func _review_game():
 	_text("Apply replaces the current game.",AMBER,15,2)
-	_text(pending.world.title,TEXT,18)
-	if pending.summary.scenes.size()>1: _text("Complete each goal to open the next portal.",SOFT,13,2)
+	var w = pending.world
+	var game = pending.summary.game
+	_text(w.title,TEXT,18)
+	var counts = PackedStringArray()
+	for table in Model.TABLES:
+		if w.get(table,{}): counts.append("%s %d"%[LABEL[table],w[table].size()])
+	_text("  ·  ".join(counts),SOFT,13)
+	_text("Built in %d %s."%[game.replies,"reply" if game.replies==1 else "replies"],SOFT,13,2)
+	if game.missing:
+		_text("NOT BUILT",AMBER,12)
+		_text("The model says Grove cannot express these parts of your prompt:",SOFT,13)
+		for part in game.missing: _text(part,AMBER,13)
+		_text("",SOFT,6)
 	if pending.summary.repairs:
 		_text("DRAFT NOTES",AMBER,12)
 		for message in pending.summary.repairs: _text(message,AMBER,13,2)
-	for scene in pending.summary.scenes:
-		var name = pending.world.zones[scene.zone].name
-		if scene.room:
-			_link(name+"  /  "+pending.world.props[scene.room].name,{"table":"props","id":scene.room})
-		else: _link(name,{"table":"zones","id":scene.zone})
-		_text(str(scene.count)+(" object" if scene.count==1 else " objects"),SOFT,13)
-		_link(pending.world.goals[scene.goal].name,{"table":"goals","id":scene.goal})
-		_text("",SOFT,6)
+	for id in w.zones: _link(w.zones[id].name,{"table":"zones","id":id})
+	_text("",SOFT,6)
+	for id in w.get("goals",{}): _link(w.goals[id].name,{"table":"goals","id":id})
 	_link("Check routes","test")
 
 func _review(offset:=0):
@@ -1497,7 +1504,7 @@ func _review(offset:=0):
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
 		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
-	var game = pending.summary.has("scenes")
+	var game = pending.summary.has("game")
 	if game: _review_game()
 	elif pending.replace: _text("Replaces the whole scene",AMBER,16,2)
 	if db.world and not db.failure and (db.world.has("memory") or db.world.has("lore") or pending.world.has("memory") or pending.world.has("lore") or pending.diff.size()>3):
@@ -1635,7 +1642,7 @@ func _accept():
 	if err:
 		_failure(err)
 		return
-	if pending.summary.has("scenes"): _input_mode=""
+	if pending.summary.has("game"): _input_mode=""
 	pending = {}
 	input.clear()
 	if enter_after_apply:
@@ -1967,7 +1974,7 @@ func _show_plan(result:Dictionary,replace:bool):
 	var summary = {}
 	for field in ["tasks","routes","visited","repairs"]: summary[field] = result[field]
 	if result.has("planning"):summary.planning=result.planning
-	if result.has("scenes"):summary.scenes=result.scenes
+	if result.has("game"):summary.game=result.game
 	_preview(result.world,{},[],replace,summary)
 
 func _sample(stem:String):

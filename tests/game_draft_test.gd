@@ -1,34 +1,54 @@
 extends SceneTree
+## Project -> Draft game from prompt... in Studio. A mocked general model
+## builds a small mystery over two replies with ordinary Grove records.
 const Studio = preload("res://addons/grove/studio.gd")
 const Store = Studio.Store
-const REQUEST = "Relight a coastal beacon. Ask a keeper, fix a machine in the workshop, then light the cliff lantern."
-const GAME = {
-	"title":"Last Watch","mood":"noir","scenes":[
-		{"name":"Harbor","style":"oasis","goal":"Find the workshop","objects":[
-			{"kind":"guide","name":"Nell","text":"Follow the red sign.","step":"Ask Nell"},
-			{"kind":"sign","name":"Directions","color":"red","text":"Through the arch.","step":"Read Directions"},
-			{"kind":"barrel","name":"Flotsam"}]},
-		{"name":"Docks","style":"industrial","goal":"Repair the engine","room":{"name":"Engine room","style":"workshop"},"objects":[
-			{"kind":"chair","name":"Pilot seat","step":"Inspect the pilot seat"},
-			{"kind":"desk","name":"Pilot desk"},
-			{"kind":"machine","name":"Dynamo","step":"Start the dynamo","text":"The cable hums."}]},
-		{"name":"Headland","style":"desert","goal":"Bring the boats home","objects":[
-			{"kind":"lantern","name":"Beacon","step":"Light the beacon","text":"A horn sounds in the bay."},
-			{"kind":"rock","name":"Crag"}]}
-	]}
+const REQUEST = "A murder mystery in an old manor. The butler knows more than he says, a locked study hides the letter, and the player names the culprit."
+const NOTE = "Add the study clues, the maid and the goals."
+const FIRST = {"next":NOTE,"ops":[
+	{"op":"project","value":{"title":"Ashgrove Manor","theme":{"mood":"noir","graphics":"standard","voice":"wry","notes":"Rain on old glass."}}},
+	{"op":"patch","table":"zones","id":"main","value":{"name":"Foyer","description":"Rain on the windows."}},
+	{"op":"put","table":"zones","id":"study","value":{"name":"Study","style":"empty","description":"Cold ash in the grate."}},
+	{"op":"put","table":"quests","id":"case","value":{"name":"The case","stages":{"start":"Find out who did it","solved":"Name the culprit"},"end":["solved"]}},
+	{"op":"put","table":"dialogue","id":"butler_found","value":{"text":"The maid found him. Ask her in the study.","choices":[]}},
+	{"op":"put","table":"dialogue","id":"butler_hello","value":{"text":"The master is dead, sir.","choices":[
+		{"label":"Who found him?","next":"butler_found","effects":{"flags":{"asked_butler":true},"quests":{"case":"start"}}},{"label":"Leave"}]}},
+	{"op":"put","table":"actors","id":"butler","value":{"name":"Hobbs","zone":"main","pos":[3,1],"role":"Butler","dialogue":"butler_hello"}},
+	{"op":"put","table":"items","id":"brass_key","value":{"name":"Brass key","kind":"key","description":"Warm from a pocket."}},
+	{"op":"put","table":"props","id":"key_pickup","value":{"name":"Brass key","zone":"main","kind":"pickup","item":"brass_key"}},
+	{"op":"put","table":"props","id":"study_door","value":{"name":"To the study","zone":"main","kind":"portal","pos":[0,-10],"to":"study","arrival":[0,6],"requires":{"items":{"brass_key":1}}}},
+	{"op":"put","table":"props","id":"foyer_door","value":{"name":"To the foyer","zone":"study","kind":"portal","pos":[0,10],"to":"main","arrival":[0,-6]}}
+]}
+const SECOND = {"missing":["Rain that grows heavier over time: Grove has one mood for the whole game."],"ops":[
+	{"op":"put","table":"props","id":"desk","value":{"name":"Desk","zone":"study","kind":"box","pos":[2,-2],"text":"A torn letter: I know what you did."}},
+	{"op":"put","table":"props","id":"ledger","value":{"name":"Ledger","zone":"study","kind":"sign","pos":[2,-2],"text":"Debts, all to the butler."}},
+	{"op":"put","table":"dialogue","id":"maid_hello","value":{"text":"I found him at dawn.","choices":[
+		{"label":"The butler did it.","requires":{"flags":{"asked_butler":true}},"effects":{"quests":{"case":"solved"}}},{"label":"Goodbye"}]}},
+	{"op":"put","table":"actors","id":"maid","value":{"name":"Ada","zone":"study","pos":[-3,-1],"role":"Maid","dialogue":"maid_hello"}},
+	{"op":"put","table":"goals","id":"find_key","value":{"name":"Find the key","steps":[{"on":"collect","target":"key_pickup","label":"Take the brass key"}]}},
+	{"op":"put","table":"goals","id":"accuse","value":{"name":"Name the culprit","steps":[{"on":"interact","target":"desk","label":"Read the letter"},{"on":"talk","target":"maid","label":"Confront Ada"}]}}
+]}
 
-# Feed the real provider stream reader. Hold a complete JSON document for
-# one frame before its terminal record, just as an interrupted stream might.
+# Feed the real provider stream readers, one queued reply per request.
+# Hold each document for one frame before its terminal record.
 class Provider extends "res://addons/grove/model_http.gd":
 	var calls = []
-	var reply = GAME
-	var interrupted = false
+	var replies = [FIRST,SECOND]
+	var turn = 0
+	var interrupt = -1
+	func play(queue:Array,stop:=-1):
+		replies = queue
+		turn = 0
+		interrupt = stop
 	func request(node:Node,url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,reader=null) -> Array:
 		if url.ends_with("/api/tags"):
-			return [HTTPRequest.RESULT_SUCCESS,200,[],'{"models":[{"name":"coast"}]}'.to_utf8_buffer()]
-		var body = Store.parse(payload)
-		calls.append({"url":url,"body":body})
-		var raw = JSON.stringify(reply)
+			return [HTTPRequest.RESULT_SUCCESS,200,[],'{"models":[{"name":"manor"}]}'.to_utf8_buffer()]
+		_cancelled = false
+		var reply = replies[mini(turn,replies.size()-1)]
+		var cut = turn==interrupt
+		turn += 1
+		calls.append({"url":url,"body":Store.parse(payload)})
+		var raw = reply if reply is String else JSON.stringify(reply)
 		var cloud = url.ends_with("/responses")
 		var ollama = url.ends_with("/api/chat")
 		if cloud:
@@ -37,7 +57,9 @@ class Provider extends "res://addons/grove/model_http.gd":
 		elif ollama: reader.line(JSON.stringify({"message":{"content":raw},"done":false}))
 		else: reader.line(JSON.stringify({"delta":raw}))
 		await node.get_tree().process_frame
-		if not interrupted:
+		# The real transport drops the connection when Studio cancels.
+		if _cancelled: return [HTTPRequest.RESULT_CONNECTION_ERROR]
+		if not cut:
 			if cloud:
 				reader.line('data: {"type":"response.completed","response":{"status":"completed"}}')
 				reader.line("")
@@ -82,39 +104,43 @@ func exercise(original:Dictionary):
 	check(menu.get_item_text(menu.get_item_index(61))=="Draft game from prompt...","Project menu entry")
 	menu.id_pressed.emit(61)
 	check("AI setup" in screen.info.get_parsed_text() and not provider.calls,"No offline command masquerades as a game")
-	screen._set_ai("gguf","coast.gguf")
+	screen._set_ai("gguf","manor.gguf")
 	menu.id_pressed.emit(61)
 	check("replaces" in screen.scope_label.text and screen.dismiss_btn.text=="Cancel","Replacement warning before sending")
 	screen._discard()
 	check(screen._input_mode=="" and "Private keepsake" in screen.scope_label.text,"Cancel restores ordinary input")
 	menu.id_pressed.emit(61)
 	screen.input.text=REQUEST
-	provider.interrupted=true
+	provider.play([FIRST],0)
 	screen._submit()
-	check(screen.busy and screen.model._busy and screen.live_reply.visible and "Last Watch" in screen.live_reply.text,"Live model text")
+	check(screen.busy and screen.model._busy and screen.live_reply.visible and "Add Hobbs" in screen.live_reply.text,"Live model text")
 	check(not screen.pending and not screen.apply_btn.visible,"No unfinished preview")
 	await process_frame
 	if not check(provider.calls.size()==1,"One model call"): return
 	var call = provider.calls[0]
-	check(call.url.ends_with("/api/plan") and call.body.model=="coast.gguf" and call.body.stream,"Configured provider and model")
-	check(call.body.prompt.ends_with(REQUEST) and "Private keepsake" not in call.body.prompt,"Send the brief without existing project data")
+	check(call.url.ends_with("/api/plan") and call.body.model=="manor.gguf" and call.body.stream,"Configured provider and model")
+	var prompt = call.body.prompt
+	check(prompt.ends_with("Request: "+REQUEST) and "Private keepsake" not in prompt and "keepsake" not in prompt,"Send the request without the current game")
+	check("at most 25 operations" in prompt and "Game so far" in prompt and "dialogue: text, choices" in prompt and "builds" in prompt,"The general record format and the multi-reply rules")
+	check("256 operations" not in prompt and "scenes" not in prompt,"No single-reply cap and no fixed scene format")
 	check(not screen.pending and not screen.busy and not screen.live_reply.visible and "stopped" in screen.info.get_parsed_text(),"Interrupted stream cannot be applied")
-	provider.interrupted=false
+	provider.play([FIRST,SECOND])
 	screen._submit()
 	screen.cancel_plan.pressed.emit()
 	await process_frame
 	check(not screen.pending and not screen.busy and screen.db.world==original,"Cancelled response ignored")
-	provider.reply={"ops":[{"op":"remove","table":"props","id":"keepsake"}]}
+	provider.play([{"ops":[{"op":"remove","table":"props","id":"keepsake"}]}])
 	await screen._submit()
-	check(not screen.pending and not screen.apply_btn.visible,"A model cannot supply world operations")
-	provider.reply={"scenes":[false,{"name":"Bad room","objects":[null,{"kind":{},"name":"Bad object"}]}]}
+	check(not screen.pending and "Unknown record props.keepsake" in screen.info.get_parsed_text(),"A reply cannot reach the current game")
+	provider.play(["Which manor era do you want?"])
 	await screen._submit()
-	check(not screen.pending and "Bad room" in screen.info.get_parsed_text(),"No applicable game when every scene fails")
-	provider.reply=GAME
+	check(not screen.pending and "Which manor era" in screen.info.get_parsed_text(),"Show a prose reply")
+	provider.play([FIRST,SECOND])
 	screen._submit()
 	var file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(Store.encode(original)+"\n")
 	file.close()
+	await process_frame
 	await process_frame
 	check(not screen.pending and "Project changed" in screen.info.get_parsed_text(),"A change on disk while streaming invalidates the draft")
 	file = FileAccess.open(path,FileAccess.WRITE)
@@ -122,39 +148,35 @@ func exercise(original:Dictionary):
 	file.close()
 	var version=FileAccess.get_sha256(path)
 	check(not screen.db.open(),"Reload original fixture")
+	provider.calls.clear()
+	provider.play([FIRST,SECOND])
 	await screen._submit()
 	if not check(screen.pending.get("replace",false),"Preview game. "+screen.info.get_parsed_text().left(300)): return
-	check(not screen.revision.button.visible and not screen.revision.visible,"Whole-game review keeps Apply and Discard")
+	check(provider.calls.size()==2,"Two replies")
+	var second = provider.calls[1].body.prompt
+	check("butler_hello" in second and "Brass key" in second and NOTE in second,"The second reply sees the game so far and its own note")
 	var w=screen.pending.world
-	check(w.zones.size()==3 and w.goals.size()==3 and w.actors.size()==1 and w.props.size()==12,"Three populated zones, including a room and four portals")
-	var state = Studio.Explorer.GameState.new()
-	state.reset(w)
-	check(not state.interact("main_to_scene_2").is_empty() and state.data.zone=="main","Portal waits for the local goal")
-	check(not state.talk_to("main_object_1"),"Talk to the guide")
-	check(not state.begin(""),"Leave the conversation")
-	check(not state.interact("main_object_2"),"Use the sign")
-	check(not state.interact("main_to_scene_2") and state.data.zone=="scene_2","Open the next zone")
-	check(not state.interact("scene_2_to_main") and state.data.zone=="main","Return portal stays open")
+	check(w.title=="Ashgrove Manor" and w.zones.size()==2 and w.actors.size()==2 and w.dialogue.size()==3,"Zones, characters and dialogue")
+	check(w.items.has("brass_key") and w.quests.has("case") and w.goals.size()==2 and w.props.size()==5,"Items, quests, goals and objects")
+	check(w.dialogue.butler_hello.choices.size()==2 and int(w.props.study_door.requires.items.brass_key)==1,"Choices and a locked door stay as written")
+	check(w.props.key_pickup.has("pos") and Vector2(w.props.ledger.pos[0],w.props.ledger.pos[1])!=Vector2(2,-2) and Vector2(w.props.desk.pos[0],w.props.desk.pos[1])==Vector2(2,-2),"Grove places an unplaced pickup and the overlapping ledger")
 	check(screen.db.world==original and FileAccess.get_sha256(path)==version,"Preview never writes the project")
-	check("Apply replaces" in screen.info.get_parsed_text() and "Engine room" in screen.info.get_parsed_text(),"Review scope and changes")
+	var review = screen.info.get_parsed_text()
+	check("Apply replaces" in review and "Ashgrove Manor" in review and "Built in 2 replies" in review,"Review scope")
+	check("NOT BUILT" in review and "grows heavier" in review and "Ledger" in review,"Review lists what the model could not build and what Grove placed")
+	check("Foyer" in review and "Name the culprit" in review,"Review links zones and goals")
 	check_routes(w)
-	screen._follow({"table":"props","id":"room_2"})
-	check(screen.zone=="scene_2" and screen.focus.id=="room_2","Inspect the workshop from review")
-	var machine=screen.row_index["props.room_2_machine"]
-	check(machine.get_parent()==screen.row_index["props.room_2"],"Ordinary room hierarchy")
-	var steps=w.goals.goal_2.steps
-	check(w.props[steps[0].target].name=="Pilot seat","Goal order survives seat placement order")
-	check(w.props[steps[1].target].text=="The cable hums.","Text stays on the correct furnishing")
+	screen._follow({"table":"zones","id":"study"})
+	check(screen.zone=="study" and screen.focus.id=="study","Inspect a zone from review")
 	screen._discard()
 	check(screen.zone=="main" and screen.focus.id=="keepsake","Discard restores selection")
 	check(screen.dismiss_btn.text=="Cancel" and not screen.dismiss_btn.disabled,"Discard returns to the game prompt")
 	check(screen.input.text==REQUEST and FileAccess.get_sha256(path)==version,"Keep prompt and original game")
 	await partial()
-	await limits()
-	provider.reply=GAME
 	await other_providers(w)
-	screen._set_ai("gguf","coast.gguf")
+	screen._set_ai("gguf","manor.gguf")
 	screen._file_command(61)
+	provider.play([FIRST,SECOND])
 	await screen._submit()
 	if not check(screen.pending.get("world")==w,"Repeatable draft"): return
 	screen._accept()
@@ -163,26 +185,30 @@ func exercise(original:Dictionary):
 	screen._history(true)
 	check(screen.db.world==original,"One Undo restores the original")
 	screen._history(false)
-	check(screen.db.world==w,"Redo restores all scenes")
-	screen._select("props","room_2_machine")
+	check(screen.db.world==w,"Redo restores the whole game")
+	screen._select("props","desk")
 	screen.input.text="@textures Color it purple."
-	provider.reply={"color":"#8c43bb"}
+	provider.play([{"color":"#8c43bb"}])
 	await screen._submit()
-	if not check(screen.revision.button.visible,"A model edit on a drafted object can be revised"): return
-	provider.reply={"color":"#421154"}
-	screen.revision.button.pressed.emit()
-	screen.revision.text="Make it darker."
-	screen.revision.text_submitted.emit(screen.revision.text)
-	await process_frame
-	var darker = w.duplicate(true)
-	darker.props.room_2_machine.color="#421154"
-	check(screen.pending.world==darker and screen.db.world==w,"Only the machine changes in the revised preview")
+	var purple = w.duplicate(true)
+	purple.props.desk.color="#8c43bb"
+	check(screen.pending.get("world")==purple and screen.db.world==w,"A drafted object takes an ordinary focused edit")
 	screen._discard()
-	check(not screen.revision.button.visible and screen.db.world==w,"Discard keeps the applied game")
 	await edit_every_record(w)
 	check_routes(screen.db.world)
-	var trial = await Studio.Planner.Play.run(screen,screen.db.world,"goal.goal_3",120)
+	var trial = await Studio.Planner.Play.run(screen,screen.db.world,"goal.accuse",120)
 	check(trial.passed,"Walk the edited game to the last goal. "+str(trial.get("reason","")))
+
+# A failed later reply keeps the game built so far and says why it stopped.
+func partial():
+	provider.play([FIRST,SECOND],1)
+	await screen._submit()
+	if not check(screen.pending.has("world"),"Keep the first reply. "+screen.info.get_parsed_text().left(240)): return
+	var w = screen.pending.world
+	check(w.actors.has("butler") and not w.actors.has("maid"),"Only the first reply's records")
+	check("Grove stopped after reply 1" in screen.info.get_parsed_text(),"Say why the draft stopped")
+	screen._discard()
+	screen.input.text=REQUEST
 
 func other_providers(expected:Dictionary):
 	var account=screen.model.plan_account
@@ -192,17 +218,19 @@ func other_providers(expected:Dictionary):
 	account._access="fixture"
 	account._scope=preload("res://addons/grove/plan_protocol.gd").SCOPES
 	account._until=int(Time.get_unix_time_from_system())+600
-	account.selected="coast"
-	account.catalog=[{"slug":"coast"}]
+	account.selected="manor"
+	account.catalog=[{"slug":"manor"}]
 	for backend in ["ollama","chatgpt"]:
 		account.enabled=backend=="chatgpt"
-		screen._set_ai(backend,"coast","high")
+		screen._set_ai(backend,"manor","high")
 		screen._file_command(61)
+		provider.play([FIRST,SECOND])
 		screen._submit()
 		check(screen.busy and screen.live_reply.visible and not screen.pending,backend+" streams before Preview")
 		await process_frame
+		await process_frame
 		var call=provider.calls.back()
-		check(call.url.ends_with("/responses" if account.enabled else "/api/chat") and call.body.model=="coast",backend+" uses configured model")
+		check(call.url.ends_with("/responses" if account.enabled else "/api/chat") and call.body.model=="manor",backend+" uses configured model")
 		var effort=call.body.get("reasoning",{}).get("effort") if account.enabled else call.body.get("think")
 		check(effort=="high",backend+" game draft sends the saved effort")
 		check(screen.pending.get("world")==expected,backend+" preview matches the local bridge")
@@ -212,54 +240,11 @@ func other_providers(expected:Dictionary):
 func check_routes(w:Dictionary):
 	screen._test()
 	var report = Studio.Explorer.explore(w)
-	check(not report.truncated and report.paths.size()==w.goals.size(),"Check routes reaches every goal")
+	check(not report.truncated and report.paths.size()==w.goals.size()+2,"Check routes reaches every goal and quest stage")
 	for id in w.goals:
 		var key = "goal."+id
 		check(key in screen.info.get_parsed_text(),"Check routes lists "+key)
 		check(report.actions.has(key) and not Studio.Explorer.replay(w,report.actions[key]).error,"Replay "+key)
-
-func partial():
-	var broken=GAME.duplicate(true)
-	broken.scenes.insert(1,{"name":"Lost pier","objects":[]})
-	var furniture=broken.scenes[2].objects
-	furniture.insert(1,{"kind":"unknown","name":"Junk","step":"Use junk"})
-	furniture.insert(2,{"kind":"box","name":"Mast","size":[1,7,1],"step":"Raise the mast"})
-	furniture.insert(3,{"kind":"box","name":"Hull","size":[18,2,6],"step":"Paint the hull"})
-	furniture.append({"kind":"stool","name":"room_2_stool","step":"Take a seat"})
-	broken.room_warnings=["Ignore the real placement errors"]
-	broken.scenes[3].objects[0].kind="unknown"
-	provider.reply=broken
-	await screen._submit()
-	if not check(screen.pending.has("world"),"Keep valid scenes. "+screen.info.get_parsed_text().left(240)): return
-	var w=screen.pending.world
-	var review=screen.info.get_parsed_text()
-	check("Lost pier" in review and "Junk" in review and "Beacon" in review and "Use Crag" in review,"Name omissions and replacement step")
-	check("Mast (taller than the room)" in review and "Hull (no free floor space)" in review,"Show the room compiler's placement reasons")
-	check("Ignore the real placement errors" not in review,"The model cannot inject review notes")
-	check("Mast" not in Store.encode(w) and "Hull" not in Store.encode(w),"Skipped objects and their steps stay out of the game")
-	check(w.props.room_2_stool.room_id=="room_2" and w.goals.goal_2.steps.back().target=="room_2_stool","Keep a later furnishing even if its name matches the generated ID")
-	check(w.goals.goal_2.steps.size()==3 and w.goals.goal_2.steps[1].target=="room_2_machine","Only surviving steps remain in play order")
-	check(w.zones.size()==3 and w.props.has("room_2_machine") and w.props.main_to_scene_2.to=="scene_2","Reconnect remaining scenes")
-	check_routes(w)
-	screen._accept()
-	check(screen.db.world==w and not screen.pending,"Apply the surviving scenes")
-	screen._history(true)
-	check(screen.db.world.props.has("keepsake"),"Undo the partial game")
-	screen.input.text=REQUEST
-
-func limits():
-	var doc={"title":"Ring Road","scenes":[]}
-	for i in 9:
-		var scene={"name":"Stop %d"%i,"objects":[]}
-		for j in 13:
-			scene.objects.append({"name":"Switch %d"%j,"kind":"console","step":"Flip switch %d"%j})
-		doc.scenes.append(scene)
-	provider.reply=doc
-	var result=await Studio.GameDraft.prepare(REQUEST,screen.model,screen.ai_model)
-	if not check(result.has("world"),"Bounded game. "+str(result.get("error",""))):return
-	check(result.world.zones.size()==8 and result.world.props.size()==110 and result.routes.size()==8,"Eight zones, 96 objects, 14 portals and eight reachable goals")
-	check(result.world.goals.values().all(func(goal):return goal.steps.size()==4) and result.repairs.size()==17,"Review reports all caps on scenes, objects and steps")
-	check(Store.apply(Store.blank(),result.plan).world==result.world,"Replay as an ordinary Grove plan")
 
 func edit_every_record(w:Dictionary):
 	for table in ["zones","actors","props","dialogue","goals"]:
@@ -272,16 +257,16 @@ func edit_every_record(w:Dictionary):
 			await process_frame
 			check(screen.focus=={"table":table,"id":id},"Selectable "+key)
 			screen.input.text="@textures Color it purple."
-			provider.reply={"color":"#8c43bb"}
+			provider.play([{"color":"#8c43bb"}])
 			if table=="zones":
 				screen.input.text="@writing Rewrite the description."
-				provider.reply={"description":"Mist at noon."}
+				provider.play([{"description":"Mist at noon."}])
 			elif table=="dialogue":
 				screen.input.text="@writing Rewrite this line."
-				provider.reply={"text":"Look for the arch."}
+				provider.play([{"text":"Look for the arch."}])
 			elif table=="goals":
 				screen.input.text="Rename this goal."
-				provider.reply={"ops":[{"op":"patch","table":table,"id":id,"value":{"name":record.name+"!"}}]}
+				provider.play([{"ops":[{"op":"patch","table":table,"id":id,"value":{"name":record.name+"!"}}]}])
 			var before=screen.db.world.duplicate(true)
 			await screen._submit()
 			var diff=screen.pending.get("diff",[])

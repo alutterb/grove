@@ -346,11 +346,13 @@ Allowed permissions override all examples and schemas above: %s.
 		task+="Optional fields on actors: rig, voice. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
 		if scope.get("single_object",false)==true:
 			task+=("Change only %s/%s, or create one new prop.\n" % [focus.table,focus.id]) if focus else "Create one new prop.\n"
-		else:
+		elif not scope.has("game"):
 			task+="You have at most 256 operations, so build the most important parts first.\n"
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
 		task+=_floors(text,w,_target(w,scope,role))
+	# A game draft supplies its own rules and the game built so far.
+	if scope.has("game"): return task + scope.game + "Request: " + text
 	return task + "Project data (relevant_records are [table,id,value]): " + _context(text,w,scope) + "\nRequest: " + text
 
 static func prompt(text:String,w:Dictionary,scope:Dictionary,role:String="auto") -> String:
