@@ -68,7 +68,7 @@ Model proposals in Studio (including proposals returned from **Component lab**) 
 5. As the revision runs, Grove locks **Apply**, **Discard**, and **Revise**, streams the live view, and shows **Cancel**. If you click **Cancel** or the model returns an error or invalid proposal, Grove keeps the last valid preview and your editable note so you can retry, apply the prior preview, or discard.
 6. Once a revision passes validation, Grove replaces the preview and keeps any save-compatibility toggle you set. Click **Apply** to save the final result as one **Undo** step, or click **Discard** to restore the original world, selection, and camera.
 
-Offline commands, sample imports, plan reviews, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) (without a **Cancel** button).
+Offline commands, sample imports, plan reviews, general-model changes kept over more than one reply, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) (without a **Cancel** button).
 
 ## Draft a game
 
