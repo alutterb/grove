@@ -43,13 +43,6 @@ func _go():
 	var before = w.duplicate(true)
 	for k in Model.roles():
 		_check(not Model._config(k).has("error"), "valid role "+k)
-	for pair in [
-		["Give it a rusty metal texture","textures"],["Write a line about the town","writing"],
-		["Make it say “rust in our veins”","writing"],["Add a wooden crate","level"],
-		["Make it smaller","modeling"],["Make it twice as big","modeling"],["Give the keeper a patrol","animation"],
-		["Make the mood horror","lighting"],["Give me a quest with two choices","quests"],
-		["Add a wandering drone","combat"],["Add a portal to the mine","gameplay"]]:
-		_check(Model.role_for(pair[0],{}) == pair[1],"route "+pair[0])
 	var edit = _patch(LINE,{"text":"Ready?"})
 	_check(Model.authorize(edit,"writing") == "","writer text")
 	_check(Model.authorize(edit,"textures") != "","artist cannot edit lines")
@@ -61,27 +54,27 @@ func _go():
 		_check(Model.authorize({"ops":malformed},"general") != "","malformed "+str(malformed))
 	_check(Model.authorize({"ops":[{"op":"project","value":{"theme":{"mood":"horror"}}}]},"lighting") == "","lighting")
 	_check(Model.authorize({"ops":[{"op":"project","value":{"start":"other"}}]},"lighting") != "","lighting cannot change spawn")
-	var prepared = Model.prompt("Give it a rusty metal texture",w,PROP)
+	var prepared = Model.prompt("@textures Give it a rusty metal texture",w,PROP)
 	_check("material artist" in prepared and "narrative designer" not in prepared and "philosophical" in prepared and "props/chest" in prepared,"clipboard brief")
 	var fake = Mock.new()
 	root.add_child(fake)
-	var a = await fake.request("Set texture to stone.",w,PROP)
+	var a = await fake.request("@textures Set texture to stone.",w,PROP)
 	_check(a == _patch(PROP,{"texture":"stone"}),"local patch normalized")
 	_check(not fake.sent.is_empty() and fake.sent[0].model == "local:latest" and "material artist" in fake.sent[0].messages[0].content,"local system role")
-	_check((await fake.request("Set texture to stone.",w,PROP,"auto","remote")).has("error"),"reject cloud")
+	_check((await fake.request("@textures Set texture to stone.",w,PROP,"auto","remote")).has("error"),"reject cloud")
 	fake.out = '{"text":"Welcome home."}'
-	_check((await fake.request("Write a line",w,ACTOR,"auto","writer.gguf")) == _patch(LINE,{"text":"Welcome home."}),"linked line")
+	_check((await fake.request("@writing Write a line",w,ACTOR,"auto","writer.gguf")) == _patch(LINE,{"text":"Welcome home."}),"linked line")
 	_check(fake.sent[-1].model == "writer.gguf" and "narrative designer" in fake.sent[-1].system,"bridge system role")
 	fake.out = '{"texture":"stone","damage":12}'
-	_check((await fake.request("Set texture to stone",w,PROP)).has("error"),"out of scope edit")
+	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"out of scope edit")
 	fake.out = '{"ops":[{"op":"patch","table":"props","id":"other","value":{"texture":"stone"}}]}'
-	_check((await fake.request("Set texture to stone",w,PROP)).has("error"),"cannot redirect operation")
+	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"cannot redirect operation")
 	fake.out = '{"patrol":[[1,2],[3,3]]}'
-	_check((await fake.request("Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"preserve patrol coordinates")
+	_check((await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"preserve patrol coordinates")
 	fake.out = '{"patrol":[[1,2],[4,3]]}'
-	_check(not (await fake.request("Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"matching patrol coordinates")
+	_check(not (await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"matching patrol coordinates")
 	fake.out = "bad json"
-	_check((await fake.request("Set texture to stone",w,PROP)).has("error"),"reject malformed response")
+	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"reject malformed response")
 	fake.queue_free()
 	var args = OS.get_cmdline_user_args()
 	if "--live" in args:
@@ -90,10 +83,10 @@ func _go():
 		else:
 			var model = Model.new()
 			root.add_child(model)
-			var words = await model.request('Set the dialogue to "The lock remembers."',w,LINE,"auto",args[1])
+			var words = await model.request('@writing Set the dialogue to "The lock remembers."',w,LINE,"auto",args[1])
 			print("Live Writing ",args[1]," ",words)
 			_check(words == _patch(LINE,{"text":"The lock remembers."}),"exact line")
-			var texture = await model.request("Set texture to rust.",w,PROP,"auto",args[2])
+			var texture = await model.request("@textures Set texture to rust.",w,PROP,"auto",args[2])
 			print("Live Textures ",args[2]," ",texture)
 			_check(texture == _patch(PROP,{"texture":"rust"}),"rust only")
 			await _sample(model,args[1],args[2])
@@ -111,12 +104,12 @@ func _sample(model, writer:String, artist:String):
 	if error: return
 	var world = project.world.duplicate(true)
 	for step in [
-		["actors","mara",'Set the dialogue to "The lock remembers."',writer,"dialogue","hello",{"text":"The lock remembers."}],
-		["props","drum","Set texture to rust.",artist,"props","drum",{"texture":"rust"}],
-		["enemies","watcher","Set health to 60 and damage to 14.",writer,"enemies","watcher",{"hp":60.0,"damage":14.0}],
-		["props","drum","Make it twice as big.",writer,"props","drum",{"scale":2.0}],
-		["actors","ivo","Make him patrol from (1,2) to (4,3).",writer,"actors","ivo",{"patrol":[[1.0,2.0],[4.0,3.0]]}],
-		["actors","mara","Write an ominous line about a dying signal.",writer,"dialogue","hello",{}]
+		["actors","mara",'@writing Set the dialogue to "The lock remembers."',writer,"dialogue","hello",{"text":"The lock remembers."}],
+		["props","drum","@textures Set texture to rust.",artist,"props","drum",{"texture":"rust"}],
+		["enemies","watcher","@combat Set health to 60 and damage to 14.",writer,"enemies","watcher",{"hp":60.0,"damage":14.0}],
+		["props","drum","@modeling Make it twice as big.",writer,"props","drum",{"scale":2.0}],
+		["actors","ivo","@animation Make him patrol from (1,2) to (4,3).",writer,"actors","ivo",{"patrol":[[1.0,2.0],[4.0,3.0]]}],
+		["actors","mara","@writing Write an ominous line about a dying signal.",writer,"dialogue","hello",{}]
 	]:
 		var scope = {"table":step[0],"id":step[1]}
 		var before = world.duplicate(true)

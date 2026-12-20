@@ -1355,7 +1355,10 @@ func _model_preview(request:Dictionary):
 	_controls()
 
 func _prepare_external(s:String,role:String):
-	if role == "auto": role = Model.role_for(s,focus,db.world)
+	if role == "auto":
+		var named = Model.named_role(s)
+		role = named.role
+		s = named.text
 	request_context = {"role":role,"text":s,"focus":focus.duplicate(),"prompt":Model.prompt(s,db.world,focus,role),"stamp":db.revision}
 	_controls()
 	_open_right("EXTERNAL MODEL   /   "+role.to_upper())

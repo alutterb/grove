@@ -43,7 +43,6 @@ func _run():
 	var before=w.duplicate(true)
 	var focus=Model._target(w,WHO,"rigging")
 	for pair in REQUESTS:
-		_check(Model.role_for(pair[0],WHO)=="rigging","Route "+pair[0])
 		var query=Production.query(pair[0],w,focus,"rig")
 		_check(not "motion" in query and not "salute" in query,"No motion snapshot in model context")
 		_check(not "pilot" in query and pair[1].keys()[0] in query,"Small schema for one parameter")
@@ -63,7 +62,7 @@ func _run():
 		var model=Model.new()
 		root.add_child(model)
 		for pair in REQUESTS:
-			var plan=await model.request(pair[0],w,WHO,"auto",args[1])
+			var plan=await model.request(pair[0],w,WHO,"rigging",args[1])
 			var field=pair[1].keys()[0]
 			var actual=plan.get("error","No edit")
 			if plan.has("ops"): actual=plan.ops[0].get("value",{}).get("rig",{}).get(field)

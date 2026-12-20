@@ -58,7 +58,6 @@ func _run():
 		var command=task[3]
 		assignments.append("@%s %s: %s" % task.slice(0,3))
 		commands.append(command)
-		expect(Model.role_for(task[2],scope)==role and Model.role_for(command,scope)==role,"automatic routing "+role)
 		expect(not Model._config(role).has("error"),"configuration "+role)
 		var plan=Campaign.compile({"command":command},w,scope,role)
 		expect(not plan.has("error") and not Model.authorize(plan,role) and not Model.check_scope(plan,scope,w,role),"authorized "+role+str(plan.get("error","")))
@@ -123,7 +122,6 @@ func _run():
 	var house={"table":"props","id":"haven"}
 	for feature in ["roof","trim","floor"]:
 		var command="Paint the "+feature+" of Haven red"
-		expect(Model.role_for(command,house)=="architecture","building palette routing "+feature)
 		var plan=Campaign.compile({"command":command},w,house,"architecture")
 		var painted=w.duplicate(true)
 		painted.props.haven.building[feature+"_color"]="#cd4135"

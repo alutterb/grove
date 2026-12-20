@@ -54,7 +54,6 @@ func run():
 	expect("world" in time and time.world.simulation.rate==1.25 and time.world.simulation.step==3,"merge clock subfields")
 	for entry in [["Autosave every 90 seconds",{},"continuity"],['Translate Crossing into fr as "Écoute."',line,"translation"],['Record fact harbor: Pia’s destination is "Summit" from props.log.text',{},"archivist"]]:
 		var role=entry[2]
-		expect(Model.role_for(entry[0],entry[1])==role,"routing "+role)
 		var plan=Campaign.compile({"command":entry[0]},w,entry[1],role)
 		expect(not plan.has("error") and Model.authorize(plan,role)=="","convert "+role+" "+str(plan.get("error","")))
 		if not plan.has("error"):

@@ -74,6 +74,7 @@ func room():
 	var saved = FileAccess.get_sha256(path)
 	var camera = screen.stage.pivot
 	provider.reply = ROOM
+	screen.input.text = "@structures "+ORIGINAL
 	await screen._submit()
 	var field = screen.revision
 	if not check(field.button.visible and not field.visible,"Revise appears for a model preview"): return
@@ -176,7 +177,7 @@ func focused():
 	var desk = screen.focused
 	desk._choose("sign")
 	provider.reply = {"text":"Open"}
-	desk.input.text = "Write a line on the sign."
+	desk.input.text = "@writing Write a line on the sign."
 	await desk._submit()
 	if not check(desk.revision.button.visible,"Focused model edit has Revise"): return
 	provider.reply = {"text":"Closed"}
@@ -188,3 +189,26 @@ func focused():
 	check(desk.session.pending.edits.sign.text=="Closed" and not desk.live_reply.visible,"Replace the focused preview")
 	desk._discard()
 	check(Store.read_world(path).world.props.sign.text=="Keep me.","Focused discard leaves the sign unchanged")
+	provider.sent.clear()
+	provider.reply = {"ops":[{"op":"patch","table":"props","id":"sign","value":{"text":"Fresh fish today."}}]}
+	desk.input.text = "Write a friendly line on the sign."
+	await desk._submit()
+	var asked = provider.sent[-1] if provider.sent else {}
+	var focused_prompt = asked.get("prompt","")
+	check("Build what the request describes" in asked.get("system","") and "Change only props/sign, or create one new prop" in focused_prompt and "256 operations" not in focused_prompt,"An unnamed focused edit asks the general model for one object")
+	if not check(desk.session.pending and desk.session.pending.edits.sign.text=="Fresh fish today.","An unnamed focused edit previews the sign. "+desk.error): return
+	desk._discard()
+	var stall = {"op":"put","table":"props","id":"stall","value":{"name":"Stall","zone":"main","kind":"box","pos":[3,3]}}
+	provider.reply = {"ops":[provider.reply.ops[0],stall]}
+	desk.input.text = "Write a friendly line on the sign."
+	await desk._submit()
+	check(not desk.session.pending and "Change one object per proposal" in desk.error,"An unnamed focused edit changes one object. "+desk.error)
+	check(Store.read_world(path).world.props.sign.text=="Keep me.","A rejected focused edit leaves the sign unchanged")
+	desk._choose("sign")
+	provider.reply = {"ops":[stall]}
+	desk.input.text = "Add a stall beside the sign."
+	await desk._submit()
+	check(desk.session.pending and desk.session.pending.edits.keys()==["stall"] and desk.session.pending.edits.stall.name=="Stall","An unnamed focused edit can create one new object while another is selected. "+desk.error)
+	desk._discard()
+	var full_prompt = Studio.Model.prompt("Write a friendly line on the sign.",Store.read_world(path).world,{"table":"props","id":"sign"})
+	check("256 operations" in full_prompt and "Change only props/sign" not in full_prompt,"The full editor's general model may edit several records")

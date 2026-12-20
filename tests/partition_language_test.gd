@@ -69,17 +69,14 @@ func _run():
 	expect(not Parts.config(first.world).get("monitor",false),"monitor hidden by default")
 	expect(_edit(blank,"Hide partition stats").has("error"),"hide cannot activate storage")
 	for line in ["Show partition stats","Show the partition monitor","Display the world partition statistics","Turn the partition overlay on"]:
-		expect(Model.role_for(line)=="partition","monitor routing "+line)
 		expect(_edit(target,line).get("world")==shown,"show preserves controls "+line)
 		expect(Brief.compile(line+".",target).get("world")==shown,"brief "+line)
 	for line in ["Hide partition stats","Disable the partition monitor","Turn off the world partition statistics","Switch the partition overlay off"]:
-		expect(Model.role_for(line)=="partition","monitor routing "+line)
 		expect(_edit(shown,line).get("world")==hidden,"hide preserves controls "+line)
 		expect(Brief.compile(line+".",shown).get("world")==hidden,"brief "+line)
 	expect(_edit(target,"Turn on partitioning").get("world")==target,"enabling preserves settings")
 	expect(_edit(blank,"Use 48-metre partitions\nSet the partition cache to 12 pages\nPrefetch 2 rings of partitions\nLimit each page to 256 KiB").get("world")==target,"alternate phrasings")
 	for command in ["Turn world partitioning on","Switch world partitioning off","Split my world into 16-meter regions","Use 48-metre partitions","Use an 8-page cache","Use a 4-page partition cache","Prefetch 2 rings of world partitions","Disable partition prefetching","Set page limit to 1024 KiB"]:
-		expect(Model.role_for(command)=="partition","storage intent "+command)
 		expect(_edit(blank,command).has("world"),"alternative command "+command)
 	var scene=Brief.compile("Enable streaming. Set cell size to 16 meters. Prefetch 3 rings. Build a gallery named Loft at (0, -10). Add a partition across Loft.",blank)
 	if not scene.has("world"):
@@ -92,9 +89,6 @@ func _run():
 	expected.partition=target.partition
 	var mixed=_edit(w,"\n".join(COMMANDS))
 	expect(mixed.get("world")==expected,"streaming and room partition unaffected")
-	expect(Model.role_for("Add a partition across Loft",{"table":"props","id":"loft"})=="architecture","room partition routing")
-	expect(Model.role_for("Prefetch 2 rings")=="simulation","model streaming routes independently")
-	expect(Model.role_for('Make Loft say "Disable world partitioning"')=="writing","quoted words stay in dialogue")
 	for entry in [["Set partition size to %d m",8,256],["Cache %d world pages",1,64],["Prefetch %d partition rings",0,4],["Set page budget to %d KiB",64,4096]]:
 		for n in [entry[1],entry[2]]: expect(_edit(w,entry[0]%n).has("world"),entry[0]%n)
 		for n in [entry[1]-1,entry[2]+1]: expect(_edit(w,entry[0]%n).has("error"),"reject "+entry[0]%n)
@@ -108,7 +102,6 @@ func _run():
 	var role="partition"
 	expect(not Model._config(role).has("error"),"partition role configured")
 	for line in COMMANDS+["Partition the world","Disable world partitioning","Set the world page cache to 12 pages","Use 32 meter partitions"]:
-		expect(Model.role_for(line,scope)==role,"route "+line)
 		var plan=Campaign.compile({"command":line},w,scope,role)
 		expect(not plan.has("error") and not Model.authorize(plan,role) and not Model.check_scope(plan,scope,w,role),"restricted scope "+line)
 		expect(Model.authorize(plan,"simulation")!="","isolate from simulation")
@@ -116,13 +109,12 @@ func _run():
 	expect(Model.authorize(English.plan("Enable streaming",w),role)!="","cannot change streaming")
 	for bad in [{"command":"Rename Main to Loft"},{"command":"Cache 3 world pages\nEnable combat"},{"command":"Disable streaming"},{"command":"Cache 8 world pages","op":"remove"},{"ops":[]},{"command":"Add an actor named Val at (1, 2)"}]:
 		expect("error" in Campaign.compile(bad,w,{},role),"reject unrelated or compound reply")
-	var external=Model.prompt("Cache 3 world pages",expected,scope)
+	var external=Model.prompt("Cache 3 world pages",expected,scope,"partition")
 	expect('"cache":12' in external and '"partition"' in external and "Loft" not in external,"external prompt is settings only")
 	var stub=Replies.new()
 	root.add_child(stub)
 	var requests=[]
 	for request in REQUESTS:
-		expect(Model.role_for(request)=="partition","free-form intent "+request)
 		requests.append("@partition world: "+request)
 	stub.commands=COMMANDS.slice(1)
 	var team=await Brief.team("\n".join(requests),w,{},stub)

@@ -202,7 +202,7 @@ func exercise_thinking(provider:String,expected_world:Dictionary,effort:=""):
 func exercise_room_and_ops():
 	configure("ChatGPT")
 	screen._select("props","box")
-	screen.input.text = "Turn this cube into an observatory named Stargazer with a star chart table and a stool."
+	screen.input.text = "@structures Turn this cube into an observatory named Stargazer with a star chart table and a stool."
 	screen._submit()
 	var peer = await connection(true)
 	if not peer: return
@@ -244,7 +244,7 @@ func exercise_room_and_ops():
 	# Command steps stream via GGUF.
 	configure("GGUF")
 	screen._select("props","box")
-	screen.input.text = "Build a 10 by 8 gallery room named Hall at (0, -8)."
+	screen.input.text = "@structures Build a 10 by 8 gallery room named Hall at (0, -8)."
 	screen._submit()
 	peer = await connection(true)
 	if not peer: return
@@ -327,7 +327,7 @@ func run():
 	var before = screen.db.world.duplicate(true)
 	var revision = FileAccess.get_sha256(path)
 	configure("Ollama")
-	screen.input.text = "Write a line on this sign."
+	screen.input.text = "@writing Write a line on this sign."
 	screen.model.text_delta.disconnect(screen._stream_text)
 	await cancel_wait("Ollama",false,false)
 	await single({"message":{"content":RAW},"done":true},false)
@@ -367,7 +367,7 @@ func run():
 	await exercise_room_and_ops()
 	configure("ChatGPT")
 	screen._select("props","sign")
-	screen.input.text = "Write a line on this sign."
+	screen.input.text = "@writing Write a line on this sign."
 	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
 	check(screen.db.world==before and FileAccess.get_sha256(path)==revision,"No edit before Apply")

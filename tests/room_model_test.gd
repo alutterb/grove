@@ -45,13 +45,8 @@ func _run():
 	w.props.object_1={"name":"Object 1","kind":"box","pos":[-5,-8],"zone":"main","yaw":90,"elevation":2,"box_size":[14,5,12],"text":"Keep this inscription."}
 	w.props.object_1_planter={"name":"Unrelated","kind":"box","pos":[20,21],"zone":"main"}
 	var before=w.duplicate(true)
-	for sentence in [REQUEST,"Turn it into a medieval tavern.","Make this cube into a textile conservation room with a lamp.","Transform this into an underwater listening room with a custom mesh."]:
-		check(Model.role_for(sentence,FOCUS,w)=="structures","route "+sentence)
-	check(Model.role_for('Make it say "Turn this cube into a room".',FOCUS,w)=="writing","ignore quoted instructions")
-	check(Model.role_for("Turn it into a sphere.",FOCUS,w)=="modeling","ordinary object conversion")
-	check(Model.role_for("Assemble a lamp from named parts.",FOCUS,w)=="sculpting","ordinary prop assembly")
-	check('"commands"' in Model.prompt("Build a ramp named Path at (2, 1).",w,FOCUS),"preserve structures commands")
-	var external=Model.prompt(REQUEST,w,FOCUS)
+	check('"commands"' in Model.prompt("Build a ramp named Path at (2, 1).",w,FOCUS,"structures"),"preserve structures commands")
+	var external=Model.prompt(REQUEST,w,FOCUS,"structures")
 	check("only the items the designer names" in external and "furnish or decorate" in external,"Limit the room to the requested contents")
 	check("Use []" in external and "Match the requested counts" in external,"Avoid adding a preset to a bare room")
 	for expected in ['"room"','"items"','"id":"object_1"','"box_size":[14,5,12]',"assembly","parts",w.theme.notes,REQUEST]:
@@ -65,12 +60,12 @@ func _run():
 	var local=Local.new()
 	root.add_child(local)
 	local.replies=[RESPONSE,RESPONSE]
-	check(await local.request(REQUEST,w,FOCUS)==result,"automatic Ollama proposal")
+	check(await local.request("@structures "+REQUEST,w,FOCUS)==result,"automatic Ollama proposal")
 	check(await local.request(REQUEST,w,FOCUS,"structures","fixture.gguf")==result,"explicit GGUF proposal")
 	var query=local.sent[0].messages[1].content
 	check(query in external and query==local.sent[1].prompt,"shared design schema")
 	local.plan_account=Cloud.new()
-	check(await local.request(REQUEST,w,FOCUS)==result,"ChatGPT proposal")
+	check(await local.request("@structures "+REQUEST,w,FOCUS)==result,"ChatGPT proposal")
 	check(local.plan_account.sent[0][1]==query,"shared ChatGPT prompt")
 	local.plan_account.enabled=false
 	if proposal.has("world"):
@@ -103,16 +98,16 @@ func _edits(local:Local,w:Dictionary,draft:Dictionary,result:Dictionary):
 	if not injector:return
 	var target={"table":"props","id":injector}
 	local.replies=[{"color":"#0055dd"}]
-	var updated=Store.apply(draft,await local.request("Paint it blue.",draft,target))
+	var updated=Store.apply(draft,await local.request("@textures Paint it blue.",draft,target))
 	check(updated.has("world") and updated.world.props[injector].color=="#0055dd" and Store.compare(draft,updated.world).size()==1,"one editable prop")
 	var redirect={"ops":[{"op":"patch","table":"props","id":FOCUS.id,"value":{"pos":[0,0]}}]}
 	local.replies=[redirect]
-	check((await local.request("Move it left.",draft,target)).has("error"),"movement cannot redirect to the room")
+	check((await local.request("@level Move it left.",draft,target)).has("error"),"movement cannot redirect to the room")
 	check(Model.structure_plan(RESPONSE,draft,target).has("error"),"cannot consume a generated assembly as a blank box")
 	var swap="Turn this into a desk."
-	check(Model.role_for(swap,target,draft)=="structures" and '"item"' in Model.prompt(swap,draft,target),"single object replacement")
+	check('"item"' in Model.prompt(swap,draft,target,"structures"),"single object replacement")
 	local.replies=[{"item":{"kind":"desk","name":"Field desk"}}]
-	var swapped=Store.apply(draft,await local.request(swap,draft,target))
+	var swapped=Store.apply(draft,await local.request("@structures "+swap,draft,target))
 	check(swapped.has("world"),"switch one furnishing "+str(swapped.get("error","")))
 	if swapped.has("world"):
 		var changed=swapped.world.props[injector]
@@ -122,7 +117,7 @@ func _edits(local:Local,w:Dictionary,draft:Dictionary,result:Dictionary):
 		var again=INJECTOR.duplicate(true)
 		again.erase("pos")
 		local.replies=[{"item":again}]
-		var restored=Store.apply(swapped.world,await local.request("Replace it with a mist injector.",swapped.world,target))
+		var restored=Store.apply(swapped.world,await local.request("@structures Replace it with a mist injector.",swapped.world,target))
 		check(restored.has("world") and restored.world.props[injector].mesh.design.title=="Mist injector","custom replacement")
 	check(Model.structure_plan({"item":{"kind":"desk","pos":[9,9]}},draft,target,swap).has("error"),"replacement cannot redirect location")
 	check(Model.structure_plan(redirect,draft,target,swap).has("error"),"replacement cannot redirect selection")
@@ -148,7 +143,7 @@ func _other_settings(local:Local,w:Dictionary):
 		var text="Use this cube as an "+setting[0]+" with a "+setting[1]+" and a "+setting[2]+"."
 		var response={"room":{"type":setting[0],"items":[shape.merged({"name":setting[1]}),shape.merged({"name":setting[2]}),{"kind":"box","name":"Platform","size":[2,.2,1]}]}}
 		local.replies=[response]
-		var plan=await local.request(text,blank,FOCUS)
+		var plan=await local.request("@structures "+text,blank,FOCUS)
 		var result=Store.apply(blank,plan)
 		check(result.has("world") and plan.get("ops",[]).size()==4,"independent custom pieces in "+setting[0]+" "+str(result.get("error","")))
 		if not result.has("world") or plan.ops.size()!=4:continue
@@ -168,7 +163,7 @@ func _crowded_room(local:Local,w:Dictionary):
 		{"kind":"box","name":"Cabinet","size":[5,2,1]},
 		{"kind":"stool"}]}}
 	local.replies=[response]
-	var plan=await local.request(REQUEST,w,FOCUS)
+	var plan=await local.request("@structures "+REQUEST,w,FOCUS)
 	var result=Store.apply(w,plan)
 	check(result.has("world") and plan.get("ops",[]).size()==3,"Keep the desk and the later stool")
 	var warnings="\n".join(plan.get("room_warnings",[]))
@@ -193,7 +188,7 @@ func _bad_replies(local:Local,w:Dictionary):
 	for bad in [unrelated,{"command":"Paint Unrelated red."},{"room":[]},{"room":{}},{"room":RESPONSE.room,"ops":[]},{"room":{"items":[null]}},{"room":{"items":[{"kind":"box","mesh":{}}]}},{"room":{"items":[{"kind":"assembly","parts":[{},{}]}]}},{"room":{"items":[{"kind":"chair","id":"object_1_planter"}]}},{"room":{"items":[{"kind":"table","pos":[100,100]}]}}]:
 		check(Model.structure_plan(bad,w,FOCUS,REQUEST).has("error"),"invalid external design "+str(bad).left(60))
 		local.replies=[bad]
-		check((await local.request(REQUEST,w,FOCUS)).has("error"),"invalid local design")
+		check((await local.request("@structures "+REQUEST,w,FOCUS)).has("error"),"invalid local design")
 	check(Model.structure_plan(RESPONSE,w,{}).has("error"),"selection required")
 	check(Model.structure_plan(RESPONSE,w,{"table":"props","id":"missing"}).has("error"),"deleted cube")
 	for changed in [{"size":[3,1,-1]},{"parts":[{},{}]},{"inks":{"accent":"red"}},{"room_id":"unrelated"},{"script":"hidden"}]:

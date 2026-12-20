@@ -42,7 +42,7 @@ The page cache covers full prop records. The runtime also keeps a shared index a
 
 ## Use a local model
 
-After [configuring a model](MODELS.md), choose **AI team** and use explicit world assignments. The following requests were tested in succession against the gallery above.
+After [configuring a model](MODELS.md), send explicit world assignments as a team brief with `tools/direct.gd --mode team` ([command line](BRIEFS.md#use-the-same-workflow-from-a-terminal)). The following requests were tested in succession against the gallery above.
 
 ```text
 @partition world: Each world partition should be 48 meters wide.
@@ -52,8 +52,8 @@ After [configuring a model](MODELS.md), choose **AI team** and use explicit worl
 @partition world: Show the partition monitor during play.
 ```
 
-For a single request in **Local LLM**, select the current zone or the world and choose **Partition**. The specialist's entry in [grove.agents.json](../grove.agents.json) defines its model and system prompt. It proposes one English instruction for storage settings only. The local compiler checks ranges, merges the setting into the full configuration, and rejects attempts to change simulation, object records or file paths. Approve the proposed values after review. Free phrasing may require a retry.
+For a single request in the prompt bar, select the current zone or the world and start the prompt with `@partition`. The specialist's entry in [grove.agents.json](../grove.agents.json) defines its model and system prompt. It proposes one English instruction for storage settings only. The local compiler checks ranges, merges the setting into the full configuration, and rejects attempts to change simulation, object records or file paths. Approve the proposed values after review. Free phrasing may require a retry.
 
-AI team can combine independent page settings. Conflicting values for the same control stop the preview. To resolve a conflict, explicitly add `Keep the first proposal for partition.cache.` or `Keep the last proposal for partition.cache.` to the brief. The other controls are `partition.size`, `partition.prefetch`, `partition.page_kib` and `partition.monitor`. Use `partition` for conflicting on/off instructions.
+A team brief can combine independent page settings. Conflicting values for the same control stop the preview. To resolve a conflict, explicitly add `Keep the first proposal for partition.cache.` or `Keep the last proposal for partition.cache.` to the brief. The other controls are `partition.size`, `partition.prefetch`, `partition.page_kib` and `partition.monitor`. Use `partition` for conflicting on/off instructions.
 
 For repeatable checks, run `python3 tools/verify.py --only partition_language_test` from the project folder. Add `--live writer.gguf artist.gguf` with your loaded filenames to check local model replies against the full expected world. This test uses the first model for the four page requests and the monitor request.

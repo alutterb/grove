@@ -14,7 +14,7 @@ godot --headless --no-header --script tools/direct.gd -- --select props.rations 
 
 Use `--input /path/to/instructions.txt` for a batch. A full replay of `examples/last_relay.txt` starts in a new empty sky. Use `godot --headless --script tools/rebuild.gd` for the read-only byte-for-byte comparison against the example in the kit. The optional `-- --refresh-sample` rewrites the example JSON and never edits your game.
 
-To prepare a role-specific brief, use `--select actors.mara --prompt "Write a short greeting."`. Use `--text "Write a short greeting." --local writer.gguf` to ask a loaded model. To apply a model result without rerunning inference, store only the returned `plan` field in a JSON file and run with `--select actors.mara --role writing --ops /path/to/plan.json`. Inspect the diff and quest report. Add `--apply` and that preview’s hash to commit the same data. A command-line write is external to the open editor. Reload from disk before editing there.
+To prepare a role-specific brief, start the prompt with the role name, as in `--select actors.mara --prompt "@writing Write a short greeting."`. Without a leading `@name`, the brief is for the general model. Use `--text "Write a short greeting." --local writer.gguf` to ask a loaded model. To apply a model result without rerunning inference, store only the returned `plan` field in a JSON file and run with `--select actors.mara --role writing --ops /path/to/plan.json`. Inspect the diff and quest report. Add `--apply` and that preview’s hash to commit the same data. A command-line write is external to the open editor. Reload from disk before editing there.
 
 ## Change storage from English
 
