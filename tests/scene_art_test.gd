@@ -16,6 +16,7 @@ const Recovery=preload("res://addons/grove/recovery.gd")
 const Pack=preload("res://addons/grove/pack.gd")
 const Stage=preload("res://addons/grove/stage.gd")
 const SceneSync=preload("res://addons/grove/scene_sync.gd")
+const ZoneView=preload("res://addons/grove/zone_view.gd")
 const EVIL="user://scene_art_evil"
 var source="res://world/scene_art_test_%d"%OS.get_process_id()
 var folder="user://scene_art_%d"%OS.get_process_id()
@@ -94,6 +95,7 @@ func run():
 		schema(spec)
 		mounting(spec)
 		await stage(spec)
+		zone_view(spec)
 		await runtime(spec)
 		sync(spec)
 		recovery(spec)
@@ -229,6 +231,24 @@ func stage(spec:Dictionary):
 	check(entry.has("node") and entry.node.get_node_or_null("Scene")!=null,"Stage shows the scene")
 	check(entry.has("box") and entry.box.size.y>2,"Stage picks the scene by its meshes")
 	view.free()
+
+func zone_view(spec:Dictionary):
+	var view={"root":Node3D.new(),"zone":"","base":{},"known":{}}
+	var w=world_with(spec)
+	ZoneView.build(view,w,"main",Art.new())
+	var lamp=view.known.get("props.lamp")
+	var shown=lamp.find_child("Scene",true,false) if lamp else null
+	check(shown!=null,"the zone view shows the scene")
+	var body=lamp.find_child("Body",true,false) if lamp else null
+	check(body is MeshInstance3D and body.owner==lamp,"clicking the scene's mesh selects its handle")
+	# A re-pinned record changes the look, so the view builds a new model.
+	var first=shown.get_instance_id() if shown else 0
+	var next=w.duplicate(true)
+	next.props.lamp.mesh.size=[2,2,1]
+	ZoneView.build(view,next,"main",Art.new())
+	var rebuilt=view.known.get("props.lamp").find_child("Scene",true,false)
+	check(rebuilt!=null and rebuilt.get_instance_id()!=first and rebuilt.scale.is_equal_approx(Vector3(2,1,2)),"the zone view rebuilds changed art")
+	view.root.free()
 
 func runtime(spec:Dictionary):
 	var path=folder+"/play.json"

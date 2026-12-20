@@ -1,8 +1,12 @@
 @tool
 extends EditorPlugin
 const Studio = preload("res://addons/grove/studio.gd")
+const ZoneView = preload("res://addons/grove/zone_view.gd")
 const SceneSync = preload("res://addons/grove/scene_sync.gd")
+const VIEW_PATH = "res://world/grove_view.tscn"
 var screen
+# The zone view's state (see zone_view.gd), empty while the view is closed.
+var view = {}
 
 func _enter_tree():
 	# A headless import has no main screen or usable viewport.
@@ -18,19 +22,84 @@ func _setup_screen():
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_screen_changed.connect(_on_main_screen_changed)
+	scene_changed.connect(_on_scene_changed)
+	screen.godot_view_pressed.connect(_on_godot_view_pressed)
 
 func _on_main_screen_changed(screen_name: String):
-	if is_instance_valid(screen) and screen_name == _get_plugin_name():
+	if not is_instance_valid(screen): return
+	if screen_name == _get_plugin_name():
 		screen.check_disk()
-	SceneSync.on_screen(screen, screen_name)
+		SceneSync.boundary(screen)
+		_reconcile()
+	# Entering 3D only brings Grove's own changes into the view, so a visit
+	# to the Script or 2D screen keeps Godot's undo history for the view.
+	elif screen_name == "3D":
+		SceneSync.boundary(screen)
+		if _view_open() and (not is_same(screen.db.world, view.base) or screen.zone != view.zone):
+			_reconcile()
 
-# Runs before Godot writes a saved scene. Check after the save, so a
-# Ctrl+S on the art scene itself is seen.
+func _on_scene_changed(scene_root):
+	if not is_instance_valid(screen): return
+	if scene_root and scene_root.scene_file_path == VIEW_PATH and not (_view_open() and view.root == scene_root):
+		view = ZoneView.adopt(scene_root, screen.zone, get_undo_redo().get_object_history_id(scene_root))
+	SceneSync.boundary(screen)
+	_reconcile()
+
+# Godot calls this before it saves a scene (Ctrl+S, and the save before F5).
+# Edited art scenes are re-pinned first, so the rebuilt view shows them.
 func _apply_changes():
-	SceneSync.boundary.call_deferred(screen)
+	SceneSync.boundary(screen)
+	_reconcile()
 
+# Godot calls this before it runs the game. Returning false stops the run.
 func _build():
-	return SceneSync.boundary(screen) == ""
+	var reasons = []
+	var art = SceneSync.boundary(screen)
+	if art: reasons.append(art)
+	if _reconcile().get("held", false): reasons.append("Your Godot edits are not saved in Grove yet.")
+	if reasons.is_empty(): return true
+	EditorInterface.get_editor_toaster().push_toast("Grove stopped the run. " + " ".join(reasons), EditorToaster.SEVERITY_ERROR)
+	return false
+
+func _on_godot_view_pressed():
+	if _view_open():
+		_reconcile()
+		return
+	if not FileAccess.file_exists(VIEW_PATH):
+		var root = Node3D.new()
+		root.name = "GroveView"
+		var scene = PackedScene.new()
+		scene.pack(root)
+		root.free()
+		ResourceSaver.save(scene, VIEW_PATH)
+	EditorInterface.open_scene_from_path(VIEW_PATH)
+	EditorInterface.set_main_screen_editor("3D")
+
+func _view_open() -> bool:
+	return not view.is_empty() and is_instance_valid(view.root)
+
+# One editor boundary: commit the view's edits to Grove, rebuild the view and
+# tell the designer about anything Grove refused.
+func _reconcile() -> Dictionary:
+	if not is_instance_valid(screen): return {}
+	if not _view_open():
+		view = {}
+		screen.godot_btn.text = "Open in Godot"
+		return {}
+	screen.godot_btn.text = "Sync Godot"
+	var idle = not (screen.busy or screen.pending or screen.request_context or screen.focused or screen.db.failure)
+	var r = ZoneView.reconcile(view, screen.db, screen.stage.art, idle, screen.zone)
+	if r.committed or r.rebuilt:
+		get_undo_redo().clear_history(view.history, r.has_native_only)
+	if r.committed:
+		screen._refresh(true)
+	if r.notes:
+		var text = " ".join(r.notes)
+		screen._notify(("Saved Godot edits · " if r.committed else "") + text, screen.AMBER)
+		EditorInterface.get_editor_toaster().push_toast("Grove: " + text, EditorToaster.SEVERITY_WARNING)
+	elif r.committed:
+		screen._saved("Saved Godot edits", "%d object%s" % [r.ops.size(), "" if r.ops.size() == 1 else "s"])
+	return r
 
 func _exit_tree():
 	if not is_instance_valid(screen): return

@@ -1,6 +1,8 @@
 @tool
 extends Control
 ## Native Godot main screen. Also runs independently via studio.tscn.
+# The editor plugin opens or syncs the Godot zone view (zone_view.gd).
+signal godot_view_pressed
 const Saves=preload("res://runtime/saves.gd")
 const Locales=preload("res://runtime/locales.gd")
 const Lore=preload("res://runtime/lore.gd")
@@ -139,6 +141,7 @@ var submit_btn
 var apply_btn
 var dismiss_btn
 var play_btn
+var godot_btn
 var inspector_btn
 var external
 var file_menu
@@ -250,7 +253,7 @@ func _ready():
 	m.add_item("AI setup",55)
 	m.add_item("Specialist config",6)
 	m.add_item("Import GLB on selection...",21)
-	m.add_item("Use Godot scene on selection...",61)
+	m.add_item("Use Godot scene on selection...",62)
 	m.add_item("Prepare voices",20)
 	m.add_separator()
 	var tools_menu = PopupMenu.new()
@@ -275,6 +278,8 @@ func _ready():
 	_button(upper,"World",_toggle_tree,false,"Toggle world tree")
 	inspector_btn = _button(upper,"Details",_toggle_inspector)
 	play_btn = _button(upper,"▶   Play",_play,true,"Play saved scene")
+	if Engine.is_editor_hint():
+		godot_btn = _button(upper,"Open in Godot",func(): godot_view_pressed.emit(),false,"Move this zone's objects with Godot's 3D tools")
 	blocked = [file_menu,play_btn]
 	var work = _box(page,false,true,true,2)
 	outline = _card(work,PANEL,10,false,true)
@@ -626,6 +631,7 @@ func _controls():
 	var lock = busy or review or waiting
 	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
 	for b in blocked: b.disabled = lock
+	if godot_btn: godot_btn.disabled = focused != null or db.failure != ""
 	history_buttons[0].disabled = lock or db.history.is_empty()
 	history_buttons[1].disabled = lock or db.future.is_empty()
 	zone_pick.disabled = busy or waiting
@@ -1818,7 +1824,7 @@ func _file_command(i):
 		19: _production()
 		20: _prepare_voice()
 		21: _choose_glb()
-		61: _choose_scene()
+		62: _choose_scene()
 		22: _sample("signal_atlas")
 		23: _campaign()
 		24: _audit()

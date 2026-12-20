@@ -71,3 +71,28 @@ For custom geometry and room layouts beyond the offline furniture set, connect a
 5. If a model-built room includes furnishings that cannot fit, Grove keeps the room and every piece it can place. **Details** names each skipped item and states whether it lacked floor space or exceeded the room height. Offline explicit room commands still reject the whole request if a listed item cannot fit.
 6. To adjust the room before saving, click **Revise** beside **Discard** and **Apply**, enter a note such as `Make the chairs darker.`, and press **Enter** (or click **Revise** again). You can click an item inside the preview to inspect it before clicking **Revise**; Grove still revises the full room proposal. If you click **Cancel** or the model returns an invalid room, Grove keeps the last valid preview and your note. Click **Apply** to save the final room as one **Undo** step, **Revise** to make another change, or **Discard** to restore the original object and camera.
 7. After saving, select one item in the room to edit or revise it on its own, or open **AI setup** and click **No AI (offline)** to switch back to offline commands.
+
+## Move objects in Godot's 3D view
+
+In the full Godot editor, click **Open in Godot** in Grove's top toolbar. Godot opens `res://world/grove_view.tscn` on its 3D screen, with one node for each object, character and enemy in the zone Grove shows. Click a model in the viewport or a node in the Scene dock, then move, turn or scale it with Godot's own tools or the Inspector.
+
+Grove saves your Godot moves to `world/game.json` as one **Undo** step when you:
+
+- switch back to the Grove screen;
+- press **Ctrl+S**;
+- run the game with **F5** or Grove's **Play** button;
+- switch to another scene tab;
+- click **Sync Godot** in Grove's toolbar.
+
+Use Godot's **Ctrl+Z** before one of these steps and Grove's **Undo** after it. A visit to the Script or 2D screen keeps Godot's undo history. Switching to the 3D screen shows the edits you made in Grove since the last sync. If you float the 3D screen beside Grove, click **Sync Godot**, press **Ctrl+S** or run the game to save your moves.
+
+Grove stores position, height, a turn around the up axis and one even size. It puts the object back and explains why in the status bar when you:
+
+- tilt, stretch or mirror an object;
+- turn or resize a character or enemy, or lift an enemy;
+- move an object that Grove also moved since the last sync (Grove keeps its own placement);
+- delete an object's node (delete objects in Grove).
+
+Copies, scripts and nodes you add in Godot stay in the view scene and never ship with the game. While Grove is busy or shows a preview, or after another editor changes the world file, Grove keeps your moves in the view, and **F5** refuses to start the game until Grove can save them.
+
+Run the game with **F5**, not **F6**: the view scene holds only placement nodes. Grove rebuilds the view from the world, so git ignores the file. **Open in Godot** stays off in the focused editor.

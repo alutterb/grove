@@ -1,18 +1,17 @@
 @tool
 extends RefCounted
-## Bring edited Godot scenes into the game at editor boundaries: switching
-## to the Grove or 3D screen, saving and running. Each changed source scene
+## Bring edited Godot scenes into the game at the zone view's editor
+## boundaries: switching to the Grove or 3D screen or to another scene tab,
+## saving and running. Each changed source scene
 ## that passes Grove's checks is pinned again, and every prop that used its
 ## old copy moves to the new one, all as one Grove undo entry. A scene that
 ## fails keeps its approved copy, and a note says why.
 const Store=preload("res://addons/grove/workspace.gd")
 const Imported=preload("res://addons/grove/import_mesh.gd")
 
-static func on_screen(screen,screen_name:String):
-	if screen_name in ["Grove","3D"]: boundary(screen)
-
-# Returns "" when every edited scene is in the game, else the reason.
-# plugin.gd's _build cancels the run on a reason.
+# Returns "" when every edited scene is in the game, else the reason, which
+# also shows in Studio's note line. plugin.gd's _build cancels the run on a
+# reason and names it in its toast.
 static func boundary(screen)->String:
 	if not is_instance_valid(screen) or screen.db.failure or screen.db.revision=="" or screen.focused: return ""
 	var changed=_changed(screen.db.world)
@@ -62,6 +61,4 @@ static func _changed(world:Dictionary)->Dictionary:
 
 static func _report(screen,reason:String)->String:
 	screen._notify(reason,screen.AMBER)
-	if Engine.is_editor_hint():
-		EditorInterface.get_editor_toaster().push_toast(reason,EditorToaster.SEVERITY_WARNING)
 	return reason
