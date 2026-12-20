@@ -20,7 +20,7 @@ var _props={}
 static func _id(s)->bool:
 	return (s is String or s is StringName) and _name.search(s)!=null
 
-static func _num(n,lo=-LIMIT,hi=LIMIT)->bool:
+static func _num(n,lo:float=-LIMIT,hi:float=LIMIT)->bool:
 	return (n is int or n is float) and is_finite(n) and n>=lo and n<=hi
 
 static func _keys(obj:Dictionary,allowed:Array)->String:

@@ -133,10 +133,10 @@ static func contacts(model:Node3D,props:Dictionary,preview:bool=false)->void:
 			actor._reach(prop,preview)
 
 ## Apply the current line's direction and viseme after posing the body.
-static func perform(model:Node3D,expression:Dictionary,sample:Dictionary)->void:
+static func perform(model:Node3D,line_expression:Dictionary,sample:Dictionary)->void:
 	if not model.has_meta("grove_rig"):return
 	var rig=model.get_meta("grove_rig")
-	Face.apply(rig,expression if expression else rig.expression,sample)
+	Face.apply(rig,line_expression if line_expression else rig.expression,sample)
 
 static func speak(model:Node3D,amount:float)->void:
 	if model.has_meta("grove_rig"):
@@ -146,9 +146,9 @@ static func speak(model:Node3D,amount:float)->void:
 # ankle translates linearly backwards relative to the pelvis. The return
 # path is cubic and has the same velocity at liftoff and touchdown.
 static func _step(q:float,stride:float)->Vector3:
-	var phase=fposmod(q,1.0)
-	var landing=phase<0.5
-	var k=fposmod(phase*2.0,1.0)
+	var step_phase=fposmod(q,1.0)
+	var landing=step_phase<0.5
+	var k=fposmod(step_phase*2.0,1.0)
 	var horizontal=stride*(0.5-k if landing else -0.5+k*(-1+k*(6-4*k)))
 	var vertical=0.0 if landing else 0.134*pow(sin(PI*k),2)
 	return Vector3(horizontal,vertical,0)
@@ -530,13 +530,13 @@ func _ray(start:Vector3,finish:Vector3)->Dictionary:
 # teleport, a sharp pivot, or a transition back to idle.
 func _support(end:String,foot:Transform3D)->Transform3D:
 	if transition.active:
-		var phase=fposmod(cycle+(0.5 if transition.leading=="L" else 0.0),1.0)
-		if transition.walking and phase>=0.41:
+		var transition_phase=fposmod(cycle+(0.5 if transition.leading=="L" else 0.0),1.0)
+		if transition.walking and transition_phase>=0.41:
 			transition.active=false
 		else:
-			foot=transition.target(end,skeleton,foot,phase,STEP*legs/CADENCE[spec.get("gait","steady")],legs,ANKLE*legs)
+			foot=transition.target(end,skeleton,foot,transition_phase,STEP*legs/CADENCE[spec.get("gait","steady")],legs,ANKLE*legs)
 			# On a curved start, pin the leading foot when its short step lands.
-			if not transition.walking or end!=transition.leading or phase<0.18:
+			if not transition.walking or end!=transition.leading or transition_phase<0.18:
 				plants.erase(end)
 				return foot
 	var q=fposmod(cycle+(0.5 if end=="L" else 0.0),1.0)

@@ -52,6 +52,8 @@ func _run():
 	check(Model.role_for("Assemble a lamp from named parts.",FOCUS,w)=="sculpting","ordinary prop assembly")
 	check('"commands"' in Model.prompt("Build a ramp named Path at (2, 1).",w,FOCUS),"preserve structures commands")
 	var external=Model.prompt(REQUEST,w,FOCUS)
+	check("only the items the designer names" in external and "furnish or decorate" in external,"Limit the room to the requested contents")
+	check("Use []" in external and "Match the requested counts" in external,"Avoid adding a preset to a bare room")
 	for expected in ['"room"','"items"','"id":"object_1"','"box_size":[14,5,12]',"assembly","parts",w.theme.notes,REQUEST]:
 		check(expected in external,"external prompt includes "+expected)
 	check("Unrelated" not in external and "Keep this inscription" not in external,"compact object context")

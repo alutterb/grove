@@ -34,7 +34,7 @@ static func validate(w: Dictionary) -> String:
 		if not _item(w, id) or not _amount(cfg.caps[id]):
 			return "Set a positive integer inventory limit for a known item."
 	for key in cfg.get("stations", {}):
-		var ref = str(key).split(".") if key is String or key is StringName else []
+		var ref = str(key).split(".") if key is String or key is StringName else PackedStringArray()
 		if ref.size() != 2 or ref[0] not in ["actors","props"] or not w.get(ref[0]) is Dictionary or not w[ref[0]].get(ref[1]) is Dictionary:
 			return "Use an existing station such as actors.ada or props.bench."
 		if ref[0] == "props" and w.props[ref[1]].get("kind") in ["pickup","portal"]:

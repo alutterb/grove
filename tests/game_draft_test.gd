@@ -101,7 +101,7 @@ func exercise(original:Dictionary):
 	check(not screen.pending and not screen.busy and not screen.live_reply.visible and "stopped" in screen.info.get_parsed_text(),"Interrupted stream cannot be applied")
 	provider.interrupted=false
 	screen._submit()
-	screen._stop_planning()
+	screen.cancel_plan.pressed.emit()
 	await process_frame
 	check(not screen.pending and not screen.busy and screen.db.world==original,"Cancelled response ignored")
 	provider.reply={"ops":[{"op":"remove","table":"props","id":"keepsake"}]}

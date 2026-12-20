@@ -121,8 +121,8 @@ static func next_step(s, id:String, progress:int) -> Dictionary:
 	var phase = s.data.get("timers",{}).get(id,{}).get("phase","")
 	var action = {"waiting":"start","paused":"resume","failed":"restart"}.get(phase,"")
 	if action != "":
-		var target = goal.timer.get(action,"")
-		if target: return {"on":"interact","target":target,"label":"%s at %s" % [action.capitalize(), s.world.props[target].name]}
+		var timer_target = goal.timer.get(action,"")
+		if timer_target: return {"on":"interact","target":timer_target,"label":"%s at %s" % [action.capitalize(), s.world.props[timer_target].name]}
 		if phase != "waiting": return {}
 	return goal.steps[progress]
 
@@ -196,7 +196,7 @@ func _compass(w: float) -> void:
 			continue
 		var x = center + step * (size / 2 - 16) / 1.11
 		if i % 6 == 0:
-			var label = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][i / 6]
+			var label = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][int(i / 6.0)]
 			_text(field, tracking, 14, Vector2(x - 16, 43), label, GOLD if i == 0 else PAPER, 32, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			field.draw_line(Vector2(x, 44), Vector2(x, 49), Color("#edf4ecc2"))
@@ -393,7 +393,7 @@ func _overlay_draw() -> void:
 	if ttl > 0:
 		var width = minf(w * 0.75, bold.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 48)
 		var height = ceilf(bold.get_multiline_string_size(message, HORIZONTAL_ALIGNMENT_CENTER, width - 28, 17, 4).y) + 21
-		var origin = Vector2((w - width) / 2, h - 176 - height if _menu == "" else 21)
+		var origin = Vector2((w - width) / 2, h - 176 - height if _menu == "" else 21.0)
 		_plate(strip, Rect2(origin, Vector2(width, height)), INK)
 		strip.draw_multiline_string(bold, origin + Vector2(14, 27), message, HORIZONTAL_ALIGNMENT_CENTER, width - 28, 17, 4, GOLD)
 

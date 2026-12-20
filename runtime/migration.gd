@@ -202,7 +202,9 @@ static func _shell(prop: Dictionary) -> Array:
 		cfg[key] = float(cfg[key])
 	cfg.doors = cfg.doors.duplicate()
 	cfg.doors.sort()
-	return [_site_position(prop.pos), float(prop.get("yaw", 0)), float(prop.elevation) if prop.has("elevation") else null, cfg]
+	var elevation = prop.get("elevation")
+	if elevation != null: elevation = float(elevation)
+	return [_site_position(prop.pos), float(prop.get("yaw", 0)), elevation, cfg]
 
 static func _level_shape(prop: Dictionary) -> Array:
 	var spec = Levels.DEFAULTS.merged(prop.level, true)

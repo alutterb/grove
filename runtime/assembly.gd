@@ -14,7 +14,7 @@ const EXTRA={"box":["bevel","rotate"],"ball":["rotate"],"rod":["tip"],"ring":[]}
 static func _number(n,lo,hi,whole:=false)->bool:
 	return (n is float or n is int) and is_finite(n) and n>=lo and n<=hi and (not whole or int(n)==n)
 
-static func _xyz(a,lo=-64,hi=64)->bool:
+static func _xyz(a,lo:float=-64,hi:float=64)->bool:
 	return a is Array and a.size()==3 and _number(a[0],lo,hi) and _number(a[1],lo,hi) and _number(a[2],lo,hi)
 
 static func _text(a,n)->bool:

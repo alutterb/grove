@@ -78,6 +78,7 @@ func run():
 	screen._submit()
 	var board=screen.get_node("LaunchTools")
 	check(board.kind==0 and not board.account.enabled and board.apply_btn.disabled,"No connection by default")
+	check(board.leave_btn.text=="Back to editor","AI setup matches the guide exit")
 	await photo("connect")
 	var entry=board.account.registration()
 	board.account._register(entry.host,"unit_a","a".sha256_text())

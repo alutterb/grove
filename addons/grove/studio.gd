@@ -7,6 +7,8 @@ const Lore=preload("res://runtime/lore.gd")
 const Audit=preload("res://addons/grove/audit.gd")
 var audit_report={}
 const RoomGroup = preload("res://addons/grove/room_group.gd")
+const Review = preload("res://addons/grove/change_review.gd")
+const Placement = preload("res://addons/grove/scene_placement.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const English = preload("res://addons/grove/english.gd")
@@ -67,7 +69,7 @@ const LevelBoard=preload("res://addons/grove/level_board.gd")
 var level_board
 var floors_button
 var planning_active=false
-var stop_plan=false
+var cancel_requested=false
 var cancel_plan:Button
 const TexturePanel=preload("res://addons/grove/texture_panel.gd")
 var texture_meter=TexturePanel.new()
@@ -118,6 +120,8 @@ var zone_pick = OptionButton.new()
 var focus = {}
 var zone = ""
 var busy = false
+var request_clock=Timer.new()
+var request_started=0
 var pending = {}
 var request_context = {}
 var active_examples = []
@@ -136,6 +140,7 @@ var inspector_btn
 var external
 var file_menu
 var force_details = false
+var showing_error = false
 var _filling = false
 var _show_left = true
 
@@ -338,8 +343,10 @@ func _ready():
 	manage_usage.hide()
 	_add(tools,Control.new(),true)
 	submit_btn = _button(tools,"Preview",_submit,true,"Ctrl or Cmd + Enter")
-	cancel_plan = _button(tools,"Cancel",_stop_planning)
+	cancel_plan = _button(tools,"Cancel",_cancel_work)
 	cancel_plan.hide()
+	add_child(request_clock)
+	request_clock.timeout.connect(_waiting)
 	dismiss_btn = _button(tools,"Discard",_discard)
 	apply_btn = _button(tools,"Apply",_accept,true)
 	details = _card(work,PANEL,12,false,true)
@@ -397,6 +404,11 @@ func _toggle_tree():
 	_layout()
 
 func _toggle_inspector():
+	if showing_error and db.world:
+		force_details=true
+		_layout()
+		_inspect()
+		return
 	if size.x >= 975:
 		details.visible = not details.visible
 		return
@@ -407,6 +419,10 @@ func _notify(msg:String,color=SOFT):
 	note.text = "  " + msg.get_slice("\n",0)
 	note.tooltip_text = msg
 	note.add_theme_color_override("font_color",color)
+
+func _saved(action:String,label:String):
+	_notify(action+" · "+label,MINT)
+	note.tooltip_text=note.text.strip_edges()+"\nRevision "+db.revision
 
 func _shortcut(event:InputEvent):
 	if focused or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
@@ -438,19 +454,26 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 		_failure(result.error)
 		return
 	if result.world==db.world:return
+	var alerts=Placement.warnings(result.world,Store.compare(db.world,result.world))
 	var error=db.commit(result.world,db.revision)
 	if error:
 		_failure(error)
 		return
 	_refresh(true)
-	_notify("Moved "+db.world[table][id].name,MINT)
+	if alerts:_notify("Saved · "+" ".join(alerts),AMBER)
+	else:_saved("Saved",db.world[table][id].name)
 
 func _tree_pick():
 	if _filling: return
 	var item = tree.get_selected()
 	if item and item.get_metadata(0):
 		var key = item.get_metadata(0)
-		_select.call_deferred(key.table,key.id)
+		_select_tree_row.call_deferred(key.table,key.id)
+
+func _select_tree_row(table:String,id:String):
+	if busy or request_context:return
+	_select(table,id)
+	if stage.handles.has(table+"."+id):stage.frame_selected()
 
 func _populate():
 	if _world().is_empty(): return
@@ -585,7 +608,7 @@ func _update_placeholder(w:Dictionary):
 		input.placeholder_text = "Describe what to add or change..."
 
 func _stream_text(delta:String):
-	if not busy: return
+	if not busy or cancel_requested: return
 	# Plain text only. Keep a short tail here while the model builds the full proposal.
 	live_reply.text = (live_reply.text + delta).right(2048)
 	live_reply.show()
@@ -606,8 +629,8 @@ func _controls():
 	route_button.disabled=busy or waiting
 	input.editable = not lock
 	submit_btn.disabled = busy
-	submit_btn.visible = not review and not waiting
-	cancel_plan.visible=planning_active
+	submit_btn.visible = not review and not waiting and (not busy or planning_active)
+	cancel_plan.visible=busy
 	apply_btn.disabled=review and pending.summary.get("planning",{}).get("blocked",false)
 	apply_btn.visible = review
 	var drafting = _input_mode=="game" and not review and not busy
@@ -618,6 +641,7 @@ func _controls():
 	if review: submit_btn.hide()
 
 func _clear(head:String):
+	showing_error=false
 	texture_meter.hide()
 	page_map.hide()
 	preview_voice.stop_line()
@@ -643,7 +667,10 @@ func _link(s:String,meta):
 	info.pop()
 
 func _follow(meta):
-	if meta is Dictionary and meta.has("review_offset") and pending:
+	if meta is Dictionary and meta.has("toggle_json") and pending:
+		pending.show_json=not pending.get("show_json",false)
+		_review(meta.toggle_json)
+	elif meta is Dictionary and meta.has("review_offset") and pending:
 		_review(meta.review_offset)
 	elif meta is Dictionary and meta.has("table"):
 		_select(meta.table,meta.id)
@@ -768,7 +795,7 @@ func _inspect():
 		var room=t=="props" and RoomGroup.is_room(obj)
 		if room:
 			var spec=obj.level
-			_text("%s × %s m    ·    %s m high"%[spec.width,spec.depth,spec.rise],TEXT,14)
+			_text(Review.dimensions(spec),TEXT,14)
 			var sides=", ".join(spec.get("doors",["front","back"]))
 			_text("Doors    "+(sides if sides else "None"),SOFT,13)
 			for key in ["floor_finish","wall_finish"]:
@@ -786,8 +813,15 @@ func _inspect():
 			if room and field in ["level","scale","kind"]:continue
 			if obj.has(field):
 				var v = obj[field]
-				_text(field.capitalize()+"   ",SOFT,13,0)
-				_text(str(v) if v is String else JSON.stringify(v),TEXT,13)
+				if field=="box_size":
+					_text("Box size (W × H × D)",SOFT,13)
+					_text("%.2f × %.2f × %.2f m"%v,TEXT,13)
+				elif field=="pos":
+					_text("Position   ",SOFT,13,0)
+					_text("X %.2f m   Z %.2f m"%v,TEXT,13)
+				else:
+					_text(field.capitalize()+"   ",SOFT,13,0)
+					_text(Review.detail(v),TEXT,13)
 		if t=="props" and (obj.has("level") or obj.has("elevation")):_link("Floor inspector","floors")
 		if t=="props" and obj.kind not in ["portal","pickup","level"]:
 			var custom=w.get("bindings",{}).get(id,{}).get("component","")
@@ -797,11 +831,11 @@ func _inspect():
 			_link("Inspect actor route","travel")
 			for entry in obj.get("schedule",[]):
 				_text(Settings.time_text(entry.at)+"   "+entry.activity,AMBER,14)
-				_link(w.zones[entry.zone].name+"  "+str(entry.pos),{"table":"zones","id":entry.zone})
+				_link(w.zones[entry.zone].name+"  "+Review.detail(entry.pos),{"table":"zones","id":entry.zone})
 			if obj.has("reaction"):
 				var e = obj.reaction
 				_text("When "+e.flag+" is "+str(e.value)+"   →   "+e.activity,AMBER,14)
-				_link(w.zones[e.zone].name+"  "+str(e.pos),{"table":"zones","id":e.zone})
+				_link(w.zones[e.zone].name+"  "+Review.detail(e.pos),{"table":"zones","id":e.zone})
 		if t in ["actors","factions"]: _link("Simulation preview","time")
 		for field in ["dialogue","item","faction","to","speaker"]:
 			if obj.get(field,"") == "": continue
@@ -934,6 +968,7 @@ func _on_input_changed():
 
 func _failure(message):
 	_open_right("NEEDS ATTENTION")
+	showing_error=true
 	_text(message,RED,14,2)
 	_text("Nothing changed. Edit your prompt or check the project file.",SOFT,13,2)
 	if not db.world.is_empty(): _link("Offline commands","guide")
@@ -941,12 +976,14 @@ func _failure(message):
 
 func _no_provider_prompt():
 	_open_right("NO AI CONNECTED")
+	showing_error=true
 	_text("Connect ChatGPT or a local model in AI setup before sending prompts.",RED,14,2)
 	_link("Open AI setup","ai_setup")
 	_notify("No AI provider connected. Open AI setup.",AMBER)
 
 func _failure_no_provider(parser_error:String):
 	_open_right("NO AI CONNECTED")
+	showing_error=true
 	_text("No AI connected. Open AI setup to connect ChatGPT or a local model for free-form prompts, or enter an offline command.",RED,14,2)
 	_text("Offline parser: "+parser_error,SOFT,13,2)
 	_link("Open AI setup","ai_setup")
@@ -963,10 +1000,18 @@ func _plan_example():
 	input.grab_focus()
 	_notify("Sample loaded. Edit it if needed, then click Plan & test.")
 
-func _stop_planning():
-	stop_plan=true
+func _waiting():
+	var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
+	_notify(("Waiting for ChatGPT" if _cloud() else "Waiting for local model")+" · %d s"%elapsed,AMBER)
+
+func _cancel_work():
+	cancel_requested=true
 	cancel_plan.disabled=true
-	_notify("Cancelling...")
+	request_clock.stop()
+	if planning_active:
+		_notify("Cancelling...")
+	else:
+		model.cancel_request()
 
 func _review_plan():
 	if plan_board or not pending or not pending.summary.has("planning"):return
@@ -993,7 +1038,7 @@ func _design(s:String):
 		return
 	var version=db.revision
 	planning_active=true
-	stop_plan=false
+	cancel_requested=false
 	cancel_plan.disabled=false
 	busy=true
 	_controls()
@@ -1004,11 +1049,11 @@ func _design(s:String):
 	else:
 		_notify("Checking plan and dependencies...")
 		var local=model if _configured_provider() != "" else null
-		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return stop_plan)
+		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
 	planning_active=false
 	busy=false
 	_controls()
-	if stop_plan:
+	if cancel_requested:
 		_notify("Cancelled. Nothing changed.")
 		return
 	if version!=db.revision or db.check_disk():
@@ -1234,11 +1279,19 @@ func _submit():
 		return
 	if active != "":
 		busy = true
+		cancel_requested=false
+		cancel_plan.disabled=false
+		request_started=Time.get_ticks_msec()
 		_controls()
-		_notify("Waiting for ChatGPT..." if _cloud() else "Waiting for local model...",AMBER)
+		_waiting()
+		request_clock.start(1.0)
 		plan = await model.request(s,db.world,focus,"auto",ai_model)
+		request_clock.stop()
 		busy = false
 		_controls()
+		if cancel_requested:
+			_notify("Request cancelled. Nothing changed.")
+			return
 		if version != db.revision:
 			_failure("Project changed while waiting for the model.")
 			return
@@ -1318,6 +1371,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 		_notify("Nothing to change.",AMBER)
 		return
 	pending = {"world":w,"revision":db.revision,"old_focus":focus,"old_zone":zone,
+		"description":Review.describe(db.world,diff),
 		"diff":diff,"summary":summary,"notes":notes,"replace":replace,"warnings":warnings}
 	# Loss of a reachable route can be a deliberate rewrite. Show the impact
 	# alongside the diff so the author can decide before committing.
@@ -1330,6 +1384,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 		if old.truncated or changed.truncated:
 			pending.warnings.append("Quest search reached its limit. Some routes remain unverified.")
 	if not replace:
+		pending.warnings.append_array(Placement.warnings(w,diff))
 		for warning in Graph.warnings(w):
 			pending.warnings.append(warning)
 		if db.world.has("lore") or w.has("lore"):
@@ -1379,6 +1434,8 @@ func _review_game():
 
 func _review(offset:=0):
 	_open_right("REVIEW  /  %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
+	_text(pending.description.text,TEXT,15,2)
+	for warning in pending.warnings:_text(warning,AMBER,13)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
 		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
@@ -1426,8 +1483,8 @@ func _review(offset:=0):
 			_text("\nCompatible saves load after this edit.",MINT,13)
 			_link("Undo save compatibility","carry")
 		else:
-			_text("\nSaves stay tied to the previous version.",SOFT,13)
-			_link("Keep compatible saves","carry")
+			_text("\nPlayers may need to start over after this edit.",SOFT,13)
+			_link("Let players load compatible saves","carry")
 		if pending.has("carry_error"): _text(pending.carry_error,AMBER,13)
 	if sumup:
 		_text("\nDESIGN TASKS",MINT,12)
@@ -1435,9 +1492,6 @@ func _review(offset:=0):
 			_text(item.role.capitalize()+"   ·   "+str(item.edits),TEXT,13)
 			_text(item.task,SOFT,12)
 		_text("\nCHANGES",MINT,12)
-	if not pending.warnings.is_empty():
-		_text("\nCHANGE IMPACT",AMBER,13)
-		for warning in pending.warnings: _text(warning,AMBER,13,1)
 	if not pending.notes.is_empty():
 		_text("\nIMPORT NOTES",AMBER,13)
 		for message in pending.notes: _text(message,AMBER,12,2)
@@ -1449,7 +1503,13 @@ func _review(offset:=0):
 		if offset>0: _link("Previous changes",{"review_offset":maxi(0,offset-PAGE)})
 		if stop<pending.diff.size(): _link("Next changes",{"review_offset":stop})
 	var previous = ""
-	for change in pending.diff.slice(offset,stop):
+	var page=pending.diff.slice(offset,stop)
+	var structured=page.any(func(d):
+		if d.record=="World" and d.field in ["memory","migrations","components","bindings","lore"]:return false
+		return d.before is Dictionary or d.after is Dictionary or d.before is Array or d.after is Array)
+	if structured:
+		_link("Hide JSON" if pending.get("show_json",false) else "Show JSON",{"toggle_json":offset})
+	for change in page:
 		if change.record=="World" and change.field in ["components","bindings"]:
 			var prior=change.before if change.before else {}
 			var draft=change.after if change.after else {}
@@ -1487,6 +1547,10 @@ func _review(offset:=0):
 		if change.record=="World" and change.field=="migrations":
 			_text("Save history   /   "+str(change.after.size() if change.after else 0)+" approved steps",SOFT,13)
 			continue
+		if structured and not pending.get("show_json",false):
+			if pending.diff.size()>PAGE or pending.description.more:
+				_text("%s · %s"%[change.record,change.field.capitalize()],SOFT,13)
+			continue
 		if previous != change.record:
 			_text("\n"+change.record,MINT,15)
 			previous = change.record
@@ -1508,6 +1572,7 @@ func _accept():
 			return
 		if plan_board:plan_board.dismiss()
 	var recovered=pending.has("backup")
+	var description=pending.description.label
 	var err = db.restore_backup(pending.revision,pending.backup) if recovered else db.commit(pending.world,pending.revision)
 	if err:
 		_failure(err)
@@ -1520,7 +1585,7 @@ func _accept():
 		if _enter_focus():return
 	_refresh(true)
 	if recovered: _notify("Backup restored. Undo history cleared.",MINT)
-	else: _notify("Saved ("+db.revision.left(8)+")",MINT)
+	else: _saved("Saved",description)
 
 func _discard():
 	if not pending and _input_mode=="game":
@@ -1547,12 +1612,15 @@ func _discard():
 	_notify("Preview discarded")
 
 func _history(back):
+	var old=db.world
 	var err = db.travel(back)
 	if err:
 		_failure(err)
 		return
 	_refresh(true)
-	_notify("Restored "+db.revision.left(8),MINT)
+	var before=db.world if back else old
+	var after=old if back else db.world
+	_saved("Undid" if back else "Redid",Review.describe(before,Store.compare(before,after)).label)
 
 func _placeholder():
 	var w = db.world
@@ -1560,19 +1628,10 @@ func _placeholder():
 	var n = 1
 	while w.props.has("object_"+str(n)): n += 1
 	var p = stage.pivot
-	var spot = Vector2(p.x,p.z)
-	var spots = []
-	for t in ["props","actors","enemies"]:
-		for obj in w[t].values():
-			if obj.zone == zone:
-				spots.append(Vector2(obj.pos[0],obj.pos[1]))
-	for i in 512:
-		var q = Vector2(p.x,p.z)+Vector2.from_angle(i*2.4)*sqrt(float(i))*0.84
-		q = q.snapped(Vector2(0.1,0.1))
-		if maxf(absf(q.x),absf(q.y)) > stage.extent-1: continue
-		if spots.all(func(pt):return pt.distance_to(q)>1.25):
-			spot = q
-			break
+	var spot=Placement.free_spot(w,zone,Vector2(p.x,p.z),stage.extent)
+	if spot==Vector2.INF:
+		_notify("No free space for a box here. Pan to an open area and try again.",AMBER)
+		return
 	var id = "object_"+str(n)
 	var result = Store.apply(w,{"ops":[{"op":"put","table":"props","id":id,"value":{
 		"name":"Object "+str(n),"pos":[spot.x,spot.y],"zone":zone,"kind":"box"}}]})
@@ -1889,6 +1948,7 @@ func _carry():
 			pending.uncarried = pending.world
 			pending.world = migrated.world
 	pending.diff = Store.compare(db.world,pending.world)
+	pending.description = Review.describe(db.world,pending.diff)
 	_review()
 
 

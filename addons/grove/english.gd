@@ -211,7 +211,12 @@ class Compiler:
 			if found.size() > 1:
 				_fail("Several records match “%s”. Use the exact path, such as %s.%s." % [what,found[0].table,found[0].id])
 				return {}
-		_fail("Unknown reference “%s”. Create it first or check the name." % what)
+		# A phrase after a pronoun can be the tail of an unsupported request.
+		# Keep real name matches above, but don't suggest creating that phrase.
+		if here and _match("(?:it|them|him|her) .+",what):
+			_fail("Grove couldn't match this line to an offline command.")
+		else:
+			_fail("Unknown reference “%s”. Create it first or check the name." % what)
 		return {}
 
 	func _id(table: String, label: String) -> String:
