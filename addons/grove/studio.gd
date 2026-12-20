@@ -469,6 +469,28 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 	if alerts:_notify("Saved · "+" ".join(alerts),AMBER)
 	else:_saved("Saved",db.world[table][id].name)
 
+func _delete_selected():
+	if busy or pending or request_context or focused:
+		_notify("Apply or discard the preview, or wait for the current request, before deleting.", AMBER)
+		return
+	var table: String = focus.get("table", "")
+	var id: String = focus.get("id", "")
+	if not table in ["props", "actors", "enemies"] or not db.world[table].has(id):
+		_notify("Select an object in the Stage to delete.", AMBER)
+		return
+	var label = str(db.world[table][id].get("name", id))
+	var result = Store.apply(db.world, {"ops": [{"op": "remove", "table": table, "id": id}]})
+	if result.has("error"):
+		_notify(str(result.error), AMBER)
+		return
+	var error = db.commit(result.world, db.revision)
+	if error:
+		_failure(error)
+		return
+	focus = {}
+	_refresh(true)
+	_saved("Deleted", label)
+
 func _tree_pick():
 	if _filling: return
 	var item = tree.get_selected()
@@ -697,6 +719,7 @@ func _follow(meta):
 	elif meta=="memory":_continuity("Recall project memory.")
 	elif meta=="impact":_continuity("Review pending impact.")
 	elif meta=="trace":_continuity("Trace impact of it.")
+	elif meta=="delete":_delete_selected()
 	elif meta=="asset_library":_asset_library()
 	elif meta=="surface_view":_asset_library("",0,{"surface":true,"target":""})
 	elif meta=="part_workshop":_asset_library("",0,{"target":""})
@@ -878,6 +901,7 @@ func _inspect():
 		if t=="props" and (obj.has("building") or obj.has("lod")): _link("Inspect terrain and buildings","sites")
 		_link("Trace impact","trace")
 		_link("View record data","data")
+		if t in ["props","actors","enemies"]: _link("Delete object","delete")
 	if not pending.is_empty(): _link("Review changes","changes")
 
 func _guide():

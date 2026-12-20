@@ -22,6 +22,15 @@ func check(ok,what):
 		errors += 1
 		push_error(what)
 
+func key(code:int,pressed:bool,ctrl:bool=false):
+	var ev = InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = pressed
+	ev.ctrl_pressed = ctrl
+	Input.parse_input_event(ev)
+	await process_frame
+
 func run():
 	var file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(FileAccess.get_file_as_string("res://examples/last_relay.json"))
@@ -161,6 +170,58 @@ func run():
 	check(not s.pending.is_empty(),"Generate from sample English")
 	s._accept()
 	check(FileAccess.get_file_as_string(path)==FileAccess.get_file_as_string("res://examples/last_relay.json"),"File matches")
+	s._file_command(0)
+	s._accept()
+	s._placeholder()
+	check(s.db.world.props.has("object_1"),"Created object for delete test")
+	s._follow("delete")
+	check(not s.db.world.props.has("object_1") and s.focus.is_empty(),"Delete removes selected object")
+	s._history(true)
+	check(s.db.world.props.has("object_1"),"Undo restores deleted object")
+	s._file_command(1)
+	s._accept()
+	s._select("actors","mara")
+	check("Delete object" in s.info.get_parsed_text(),"Stage object offers delete")
+	var rev_before = s.db.revision
+	var note_before = s.note.text
+	s._follow("delete")
+	check(s.db.world.actors.has("mara") and s.db.revision==rev_before and s.note.text!=note_before and "mara" in s.note.text,"Refused delete keeps object and shows notice")
+	s._select("quests","water")
+	note_before = s.note.text
+	s._follow("delete")
+	check(not "Delete object" in s.info.get_parsed_text() and s.db.world.quests.has("water") and s.db.revision==rev_before and s.note.text!=note_before,"Delete is offered only for Stage objects")
+	s._select("props","rations")
+	s.input.text = "Give it a rusty metal texture"
+	s._submit()
+	note_before = s.note.text
+	s._follow("delete")
+	check(not s.pending.is_empty() and s.db.world.props.has("rations") and s.db.revision==rev_before and s.note.text!=note_before,"Delete during a preview keeps the world and shows notice")
+	s._discard()
+	s.stage.yaw = 0.0
+	s.input.grab_focus()
+	await key(KEY_W,true)
+	s.stage.grab_focus()
+	var p0 = s.stage.pivot
+	await process_frame
+	s.stage._process(0.1)
+	check(s.stage.pivot == p0,"Stage ignores a key pressed while typing")
+	await key(KEY_W,false)
+	await key(KEY_UP,true)
+	s.stage._process(0.1)
+	check(s.stage.has_focus() and s.stage.pivot.z < p0.z,"Arrow key moves the focused stage and keeps focus")
+	await key(KEY_UP,false)
+	var p1 = s.stage.pivot
+	await key(KEY_W,true,true)
+	s.stage._process(0.1)
+	check(s.stage.pivot == p1,"Modified keys do not move the stage")
+	await key(KEY_W,false,true)
+	s.stage.plan_view = true
+	s.stage.yaw = 1.18
+	await key(KEY_D,true)
+	s.stage._process(0.1)
+	check(s.stage.pivot.x > p1.x and is_equal_approx(s.stage.pivot.z,p1.z),"Plan view moves along screen axes")
+	await key(KEY_D,false)
+	s.stage.plan_view = false
 	s.free()
 	await process_frame
 	for suffix in ["",".bak",".grove-tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))

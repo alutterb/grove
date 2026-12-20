@@ -18,11 +18,15 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 | Resize a furnishing | Drag **Scale** |
 | Snap during a drag | Hold **Ctrl** |
 | Cancel a drag | Press **Esc** or right-click |
+| Delete an object, character or enemy | Select it, then click **Delete object** in **Details** |
 | Orbit | Left-drag without Shift |
 | Pan | Middle-drag, or Shift-drag empty space |
+| Move the camera | Click the viewport, then hold **W**, **A**, **S**, **D** or the arrow keys |
 | Zoom | Scroll |
 | Center the selection | Click **Frame** |
 | Reset the camera | Click **Reset view** |
+
+**Delete object** saves one revision, so **Undo** restores the object. Deleting a room keeps its contents. While a preview is open or a request is running, or while other records still refer to the object, Grove leaves the world unchanged and explains why in the status bar.
 
 ## Build a room offline
 
