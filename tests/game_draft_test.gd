@@ -78,7 +78,6 @@ func run():
 
 func exercise(original:Dictionary):
 	screen._select("props","keepsake")
-	var version = FileAccess.get_sha256(path)
 	var menu = screen.file_menu.get_popup()
 	check(menu.get_item_text(menu.get_item_index(61))=="Draft game from prompt...","Project menu entry")
 	menu.id_pressed.emit(61)
@@ -121,7 +120,7 @@ func exercise(original:Dictionary):
 	file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(Store.encode(original))
 	file.close()
-	version=FileAccess.get_sha256(path)
+	var version=FileAccess.get_sha256(path)
 	check(not screen.db.open(),"Reload original fixture")
 	await screen._submit()
 	if not check(screen.pending.get("replace",false),"Preview game. "+screen.info.get_parsed_text().left(300)): return
@@ -130,16 +129,24 @@ func exercise(original:Dictionary):
 	var state = Studio.Explorer.GameState.new()
 	state.reset(w)
 	check(not state.interact("main_to_scene_2").is_empty() and state.data.zone=="main","Portal waits for the local goal")
-	check(not state.talk_to("main_object_1") and not state.begin("") and not state.interact("main_object_2"),"Play the first goal")
-	check(not state.interact("main_to_scene_2") and state.data.zone=="scene_2" and not state.interact("scene_2_to_main") and state.data.zone=="main","Forward and return travel")
+	check(not state.talk_to("main_object_1"),"Talk to the guide")
+	check(not state.begin(""),"Leave the conversation")
+	check(not state.interact("main_object_2"),"Use the sign")
+	check(not state.interact("main_to_scene_2") and state.data.zone=="scene_2","Open the next zone")
+	check(not state.interact("scene_2_to_main") and state.data.zone=="main","Return portal stays open")
 	check(screen.db.world==original and FileAccess.get_sha256(path)==version,"Preview never writes the project")
 	check("Apply replaces" in screen.info.get_parsed_text() and "Engine room" in screen.info.get_parsed_text(),"Review scope and changes")
 	check_routes(w)
-	screen._select("zones","scene_2")
-	check(screen.row_index.has("props.room_2") and screen.row_index["props.room_2_machine"].get_parent()==screen.row_index["props.room_2"],"Ordinary room hierarchy")
-	check(w.props[w.goals.goal_2.steps[0].target].name=="Pilot seat" and w.props[w.goals.goal_2.steps[1].target].text=="The cable hums.","Goal order and text survive seat placement order")
+	screen._follow({"table":"props","id":"room_2"})
+	check(screen.zone=="scene_2" and screen.focus.id=="room_2","Inspect the workshop from review")
+	var machine=screen.row_index["props.room_2_machine"]
+	check(machine.get_parent()==screen.row_index["props.room_2"],"Ordinary room hierarchy")
+	var steps=w.goals.goal_2.steps
+	check(w.props[steps[0].target].name=="Pilot seat","Goal order survives seat placement order")
+	check(w.props[steps[1].target].text=="The cable hums.","Text stays on the correct furnishing")
 	screen._discard()
-	check(screen.zone=="main" and screen.focus.id=="keepsake" and screen.input.text==REQUEST and FileAccess.get_sha256(path)==version,"Discard restores selection and keeps the request")
+	check(screen.zone=="main" and screen.focus.id=="keepsake","Discard restores selection")
+	check(screen.input.text==REQUEST and FileAccess.get_sha256(path)==version,"Keep prompt and original game")
 	await partial()
 	await limits()
 	provider.reply=GAME
@@ -149,7 +156,8 @@ func exercise(original:Dictionary):
 	await screen._submit()
 	if not check(screen.pending.get("world")==w,"Repeatable draft"): return
 	screen._accept()
-	check(screen._input_mode=="" and not screen.pending and screen.db.world==w and Store.read_world(path).world==Store.parse(Store.encode(w)),"Apply saves ordinary records and exits game drafting")
+	check(screen._input_mode=="" and not screen.pending,"Apply exits game drafting")
+	check(screen.db.world==w and Store.read_world(path).world==Store.parse(Store.encode(w)),"Apply saves ordinary records")
 	screen._history(true)
 	check(screen.db.world==original,"One Undo restores the original")
 	screen._history(false)
@@ -188,7 +196,8 @@ func check_routes(w:Dictionary):
 	check(not report.truncated and report.paths.size()==w.goals.size(),"Check routes reaches every goal")
 	for id in w.goals:
 		var key = "goal."+id
-		check(key in screen.info.get_parsed_text() and report.actions.has(key) and not Studio.Explorer.replay(w,report.actions[key]).error,"Replay "+key)
+		check(key in screen.info.get_parsed_text(),"Check routes lists "+key)
+		check(report.actions.has(key) and not Studio.Explorer.replay(w,report.actions[key]).error,"Replay "+key)
 
 func partial():
 	var broken=GAME.duplicate(true)
@@ -247,7 +256,9 @@ func edit_every_record(w:Dictionary):
 			var before=screen.db.world.duplicate(true)
 			await screen._submit()
 			var diff=screen.pending.get("diff",[])
-			if not check(diff.size()==1 and diff[0].record==key and screen.db.world==before,"Isolated Preview for "+key+" · "+screen.info.get_parsed_text().left(120)): return
+			var isolated=diff.size()==1 and diff[0].record==key and screen.db.world==before
+			if not check(isolated,"Isolated Preview for "+key+" · "+screen.info.get_parsed_text().left(120)): return
 			screen._accept()
 			var saved=Store.read_world(path).world
-			check(Store.compare(before,screen.db.world)==diff and saved==Store.parse(Store.encode(screen.db.world)) and not screen.pending,"Isolated Apply for "+key)
+			check(Store.compare(before,screen.db.world)==diff and not screen.pending,"Isolated Apply for "+key)
+			check(saved==Store.parse(Store.encode(screen.db.world)),"Saved "+key)
