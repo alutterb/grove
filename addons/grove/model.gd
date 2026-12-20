@@ -10,6 +10,8 @@ var _transport = preload("res://addons/grove/model_http.gd").new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
 # "claude" or "gemini" when AI setup picks that provider. Its requests go through the bridge.
 var api_provider := ""
+# The effort level AI setup picked with the model, or "" for the provider's default.
+var effort := ""
 const CONFIG = "res://grove.agents.json"
 const OLLAMA = "http://127.0.0.1:11434"
 const BRIDGE = "http://127.0.0.1:4389"
@@ -614,9 +616,11 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	if model.is_empty(): model = cfg.model.strip_edges()
 	var system = cfg.system + "\n" + SYSTEM
 	if plan_account.enabled:
-		return await plan_account.ask(self,system,query)
+		return await plan_account.ask(self,system,query,effort)
 	if api_provider:
-		return await _http(BRIDGE+"/api/"+api_provider+"/plan",{"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()})
+		var hosted = {"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()}
+		if effort: hosted.effort = effort
+		return await _http(BRIDGE+"/api/"+api_provider+"/plan",hosted)
 	if bridge:
 		if model.is_empty(): return {"error":"Enter a loaded GGUF filename or configure one in grove.agents.json."}
 		return await _http(BRIDGE+"/api/plan",{"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()})
@@ -626,6 +630,7 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	if model.is_empty(): return {"error":"Select an installed local Ollama model. Cloud models are excluded."}
 	var body = {"model":model,"stream":text_delta.has_connections(),"format":"json","options":{"temperature":0.15,"num_predict":4096},
 		"messages":[{"role":"system","content":system},{"role":"user","content":query}]}
+	if effort: body.think = effort
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response
 	if response.get("done") == false: return {"error":"Local model stopped before finishing."}

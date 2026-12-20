@@ -2,6 +2,7 @@
 extends Control
 ## Account and contact controls. Neither is part of an exported game.
 const Protocol=preload("res://addons/grove/plan_protocol.gd")
+const BACKENDS=["chatgpt","claude","gemini","ollama","gguf"]
 var host
 var account
 var previous
@@ -12,6 +13,8 @@ var content
 var message
 var accounts
 var picker
+var effort_picker
+var listed=[]
 var test_btn
 var apply_btn
 var sample_btn
@@ -86,6 +89,7 @@ func _clear():
 		child.queue_free()
 	accounts=null
 	picker=null
+	effort_picker=null
 	sample_btn=null
 	test_btn=null
 	apply_btn=null
@@ -148,10 +152,15 @@ func _picker(section):
 	picker.fit_to_longest_item=false
 	picker.clip_text=true
 	host._style_button(picker)
+	picker.item_selected.connect(_efforts)
+	effort_picker=host._add(row,OptionButton.new())
+	host._style_button(effort_picker)
+	effort_picker.tooltip_text="At higher effort, the model thinks longer on each request and uses more tokens."
 	test_btn=host._button(row,"Test connection",_test)
 	apply_btn=host._button(row,"Use ChatGPT plan" if not kind else "Use model",_use,true)
 
 func _options(rows,preferred=""):
+	listed=rows
 	picker.clear()
 	var index=0
 	for i in rows.size():
@@ -163,6 +172,23 @@ func _options(rows,preferred=""):
 	picker.disabled=rows.is_empty()
 	apply_btn.disabled=rows.is_empty()
 	if sample_btn:sample_btn.disabled=rows.is_empty()
+	_efforts(index)
+
+# Lists the levels the provider documents for the picked model, with its
+# default selected, or hides the picker when the model has no levels.
+func _efforts(index:int):
+	effort_picker.clear()
+	var row=listed[index] if listed else {}
+	var levels=row.get("efforts",[])
+	effort_picker.visible=not levels.is_empty()
+	var chosen=row.get("effort","")
+	# Reopening AI setup on the model in use keeps the level saved with it.
+	var in_use=host.ai_backend==BACKENDS[kind] and row.get("slug")==host.ai_model
+	if in_use and host.model.effort in levels:chosen=host.model.effort
+	for level in levels:
+		effort_picker.add_item("Effort: "+level)
+		effort_picker.set_item_metadata(effort_picker.item_count-1,level)
+		if level==chosen:effort_picker.select(effort_picker.item_count-1)
 
 func _hosted():
 	var panel=_section()
@@ -242,11 +268,16 @@ func _test():
 		models=[]
 		if r.get("models") is Array:
 			for item in r.models:
+				if kind in [1,2] and item is Dictionary:
+					models.append({"slug":item.id,"label":item.id,"efforts":item.efforts,"effort":item.effort})
+					continue
 				var id=""
-				if kind in [1,2] and item is String:id=item
 				if kind==3 and item is Dictionary:id=host.Model._installed({"models":[item]},"")
 				if kind==4 and item is String and item.to_lower().ends_with(".gguf"):id=item
-				if id:models.append({"slug":id,"label":id})
+				if not id:continue
+				var row={"slug":id,"label":id}
+				if kind==3:row.merge(_ollama_efforts(await host.model._http(host.Model.OLLAMA+"/api/show",{"model":id})))
+				models.append(row)
 	if not is_inside_tree():return
 	_working(false)
 	var choices=account.catalog if not kind else models
@@ -258,6 +289,16 @@ func _test():
 	if r.has("error"):_status(r.error,host.AMBER)
 	elif not choices:_status("No models found. Install or enable a model first.",host.AMBER)
 	else:_status("Found %d models."%choices.size(),host.MINT)
+
+# Ollama's /api/show lists a model's thinking values and its default
+# (https://docs.ollama.com/capabilities/thinking). Strings are named levels;
+# true and false only turn thinking on or off, so they get no effort choice.
+static func _ollama_efforts(show:Dictionary)->Dictionary:
+	var thinking=show.get("thinking")
+	if not thinking is Dictionary or not thinking.get("values") is Array:return {}
+	var levels=thinking.values.filter(func(value):return value is String)
+	if not thinking.get("default") in levels:return {}
+	return {"efforts":levels,"effort":thinking.default}
 
 func _try_model():
 	if pending or not account.allowed() or not sample_btn or sample_btn.disabled:return
@@ -272,15 +313,16 @@ func _try_model():
 func _use():
 	if pending or apply_btn.disabled:return
 	var choice=picker.get_item_metadata(picker.selected)
+	var effort=effort_picker.get_item_metadata(effort_picker.selected) if effort_picker.visible else ""
+	var named=choice+", "+effort+" effort" if effort else choice
 	if kind==0:
 		if not account.allowed():return
 		account.selected=choice
 		account.enabled=true
-		_finish("chatgpt",choice,"AI set to ChatGPT ("+choice+").")
+		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort)
 	else:
 		account.enabled=false
-		var backend=["chatgpt","claude","gemini","ollama","gguf"][kind]
-		_finish(backend,choice,"AI set to "+choice+".")
+		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort)
 
 func _defaults():
 	if pending:return
@@ -292,8 +334,8 @@ func _offline():
 	account.enabled=false
 	_finish("","","AI disconnected.")
 
-func _finish(backend:String,chosen_model:String,text:String):
-	host._set_ai(backend,chosen_model)
+func _finish(backend:String,chosen_model:String,text:String,effort:=""):
+	host._set_ai(backend,chosen_model,effort)
 	close()
 	host._notify(text,host.MINT)
 

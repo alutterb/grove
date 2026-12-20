@@ -11,22 +11,50 @@ async function client() {
   return new GoogleGenAI({})
 }
 
+// Each model's default thinking level and the levels it accepts, from Google's table:
+// https://aistudio.google.com/docs/thinking#thinking-levels
+// The API does not list levels per model. gemini-2.5-flash-lite is left out
+// because its default is thinking off, which is not a level.
+const thinkingLevels = {
+  'gemini-4-carbon': { effort: 'medium', efforts: ['low', 'medium', 'high'] },
+  'gemini-4-neon': { effort: 'high', efforts: ['low', 'medium', 'high', 'xhigh'] },
+  'gemini-helium': { effort: 'high', efforts: ['minimal', 'low', 'medium', 'high', 'xhigh'] },
+  'gemini-4-hydrogen': { effort: 'high', efforts: ['low', 'medium', 'high', 'xhigh'] },
+  'gemini-3.8-flash': { effort: 'medium', efforts: ['low', 'medium', 'high'] },
+  'gemini-3.6-flash': { effort: 'medium', efforts: ['minimal', 'low', 'medium', 'high'] },
+  'gemini-3.5-flash-lite': { effort: 'minimal', efforts: ['minimal', 'low', 'medium', 'high'] },
+  'gemini-3.1-pro-preview': { effort: 'high', efforts: ['low', 'medium', 'high'] },
+  'gemini-3.1-flash-lite': { effort: 'minimal', efforts: ['minimal', 'low', 'medium', 'high'] },
+  'gemini-nano-banana-3': { effort: 'medium', efforts: ['minimal', 'medium', 'high'] },
+  'gemini-nano-banana-2.1': { effort: 'medium', efforts: ['minimal', 'medium', 'high'] },
+  'gemini-3.1-flash-lite-image': { effort: 'minimal', efforts: ['minimal', 'high'] },
+  'gemini-3-flash-preview': { effort: 'high', efforts: ['minimal', 'low', 'medium', 'high'] },
+  'gemini-3-pro-preview': { effort: 'high', efforts: ['low', 'high'] },
+  'gemini-robotics-er-2-preview': { effort: 'high', efforts: ['minimal', 'low', 'medium', 'high'] }
+}
+
 export async function models() {
-  const names = []
+  const rows = []
   for await (const model of await (await client()).models.list()) {
-    if (model.supportedActions?.includes('generateContent')) names.push(model.name.replace(/^models\//, ''))
+    if (!model.supportedActions?.includes('generateContent')) continue
+    const id = model.name.replace(/^models\//, '')
+    const levels = thinkingLevels[id] || { effort: '', efforts: [] }
+    rows.push({ id, efforts: levels.efforts, effort: levels.effort })
   }
-  return names
+  return rows
 }
 
 // Streams thought summaries and reply text as they arrive. Returns the reply text.
 // store: false keeps the request out of Google's stored interaction history.
-export async function plan(model, prompt, signal, system, onTextChunk, onThinking) {
+// effort is the level picked in AI setup, sent as generation_config.thinking_level.
+export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
+  const config = { thinking_summaries: 'auto' }
+  if (effort) config.thinking_level = effort
   const stream = await (await client()).interactions.create({
     model,
     input: prompt,
     system_instruction: system,
-    generation_config: { thinking_summaries: 'auto' },
+    generation_config: config,
     store: false,
     stream: true
   }, { signal })

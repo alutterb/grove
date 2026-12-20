@@ -73,7 +73,7 @@ function serve(models, providers = {}) {
     const onThinking = data.stream === true ? thinking => { if (thinking) write({thinking}) } : undefined
     try {
       const raw = provider
-        ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking)
+        ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking, data.effort)
         : await registry.get(model).plan(prompt, signal, system, onTextChunk)
       send(200, {raw})
     } catch (e) {
