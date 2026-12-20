@@ -89,7 +89,7 @@ Set `agents.textures` to `"provider": "gguf"` and `"model": "artist.gguf"` while
 | Deadlines | One goal's `timer` |
 | Partition | Project world-page settings in `partition` |
 | Atlas | Project texture streaming settings in `textures` |
-| General | All nine record tables and project settings, subject to validation |
+| General | All ten record tables, including [game scripts](SCRIPTS.md), and project settings, subject to validation |
 | Focus | Editor search, view, and preview controls in [Focused editor](FOCUSED_EDITING.md) |
 
 For broad edits, Grove sends the theme, relevant named records, and a bounded context sample to the model, then validates the full project graph before showing a preview. A valid edit can still break a quest design, so review the diff and check routes with **Project -> Tools -> Check routes** before saving.
