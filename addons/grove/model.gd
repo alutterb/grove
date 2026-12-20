@@ -618,9 +618,14 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	return {"raw":response.message.get("content")}
 
 func request_focus(query:String,model_override:String="") -> Dictionary:
+	return await _request_json(focus_config(),query,model_override)
+
+func request_game(query:String,model_override:String="") -> Dictionary:
+	return await _request_json(_config("general"),query,model_override)
+
+func _request_json(cfg:Dictionary,query:String,model_override:String) -> Dictionary:
 	if _busy: return {"error":"Wait for the current model request."}
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
-	var cfg=focus_config()
 	if cfg.has("error"):return cfg
 	_busy=true
 	var reply=await _ask(cfg,model_override,query)
