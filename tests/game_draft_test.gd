@@ -121,7 +121,7 @@ func exercise(original:Dictionary):
 	check(call.url.ends_with("/api/plan") and call.body.model=="manor.gguf" and call.body.stream,"Configured provider and model")
 	var prompt = call.body.prompt
 	check(prompt.ends_with("Request: "+REQUEST) and "Private keepsake" not in prompt and "keepsake" not in prompt,"Send the request without the current game")
-	check("at most 25 operations" in prompt and "Game so far" in prompt and "dialogue: text, choices" in prompt and "builds" in prompt,"The general record format and the multi-reply rules")
+	check("at most 25 operations" in prompt and "Build the whole game" in prompt and "dialogue: text, choices" in prompt and "builds" in prompt,"The general record format and the multi-reply rules")
 	check("256 operations" not in prompt and "scenes" not in prompt,"No single-reply cap and no fixed scene format")
 	check(not screen.pending and not screen.busy and not screen.live_reply.visible and "stopped" in screen.info.get_parsed_text(),"Interrupted stream cannot be applied")
 	provider.play([FIRST,SECOND])
@@ -154,7 +154,7 @@ func exercise(original:Dictionary):
 	if not check(screen.pending.get("replace",false),"Preview game. "+screen.info.get_parsed_text().left(300)): return
 	check(provider.calls.size()==2,"Two replies")
 	var second = provider.calls[1].body.prompt
-	check("butler_hello" in second and "Brass key" in second and NOTE in second,"The second reply sees the game so far and its own note")
+	check("Records your replies added or changed so far" in second and "butler_hello" in second and NOTE in second,"The second reply sees the game so far and its own note")
 	var w=screen.pending.world
 	check(w.title=="Ashgrove Manor" and w.zones.size()==2 and w.actors.size()==2 and w.dialogue.size()==3,"Zones, characters and dialogue")
 	check(w.items.has("brass_key") and w.quests.has("case") and w.goals.size()==2 and w.props.size()==5,"Items, quests, goals and objects")

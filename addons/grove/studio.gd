@@ -1335,10 +1335,18 @@ func _model_preview(request:Dictionary):
 	_waiting()
 	request_clock.start(1.0)
 	var plan
+	var notes = []
+	var replies = 1
+	var target = previous.get("old_focus",focus)
 	if request.has("component"):
 		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
+	elif Model.named_role(request.text).role=="general" and not request.has("proposal"):
+		# The general model may take several replies. A revision stays one.
+		var built = await GameDraft.extend(request.text,db.world,target,model,ai_model,request)
+		plan = built.get("plan",built)
+		notes = built.get("notes",[])
+		replies = built.get("replies",1)
 	else:
-		var target = previous.get("old_focus",focus)
 		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
 	request_clock.stop()
 	busy = false
@@ -1349,9 +1357,10 @@ func _model_preview(request:Dictionary):
 	if version != db.revision:
 		_failure("Project changed while waiting for the model.")
 		return
-	_propose(plan)
+	_propose(plan,notes)
 	if is_same(previous,pending): return
-	pending.model_request = request
+	# Revise rewrites one reply, so a change built over several has no Revise.
+	if replies==1: pending.model_request = request
 	# Discard returns to the view before the first proposal, even after inspecting a child.
 	for key in ["old_focus","old_zone","camera"]:
 		if previous.has(key): pending[key] = previous[key]
@@ -1407,7 +1416,7 @@ func _close_external():
 	input.show()
 	_controls()
 
-func _propose(plan:Dictionary):
+func _propose(plan:Dictionary,notes:=[]):
 	var r = Store.apply(db.world,plan)
 	if r.has("error"):
 		_failure(r.error)
@@ -1416,7 +1425,7 @@ func _propose(plan:Dictionary):
 	for e in plan.ops:
 		if e.op in ["put","patch"] and r.world[e.table].has(e.id):
 			last = {"table":e.table,"id":e.id}
-	_preview(r.world,last,[],false,{},Array(plan.get("room_warnings",[])))
+	_preview(r.world,last,[],false,{},Array(plan.get("room_warnings",[]))+notes)
 
 
 func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]):

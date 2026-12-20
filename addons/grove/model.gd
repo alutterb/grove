@@ -351,8 +351,8 @@ Allowed permissions override all examples and schemas above: %s.
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
 		task+=_floors(text,w,_target(w,scope,role))
-	# A game draft supplies its own rules and the game built so far.
-	if scope.has("game"): return task + scope.game + "Request: " + text
+	# A request that may take several replies adds its rules and progress.
+	if scope.has("game"): task += scope.game
 	return task + "Project data (relevant_records are [table,id,value]): " + _context(text,w,scope) + "\nRequest: " + text
 
 static func prompt(text:String,w:Dictionary,scope:Dictionary,role:String="auto") -> String:
@@ -579,9 +579,6 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 func request_focus(query:String,model_override:String="") -> Dictionary:
 	return await _request_json(focus_config(),query,model_override)
 
-func request_game(query:String,model_override:String="") -> Dictionary:
-	return await _request_json(_config("general"),query,model_override)
-
 func _request_json(cfg:Dictionary,query:String,model_override:String) -> Dictionary:
 	if _busy: return {"error":"Wait for the current model request."}
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
@@ -661,6 +658,11 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	# A revision needs the model's JSON before Grove compiles it into operations.
 	if review: review.proposal = reply.raw
 	var plan = doc.data
+	# A reply that continues later carries its note and any parts it cannot build.
+	if role=="general" and scope.has("game"):
+		for key in ["next","missing"]:
+			if plan.has(key): review[key] = plan[key]
+			plan.erase(key)
 	if role=="structures":return structure_plan(plan,w,scope,text)
 	if role in Campaign.ROLES:
 		plan=Campaign.compile(plan,w,scope,role)

@@ -1,7 +1,8 @@
 @tool
 extends "res://addons/grove/brief.gd"
-## A one-prompt game. The general model builds it with Grove's own records,
-## over as many replies as it needs. Each reply sees the game built so far.
+## A prompt the general model builds with Grove's own records, over as many
+## replies as it needs: a whole new game or a larger edit to the current one.
+## Each reply sees the project with the changes so far.
 const Placement = preload("res://addons/grove/scene_placement.gd")
 const Settings = preload("res://runtime/settings.gd")
 # About 1,500 output tokens: inside the GGUF bridge's 1,840-token and
@@ -10,67 +11,82 @@ const Settings = preload("res://runtime/settings.gd")
 const REPLY_OPS = 25
 # A model that never finishes must not keep a paid request loop running.
 const MAX_REPLIES = 24
-const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start. Work over as many replies as you need. Return at most %d operations in each reply. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
-Beside ops, add "next" with a short note to yourself about what is still to build. The next reply sees the game so far and that note. Leave out next in the reply that finishes the game.
-If the request asks for something these records cannot express, add "missing" with a list naming each part and what Grove lacks for it.
-You may leave out pos on actors, props and enemies. Grove then places them in a free spot.
+const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start.
+"""
+const CONTINUE = """Return at most %d operations in each reply. If the request needs more, add "next" beside ops with a short note to yourself about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
+If the request asks for something these records cannot express, add "missing" beside ops with a list naming each part and what Grove lacks for it.
+You may leave out pos on new actors, props and enemies. Grove then places them in a free spot.
 """
 const OBJECTS = ["actors","props","enemies"]
 
 var missing = []
+# A new game starts empty, so Grove also moves objects that overlap.
+var fresh = false
 
+# Project -> Draft game from prompt...: a new game that replaces the current one.
 static func prepare(text:String,model,model_id:String,notify:=Callable()) -> Dictionary:
-	if text.strip_edges().is_empty() or text.length()>16000:
-		return {"error":"Describe the game in 1 to 16,000 characters."}
-	var cfg = Model._config("general")
-	if cfg.has("error"): return cfg
 	var work = new()
 	work._start(Store.blank(),{})
+	work.fresh = true
+	var replies = await work._replies(text,model,model_id,GAME+CONTINUE,{},notify)
+	if replies is String: return {"error":replies}
+	return work._game(replies)
+
+# The prompt box: the general model adds to the current game. A short edit
+# takes one reply; a larger request continues over more.
+static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:String,request:Dictionary) -> Dictionary:
+	var work = new()
+	work.source = base
+	work.draft = base
+	work.active = focus
+	var replies = await work._replies(text,model,model_id,CONTINUE,request)
+	if replies is String: return {"error":replies}
+	var notes = work.repairs.duplicate()
+	for part in work.missing: notes.append("Not built, Grove cannot express it: "+part)
+	return {"plan":{"ops":work.operations},"replies":replies,"notes":notes}
+
+# Ask until the model sends no note. Returns the number of replies kept, or
+# the first reply's error. A later failure keeps the replies before it.
+func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable()):
 	var note = ""
 	var replies = 0
 	while replies<MAX_REPLIES:
 		if notify.is_valid():
-			notify.call("Building the game · reply %d · %d edits so far"%[replies+1,work.operations.size()])
-		var rules = GAME%REPLY_OPS+"Game so far: "+_index(work.draft)+"\n"
-		if note: rules+="Your note on what is left: "+note+"\n"
-		var reply = await model.request_game(Model._full(text,work.draft,{"game":rules},"general",cfg),model_id)
-		var doc = {}
-		var issue = str(reply.error) if reply.has("error") else ""
-		if not issue:
-			var raw = reply.raw if reply.get("raw") is String else ""
-			doc = Store.parse(raw)
-			issue = work._take(doc,raw)
+			notify.call("Building the game · reply %d · %d edits so far"%[replies+1,operations.size()])
+		var progress = rules%REPLY_OPS
+		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"
+		if note: progress+="Your note on what is left: "+note+"\n"
+		# Only the first reply can be revised, so only it records the proposal.
+		var review = request if not replies else {}
+		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
+		var issue = str(plan.error) if plan.has("error") else _take(plan,review)
 		if issue:
-			if not replies: return {"error":issue}
-			work.repairs.append("Grove stopped after reply %d. Reply %d failed: %s"%[replies,replies+1,issue])
+			if not replies: return issue
+			repairs.append("Grove stopped after reply %d. Reply %d failed: %s"%[replies,replies+1,issue])
 			break
 		replies+=1
-		note = doc.next.strip_edges().left(2000) if doc.get("next") is String else ""
+		note = review.next.strip_edges().left(2000) if review.get("next") is String else ""
 		if not note: break
 		if replies==MAX_REPLIES:
-			work.repairs.append("Grove stopped after %d replies. The model still planned: %s"%[replies,note])
-	return work._game(replies)
+			repairs.append("Grove stopped after %d replies. The model still planned: %s"%[replies,note])
+	return replies
 
-# Every record by ID and name, so a later reply can extend and link the game.
-static func _index(w:Dictionary) -> String:
+# Each record earlier replies added or changed, by ID and name, so a later
+# reply can extend and link them.
+func _added() -> String:
 	var rows = []
-	for table in Model.TABLES:
-		for id in w.get(table,{}):
-			var record = w[table][id]
-			var row = [table,id,str(record.get("name",record.get("text",""))).left(60)]
-			if record.has("zone"): row.append_array([record.zone,record.get("pos",[])])
-			rows.append(row)
-	var project = {}
-	for key in ["title","theme","start","spawn","modules","builds"]:
-		if w.has(key): project[key]=w[key]
-	return JSON.stringify({"project":project,"records":rows})
+	var seen = {}
+	for op in operations:
+		if op.op=="project" or seen.has(op.table+"."+op.id) or not draft[op.table].has(op.id): continue
+		seen[op.table+"."+op.id] = true
+		var record = draft[op.table][op.id]
+		var row = [op.table,op.id,str(record.get("name",record.get("text",""))).left(60)]
+		if record.has("zone"): row.append_array([record.zone,record.get("pos",[])])
+		rows.append(row)
+	return JSON.stringify(rows)
 
-func _take(doc:Dictionary,raw:String) -> String:
-	if not doc.get("ops") is Array or doc.ops.is_empty():
-		return "The model replied “%s” instead of game edits."%raw.strip_edges().left(400)
-	var plan = {"ops":doc.ops}
-	var denied = Model.authorize(plan,"general")
-	if denied: return denied
+# Place, check and keep one authorized reply.
+func _take(plan:Dictionary,review:Dictionary) -> String:
 	# Check the reply with a stand-in position, then place the new objects
 	# that had none or that overlap another object.
 	var unplaced = []
@@ -89,7 +105,7 @@ func _take(doc:Dictionary,raw:String) -> String:
 		if op.op!="put" or op.table not in OBJECTS or not world[op.table].has(op.id): continue
 		# An object moves for those before it, never for the ones after it.
 		later.erase(op.table+"."+op.id)
-		if op.table+"."+op.id not in unplaced and not _overlaps(world,op.table,op.id,later): continue
+		if op.table+"."+op.id not in unplaced and not (fresh and _overlaps(world,op.table,op.id,later)): continue
 		var record = world[op.table][op.id]
 		world[op.table].erase(op.id)
 		var spot = Placement.free_spot(world,record.zone,Vector2(record.pos[0],record.pos[1]),Settings.extent(world))
@@ -103,13 +119,14 @@ func _take(doc:Dictionary,raw:String) -> String:
 	if moved:
 		var names = ", ".join(moved.slice(0,8))+(" and %d more"%(moved.size()-8) if moved.size()>8 else "")
 		repairs.append("Grove placed objects that had no position or overlapped another: "+names+".")
-	if doc.get("missing") is Array:
-		for part in doc.missing.slice(0,12):
+	if review.get("missing") is Array:
+		for part in review.missing.slice(0,12):
 			if part is String and part.strip_edges() and part.strip_edges().left(300) not in missing:
 				missing.append(part.strip_edges().left(300))
-	# Replay the placed reply so the game always equals its operations.
-	checked = Store.apply(draft,plan)
-	if checked.has("error"): return checked.error
+	# Replay a reply with moved objects so the game always equals its operations.
+	if moved:
+		checked = Store.apply(draft,plan)
+		if checked.has("error"): return checked.error
 	operations.append_array(plan.ops)
 	draft = checked.world
 	_note("general","Reply %d"%(logbook.size()+1),plan.ops.size())

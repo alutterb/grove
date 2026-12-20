@@ -6,22 +6,27 @@ const Store = preload("res://addons/grove/workspace.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const Model = preload("res://addons/grove/model.gd")
 
-class Replies:
+# Answers the general model's requests through the GGUF bridge route, one
+# queued reply per request. With endless set it never stops asking for more.
+class Replies extends "res://addons/grove/model_http.gd":
 	var queue = []
 	var prompts = []
 	var endless = false
 	func _init(replies:Array,forever:=false):
 		queue = replies
 		endless = forever
-	func request_game(query:String,_model_id:String) -> Dictionary:
-		prompts.append(query)
+	func request(_node:Node,_url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,_reader=null) -> Array:
+		prompts.append(Store.parse(payload).prompt)
+		var body = {}
 		if endless:
 			var n = prompts.size()
-			var id = "stone_%d"%n
-			return {"raw":JSON.stringify({"next":"More stones.","ops":[{"op":"put","table":"props","id":id,"value":{"name":"Stone %d"%n,"zone":"main","kind":"rock"}}]})}
-		var reply = queue[prompts.size()-1]
-		return reply if reply.has("error") else {"raw":JSON.stringify(reply)}
+			body.raw = JSON.stringify({"next":"More stones.","ops":[{"op":"put","table":"props","id":"stone_%d"%n,"value":{"name":"Stone %d"%n,"zone":"main","kind":"rock"}}]})
+		else:
+			var reply = queue[prompts.size()-1]
+			body = reply if reply.has("error") else {"raw":JSON.stringify(reply)}
+		return [HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),JSON.stringify(body).to_utf8_buffer()]
 
+var model = Model.new()
 var checks = 0
 var failures = 0
 
@@ -34,11 +39,17 @@ func check(ok:bool,label:String) -> bool:
 		printerr("FAILED: ",label)
 	return ok
 
+func draft(text:String,replies:Replies) -> Dictionary:
+	model._transport = replies
+	return await GameDraft.prepare(text,model,"sizes.gguf")
+
 func run():
+	root.add_child(model)
 	await puzzle()
 	await combat()
 	await open_world()
 	await stops()
+	model.free()
 	print("Game draft sizes · %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
 
@@ -53,12 +64,12 @@ func puzzle():
 		{"op":"put","table":"goals","id":"wind","value":{"name":"Wind the clock","steps":[{"on":"interact","target":"gear","label":"Take the gear"},{"on":"interact","target":"clock","label":"Fit the gear"}],"effects":{"flags":{"wound":true}}}},
 		{"op":"put","table":"goals","id":"open","value":{"name":"Open the chest","requires":{"flags":{"wound":true}},"steps":[{"on":"interact","target":"chest","label":"Open the chest"}]}}
 	]}
-	var model = Replies.new([reply])
-	var result = await GameDraft.prepare("A small clockwork puzzle in an attic.",model,"")
+	var replies_in = Replies.new([reply])
+	var result = await draft("A small clockwork puzzle in an attic.",replies_in)
 	if not check(result.has("world"),"Puzzle game. "+str(result.get("error",""))): return
 	var w = result.world
-	check(model.prompts.size()==1 and result.game.replies==1,"A reply without next finishes the game")
-	check(model.prompts[0].ends_with("Request: A small clockwork puzzle in an attic."),"The request ends the prompt")
+	check(replies_in.prompts.size()==1 and result.game.replies==1,"A reply without next finishes the game")
+	check(replies_in.prompts[0].ends_with("Request: A small clockwork puzzle in an attic."),"The request ends the prompt")
 	var spots = {}
 	for id in w.props: spots[Vector2(w.props[id].pos[0],w.props[id].pos[1])] = true
 	check(spots.size()==3,"Grove gives each unplaced object its own spot")
@@ -88,8 +99,8 @@ func combat():
 		{"op":"put","table":"goals","id":"arm","value":{"name":"Arm yourself","steps":[{"on":"talk","target":"warden","label":"Hear the warden out"},{"on":"collect","target":"gun_crate","label":"Take the pipe gun"}],"effects":{"quests":{"yard_job":"go"}}}},
 		{"op":"put","table":"goals","id":"clear","value":{"name":"Clear the yard","steps":[{"on":"defeat","target":"rust_hound","label":"Put down the hound"},{"on":"defeat","target":"scrap_king","label":"Topple the king"}],"effects":{"quests":{"yard_job":"done"}}}}
 	]}
-	var model = Replies.new([reply])
-	var result = await GameDraft.prepare("A brutal scavenger RPG with builds, guns and a party of four.",model,"")
+	var replies_in = Replies.new([reply])
+	var result = await draft("A brutal scavenger RPG with builds, guns and a party of four.",replies_in)
 	if not check(result.has("world"),"Combat game. "+str(result.get("error",""))): return
 	var w = result.world
 	check(w.enemies.size()==2 and w.items.pipe_gun.weapon.type=="bolt" and w.builds.profiles.has("scrapper"),"Enemies, a weapon and a build")
@@ -124,12 +135,12 @@ func open_world():
 		replies.append({"ops":ops.slice(start,start+GameDraft.REPLY_OPS),"next":"Keep adding islands."})
 	replies.back().erase("next")
 	check(ops.size()>256 and replies.size()==11,"Fixture exceeds one reply's 256-operation cap")
-	var model = Replies.new(replies)
-	var result = await GameDraft.prepare("Small islands joined by ferries, a shell to find on each.",model,"")
+	var replies_in = Replies.new(replies)
+	var result = await draft("Small islands joined by ferries, a shell to find on each.",replies_in)
 	if not check(result.has("world"),"Large game. "+str(result.get("error",""))): return
 	var w = result.world
-	check(model.prompts.size()==11 and result.game.replies==11,"Eleven replies")
-	check("isle_12" in model.prompts[8] and "isle_12" not in model.prompts[1],"Each reply sees the game built so far")
+	check(replies_in.prompts.size()==11 and result.game.replies==11,"Eleven replies")
+	check("isle_12" in replies_in.prompts[8] and "isle_12" not in replies_in.prompts[1],"Each reply sees the game built so far")
 	check(w.zones.size()==24 and w.actors.size()==24 and w.props.size()==166 and w.goals.size()==24,"Every record from every reply")
 	check(result.plan.ops.size()==ops.size() and Store.apply(Store.blank(),result.plan).world==w,"Replays as one ordinary Grove plan")
 	check(result.routes.size()==24 and result.routes.has("goal.shell_goal_23"),"Check routes reaches the last island")
@@ -140,27 +151,26 @@ func open_world():
 func stops():
 	var first = {"next":"Add the cellar.","ops":[{"op":"put","table":"zones","id":"cellar","value":{"name":"Cellar","style":"empty"}}]}
 	var broken = {"ops":[{"op":"put","table":"props","id":"door","value":{"name":"Door","zone":"attic","kind":"portal","pos":[0,0],"to":"cellar"}}]}
-	var result = await GameDraft.prepare("A house.",Replies.new([first,broken]),"")
+	var result = await draft("A house.",Replies.new([first,broken]))
 	check(result.has("world") and result.world.zones.has("cellar") and result.game.replies==1,"A failing later reply keeps earlier replies")
 	check(result.get("repairs",[]).any(func(note):return "Grove stopped after reply 1. Reply 2 failed" in note),"Say which reply failed")
-	result = await GameDraft.prepare("A house.",Replies.new([first,{"error":"The model timed out. Try a shorter request."}]),"")
+	result = await draft("A house.",Replies.new([first,{"error":"The model timed out. Try a shorter request."}]))
 	check(result.get("repairs",[]).any(func(note):return "timed out" in note),"A timed-out later reply keeps the game so far")
-	result = await GameDraft.prepare("A house.",Replies.new([broken]),"")
+	result = await draft("A house.",Replies.new([broken]))
 	check(result.has("error") and "attic" in result.error,"A failing first reply is an error")
 	var huge = {"ops":[]}
 	for i in 257: huge.ops.append({"op":"put","table":"items","id":"coin_%d"%i,"value":{"name":"Coin","kind":"misc"}})
-	result = await GameDraft.prepare("Coins.",Replies.new([huge]),"")
+	result = await draft("Coins.",Replies.new([huge]))
 	check("1–256 operations" in result.get("error",""),"One reply still holds at most 256 operations")
 	var endless = Replies.new([],true)
-	result = await GameDraft.prepare("Stones forever.",endless,"")
+	result = await draft("Stones forever.",endless)
 	check(endless.prompts.size()==GameDraft.MAX_REPLIES and result.world.props.size()==GameDraft.MAX_REPLIES,"A model that never finishes stops at the reply limit")
 	check(result.repairs.back()=="Grove stopped after %d replies. The model still planned: More stones."%GameDraft.MAX_REPLIES,"Say the reply limit was reached")
 	var lost = {"missing":["Day and night","Day and night"],"ops":[
 		{"op":"put","table":"props","id":"lever","value":{"name":"Lever","zone":"main","kind":"console","pos":[3,3],"requires":{"flags":{"never":true}}}},
 		{"op":"put","table":"goals","id":"pull","value":{"name":"Pull the lever","requires":{"flags":{"never":true}},"steps":[{"on":"interact","target":"lever","label":"Pull it"}]}}]}
-	result = await GameDraft.prepare("A lever.",Replies.new([lost]),"")
+	result = await draft("A lever.",Replies.new([lost]))
 	check(result.has("world") and result.game.missing==["Day and night"],"Missing parts are listed once")
 	check(result.repairs.any(func(note):return "no way to reach goal.pull" in note),"An unreachable goal is a review note, not a failure")
-	var said = Replies.new([{"question":"How many floors?"}])
-	result = await GameDraft.prepare("A tower.",said,"")
-	check("instead of game edits" in result.get("error",""),"A reply without ops is refused")
+	result = await draft("A tower.",Replies.new([{"question":"How many floors?"}]))
+	check("1–256 operations" in result.get("error",""),"A reply without ops is refused")
