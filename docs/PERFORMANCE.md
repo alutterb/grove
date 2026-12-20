@@ -31,7 +31,7 @@ Choose **Direct this line in English**. Grove selects the dialogue entry and fil
 
 Choose **neutral**, **happy**, **sad**, **angry**, **surprised**, **worried** or **curious**. A new direction defaults to 100%. Use a percentage or a fraction from 0 to 1. For example, `0.4` means 40%. Setting intensity alone requires an existing expression. At zero the expression has no visible effect, but the mouth still follows speech.
 
-Use one instruction per line in **English**. In **Brief** you can combine sentences such as `Rig Mira as a regular pilot. Give Mira a bright voice. Make Mira look curious.` Create the dialogue entry before directing it. If names collide, use `actors.mira` or `dialogue.signal`. For a model-assisted edit, select an actor or line and choose the **Acting** specialist in **Local LLM** or **External**. Its edit is limited to the selection’s expression.
+Use one instruction per line in **English**. In **Brief** you can combine sentences such as `Rig Mira as a regular pilot. Give Mira a bright voice. Make Mira look curious.` Create the dialogue entry before directing it. If names collide, use `actors.mira` or `dialogue.signal`. For a model-assisted edit, select an actor or line and choose the **Acting** specialist in **Local LLM** or **External**, or start the prompt with `@acting`. Its edit is limited to the selection’s expression.
 
 ## Inspect a sound
 

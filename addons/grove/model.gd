@@ -77,9 +77,9 @@ static func _has(s:String, words:String) -> bool:
 # every record type. A specialist runs only when the prompt names it first,
 # as in "@writing Make the sign friendlier."
 static func named_role(text:String) -> Dictionary:
-	var m = RegEx.create_from_string("^@([a-z]+)\\s+").search(text.strip_edges())
+	var m = RegEx.create_from_string("^@([A-Za-z]+)\\s+").search(text.strip_edges())
 	if not m: return {"role":"general","text":text}
-	return {"role":m.get_string(1),"text":text.strip_edges().substr(m.get_end())}
+	return {"role":m.get_string(1).to_lower(),"text":text.strip_edges().substr(m.get_end())}
 
 static func _config(role:String) -> Dictionary:
 	if not CEILING.has(role): return {"error":"Grove has no specialist named @%s. Name one of @%s." % [role,", @".join(CEILING.keys())]}
@@ -648,8 +648,9 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	var doc = JSON.new()
 	if not reply.get("raw") is String or doc.parse(reply.raw) != OK or not doc.data is Dictionary:
 		# A question or remark in prose is the model talking to the author. Show it.
-		if reply.get("raw") is String and reply.raw.strip_edges():
-			return {"error":"The model replied “%s” instead of JSON edits. Nothing changed." % reply.raw.strip_edges().left(400)}
+		var said = reply.raw.strip_edges() if reply.get("raw") is String else ""
+		if said and said[0] not in "{[":
+			return {"error":"The model replied “%s” instead of JSON edits. Nothing changed." % said.left(400)}
 		return {"error":"Expected a JSON object from the selected model. Simplify the edit."}
 	# A revision needs the model's JSON before Grove compiles it into operations.
 	if review: review.proposal = reply.raw

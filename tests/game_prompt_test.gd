@@ -85,6 +85,8 @@ func names():
 	check(Model.named_role("Record fact home from the sign.").role=="general","Lore words go to the general model")
 	check(Model.named_role("@writing  Make the sign friendlier.")=={"role":"writing","text":"Make the sign friendlier."},"Name a specialist first")
 	check(Model.named_role('Make Ada say "@writing hello"').role=="general","Only a leading name counts")
+	check(Model.named_role("@Textures Set texture to rust.")=={"role":"textures","text":"Set texture to rust."},"A capitalised name calls the specialist")
+	check("no specialist named @lorekeeper" in Model.prompt("@Lorekeeper Record the island.",Store.blank(),{}),"A capitalised unknown name is refused")
 	var asked = Model.structure_plan({"commands":["Which floor should the hall be on?"]},Store.blank())
 	check("The model asked" in asked.get("error","") and "couldn't parse" not in asked.error,"Structures never parse a question")
 	var unusable = Model.structure_plan({"commands":["Sounds like a fun build!"]},Store.blank())
@@ -97,7 +99,7 @@ func whole_game(original:Dictionary):
 	var call = provider.calls[0]
 	check(call.url.ends_with("/responses") and call.body.model=="gpt-6.3-astra","Configured ChatGPT model")
 	check(call.body.get("reasoning",{}).get("effort")=="max","Saved effort")
-	check("Direct the requested game" in call.payload and "ONE Grove English sentence" not in call.payload,"The prompt reaches the general model, not the archivist")
+	check("Build what the request describes" in call.payload and "ONE Grove English sentence" not in call.payload,"The prompt reaches the general model, not the archivist")
 	check("builds" in call.payload and "rig" in call.payload,"The general model sees optional record fields without a keyword")
 	var shown = screen.info.get_parsed_text()
 	check("couldn't parse" not in shown,"No reply is read as an instruction")
@@ -130,6 +132,13 @@ func prose_reply(original:Dictionary):
 	var shown = screen.info.get_parsed_text()
 	check("The model replied “Do you want the island above ground too?”" in shown,"Show a prose reply. "+shown.left(300))
 	check(not screen.pending and screen.db.world==original,"Nothing changes after prose")
+	for broken in ['{"ops":[{"op":"project","value":{"title":"The Lattices"}}', '[{"op":"project","value":{"title":"The Lattices"}}]']:
+		provider.reply=broken
+		screen.input.text="Build the resort."
+		await screen._submit()
+		shown = screen.info.get_parsed_text()
+		check("Expected a JSON object" in shown and "The model replied" not in shown,"Broken JSON is not called prose. "+shown.left(300))
+		check(not screen.pending and screen.db.world==original,"Nothing changes after broken JSON")
 
 func unknown_name(original:Dictionary):
 	provider.calls.clear()

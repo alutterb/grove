@@ -122,6 +122,12 @@ class Suite:
         check(json.loads(updated)["props"]["rations"]["texture"] == "rust", "Texture was not changed.")
         check("error" in invoke("--apply", result["preview"], status=1) and target.read_bytes() == updated,
               "Stale replay was accepted or changed the world.")
+        options = ["--select", "props.rations", "--prompt", "@texture Give it rust"]
+        refused = invoke(status=1)
+        check("no specialist named @texture" in refused["error"] and "prompt" not in refused, "An unknown @name became a prompt.")
+        options = ["--select", "props.rations", "--prompt", "@Textures Give it rust"]
+        named = invoke()
+        check(named["role"] == "textures" and "@Textures" not in named["prompt"], "A capitalised @name did not call its specialist.")
         # Exercise the actual CLI with a fresh project. Use the editor's blank
         # layout, so a personal world is never read or touched.
         fresh = {"version":1, "title":"Untitled", "start":"main", "spawn":[0,7],

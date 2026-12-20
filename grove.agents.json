@@ -100,7 +100,7 @@
     "general": {
       "provider": "ollama",
       "model": "",
-      "system": "Direct the requested game in its own genre. Plan the smallest coherent set of changes. Keep stable IDs, protect unrelated records, and choose only the systems the author needs.",
+      "system": "Build what the request describes, at the scale it describes, in the game's own genre. Keep stable IDs and protect unrelated records.",
       "permissions": [
         "project",
         "zones",

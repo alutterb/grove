@@ -122,6 +122,7 @@ func start():
 			var named = Model.named_role(text)
 			chosen = named.role
 			text = named.text
+			if chosen not in Model.roles(): return finish(Model._config(chosen))
 		return finish({"role":chosen,"revision":db.revision,"prompt":Model.prompt(text,db.world,focus,chosen)})
 	elif opts.has("--local"):
 		var model = Model.new()

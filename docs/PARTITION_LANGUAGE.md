@@ -52,7 +52,7 @@ After [configuring a model](MODELS.md), choose **AI team** and use explicit worl
 @partition world: Show the partition monitor during play.
 ```
 
-For a single request in **Local LLM**, select the current zone or the world and choose **Partition**. The specialist's entry in [grove.agents.json](../grove.agents.json) defines its model and system prompt. It proposes one English instruction for storage settings only. The local compiler checks ranges, merges the setting into the full configuration, and rejects attempts to change simulation, object records or file paths. Approve the proposed values after review. Free phrasing may require a retry.
+For a single request in **Local LLM**, select the current zone or the world and choose **Partition**, or start the prompt with `@partition`. The specialist's entry in [grove.agents.json](../grove.agents.json) defines its model and system prompt. It proposes one English instruction for storage settings only. The local compiler checks ranges, merges the setting into the full configuration, and rejects attempts to change simulation, object records or file paths. Approve the proposed values after review. Free phrasing may require a retry.
 
 AI team can combine independent page settings. Conflicting values for the same control stop the preview. To resolve a conflict, explicitly add `Keep the first proposal for partition.cache.` or `Keep the last proposal for partition.cache.` to the brief. The other controls are `partition.size`, `partition.prefetch`, `partition.page_kib` and `partition.monitor`. Use `partition` for conflicting on/off instructions.
 
