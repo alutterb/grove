@@ -37,6 +37,8 @@ static func validate(spec:Dictionary)->String:
 static func check_text(text:String)->String:
 	if not text.begins_with("[gd_scene"):
 		return "Choose a scene saved by Godot as text (.tscn)."
+	if RegEx.create_from_string("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]").search(text):
+		return "Remove the control characters from the scene. Godot reads them as spaces."
 	if "ext_resource" in text or "ExtResource" in text or "instance_placeholder" in text:
 		return LOCAL
 	if RegEx.create_from_string("(?<![A-Za-z0-9_])(Resource|Object)\\s*\\(").search(text):

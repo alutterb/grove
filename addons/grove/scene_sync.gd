@@ -8,6 +8,9 @@ extends RefCounted
 ## fails keeps its approved copy, and a note says why.
 const Store=preload("res://addons/grove/workspace.gd")
 const Imported=preload("res://addons/grove/import_mesh.gd")
+const SceneArt=preload("res://runtime/scene_art.gd")
+# Source path -> its SHA-256 when a boundary last saw it.
+static var seen={}
 
 # Returns "" when every edited scene is in the game, else the reason, which
 # also shows in Studio's note line. plugin.gd's _build cancels the run on a
@@ -22,30 +25,40 @@ static func boundary(screen)->String:
 	if issue: return _report(screen,issue)
 	var next=screen.db.world
 	var notes=PackedStringArray()
-	var updated=0
+	var taken={}
 	for source in changed:
 		var scene=Imported.read_scene(source)
 		if scene.has("error"):
 			notes.append("%s kept its approved version. %s"%[source.get_file(),scene.error])
 			continue
 		var ops=[]
-		for id in changed[source]: ops.append({"op":"patch","table":"props","id":id,"value":{"mesh":scene.mesh}})
+		for id in changed[source]:
+			var mesh=scene.mesh.duplicate(true)
+			var old=SceneArt.instance(next.props[id].mesh)
+			if old.has("node"):
+				var size=Vector3(mesh.size[0],mesh.size[1],mesh.size[2])*old.node.scale
+				mesh.size=[size.x,size.y,size.z]
+				old.node.free()
+			ops.append({"op":"patch","table":"props","id":id,"value":{"mesh":mesh}})
 		var result=Store.apply(next,{"ops":ops})
 		if result.has("error"):
 			notes.append("%s kept its approved version. %s"%[source.get_file(),result.error])
 			continue
 		next=result.world
-		updated+=1
-	if updated:
+		taken[source]=scene.mesh.sha256
+	if taken:
 		issue=screen.db.commit(next,screen.db.revision)
 		if issue: return _report(screen,issue)
+		seen.merge(taken,true)
 		screen._refresh(true)
 	if notes: return _report(screen,"\n".join(notes))
-	screen._saved("Updated","%d Godot %s"%[updated,"scene" if updated==1 else "scenes"])
+	screen._saved("Updated","%d Godot %s"%[taken.size(),"scene" if taken.size()==1 else "scenes"])
 	return ""
 
-# Source path -> IDs of the props pinned to an older copy of it. A moved or
-# deleted source leaves its pinned copy in use.
+# Source path -> IDs of the props pinned to another copy of it, for each
+# source whose bytes changed since a boundary last saw them. A Grove undo or
+# restore keeps its copy until the source changes. A moved or deleted
+# source leaves its pinned copy in use.
 static func _changed(world:Dictionary)->Dictionary:
 	var current={}
 	var changed={}
@@ -54,9 +67,12 @@ static func _changed(world:Dictionary)->Dictionary:
 		if mesh.get("profile")!="scene": continue
 		if not current.has(mesh.source):
 			current[mesh.source]=FileAccess.get_sha256(mesh.source) if FileAccess.file_exists(mesh.source) else ""
-		if current[mesh.source]!="" and current[mesh.source]!=mesh.sha256:
+		var sha=current[mesh.source]
+		if sha!="" and sha!=mesh.sha256 and sha!=seen.get(mesh.source):
 			if not changed.has(mesh.source): changed[mesh.source]=[]
 			changed[mesh.source].append(id)
+	for source in current:
+		if not changed.has(source): seen[source]=current[source]
 	return changed
 
 static func _report(screen,reason:String)->String:

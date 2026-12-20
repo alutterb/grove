@@ -220,15 +220,19 @@ static func capture(path:String,expected:String,reason="World edit")->String:
 		var data=source.get_buffer(int(entry.bytes))
 		source.close()
 		ok=Parts._sha(data)==entry.sha and fp.store_buffer(data)
-		if entry.has("zone"):_pins({"props":Parts._decode(data.get_string_from_utf8()).get("data",{})},pins)
+		if entry.has("zone"):
+			var page=data.get_string_from_utf8()
+			if "\"profile\":\"scene\"" in page:_pins({"props":Parts._decode(page).get("data",{})},pins)
 	var total=0
 	for sha in pins:
-		# A lost or altered copy cannot be backed up. Keep saving the world.
+		# A lost or altered copy cannot be backed up, and copies stop at the
+		# size limit. Keep saving the world.
 		if not ok or not FileAccess.file_exists(SceneArt.path(sha)):continue
 		var data=FileAccess.get_file_as_bytes(SceneArt.path(sha))
 		if Parts._sha(data)!=sha:continue
+		if total+data.size()>Parts.MAX_TOTAL:break
 		total+=data.size()
-		ok=total<=Parts.MAX_TOTAL and fp.store_32(data.size()) and fp.store_buffer(data)
+		ok=fp.store_32(data.size()) and fp.store_buffer(data)
 	fp.flush()
 	fp.close()
 	var seq=int(Time.get_unix_time_from_system()*1000000)

@@ -115,6 +115,8 @@ func refusals():
 		["second type",'[gd_scene format=3]\n\n[sub_resource type="BoxMesh" id="a" type="GDScript"]\n\n[node name="A" type="Node3D"]\n',"unexpected form"],
 		["spaced tag",'[gd_scene format=3]\n\n[ sub_resource type="GDScript" id="s"]\n\n[node name="A" type="Node3D"]\n',"unexpected form"],
 		["inline object",'[gd_scene format=3]\n\n[node name="A" type="Node3D"]\nmetadata/x = Object(GDScript,"script/source":"")\n',"self-contained"],
+		["control byte before a tag",'[gd_scene format=3]\n\n[\u0001sub_resource type="GDScript" id="s"]\nscript/source = "extends Node3D\nstatic func _static_init():\n\tFileAccess.open(\\"%s\\",FileAccess.WRITE)\n"\n\n[node name="A" type="Node3D"]\nscript = SubResource("s")\n'%EVIL,"control characters"],
+		["control byte before an object",'[gd_scene format=3]\n\n[node name="A" type="Node3D"]\nmetadata/x = Object\u0001(GDScript,"script/source":"@tool\nextends RefCounted\nstatic func _static_init():\n\tFileAccess.open(\\"%s\\",FileAccess.WRITE)\n")\n'%EVIL,"control characters"],
 		["collision shape",'[gd_scene format=3]\n\n[sub_resource type="BoxShape3D" id="s"]\n\n[node name="A" type="Node3D"]\n',"Remove the BoxShape3D resource"],
 		["shader",'[gd_scene format=3]\n\n[sub_resource type="ShaderMaterial" id="s"]\n\n[node name="A" type="Node3D"]\n',"Remove the ShaderMaterial resource"],
 		["sound node",'[gd_scene format=3]\n\n'+box+'[node name="A" type="Node3D"]\n\n[node name="M" type="MeshInstance3D" parent="."]\nmesh = SubResource("b")\n\n[node name="Hum" type="AudioStreamPlayer3D" parent="."]\n',"Hum is not a Node3D"],
@@ -266,7 +268,10 @@ func runtime(spec:Dictionary):
 
 func sync(spec:Dictionary):
 	var path=folder+"/sync.json"
-	Store.export_world(world_with(spec),path)
+	var w=world_with(spec)
+	w.props.twin.mesh=spec.duplicate(true)
+	w.props.twin.mesh.size=[2,2,0.5]
+	Store.export_world(w,path)
 	var host=Host.new()
 	host.db=Store.new(path)
 	check(host.db.open()=="","open the sync world")
@@ -283,12 +288,15 @@ func sync(spec:Dictionary):
 	var next=host.db.world.props.lamp.mesh
 	pins[next.sha256]=true
 	check(next.sha256!=spec.sha256 and next.sha256==FileAccess.get_sha256(spec.source) and next.triangles>12,"pin the new version")
-	check(host.db.world.props.twin.mesh==next and host.db.history.size()==1,"every user moves in one undo entry")
+	var twin=host.db.world.props.twin.mesh
+	check(twin.sha256==next.sha256 and host.db.history.size()==1,"every user moves in one undo entry")
+	check(Vector3(twin.size[0],twin.size[1],twin.size[2]).is_equal_approx(Vector3(2*next.size[0],next.size[1],next.size[2])),"a resized prop keeps its stretch: %s"%[twin.size])
 	check(FileAccess.get_sha256(SceneArt.path(spec.sha256))==spec.sha256,"the old pinned copy stays")
 	check(host.db.travel(true)=="" and host.db.world.props.lamp.mesh.sha256==spec.sha256,"undo brings back the old version")
 	model=Art.new().prop(host.db.world.props.lamp)
 	check(model.get_node_or_null("Scene")!=null,"and shows it")
 	model.free()
+	check(SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh.sha256==spec.sha256,"a boundary keeps the undone version")
 	check(host.db.travel(false)=="" and host.db.world.props.lamp.mesh==next,"redo")
 	# A version that fails keeps the approved copy and blocks a run.
 	var hum=AudioStreamPlayer3D.new()
@@ -308,6 +316,14 @@ func sync(spec:Dictionary):
 	# Back to the original bytes: the original pin returns.
 	DirAccess.copy_absolute(SceneArt.path(spec.sha256),spec.source)
 	check(SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh==spec,"return to the first version")
+	twin=host.db.world.props.twin.mesh
+	check(Vector3(twin.size[0],twin.size[1],twin.size[2]).is_equal_approx(Vector3(2,2,0.5)),"the resized prop returns to its first size: %s"%[twin.size])
+	# An undo stays until the source changes again.
+	check(host.db.travel(true)=="" and SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh==next,"a boundary keeps an undone pin")
+	save_scene(spec.source,Vector3(1,2,0.5),Vector3.ZERO,_sphere(6))
+	pins[FileAccess.get_sha256(spec.source)]=true
+	var edited=host.db.world.props.lamp.mesh
+	check(SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh.sha256==FileAccess.get_sha256(spec.source) and host.db.world.props.lamp.mesh.sha256!=edited.sha256,"a later edit is taken")
 	host.free()
 
 func _sphere(segments:=8)->MeshInstance3D:
