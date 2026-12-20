@@ -45,7 +45,7 @@ func exercise():
 	var original=Store.encode(screen.db.world)
 	screen._file_command(39)
 	var text=screen.input.text
-	check(screen.provider.selected==5 and text.begins_with("To complete") and not screen.pending,"Open the English request")
+	check(screen._input_mode=="plan" and text.begins_with("To complete") and not screen.pending,"Open the English request")
 	await hold("brief",66)
 	await screen._submit()
 	if not check(screen.plan_board!=null,"Open verified board"):return

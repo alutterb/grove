@@ -1,0 +1,86 @@
+@tool
+extends RefCounted
+## One provider request. Keep HTTPRequest's result format for HTTP diagnostics.
+## Only inference with a reader needs incremental access to the response body.
+
+func request(node:Node, url:String, headers:PackedStringArray, payload:String, timeout:int, limit:int, reader=null) -> Array:
+	if reader:
+		return await _stream(node,url,headers,payload,timeout,limit,reader.line)
+	var client := HTTPRequest.new()
+	client.max_redirects = 0
+	client.timeout = timeout
+	client.body_size_limit = limit
+	node.add_child(client)
+	var method := HTTPClient.METHOD_GET if payload.is_empty() else HTTPClient.METHOD_POST
+	if client.request(url,headers,method,payload)!=OK:
+		client.queue_free()
+		return [HTTPRequest.RESULT_CONNECTION_ERROR]
+	var reply = await client.request_completed
+	client.queue_free()
+	return reply
+
+static func _lines(pending:PackedByteArray, chunk:PackedByteArray, on_line:Callable):
+	# A network read can end inside a UTF-8 code point, a CRLF or a JSON value.
+	var start := 0
+	var end := chunk.find(10)
+	while end >= 0:
+		pending.append_array(chunk.slice(start,end))
+		on_line.call(pending.get_string_from_utf8().trim_suffix("\r"))
+		pending.clear()
+		start = end+1
+		end = chunk.find(10,start)
+	pending.append_array(chunk.slice(start))
+
+func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, timeout:int, limit:int, on_line:Callable) -> Array:
+	# Callers only supply Grove's fixed provider URLs. Never follow redirects.
+	var parts := url.split("/",true,3)
+	var host := parts[2].split(":")
+	var tls := TLSOptions.client() if parts[0]=="https:" else null
+	var port := host[1].to_int() if host.size()>1 else (443 if tls else 80)
+	var client := HTTPClient.new()
+	var failure := [HTTPRequest.RESULT_CONNECTION_ERROR]
+	if client.connect_to_host(host[0],port,tls)!=OK: return failure
+	var expires := Time.get_ticks_msec()+timeout*1000
+	var sent := false
+	var status := 0
+	var streaming := false
+	var fields := PackedStringArray()
+	var body := PackedByteArray()
+	var pending := PackedByteArray()
+	var received := 0
+	while is_instance_valid(node) and node.is_inside_tree():
+		if Time.get_ticks_msec()>=expires: return [HTTPRequest.RESULT_TIMEOUT]
+		if client.poll()!=OK: return failure
+		if client.get_status()==HTTPClient.STATUS_CONNECTED and not sent:
+			if client.request(HTTPClient.METHOD_POST,"/"+parts[3],headers,payload)!=OK: return failure
+			sent = true
+		if not status and client.has_response():
+			status = client.get_response_code()
+			fields = client.get_response_headers()
+			streaming = status==200
+			# Older local servers can ignore stream=true and send a single JSON document.
+			for field in fields:
+				if field.to_lower().begins_with("content-type:"):
+					var mime := field.get_slice(":",1).get_slice(";",0).strip_edges().to_lower()
+					if mime=="application/json": streaming = false
+			if client.get_response_body_length()>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED]
+		# Drain small token chunks together, yielding regularly for the editor.
+		var budget := 65536
+		while client.get_status()==HTTPClient.STATUS_BODY and budget>0:
+			var chunk := client.read_response_body_chunk()
+			if chunk.is_empty(): break
+			received += chunk.size()
+			if received>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED]
+			budget -= chunk.size()
+			if streaming: _lines(pending,chunk,on_line)
+			else: body.append_array(chunk)
+		match client.get_status():
+			HTTPClient.STATUS_CONNECTED:
+				if status:
+					if not pending.is_empty(): on_line.call(pending.get_string_from_utf8().trim_suffix("\r"))
+					return [HTTPRequest.RESULT_SUCCESS,status,fields,body]
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_BODY:
+				pass
+			_: return failure
+		await node.get_tree().process_frame
+	return failure

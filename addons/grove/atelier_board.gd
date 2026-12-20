@@ -128,12 +128,12 @@ func open(editor,filter_text="",band=0):
 	var page=host._box(sheet,true,true,true,12)
 	var title=host._box(page,false,true,false,14)
 	host._label(title,"GROVE",host.MINT,16)
-	location=host._label(title,"/    Asset library",host.TEXT,20,true)
-	title_bar=host._label(title,"PREVIEW" if host.pending else ("STARTER DESIGNS" if starters else "SAVED WORLD"),host.AMBER if host.pending else host.MINT,12)
+	location=host._label(title,"/ Asset library",host.TEXT,20,true)
+	title_bar=host._label(title,"PREVIEW" if host.pending else ("STARTERS" if starters else "SAVED"),host.AMBER if host.pending else host.MINT,12)
 	coat_button=host._button(title,"Surfaces & collision",inspect_surfaces.bind("",false))
 	new_button=host._button(title,"Design from parts",_toggle_workshop)
 	new_button.visible=not host.pending
-	host._button(title,"Back to scene",dismiss,false,"Esc")
+	host._button(title,"Back",dismiss,false,"Esc")
 	split=host._add(page,BoxContainer.new(),true,true)
 	split.add_theme_constant_override("separation",14)
 	var left=host._box(split,true,true,true,11)
@@ -205,8 +205,8 @@ func open(editor,filter_text="",band=0):
 	hue=_choice(kind,PALETTES.map(func(p):return p.capitalize()),"New palette")
 	preset=host._button(kind,"Draft palette edit",_recolor)
 	notice=host._label(page,"",host.SOFT,13,true)
-	notice.text="Starter designs are separate from your game. Choose one to draft an English instruction." if starters else "Choose Surfaces & collision to review individual materials and physical geometry."
-	if host.pending:notice.text="Reviewing pending changes. Return to the scene to apply or discard the proposal."
+	notice.text="Starter designs do not modify your scene until applied." if starters else "Open Surfaces & collision to inspect materials and physics shapes."
+	if host.pending:notice.text="Previewing changes. Return to the scene to apply or discard."
 	notice.tooltip_text=notice.text
 	previous_notice=notice.text
 	query.text=filter_text
@@ -487,7 +487,7 @@ func _prefill(command:String,focus_row:Dictionary={}):
 	var draft=host.input.text.strip_edges()
 	if draft and request(draft).is_empty() and parts_request(draft).is_empty() and surface_request(draft).is_empty() and replacement!=command:
 		replacement=command
-		notice.text="This replaces your unsent text. Repeat the action to confirm, or go back to keep editing."
+		notice.text="Click again to replace your draft text."
 		notice.tooltip_text=notice.text
 		host._font(notice,13,host.AMBER)
 		return
@@ -495,12 +495,10 @@ func _prefill(command:String,focus_row:Dictionary={}):
 	if focus_row:chosen=focus_row
 	if chosen.get("id",""):
 		_focus_design()
-	host.provider.select(0)
-	host.specialist.select(0)
-	host._mode(0)
+	host._reset_input_mode()
 	host.input.text=command
 	host.input.grab_focus()
-	host._notify("Review this instruction, then choose Preview.",host.MINT)
+	host._notify("Review the command, then click Preview.",host.MINT)
 
 func dismiss():
 	if closed:return
@@ -626,10 +624,10 @@ func _build_workshop():
 	part_guide_label=host._label(panel,"",host.SOFT,13,true)
 	part_guide=host._box(workshop,true,true,false,7)
 	var actions=host._box(part_guide,false,true,false,9)
-	host._label(actions,"ENGLISH",host.MINT,13)
-	part_action=_choice(actions,[],"Choose an English draft")
+	host._label(actions,"COMMAND",host.MINT,13)
+	part_action=_choice(actions,[],"Choose an action")
 	part_action.item_selected.connect(_instruction)
-	part_send=host._button(actions,"Send to English",_draft_part,true)
+	part_send=host._button(actions,"Send to editor",_draft_part,true)
 	part_text=host._add(part_guide,TextEdit.new(),true)
 	part_text.custom_minimum_size.y=110
 	part_text.editable=false
@@ -715,7 +713,7 @@ func _show_parts(row:Dictionary,base:String):
 	root.get_first_child().select(0)
 	part_list.scroll_to_item(root.get_first_child())
 	_select_part()
-	notice.text="Reviewing the proposed geometry. Go back to the scene to apply or discard it." if host.pending else "Choose a part and an action. Send the draft to English, edit the instructions and preview before saving."
+	notice.text="Previewing geometry. Go back to apply or discard." if host.pending else "Pick a part and action, then send the command to the editor."
 	notice.tooltip_text=notice.text
 	host._font(notice,13,host.SOFT)
 	part_list.grab_focus()
@@ -1032,7 +1030,7 @@ func _build_surfaces():
 	var buttons=host._box(coat_draft,false,true)
 	coat_try=host._button(buttons,"Try here",_try_coat)
 	coat_try.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	coat_send=host._button(buttons,"Send to English",_send_coat,true)
+	coat_send=host._button(buttons,"Send to editor",_send_coat,true)
 	coat_send.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_light_angle(-30)
 
@@ -1140,9 +1138,9 @@ func _send_coat():
 func _update_surface():
 	title_bar.text="LOCAL TRIAL" if coat_trial else coat_original_title
 	coat_try.text="Revert trial" if coat_trial else "Try here"
-	notice.text="Drag to orbit and scroll to zoom. Try here previews a single draft. Send to English to edit, preview and save."
-	if host.pending:notice.text="Read-only review. Return to the scene to apply or discard."
-	elif coat_trial:notice.text="Local trial only. Reverting or changing the draft restores the original. Send to English to continue."
+	notice.text="Drag to orbit, scroll to zoom. Try here previews in this view; Send to editor opens a full preview."
+	if host.pending:notice.text="Preview only. Return to the scene to apply or discard."
+	elif coat_trial:notice.text="Local test only. Click Send to editor to preview and save."
 	notice.tooltip_text=notice.text
 	host._font(notice,13,host.MINT if coat_trial else host.SOFT)
 	var spec=coat_trial.mesh if coat_trial else coat_item.obj.mesh
@@ -1175,8 +1173,8 @@ func _update_surface():
 		coat_properties.text="Roughness  %s    /    Metallic  %s\nTiles  %s    /    Rotation  %s°    /    Relief  %s"%[rough,metal,rule.get("tiles",1),rule.get("rotation",0),rule.get("relief",1)]
 		if rule.has("credit"):coat_properties.text+="\n"+rule.credit
 	else:
-		coat_summary.text="Palette    /    "+spec.palette.capitalize()
-		coat_properties.text="No material assigned here. A part uses its own material first, then its channel and finally the whole object."
+		coat_summary.text="Palette  /  "+spec.palette.capitalize()
+		coat_properties.text="No material assigned. Parts inherit from their part override, then channel, then object."
 	coat_properties.tooltip_text=coat_properties.text
 	coat_summary.tooltip_text=coat_summary.text
 	var shape_key=JSON.stringify(spec.get("collision",{}))
@@ -1248,7 +1246,7 @@ func _generate_shape(spec):
 		box.size=Vector3(spec.size[0],spec.size[1],spec.size[2])
 		coat_faces=box.get_faces()
 		for i in coat_faces.size():coat_faces[i]+=Vector3.UP*box.size.y*0.5
-		coat_physics.text="Box   /   One solid volume\nFitting triangles can preserve gaps in a static object."
+		coat_physics.text="Box collision.\nSwitch to fitted collision to match hollow shapes."
 	var arrays=[]
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=coat_faces

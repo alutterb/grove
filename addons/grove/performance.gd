@@ -119,7 +119,7 @@ func open(editor,w:Dictionary,options:Array,start:int):
 	shape=host._label(side,"",host.SOFT,14,true)
 	host._add(side,HSeparator.new())
 	status=host._label(side,"",host.SOFT,13,true)
-	change=host._button(side,"Direct this line in English",_edit)
+	change=host._button(side,"Edit expression",_edit)
 	change.disabled=not host.pending.is_empty()
 	var words=host._card(body,host.PANEL,12,true)
 	line=host._label(words,"",host.TEXT,19,true)
@@ -221,8 +221,7 @@ func _edit():
 	var target=row.id
 	dismiss()
 	host._select("dialogue",target)
-	host.provider.select(0)
-	host._mode(0)
+	host._reset_input_mode()
 	host.input.text="Give dialogue."+target+" a happy expression at 80 percent."
 	host.input.select_all()
 	host.input.grab_focus()

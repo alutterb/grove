@@ -89,7 +89,7 @@ func run():
 	await board._test()
 	check(board.picker.item_count==1 and board.picker.get_item_text(0)=="offline","Local catalog excludes hosted")
 	board._use()
-	check(screen.provider.selected==1 and screen.model_id.text=="offline" and not screen._cloud(),"Local choice")
+	check(screen._configured_provider()=="ollama" and screen.ai_model=="offline" and not screen._cloud() and screen.ai_label.text=="Ollama · offline","Local choice")
 	await process_frame
 	screen._file_command(55)
 	board=screen.get_node("LaunchTools")
@@ -97,7 +97,7 @@ func run():
 	await board._test()
 	check(board.picker.get_item_text(0)=="one.gguf","GGUF picker")
 	board._use()
-	check(screen.model_id.text=="one.gguf","GGUF model selected")
+	check(screen._configured_provider()=="gguf" and screen.ai_model=="one.gguf","GGUF model selected")
 	await process_frame
 	var plan=screen.model.plan_account
 	plan._client="fixture"
@@ -108,15 +108,12 @@ func run():
 	screen._ai_setup()
 	board=screen.get_node("LaunchTools")
 	board._use()
-	check(screen._cloud() and plan.selected=="choice" and screen.ai_label.text=="Using ChatGPT plan","Explicit plan selection")
-	for index in [1,4,6]:
-		screen.provider.select(index)
-		screen._mode(index)
-		check(screen.manage_usage.is_visible_in_tree() and not screen.model_id.visible,"Usage visible in mode "+str(index))
+	check(screen._cloud() and plan.selected=="choice" and screen.ai_label.text=="ChatGPT · choice","Explicit plan selection")
+	check(screen.manage_usage.is_visible_in_tree(),"Usage visible for ChatGPT plan")
 	screen._ai_setup()
 	board=screen.get_node("LaunchTools")
 	board._offline()
-	check(not plan.enabled and screen.provider.selected==0,"Offline without model use")
+	check(not plan.enabled and screen._configured_provider()=="" and not screen.manage_usage.visible,"Offline without model use")
 	await process_frame
 	screen.input.text="Report a bug."
 	screen._submit()

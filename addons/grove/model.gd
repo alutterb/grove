@@ -3,6 +3,9 @@ extends Node
 
 # The editor calls this adapter only after a model is explicitly requested.
 # This script never writes to the world and never runs generated code.
+signal text_delta(text:String)
+
+var _transport = preload("res://addons/grove/model_http.gd").new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
 const CONFIG = "res://grove.agents.json"
 const OLLAMA = "http://127.0.0.1:11434"
@@ -518,23 +521,64 @@ static func _compact(text:String,w:Dictionary,focus:Dictionary,role:String,cfg:D
 		intro += "Only use fields: " + ", ".join(fields) + ".\n"
 	return intro + "User: " + text + "\nOnly changed fields (JSON):"
 
+# Ollama terminates NDJSON with done=true. The bridge sends deltas and
+# finishes with the same raw result as older, single-response bridges.
+class LocalReply:
+	var _bridge:bool
+	var _on_delta:Callable
+	var _parts := PackedStringArray()
+	var _result := {}
+
+	func _init(bridge:bool,on_delta:Callable):
+		_bridge = bridge
+		_on_delta = on_delta
+
+	func line(value:String):
+		if value.strip_edges().is_empty() or _result.has("error"): return
+		var doc := JSON.new()
+		if _result or doc.parse(value)!=OK or not doc.data is Dictionary:
+			_result = {"error":"Local provider returned invalid JSON."}
+			return
+		var row:Dictionary = doc.data
+		if row.has("error"):
+			_result = {"error":str(row.error).left(300)}
+			return
+		var delta
+		if _bridge:
+			if row.get("raw") is String:
+				_result = {"raw":row.raw}
+				return
+			delta = row.get("delta")
+		else:
+			if row.get("done_reason")=="length":
+				_result = {"error":"Model reply exceeded its token budget. Split this change."}
+				return
+			if row.get("message") is Dictionary:
+				delta = row.message.get("content")
+			elif row.get("done")==true and not row.has("message"):
+				delta = ""
+		if not delta is String:
+			_result = {"error":"Local provider returned an unexpected response."}
+			return
+		if delta:
+			if not _bridge: _parts.append(delta)
+			_on_delta.call(delta)
+		if not _bridge and row.get("done")==true:
+			_result = {"message":{"content":"".join(_parts)}}
+
+	func finish()->Dictionary:
+		if not _result: return {"error":"Local model stopped before finishing."}
+		return _result
+
 func _http(url:String,body:Dictionary={}) -> Dictionary:
-	var client = HTTPRequest.new()
-	client.timeout = 180.0 if not body.is_empty() else 6.0
-	client.body_size_limit = 2097152
-	client.max_redirects = 0
-	add_child(client)
 	var headers = PackedStringArray(["Content-Type: application/json","X-Grove-Client: editor"])
-	var method = HTTPClient.METHOD_GET if body.is_empty() else HTTPClient.METHOD_POST
-	var err = client.request(url,headers,method,"" if body.is_empty() else JSON.stringify(body))
 	var failure = {"error":"Check the local GGUF bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
-	if err != OK:
-		client.queue_free()
-		return failure
-	var res = await client.request_completed
-	client.queue_free()
+	var reader = LocalReply.new(url.ends_with("/api/plan"),text_delta.emit) if body.get("stream",false) else null
+	var payload = "" if body.is_empty() else JSON.stringify(body)
+	var res = await _transport.request(self,url,headers,payload,6 if body.is_empty() else 180,2097152,reader)
 	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The local model timed out. Try a shorter request."}
 	if res[0] != HTTPRequest.RESULT_SUCCESS: return failure
+	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
 	var doc = JSON.new()
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
 	if res[1] != 200 or doc.data.has("error"):
@@ -559,16 +603,16 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 		return await plan_account.ask(self,system,query)
 	if bridge:
 		if model.is_empty(): return {"error":"Enter a loaded GGUF filename or configure one in grove.agents.json."}
-		var response = await _http(BRIDGE+"/api/plan",{"model":model,"prompt":query,"system":system})
-		return response
+		return await _http(BRIDGE+"/api/plan",{"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()})
 	var catalog = await _http(OLLAMA+"/api/tags")
 	if catalog.has("error"): return catalog
 	model = _installed(catalog,model)
 	if model.is_empty(): return {"error":"Select an installed local Ollama model. Cloud models are excluded."}
-	var body = {"model":model,"stream":false,"format":"json","options":{"temperature":0.15,"num_predict":4096},
+	var body = {"model":model,"stream":text_delta.has_connections(),"format":"json","options":{"temperature":0.15,"num_predict":4096},
 		"messages":[{"role":"system","content":system},{"role":"user","content":query}]}
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response
+	if response.get("done") == false: return {"error":"Local model stopped before finishing."}
 	if response.get("done_reason") == "length": return {"error":"Model reply exceeded its token budget. Split this change."}
 	if not response.get("message") is Dictionary: return {"error":"Ollama returned no message."}
 	return {"raw":response.message.get("content")}

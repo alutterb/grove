@@ -31,8 +31,7 @@ func _run() -> void:
 	desk._accept()
 	desk._select("props","haven")
 	desk.stage.frame_selected()
-	desk.provider.select(0)
-	desk._mode(0)
+	desk._reset_input_mode()
 	desk.input.text="Set the doorway width of Haven to 3.6 meters.\nSet the biome of Main to snow."
 	await _hold(135)
 	await desk._submit()

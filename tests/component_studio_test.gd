@@ -155,11 +155,9 @@ func exercise():
 	screen._file_command(46)
 	board=screen.component_board
 	if not check(board and board.target=="luna","Open Project menu"):return
-	board.provider.select(2)
-	board.provider.item_selected.emit(2)
 	board.entry.text=PROMPT
 	await hold("describe",43)
-	await board.submit()
+	board.prepare_external(PROMPT)
 	if not check(board.pending_prompt and board.target_picker.disabled and not board.shared.visible,"Prepare model prompt"):return
 	check("goal" in board.source.text and PROMPT in board.source.text and board.source.text==board.pending_prompt,"Prompt contains request and definition")
 	await hold("request",47)
@@ -218,10 +216,7 @@ func additional(board):
 	screen.focus={}
 	board=await send("Inspect components.")
 	if not check(board and not board.target,"Unbound trial"):return
-	board.provider.select(2)
-	board.provider.item_selected.emit(2)
-	board.entry.text="Create a reusable moving surface."
-	await board.submit()
+	board.prepare_external("Create a reusable moving surface.")
 	board.entry.text='{"id":"drift","look":{"lift":"0.2 * sin(time)"}}'
 	await board.submit()
 	check(screen.pending and "drift" in screen.pending.world.components and screen.pending.world.bindings==screen.db.world.bindings,"Unbound creation")
@@ -229,11 +224,8 @@ func additional(board):
 	screen._discard()
 	screen._select("props","luna")
 	board=await send("Inspect components.")
-	board.provider.select(2)
-	board.provider.item_selected.emit(2)
 	board.shared.button_pressed=true
-	board.entry.text=PROMPT
-	await board.submit()
+	board.prepare_external(PROMPT)
 	board.entry.text=REPLY
 	await board.submit()
 	check(screen.pending and screen.pending.world.bindings.luna.component=="prism" and screen.pending.world.components.prism.look.blue=="0.95","Shared edit in place")
@@ -246,15 +238,14 @@ func additional(board):
 	screen.add_child(fake)
 	screen.model=fake
 	board=await send("Inspect components.")
-	board.provider.select(1)
-	board.provider.item_selected.emit(1)
-	board.model_id.text="trial.gguf"
+	screen._set_ai("gguf","trial.gguf")
 	board.entry.text="Reduce green to 0.45."
 	await board.submit()
 	check("Reduce green to 0.45." in fake.requested and fake.model_name=="trial.gguf","Local model interaction")
 	check(screen.pending and screen.pending.world.bindings.luna.component!="prism" and screen.pending.world.components[screen.pending.world.bindings.luna.component].look.green=="0.45","Preview isolated local proposal")
 	board.dismiss()
 	screen._discard()
+	screen._set_ai("","")
 	screen.model=model
 	fake.free()
 	var saved=screen.db.revision

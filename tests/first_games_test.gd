@@ -66,8 +66,7 @@ func open_studio(path:String):
 	root.add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for i in 2:await process_frame
-	ui.provider.select(0)
-	ui._mode(0)
+	ui._reset_input_mode()
 
 func close_studio():
 	ui.free()

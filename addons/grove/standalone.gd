@@ -21,13 +21,13 @@ static func matches(s:String)->bool:
 
 static func choose(host)->void:
 	if host.pending or host.busy or host.request_context:
-		host._notify("Finish reviewing the current edit before building.",host.AMBER)
+		host._notify("Apply or discard the preview before building.",host.AMBER)
 		return
 	if host.focused:
-		host._notify("Return to the full editor before building the game.",host.AMBER)
+		host._notify("Switch to Full editor before building.",host.AMBER)
 		return
 	if not host.db.world or host.db.failure:
-		host._failure("Load a saved game first.")
+		host._failure("Load a saved project first.")
 		return
 	var picker=FileDialog.new()
 	picker.name="GroveGameDestination"
@@ -55,10 +55,10 @@ static func _export(parent:String,host,revision:String)->void:
 		host._failure(result.error)
 		return
 	host._open_right("STANDALONE GAME")
-	host._text("Your "+result.platform+" build is ready.",host.MINT,17,2)
+	host._text("Built for "+result.platform+".",host.MINT,17,2)
 	host._text(result.path,host.TEXT,14,2)
-	host._text("Launch "+result.launcher.get_file()+". Share the entire folder, including its game data and notices. Players do not need Grove, Godot or a model.",host.SOFT,13,2)
-	host._text("Review asset credits before sharing. Public distribution may also require signing or notarization.",host.AMBER,13,2)
+	host._text("Launch "+result.launcher.get_file()+". Share the whole folder. Players do not need Grove or Godot.",host.SOFT,13,2)
+	host._text("Check asset credits before sharing. Public releases may need code signing.",host.AMBER,13,2)
 	host._link("Back to details","details")
 	host._notify("Built "+result.launcher.get_file(),host.MINT)
 

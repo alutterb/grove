@@ -83,9 +83,6 @@ func install(studio):
 	hide()
 	host.add_child(self)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	entry=host._button(host.upper,"Guide",show_guide,false,"Make your first game or open Studio tools")
-	host.upper.move_child(entry,host.title.get_index()+1)
-	host.blocked.append(entry)
 	host.resized.connect(_arrange)
 	_arrange()
 
@@ -147,11 +144,10 @@ func close():
 	stage.reset_scene()
 	hide()
 	host.full_screen.visible=_was_editor
-	entry.visible=host.size.x>=850
 	if not FileAccess.file_exists(marker):
 		var file=FileAccess.open(marker,FileAccess.WRITE)
 		if file:
-			file.store_line("You can reopen the guide from Studio.")
+			file.store_line("Reopen from Project -> Help -> Welcome guide.")
 			file.close()
 	if is_instance_valid(_initial_focus) and _initial_focus.is_visible_in_tree():_initial_focus.grab_focus()
 	_initial_focus=null
@@ -196,7 +192,7 @@ func _build():
 	var top=host._box(page,false,true,false,12)
 	top.add_child(Icon.new("grove",LEAF,31))
 	_text(top,"GROVE",19,LEAF)
-	_text(top,"/    Studio guide",17,WHITE)
+	_text(top,"/ Guide",17,WHITE)
 	host._add(top,Control.new(),true)
 	progress=host._box(top,false,false,false,9)
 	host._add(top,Control.new(),true)
@@ -222,7 +218,7 @@ func _build():
 	target.accessibility_name="Object to edit"
 	prompt_bar=host._box(form,false,true,false,6)
 	draft=_text(prompt_bar,"",13,LEAF,true)
-	restore=host._button(prompt_bar,"Restore text",_restore,false,"Restore the sample instructions. Your project is unchanged.")
+	restore=host._button(prompt_bar,"Reset text",_restore,false,"Reset to the sample lines.")
 	source=host._add(form,TextEdit.new(),true,true)
 	source.custom_minimum_size.y=198
 	source.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
@@ -273,10 +269,8 @@ func _build():
 		label.mouse_filter=MOUSE_FILTER_IGNORE
 
 func _arrange():
-	if not is_instance_valid(entry):return
 	var width=host.size.x
 	var height=host.size.y
-	entry.visible=width>=850
 	if not page:return
 	_small=width<910
 	_compact=height<828 or width<1120
@@ -342,7 +336,7 @@ func _refresh():
 	inline_actions.visible=step==2
 	_clear(inline_actions)
 	_steps()
-	exit_button.text="Review in editor" if review else ("Open empty sky" if step==0 else "Back to editor")
+	exit_button.text="Review in editor" if review else ("Open empty scene" if step==0 else "Back to editor")
 	primary.disabled=false
 	secondary.visible=step!=0 or review
 	for key in tools:
@@ -351,83 +345,83 @@ func _refresh():
 		tools[key].modulate.a=0.56 if tools[key].disabled else 1.0
 	match step:
 		0:
-			caption.text="QUICK START     /     01"
-			title.text="Make a game in English"
-			instruction.text="Your project is an empty sky. Try this small game where the player finds a lantern, or edit the instructions to make it yours."
-			draft.text="ENGLISH     /     ONE LINE PER EDIT"
+			caption.text="Step 1 of 3"
+			title.text="Start a scene"
+			instruction.text="Your scene is empty. Try this sample or edit the lines below."
+			draft.text="Offline commands (one per line)"
 			source.text=typed if typed else SAMPLE
 			_presets("Mood",["Cozy","Noir","Dreamlike"])
 			primary.text="Preview scene"
-			_message("Works offline. Apply saves your changes.")
+			_message("Works offline. Preview before saving.")
 		1:
 			_targets(game)
 			var obj=game.props.get(focus.get("id",""),{})
-			caption.text="OBJECT EDITING" if inspection else "QUICK START     /     02"
-			title.text="Change one object"
-			instruction.text="Click an object in the view or choose one below. Use “it” to describe the selected object."
-			draft.text="ENGLISH     /     SELECTION"
+			caption.text="Edit object" if inspection else "Step 2 of 3"
+			title.text="Edit an object"
+			instruction.text="Click an object or pick one below. Refer to it as \"it\"."
+			draft.text="Selected object"
 			source.text=typed if typed else _suggest(obj)
 			if game.props:
 				_presets("Color",["Gold","Blue","Teal"])
 			else:
-				title.text="Create an object"
-				instruction.text="Try adding a lantern to your project. You can change the object, name or location."
-				draft.text="ENGLISH     /     NEW OBJECT"
+				title.text="Add an object"
+				instruction.text="Add a lantern to the scene. Edit the type, name, or position."
+				draft.text="New object"
 				pick_row.hide()
 				examples.hide()
 			primary.text="Preview edit"
 			secondary.text="Back" if inspection else "Skip edit"
-			_message("Preview an edit before saving. Undo is available in the editor.")
+			_message("Preview before saving.")
 		2:
-			caption.text="YOUR PROJECT" if inspection else "QUICK START     /     03"
-			title.text="Welcome back" if inspection else "Play your game"
-			instruction.text="Continue editing your saved project or test it in the player." if inspection else "Your changes are saved. Try the game, then come back to refine the scene."
+			caption.text="Current scene" if inspection else "Step 3 of 3"
+			title.text="Current scene" if inspection else "Play your scene"
+			instruction.text="Open the editor or play the saved scene." if inspection else "Saved. Press Play to test it."
 			var project_panel=_card(inline_actions,DARK,16,true,false)
 			var summary=host._box(project_panel,true,true,false,8)
 			_text(summary,game.title,22,WHITE,true)
 			var place=game.zones.get(host.zone,game.zones[game.start]).name
-			var records="%d object%s    /    %d actor%s"%[game.props.size(),"" if game.props.size()==1 else "s",game.actors.size(),"" if game.actors.size()==1 else "s"]
-			_text(summary,place+"    /    "+records,14,MUTED,true)
+			var records="%d object%s  /  %d character%s"%[game.props.size(),"" if game.props.size()==1 else "s",game.actors.size(),"" if game.actors.size()==1 else "s"]
+			_text(summary,place+"  /  "+records,14,MUTED,true)
 			var goals=game.get("goals",{})
 			var steps=goals.get("first_light",{}).get("steps",[])
 			var first=steps[0] if steps else {}
 			if first.get("target")=="beacon" and first.get("on")=="interact" and game.props.has("beacon"):
 				_text(inline_actions,"Find "+game.props.beacon.name+" and press E to complete "+goals.first_light.name+".",16,LEAF,true)
-			for binding in [["W A S D","Move"],["Mouse","Look around"],["E","Use a nearby object"],["F5   /   F9","Save or load game progress"]]:
+			for binding in [["W A S D","Move"],["Mouse","Look around"],["E","Interact"],["F5 / F9","Save / Load"]]:
 				var row=host._box(inline_actions,false,true,false,12)
 				var key=_text(row,binding[0],15,WHITE)
 				key.custom_minimum_size.x=78
 				_text(row,binding[1],15,MUTED,true)
-			_message("Export game packages the saved revision. Use Backups to recover an earlier version.")
+			_message("Export packages the saved scene. Backups restore earlier versions.")
 			primary.text="Play game"
-			secondary.text="Edit object" if game.props else "Create object"
+			secondary.text="Edit object" if game.props else "Add object"
 			if failed:
-				caption.text="PROJECT RECOVERY"
-				title.text="Check your backups"
-				instruction.text="Studio could not load this project. Review a backup before making changes."
+				caption.text="Recovery"
+				title.text="Check backups"
+				instruction.text="Grove could not load this file. Open Backups to restore an earlier version."
 				_clear(inline_actions)
 				_message(host.db.failure,ALERT)
 				primary.text="Open backups"
 				secondary.hide()
 	if review:
-		caption.text="PREVIEW     /     UNSAVED"
-		title.text="Review the changes"
-		draft.text="ENGLISH     /     PREVIEW"
+		caption.text="Preview (unsaved)"
+		title.text="Review changes"
+		draft.text="Preview"
 		var count=own_preview.diff.size()
 		var names=PackedStringArray()
 		for edit in own_preview.diff:
-			names.append(edit.field+"  ·  "+edit.record)
-		instruction.text="%d %s. Compare the preview with the saved version before applying."%[count,"change" if count==1 else "changes"]
+			names.append(edit.field+" · "+edit.record)
+		instruction.text="%d %s. Compare with the saved scene before applying."%[count,"change" if count==1 else "changes"]
 		instruction.tooltip_text="\n".join(names)
 		primary.text="Apply & save"
 		secondary.text="Discard"
 		var remove=Array(names).filter(func(s):return s.begins_with("Remove"))
 		if remove:
-			_message("Removes records. Review in editor for full details.\n"+", ".join(remove),GOLD)
+			_message("Removes records. Open Review in editor for details.\n"+", ".join(remove),GOLD)
 		elif own_preview.warnings:
-			_message("Review in editor for details. "+str(own_preview.warnings[0]),GOLD)
+			_message("Open Review in editor for details. "+str(own_preview.warnings[0]),GOLD)
 		else:
-			_message("Apply saves this revision. Discard lets you revise the instructions.",GOLD)
+			_message("Click Apply to save, or Discard to edit.",GOLD)
 	else:instruction.tooltip_text=""
 	_render()
 	scroll.scroll_vertical=0
@@ -482,7 +476,7 @@ func _render():
 	view_label.text="   "+label+"    /    "+w.title
 	view_label.tooltip_text=view_label.text
 	switch_view.visible=step==0 or not own_preview.is_empty()
-	switch_view.text=("Show preview" if own_preview else "Show example") if _before else ("Show empty sky" if step==0 else "Show saved")
+	switch_view.text=("Show preview" if own_preview else "Show example") if _before else ("Show empty scene" if step==0 else "Show saved")
 	stage.render(w,place,current if step==1 else {})
 	_frame()
 	tracking.text="   Drag to orbit     ·     Scroll to zoom"
@@ -534,7 +528,7 @@ func _presets(name_of_group:String,options:Array):
 	_text(examples,name_of_group,14,MUTED)
 	for item in options:
 		var b=host._button(examples,item,_preset.bind(item.to_lower()))
-		b.tooltip_text="Change the English instructions. Preview before saving."
+		b.tooltip_text="Update the sample text."
 
 func _preset(value:String):
 	if own_preview or step>1:return
@@ -553,15 +547,15 @@ func _preset(value:String):
 func _changed():
 	if not visible or own_preview or not source.visible:return
 	typed=source.text
-	_message("Preview to see your changes. The saved world stays untouched.")
+	_message("Click Preview to check changes without saving.")
 
 func _preview():
 	if not visible or host.pending or host.busy or own_preview or step>1:return
 	if not source.text.strip_edges():
-		_message("Enter an instruction first, such as Add a blue lantern at (1, 1).",GOLD)
+		_message("Enter a command first, such as Add a blue lantern at (1, 1).",GOLD)
 		return
 	if revision!=host.db.revision or project!=host.db.path:
-		_message("Your project changed. Close and reopen the guide before previewing.",GOLD)
+		_message("Scene changed on disk. Reopen the guide to preview.",GOLD)
 		return
 	typed=source.text
 	var scope=focus if step==1 else {}

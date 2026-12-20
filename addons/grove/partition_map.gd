@@ -116,7 +116,7 @@ func _draw():
 		var point=origin+(spawn-Vector2(low))*step
 		draw_circle(point,5,WHITE)
 		draw_circle(point,8,WHITE,false,1.5,true)
-	var caption="Select a cell to inspect     ·     White  Start     ·     Gold  Portal"
+	var caption="Click a cell to inspect  ·  White: Start  ·  Gold: Portal"
 	if hover!=NONE:
 		var stats=cells[hover]
 		caption="Cell %s    /    %d objects   ·   %d pages   ·   %.1f KiB"%[hover,stats.count,stats.pages,stats.bytes/1024.0]

@@ -44,8 +44,7 @@ func _run():
 	desk._accept()
 	if not _verify(desk.db.check_disk()=="" and desk.stage.limited,"On-disk project and bounded editor preview"):return
 	var first=desk.db.revision
-	desk.provider.select(0)
-	desk._mode(0)
+	desk._reset_input_mode()
 	desk.input.text="Set partition size to 8 meters.\nCache 5 world pages."
 	await _hold(128)
 	await desk._submit()

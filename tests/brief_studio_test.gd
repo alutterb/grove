@@ -19,10 +19,10 @@ func run():
 	root.add_child(s)
 	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await process_frame
-	check(not s.db.world.props and "Glass Choir" in s.info.get_parsed_text(),"Start in the empty scene")
+	check(not s.db.world.props and "Empty scene" in s.info.get_parsed_text(),"Start in the empty scene")
 	var rev = s.db.revision
 	s._follow("puzzle")
-	check(s.provider.selected==3 and not s.pending.replace and "Chord" in s.input.text,"Puzzle source ready for review")
+	check(s._input_mode=="brief" and not s.pending.replace and "Chord" in s.input.text,"Puzzle source ready for review")
 	check(s.pending.world.goals.size()==3 and s.db.revision==rev and not s.db.world.has("goals"),"Preview has no saved side effects")
 	s._test()
 	check("goal.finish" in s.info.get_parsed_text(),"Review routes")
