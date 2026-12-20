@@ -90,14 +90,17 @@ func terminal(provider:String,raw:=RAW,with_reasoning:=false) -> String:
 		"GGUF", "Claude", "Gemini": return JSON.stringify({"raw":raw})+"\n"
 	return '{"message":{"content":""},"done":true}\n'
 
-func displayed(expected:String,label:String):
+func displayed(expected:String,label:String,previous:Dictionary={}):
 	for frame in 120:
 		await process_frame
 		if screen.live_reply.visible and screen.live_reply.get_parsed_text()==expected: break
 	var shown = screen.live_reply.get_parsed_text()
 	check(screen.live_reply.visible and shown==expected,label+" (got: "+shown+")")
 	check("{" not in shown and '"text"' not in shown,label+" never shows raw JSON")
-	check(screen.busy and screen.pending.is_empty() and not screen.apply_btn.visible,label+" cannot apply partial text")
+	if previous:
+		check(screen.busy and is_same(screen.pending,previous) and screen.apply_btn.disabled,label+" keeps the prior preview locked")
+	else:
+		check(screen.busy and screen.pending.is_empty() and not screen.apply_btn.visible,label+" cannot apply partial text")
 
 func completed():
 	for frame in 300:
@@ -127,7 +130,17 @@ func configure(provider:String):
 
 func exercise(provider:String,interrupted=false):
 	configure(provider)
-	screen._submit()
+	var previous = screen.pending
+	var last = LAST
+	var edit = EDIT_LAST
+	if previous:
+		screen.revision.button.pressed.emit()
+		screen.revision.text = "Change open to closed."
+		screen.revision.text_submitted.emit(screen.revision.text)
+		last = LAST.replace("open","closed")
+		edit = EDIT_LAST.replace("open","closed")
+	else:
+		screen._submit()
 	var peer = await connection(true)
 	if not peer: return
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
@@ -141,10 +154,10 @@ func exercise(provider:String,interrupted=false):
 	chunk(peer,first.slice(0,split))
 	await process_frame
 	chunk(peer,first.slice(split))
-	await displayed(EDIT_FIRST,provider+" first edit without Thinking")
-	chunk(peer,delta(provider,LAST).to_utf8_buffer())
-	await displayed(EDIT_LAST,provider+" final edit without Thinking")
-	if not interrupted: chunk(peer,terminal(provider).to_utf8_buffer())
+	await displayed(EDIT_FIRST,provider+" first edit without Thinking",previous)
+	chunk(peer,delta(provider,last).to_utf8_buffer())
+	await displayed(edit,provider+" final edit without Thinking",previous)
+	if not interrupted: chunk(peer,terminal(provider,FIRST+last).to_utf8_buffer())
 	peer.put_data("0\r\n\r\n".to_ascii_buffer())
 	await completed()
 	peer.disconnect_from_host()
@@ -236,7 +249,13 @@ func exercise_room_and_ops():
 func cancel_wait(provider:String,partial:bool,stream:=true,thinking_only:=false):
 	configure(provider)
 	var prompt=screen.input.text
-	screen._submit()
+	var previous=screen.pending
+	if previous:
+		screen.revision.button.pressed.emit()
+		screen.revision.text="Change open to closed."
+		screen.revision.text_submitted.emit(screen.revision.text)
+	else:
+		screen._submit()
 	var peer=await connection(stream)
 	if not peer:return
 	check(screen.cancel_plan.visible and not screen.cancel_plan.disabled and "0 s" in screen.note.text,"Can cancel before the first token")
@@ -245,16 +264,20 @@ func cancel_wait(provider:String,partial:bool,stream:=true,thinking_only:=false)
 		peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 		if thinking_only:
 			chunk(peer,thinking_chunk(provider,"Working out the wording.").to_utf8_buffer())
-			await displayed("Thinking\nWorking out the wording.",provider+" cancel during Thinking")
+			await displayed("Thinking\nWorking out the wording.",provider+" cancel during Thinking",previous)
 		else:
 			chunk(peer,delta(provider,RAW).to_utf8_buffer())
-			await displayed(EDIT_LAST,provider+" cancel during Edits")
+			await displayed(EDIT_LAST,provider+" cancel during Edits",previous)
 	screen.request_started-=3000
 	for i in 70:await process_frame
 	check("0 s" not in screen.note.text and "Waiting for" in screen.note.text,"Elapsed time updates while the provider stalls")
 	screen.cancel_plan.pressed.emit()
 	await completed()
-	check(screen.input.text==prompt and screen.input.editable and screen.submit_btn.visible and not screen.pending,"Keep the prompt and discard any partial result")
+	if previous:
+		check(is_same(screen.pending,previous) and not screen.apply_btn.disabled,"Cancel keeps the last valid preview")
+		check(screen.revision.editable and screen.revision.text=="Change open to closed.","Keep the revision note after cancellation")
+	else:
+		check(screen.input.text==prompt and screen.input.editable and screen.submit_btn.visible and not screen.pending,"Keep the prompt and discard any partial result")
 	check(not screen.cancel_plan.visible and screen.request_clock.is_stopped() and "cancelled" in screen.note.text,"Stop the clock on cancellation")
 	for i in 60:
 		await process_frame
@@ -310,9 +333,19 @@ func run():
 	for provider in ["Ollama","GGUF","ChatGPT","Claude","Gemini"]:
 		await exercise(provider)
 		check(screen.pending.get("world")==expected and screen.apply_btn.visible,provider+" matches the ordinary preview")
+		screen._carry()
+		await exercise(provider)
+		check(screen.pending.world.props.sign.text=="Café [b]closed[/b]",provider+" replaces the preview after the final record")
+		check(screen.pending.has("uncarried") and screen.pending.world.has("migrations"),provider+" preserves the save compatibility choice")
+		var revised = screen.pending
+		await exercise(provider,true)
+		check(is_same(screen.pending,revised) and not screen.apply_btn.disabled,provider+" keeps the last preview on interruption")
 		screen._discard()
 		await exercise(provider,true)
 		check(not screen.pending and not screen.apply_btn.visible,provider+" rejects valid JSON without a final record")
+	await exercise("ChatGPT")
+	await cancel_wait("ChatGPT",true,true,true)
+	screen._discard()
 	for provider in ["Ollama","ChatGPT","GGUF","Claude","Gemini"]:
 		await exercise_thinking(provider,expected)
 	await exercise_room_and_ops()

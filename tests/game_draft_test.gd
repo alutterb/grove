@@ -124,6 +124,7 @@ func exercise(original:Dictionary):
 	check(not screen.db.open(),"Reload original fixture")
 	await screen._submit()
 	if not check(screen.pending.get("replace",false),"Preview game. "+screen.info.get_parsed_text().left(300)): return
+	check(not screen.revision.button.visible and not screen.revision.visible,"Whole-game review keeps Apply and Discard")
 	var w=screen.pending.world
 	check(w.zones.size()==3 and w.goals.size()==3 and w.actors.size()==1 and w.props.size()==12,"Three populated zones, including a room and four portals")
 	var state = Studio.Explorer.GameState.new()
@@ -146,6 +147,7 @@ func exercise(original:Dictionary):
 	check(w.props[steps[1].target].text=="The cable hums.","Text stays on the correct furnishing")
 	screen._discard()
 	check(screen.zone=="main" and screen.focus.id=="keepsake","Discard restores selection")
+	check(screen.dismiss_btn.text=="Cancel" and not screen.dismiss_btn.disabled,"Discard returns to the game prompt")
 	check(screen.input.text==REQUEST and FileAccess.get_sha256(path)==version,"Keep prompt and original game")
 	await partial()
 	await limits()
@@ -162,6 +164,21 @@ func exercise(original:Dictionary):
 	check(screen.db.world==original,"One Undo restores the original")
 	screen._history(false)
 	check(screen.db.world==w,"Redo restores all scenes")
+	screen._select("props","room_2_machine")
+	screen.input.text="Color it purple."
+	provider.reply={"color":"#8c43bb"}
+	await screen._submit()
+	if not check(screen.revision.button.visible,"A model edit on a drafted object can be revised"): return
+	provider.reply={"color":"#421154"}
+	screen.revision.button.pressed.emit()
+	screen.revision.text="Make it darker."
+	screen.revision.text_submitted.emit(screen.revision.text)
+	await process_frame
+	var darker = w.duplicate(true)
+	darker.props.room_2_machine.color="#421154"
+	check(screen.pending.world==darker and screen.db.world==w,"Only the machine changes in the revised preview")
+	screen._discard()
+	check(not screen.revision.button.visible and screen.db.world==w,"Discard keeps the applied game")
 	await edit_every_record(w)
 	check_routes(screen.db.world)
 	var trial = await Studio.Planner.Play.run(screen,screen.db.world,"goal.goal_3",120)

@@ -663,6 +663,7 @@ func submit():
 		return
 	var context=_focus()
 	var plan={}
+	var review={}
 	var active=host._configured_provider()
 	if pending_prompt:
 		var raw=text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
@@ -672,7 +673,8 @@ func submit():
 		_mode()
 		var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
 		_say("Waiting for "+names.get(active,"local model")+"...",host.AMBER)
-		plan=await Specialist.request(host.model,text,scene,context,host.ai_model)
+		review={"text":text,"component":context.duplicate()}
+		plan=await Specialist.request(host.model,text,scene,context,host.ai_model,review)
 		if not is_instance_valid(host) or not is_inside_tree():return
 		busy=false
 		_mode()
@@ -707,6 +709,9 @@ func submit():
 	if not host.pending:
 		_say("No changes proposed. Check your request.",host.RED)
 		return
+	if review:
+		host.pending.model_request=review
+		host._controls()
 	pending_prompt=""
 	tab="Rules"
 	_load()

@@ -653,7 +653,14 @@ func cancel_request():
 	if plan_account.enabled:plan_account.cancel_request()
 	else:_transport.cancel_request()
 
-func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="") -> Dictionary:
+static func revision_query(query:String,review:Dictionary) -> String:
+	if not review.has("proposal"): return query
+	query += "\nCurrent proposal (JSON data): " + review.proposal
+	query += "\nRevision note: " + JSON.stringify(review.note)
+	query += "\nThe note takes priority over the original request. Change only what the note asks for. Keep everything else in the current proposal."
+	return query + " Return the complete revised JSON in the same format."
+
+func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="",review:Dictionary={}) -> Dictionary:
 	if _busy: return {"error":"Wait for the current model request."}
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
 	if text.strip_edges().is_empty() or text.length() > 16000: return {"error":"Write a request of 1 to 16,000 characters."}
@@ -695,12 +702,14 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 		query = _sim_query(text,w,focus)
 	_busy = true
 	query = Decisions.context(w,text,focus) + query
-	var reply = await _ask(cfg,model_override,query)
+	var reply = await _ask(cfg,model_override,revision_query(query,review))
 	_busy = false
 	if reply.has("error"): return reply
 	var doc = JSON.new()
 	if not reply.get("raw") is String or doc.parse(reply.raw) != OK or not doc.data is Dictionary:
 		return {"error":"Expected a JSON object from the selected model. Simplify the edit."}
+	# A revision needs the model's JSON before Grove compiles it into operations.
+	if review: review.proposal = reply.raw
 	var plan = doc.data
 	if role=="structures":return structure_plan(plan,w,scope,text)
 	if role in Campaign.ROLES:
