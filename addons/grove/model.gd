@@ -593,6 +593,14 @@ func cancel_request():
 	if plan_account.enabled:plan_account.cancel_request()
 	else:_transport.cancel_request()
 
+func reply_limit(role:String="general",model_override:String="") -> int:
+	if plan_account.enabled or api_provider: return 128
+	var cfg = _config(role)
+	var model = model_override.strip_edges()
+	var bridge = (cfg.get("provider") == "gguf") if model.is_empty() else model.to_lower().ends_with(".gguf")
+	if bridge: return 25
+	return 25
+
 static func revision_query(query:String,review:Dictionary) -> String:
 	if not review.has("proposal"): return query
 	query += "\nCurrent proposal (JSON data): " + review.proposal

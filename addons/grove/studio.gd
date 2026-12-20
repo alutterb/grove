@@ -1085,7 +1085,7 @@ func _design(s:String):
 	var answer:Dictionary
 	if game:
 		_notify("Building the game...")
-		answer=await GameDraft.prepare(s,model,ai_model,_notify)
+		answer=await GameDraft.prepare(s,model,ai_model,_notify,func():return cancel_requested)
 	else:
 		_notify("Checking plan and dependencies...")
 		var local=model if _configured_provider() != "" else null
@@ -1093,7 +1093,7 @@ func _design(s:String):
 	planning_active=false
 	busy=false
 	_controls()
-	if cancel_requested:
+	if cancel_requested and (not game or answer.has("error")):
 		_notify("Cancelled. Nothing changed.")
 		return
 	if version!=db.revision or db.check_disk():
@@ -1343,7 +1343,7 @@ func _model_preview(request:Dictionary):
 		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
 	elif named.role=="general":
 		# The general model may take several replies.
-		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request)
+		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested)
 		plan = built.get("plan",built)
 		notes = built.get("notes",[])
 		replies = built.get("replies",1)
@@ -1352,7 +1352,7 @@ func _model_preview(request:Dictionary):
 	request_clock.stop()
 	busy = false
 	_controls()
-	if cancel_requested:
+	if cancel_requested and (named.role!="general" or plan.has("error")):
 		_notify("Request cancelled. Nothing changed.")
 		return
 	if version != db.revision:

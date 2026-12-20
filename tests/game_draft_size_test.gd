@@ -39,9 +39,9 @@ func check(ok:bool,label:String) -> bool:
 		printerr("FAILED: ",label)
 	return ok
 
-func draft(text:String,replies:Replies) -> Dictionary:
+func draft(text:String,replies:Replies,cancelled:=Callable()) -> Dictionary:
 	model._transport = replies
-	return await GameDraft.prepare(text,model,"sizes.gguf")
+	return await GameDraft.prepare(text,model,"sizes.gguf",Callable(),cancelled)
 
 func run():
 	root.add_child(model)
@@ -131,8 +131,8 @@ func open_world():
 		if i: goal.requires = {"flags":{"shell_%d"%(i-1):true}}
 		ops.append({"op":"put","table":"goals","id":"shell_goal_%d"%i,"value":goal})
 	var replies = []
-	for start in range(0,ops.size(),GameDraft.REPLY_OPS):
-		replies.append({"ops":ops.slice(start,start+GameDraft.REPLY_OPS),"next":"Keep adding islands."})
+	for start in range(0,ops.size(),25):
+		replies.append({"ops":ops.slice(start,start+25),"next":"Keep adding islands."})
 	replies.back().erase("next")
 	check(ops.size()>256 and replies.size()==11,"Fixture exceeds one reply's 256-operation cap")
 	var replies_in = Replies.new(replies)
@@ -163,15 +163,27 @@ func stops():
 	result = await draft("Coins.",Replies.new([huge]))
 	check("1–256 operations" in result.get("error",""),"One reply still holds at most 256 operations")
 	var full = []
-	for reply in 9:
+	for reply in 26:
 		full.append({"next":"More coins.","ops":[]})
-		for i in 256: full[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+		for i in 25: full[reply].ops.append({"op":"put","table":"items","id":"coin_%d_%d"%[reply,i],"value":{"name":"Coin","kind":"misc"}})
+	full.back().erase("next")
 	result = await draft("Coins.",Replies.new(full))
-	check(result.has("world") and result.world.items.size()==2048 and result.repairs.any(func(note):return "Grove stopped after reply 8. Reply 9 failed: The change would pass" in note),"A reply past 2,048 operations keeps the replies before it")
-	var endless = Replies.new([],true)
-	result = await draft("Stones forever.",endless)
-	check(endless.prompts.size()==GameDraft.MAX_REPLIES and result.world.props.size()==GameDraft.MAX_REPLIES,"A model that never finishes stops at the reply limit")
-	check(result.repairs.back()=="Grove stopped after %d replies. The model still planned: More stones."%GameDraft.MAX_REPLIES,"Say the reply limit was reached")
+	check(result.has("world") and result.world.items.size()==650 and result.game.replies==26,"A build runs past the old 24-reply and 600-record limits until the model stops")
+	var cancelled = false
+	var cancel_replies = [first,{"next":"More.","ops":[{"op":"put","table":"items","id":"coin","value":{"name":"Coin","kind":"misc"}}]},first]
+	var step = 0
+	var cancel_fn = func():
+		step += 1
+		return step > 2
+	result = await draft("A house.",Replies.new(cancel_replies),cancel_fn)
+	check(result.has("world") and result.world.zones.has("cellar") and result.world.items.has("coin") and result.game.replies==2,"Cancel mid-build keeps earlier replies")
+	var m = Model.new()
+	check(m.reply_limit("general","")==25 and m.reply_limit("general","local.gguf")==25,"GGUF bridge and Ollama use 25-operation replies")
+	m.api_provider = "claude"
+	check(m.reply_limit("general","")==128,"Hosted providers use 128-operation replies")
+	m.api_provider = ""
+	m.plan_account.enabled = true
+	check(m.reply_limit("general","")==128,"ChatGPT (Astra) uses 128-operation replies")
 	var lost = {"missing":["Day and night","Day and night"],"ops":[
 		{"op":"put","table":"props","id":"lever","value":{"name":"Lever","zone":"main","kind":"console","pos":[3,3],"requires":{"flags":{"never":true}}}},
 		{"op":"put","table":"goals","id":"pull","value":{"name":"Pull the lever","requires":{"flags":{"never":true}},"steps":[{"on":"interact","target":"lever","label":"Pull it"}]}}]}
