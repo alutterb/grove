@@ -2,14 +2,14 @@
 extends RefCounted
 ## Runs Grove scripts that script_parse.gd has checked. A script's values are
 ## numbers, booleans, text, lists and dictionaries that this file and
-## script_helpers.gd build. The only way from a script to the game is _game
-## below, which changes the game state through the checks dialogue effects
-## already use. Nothing here looks up a method, class, file or node by a name
-## taken from a script.
+## script_helpers.gd build. The only way from a script to the game is
+## script_game.gd, which changes the game state through the checks dialogue
+## effects already use. Nothing here looks up a method, class, file or node by
+## a name taken from a script.
 
 const Parse = preload("res://runtime/script_parse.gd")
-const Settings = preload("res://runtime/settings.gd")
 const Helpers = preload("res://runtime/script_helpers.gd")
+const Game = preload("res://runtime/script_game.gd")
 const STEPS = 20000
 const MAX_CALLS = 16
 const MAX_VALUES = 256
@@ -276,7 +276,7 @@ func _call(node:Dictionary, locals:Dictionary):
 		if _error: return null
 	if programs[_id].funcs.has(node.name): return _user(programs[_id].funcs[node.name], args, node.line)
 	if Parse.HELPERS.has(node.name): return Helpers.run(self, node.name, args, node.line)
-	return _game(node.name, args, node.line)
+	return Game.run(self, node.name, args, node.line)
 
 func _entry(container, key, line:int):
 	if container is Array and _index(container, key, line): return container[int(key)]
@@ -405,71 +405,3 @@ func _binary(op:String, a, b, line:int):
 				"/": return _number(float(a) / b, line)
 				"%": return _number(fmod(a, b), line)
 	return null
-
-# The game functions. Each one checks its arguments and goes through the
-# same state checks as dialogue effects.
-func _game(name:String, args:Array, line:int):
-	var data = _state.data
-	var world = _state.world
-	match name:
-		"hp": return float(data.hp)
-		"xp": return float(data.xp)
-		"zone": return data.zone
-		"dt": return _dt
-		"flag":
-			if _flag(args[0], line): return data.flags.get(args[0], false)
-		"item_count":
-			return float(data.inventory.get(args[0],0)) if world.items.has(args[0]) else 0.0
-		"defeated":
-			return world.enemies.has(args[0]) and data.dead.has(args[0])
-		"set_hp":
-			if _whole(args[0], -LIMIT, LIMIT, line, false): data.hp = clampi(roundi(args[0]), 0, 100)
-		"set_flag":
-			if not args[1] is bool:
-				_fail(line, "set_flag needs true or false.")
-			elif _flag(args[0], line):
-				var issue = _state.apply_effects({"flags":{args[0]:args[1]}})
-				if issue: _fail(line, issue)
-		"give", "take":
-			if not world.items.has(args[0]): return false
-			if _whole(args[1], 1, 1000000, line):
-				var count = int(args[1]) if name == "give" else -int(args[1])
-				return _state.apply_effects({"items":{args[0]:count}}) == ""
-		"add_xp":
-			if _whole(args[0], -1000000, 1000000, line):
-				var issue = _state.apply_effects({"xp":int(args[0])})
-				if issue: _fail(line, issue)
-		"move_to":
-			var extent = Settings.extent(world)
-			if world.zones.has(args[0]) and _whole(args[1], -extent, extent, line, false) and _whole(args[2], -extent, extent, line, false):
-				var entered = args[0] != data.zone
-				data.zone = args[0]
-				data.pos = [float(args[1]), float(args[2])]
-				data.yaw = 0.0
-				if data.has("components"): data.component_phase = 0.0
-				_state._arrive(data, null)
-				moved = true
-				if entered:
-					var issue = _state.progress([["enter", args[0]]], args[0], data.pos)
-					if issue: _fail(line, issue)
-					_queue.append(["enter", args[0]])
-		"say":
-			if _text(args[0], line): _messages.append(args[0])
-		"status":
-			if _text(args[0], line): data.script_status = args[0]
-	return null
-
-func _flag(id, line:int) -> bool:
-	if id is String and not id.is_empty() and id.validate_node_name() == id: return true
-	_fail(line, "Name flags without . : @ / \" or %, such as \"gate_open\".")
-	return false
-
-func _whole(value, low:float, high:float, line:int, whole:=true) -> bool:
-	if (value is float or value is int) and value >= low and value <= high and (not whole or value == floorf(value)): return true
-	_fail(line, "Use a %s from %s to %s, not %s." % ["whole number" if whole else "number", _text_of(low), _text_of(high), _shown(value)])
-	return false
-
-func _text(value, line:int) -> bool:
-	if value is String: return true
-	_fail(line, "This needs text. Use str(n) for a number.")
-	return false

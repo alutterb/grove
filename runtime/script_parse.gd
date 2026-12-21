@@ -6,6 +6,8 @@ extends RefCounted
 ## runs that data. Godot never compiles script text, and a script can name
 ## only its own variables and functions, the HELPERS and the GAME functions.
 
+const Scan = preload("res://runtime/script_scan.gd")
+
 # Grove runs scripts by recursion inside GDScript's own 1,024-call stack,
 # so blocks, expressions and calls stay shallow.
 const MAX_BLOCKS = 8
@@ -49,7 +51,7 @@ var _nest = 0
 static func parse(source) -> Dictionary:
 	if not source is String: return {"error":"Write the script source as text."}
 	var parser = new()
-	parser._tokens = parser._scan(source)
+	parser._tokens = Scan.run(parser, source)
 	var program = {} if parser._issue else parser._program()
 	if not parser._issue: parser._check(program)
 	if parser._issue: return {"error":parser._issue}
@@ -70,104 +72,6 @@ static func summary(program:Dictionary) -> Dictionary:
 
 func _fail(reason:String, line:int) -> void:
 	if not _issue: _issue = "Line %d: %s" % [line, reason]
-
-# Tokens: {"kind": name|num|str|op|line|indent|dedent|end, "text", "line"}.
-func _scan(text:String) -> Array:
-	var out = []
-	var indents = [0]
-	var depth = 0
-	var line = 1
-	var i = 0
-	var start_of_line = true
-	while i < text.length() and not _issue:
-		var c = text[i]
-		if start_of_line and depth == 0:
-			var width = 0
-			while i < text.length() and text[i] in [" ","\t"]:
-				width += 4 if text[i] == "\t" else 1
-				i += 1
-			if i >= text.length(): break
-			if text[i] in ["\n","\r","#"]:
-				while i < text.length() and text[i] != "\n": i += 1
-				i += 1
-				line += 1
-				continue
-			start_of_line = false
-			if width > indents.back():
-				indents.append(width)
-				out.append({"kind":"indent","text":"","line":line})
-			while width < indents.back():
-				indents.pop_back()
-				out.append({"kind":"dedent","text":"","line":line})
-			if width != indents.back(): _fail("This indentation matches no block above it.", line)
-			continue
-		if c in [" ","\t","\r"]:
-			i += 1
-		elif c == "#":
-			while i < text.length() and text[i] != "\n": i += 1
-		elif c == "\n":
-			if depth == 0:
-				out.append({"kind":"line","text":"","line":line})
-				start_of_line = true
-			line += 1
-			i += 1
-		elif _digit(c):
-			var begin = i
-			while i < text.length() and (_digit(text[i]) or text[i] == "."): i += 1
-			var number = text.substr(begin, i-begin)
-			if number.length() > 20 or not number.is_valid_float() or number.ends_with("."):
-				_fail("Write numbers as digits with an optional decimal part.", line)
-			elif number.to_float() > LIMIT: _fail("Write numbers up to %d." % int(LIMIT), line)
-			out.append({"kind":"num","text":number,"line":line})
-		elif _letter(c):
-			var begin = i
-			while i < text.length() and (_letter(text[i]) or _digit(text[i])): i += 1
-			out.append({"kind":"name","text":text.substr(begin, i-begin),"line":line})
-		elif c == "\"" or c == "'":
-			i = _string(text, i, line, out)
-		else:
-			var pair = text.substr(i, 2)
-			if pair in ["==","!=","<=",">=","+=","-="]:
-				out.append({"kind":"op","text":pair,"line":line})
-				i += 2
-				continue
-			if c == ".": _fail("Grove scripts have no . access. Use the game functions instead.", line)
-			elif c not in "+-*/%<>=()[]{},:": _fail("Grove scripts cannot use the character %s." % c, line)
-			if c in "([{": depth += 1
-			if c in ")]}": depth = maxi(0, depth-1)
-			out.append({"kind":"op","text":c,"line":line})
-			i += 1
-	if out and out.back().kind != "line": out.append({"kind":"line","text":"","line":line})
-	for n in indents.size()-1: out.append({"kind":"dedent","text":"","line":line})
-	out.append({"kind":"end","text":"","line":line})
-	return out
-
-func _string(text:String, i:int, line:int, out:Array) -> int:
-	var quote = text[i]
-	var value = ""
-	i += 1
-	while i < text.length() and text[i] != quote:
-		if text[i] == "\n": break
-		if text[i] == "\\" and i+1 < text.length():
-			i += 1
-			match text[i]:
-				"n": value += "\n"
-				"t": value += "\t"
-				"\\", "\"", "'": value += text[i]
-				_: _fail("Use only \\n, \\t, \\\\ and quote escapes in text.", line)
-		else:
-			value += text[i]
-		i += 1
-	if i >= text.length() or text[i] != quote: _fail("Close this text with a matching quote.", line)
-	if value.length() > MAX_TEXT: _fail("Keep text under %d characters." % MAX_TEXT, line)
-	out.append({"kind":"str","text":value,"line":line})
-	return i + 1
-
-static func _digit(c:String) -> bool:
-	return c >= "0" and c <= "9"
-
-static func _letter(c:String) -> bool:
-	return (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or c == "_"
 
 func _peek() -> Dictionary:
 	return _tokens[_at]
