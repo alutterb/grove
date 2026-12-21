@@ -8,6 +8,7 @@ const Finish=preload("res://runtime/finish.gd")
 const Levels=preload("res://runtime/levels.gd")
 const Goals=preload("res://runtime/goals.gd")
 const Terrain=preload("res://runtime/terrain.gd")
+const Settings=preload("res://runtime/settings.gd")
 
 const LIMIT = 1_000_000_000
 const SKILLS = {"speech": 1, "combat": 1, "repair": 1}
@@ -42,6 +43,14 @@ static func entry(w:Dictionary, group:String, id, value)->bool:
 static func _numeric(o:Dictionary,fields:Array):
 	for key in fields:
 		if o.has(key) and not _number(o[key]): o.erase(key)
+
+static func _count(o:Dictionary,key:String):
+	if o.has(key): o[key]=int(o[key]) if o[key]>=0 and o[key]<=LIMIT else LIMIT
+
+static func _inside(w:Dictionary,pos:Array):
+	var extent=Settings.extent(w)
+	for i in 2:
+		if absf(pos[i])>extent: pos[i]=clampf(pos[i],-extent,extent)
 
 static func _transform(o:Dictionary):
 	_numeric(o,["yaw","scale"])
@@ -84,11 +93,13 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 	if not p.has("zone"): p.zone=w.start
 	if not p.get("kind") is String: p.kind=""
 	_numeric(p,["arrival_elevation","elevation"])
+	if p.has("arrival_elevation"): p.arrival_elevation=minf(p.arrival_elevation,512)
 	if p.has("count") and not whole(p.count,1): p.erase("count")
 	_transform(p)
 	_links(w,p)
 	_effects(w,p)
 	if not numbers(p.get("arrival"),2): p.erase("arrival")
+	else: _inside(w,p.arrival)
 	if not numbers(p.get("box_size"),3) or p.box_size.any(func(v):return v<=0): p.erase("box_size")
 	if p.kind=="portal" and not w.zones.has(p.get("to")): p.kind=""
 	if p.kind=="pickup" and not w.items.has(p.get("item")): p.kind=""
@@ -150,7 +161,8 @@ static func mind(spec:Dictionary):
 			spec.goals.erase(id)
 			continue
 		_numeric(g,["minimum","maximum","priority","minutes","elevation"])
-		g.merge({"activity":"","priority":0,"value":true})
+		g.merge({"priority":0,"value":true})
+		g.activity=str(g.get("activity",""))
 		if not g.get("flag") is String: g.erase("flag")
 		if not g.get("memory") is String: g.erase("minutes")
 
@@ -166,7 +178,10 @@ static func diplomacy(w:Dictionary,spec:Dictionary):
 
 static func exchange(w:Dictionary,cfg:Dictionary):
 	if not w.items.has(cfg.get("currency")): cfg.erase("currency")
-	if cfg.get("caps") is Dictionary: _numeric(cfg.caps,cfg.caps.keys())
+	if cfg.get("caps") is Dictionary:
+		_numeric(cfg.caps,cfg.caps.keys())
+		for id in cfg.caps.keys():
+			if cfg.caps[id]<0: cfg.caps.erase(id)
 	else: cfg.erase("caps")
 	if not cfg.get("stations") is Dictionary: cfg.erase("stations")
 	for key in cfg.get("stations",{}).keys():
@@ -176,6 +191,7 @@ static func exchange(w:Dictionary,cfg:Dictionary):
 			cfg.stations.erase(key)
 			continue
 		_numeric(station,["till"])
+		if station.has("till"): station.till=int(clampf(station.till,0,LIMIT))
 		for group in ["recipes","offers"]:
 			if not station.get(group) is Dictionary: station.erase(group)
 			for item in station.get(group,{}).keys():
@@ -187,7 +203,9 @@ static func exchange(w:Dictionary,cfg:Dictionary):
 				_numeric(entry,["price","stock","count","buyback"])
 				if group=="offers":
 					if not cfg.has("currency") or not entry.has("price"): station.offers.erase(item)
-					else: entry.merge({"stock":0})
+					else:
+						entry.merge({"stock":0})
+						_count(entry,"stock")
 				elif not entry.get("ingredients") is Dictionary:
 					station.recipes.erase(item)
 				else:
@@ -203,12 +221,12 @@ static func _actor(w:Dictionary,a:Dictionary):
 	else: a.erase("patrol")
 	if a.get("schedule") is Array:
 		a.schedule=a.schedule.filter(func(s):return s is Dictionary and w.zones.has(s.get("zone")) and numbers(s.get("pos"),2) and (s.get("at") is int or s.get("at") is float))
-		for stop in a.schedule: stop.merge({"activity":""})
+		for stop in a.schedule: stop.activity=str(stop.get("activity",""))
 		if not a.schedule: a.erase("schedule")
 	else: a.erase("schedule")
 	var r=a.get("reaction")
 	if r is Dictionary and r.has_all(["flag","value"]) and w.zones.has(r.get("zone")) and numbers(r.get("pos"),2):
-		r.merge({"activity":""})
+		r.activity=str(r.get("activity",""))
 	else: a.erase("reaction")
 	if a.get("mind") is Dictionary:
 		mind(a.mind)
@@ -270,10 +288,15 @@ static func world(source:Dictionary)->Dictionary:
 	if not w.zones.has(w.start): w.zones[w.start]={"name":w.start}
 	if not numbers(w.get("spawn"),2): w.spawn=[0,7]
 	w.title=str(w.get("title",""))
+	_inside(w,w.spawn)
 	_numeric(w,["spawn_elevation"])
+	if w.has("spawn_elevation"): w.spawn_elevation=minf(w.spawn_elevation,512)
 	for key in ["simulation","modules","builds","textures","bindings","components","exchange","saves","lore","diplomacy","localization","memory"]:
 		if not w.get(key) is Dictionary: w.erase(key)
 	if not w.get("theme") is Dictionary: w.theme={}
+	if w.has("simulation"):
+		if _number(w.simulation.get("start")): w.simulation.start=fposmod(w.simulation.start,1440)
+		if _number(w.simulation.get("rate")) and w.simulation.rate<0: w.simulation.erase("rate")
 	if w.has("saves"):
 		_numeric(w.saves,["autosaves","interval"])
 		if w.saves.get("slots") is Array: w.saves.slots=w.saves.slots.filter(func(label):return label is String)
@@ -309,7 +332,9 @@ static func world(source:Dictionary)->Dictionary:
 					o.merge({"kind":""})
 					if o.get("weapon") is Dictionary:
 						_numeric(o.weapon,["magazine","reserve","reload","range","speed","gravity","critical","cooldown","stun"])
+						for key in ["magazine","reserve"]: _count(o.weapon,key)
 				"enemies":
+					if o.has("hp"): o.hp=clampf(o.hp,1,LIMIT)
 					if o.get("tactics") is Dictionary: _numeric(o.tactics,["speed","fov","reach","memory","interval"])
 					if o.get("drops") is Dictionary:
 						for item in o.drops.keys():
@@ -323,7 +348,7 @@ static func world(source:Dictionary)->Dictionary:
 					o.steps=o.steps.filter(func(s):return s is Dictionary and Goals.TARGETS.has(s.get("on")) and s.get("target") is String)
 					for step in o.steps: step.merge({"label":step.target})
 					_effects(w,o)
-					if o.get("timer") is Dictionary and (o.timer.get("seconds") is float or o.timer.get("seconds") is int): _effects(w,o.timer)
+					if o.steps and o.get("timer") is Dictionary and _number(o.timer.get("seconds")) and o.timer.seconds>0: _effects(w,o.timer)
 					else: o.erase("timer")
 				"dialogue":
 					dialogue(o)

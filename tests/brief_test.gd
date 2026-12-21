@@ -89,7 +89,16 @@ func run():
 	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]}]
 	plan=await Brief.team("@level props.beacon: remove this sign",tiny,{},mock)
 	check(plan.has("world") and not plan.world.props.has("beacon") and tiny.props.has("beacon"),"Review removal of an assigned record without changing the source")
-	check("error" in await Brief.team("@level props.beacon: update\n".repeat(13),tiny,{},mock),"Task limit")
+	mock.tasks=[]
+	mock.responses=[]
+	for i in 13:
+		var id="post_%d"%i
+		mock.tasks.append({"role":"level","target":"new","request":"Place "+id+"."})
+		mock.responses.append({"ops":[{"op":"put","table":"props","id":id,"value":{"name":id,"kind":"box","pos":[i*3-18,8],"zone":"main"}}]})
+	plan=await Brief.team("Line the road with thirteen posts.",blank,{},mock)
+	check(plan.has("world") and plan.tasks.size()==13 and plan.world.props.has("post_12"),"Keep a director plan of thirteen tasks · "+str(plan.get("error","")))
+	mock.tasks=[]
+	check("error" in await Brief.team("Line the road.",blank,{},mock),"An empty task list is an error")
 	check("error" in await Brief.team(NEW,tiny,{},mock),"Cannot overwrite a nonempty world via Trail")
 	var example = {"title":"Lost","goal":"Rekindle","places":[{"name":"Moors","style":"oasis","object":"First","kind":"tree","color":"teal"},{"name":"Cliff","style":"desert","object":"Next","kind":"rock","color":"gold"}]}
 	var trail = Brief.Trail.layout(example)

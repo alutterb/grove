@@ -43,7 +43,7 @@ static func initial(w:Dictionary) -> Dictionary:
 	var records = {}
 	for id in w.actors:
 		if w.actors[id].has("mind"):
-			records[id] = {"trust":int(w.actors[id].mind.get("trust",0)),"episodes":[],"seen":{},"choice":""}
+			records[id] = {"trust":_trust(w.actors[id].mind,{}),"episodes":[],"seen":{},"choice":""}
 	return records
 
 # An observation pays out only once, even after it falls out of the log.
@@ -57,7 +57,6 @@ static func _trust(mind:Dictionary, seen:Dictionary) -> int:
 static func valid(w:Dictionary, records:Variant, minute:float=LIMIT) -> bool:
 	if not records is Dictionary: return false
 	var count = 0
-	var extent = Settings.extent(w)+0.001
 	for id in w.actors:
 		if not w.actors[id].has("mind"): continue
 		count += 1
@@ -73,7 +72,7 @@ static func valid(w:Dictionary, records:Variant, minute:float=LIMIT) -> bool:
 		var previous = -1.0
 		var logged = {}
 		for e in rec.episodes:
-			if not e is Dictionary or e.size()!=4 or not rec.seen.has(e.get("id")) or not w.zones.has(e.get("zone")) or not _point(e.get("pos"),extent):
+			if not e is Dictionary or e.size()!=4 or not rec.seen.has(e.get("id")) or not w.zones.has(e.get("zone")) or not _point(e.get("pos"),LIMIT):
 				return false
 			if not _number(e.get("minute"),maxf(0,previous),rec.seen[e.id]): return false
 			var rule = mind.witnesses[e.id]

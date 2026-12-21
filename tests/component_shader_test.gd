@@ -54,7 +54,7 @@ func build()->String:
 		check(Style.build({"look":{"lift":"1"},"params":{key:1}}).has("error"),"Reject invalid name")
 	var too_many={}
 	for i in 65:too_many["var"+str(i)]=0
-	check(Style.build({"look":{"lift":"1"},"state":too_many}).has("error"),"Uniform limit")
+	check(Style.build({"look":{"lift":"1"},"state":too_many}).has("source"),"Keep more than 64 inputs")
 	check(Style.build({"look":{"blue":"amount"},"params":{"amount":2},"state":{"amount":1}}).has("error"),"Ambiguous input")
 	check(Style.build({"look":{"blue":"1"},"params":[]}).has("error"),"Invalid params")
 	var out=Style.build(BEACON)

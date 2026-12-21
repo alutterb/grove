@@ -24,10 +24,10 @@ Use any one of these commands in **English**, or put several in a brief. No game
 | `Autosave on travel` | Save on arrival through a portal. This also resets the timer. |
 | `Disable timed autosaves` | Keep travel saves and existing files available. |
 | `Disable autosaves on travel` | Stop the travel trigger. |
-| `Disable autosaves` | Stop both triggers and hide the rotation. |
+| `Disable autosaves` or `Keep 0 autosaves` | Stop both triggers and hide the rotation. |
 | `Reset save settings` | Return to quicksave and its backup. |
 
-The timer counts active gameplay seconds. Pausing and dialogue suspend it. Loading restarts the interval. The game clock can be frozen or accelerated independently. You can have one to six automatic slots. The oldest compatible slot is reused once the rotation fills. Existing files stay on disk when a slot is hidden. Resume with the same slot numbers through a compatible revision to make them visible again.
+The timer counts active gameplay seconds. Pausing and dialogue suspend it. Loading restarts the interval. The game clock can be frozen or accelerated independently. The oldest compatible slot is reused once the rotation fills. Existing files stay on disk when a slot is hidden. Resume with the same slot numbers through a compatible revision to make them visible again.
 
 For a structured plan, supply the whole `saves` field on a `project` operation. The corresponding object for the opening example is shown below.
 

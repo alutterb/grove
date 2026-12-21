@@ -7,7 +7,6 @@ const English = preload("res://addons/grove/english.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const Placement=preload("res://addons/grove/scene_placement.gd")
-const MAX_TASKS = 12
 const MAX_REPAIRS = 2
 const AUTHOR = {"actors":"gameplay","items":"gameplay","props":"level","enemies":"combat",
 	"zones":"level","goals":"gameplay","dialogue":"quests","quests":"quests","factions":"gameplay"}
@@ -264,7 +263,7 @@ func _proposal(report:Dictionary) -> Dictionary:
 
 
 const Trail = preload("res://addons/grove/trail.gd")
-const DIRECTOR = """Split this design brief into 1–12 ordered tasks. Respond with JSON only, exactly
+const DIRECTOR = """Split this design brief into ordered tasks. Respond with JSON only, exactly
 {"tasks":[{"role":"level","target":"new","request":"Create a zone with ID coast and a portal from main to it."},{"role":"textures","target":"props.dock","request":"Give the dock a wood texture."}]}
 Use actual requests, consistent IDs, no examples. Role level creates connected zones and props. Role structures builds walkable rooms, multistory buildings, stairs, bridges, ramps, tunnels and decks. Gameplay creates actors, pickups, items and goals. Quests creates quests with dialogue and backlinks. Combat creates enemies. Only those roles may use target new. Target a single record like props.dock for writing (text), textures, modeling (shape), lighting (zones), animation (actor patrol) or combat. Use terrain for a selected zone's biome and landforms, architecture for a selected building's layout and detail for a procedural mesh's LOD distances. For the selected actor use level (position and elevation), animation (patrol stops), simulation (schedules and reactions) or residents (trust, memories and priorities). For elevated travel the project must have simulation enabled first. For a selected goal use deadlines (timer settings). Mention the exact IDs in every instruction. You may add new records. Edit existing records only if selected. Preserve unrelated records, permissions and game systems. Return tasks only."""
 const WORLD_ROLES = ["structures","simulation","progression","continuity","translation","archivist","economy","diplomacy","partition","atlas"]
@@ -364,7 +363,7 @@ Request: %s"""%[prop.kind,options,text]
 			tasks=doc.tasks
 		else:
 			return {"error":"The director did not return a task list. Edit the brief or use explicit @role lines."}
-	if tasks.is_empty() or tasks.size()>MAX_TASKS: return {"error":"Use 1–12 tasks per team brief."}
+	if tasks.is_empty(): return {"error":"Supply at least one task per team brief."}
 	var calls = 0
 	for step in tasks:
 		if not step is Dictionary or step.size()!=3 or not step.get("role") is String or step.role=="general" or step.role not in Model.roles() or not step.get("request") is String or not step.request.strip_edges() or not step.get("target") is String:

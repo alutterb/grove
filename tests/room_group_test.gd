@@ -62,7 +62,9 @@ func _init():
 	check(not released.world.props.panel.has("room_id"),"Detach")
 	check(near(change(released.world,"shell",{"pos":[4,8]}).world.props.panel.pos,4,6),"Detached object stays put")
 	var deleted=Store.apply(w,{"ops":[{"op":"remove","table":"props","id":"shell"}]})
-	check(deleted.has("world") and deleted.world.props.size()==3 and deleted.world.props.lens.room_id=="shell","Keep membership after shell removal")
+	check(deleted.has("world") and deleted.world.props.size()==3 and not deleted.world.props.lens.has("room_id"),"Preserve contents on shell removal")
+	var spoken_delete=Store.apply(w,preload("res://addons/grove/english.gd").plan("Delete props.shell\nCreate a room named Shell in Main at (20,20)\nMove props.shell to (22,20)",w))
+	check(spoken_delete.has("world") and spoken_delete.world.props.lens.pos==w.props.lens.pos and not spoken_delete.world.props.lens.has("room_id"),"A reused room name does not adopt or move old furniture · "+str(spoken_delete.get("error","")))
 	var changed=change(w,"panel",{"kind":"lantern"})
 	check(changed.has("world") and changed.world.props.panel.has("box_size"),"Keep previously written geometry")
 	for patch in [{"room_id":123},{"room_id":"missing"},{"room_id":"panel"},{"room_id":"loose"},{"zone":"annex"},

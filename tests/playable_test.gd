@@ -4,6 +4,7 @@ const Store=preload("res://addons/grove/workspace.gd")
 const Playable=preload("res://runtime/playable.gd")
 const State=preload("res://runtime/state.gd")
 const Migration=preload("res://runtime/migration.gd")
+const Simulation=preload("res://runtime/simulation.gd")
 var checks=0
 var failures=0
 var slot="user://playable_%d.json"%OS.get_process_id()
@@ -37,6 +38,7 @@ func run():
 	effects()
 	placement()
 	migration()
+	saving()
 	await restart()
 	print("Playable · %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
@@ -87,13 +89,68 @@ func migration():
 	var prepared=Migration.prepare(old,next)
 	if not check(prepared.has("world"),"Prepare a migration across partial records · "+str(prepared.get("error",""))):return
 	var link=prepared.world.migrations.back()
-	check(link.add_enemies.Gull_2==250000 and link.add_enemies.wisp==0 and link.add_goals,"Carry enemy health in save units")
+	check(link.add_enemies.Gull_2==250000 and link.add_enemies.wisp==1 and link.add_goals,"Carry enemy health in save units")
 	check(link.sim.start==60 and link.sim.added.scout.pos==[-2000,1700] and link.sim.added.scout.elevation==400,"Keep distant spawns and start at the requested time of day")
 	check(Store.Graph.errors(prepared.world).is_empty(),"The approved world passes Grove's checks")
 	var kept=prepared.world.duplicate(true)
 	kept.erase("migrations")
 	check(kept==authored and next==authored,"The migrated world keeps the authored records")
 	check(Migration.prepare(old,next,{"enemies":{"gull":"Gull.2"}}).has("error"),"A remap still needs a record ID")
+
+func saving():
+	var base=Store.blank()
+	base.zones.dock={"name":"Dock"}
+	base.items={"gun":{"name":"Gun","kind":"weapon","weapon":{"type":"bolt"}},"coin":{"name":"Coin","kind":"key"},"nut":{"name":"Nut","kind":"key"}}
+	base.actors.ada={"name":"Ada","pos":[1,1],"zone":"main"}
+	base.props.bench={"name":"Bench","kind":"crate","pos":[2,2],"zone":"main"}
+	base.enemies.wisp={"name":"Wisp","pos":[5,5],"zone":"main"}
+	base.simulation={}
+	base.exchange={"currency":"coin","stations":{"props.bench":{"till":5,"offers":{"nut":{"stock":3,"price":1}}}}}
+	var bench="exchange/stations/props.bench"
+	var stop={"at":0,"zone":"main","pos":[1,8],"activity":"Rest ".repeat(40)}
+	var step={"on":"talk","target":"ada"}
+	var cases=[{},{"items/gun/weapon/reserve":-1},{"items/gun/weapon/magazine":-1},{"items/gun/weapon/magazine":1e300},
+		{"enemies/wisp/hp":0},{"enemies/wisp/hp":0.5},{"enemies/wisp/hp":-3},{"enemies/wisp/hp":1e300},
+		{"actors/ada/schedule":[stop]},{"actors/ada/schedule":[stop.merged({"activity":5},true)]},
+		{"actors/ada/reaction":stop.merged({"flag":"rain","value":false})},{"actors/ada/mind":{"goals":{"rest":stop.merged({"priority":1})}}},
+		{"actors/ada/mind":{"trust":500}},{"actors/ada/mind":{"trust":-500}},{"actors/ada/pos":[0,-80]},{"actors/ada/zone":"nowhere"},{"actors/ada/elevation":5},
+		{bench+"/offers/nut/stock":-1},{bench+"/till":-4},{bench:{"till":2.5}},{"exchange/caps":{"nut":-1}},
+		{"goals":{"g":{"steps":[step],"timer":{"seconds":0}}}},{"goals":{"g":{"steps":[step],"timer":{"seconds":-5}}}},{"goals":{"g":{"timer":{"seconds":5}}}},
+		{"simulation/start":-30},{"simulation/start":1500},{"simulation/rate":-60},{"simulation/step":60,"actors/ada/schedule":[stop]},
+		{"spawn":[60,0]},{"spawn_elevation":600},{"components":{"c":{"state":{"n":1e12},"use":{"n":"n+1"}}},"bindings":{"bench":{"component":"c"}}}]
+	for edits in cases:
+		var w=base.duplicate(true)
+		for path in edits:
+			var keys=path.split("/")
+			var record=w
+			for i in keys.size()-1: record=record[keys[i]]
+			record[keys[-1]]=edits[path]
+		var label=str(edits).left(120)
+		var authored=w.duplicate(true)
+		check(Store.Graph.errors(w).is_empty(),"Accept "+label)
+		var play=Playable.world(w)
+		check(w==authored,"Keep the authored values "+label)
+		var state=State.new()
+		state.reset(play)
+		check(state.save_game(slot)=="","Save the first frame "+label)
+		var sim=Simulation.new()
+		sim.setup(state)
+		for i in 199: sim.tick(0.1,{},Vector2(40,40))
+		check(state.save_game(slot)=="","Save during play "+label)
+		var loaded=State.new()
+		loaded.reset(play)
+		check(loaded.load_game(slot)=="","Load "+label)
+	var w=base.duplicate(true)
+	w.items.gun.weapon.reserve=-1
+	w.enemies.wisp.merge({"hp":0,"drops":{"nut":1}})
+	w.exchange.stations["props.bench"].offers.nut.stock=-1
+	var state=State.new()
+	state.reset(Playable.world(w))
+	check(state.data.ammo.gun=={"loaded":6,"reserve":State.LIMIT} and state.data.markets["props.bench"].stock.nut==State.LIMIT,"A negative reserve or stock has no limit")
+	check(state.attack("wisp",1)=="" and state.data.dead.has("wisp") and state.data.inventory.get("nut")==1,"An enemy without health falls to one hit and drops its items")
+	check(state.save_game(slot)=="","Save after the defeat")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+".bak"))
 
 func restart():
 	var w=world()

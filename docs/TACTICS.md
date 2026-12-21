@@ -74,7 +74,7 @@ Enemy profiles live in `enemies.<id>.tactics`, with fields such as `style`, `squ
 
 Weapon profiles live in `items.<id>.weapon` on weapon items with fields such as `type`, `magazine`, `reserve`, `reload`, `range`, `cooldown`, `speed`, `gravity`, `stun` and `critical`. The front lens is a critical region, the hull takes normal damage and rotors take 75% rounded damage with double stun. The model uses approximate spherical hit regions. A stun suspends movement and firing. Ammunition is per item ID. A shot consumes a round even if it misses. Configured ranged weapons have a finite supply, and another copy of the same item shares that supply.
 
-Player saves include loaded and reserve rounds, health, defeated enemies and encounter rewards. An approved migration requires compatible ammunition capacities. Menus pause combat. Changing zone or loading a save clears projectiles, awareness, stun and unfinished reloads. Offscreen enemies outside the streaming window stop fighting. There is a simultaneous limit of 96 projectiles and at most 16 new navigation or cover searches in each tick.
+Player saves include loaded and reserve rounds, health, defeated enemies and encounter rewards. An approved migration requires compatible ammunition capacities. A negative magazine or reserve in project data plays as unlimited. Menus pause combat. Changing zone or loading a save clears projectiles, awareness, stun and unfinished reloads. Offscreen enemies outside the streaming window stop fighting. There is a simultaneous limit of 96 projectiles and at most 16 new navigation or cover searches in each tick.
 
 ## Compare your builds
 

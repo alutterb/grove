@@ -23,12 +23,16 @@ static func parse(c, s: String) -> bool:
 		else: cfg.slots[index] = label
 	elif keep:
 		cfg.autosaves = c._number(keep.get_string(1))
+		if cfg.autosaves == 0:
+			cfg.interval = 0
+			cfg.travel = false
+		elif not cfg.interval and not cfg.travel: cfg.interval = 120
 	elif interval:
 		cfg.interval = c._number(interval.get_string(1)) * (60 if interval.get_string(2).to_lower().begins_with("min") else 1)
-		if not c.draft.get("saves",{}).has("autosaves"): cfg.autosaves = 3
+		if not cfg.autosaves: cfg.autosaves = 3
 	elif c._match("(?:enable )?(?:auto[ -]?save|save automatically)s? (?:on|after) travel",s):
 		cfg.travel = true
-		if not c.draft.get("saves",{}).has("autosaves"): cfg.autosaves = 3
+		if not cfg.autosaves: cfg.autosaves = 3
 	elif c._match("(?:disable|stop) auto[ -]?saves? (?:on|after) travel",s):
 		cfg.travel = false
 	elif c._match("(?:disable|stop) timed auto[ -]?saves?",s):

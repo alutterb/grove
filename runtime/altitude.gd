@@ -15,7 +15,7 @@ static func vertical(spec:Dictionary)->bool:
 	return false
 
 static func ground(w:Dictionary,zone:String,point:Vector2)->float:
-	return Terrain.height(w.zones[zone],point,Settings.extent(w))
+	return Terrain.height(w.zones.get(zone,{}),point,Settings.extent(w))
 
 static func y(w:Dictionary,zone:String,point:Vector2,elevation=null)->float:
 	if elevation!=null:return float(elevation)

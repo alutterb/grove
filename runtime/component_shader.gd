@@ -11,7 +11,6 @@ const BUILTINS={
 	"u":"UV.x","v":"UV.y","time":"TIME",
 	"x":"grove_xyz.x","y":"grove_xyz.y","z":"grove_xyz.z"
 }
-const MAX_INPUTS=64
 const CACHE_LIMIT=64
 const KEY=&"grove_component_material"
 const SLOT_HEADER="// Grove inputs "
@@ -32,8 +31,8 @@ static func build(defn:Dictionary)->Dictionary:
 	var valid=RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 	for group in ["params","state"]:
 		var entries=defn.get(group,{})
-		if not entries is Dictionary or fields.size()+entries.size()>MAX_INPUTS:
-			return {"error":"Use at most 64 parameter and state inputs for a component shader."}
+		if not entries is Dictionary:
+			return {"error":"Use a dictionary of "+group+" inputs for a component shader."}
 		for key in entries:
 			if not (key is String or key is StringName) or not valid.search(str(key)):
 				return {"error":"A shader input must be a valid component ID."}

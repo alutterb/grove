@@ -207,7 +207,7 @@ func tick(dt: float, near: Dictionary, player: Vector2, player_y = null) -> void
 			# Re-observation refreshes the deadline without restarting a path.
 			m.expires = Residents.expiry(_state,m.id,m.choice)
 		actor.pending += dt
-		if not active and actor.pending + EPS < _cfg.step and now + EPS < m.expires:
+		if not active and actor.pending + EPS < minf(_cfg.step, MAX_PENDING) and now + EPS < m.expires:
 			continue
 		if actor.pending > MAX_PENDING + EPS:
 			_stats.limited += 1

@@ -1162,6 +1162,8 @@ class Compiler:
 			var ref = _find(TABLES,m.get_string(1))
 			if not ref.is_empty():
 				batches.append({"op":"remove","table":ref.table,"id":ref.id})
+				if ref.table=="props" and Store.RoomGroup.is_room(_get_record(ref)):
+					for child in Store.RoomGroup.members(draft,ref.id):draft.props[child].erase("room_id")
 				draft[ref.table].erase(ref.id)
 				if here == ref:
 					here = {}

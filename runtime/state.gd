@@ -518,10 +518,13 @@ func _valid_sim(snapshot: Variant) -> bool:
 		var vertical = Altitude.vertical(world.actors[id])
 		if not actor is Dictionary or actor.size() != 7 + int(vertical) or not actor.get("reacting") is bool or actor.has("elevation") != vertical:
 			return false
-		if not actor.get("zone") is String or not world.zones.has(actor.zone) or not _valid_point(actor.get("pos")):
+		if not actor.get("zone") is String or not Playable.numbers(actor.get("pos"), 2):
 			return false
-		if vertical and not _resident_supported(actor): return false
-		if not actor.get("activity") is String or actor.activity.length() > 80:
+		var home = Migration.actor_state(world.actors[id], world)
+		if actor.zone != home.zone or Vector2(actor.pos[0], actor.pos[1]) != Vector2(home.pos[0], home.pos[1]) or not is_same(actor.get("elevation"), home.get("elevation")):
+			if not world.zones.has(actor.zone) or not _valid_point(actor.pos): return false
+			if vertical and not _resident_supported(actor): return false
+		if not actor.get("activity") is String:
 			return false
 		var last = maxi(0, world.actors[id].get("patrol", []).size() - 1)
 		if not _amount(actor.get("patrol"), 0, last):

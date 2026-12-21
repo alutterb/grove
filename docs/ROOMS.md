@@ -96,7 +96,7 @@ Grove stores position, height, a turn around the up axis and one even size. It p
 - turn or resize a character or enemy, or lift an enemy;
 - move an object that Grove also moved since the last sync (Grove keeps its own placement).
 
-Delete a node in Godot to delete its record in the same **Undo** step as your moves. Other records keep references to the deleted ID.
+Delete a node in Godot to delete its record in the same **Undo** step as your moves. Other records keep references to the deleted ID. Deleting a room shell keeps the objects inside the room and clears their link to it.
 
 Duplicate a node in Godot and Grove adds a copy of the object with a new ID and a numbered name, such as `crate_2` and "Crate 2", where the copy sits. The copy takes the object as Grove has it now, so a color or name you changed in Grove since the last sync carries over. Grove then replaces the copied node with its own node for the new object, and nodes you placed under the copy stay in the view. A copy of a room shell copies the shell only. When a room has exactly one copy in a sync, every copy of its objects made in that sync joins that room copy, even if you copied them separately. Objects copied in a sync without their room join the original room. If you copy a room more than once in one sync, or Grove declines its only copy, Grove declines the copies of its objects too. Grove declines a copy, with a note, when its transform cannot be represented, when Grove removed the object or moved it to another zone since the last sync, or when the original node is gone, as after a cut and paste. A node whose type you changed is declined the same way. A declined copy stays in the view scene only as a plain node, and Grove never adds it later.
 

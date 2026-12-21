@@ -388,7 +388,7 @@ func test_rooms():
 	for i in 2: screen._history(true)
 	delete("props.shell")
 	screen.godot_view_pressed.emit()
-	check(not world().props.has("shell") and world().props.has("lamp") and world().props.has("chair") and world().props.lamp.room_id=="shell", "Deleting a shell keeps its members and their links")
+	check(not world().props.has("shell") and world().props.has("lamp") and world().props.has("chair") and not world().props.lamp.has("room_id"), "Deleting a shell keeps its members outside any room")
 	screen._history(true)
 	screen.godot_view_pressed.emit()
 	check(world().props.lamp.room_id == "shell" and view.known.has("props.shell"), "Grove Undo restores the room")

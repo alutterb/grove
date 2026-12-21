@@ -135,6 +135,9 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 		elif not items.has(id):
 			return {"error":at + "Unknown record " + tab + "." + id + "."}
 		elif edit.op == "remove":
+			if tab=="props" and RoomGroup.is_room(items[id]):
+				# Deleting a shell must never silently delete its contents.
+				for child in RoomGroup.members(w,id):items[child].erase("room_id")
 			items.erase(id)
 		else:
 			if tab=="props":

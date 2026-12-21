@@ -55,6 +55,21 @@ func run():
 
 func exercise():
 	var blank=Store.blank()
+	var large={"params":{},"state":{},"use":{},"look":{"glow":"p69"},"tests":[]}
+	for i in 70:
+		large.params["p%d"%i]=i
+		large.state["s%d"%i]=0
+		large.use["s%d"%i]="s%d + p%d + flag_f%d"%[i,i,i]
+		large.use["flag_g%d"%i]="1"
+		large.tests.append({"uses":1,"expect":{"s%d"%i:i}})
+	var all={"uses":1,"flags":{},"expect":{}}
+	for i in 70:
+		all.flags["f%d"%i]=true
+		all.expect["s%d"%i]=i+1
+	large.tests.append(all)
+	var bulk=Components.test_component(large)
+	expect(bulk.passed and bulk.checks==140,"Keep large components · "+str(bulk.get("error","")))
+	expect(not Components.test_component({"state":{"n":0},"use":{"n":"n+1"},"tests":[{"uses":4097,"expect":{"n":4097}}]}).passed,"Keep the step budget")
 	var edited=Store.apply(blank,English.plan(RECIPE,blank))
 	if not expect(edited.has("world"),str(edited.get("error","No world"))):return
 	var w=edited.world
