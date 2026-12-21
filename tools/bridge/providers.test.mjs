@@ -43,6 +43,15 @@ async function provider(t, respond) {
   return {url, requests}
 }
 
+// Sends the start of a reply, then resets, closes or ends the connection.
+function interrupt(res, how, text) {
+  res.write(text, () => setTimeout(() => {
+    if (how === 'reset') res.socket.resetAndDestroy()
+    else if (how === 'close') res.socket.destroy()
+    else res.end()
+  }, 20))
+}
+
 // Streams one plan through the bridge and returns its NDJSON rows.
 async function streamed(t, route, model, extra = {}) {
   const base = await listen(t, serve([], {claude, gemini}))
@@ -68,6 +77,12 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
     if (model === 'bad-key') return json(res, 401, {type:'error', error:{type:'authentication_error', message:'invalid x-api-key'}})
     const stop = {refuses:'refusal', long:'max_tokens'}[model] || 'end_turn'
     res.writeHead(200, {'content-type':'text/event-stream'})
+    if (['reset', 'close', 'end'].includes(model)) return interrupt(res, model, sse([
+      ['message_start', {type:'message_start', message:{id:'msg_1', type:'message', role:'assistant', model, content:[],
+        stop_reason:null, stop_sequence:null, usage:{input_tokens:9, output_tokens:1}}}],
+      ['content_block_start', {type:'content_block_start', index:0, content_block:{type:'text', text:''}}],
+      ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'text_delta', text:'{"text":'}}]
+    ]))
     res.end(sse([
       ['message_start', {type:'message_start', message:{id:'msg_1', type:'message', role:'assistant', model, content:[],
         stop_reason:null, stop_sequence:null, usage:{input_tokens:9, output_tokens:1}}}],
@@ -106,6 +121,9 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
   const reason = async model => claude.problem(await claude.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
   assert.match(await reason('refuses'), /declined/)
   assert.match(await reason('long'), /output limit/)
+  const dropped = {error:'The provider connection dropped.', partial:''}
+  for (const [how, last] of [['reset', dropped], ['close', dropped], ['end', {error:'Claude left the reply incomplete.', partial:''}]])
+    assert.deepEqual(await streamed(t, '/api/claude/plan', how), [{delta:'{"text":'}, last])
   assert.match(await reason('no-credits'), /no API credits/)
   assert.match(await reason('bad-key'), /ant auth login/)
   const stopped = new AbortController()
@@ -125,6 +143,10 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
     if (model === 'bad-key') return json(res, 400, {error:{code:400, message:'API key not valid. Please pass a valid API key.', status:'INVALID_ARGUMENT'}})
     res.writeHead(200, {'content-type':'text/event-stream'})
     if (model === 'broken') return res.end(sse([['error', {event_type:'error', error:{code:'gateway_timeout', message:'Gateway timeout.'}}]]))
+    if (['reset', 'close', 'end'].includes(model)) return interrupt(res, model, sse([
+      ['step.start', {event_type:'step.start', index:0, step:{type:'model_output'}}],
+      ['step.delta', {event_type:'step.delta', index:0, delta:{type:'text', text:'{"text":'}}]
+    ]))
     res.end(sse([
       ['interaction.created', {event_type:'interaction.created', interaction:{id:'i1', status:'in_progress', model}}],
       ['step.start', {event_type:'step.start', index:0, step:{type:'thought'}}],
@@ -162,6 +184,9 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   const reason = async model => gemini.problem(await gemini.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
   assert.match(await reason('long'), /incomplete/)
   assert.equal((await streamed(t, '/api/gemini/plan', 'long')).at(-1).partial, '{"text":"Open"}')
+  const dropped = {error:'The provider connection dropped.', partial:''}
+  for (const [how, last] of [['reset', dropped], ['close', dropped], ['end', {error:'Gemini left the reply incomplete.', partial:'{"text":'}]])
+    assert.deepEqual(await streamed(t, '/api/gemini/plan', how), [{delta:'{"text":'}, last])
   assert.match(await reason('broken'), /Gateway timeout/)
   assert.match(await reason('bad-key'), /GEMINI_API_KEY/)
   const stopped = new AbortController()

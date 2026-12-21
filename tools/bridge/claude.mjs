@@ -53,7 +53,11 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
     })
   }
   if (onTextChunk) stream.on('text', delta => onTextChunk(delta))
-  const message = await stream.finalMessage()
+  const message = await stream.finalMessage().catch(error => {
+    // The SDK reports a stream that ends before message_stop only by message.
+    if (!/^(stream|request) ended without/.test(error.message)) throw error
+    throw Object.assign(Error('Claude left the reply incomplete.'), {partial:''})
+  })
   if (message.stop_reason === 'refusal') throw Error('Claude declined this request. Nothing changed.')
   const raw = message.content.filter(block => block.type === 'text').map(block => block.text).join('')
   if (message.stop_reason === 'max_tokens') throw Object.assign(Error('Claude reached its output limit.'), {partial:raw})

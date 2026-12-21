@@ -22,6 +22,8 @@ func _model():
 	var model = Model.new()
 	root.add_child(model)
 	model.correction.connect(func(messages): printerr("\n".join(messages)))
+	# A listener makes replies stream, so a dropped connection keeps its finished edits.
+	model.text_delta.connect(func(_text): pass)
 	return model
 
 func start():
