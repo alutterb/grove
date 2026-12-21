@@ -1,8 +1,9 @@
 extends "res://tests/model_stream_test.gd"
 ## Both Studio entry points run through the ChatGPT adapter and a loopback
 ## Responses endpoint. The scale run waits past the old 150-second deadline.
-## A new game asks for replies of about 100 ops, and a reply ChatGPT ends
-## early keeps the replies before it without another request.
+## A new game asks for replies of about 100 ops. When ChatGPT ends a reply
+## early, Grove keeps the edits it finished and continues, or stops if there
+## are none.
 const Island = preload("res://tests/game_prompt_test.gd")
 const TURNS = 32
 const HEADER = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
@@ -29,6 +30,7 @@ func run():
 	await build(true)
 	await cut_reply(0)
 	await cut_reply(1)
+	await cut_and_continue()
 	screen.free()
 	server.stop()
 	print("Hosted builds · %d checks, %d failures"%[checks,failures])
@@ -205,3 +207,34 @@ func cut_reply(after:int):
 	else:
 		check(not screen.pending and "ChatGPT stopped before finishing the reply." in shown,"A cut first reply changes nothing. "+shown.left(300))
 		check(screen.input.text==Island.REQUEST,"Keep the prompt after a cut first reply")
+
+# The host comes before its dialogue, so only the title and the zone pass the
+# checks. The next reply continues from those two edits.
+func cut_and_continue():
+	var plan = screen.model.plan_account
+	var calls = plan._transport.urls.size()
+	screen.input.text = Island.REQUEST
+	screen._submit()
+	var peer = await connection(true)
+	if not peer: return
+	var ops = Island.GAME.ops
+	var partial = '{"ops":['+JSON.stringify(ops[0])+","+JSON.stringify(ops[1])+","+JSON.stringify(ops[3])+',{"op":"put","table":"dialogue","id":"host_in'
+	peer.put_data((HEADER+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+	chunk(peer,delta("ChatGPT",partial).to_utf8_buffer())
+	peer.put_data("0\r\n\r\n".to_ascii_buffer())
+	var first = peer
+	peer = await connection(true)
+	first.disconnect_from_host()
+	if not peer: return
+	var query = sent.input[0].content
+	check("Grove kept its first 2 edits. Continue from there." in query,"Ask the next reply to continue")
+	check('"lattice_gate"' in query and '"actors","host"' not in query,"Index only the edits Grove kept")
+	peer.put_data((HEADER+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+	send(peer,JSON.stringify({"ops":ops.slice(2)}))
+	await completed()
+	peer.disconnect_from_host()
+	var draft = screen.pending.get("world",{})
+	check(draft.get("title")=="The Lattices" and draft.get("actors",{}).has("host") and draft.get("goals",{}).has("descend"),"Finish the game after a cut reply")
+	check("ChatGPT ended reply 1 before it finished. Grove kept 2 finished edits and continued." in screen.info.get_parsed_text(),"Say what Grove kept. "+screen.info.get_parsed_text().left(300))
+	check(plan._transport.urls.size()==calls+2,"Continue without sending the cut reply again")
+	screen._discard()
