@@ -65,9 +65,7 @@ static func parse(c,s:String)->bool:
 					return true
 				item.watch[key]=_hash(rec)
 		notes[id]=item
-	var issue=Graph.validate_memory(notes)
-	if issue:c._fail(issue)
-	else:c._project({"memory":notes if notes else null})
+	c._project({"memory":notes if notes else null})
 	return true
 
 static func _status(w:Dictionary,watch:Dictionary,hashes:Dictionary)->Dictionary:

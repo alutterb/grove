@@ -115,7 +115,10 @@ func _cases():
 	_match_full("sundial","Set the text of it to \"Sunset. Look east.\"","sundial")
 	_match_full("sundial","Move it 3 meters east of props.west","sundial")
 	_check(lens.stats().reads==1,"Only the selected payload read")
-	for text in ["Remove it","Give it 999 sides","Move it to (5000, 1)","Move it beside Marker","Connect it to dialogue.missing","Color Drum red","Rename main to Island","Add a box named Drum","Add a crate named A. Add a crate named B.","Add a tower named Signal. Paint Sundial blue.","Color it red. Remove it.","Disable world partitioning","Color it red. Color Drum green.","Delete props.north_star","Move it 0 meters north."]:
+	for text in ["Remove it", "Give it 999 sides", "Move it to (5000, 1)", "Connect it to dialogue.missing"]:
+		var response=FocusPlan.english(lens,"sundial",text)
+		_check(response.has("edits"),"Keep "+text)
+	for text in ["Move it beside Marker", "Color Drum red", "Rename main to Island", "Add a box named Drum", "Add a crate named A. Add a crate named B.", "Add a tower named Signal. Paint Sundial blue.", "Color it red. Remove it.", "Disable world partitioning", "Color it red. Color Drum green.", "Delete props.north_star", "Move it 0 meters north."]:
 		var response=FocusPlan.english(lens,"sundial",text)
 		_check(response.has("error") and not response.has("edits"),"Reject "+text)
 	_check(FocusPlan.english(lens,"","Paint Sundial green").has("error"),"No selected object")
@@ -124,7 +127,10 @@ func _cases():
 	_match_full("drum","Remove it.","drum")
 	_match_full("drum","Add a fluted vase named Chalice at (3, 1). Finish it with brushed brass.","chalice")
 	var patch={"op":"patch","id":"drum","table":"props","value":{"texture":"rust"}}
-	for invalid in [null,{},{"op":"project","value":{"partition":null}},patch.merged({"id":"west"},true),patch.merged({"table":"actors"},true),patch.merged({"ignored":true}),patch.merged({"value":{"bad":1}},true),patch.merged({"value":{}},true),patch.merged({"value":{"pos":[]}},true),patch.merged({"value":{"dialogue":"unknown"}},true),patch.merged({"op":"put"},true)]:
+	for value in [{"bad":1},{"pos":[]},{"dialogue":"unknown"}]:
+		var edit=patch.merged({"value":value},true)
+		_check(FocusPlan.propose(lens,"drum",{"ops":[edit]}).has("edits"),"Keep "+str(value))
+	for invalid in [null,{},{"op":"project","value":{"partition":null}},patch.merged({"id":"west"},true),patch.merged({"table":"actors"},true),patch.merged({"ignored":true}),patch.merged({"value":{}},true),patch.merged({"op":"put"},true)]:
 		var response=FocusPlan.propose(lens,"drum",{"ops":[invalid]})
 		_check(response.has("error") and not response.has("edits"),"Malformed or out-of-scope operation")
 	var valid=FocusPlan.propose(lens,"drum",{"ops":[patch]})

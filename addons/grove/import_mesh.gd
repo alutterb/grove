@@ -70,8 +70,6 @@ static func _access(doc:Dictionary,key:Variant,kind:String)->Dictionary:
 	return {"start":int(first+offset),"stride":int(stride),"count":int(a.count),"unit":unit}
 
 static func read_glb(path:String,credit:String)->Dictionary:
-	credit=credit.strip_edges()
-	if not Forge.credit_ok(credit): return _error("Give the creator and usage basis in 3–240 characters.")
 	if path.get_extension().to_lower()!="glb": return _error("Choose a .glb mesh.")
 	var f=FileAccess.open(path,FileAccess.READ)
 	if not f: return _error("Could not read the selected file.")
@@ -172,10 +170,6 @@ static func read_glb(path:String,credit:String)->Dictionary:
 	var size=hi-lo
 	if not size.is_finite() or size[size.min_axis_index()]<0.00001:
 		return _error("The collision box needs nonzero width, height and depth.")
-	var factor=1.0
-	if size[size.max_axis_index()]>12: factor=11.999/size[size.max_axis_index()]
-	elif size[size.min_axis_index()]<0.1: factor=0.10001/size[size.min_axis_index()]
-	var dims=size*factor
 	var buf=PackedByteArray()
 	buf.resize(Forge.STRIDE*corners.size())
 	for i in corners.size():
@@ -188,7 +182,7 @@ static func read_glb(path:String,credit:String)->Dictionary:
 	hash.start(HashingContext.HASH_SHA256)
 	hash.update(raw)
 	var spec={"profile":"glb","palette":palette,"credit":credit,"source_sha256":hash.finish().hex_encode(),
-		"data":Marshalls.raw_to_base64(buf),"size":[dims.x,dims.y,dims.z]}
+		"data":Marshalls.raw_to_base64(buf),"size":[size.x,size.y,size.z]}
 	spec.digest=Forge.signature(spec)
 	var err=Forge.validate(spec)
 	if err: return _error(err)
@@ -197,7 +191,7 @@ static func read_glb(path:String,credit:String)->Dictionary:
 # Check a Godot scene in this project, pin an exact copy and describe it.
 # Godot parses only the pinned copy, after its text has passed the check.
 static func read_scene(source:String)->Dictionary:
-	if not source.begins_with("res://") or source.get_extension()!="tscn" or source.begins_with(SceneArt.DIRECTORY+"/"):
+	if SceneArt.path_issue({"source":source}):
 		return _error("Choose a .tscn scene inside this project.")
 	var file=SceneArt.read(source)
 	if file.has("error"): return file

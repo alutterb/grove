@@ -60,7 +60,7 @@ Stand now needs one use. Dial needs four. Each has its own saved score. They bot
 | One of several props sharing a definition | Copy the definition and its tests, apply the edits to that copy and redirect only this prop. Instance settings survive. |
 | A bound prop with **Edit shared** enabled | Change the original definition in place. All its attached objects use the new version. |
 
-Use a lowercase ID starting with a letter, up to 48 letters, digits or underscores. A new definition must have a fresh ID. For an existing definition, omit the ID or repeat the current one. There is no need to pick a name for a private copy. Grove supplies an unused suffix such as `_copy2`.
+Give a new definition a unique [record ID](AUTHORING.md). For an existing definition, omit the ID or repeat the current one. There is no need to pick a name for a private copy. Grove supplies an unused suffix such as `_copy2`.
 
 Try the following revision on Dial with **Edit shared** off.
 
@@ -87,7 +87,7 @@ The original Stand keeps its green channel. Dial’s copy retains the first test
 
 Set `model` to an installed Ollama model or use `provider` of `gguf` with a loaded filename ending in `.gguf`. A model ID entered in the lab overrides the profile for that request. The model sees the current request, relevant design decisions, project style, the selected object’s name and kind, and any existing component and parameter overrides. An invalid reply gets one correction attempt with diagnostic feedback. A disconnected provider returns its error immediately.
 
-Component output can include `params`, `state`, `use`, `tick`, `look` and `tests`. Omitted entries survive a revision. Tests append and existing checks remain in force. A component needs at least one action, update or surface formula. See [numeric expressions](COMPONENT_FORMULAS.md) and [shader channels](COMPONENT_SHADER.md). The model reply cannot select more attachments, supply arbitrary GDScript, open files or alter the project configuration. To drive a portal, set a flag on an ordinary object and require that flag on the portal.
+Component output can include `params`, `state`, `use`, `tick`, `look` and `tests`. Omitted entries survive a revision. Tests append. Review their results before applying. See [numeric expressions](COMPONENT_FORMULAS.md) and [shader channels](COMPONENT_SHADER.md). The model reply cannot select more attachments, supply arbitrary GDScript, open files or alter the project configuration.
 
 Use the full editor for project-wide component definitions and selecting one object within a project. The paged editor for working on a single loaded record does not have the entire component catalog available for edits.
 

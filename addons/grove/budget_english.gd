@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 ## A limit follows a zone through renames. It is independent of camera settings.
-const COUNT = "([0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3})"
+const COUNT = "(-?[0-9]+(?:[.][0-9]+)?|[0-9]{1,3}(?:,[0-9]{3}){1,3})"
 const LIMIT = "(?:triangle|geometry|polygon) (?:limit|cap|budget)"
 const SUBJECT = "(?:the )?(?:zone |scene )?(.+?)"
 
@@ -19,9 +19,6 @@ static func parse(c, s:String)->bool:
 	var label=m.get_string(1)
 	var ref={"table":"zones","id":c.zone} if label.to_lower() in ["","this zone","this scene","the current zone","current zone"] else c._find(["zones"],label)
 	if ref.is_empty(): return true
-	var limit=null if clear else int(m.get_string(2).replace(",",""))
-	if not clear and (limit<1 or limit>1000000000):
-		c._fail("Choose a whole number from 1 to 1,000,000,000 triangles.")
-	else:
-		c._patch(ref,{"triangle_limit":limit})
+	var limit=null if clear else float(m.get_string(2).replace(",",""))
+	c._patch(ref,{"triangle_limit":limit})
 	return true

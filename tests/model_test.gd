@@ -70,7 +70,7 @@ func _go():
 	fake.out = '{"ops":[{"op":"patch","table":"props","id":"other","value":{"texture":"stone"}}]}'
 	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"cannot redirect operation")
 	fake.out = '{"patrol":[[1,2],[3,3]]}'
-	_check((await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"preserve patrol coordinates")
+	_check((await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("ops"),"apply proposed patrol coordinates")
 	fake.out = '{"patrol":[[1,2],[4,3]]}'
 	_check(not (await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"matching patrol coordinates")
 	fake.out = "bad json"

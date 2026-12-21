@@ -12,8 +12,7 @@ static func surface(c,label:String,point:Array=[])->Dictionary:
 	var pos=point.duplicate() if point else p.pos.duplicate()
 	var y=Levels.height_at(p,Vector2(pos[0],pos[1]))
 	if not is_finite(y):
-		c._fail("Choose a position inside the target footprint.")
-		return {}
+		return {"pos":pos,"zone":p.zone,"elevation":p.get("elevation",0)}
 	return {"pos":pos,"zone":p.zone,"elevation":y}
 
 static func spawn(c,s:String)->bool:
@@ -31,7 +30,6 @@ static func spawn(c,s:String)->bool:
 static func patrol(c,label:String,route:String):
 	var ref=c._find(["actors"],label)
 	if not ref:return
-	var area=c._get_record(ref).zone
 	var points=[]
 	var elevated=false
 	# Do not split commas inside coordinate pairs or words in object names.
@@ -52,14 +50,8 @@ static func patrol(c,label:String,route:String):
 				return
 			var landing=surface(c,target.get_string(1),c._xy(target,2) if target.get_string(2) else [])
 			if c.issue:return
-			if landing.zone!=area:
-				c._fail("Patrol stops must share the actor's home zone. Use a schedule or reaction for portal travel.")
-				return
 			elevated=true
 			points.append([landing.pos[0],landing.pos[1],landing.elevation])
-		if points.size()>64:
-			c._fail("Choose up to 64 patrol stops.")
-			return
 	if elevated:c._enable_sim()
 	c._patch(ref,{"patrol":points})
 
@@ -80,13 +72,15 @@ static func destination(c,ref:Dictionary,m:RegExMatch,i:int)->Dictionary:
 		area=c._id("zones",before if before else after)
 		# "to Hall at (x,z)" can also name a point on a specific floor.
 		# Existing zone names keep their original meaning.
-		if before and not area and not prior:
-			c.issue=""
-			if m.get_string(i+3) or m.get_string(i+5):
-				c._fail("Choose a zone for an explicit elevation, or let the named surface supply it.")
-			var landing=surface(c,before,pos)
-			landing.activity=activity
-			return landing
+		if before and not c.draft.zones.has(area) and not prior:
+			var known=c._find(["props"],before)
+			c.issue=prior
+			if known:
+				var landing=surface(c,before,pos)
+				area=landing.get("zone",area)
+				if not m.get_string(i+3) and not m.get_string(i+5):
+					landing.activity=activity
+					return landing
 	var result={"zone":area,"pos":pos,"activity":activity}
 	var first=m.get_string(i+3)
 	var last=m.get_string(i+5)

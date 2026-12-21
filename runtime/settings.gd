@@ -13,16 +13,21 @@ static func resolve(w:Dictionary) -> Dictionary:
 	if custom is Dictionary:
 		for k in options:
 			if k=="streaming":
-				if custom.get(k) is Dictionary: options.streaming.merge(custom[k],true)
-			elif k in custom: options[k]=custom[k]
+				if not custom.get(k) is Dictionary: continue
+				for key in options.streaming:
+					var v=custom[k].get(key)
+					if v is float or v is int or (key=="enabled" and v is bool):
+						options.streaming[key]=v
+			elif custom.get(k) is bool or custom.get(k) is float or custom.get(k) is int: options[k]=custom[k]
 	if not options.streaming.get("enabled",false): options.streaming.extent=45
+	if int(options.streaming.size)<=0: options.streaming.enabled=false
 	return options
 
 static func extent(w:Dictionary) -> float:
 	var cfg = w.get("simulation")
 	if cfg is Dictionary and cfg.get("streaming") is Dictionary and cfg.streaming.get("enabled") is bool and cfg.streaming.enabled:
 		var n = cfg.streaming.get("extent")
-		if (n is float or n is int) and is_finite(n) and 45<=n and n<=1024: return float(n)
+		if (n is float or n is int) and is_finite(n) and n>0: return float(n)
 	return 45.0
 
 static func time_text(minutes:float) -> String:

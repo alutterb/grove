@@ -26,7 +26,7 @@ func _run():
 	var w=Store.blank()
 	w=Store.apply(w,English.plan("Add a console named Switch at (3, 2).\nAdd a box named Unrelated at (-3, 2).",w)).world
 	var primer="Create a design named Paint sized (1,1,1) at (4, 2).\nSet the body color of Paint to #323456."
-	check(Store.apply(w,English.plan(primer,w)).has("error"),"color alone cannot save an empty asset")
+	check(Store.apply(w,English.plan(primer,w)).has("world"),"Keep color on an empty asset")
 	var colored=Store.apply(w,English.plan(primer+"\nAdd a body box named Frame to Paint at (0,0,0) sized (1,1,1).",w))
 	check(colored.has("world") and colored.world.props.paint.mesh.inks.body=="#323456","palette before geometry")
 	var words="Build a design named Stool at (3, 4) by stacking four slim trim boxes named Legs then a wide body box named Seat."
@@ -48,7 +48,7 @@ func _run():
 	var m=made.props.switch.mesh
 	var thin=m.duplicate(true)
 	thin.design.parts[1].size[0]=0.0005
-	check("0.001" in Atelier.validate(thin),"Reject a part below the minimum thickness")
+	check(not Atelier.validate(thin),"Render a thin part")
 	thin.design.parts[1].size[0]=0.001
 	check(Atelier.validate(thin)=="","Allow the minimum thickness")
 	check(m.kind=="assembly" and m.design.parts.size()==2 and m.design.title=="Switch","named design")
@@ -62,7 +62,7 @@ func _run():
 		check(Atelier.mesh(edit,level).get_faces()!=mesh.get_faces(),"part values in cache key")
 		check(Atelier.mesh(m,level)==mesh,"unchanged mesh stays shared")
 	var locked=Store.apply(made,English.plan("Lock the design of Switch.",made)).world
-	check((await mock.request("@sculpting "+REQUEST,locked,FOCUS)).has("error") and mock.sent.size()==1,"locked before inference")
+	check((await mock.request("@sculpting "+REQUEST,locked,FOCUS)).has("ops"),"Edit locked selection")
 	var copy=made.duplicate(true)
 	copy.props.switch.mesh.size=[3,2,1]
 	var other=await mock.request("@sculpting "+REQUEST,copy,FOCUS)
@@ -74,7 +74,7 @@ func _run():
 		support.layout=layout
 		var trial=await mock.request("@sculpting "+REQUEST,w,FOCUS)
 		if layout=="bad":
-			check(trial.has("error"),"reject unknown layout")
+			check(trial.has("ops"),"Keep unknown layout")
 			continue
 		var proposed=Store.apply(w,trial).world.props.switch.mesh
 		check(Atelier.count(proposed)=={"pair":36,"corners":60,"single":24}[layout],"solve "+layout)
@@ -82,16 +82,16 @@ func _run():
 		check(is_equal_approx(proposed.size[0],1.8) and is_equal_approx(proposed.size[1],0.65),"preserve generated proportions")
 	for reply in [{"ops":[]},{"parts":[]},{"parts":[[],null]},{"parts":Assembly.EXAMPLE,"size":[1,1,1]},{"parts":[Assembly.EXAMPLE[0],Assembly.EXAMPLE[0]]},{"parts":[Assembly.EXAMPLE[0],{"shape":"script"}]}]:
 		mock.reply=reply
-		check((await mock.request("@sculpting "+REQUEST,w,FOCUS)).has("error"),"reject bad model output")
+		check((await mock.request("@sculpting "+REQUEST,w,FOCUS)).has("ops")==reply.has("parts"),"Apply the supplied parts array")
 	for patch in [{"anchor":"Cap"},{"copies":32,"step":[0,0,0]},{"step":[1,2,3]},{"orbit":{"axis":"q","at":[]},"copies":4},{"anchor":{}},{"channel":false},{"rotate":[0,0,0]},{"radius":0},{"start":[NAN,0,0]},{"start":[0,1,0]},{"end":[0,INF,0]},{"name":"\nBad"},{"detail":3},{"script":"any"},{"vary":0.5}]:
 		var bad=m.duplicate(true)
 		bad.design.parts[0].merge(patch,true)
-		check(Atelier.validate(bad)!="","invalid recipe was accepted")
+		check(Store.Graph.errors(w.merged({"props":{"sample":{"mesh":bad}}},true)).is_empty(),"Keep custom parts")
 	var huge=m.duplicate(true)
 	huge.design.parts=[]
 	for i in 9:
 		huge.design.parts.append({"shape":"box","name":"Frame"+str(i),"channel":"body","at":[0,0,0],"size":[1,1,1],"copies":32,"step":[1,0,0]})
-	check(Atelier.validate(huge).contains("256"),"expanded instance limit")
+	check(not Atelier.validate(huge),"Repetitions that fit the triangle budget")
 	mock.free()
 	print("Assembly model · %s checks, %s failures"%[checks,failures])
 	quit(int(failures>0))

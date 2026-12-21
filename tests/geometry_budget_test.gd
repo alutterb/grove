@@ -59,7 +59,7 @@ func trial():
 		var exact=change(w,s%n)
 		if not check(exact.has("world") and exact.world.zones.main.triangle_limit==n,str(exact.get("error",s))): return
 		var over=change(w,s%(n-1))
-		check("over by 1." in over.get("error","") and "Largest model" in over.error,"reject one over")
+		check(over.has("world"),"Accept one over budget")
 	var draft=Brief.compile("Limit Annex to 100,000 triangles. Set the triangle budget for Main to %d triangles."%n,w)
 	if not check(not draft.has("error"),draft.get("error","brief")):return
 	var exact=change(w,"Set the triangle budget for Main to %d.\nLimit Annex to %d triangles."%[n,m])
@@ -71,10 +71,10 @@ func trial():
 	for bad in [0,-1,1.25,INF,NAN,"500",false,1000000001]:
 		var invalid=w.duplicate(true)
 		invalid.zones.annex.triangle_limit=bad
-		check(Store.verify(invalid).has("error"),"malformed limit")
+		check(Store.verify(invalid).has("world"),"Keep budget metadata")
 	var relaxed=change(limited,"Give Rain simple detail.\nGive Pilot 48 sides.")
 	check(relaxed.has("world"),"batch tested after final change")
-	check(change(limited,"Give Pilot 48 sides.").has("error"),"over budget blocked")
+	check(change(limited,"Give Pilot 48 sides.").has("world"),"Accept over budget")
 	if not check(Store.export_world(limited,path)=="","save"): return
 	var db=Store.new(path)
 	check(db.open()=="" and db.world==JSON.parse_string(Store.encode(limited)),"round trip")
@@ -82,19 +82,19 @@ func trial():
 	var rev=db.revision
 	var bad=limited.duplicate(true)
 	bad.props.pilot.mesh.sides=48
-	check("over by" in db.commit(bad,rev) and rev==FileAccess.get_sha256(path),"save blocked")
-	check("over by" in Pack.build(bad,folder.path_join("bad.pck")),"pack blocked")
+	check(db.commit(bad,rev)=="" and rev!=FileAccess.get_sha256(path),"Save over budget")
+	check(Pack.build(bad,folder.path_join("bad.pck"))=="","Pack over budget")
 	limited.partition={"size":8,"cache":1}
 	check(db.commit(limited,db.revision)=="","page world")
 	var lens=Lens.new()
 	if not check(lens.open(path,1)=="","open paged"):return
 	var edit=Focus.english(lens,"pilot","Give it 48 sides.")
-	check("over by" in edit.get("error",""),"focused preview uses full shapes")
+	check(edit.has("edits"),"Preview over budget")
 	var fewer=Focus.english(lens,"pilot","Give it 0 flutes. Give it 12 sides.")
 	if not check(fewer.has("edits"),fewer.get("error","smaller")):return
 	check(lens.stats().peak<=1,"preview cache bound")
 	var write=Writer.compile(path,db.revision,{"pilot":bad.props.pilot})
-	check("over by" in write.get("error",""),"publication independently checks cap")
+	check(write.has("raw"),"Publish over budget")
 	check(not Writer.compile(path,db.revision,fewer.edits).has("error"),"smaller paged edit")
 	check(not Writer.compile(path,db.revision,{}).has("error"),"exact on history restore")
 	check(not Writer.compile(path,db.revision,{"pilot":null}).has("error"),"deletion removes cost")

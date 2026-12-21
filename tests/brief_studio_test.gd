@@ -53,7 +53,7 @@ func run():
 	check(s.pending.world.modules.inventory and not s.pending.world.modules.combat,"Individual module control")
 	s._discard()
 	s._file_command(12)
-	check(s.pending.replace and s.pending.world.title=="Salt Line" and "REPAIR" in s.info.get_parsed_text(),"Replacement highlighted with route repair")
+	check(s.pending.replace and s.pending.world.title=="Salt Line","Preview explicit links")
 	s._discard()
 	check(s.db.world.title=="Glass Choir","Discard protects the current game")
 	s._file_command(0)
@@ -64,7 +64,7 @@ func run():
 	s._discard()
 	s.input.text="Link Main to Loft. Require permission is true for main_to_loft. To win, enter Loft."
 	s._submit()
-	check(not s.pending and "No route" in s.info.get_parsed_text(),"Refuse blocked design")
+	check(not s.pending.is_empty(),"Keep design without a route")
 	s.free()
 	await process_frame
 	for suffix in ["",".bak",".grove-tmp"]:

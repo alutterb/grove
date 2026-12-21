@@ -204,7 +204,7 @@ func setup(state)->void:
 	ids.sort()
 	for id in ids:
 		var p = state.world.props[id]
-		if not p.get("solid",true): continue
+		if not _bins.has(p.zone) or not p.get("solid",true): continue
 		var k = p.kind
 		var scale = float(p.get("scale",1.0))
 		if p.has("elevation"):
@@ -309,6 +309,7 @@ func _insert(p:Dictionary,size:Vector2,offset:float=0.0,gate:String="")->Box:
 	var lo = _cell(shape.center-span)
 	var hi = _cell(shape.center+span)
 	var bins = _bins[p.zone]
+	if (1.0+hi.x-lo.x)*(1.0+hi.y-lo.y)>65536: return shape
 	for x in range(lo.x,hi.x+1):
 		for z in range(lo.y,hi.y+1):
 			var key = Vector2i(x,z)

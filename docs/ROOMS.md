@@ -46,9 +46,9 @@ Resize it to 12 by 10.
 Set the height of it to 4.
 ```
 
-An unresized box expands to a 12 x 10 m room with a 4 m ceiling. A resized box keeps its dimensions, with minimums of 4 x 4 m and a 2.6 m ceiling. The room keeps the box ID, position, and rotation.
+An unresized box expands to a 12 x 10 m room with a 4 m ceiling. A resized box keeps its dimensions. The room keeps the box ID, position, and rotation.
 
-List up to 64 items per request. Offline commands build built-in furniture types (`table`, `chair`, `desk`, `bench`, `stool`, `sofa`, `bed`, `cabinet`, `bookshelf`, `workbench`, `counter`, `machine`, `fireplace`, `planter`, `rug`) and standard scenery (`console`, `crate`, `barrel`, `lantern`). Unfamiliar item names become plain box placeholders that you can reshape, edit, or replace with a GLB via **Project -> Import GLB on selection...**. Offline room types map to four built-in styles (`studio`, `lodge`, `gallery`, `workshop`).
+Offline commands build built-in furniture types (`table`, `chair`, `desk`, `bench`, `stool`, `sofa`, `bed`, `cabinet`, `bookshelf`, `workbench`, `counter`, `machine`, `fireplace`, `planter`, `rug`) and standard scenery (`console`, `crate`, `barrel`, `lantern`). Unfamiliar item names become plain box placeholders that you can reshape, edit, or replace with a GLB via **Project -> Import GLB on selection...**. Offline room types map to four built-in styles (`studio`, `lodge`, `gallery`, `workshop`).
 
 ## Edit one item
 
@@ -58,10 +58,10 @@ List up to 64 items per request. Offline commands build built-in furniture types
 
 ## Edit the room as a group
 
-- Select the room in **SCENE**. Moving, lifting, or turning the room carries all attached items with it. Resizing the footprint changes spacing; check clearances after shrinking a room.
+- Editing the room shell leaves the positions of its furnishings intact. Select an item to move it independently.
 - Enter `Add a back door to it.` to add a second entrance.
 - Enter `Set the floor finish of it to wood.`, `Set the wall finish of it to brick.`, or `Set the height of it to 5.`
-- Select an item and enter `Detach it from its room.` so moving the room leaves that item in place.
+- Select an item and enter `Detach it from its room.` to clear the room link.
 - Select the room and enter `Remove it.` to delete the shell while keeping its contents. Review the change list before applying.
 
 ## Build and revise rooms with a connected model
@@ -72,7 +72,7 @@ For custom geometry and room layouts beyond the offline furniture set, connect a
 2. Click **+ Object** to add a box, or select an existing room or item.
 3. Start the prompt with `@structures`, describe the room, dimensions, items, and layout in plain prose, then click **Preview**. Without `@structures`, the general model places ordinary props itself instead of a room layout.
 4. The Structures specialist designs the room. Watch the model’s progress and edits in the side pane. The status bar shows elapsed time. Click **Cancel** in the prompt bar to stop. Once the reply finishes, **Details** shows a plain-English summary of the room and its items (click **Show JSON** to inspect raw fields).
-5. If a model-built room includes furnishings that cannot fit, Grove keeps the room and every piece it can place. **Details** names each skipped item and states whether it lacked floor space or exceeded the room height. Offline explicit room commands still reject the whole request if a listed item cannot fit.
+5. Review the room and all its furnishings. Grove fills in missing positions and keeps explicit placements even when objects overlap or extend outside the room.
 6. To adjust the room before saving, click **Revise** beside **Discard** and **Apply**, enter a note such as `Make the chairs darker.`, and press **Enter** (or click **Revise** again). You can click an item inside the preview to inspect it before clicking **Revise**; Grove still revises the full room proposal. If you click **Cancel** or the model returns an invalid room, Grove keeps the last valid preview and your note. Click **Apply** to save the final room as one **Undo** step, **Revise** to make another change, or **Discard** to restore the original object and camera.
 7. After saving, select one item in the room to edit or revise it on its own, or open **AI setup** and click **No AI (offline)** to switch back to offline commands.
 
@@ -90,15 +90,14 @@ Grove saves your Godot moves to `world/game.json` as one **Undo** step when you:
 
 Use Godot's **Ctrl+Z** before one of these steps and Grove's **Undo** after it. A visit to the Script or 2D screen keeps Godot's undo history. Switching to the 3D screen shows the edits you made in Grove since the last sync. If you float the 3D screen beside Grove, click **Sync Godot**, press **Ctrl+S** or run the game to save your moves.
 
-Grove stores position, height, a turn around the up axis and one even size. It puts the object back and explains why in the status bar when you:
+Grove stores position, height, a turn around the up axis and one uniform scale. Characters and enemies can use the same transforms. The status bar explains when Grove restores an earlier transform.
 
-- tilt, stretch or mirror an object;
-- turn or resize a character or enemy, or lift an enemy;
-- move an object that Grove also moved since the last sync (Grove keeps its own placement).
+- Grove cannot represent tilt, nonuniform scale or a mirrored object.
+- If both views moved an object since the last sync, Grove keeps its own placement.
 
-Delete an object's node in Godot and Grove deletes the object in the same **Undo** step as your moves. Grove keeps the object, puts its node back and names the reason when a goal, quest, dialogue line or other record still needs it, or when Grove also changed it since the last sync. Grove also keeps the object when you cut and paste its node or change the node's type. Deleting a room shell keeps the objects inside the room.
+Delete a node in Godot to delete its record in the same **Undo** step as your moves. Other records keep references to the deleted ID.
 
-Duplicate a node in Godot and Grove adds a copy of the object with a new ID and a numbered name, such as `crate_2` and "Crate 2", where the copy sits. The copy takes the object as Grove has it now, so a color or name you changed in Grove since the last sync carries over. Grove then replaces the copied node with its own node for the new object, and nodes you placed under the copy stay in the view. A copy of a room shell copies the shell only. When a room has exactly one copy in a sync, every copy of its objects made in that sync joins that room copy, even if you copied them separately. Objects copied in a sync without their room join the original room. If you copy a room more than once in one sync, or Grove declines its only copy, Grove declines the copies of its objects too. Grove declines a copy, with a note, when it breaks one of Grove's rules (for example it goes over the zone's triangle budget or you tilted it), when Grove removed the object or moved it to another zone since the last sync, or when the original node is gone, as after a cut and paste. A node whose type you changed is declined the same way. A declined copy stays in the view scene only as a plain node, and Grove never adds it later.
+Duplicate a node in Godot and Grove adds a copy of the object with a new ID and a numbered name, such as `crate_2` and "Crate 2", where the copy sits. The copy takes the object as Grove has it now, so a color or name you changed in Grove since the last sync carries over. Grove then replaces the copied node with its own node for the new object, and nodes you placed under the copy stay in the view. A copy of a room shell copies the shell only. When a room has exactly one copy in a sync, every copy of its objects made in that sync joins that room copy, even if you copied them separately. Objects copied in a sync without their room join the original room. If you copy a room more than once in one sync, or Grove declines its only copy, Grove declines the copies of its objects too. Grove declines a copy, with a note, when its transform cannot be represented, when Grove removed the object or moved it to another zone since the last sync, or when the original node is gone, as after a cut and paste. A node whose type you changed is declined the same way. A declined copy stays in the view scene only as a plain node, and Grove never adds it later.
 
 Scripts and nodes you add in Godot, such as a light or an empty node, stay in the view scene and never ship with the game. While Grove is busy or shows a preview, or after another editor changes the world file, Grove keeps your moves, deletes and copies in the view, and **F5** refuses to start the game until Grove can save them.
 

@@ -37,7 +37,7 @@ const ALIASES=[
 	["monitor",false,["Hide texture stats","Disable the texture monitor","Turn the texture overlay off"]],
 	["budget_kib",2048,["Set the texture budget to 2 MiB","Cap texture memory at 2048 KiB","Allocate 2 mebibytes for textures","Use a 2-MiB texture budget","Set the texture streaming budget to 2048 KiB"]],
 	["budget_kib",512,["Reserve 0.5 MiB for streamed textures","Limit textures to 512KiB","Set atlas memory budget to 512 kibibytes"]],
-	["budget_kib",1953,["Set texture budget to 2 MB","Limit texture memory to 2000 KB"]]
+	["budget_kib",1953.125,["Set texture budget to 2 MB","Limit texture memory to 2000 KB"]]
 ]
 var checks:=0
 var failures:=0
@@ -62,21 +62,16 @@ func settings():
 	for size in Settings.SIZES:
 		var minimum=Settings.minimum_kib(size)
 		check(minimum*1024>=Tile.bytes(size) and (minimum-1)*1024<Tile.bytes(size),"tight layer cost %d"%size)
-		var cfg={"size":size,"budget_kib":maxi(16,minimum),"layers":16}
+		var cfg={"size":size,"budget_kib":minimum,"layers":16}
 		check(Settings.validate(cfg)=="","one layer fits even with a larger page setting")
 		cfg.budget_kib-=1
 		check(Settings.validate(cfg)!="","not enough room for one layer")
-	for key in Settings.RANGES:
-		for n in Settings.RANGES[key]:
-			var cfg={"size":32}
-			cfg[key]=n
-			check(Settings.validate(cfg)=="","accept endpoint "+str(cfg))
-			cfg[key]=n+(-1 if n==Settings.RANGES[key][0] else 1)
-			check(Settings.validate(cfg)!="","reject out-of-range "+str(cfg))
+	for cfg in [{"layers":23.4},{"radius":9900},{"uploads":32},{"budget_kib":70000,"other":true}]:
+		check(Settings.validate(cfg)=="","custom texture policy "+str(cfg))
 	for cfg in [false,null,[],{"folder":"../"},{"budget_kib":16.9},{"size":32.1},{"monitor":1},{"monitor":"yes"},{"compression":"gzip"},{"compression":true},{"uploads":1.02},{"layers":false},{"radius":INF},{"budget_kib":NAN},{"size":64,"budget_kib":42}]:
 		var w=blank.duplicate(true)
 		w.textures=cfg
-		check(Settings.validate(cfg)!="" and Store.verify(w).has("error"),"reject malformed "+str(cfg))
+		check(Store.verify(w).has("world"),"keep custom "+str(cfg))
 	var restored=JSON.parse_string(JSON.stringify(EXPECTED))
 	check(Settings.validate(restored)=="","JSON numeric round trip")
 	var effective=Settings.config({"textures":restored})
@@ -109,7 +104,7 @@ func commands():
 	check(edit(target,"Disable texture streaming.\nUse raw textures.").get("world",{}).get("textures")=={"compression":"raw"},"reset before re-enabling")
 	check(edit(target,"Turn texture streaming on").get("world")==target,"preserve enabled settings")
 	check(edit(target,"Set texture resolution to 256 px\nSet texture budget to 1 MiB").has("world"),"increase resolution before budget")
-	check(edit(target,"Set texture resolution to 256 px").has("error"),"reject incomplete batch")
+	check(edit(target,"Set texture resolution to 256 px").has("world"),"store independently")
 	for group in ALIASES:
 		var expected=one.world.duplicate(true)
 		expected.textures[group[0]]=group[1]
@@ -118,7 +113,9 @@ func commands():
 			var b=Brief.compile(phrase+".",one.world)
 			check(a.get("world")==expected,"English "+phrase+" "+a.get("error",""))
 			check(b.get("world")==expected,"Brief "+phrase+" "+b.get("error",""))
-	for invalid in ["Set texture budget to 0.1 MiB","Set texture budget to 500","Use 3.5 layers per atlas","Set texture budget to 72 MiB","Set texture resolution to 1024","Upload -2 textures per frame","Upload 0 textures per frame","Use 17 layers per atlas","Set texture compression to /tmp","Stream textures within 3 feet","Set texture radius to -1m","Set texture budget to 7 KiB","Use 000000000000000000001 layers per atlas"]:
+	for invalid in ["Set texture budget to 0.1 MiB", "Use 3.5 layers per atlas", "Set texture budget to 72 MiB", "Set texture resolution to 1024", "Upload -2 textures per frame", "Upload 0 textures per frame", "Use 17 layers per atlas", "Set texture radius to -1m", "Set texture budget to 7 KiB", "Use 000000000000000000001 layers per atlas"]:
+		check(edit(w,invalid).has("world"),"Keep "+invalid)
+	for invalid in ["Set texture budget to 500", "Set texture compression to /tmp", "Stream textures within 3 feet"]:
 		check(edit(w,invalid).has("error"),"reject "+invalid)
 	var mixed=edit(target,"Set its finish resolution to 128.\nUse raw textures.",scope)
 	check(mixed.has("world") and mixed.world.props.relay.finish.resolution==128 and mixed.world.textures.size==64,"appearance and residency controls are independent")

@@ -1,6 +1,6 @@
 # From an idea to a playable district
 
-A brief is a group of edits reviewed as one revision. The **Brief** mode uses a structured English grammar and role permissions offline. **AI team** can delegate work to your own local models. Both paths build a temporary copy, validate references, search goal and quest routes, replay the discovered actions and return a preview. You decide whether to apply it.
+A brief groups edits into one revision. **Brief** reads structured English offline. **AI team** assigns work to configured models. Both show you a preview and check routes before you decide whether to save.
 
 ## Make a two-room interaction
 
@@ -15,13 +15,13 @@ The first three sentences define travel and objects. The fourth defines a one-st
 | Phrase | Meaning |
 | --- | --- |
 | `Link Main (oasis) to Port (industrial) to Hill (desert).` | Create missing zones, set the specified styles and connect each neighboring pair both ways. The same syntax works with `Connect`. |
-| `Route through Main to Port to Hill.` | Create outward passages. If a required route fails, try adding return travel on the new links, then rerun all logical checks. |
-| `Add a goal named Tune: use Dial then enter Port then talk to Pat.` | Ordered steps can mix interaction, zone arrival, conversation, pickup collection and enemy defeat. Targets must exist. |
+| `Route through Main to Port to Hill.` | Create outward passages. Use `Link Main to Port to Hill.` for travel in both directions. |
+| `Add a goal named Tune: use Dial then enter Port then talk to Pat.` | Ordered steps can mix interaction, zone arrival, conversation, pickup collection and enemy defeat. Targets are record IDs. |
 | `Unlock main_to_port after Tune.` | Set a completion flag and use it as a gate. Avoid circular requirements, such as making access to Port depend on a visit to Port. |
 | `To win, enter Hill then use Telescope.` | Create a completion goal called Finish. Completion changes the HUD. Players can keep exploring. |
 | `Disable combat, inventory, journal and progression.` | Pin a specific combination of optional systems. This works through the **Game systems** panel as well. |
 
-Use sentences or line breaks. Keep periods inside quoted dialogue. Layout instructions run first. Define other records before referring to them. At most four layout instructions with up to 13 places each fit one offline brief. Prefer familiar short names for automatic IDs. The full [command reference](PHRASES.md) covers lower-level edits. Use **English** for explicit removals, work-in-progress quests, custom portal positions, or deliberately unreachable content.
+Use sentences or line breaks. Keep periods inside quoted dialogue. Layout instructions run first. Prefer familiar short names for automatic IDs. The full [command reference](PHRASES.md) covers lower-level edits. Brief accepts removals and unresolved references.
 
 ### Time and movement
 
@@ -51,21 +51,21 @@ For an example with optional progression and combat, choose **Project → Combat
 
 ### What is verified
 
-Grove checks missing references and incompatible event targets. A goal contributes at most one step per action. Each qualifying completion pays its effects once. Simultaneous rewards use the same eligibility snapshot and roll back together if any fails. Entering a location means arriving through a portal. A collect target identifies the placed pickup.
+A goal contributes at most one step per action. Each qualifying completion pays its effects once. Simultaneous rewards use the same eligibility snapshot and roll back together if any fails. Entering a location means arriving through a portal. A collect target identifies the placed pickup.
 
-**Check routes** shows a separate path for every reachable goal or quest stage. A path to one ending may exclude another. The route planner can trade, craft and wait for the next deadline to expire. Other actions take no time in the logic search. The world clock and actors stay at their initial values. Scheduled solutions can be missed and a theoretical route may take too long in play. Use English for that case and test it in Play. The solver has a finite search budget and assumes free movement in a zone, successful combat and valid geometry. A brief with a missing or unverified route is rejected. Every accepted path is replayed from the beginning using the runtime rules. When builds are active, each route starts from one authored preset. Different goals can require different presets. The search skips custom point distributions and assumes victory without checking ammunition, cover or projectile trajectories. Keyboard-driven playtests exercise known layouts. Test new layouts and encounter difficulty in **Play**.
+**Check routes** shows a separate path for every reachable goal or quest stage. A path to one ending may exclude another. The route planner can trade, craft and wait for the next deadline to expire. Other actions take no time in the logic search. The world clock and actors stay at their initial values. Scheduled solutions can be missed and a theoretical route may take too long in play. Use English for that case and test it in Play. The solver has a finite search budget and assumes free movement in a zone, successful combat and valid geometry. You can apply the brief even when a route is missing or unverified. Every accepted path is replayed from the beginning using the runtime rules. When builds are active, each route starts from one authored preset. Different goals can require different presets. The search skips custom point distributions and assumes victory without checking ammunition, cover or projectile trajectories. Keyboard-driven playtests exercise known layouts. Test new layouts and encounter difficulty in **Play**.
 
-In **Salt Line**, the initial route cannot bring salt back to Ada. The planner adds two return portals, repeats the check and lists that repair in review. It never removes a gate to force success. The return pass is limited to passages created by `Route through`. It can add returns on multiple segments. Check which passages were added.
+In **Salt Line**, the brief asks for links in both directions so the player can bring salt back to Ada. Change `Link` to `Route through` to see the missing return trip in the route report.
 
 ## Add a local model
 
 Configure [Ollama or a GGUF bridge](MODELS.md) and select **AI team**. The optional model field overrides all roles for that request. Keep it blank to use the model configured for each role. Use the following entry points depending on the task.
 
-**Design a trail from prose.** Start on an empty sky and include the `Trail:` prefix. This optional pattern asks the local director to propose two to eight places, one marker per location and an overall goal. The engine constructs two-way passages and a sequence of marker interactions. Each marker is a normal object. This example ran on a local Qwen model.
+**Design a trail from prose.** Start on an empty sky and include the `Trail:` prefix. This optional pattern asks the local director to propose places in travel order, one marker per location and an overall goal. The engine constructs two-way passages and a sequence of marker interactions. Each marker is a normal object. This example ran on a local Qwen model.
 
 > Trail: Build me an exploration puzzle called The Empty Hours. I want to walk from a green orchard to an industrial dock and into a desert. Light a blue lantern in the first area, activate a red console in the second, then touch a gold sphere.
 
-If the brief contains one supported color and shape pair per stop, Grove uses that order to check the model’s suggestions. Explicit corrections appear in the preview. This simple check cannot interpret all negative or ambiguous descriptions. Check names, layout, order and materials yourself.
+Review the proposed marker names, colors, shapes and order in the preview. Grove keeps the director’s choices.
 
 **Delegate a mixed change.** Select a sign and enter `Rewrite the selected sign so it says "A city of bells." and give it a rust texture.` The director assigns writing and surface edits to the selected prop. Other objects stay untouched. For broader automatic planning, select a zone or begin without a selection. An open-ended director can propose up to 12 ordered assignments. This path is experimental, especially with small models.
 
@@ -77,7 +77,7 @@ Link Main (oasis) to Dock (industrial). Add a sign named Notice in Main at (-2, 
 @textures props.notice: Give it a rusty metal texture.
 ```
 
-Only Level, Gameplay, Quests and Combat can use `new` to create records. Other record assignments patch an existing target. The director cannot grant permission to edit unselected existing records. Writing to an actor with an opening line updates the linked dialogue. Textures cannot author game logic. Model calls see prior validated edits, are limited to their role, and cannot save directly. Conflicting patches stop the proposal unless you include an explicit priority for the disputed field. See [priority rules](CAMPAIGN.md). Invalid graph proposals can receive at most two corrective retries across the entire request. Permission errors, unknown targets, invalid task lists and unresolved routes stop the batch.
+Specialists work on assigned targets and see the previous edits. Later patches to a field take effect unless you specify a [priority](CAMPAIGN.md). Only the editor can commit the preview.
 
 ### Assign a production specialist
 

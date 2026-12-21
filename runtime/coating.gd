@@ -25,21 +25,13 @@ static func _fields(value:Variant)->String:
 	var dimension=value.get("resolution",0 if source else 128)
 	if not (dimension is int or dimension is float) or not is_finite(dimension) or dimension<64 or dimension>512 or dimension!=int(dimension) or int(dimension) not in RESOLUTIONS:
 		return "Use a square coating of 64, 128, 256 or 512 pixels."
-	# Delegate shared numerical ranges and tint rules. Finish deliberately keeps
-	# its separate 256-pixel authoring cap and conditional mapping vocabulary.
 	var shared={"pattern":"oak"}
 	for key in value:
 		if key in ["pattern","resolution"]:continue
 		if source and key in ["source","credit"]:continue
-		if key not in ["tiles","rotation","relief"] and (source or key not in ["seed","tint","roughness","metallic"]):
-			return "Unexpected coating field "+str(key)+"."
-		shared[key]=value[key]
+		if key in ["tiles","rotation","relief","seed","tint","roughness","metallic"]: shared[key]=value[key]
 	var problem=Finish.validate(shared)
 	if problem or not source:return problem
-	if not value.get("credit") is String or value.credit.strip_edges().is_empty() or value.credit.length()>160:
-		return "Include the source and usage basis in 1 to 160 characters."
-	for i in value.credit.length():
-		if value.credit.unicode_at(i)<32:return "Use printable characters for the source credit."
 	if not value.get("source") is Dictionary or value.source.size()!=3 or not value.source.has_all(MAPS):
 		return "Provide albedo, normal and ORM PNGs."
 	var n=int(value.resolution)

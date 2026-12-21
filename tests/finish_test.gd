@@ -58,14 +58,17 @@ func authoring():
 	expect("world" in rev and not rev.world.props.tall_pedestal.has("finish"),"Remove only this finish")
 	var legacy=Store.apply(w,English.plan("Add a box named Test\nGive it a red marble finish",w))
 	expect(legacy.get("world",{}).get("props",{}).get("test",{}).get("texture","")=="marble","CP03 marble syntax preserved")
-	for bad in ["Set Tall Pedestal's UV scale to 0","Set Tall Pedestal's metallic to 1.5","Finish Muse with unobtainium","Set Muse's finish tint to #ed", "Set Muse's finish resolution to 75","Set Muse's finish seed to 1.2","Finish Missing with oak"]:
+	for bad in ["Set Tall Pedestal's UV scale to 0", "Set Tall Pedestal's metallic to 1.5", "Finish Muse with unobtainium", "Set Muse's finish resolution to 75", "Set Muse's finish seed to 1.2", "Set Muse's finish tint to #ed"]:
+		expect(Store.apply(doc,English.plan(bad,doc)).has("world"),"Keep "+bad)
+	for bad in ["Finish Missing with oak"]:
 		var change = English.plan(bad,doc)
 		expect("error" in change or "error" in Store.apply(doc,change),"Refuse "+bad)
-	for bad in [null,false,[],1,{},{"pattern":7},{"pattern":"oak","extra":true},{"pattern":"oak","tiles":"1"},{"pattern":"oak","seed":INF},{"pattern":"oak","resolution":true},{"pattern":"oak","relief":NAN},{"pattern":"oak","mapping":"invalid"},{"pattern":"oak","tint":8}]:
+	expect(not Finish.validate({"pattern":"oak","extra":true,"mapping":"invalid","resolution":75,"tiles":25}),"Use known fields of a custom finish")
+	for bad in [null,false,[],1,{},{"pattern":7},{"pattern":"oak","tiles":"1"},{"pattern":"oak","seed":INF},{"pattern":"oak","resolution":true},{"pattern":"oak","relief":NAN},{"pattern":"oak","tint":8}]:
 		expect(Finish.validate(bad)!="","Validation "+str(bad))
 		var test=doc.duplicate(true)
 		test.props.muse.finish=bad
-		expect(Store.verify(test).has("error"),"Graph declines "+str(bad))
+		expect(Store.verify(test).has("world"),"Graph keeps "+str(bad))
 
 func map_checks():
 	var samples={}

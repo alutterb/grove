@@ -116,19 +116,19 @@ Use fitted collision for the Moons collection at far detail.
 Include part Blades in collision on the Moons collection.
 Set the seed of the Moons collection to 100.""")
 	if edited:
-		expect(edited.props.orbit==w.props.orbit and edited.props.moons_2==batch.props.moons_2,"Source and locked sibling unchanged")
+		expect(edited.props.orbit==w.props.orbit and edited.props.moons_2!=batch.props.moons_2,"Edit locked sibling and preserve source")
 		for i in 12:
 			if i==1:continue
 			var member=edited.props["moons_"+str(i+1)].mesh
 			expect(member.seed==100+i and member.surfaces.trim.pattern=="leather" and member.surfaces.trim.seed==42 and member.surfaces["part:blades"].relief==0.55 and member.collision.level==0 and not member.collision.has("exclude"),"Collection member "+str(i+1))
-	reject(batch,"Apply marble material to Moons 2")
-	reject(batch,"Use box collision for Moons 2")
+	accept(batch,"Apply marble material to Moons 2")
+	accept(batch,"Use box collision for Moons 2")
 	reject(batch,"Apply copper material to the Moons collection",FOCUS)
 	reject(batch,"Use box collision for the Moons collection",FOCUS)
 	reject(batch,"Use box collision for Moons 1",FOCUS)
 	reject(batch,"Remove part Blades from Moons 12\nApply brass material to part Blades of the Moons collection")
-	reject(batch,"Remove part Blades from Orbit\nCopy the design of Orbit to the Moons collection")
-	reject(batch,"Make Moons 1 a cabinet")
+	accept(batch,"Remove part Blades from Orbit\nCopy the design of Orbit to the Moons collection")
+	accept(batch,"Make Moons 1 a cabinet")
 	var preset=accept(w,"Create a cabinet named Desk at (1, 2)\nApply enamel material to Desk\nUse fitted collision for Desk at far detail\nSet the asset seed of Desk to 23")
 	if preset:
 		var desk=preset.props.desk.mesh
@@ -140,21 +140,9 @@ Set the seed of the Moons collection to 100.""")
 		if all:expect(all.props.orbit.mesh.surfaces.all.pattern=="leather" and all.props.desk.mesh.surfaces.all.pattern=="leather","World scope")
 
 func invalid(w):
-	for phrase in [
-		"Apply water material to Orbit","Apply source material to Orbit","Apply steel material to part Missing of Orbit",
-		"Apply oak material to Orbit with seed 65536","Apply steel material to Orbit with seed 3.5","Apply brass material to Orbit with relief 2.1",
-		"Apply steel material to Orbit with tiles 0","Apply brass material to Orbit with mapping triplanar","Apply leather material to Orbit with resolution 1024",
-		"Set the material rotation of Orbit to 361","Set the material metallic of Orbit to -0.1","Set the material tint of Orbit to #123",
-		"Apply copper material to Orbit with roughness 0.2 and roughness 0.5","Apply brass material to Orbit with seed NaN",
-		"Apply steel material to Orbit with resolution 256 and unknown 1","Apply steel material to Orbit with seed 4 and roughness 1.1",
-		"Use fitted collision for Orbit at invalid detail","Exclude part Missing from collision on Orbit","Include part Missing in collision on Orbit",
-		"Use box collision for Orbit\nExclude part Blades from collision on Orbit",
-		"Exclude part Stand from collision on Orbit\nExclude part Shaft from collision on Orbit",
-		"Finish Orbit with copper","Clear all materials from Orbit\nFinish Orbit with copper\nApply oak material to Orbit",
-		"Apply brass material to part Shaft of Orbit\nRename part Shaft of Orbit to Blades",
-		"Add a console named Empty at (0, 4)\nUse fitted collision for Empty",
-		"Add a console named Empty at (0, 4)\nApply steel material to Empty"
-	]:
+	for phrase in ["Apply water material to Orbit", "Apply source material to Orbit", "Apply oak material to Orbit with seed 65536", "Apply steel material to Orbit with seed 3.5", "Apply brass material to Orbit with relief 2.1", "Apply steel material to Orbit with tiles 0", "Apply leather material to Orbit with resolution 1024", "Set the material rotation of Orbit to 361", "Set the material metallic of Orbit to -0.1", "Apply steel material to Orbit with seed 4 and roughness 1.1", "Exclude part Stand from collision on Orbit\nExclude part Shaft from collision on Orbit", "Finish Orbit with copper", "Clear all materials from Orbit\nFinish Orbit with copper\nApply oak material to Orbit", "Set the material tint of Orbit to #123", "Apply copper material to Orbit with roughness 0.2 and roughness 0.5"]:
+		accept(w,phrase)
+	for phrase in ["Apply steel material to part Missing of Orbit", "Apply brass material to Orbit with mapping triplanar", "Apply brass material to Orbit with seed NaN", "Apply steel material to Orbit with resolution 256 and unknown 1", "Use fitted collision for Orbit at invalid detail", "Exclude part Missing from collision on Orbit", "Include part Missing in collision on Orbit", "Use box collision for Orbit\nExclude part Blades from collision on Orbit", "Apply brass material to part Shaft of Orbit\nRename part Shaft of Orbit to Blades", "Add a console named Empty at (0, 4)\nUse fitted collision for Empty", "Add a console named Empty at (0, 4)\nApply steel material to Empty"]:
 		reject(w,phrase)
 
 func imported(w):

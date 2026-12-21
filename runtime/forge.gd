@@ -36,7 +36,9 @@ static func _number(x:Variant, lo:float, hi:float, whole:=false) -> bool:
 	return (x is int or x is float) and is_finite(x) and x>=lo and x<=hi and (not whole or x==floor(x))
 
 static func _steps(spec:Dictionary,delta:float) -> int:
-	return maxi(1,ceili(absf(spec.twist)*delta / 12.0))
+	var steps=absf(spec.twist)*delta / 12.0
+	if steps>MAX_TRIANGLES: return MAX_TRIANGLES+1
+	return maxi(1,ceili(steps))
 
 static func _points(spec:Dictionary)->Array:
 	return PROFILES.get(spec.profile,spec.get("points",[]))
@@ -57,7 +59,7 @@ static func validate(value:Variant) -> String:
 	if not value.get("size") is Array or value.size.size()!=3:
 		return "Provide width, height and depth."
 	for n in value.size:
-		if not _number(n,0.1,12): return "Use mesh dimensions from 0.1 to 12 meters."
+		if not Atelier.Assembly._number(n): return "Nonnumeric mesh dimension."
 	if value.profile=="atelier":return Atelier.validate(value)
 	if value.profile=="glb": return _validate_glb(value)
 	if value.profile=="scene":
@@ -65,29 +67,17 @@ static func validate(value:Variant) -> String:
 		if not issue and value.triangles>MAX_TRIANGLES: issue="Mesh exceeds the triangle budget."
 		return issue
 	if value.profile=="custom":
-		if not value.get("points") is Array or value.points.size()<2 or value.points.size()>24:
-			return "Give 2 to 24 profile points."
-		var last=-1.0
-		for p in value.points:
-			if not p is Array or p.size()!=2 or not _number(p[0],0.03,1) or not _number(p[1],0,1) or p[1]<=last:
-				return "Use (radius, height) pairs with radii 0.03–1 and strictly increasing heights from 0 to 1."
-			last=p[1]
-		if value.points[0][1]!=0 or last!=1: return "Begin at height 0 and end at 1."
+		if not value.get("points") is Array or value.points.size()<2: return "Missing profile points."
+		for pair in value.points:
+			if not pair is Array or pair.size()!=2 or not pair.all(Atelier.Assembly._number):
+				return "Invalid profile point."
 	elif not PROFILES.has(value.profile):
 		return "Unsupported mesh profile."
-	if not _number(value.get("sides"),3,64,true) or not _number(value.get("twist"),-360,360):
-		return "Use 3–64 sides and a twist from −360 to 360 degrees."
-	if not _number(value.get("flutes"),0,16,true) or value.sides<value.flutes*3:
-		return "Use 0–16 flutes and at least three sides per flute."
-	if value.size()!=(6 if value.profile=="custom" else 5): return "Unexpected mesh field."
+	for key in ["sides","twist","flutes"]:
+		if not Atelier.Assembly._number(value.get(key)): return "Nonnumeric mesh field."
+	if value.sides<3 or value.sides>MAX_TRIANGLES: return "Cannot tessellate this mesh."
 	if triangles(value)>MAX_TRIANGLES: return "Mesh exceeds the triangle budget."
 	return ""
-
-static func credit_ok(credit:String)->bool:
-	if credit.length()>240 or credit.strip_edges().length()<3: return false
-	for i in credit.length():
-		if credit.unicode_at(i)<32 or credit.unicode_at(i)==127: return false
-	return true
 
 static func signature(spec:Dictionary)->String:
 	# Independently resized instances retain their source and geometry receipt.
@@ -105,8 +95,7 @@ static func _hex(v:Variant,n:int)->bool:
 	return true
 
 static func _validate_glb(v:Dictionary)->String:
-	if v.size()!=7 or not v.get("credit") is String or not credit_ok(v.credit):
-		return "Imported mesh needs attribution and a usage basis."
+	if not v.get("credit") is String: return "Invalid mesh receipt."
 	if not _hex(v.get("source_sha256"),64):
 		return "Missing GLB source hash."
 	if not v.get("data") is String or v.data.length()<80 or v.data.length()>MAX_TRIANGLES*80 or v.data.length()%80!=0:
@@ -133,7 +122,7 @@ static func _validate_glb(v:Dictionary)->String:
 		lo=lo.min(pt)
 		hi=hi.max(pt)
 		for j in [12,16]:
-			if not _number(buf.decode_float(i+j),-1024,1024): return "Bad UV coordinate."
+			if not is_finite(buf.decode_float(i+j)): return "Bad UV coordinate."
 		if i%(STRIDE*3)==0 and (_xyz(buf,i+STRIDE)-pt).cross(_xyz(buf,i+2*STRIDE)-pt).length_squared()<1e-20:
 			return "Degenerate triangle in imported geometry."
 	if lo!=Vector3.ZERO or hi!=Vector3.ONE: return "Imported geometry does not match its collision bounds."
@@ -170,7 +159,7 @@ static func _imported(st:SurfaceTool,spec:Dictionary,size:Vector3,color:Color):
 
 static func _lathe(st:SurfaceTool,spec:Dictionary,size:Vector3,color:Color):
 	var control=_points(spec)
-	var points=[Vector2(control[0][0],0)]
+	var points=[Vector2(control[0][0],control[0][1])]
 	for k in range(1,control.size()):
 		var a=points.back()
 		var b=Vector2(control[k][0],control[k][1])

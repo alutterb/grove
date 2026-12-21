@@ -3,15 +3,11 @@ extends RefCounted
 ## Each directive proposes data edits. All actions stay inside the current
 ## preview and the calling compiler verifies the resulting graph atomically.
 const Lore=preload("res://runtime/lore.gd")
-const KEY="([a-z][a-z0-9_]{0,47})"
-const PATH="([a-z]+\\.[a-z][a-z0-9_]{0,47}\\.[a-z]+)"
+const KEY="([^ :]+)"
+const PATH="([a-z]+\\.[^ .]+\\.[a-z]+)"
 
 static func _write(c,records:Dictionary):
 	var lore={"facts":records}
-	var issue=Lore.validate(lore)
-	if issue:
-		c._fail(issue)
-		return
 	# Adjacent canon-only edits can share one immutable proposed snapshot.
 	if c.batches and c.batches.back().op=="project" and c.batches.back().value.keys()==["lore"]:
 		c.batches.pop_back()
@@ -24,9 +20,6 @@ static func _ref(c,label:String)->String:
 
 static func _source(c,f:Dictionary,path:String)->bool:
 	var text=Lore.read(c.draft,path)
-	if not Lore.valid_path(path,"source") or text.strip_edges().is_empty():
-		c._fail("Choose an existing source text field such as props.log.text or zones.main.name.")
-		return false
 	f.source=path
 	f.stamp=Lore.stamp(path,text)
 	return true
@@ -46,34 +39,17 @@ static func _render(c,f:Dictionary,use:Dictionary,force:=false):
 	if use.exception: return
 	var path=use.target
 	var parts=path.split(".")
-	if not c.draft.get(parts[0],{}).has(parts[1]):
-		c._fail("Missing dependent "+path+".")
-		return
+	if not c.draft.get(parts[0],{}).has(parts[1]): return
 	var text=Lore.read(c.draft,path)
 	var desired=use.template.replace("{value}",f.value)
 	if not force and text!=desired and use.stamp!=Lore.stamp(path,text):
 		c._fail("Manual edit at "+path+". Protect the field or explicitly refresh it before repair.")
-		return
-	if desired.length()>(100 if parts[2]=="role" else 4000):
-		c._fail("Shorten the text for "+path+".")
 		return
 	if text!=desired:
 		var patch={}
 		patch[parts[2]]=desired
 		c._patch({"table":parts[0],"id":parts[1]},patch)
 	use.stamp=Lore.stamp(path,desired)
-
-static func _safe(c,facts:Dictionary,id:String)->bool:
-	var f=facts[id]
-	var source=Lore.read(c.draft,f.source)
-	if source.is_empty() or f.stamp!=Lore.stamp(f.source,source):
-		c._fail("Check "+f.source+" first. After review, use Confirm source for fact "+id+".")
-		return false
-	for other in facts:
-		if other!=id and Lore.clashes(f,facts[other]):
-			c._fail("Contradiction between "+id+" and "+other+". Resolve the value, dates, branch or exception first.")
-			return false
-	return true
 
 static func _use(f:Dictionary,target:String)->Dictionary:
 	for use in f.uses:
@@ -86,7 +62,7 @@ static func parse(c,s:String)->bool:
 		_write(c,{})
 		return true
 	if not l.contains("fact ") and not l.contains(" alias "): return false
-	var m=c._match("(?:record|add|remember) (?:a )?fact "+KEY+"\\s*:\\s*(.+?)(?:'s|’s) (.+?) is \"([^\"]+)\" from "+PATH+"(?: on branch "+KEY+")?(?: from day ([0-9]+) to day ([0-9]+))?",s)
+	var m=c._match("(?:record|add|remember) (?:a )?fact "+KEY+"\\s*:\\s*(.+?)(?:'s|’s) (.+?) is \"([^\"]+)\" from "+PATH+"(?: on branch "+KEY+")?(?: from day ("+c.NUMBER+") to day ("+c.NUMBER+"))?",s)
 	if m:
 		var facts=_facts(c)
 		var id=m.get_string(1).to_lower()
@@ -97,7 +73,7 @@ static func parse(c,s:String)->bool:
 		if not subject: return true
 		var f={"subject":subject,"field":m.get_string(3).strip_edges(),"value":m.get_string(4).strip_edges(),
 			"branch":m.get_string(6).to_lower() if m.get_string(6) else "shared",
-			"from_day":int(m.get_string(7)) if m.get_string(7) else 0,"to_day":int(m.get_string(8)) if m.get_string(8) else Lore.END_DAY,
+			"from_day":c._number(m.get_string(7)) if m.get_string(7) else 0,"to_day":c._number(m.get_string(8)) if m.get_string(8) else Lore.END_DAY,
 			"uses":[],"exception":""}
 		if _source(c,f,m.get_string(5).to_lower()):
 			facts[id]=f
@@ -110,7 +86,7 @@ static func parse(c,s:String)->bool:
 		["source","set (?:the )?source of fact "+KEY+" to "+PATH],
 		["confirm","confirm (?:the )?source (?:for|of) fact "+KEY],
 		["branch","set (?:the )?branch of fact "+KEY+" to "+KEY],
-		["date","date fact "+KEY+" from day ([0-9]+) to day ([0-9]+)"],
+		["date","date fact "+KEY+" from day ("+c.NUMBER+") to day ("+c.NUMBER+")"],
 		["exception","mark fact "+KEY+" as (?:an )?exception because \"([^\"]+)\""],
 		["restore","clear (?:the )?exception (?:for|of) fact "+KEY],
 		["alias","also find fact "+KEY+" by \"([^\"]+)\""],
@@ -141,8 +117,8 @@ static func parse(c,s:String)->bool:
 			"confirm": _source(c,f,f.source)
 			"branch": f.branch=arg.to_lower()
 			"date":
-				f.from_day=int(arg)
-				f.to_day=int(m.get_string(3))
+				f.from_day=c._number(arg)
+				f.to_day=c._number(m.get_string(3))
 			"exception": f.exception=arg
 			"restore": f.exception=""
 			"alias": f.get_or_add("aliases",[]).append(arg)
@@ -151,7 +127,6 @@ static func parse(c,s:String)->bool:
 				else: f.aliases.erase(arg)
 			"remove": facts.erase(id)
 			"repair":
-				if not _safe(c,facts,id): return true
 				for use in f.uses:
 					_render(c,f,use)
 					if c.issue: return true
@@ -162,7 +137,6 @@ static func parse(c,s:String)->bool:
 					return true
 				var use=_use(f,target)
 				if op=="use":
-					if not _safe(c,facts,id): return true
 					if use and use.exception:
 						c._fail("Unprotect "+target+" for fact "+id+" first.")
 						return true
@@ -177,7 +151,7 @@ static func parse(c,s:String)->bool:
 				elif op=="unlink": f.uses.erase(use)
 				elif op=="refresh":
 					if use.exception: c._fail("Unprotect "+target+" before refreshing it.")
-					elif _safe(c,facts,id): _render(c,f,use,true)
+					else: _render(c,f,use,true)
 		if not c.issue: _write(c,facts)
 		return true
 	return false

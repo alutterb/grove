@@ -64,12 +64,11 @@ func undo(world:Dictionary,next:Dictionary):
 
 func rejected(world:Dictionary):
 	var before=world.duplicate(true)
-	for bad in ["Set Ada's body width to 126%", "Set Ada's leg length to 89%", "Set Ada's motion speed to 3.1x",
-			"Set Ada's motion amount to 24%", "Set Ivo's motion hand to left", "Give Ada translucent detail",
-			"Retarget Ivo's motion to Ada", "Retarget Ada's motion to Dial", "Copy Nobody's motion to Ada",
-			"Have Dial wave", "Have Ada wave with a third hand", "Attach a red baton to Ivo's back",
-			"Attach a red hat to Ada's right hand", "Attach a #123 lantern to Ada's left hand",
-			"Have Ada touch Dial with her left hand", "Have Ivo touch Dial with his right hand.\nAttach a baton to Ivo's right hand"]:
+	for bad in ["Set Ada's body width to 126%", "Set Ada's leg length to 89%", "Set Ada's motion speed to 3.1x", "Set Ada's motion amount to 24%", "Attach a red baton to Ivo's back", "Attach a red hat to Ada's right hand", "Have Ada touch Dial with her left hand", "Have Ivo touch Dial with his right hand.\nAttach a baton to Ivo's right hand", "Attach a #123 lantern to Ada's left hand"]:
+		var batch="Set Ada's body width to 98%.\n"+bad+"."
+		check(Store.apply(world,English.plan(batch,world)).has("world"),"Apply "+bad)
+		check(Brief.compile(batch,world).has("world") and world==before,"Preview leaves input alone: "+bad)
+	for bad in ["Set Ivo's motion hand to left", "Give Ada translucent detail", "Retarget Ivo's motion to Ada", "Retarget Ada's motion to Dial", "Copy Nobody's motion to Ada", "Have Dial wave", "Have Ada wave with a third hand"]:
 		var batch="Set Ada's body width to 98%.\n"+bad+"."
 		check(Store.apply(world,English.plan(batch,world)).has("error"),"Reject before publication: "+bad)
 		check(Brief.compile(batch,world).has("error") and world==before,"Failed brief is atomic: "+bad)
@@ -96,7 +95,7 @@ func _init():
 			undo(world,candidate)
 			var revised=Store.apply(candidate,English.plan("Delete Ada.",candidate))
 			check(revised.has("world") and revised.world.actors.ivo.rig==rig,"Deleting source preserves copied motion")
-			check(Brief.compile("Delete Ada.",candidate).has("error"),"Deletion still requires English review")
+			check(Brief.compile("Delete Ada.",candidate).has("world"),"Keep requested deletion")
 			var cleared=preview(candidate,"Remove their accessory.\nReset their body width.\nReset their leg length.\nClear their motion.\nReset their detail.",IVO)
 			if cleared: check(cleared.actors.ivo.rig=={"style":"pilot","body":"compact","gesture":"lively","feet":true},"Reset just the edited fields")
 		for clip in ["wave","salute","point","bow"]:

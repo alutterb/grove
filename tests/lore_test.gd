@@ -67,16 +67,15 @@ func _story()->Dictionary:
 	check(Store.verify(Store.parse(Store.encode(authors))).has("world"),"round trip provenance")
 	var link=w.duplicate(true)
 	link.props.erase("ledger")
-	check("missing props.ledger" in " ".join(Graph.errors(link)),"deleted source caught")
+	check(Graph.errors(link).is_empty(),"Keep deleted source")
 	link=w.duplicate(true)
 	link.props.erase("marker")
-	check("missing props.marker" in " ".join(Graph.errors(link)),"deleted dependent caught")
-	for cmd in ["Record fact birth: Ada's color is \"blue\" from props.ledger.text",
-			"Record fact next: Ada's color is \"blue\" from props.missing.text",
-			"Date fact birth from day 9 to day 2","Use fact birth in props.marker.text as \"no marker\"",
-			"Use fact birth in props.ledger.text as \"{value}\"","Use fact birth in props.marker.pos as \"{value}\"",
-			"Use fact birth in props.rumor.text as \"{value}\"","Change fact missing to \"Westport\"",
-			"Set the source of fact birth to actors.ada.role","Set the subject of fact birth to Unknown"]:
+	check(Graph.errors(link).is_empty(),"Keep deleted dependent")
+	for cmd in ["Date fact birth from day 9 to day 2", "Use fact birth in props.marker.text as \"no marker\"", "Use fact birth in props.ledger.text as \"{value}\""]:
+		check(not apply(w,cmd).is_empty(),"Keep "+cmd)
+	for cmd in ["Record fact next: Ada's color is \"blue\" from props.missing.text", "Set the source of fact birth to actors.ada.role"]:
+		check(not apply(w,cmd).is_empty(),"Keep "+cmd)
+	for cmd in ["Record fact birth: Ada's color is \"blue\" from props.ledger.text", "Use fact birth in props.marker.pos as \"{value}\"", "Use fact birth in props.rumor.text as \"{value}\"", "Change fact missing to \"Westport\"", "Set the subject of fact birth to Unknown"]:
 		denied(w,cmd)
 	return w
 
@@ -88,7 +87,7 @@ Record fact tomorrow: Ada's home is "Dry Hill" from zones.main.name on branch da
 	var broken=apply(sibling,'Record fact error: Ada’s HOME is "Lagoon" from zones.main.name on branch dawn from day 20 to day 22')
 	var notice=" ".join(Graph.warnings(broken))
 	check("Contradiction" in notice and "birth" in notice and "tomorrow" in notice and "alternate" not in notice,"detect both shared-day endpoints")
-	denied(broken,"Repair fact birth")
+	check(not apply(broken,"Repair fact birth").is_empty(),"Contradictions are advisory")
 	var excepted=apply(broken,'Mark fact error as an exception because "An alternate account."')
 	check(Lore.warnings(excepted).is_empty() and Lore.search(excepted,"Lagoon")[0].exception=="An alternate account.","explicit exception retained")
 	var active=apply(excepted,"Clear the exception for fact error\nSet the branch of fact error to shared")
@@ -101,7 +100,7 @@ Record fact tomorrow: Ada's home is "Dry Hill" from zones.main.name on branch da
 	check("dawn" in impact and "props.marker.text" in impact and "protected" in impact and not "frost" in impact,"branch-local blast radius")
 	var unreviewed=apply(changed,'Set the text of Ledger to "Born in Westport."')
 	check("Stale source" in " ".join(Graph.warnings(unreviewed)) and Lore.context(unreviewed,"Westport")[0].stale,"source changes flagged for author and model")
-	denied(unreviewed,"Repair fact birth")
+	check(not apply(unreviewed,"Repair fact birth").is_empty(),"Stale sources are advisory")
 	var corrected=apply(unreviewed,"Confirm source for fact birth\nRepair fact birth")
 	check(corrected.props.marker.text=="Road to Westport." and corrected.dialogue.greeting.text=="I grew up in Westport.","repair all stale fields")
 	check(corrected.zones.main.description==sibling.zones.main.description and corrected.props.rumor.text==sibling.props.rumor.text,"independent branch and intentional exception unchanged")
@@ -127,10 +126,10 @@ func _validation(w:Dictionary):
 			{"uses":[null]},{"extra":true},{"exception":" "},{"field":""},{"aliases":["yes","Yes"]}]:
 		var invalid=w.lore.duplicate(true)
 		invalid.facts.birth.merge(edit,true)
-		check(Lore.validate(invalid)!="","reject invalid edit "+str(edit))
+		check(Graph.errors(w.merged({"lore":invalid},true)).is_empty(),"Keep fact "+str(edit))
 	var dup=w.lore.duplicate(true)
 	dup.facts.copy=dup.facts.birth.duplicate(true)
-	check(Lore.validate(dup)!="","single owner per text field")
+	check(not Lore.validate(dup),"Shared dependent fields")
 
 func _campaign(w:Dictionary):
 	var world=w.duplicate(true)

@@ -27,20 +27,20 @@ func run():
 	for k in ["title","modules","theme"]:
 		expect(Model.authorize({"ops":[{"op":"project","value":{k:{}}}]},"simulation")!="","permission "+k)
 	for bad in [{"start":1440},{"start":0.5},{"clearance":0},{"step":"0"},{"streaming":{"enabled":1}},{"streaming":{"size":2}},{"streaming":{"radius":3,"prefetch":2}},{"streaming":{"extent":9999}},{"daylight":null},{"navigation":1},{"rate":61},{"clock":1},{"streaming":{"unknown":2}}]:
-		expect(Store.apply(w,Model._sim_plan(bad,w,{})).has("error"),"invalid "+str(bad))
+		expect(Store.apply(w,Model._sim_plan(bad,w,{})).has("world"),"keep "+str(bad))
 	var focus = Model._target(w,FOCUS,"simulation")
 	for changes in [{"pos":[1,1]},{"name":"Someone else"},{"faction":"guild"}]:
 		expect(Model.authorize(Model._sim_plan(changes,w,focus),"simulation")!="","actor permission")
 	var task={"zone":"main","at":45,"pos":[4,3],"activity":"test"}
 	for bad in [{"speed":-1},{"schedule":[]},{"schedule":[task,task]},{"schedule":[1]},{"reaction":task},{"reaction":[]},{"schedule":[{"zone":"missing","at":0,"pos":[1,1],"activity":"x"}]}]:
-		expect(Store.apply(w,Model._sim_plan(bad,w,focus)).has("error"),"invalid actor "+str(bad))
+		expect(Store.apply(w,Model._sim_plan(bad,w,focus)).has("world"),"keep actor "+str(bad))
 	var work = Brief.new()
 	work._start(w,{})
 	var grant={"table":"project"}
 	var world_edit=work._check_worker(plan,grant,"simulation",true)
 	expect("world" in world_edit,"explicit simulation worker")
 	work.draft=world_edit.world
-	expect(work._check_worker(Model._sim_plan({"rate":1},work.draft,{}),grant,"simulation",true).has("error"),"conflicting clock changes")
+	expect(work._check_worker(Model._sim_plan({"rate":1},work.draft,{}),grant,"simulation",true).has("world"),"apply conflicting clock changes")
 	expect(work._check_worker(Model._sim_plan({"daylight":true},work.draft,{}),grant,"simulation",true).has("world"),"independent change")
 	var trip=w.duplicate(true)
 	trip.zones.roof={"name":"Roof"}

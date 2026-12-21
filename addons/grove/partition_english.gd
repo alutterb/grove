@@ -3,7 +3,7 @@ extends RefCounted
 ## Disk partitions and the running game's model streaming cells are independent.
 ## Only page settings are exposed. File and directory names belong to the store.
 const Partitions=preload("res://runtime/partitions.gd")
-const VALUE="([0-9]+)"
+const VALUE="(-?[0-9]+(?:[.][0-9]+)?)"
 const WIDTH="[ -]?(?:m|met(?:er|re)s?)"
 const PAGE="(?:world |partition )?pages?"
 const RING="(?:world )?partition rings?"
@@ -18,13 +18,8 @@ static func _edit(c,key:String="",value:String="")->bool:
 			return true
 		settings.monitor=value=="on"
 	elif key:
-		if value.length()>8:
-			c._fail("Use a whole number within the partition limits.")
-			return true
-		settings[key]=value.to_int()
-	var error=Partitions.validate(settings)
-	if error: c._fail(error)
-	else: c._project({"partition":settings})
+		settings[key]=value.to_int() if value.is_valid_int() else value.to_float()
+	c._project({"partition":settings})
 	return true
 
 static func parse(c,s:String)->bool:

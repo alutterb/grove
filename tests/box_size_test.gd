@@ -80,7 +80,9 @@ func decorations():
 func finishes():
 	var p={"kind":"level","zone":"main","pos":[0,0],"elevation":0,"level":{"shape":"room","width":12,"depth":8,"rise":4}}
 	for invalid in [{"wall_finish":"unknown"},{"floor_finish":null},{"wall_finish":1},{"shape":"deck","floor_finish":"metal"}]:
-		check(Levels.validate(p.level.merged(invalid,true))!="","Reject invalid surface setting "+str(invalid))
+		var w=Store.blank()
+		w.props.box=p.merged({"level":p.level.merged(invalid,true)},true)
+		check(Store.verify(w).has("world"),"Keep surface setting "+str(invalid))
 	var base=art.prop(p)
 	var shapes=base.find_children("*","CollisionShape3D",true,false).size()
 	check(base.has_node("Surface") and not base.has_node("Floor"),"Unspecified surfaces retain the original batch")
@@ -88,7 +90,7 @@ func finishes():
 	for i in Levels.FINISHES.size():
 		p.level.floor_finish=Levels.FINISHES[i]
 		p.level.wall_finish=Levels.FINISHES[(i+1)%Levels.FINISHES.size()]
-		check(Levels.validate(p.level)=="","Room finishes validate")
+
 		var model=art.prop(p)
 		var floor_mat=model.get_node("Floor").get_active_material(0)
 		var wall_mat=model.get_node("Wall").get_active_material(0)

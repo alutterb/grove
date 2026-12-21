@@ -37,7 +37,7 @@ For an architectural example, open the [Arcade instructions](measurements/arcade
 
 Whole-object materials work on [preset families](ATELIER_ENGLISH.md) and [custom assemblies](ASSEMBLY_ENGLISH.md). Channel and part assignments require assemblies. Valid channels are **body**, **trim**, **accent**, **dark** and **light**. Each object holds up to 16 assignments. The most specific assignment wins. Unassigned parts use the underlying palette if there is no matching channel or base material.
 
-A legacy [finish](FINISH.md) and these material assignments cannot coexist. Use `Clear the finish of Orbit.` before moving to this system. Use `Clear all materials from Orbit.` before switching back.
+To switch from a [finish](FINISH.md) to material assignments, use `Clear the finish of Orbit.` To remove the assignments, use `Clear all materials from Orbit.`
 
 ## Tune or clear a material
 
@@ -84,6 +84,6 @@ Set the seed of the Moons collection to 100.
 
 The original and Moons 2 retain their settings. The other 11 members get leather trim, revised steel relief and far-detail collision. Each copy keeps its own material settings as its geometry seed changes.
 
-Renaming an assembly part updates its material and exclusion references. Removing a part removes its assignments. Edits that invalidate another member’s references fail as a single proposal. Use full editing for groups. [Focused editing](FOCUSED_EDITING.md) supports one selected asset.
+Renaming an assembly part updates its material and exclusion references. Removing a part removes its assignments. Other members can still refer to a part that no longer exists. Use full editing for groups. [Focused editing](FOCUSED_EDITING.md) supports one selected asset.
 
 Run `godot --headless --fixed-fps 60 --script tests/coating_english_test.gd` to check the authoring commands and rejection cases in private worlds.

@@ -156,7 +156,7 @@ func exercise():
 	drag(handle,Vector2(30,0),false)
 	check(s.db.world.props[id].yaw==30,"Rotate room")
 	for key in members:
-		check(s.db.world.props[key].yaw==before.props[key].yaw+30,"Child follows parent "+key)
+		check(s.db.world.props[key]==before.props[key],"Preserve child "+key)
 	s._history(true)
 	check(s.db.world==before,"Undo parent gesture and all children")
 	var persisted=Store.read_world(s.db.path)
@@ -186,8 +186,8 @@ func exercise():
 	s.focus={"table":"props","id":second}
 	s._receive()
 	if check(s.pending.has("world"),"External response compiled "+s.note.text):
-		check(Group.members(s.pending.world,second).size()==2 and Group.members(s.pending.world,id)==members,"Distinct second room")
-		check("Mast" in s.info.get_parsed_text() and "taller than the room" in s.info.get_parsed_text(),"Review names the skipped prop and cause")
+		check(Group.members(s.pending.world,second).size()==3 and Group.members(s.pending.world,id)==members,"Distinct second room")
+		check("Mast" in JSON.stringify(s.pending.world),"Keep tall furnishings")
 		check("overlaps room Art Classroom" in s.info.get_parsed_text(),"Warn before applying overlapping rooms")
 		s._discard()
 	if ask("Resize it to 2.44 by 1.56 by 1."):

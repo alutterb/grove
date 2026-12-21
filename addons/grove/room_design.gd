@@ -12,7 +12,6 @@ const Atelier = preload("res://runtime/atelier.gd")
 const LOD = preload("res://runtime/lod.gd")
 const TABLES = ["actors","props","enemies","zones","quests","items","factions","dialogue","goals"]
 const PARAMETERS = ["width","depth","rise","style","doors","windows","roof","floor_finish","wall_finish"]
-const MAX_ITEMS = 64
 const COMMAND = "(?i)^(?:(?:please|can you|could you) )?(?:(?:turn|convert|transform|change) (.+?) (?:into (?:an? )?|to an? )|make (.+?) (?:into (?:an? )?|an? ))(.+)$"
 
 # Preferred local placements [object, x, z, facing] in a 12 by 10 room.
@@ -63,14 +62,12 @@ static func wants(text:String)->bool:
 		if category.begins_with(prefix):return false
 	return noun not in ["vase","urn","bowl","bottle","pedestal","pawn","pot","jug","object","prop","mesh","asset","radio","receiver","cupboard","plant"]
 
-static func _number(v:Variant,lo:float,hi:float)->bool:
-	return (v is int or v is float) and is_finite(v) and v>=lo and v<=hi
-
 static func _title(v:Variant)->bool:
-	return v is String and not v.strip_edges().is_empty() and v.length()<=80 and not v.contains("\n")
+	return v is String and not v.strip_edges().is_empty()
 
 static func _size(p:Dictionary)->Vector3:
 	var dims=p.get("mesh",{}).get("size",p.get("box_size",[1,1,1]))
+	if not dims is Array or dims.size()!=3: return Vector3.ONE
 	if p.kind in Nav.SIZE and p.kind!="box" and not p.has("mesh"):
 		var span:Vector2=Nav.SIZE[p.kind]
 		if p.kind=="sign":span.x=1.85
@@ -89,7 +86,7 @@ static func _preset(title:String)->String:
 
 static func _spec(p:Dictionary,design:Dictionary,preset:String)->Dictionary:
 	var dims=_size(p) if p.has("box_size") else Vector3(12,4,10)
-	var spec={"shape":"room","width":maxf(4,dims.x),"depth":maxf(4,dims.z),"rise":maxf(2.6,dims.y),
+	var spec={"shape":"room","width":dims.x,"depth":dims.z,"rise":dims.y,
 		"style":"studio","doors":["front"],"roof":true,"windows":true}
 	spec.merge(DEFAULT_STYLES.get(preset,{}),true)
 	for key in PARAMETERS:
@@ -118,56 +115,32 @@ static func _unique(taken:Dictionary,base:String,id:bool=false)->String:
 ## Swap one prop in place. References, room membership, name, location and
 ## orientation survive unless explicitly renamed or turned.
 static func item_patch(existing:Dictionary,item:Dictionary)->Dictionary:
-	if existing.get("kind") not in Nav.SIZE:return {"error":"Choose a regular prop to replace."}
-	if item.has("pos"):return {"error":"Move the object separately."}
 	var patch=_item(item)
 	if patch.has("error"):return patch
 	for key in ["mesh","solid","lod","box_size","texture"]:
 		if existing.has(key) and not patch.has(key):patch[key]=null
 	if item.has("name"):patch.name=item.name
 	if item.has("yaw"):patch.yaw=item.yaw
-	if existing.get("solid")==false and not patch.has("scale"):patch.scale=1
 	return patch
 
 static func _item(item:Variant)->Dictionary:
-	if not item is Dictionary or not _title(item.get("kind")):return {"error":"Give each item a kind."}
-	for key in item:
-		if key not in ["kind","name","pos","yaw","scale","color","mesh","size","box_size"]:
-			return {"error":"Unknown room item setting %s."%str(key)}
-	var kind:String=item.kind
-	if not _title(item.get("name",kind)):return {"error":"Use 1 to 80 characters for an item name."}
-	if not _number(item.get("scale",1),.15,5) or not _number(item.get("yaw",0),-3600,3600):
-		return {"error":"Use scale 0.15 to 5 and yaw from -3600 to 3600 degrees."}
-	if item.has("pos") and (not item.pos is Array or item.pos.size()!=2 or not _number(item.pos[0],-32,32) or not _number(item.pos[1],-32,32)):
-		return {"error":"Use a local [x, z] inside the room."}
-	var p={}
-	if item.has("mesh") or item.has("size") or item.has("box_size"):
-		if kind!="box":return {"error":"Use box for a custom assembly or block."}
-		if item.has("mesh"):
-			if not item.mesh is Dictionary or item.has("box_size"):return {"error":"Use a valid mesh for a custom item."}
-			p={"kind":"box","mesh":item.mesh.duplicate(true),"lod":LOD.DEFAULT.duplicate()}
-			if item.has("size"):p.mesh.size=item.size
-			var issue=Atelier.validate(p.mesh)
-			if issue:return {"error":issue}
-		else:
-			var dims=item.get("box_size",item.get("size"))
-			if not dims is Array or dims.size()!=3 or not _number(dims[0],.15,64) or not _number(dims[1],.15,12) or not _number(dims[2],.15,64):
-				return {"error":"Use box size [width, height, depth] in meters."}
-			p={"kind":"box","box_size":dims}
-	elif kind in Furniture.SIZES:p=Furniture.make(kind)
-	elif kind in Nav.SIZE:p={"kind":kind}
-	else:return {"error":"Unknown item kind %s. Provide an assembly for custom geometry."%kind}
-	if item.has("color"):
-		if not item.color is String or not RegEx.create_from_string("^#[0-9A-Fa-f]{6}$").search(item.color):return {"error":"Use #rrggbb for an item color."}
-		p.color=item.color
-	if item.has("scale"):
-		p.scale=item.scale*p.get("scale",1.0)
-		if not _number(p.scale,.15,5):return {"error":"The scaled item would be too small or too large."}
+	if not item is Dictionary: return {"error":"Supply a room item record."}
+	var p=item.duplicate(true)
+	var kind=item.get("kind","box")
+	if item.get("mesh") is Dictionary:
+		if item.has("size") and not p.mesh.has("size"): p.mesh.size=item.size
+		p.merge({"lod":LOD.DEFAULT.duplicate()})
+	elif item.has("size"):
+		p.merge({"box_size":item.size})
+	elif kind in Furniture.SIZES:
+		p=Furniture.make(kind)
+		for key in item:
+			if key!="kind": p[key]=item[key]
+	p.erase("size")
 	return p
 
 static func _blocked(spec:Dictionary)->Array:
-	# Leave room for a person through each door. Keep the entrance itself
-	# clear even with a model-specified position.
+	# Reserve doorways when filling in missing positions.
 	var half=Vector2(spec.width,spec.depth)*.5
 	var out=[]
 	for side in spec.doors:
@@ -184,13 +157,11 @@ static func _free(at:Vector2,span:Vector2,used:Array)->bool:
 		if rect.intersects(other):return false
 	return true
 
-static func _place(half:Vector2,span:Vector2,used:Array,wanted:Vector2,exact:bool)->Vector2:
+static func _place(half:Vector2,span:Vector2,used:Array,wanted:Vector2)->Vector2:
 	var limit=half-span*.5-Vector2.ONE*(Levels.WALL+.025)
 	if limit.x<0 or limit.y<0:return Vector2.INF
 	var center=wanted.clamp(-limit,limit)
-	if exact and not center.is_equal_approx(wanted):return Vector2.INF
 	if _free(center,span,used):return center
-	if exact:return Vector2.INF
 	# A bounded grid searches near the preferred spot, including wall edges.
 	var best=Vector2.INF
 	var distance=INF
@@ -219,32 +190,29 @@ static func _seats(kind:String,at:Vector2,dims:Vector3,yaw:float)->Array:
 	for o in offsets:seats.append([at+Vector2(o[0],o[1]).rotated(-deg_to_rad(yaw)),yaw+o[2]])
 	return seats
 
-static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,allow_omissions:=false)->Dictionary:
+static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,_allow_omissions:=false)->Dictionary:
 	var id=scope.get("id","")
 	var p=world.get("props",{}).get(id,{})
 	if scope.get("table")!="props" or not eligible(p):
 		return {"error":"Select a standalone blank box to turn into a room."}
-	for key in design:
-		if key not in PARAMETERS and key not in ["name","type","items"]:return {"error":"Unknown room setting %s."%str(key)}
-	var title=design.get("type","room")
-	if not _title(title) or not _title(design.get("name",title)):return {"error":"Use 1 to 80 characters for the room type and name."}
+	var title=str(design.get("type","room"))
 	var preset=_preset(title)
 	var spec=_spec(p,design,preset)
-	var issue=Levels.validate(spec)
-	if issue:return {"error":issue}
 	var origin=Vector2(p.pos[0],p.pos[1])
 	var turn=deg_to_rad(p.get("yaw",0))
-	var floor_y=p.get("elevation",Terrain.height(world.zones[p.zone],origin,Settings.extent(world)))
+	var floor_y=p.get("elevation",Terrain.height(world.zones.get(p.zone,{}),origin,Settings.extent(world)))
 	var taken=_taken(world)
-	var name=design.get("name",title.capitalize()).strip_edges()
+	var name=design.get("name",title.capitalize())
 	var change={"kind":"level","level":spec,"elevation":floor_y,"scale":1,
-		"name":p.name if name.to_lower()==p.name.to_lower() else _unique(taken,name)}
+		"name":name}
+	for key in design:
+		if key not in PARAMETERS and key not in ["name","type","items"]: change[key]=design[key]
 	for key in ["texture","box_size"]:
 		if p.has(key):change[key]=null
 	var ops=[{"op":"patch","table":"props","id":id,"value":change}]
 	var slots=LAYOUTS.get(preset,[]).duplicate()
 	var items=design.get("items",[])
-	if not items is Array or items.size()>MAX_ITEMS:return {"error":"Provide up to %s room items."%MAX_ITEMS}
+	if not items is Array:return {"error":"Supply an array of room items."}
 	var defaults=not design.has("items")
 	if defaults:
 		for slot in slots:items.append({"kind":slot[0]})
@@ -264,9 +232,9 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,allow_omiss
 		if not defaults and item is Dictionary and item.get("kind") in SEATS:sitting.append(item)
 		else:ordered.append(item)
 	ordered.append_array(sitting)
-	var warnings=PackedStringArray()
 	var n=0
 	for item in ordered:
+		if item is Dictionary: item.merge({"kind":"box"})
 		var child=_item(item)
 		if child.has("error"):return child
 		var target=Vector2(-.7 if n%2==0 else .7, -.82 if n%4<2 else .65)*half
@@ -293,27 +261,21 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,allow_omiss
 		var dims=_size(child)
 		var angle=deg_to_rad(yaw)
 		var span=Vector2.from_angle(angle).abs()*dims.x+Vector2.from_angle(angle+PI/2).abs()*dims.z
-		var at=_place(half,span,used,target,item.has("pos"))
-		if at==Vector2.INF or dims.y>spec.rise+.001:
-			if defaults:continue
-			var label=item.get("name",item.kind.capitalize()).strip_edges()
-			if not allow_omissions:
-				return {"error":"No clear space for %s. Move it, reduce its size or enlarge the room."%label}
-			var reason="no free floor space at that spot" if item.has("pos") else "no free floor space"
-			if dims.y>spec.rise+.001:reason="taller than the room"
-			warnings.append("Skipped %s (%s)."%[label,reason])
-			continue
+		var at=target if item.has("pos") else _place(half,span,used,target)
+		if at==Vector2.INF: at=target
 		if not defaults and item.kind in SURFACES:seats.append(_seats(item.kind,at,dims,yaw))
 		used.append(Rect2(at-span*.5,span))
 		var pos=origin+at.rotated(-turn)
 		var rotation=yaw+p.get("yaw",0)
-		if absf(rotation)>3600:rotation=wrapf(rotation,-180,180)
-		var key=_unique(taken,id.left(30)+"_"+item.kind,true)
+		var key=item.get("id",_unique(taken,id+"_"+item.kind.validate_node_name(),true))
+		child.erase("id")
+		child.erase("pos")
+		child.erase("yaw")
 		child.merge({"zone":p.zone,"room_id":id,"pos":[pos.x,pos.y],"yaw":rotation,"elevation":floor_y,
-			"name":_unique(taken,item.get("name",item.kind.capitalize()).strip_edges())})
+			"name":_unique(taken,item.kind.capitalize())})
 		ops.append({"op":"put","table":"props","id":key,"value":child})
 		n+=1
-	return {"ops":ops,"room_warnings":warnings} if warnings else {"ops":ops}
+	return {"ops":ops}
 
 # Offline authoring. This parser only supplies design data: local placement
 # and all persistence rules are shared with the model path.
@@ -351,9 +313,7 @@ static func _resize(c,s:String)->bool:
 	else:
 		var idx={"width":0,"height":1,"rise":1,"depth":2}[axis.get_string(1).to_lower()]
 		dims[idx]=float(axis.get_string(3))
-	if not _number(dims.x,.15,64) or not _number(dims.y,.15,12) or not _number(dims.z,.15,64):
-		c._fail("Use a width and depth of 0.15 to 64 meters and a height of 0.15 to 12 meters.")
-	else:c._patch(ref,{"box_size":[dims.x,dims.y,dims.z],"scale":1})
+	c._patch(ref,{"box_size":[dims.x,dims.y,dims.z],"scale":1})
 	return true
 
 static func _contents(c,detail:String,design:Dictionary):
@@ -379,9 +339,6 @@ static func _contents(c,detail:String,design:Dictionary):
 		if amount:count=int(amount) if amount.is_valid_int() else COUNTS.find(amount)
 		elif noun!=kind and noun.ends_with("s"):
 			count=maxi(2,slots.filter(func(slot):return slot[0]==kind).size())
-		if count<1 or count+items.size()>MAX_ITEMS:
-			c._fail("Choose 1 to %s items in total."%MAX_ITEMS)
-			return
 		var item={"kind":kind}
 		if custom:
 			if not _title(desc):
@@ -392,6 +349,9 @@ static func _contents(c,detail:String,design:Dictionary):
 		if header.get_string(3):item.name=c._text(header.get_string(3))
 		var color=raw.get_slice(" ",0)
 		if c.COLORS.has(color):item.color=c.COLORS[color]
+		if count>preload("res://addons/grove/series.gd").MAX_COUNT:
+			c._fail("Split the furniture request into smaller batches.")
+			return
 		for i in count:items.append(item)
 	if items:design.items=items
 	elif remove:

@@ -51,7 +51,7 @@ static func explore(w: Dictionary, limit: int = 1500) -> Dictionary:
 	if not problems.is_empty():
 		return _invalid(problems[0])
 	var run = new()
-	return run._search(w, clampi(limit, 0, MAX_STATES))
+	return run._search(Graph.Playable.world(w), clampi(limit, 0, MAX_STATES))
 
 ## Verify a machine-readable witness against a fresh simulation. A solution
 ## cannot jump to a dialogue ID or use a stale, out-of-zone target. Repeating a
@@ -60,7 +60,7 @@ static func replay(w: Dictionary, actions: Array) -> Dictionary:
 	var problems = Graph.errors(w)
 	if not problems.is_empty():
 		return {"error": problems[0]}
-	return _replay_validated(w, actions)
+	return _replay_validated(Graph.Playable.world(w), actions)
 
 # Internal callers may reuse one Graph.errors check for the entire immutable
 # world, including every independently verified witness in a campaign audit.
@@ -295,6 +295,7 @@ func _index(w: Dictionary) -> void:
 		for rule in actor.get("mind",{}).get("witnesses",{}).values():
 			targets[rule.on][rule.target] = true
 	for script in w.get("scripts",{}).values():
+		if not script.has("source"): continue
 		for handler in ScriptParse.parse(script.source).get("events",[]):
 			if ScriptParse.TARGETS.has(handler.event):
 				targets["interact" if handler.event == "use" else handler.event][handler.target] = true
@@ -369,7 +370,7 @@ func _index(w: Dictionary) -> void:
 	for id in w.actors:
 		var actor = w.actors[id]
 		if actor.has("dialogue") or targets.talk.has(id):
-			_zone_actions[actor.zone].append({"kind": "talk_to", "id": id,
+			_zone_actions.get_or_add(actor.zone,[]).append({"kind": "talk_to", "id": id,
 				"label": "Talk to %s [%s]" % [actor.name, id]})
 	for id in w.props:
 		var prop = w.props[id]
@@ -383,7 +384,7 @@ func _index(w: Dictionary) -> void:
 			label = "Collect %s ×%d from %s [%s]" % [w.items[prop.item].name, prop.get("count", 1), prop.name, id]
 		elif not interactive:
 			continue
-		_zone_actions[prop.zone].append({"kind": "prop", "id": id, "label": label})
+		_zone_actions.get_or_add(prop.zone,[]).append({"kind": "prop", "id": id, "label": label})
 	if not w.get("modules", {}).get("combat", true):
 		return
 	for id in w.enemies:
@@ -396,7 +397,7 @@ func _index(w: Dictionary) -> void:
 			var label = "Defeat %s [%s]" % [enemy.name, id]
 			if not loot.is_empty():
 				label += " for " + ", ".join(loot)
-			_zone_actions[enemy.zone].append({"kind": "defeat", "id": id, "label": label})
+			_zone_actions.get_or_add(enemy.zone,[]).append({"kind": "defeat", "id": id, "label": label})
 
 func _signature(d: Dictionary) -> String:
 	# Only fields that can affect future gates matter. Repeated rewards for
@@ -443,6 +444,9 @@ func _report() -> Dictionary:
 		elif _goals[goal] == "Goal":
 			var id = goal.trim_prefix("goal.")
 			var done = _progress.get(id, 0)
+			if done>=_chains[id].steps.size():
+				lines.append(prefix+"No remaining steps")
+				continue
 			var step = _chains[id].steps[done]
 			blocked[goal] = {"completed": done, "step": step.duplicate()}
 			lines.append(prefix + "No route found to step %d · %s %s · %s" % [done + 1, step.on, step.target, step.label])

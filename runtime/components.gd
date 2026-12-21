@@ -40,14 +40,12 @@ static func _inputs(defn:Dictionary)->Dictionary:
 		for key in fields:
 			if not _id(key) or key in vars or String(key).begins_with("flag_") or key in RESERVED or key in Formula.CONSTANTS or key in Formula.ARITY:
 				return {"error":"Choose a unique, non-reserved variable name for "+str(key).left(64)+"."}
-			if not _num(fields[key]):return {"error":"Supply a finite number for "+key+"."}
+			if not (fields[key] is int or fields[key] is float) or not is_finite(fields[key]):return {"error":"Supply a finite number for "+key+"."}
 			vars[key]=true
 	if vars.size()>64+INPUTS.size():return {"error":"Use up to 64 parameters and state variables combined."}
 	return {"names":vars}
 
 static func compile_component(defn:Dictionary)->Dictionary:
-	var problem=_keys(defn,["params","state","use","tick","look","tests"])
-	if problem:return {"error":problem}
 	var scope=_inputs(defn)
 	if scope.has("error"):return scope
 	var visual=Paint.build(defn)
@@ -229,7 +227,7 @@ func setup(w:Dictionary)->String:
 	ids.sort()
 	for id in ids:
 		var b=w.bindings[id]
-		if not _programs.has(b.component) or not _props.has(id):return "Missing component or object "+id+"."
+		if not b is Dictionary or not _programs.has(b.get("component")) or not _props.has(id):continue
 		var p=_programs[b.component]
 		_links[id]={"program":p,"params":p.params.merged(b.get("params",{}),true)}
 		var prop=_props[id]

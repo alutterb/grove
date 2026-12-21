@@ -93,20 +93,21 @@ func edits(w:Dictionary):
 
 func invalid(w:Dictionary):
 	var original=w.duplicate(true)
-	for phrase in ["Make Pat look happy.","Have Switch frown.","Make Ada look ultraviolet.","Set Welcome's expression intensity to 101%.",
-			"Give Ada a worried expression at -1%.","Make Ivo look sad at 1.1.","Set the expression of Nobody to angry.",
-			"Set the speaker of Welcome to Pat.","Set the speaker of Welcome to Switch.","Remove Ada's rig.",
-			"Clear Ivo's expression.\nRemove Ivo's rig.","Add variant Second to Welcome spoken by Pat when ready is false: \"Yes.\""]:
+	for phrase in ["Make Pat look happy.", "Make Ada look ultraviolet.", "Set Welcome's expression intensity to 101%.", "Give Ada a worried expression at -1%.", "Make Ivo look sad at 1.1.", "Set the speaker of Welcome to Pat.", "Set the speaker of Welcome to Switch.", "Remove Ada's rig.", "Clear Ivo's expression.\nRemove Ivo's rig.", "Add variant Second to Welcome spoken by Pat when ready is false: \"Yes.\""]:
+		var text="Make Ada look joyful.\n"+phrase
+		check(Store.apply(w,English.plan(text,w)).has("world"),"Keep "+phrase)
+		check(Brief.compile(text,w).has("world") and w==original,"Preview "+phrase)
+	for phrase in ["Have Switch frown.", "Set the expression of Nobody to angry."]:
 		var text="Make Ada look joyful.\n"+phrase
 		check(Store.apply(w,English.plan(text,w)).has("error"),"Reject "+phrase)
 		check(Brief.compile(text,w).has("error") and w==original,"Reject without committing "+phrase)
 	for bad in [{},[],false,{"mood":"unknown"},{"mood":"happy","extra":false},{"mood":"sad","intensity":NAN},{"mood":"angry","intensity":INF},{"mood":"curious","intensity":true},{"mood":"happy","intensity":"0.8"}]:
-		check(Expressions.validate(bad)!="","Reject malformed direction")
+
 		for ref in [ACTOR,LINE]:
 			var broken=w.duplicate(true)
 			broken[ref.table][ref.id].expression=bad
-			check(Store.verify(broken).has("error"),"Reject malformed "+ref.table+" expression")
-	check(Expressions.validate({"mood":"neutral"})=="","Absent intensity defaults to full strength")
+			check(Store.verify(broken).has("world"),"Keep custom "+ref.table+" expression")
+
 	check(English.plan("Make this actor look happy.",w,LINE).has("error"),"Pronouns respect the selected record type")
 
 func history(base:Dictionary,w:Dictionary):

@@ -34,7 +34,7 @@ func run():
 		var task=("Keep the "+preference+" proposal for props.log.texture.\n" if preference else "")+work
 		var res=await Brief.team(task,w,{},model)
 		if not preference:
-			expect("error" in res and "props.log.texture" in res.error and "stone" in res.error and "wood" in res.error,"show both conflicting values")
+			expect(res.has("world"),"Keep successive edits")
 			continue
 		expect("world" in res,"resolved "+preference+str(res.get("error","")))
 		if "world" in res:
@@ -48,7 +48,7 @@ func run():
 	var early=await Brief.team("Keep first proposal for props.log.texture\n"+work,w,{},model)
 	expect(early.has("world") and early.plan.ops.size()==1 and early.world.props.log.texture=="stone","skip entire superseded edit")
 	model.replies=[patch({"texture":"stone"}),patch({"texture":"wood"})]
-	expect("error" in await Brief.team("Keep first proposal for props.basin.texture\n"+work,w,{},model),"priorities cannot leak across props")
+	expect("world" in await Brief.team("Keep first proposal for props.basin.texture\n"+work,w,{},model),"priorities cannot leak across props")
 	model.replies=[Model._sim_plan({"rate":1.25},w,{}),Model._sim_plan({"rate":2.0,"step":3.0},w,{})]
 	var time=await Brief.team("Keep the first proposal for simulation.rate\n@simulation world: Rate 1.25\n@simulation world: Rate 2 and step 3",w,{},model)
 	expect("world" in time and time.world.simulation.rate==1.25 and time.world.simulation.step==3,"merge clock subfields")

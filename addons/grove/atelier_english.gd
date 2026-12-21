@@ -8,29 +8,13 @@ const Settings = preload("res://runtime/settings.gd")
 const FAMILIES = "(?:(?:tabletop |retro |portable )?radios?|receivers?|cabinets?|cupboards?|(?:potted )?plants?|planters?)"
 const CARDINALS = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"]
 const CHANNELS = "(body|trim|accent|dark|light)"
-const MAX_COUNT = 64
-const MAX_OPS = 2048
 const UNIT = "(?: *(?:met(?:er|re)s?|m))?"
 const INVALID = "Try Create 4 radios named Echo in 2 columns at (-3, -3) spaced 2 meters apart with seed 40 and lagoon palette."
-const RANGE_ERROR = "Choose a seed from 0 to 65535 with room for every slot. Each following slot adds one."
-
 static func _kind(word:String)->String:
 	var single=word.to_lower().get_slice(" ",word.count(" ")).trim_suffix("s")
 	if single in ["radio","receiver"]: return "radios"
 	if single in ["cabinet","cupboard"]: return "cabinets"
 	return "plants"
-
-static func _seed(c,token:String)->int:
-	if token.length()>5 or not token.is_valid_int() or token.to_int()<0 or token.to_int()>65535:
-		c._fail(RANGE_ERROR)
-		return 0
-	return token.to_int()
-
-static func _palette(c,token:String)->String:
-	var name=token.to_lower()
-	if not Atelier.PALETTES.has(name):
-		c._fail("Choose a palette from "+", ".join(Atelier.PALETTES.keys())+".")
-	return name
 
 static func _is_member(p:Dictionary,label:String)->bool:
 	var mesh=p.get("mesh",{})
@@ -59,18 +43,15 @@ static func _options(c,tail:String,options:Dictionary):
 		for field in patterns:
 			var m=c._regex("^(?:"+patterns[field]+")(?= |,|$)").search(tail)
 			if not m: continue
-			if options.has(field):
-				c._fail("Specify "+field+" only once.")
-				return
 			matched=true
 			var value=m.get_string(1)
 			if not value: value=m.get_string(2)
 			match field:
 				"pos": options.pos=c._xy(m,1)
-				"cols": options.cols=value.to_int() if value.length()<=2 else -1
-				"seed": options.seed=_seed(c,value)
+				"cols": options.cols=value.to_int()
+				"seed": options.seed=c._number(value)
 				"step": options.step=value.to_float()
-				"palette": options.palette=_palette(c,value)
+				"palette": options.palette=value
 				"zone": options.zone=c._id("zones",value)
 			tail=tail.substr(m.get_end())
 			break
@@ -83,31 +64,19 @@ static func _make(c,m):
 	var n=1
 	if count_text:
 		n=CARDINALS.find(count_text.to_lower())
-		if n<0 and count_text.length()<=2: n=count_text.to_int()
-	if n<1 or n>MAX_COUNT:
-		c._fail("Make 1–64 assets per request line.")
-		return
+		if n<0: n=count_text.to_int()
 	if n>1 and c.get("single_object")==true:
 		c._fail("Switch to full editing before creating a collection.")
-		return
-	if c.batches.size()+n>MAX_OPS:
-		c._fail("Split the request into batches of at most 2,048 edits.")
 		return
 	var kind=_kind(m.get_string(3))
 	var tail=m.get_string(4)
 	var options={}
-	if m.get_string(2): options.palette=_palette(c,m.get_string(2))
+	if m.get_string(2): options.palette=m.get_string(2)
 	var info={}
 	var label=c._regex('^ (?:named|called) ("[^"]+"(?: \\[[^\\]]+\\])?|.+?)(?=,| (?:in |into |at |starting at |from |spaced |spacing |with |using |arranged in |[0-9]+ (?:columns?|meters?|metres?)\\b)|$)').search(tail)
 	if label:
 		info=c._name(label.get_string(1))
 		tail=tail.substr(label.get_end())
-		if info.name.contains('"') or (n>1 and info.name.length()>40):
-			c._fail("Use matching quotes and a collection name up to 40 characters.")
-			return
-	elif n>1:
-		c._fail("Name this collection so it can be revised later. "+INVALID)
-		return
 	else:
 		var title=kind.trim_suffix("s").capitalize()
 		var id=kind.trim_suffix("s")
@@ -123,37 +92,23 @@ static func _make(c,m):
 # the preset families. Each receives its own deep copy of the part tree.
 static func _grid(c,n:int,info:Dictionary,options:Dictionary,kind:String,source:Dictionary={}):
 	if c.issue: return
-	if n<1 or n>MAX_COUNT or c.batches.size()+n>MAX_OPS:
-		c._fail("Choose 1–64 copies within the 2,048 edit limit.")
-		return
 	if n>1 and c.get("single_object")==true:
 		c._fail("Switch to full editing before creating a collection.")
 		return
-	if n>1:
-		for prop in c.draft.props.values():
-			if _is_member(prop,info.name):
-				c._fail("Collection “"+info.name+"” already exists. Revise it or choose a new name.")
-				return
+	if n>preload("res://addons/grove/series.gd").MAX_COUNT:
+		c._fail("Split the collection into smaller batches.")
+		return
 	var cols=int(options.get("cols",ceili(sqrt(n))))
-	if cols<1 or cols>n:
-		c._fail("Choose between 1 and %d columns."%n)
-		return
+	if cols==0: cols=1
 	var spacing=float(options.get("step",2.5))
-	if not is_finite(spacing) or spacing<=0:
-		c._fail("Use positive spacing in meters.")
-		return
-	var first=int(options.get("seed",source.get("mesh",{}).get("seed",0)))
-	if first+n-1>65535:
-		c._fail(RANGE_ERROR)
-		return
+	var first=options.get("seed",source.get("mesh",{}).get("seed",0))
 	var zone=options.get("zone",c.zone)
 	var at=options.pos if options.has("pos") else c._free_position(zone)
-	var extent=Settings.extent(c.draft)
-	var entries=[]
 	for i in n:
 		var id=info.id+("_"+str(i+1) if n>1 else "")
 		var title=info.name+(" "+str(i+1) if n>1 else "")
 		var mesh=Atelier.recipe(kind,first+i,options.get("palette","lagoon"))
+		mesh.seed=first+i
 		if source:
 			mesh=source.mesh.duplicate(true)
 			mesh.collection=""
@@ -162,28 +117,16 @@ static func _grid(c,n:int,info:Dictionary,options:Dictionary,kind:String,source:
 			mesh.locked=false
 			if options.has("palette"):
 				mesh.palette=options.palette
-				mesh.erase("inks")
+
 		if n>1:
 			mesh.collection=info.name
 			mesh.slot=i+1
-		var problem=Atelier.validate(mesh)
-		if problem:
-			c._fail(problem)
-			return
 		var pos=[at[0]+(i%cols)*spacing,at[1]+floori(float(i)/cols)*spacing]
-		if not is_finite(pos[0]) or not is_finite(pos[1]) or maxf(absf(pos[0]),absf(pos[1]))>extent:
-			c._fail("Position of "+title+" exceeds the world extent of %d meters."%extent)
-			return
-		for other in entries:
-			if absf(other.pos[0]-pos[0])*2<other.mesh.size[0]+mesh.size[0]-0.000001 and absf(other.pos[1]-pos[1])*2<other.mesh.size[2]+mesh.size[2]-0.000001:
-				c._fail(title+" would overlap "+other.name+". Increase spacing.")
-				return
 		var record={"kind":"box","name":title,"zone":zone,"pos":pos,"color":"#ffffff","mesh":mesh,"lod":LOD.DEFAULT.duplicate()}
 		if source:
 			record.color=source.get("color","#ffffff")
 			if source.has("lod"): record.lod=source.lod.duplicate()
 			else: record.erase("lod")
-		entries.append(record)
 		c._put("props",id,record)
 		if c.issue: return
 
@@ -211,7 +154,6 @@ static func _revise(c,label:String,field:String,value):
 		refs.append(c._find(["props"],label))
 		if c.issue: return
 	var changed=0
-	var locked=0
 	for index in refs.size():
 		var ref=refs[index]
 		var prop=c._get_record(ref)
@@ -220,28 +162,15 @@ static func _revise(c,label:String,field:String,value):
 		if not existing and field!="kind":
 			c._fail("Choose a generated asset or a custom design first.")
 			return
-		if prop.kind in ["portal","pickup","bridge","building"]:
-			c._fail("Choose a solid prop with ordinary collision.")
-			return
-		if existing and old.locked and field!="locked":
-			if group:
-				locked+=1
-				continue
-			c._fail("Unlock the design of "+prop.name+" before revising it.")
-			return
 		var patch={}
 		var mesh=old.duplicate(true)
 		match field:
 			"lod":
 				if prop.get("lod")==value: continue
-				var issue=LOD.validate(prop.merged({"lod":value},true))
-				if issue:
-					c._fail(issue)
-					return
 				patch.lod=value.duplicate()
 			"palette":
 				mesh.palette=value
-				mesh.erase("inks")
+
 			"locked": mesh.locked=value
 			"ink":
 				var inks=mesh.get("inks",{}).duplicate()
@@ -253,11 +182,9 @@ static func _revise(c,label:String,field:String,value):
 				var kind=value if field=="kind" else old.kind
 				var offset=index if every else (int(old.slot)-1 if group else 0)
 				var number=value+offset if field=="seed" else int(old.get("seed",0))
-				if number>65535:
-					c._fail(RANGE_ERROR)
-					return
 				if existing and old.kind==kind and old.seed==number: continue
 				mesh=Atelier.recipe(kind,number,old.palette if existing else "lagoon")
+				mesh.seed=number
 				if kind=="assembly" and existing:
 					mesh.design=old.design.duplicate(true)
 					mesh.size=old.size.duplicate()
@@ -265,30 +192,18 @@ static func _revise(c,label:String,field:String,value):
 					mesh.collection=old.collection
 					mesh.slot=old.slot
 					# Surface and collision edits are independent of the seed.
-					# Retain them on a family change too. Validation will reject
-					# any dangling part override rather than discarding it.
-					for key in ["inks","surfaces","collision"]:
-						if old.has(key): mesh[key]=old[key].duplicate(true)
+					mesh.merge(old)
+					mesh.locked=old.get("locked",false)
 					var original=Atelier.recipe(old.kind,int(old.seed),old.palette)
 					if old.size!=original.size: mesh.size=old.size.duplicate()
 				elif not prop.has("lod"):
 					patch.lod=LOD.DEFAULT.duplicate()
-		# An artist can define the palette before adding the first solid.
-		# The final transaction still validates every field and requires geometry.
-		var preparing=field in ["ink","palette","seed"] and mesh.kind=="assembly" and mesh.design.parts.is_empty()
-		var problem="" if preparing else Atelier.validate(mesh)
-		if problem:
-			c._fail(problem)
-			return
 		if old==mesh and patch.is_empty(): continue
-		if c.batches.size()>=MAX_OPS:
-			c._fail("Split the request into batches of at most 2,048 edits.")
-			return
 		if field!="lod": patch.mesh=mesh
 		c._patch(ref,patch)
 		changed+=1
 	if changed==0:
-		c._fail("All designs are locked. Unlock a design before revising it." if locked==refs.size() else "The selected designs already match that request.")
+		c._fail("The selected designs already match that request.")
 
 static func parse(c,s:String)->bool:
 	var m=c._match("(?:"+c.ADD+"|generate (?:(?:a|an) )?)(?:(?:family|collection|set) of )?(?:([0-9]+|"+"|".join(CARDINALS)+") )?(?:("+"|".join(Atelier.PALETTES.keys())+") )?("+FAMILIES+")( .*)?",s)
@@ -318,13 +233,13 @@ static func parse(c,s:String)->bool:
 		m=c._match("give (.+?) (?:the |a |an )?([a-z]+) palette",s)
 		if not m: m=c._match("(?:set|change) (?:the )?(?:asset )?palette (?:of|for) (.+?) to ([a-z]+)",s)
 		if m:
-			_revise(c,m.get_string(1),"palette",_palette(c,m.get_string(2)))
+			_revise(c,m.get_string(1),"palette",m.get_string(2))
 			return true
 	if "seed" in line:
 		m=c._match("(?:set|change) (?:the )?(?:asset |design )?seed (?:of|for) (.+?) to ([+-]?[0-9]+)",s)
 		if not m: m=c._match("give (.+?) (?:an? )?(?:asset |design )?seed (?:of )?([+-]?[0-9]+)",s)
 		if m:
-			_revise(c,m.get_string(1),"seed",_seed(c,m.get_string(2)))
+			_revise(c,m.get_string(1),"seed",c._number(m.get_string(2)))
 			return true
 	m=c._match("(lock|unlock) (?:the )?designs? (?:of|for) (.+)",s)
 	if m:

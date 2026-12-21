@@ -37,17 +37,17 @@ Qualities adjust relief, roughness or metallic response. Choose `aged`, `brushed
 
 | English command | Effect |
 | --- | --- |
-| `Set Vessel's finish seed to 21` | A variation from 0 to 65535, default 41 |
-| `Set Vessel's finish resolution to 256 pixels` | Choose 64, 128 or 256 pixels per side. Default 128 |
+| `Set Vessel's finish seed to 21` | Variation seed, default 41 |
+| `Set Vessel's finish resolution to 256 pixels` | Pixels per side, default 128. The renderer skips images larger than the texture cache. |
 | `Set Vessel's finish tint to jade` | Change the body color and retain the pattern |
-| `Set Vessel's UV scale to 2` | Repeat 0.1–16 times per UV unit, default 1 |
-| `Set Vessel's UV rotation to 35 degrees` | Set an absolute angle from −360 to 360 degrees |
-| `Rotate Vessel's UVs by 90 degrees` | Add to the current angle and wrap at a full turn |
+| `Set Vessel's UV scale to 2` | Repeats per UV unit, default 1 |
+| `Set Vessel's UV rotation to 35 degrees` | Set an absolute angle in degrees |
+| `Rotate Vessel's UVs by 90 degrees` | Add to the current angle |
 | `Use triplanar mapping on Vessel` | Blend three local-space planar projections to soften chart seams and avoid stretched UVs |
 | `Use UV mapping on Vessel` | Use the authored geometry’s UVs, the default |
 | `Set Vessel's relief to 0.6` | Scale the shading normal from flat at 0 to exaggerated at 2. Default 1. Geometry and collision stay fixed |
-| `Set Vessel's roughness to 0.4` | Override procedural roughness with a constant from 0 to 1 |
-| `Set Vessel's metallic to 0.7` | Override procedural metallic response with a constant from 0 to 1 |
+| `Set Vessel's roughness to 0.4` | Override procedural roughness with a constant |
+| `Set Vessel's metallic to 0.7` | Override procedural metallic response with a constant |
 | `Set Vessel's roughness to default` | Remove this override. The other property commands accept `default` too |
 | `Clear Vessel's alternate finish` | Keep the base finish and remove the signal |
 | `Clear Vessel's finish` | Remove both PBR recipes and reveal the underlying prop materials |

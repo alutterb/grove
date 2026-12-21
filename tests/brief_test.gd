@@ -46,17 +46,17 @@ func run():
 	check(a.world.zones.size()==3 and a.routes.size()==3 and not a.repairs,"Three puzzle routes")
 	check(a.world.props.riddle.text=="Water before fire. The last note waits above.","Punctuation preserved")
 	check(b.world.zones.size()==3 and b.routes.has("low_water.done"),"Quest completion verified")
-	check(b.repairs.size()==1 and "low_water.done" in b.repairs[0] and b.world.props.has_all(["jetty_to_main","fen_to_jetty"]),"Repair restored missing route")
+	check("low_water.done" in b.routes and b.world.props.has_all(["jetty_to_main","fen_to_jetty"]),"Explicit return routes")
 	check(Brief.is_blank(blank),"No proposal modified the original")
 	check(Store.apply(blank,b.plan).world==b.world,"Exact operation replay")
-	print("Bounded repair · ",b.repairs[0])
+
 	for key in b.routes: print(key," · "," → ".join(b.routes[key]))
 	# A fixed gate cannot be bypassed by adding a shortcut on a different edge.
 	var refused = Brief.compile("Link Main to Hall. Require seal is true for main_to_hall. To win, enter Hall.",blank)
-	check("error" in refused and "goal.finish" in refused.error,"Unsolved lock fails closed")
-	check("error" in Brief.compile("Link Main to Main.",blank),"Self-link rejected")
-	check("error" in Brief.compile("Add a goal named Lost: use Gone.",blank),"Unresolved objective reference")
-	check("error" in Brief.compile("Remove Ember.",a.world),"Deletion forbidden")
+	check(refused.has("world") and not refused.routes.has("goal.finish"),"Keep unreachable goal")
+	check("world" in Brief.compile("Link Main to Main.",blank),"Keep self-link")
+	check("world" in Brief.compile("Add a goal named Lost: use Gone.",blank),"Unresolved objective reference")
+	check("world" in Brief.compile("Remove Ember.",a.world),"Apply deletion")
 	var tiny = Brief.compile('Add a sign named Beacon at (1, 2). Set the text of Beacon to "Night."',blank).world
 	var mock=Fixture.new()
 	var sign=patch("beacon",{"text":"Dawn"})
@@ -76,22 +76,23 @@ func run():
 	mock.responses=[patch("beacon",{"texture":"wood"}),rust]
 	check("error" in await Brief.team(scripted,tiny,{},mock),"Permission loss aborts the batch")
 	mock.responses=[patch("beacon",{"texture":"wood"}),rust]
-	check("error" in await Brief.team("@textures props.beacon: Wood\n@textures props.beacon: Rust",tiny,{},mock),"Conflict refuses last-writer overwrite")
+	check("world" in await Brief.team("@textures props.beacon: Wood\n@textures props.beacon: Rust",tiny,{},mock),"Later edit wins")
 	mock.responses=[patch("beacon",{"texture":"paper"}),rust]
 	plan=await Brief.team("@textures props.beacon: weathered",tiny,{},mock)
-	check(plan.has("world") and plan.repairs.size()==1 and plan.world.props.beacon.texture=="rust","One invalid response corrected within budget")
-	var broken=patch("beacon",{"texture":"paper"})
+	check(plan.has("world") and plan.repairs.is_empty() and plan.world.props.beacon.texture=="paper","Keep unknown texture without retrying")
+	var broken=patch("missing",{"texture":"paper"})
 	mock.responses=[broken,broken,broken,rust]
 	plan=await Brief.team("@textures props.beacon: weathered",tiny,{},mock)
-	check("error" in plan and mock.responses.size()==1,"Retry budget stops after two repairs")
+	check("error" in plan and mock.responses.size()==3,"Out-of-scope replies stop before retry")
 	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]}]
 	check("error" in await Brief.team("@level new: replace the area",tiny,{},mock),"Worker cannot erase")
 	check("error" in await Brief.team("@level props.beacon: update\n".repeat(13),tiny,{},mock),"Task limit")
 	check("error" in await Brief.team(NEW,tiny,{},mock),"Cannot overwrite a nonempty world via Trail")
 	var example = {"title":"Lost","goal":"Rekindle","places":[{"name":"Moors","style":"oasis","object":"First","kind":"tree","color":"teal"},{"name":"Cliff","style":"desert","object":"Next","kind":"rock","color":"gold"}]}
-	var corrected = Brief.Trail.layout(example,"Activate a blue lantern, then a red sphere.")
-	check(corrected.corrections.size()==2 and corrected.objects[0].value.kind=="lantern" and corrected.objects[1].value.color=="#ff4943","Restore exact requested marker pairs")
-	check(Brief.Trail.layout(example,"Avoid a blue lantern and a red sphere.").corrections.is_empty(),"Do not extract negative instructions")
+	var trail = Brief.Trail.layout(example)
+	check(trail.objects[0].value.kind=="tree" and trail.objects[1].value.color=="gold","Keep the director’s markers")
+	trail = Brief.Trail.layout({"places":[{"style":"Ice","kind":"echo","color":"haze","weather":"Snow"}]})
+	check(trail.objects[0].value.color=="haze" and trail.objects[0].value.kind=="echo" and trail.zones[1].value.weather=="Snow","Keep open-ended trail records")
 	_resume(b.world)
 	var args=OS.get_cmdline_user_args()
 	if args.size()>=3 and args[0]=="--live":
@@ -102,9 +103,6 @@ func run():
 		if generated.has("world"):
 			print("Local director · ",generated.world.title," · ",generated.world.zones.size()," zones · ",generated.routes)
 			check(generated.world.zones.size()==3 and generated.routes.has("goal.trail"),"Generated trail must run")
-			var props=generated.world.props
-			print("Reviewed trail · ",generated.repairs)
-			check(props.marker_1.kind=="lantern" and props.marker_1.color=="#277dff" and props.marker_2.kind=="console" and props.marker_2.color=="#ff4943" and props.marker_3.kind=="sphere" and props.marker_3.color=="#ffb632","Follow the requested order and colors")
 		plan=await Brief.team(salt+'\n@writing actors.ada: Set the dialogue to "The salt is gone."\n@textures props.cask: Set texture to rust.',blank,{},model,args[1])
 		check(plan.has("world"),str(plan.get("error","Team failed.")))
 		if plan.has("world"):

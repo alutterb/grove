@@ -2,7 +2,6 @@
 extends Control
 ## The overlay owns a temporary node transform. Only the release requests a
 ## record patch, so cancellation and rejected edits never touch the document.
-const Groups=preload("res://addons/grove/room_group.gd")
 const Terrain=preload("res://runtime/terrain.gd")
 const COLORS={"Lift":Color("85edc9"),"Turn":Color("ffd089"),"Width":Color("ff9f93"),
 	"Depth":Color("99ccff"),"Height":Color("a9e280"),"Scale":Color("d1b7ff")}
@@ -205,13 +204,6 @@ func _begin(tool:String,pixel:Vector2,tag:String,hit=Vector3.ZERO):
 	active={"tool":tool,"pixel":pixel,"table":table,"id":id,"obj":stage.preview_world[table][id],
 		"tag":tag,"ring":stage.ring.transform,"meters":stage.radius/maxf(1,size.y)}
 	originals[tag]=node.transform
-	if Groups.is_room(active.obj):
-		# During a drag, preview only visible members. The editor expands the
-		# final patch against the entire world once on release.
-		var props={id:active.obj}
-		for child in Groups.members(stage.preview_world,id):
-			if stage.handles.has("props."+child):props[child]=stage.preview_world.props[child]
-		active.group={"props":props}
 	if tool=="Move":
 		active.plane=Plane(Vector3.UP,hit.y)
 		active.hit=hit
@@ -253,11 +245,11 @@ func _change(pixel:Vector2,snap:bool)->Dictionary:
 	match active.tool:
 		"Move":
 			var at=origin+_translation(pixel)
-			var x=clampf(snappedf(at.x,step),-stage.extent,stage.extent)
-			var z=clampf(snappedf(at.z,step),-stage.extent,stage.extent)
+			var x=snappedf(at.x,step)
+			var z=snappedf(at.z,step)
 			if not is_equal_approx(x,origin.x) or not is_equal_approx(z,origin.z):return {"pos":[x,z]}
 		"Lift":
-			var y=clampf(snappedf(origin.y+amount*active.meters,step),-128,256)
+			var y=snappedf(origin.y+amount*active.meters,step)
 			if not is_equal_approx(y,origin.y):return {"elevation":y}
 		"Turn":
 			var yaw=float(obj.get("yaw",0))
@@ -265,7 +257,7 @@ func _change(pixel:Vector2,snap:bool)->Dictionary:
 			if not is_equal_approx(yaw,angle):return {"yaw":wrapf(angle,-180,180)}
 		"Scale":
 			var scale0=float(obj.get("scale",1))
-			var value=clampf(snappedf(scale0+amount*0.01,0.25 if snap else 0.01),0.15,5)
+			var value=snappedf(scale0+amount*0.01,0.25 if snap else 0.01)
 			if not is_equal_approx(scale0,value):return {"scale":value}
 		_:
 			var axis=AXES[active.tool]
@@ -273,7 +265,7 @@ func _change(pixel:Vector2,snap:bool)->Dictionary:
 			var next=old.duplicate()
 			amount*=active.meters/obj.get("scale",1)
 			var low=(2.6 if axis==1 else 4.0) if obj.has("level") else 0.15
-			next[axis]=clampf(snappedf(old[axis]+amount,step),low,12 if axis==1 else 64)
+			next[axis]=snappedf(old[axis]+amount,step)
 			if is_equal_approx(next[axis],old[axis]):return {}
 			if not obj.has("level"):return {"box_size":next}
 			var level=obj.level.duplicate(true)
@@ -307,8 +299,6 @@ func _preview(pixel:Vector2,snap:bool):
 	for tag in originals:stage.handles[tag].node.transform=originals[tag]
 	var entry=stage.handles[active.tag]
 	_place(active.tag,patch)
-	if patch and active.has("group"):
-		for op in Groups.children(active.group,active.id,patch):_place(op.table+"."+op.id,op.value)
 	var bounds=entry.node.transform*entry.local
 	stage.ring.position=entry.node.position+Vector3.UP*0.04
 	stage.ring.scale=Vector3.ONE*clampf(max(bounds.size.x,bounds.size.z)*1.12,0.88,9)

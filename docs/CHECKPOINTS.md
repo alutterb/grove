@@ -99,7 +99,7 @@ Click + Object. Hold Shift and drag the cube with the left mouse button. In Engl
 
 ### G01 · World — Partial 
 
-Players and autonomous residents can use stacked floors, bridges, ramps, stairs and elevated portals. Paths account for clearance and door conditions. Resident height persists through streaming and save restoration. Actors can share a space with one another. Enemies still use their own movement. Use Shift and left-drag to place objects. Moving a room also moves its contents.
+Players and autonomous residents can use stacked floors, bridges, ramps, stairs and elevated portals. Paths account for clearance and door conditions. Resident height persists through streaming and save restoration. Actors can share a space with one another. Enemies still use their own movement. Use Shift and left-drag to place objects. Moving a room leaves its contents in place.
 
 - [x] Portal-linked zones · CP01 · 2026-12-18
 - [x] Active region unloading · CP01 · 2026-12-18

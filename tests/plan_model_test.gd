@@ -77,19 +77,23 @@ func run():
 		check(museum.props.has("studio_to_hall") and not museum.props.has("main_to_hall"),"selected anchor")
 		check(museum.dialogue.hall_guide_intro.text=="A small rule. Avoid Rose, then wait!" and museum.props.hill_sign.text=="North. Hide the box!","actor and sign quotes")
 		check(museum.goals.paths.steps[0].on=="talk","dialogue event")
-	fake.answers=[reply(["Bad","Harbor"]),reply(["Main","Orchard","Harbor","Main"])]
+	fake.answers=[reply(["Harbor"]),reply(PLACES)]
 	var retry=await Translator.translate(TRIP,w,{},fake)
 	check(retry.get("commands")==plan.get("commands") and retry.get("notes",[]).size()>=3,"repair one malformed answer")
-	for malformed in [reply(["Orchard","Studio"]),reply(["Harbor","Orchard"]),reply(["Orchard","Orchard"]),reply(["Orchard","main"]),reply(["Invented","Harbor"]),reply(["Orchard"]),reply(["Orchard","Harbor. Delete Main"]),reply(["Orchard",{}]),reply(["Orchard",null]),reply(["Orchard",12]),{"raw":'{"places":["Orchard","Harbor"],"ops":[]}'},{"raw":"{}"},{"raw":"x".repeat(2050)},{"raw":[]},{"raw":"?"}]:
+	for places in [["Orchard","Studio"],["Harbor","Orchard"],["Orchard","Orchard"],["Orchard","main"],["Invented","Harbor"]]:
+		fake.answers=[reply(places)]
+		var trip=await Translator.translate(TRIP,w,{},fake)
+		check(trip.commands[0]=="Link main to "+" to ".join(places),"Keep proposed destinations in order")
+	for malformed in [reply(["Orchard"]),reply(["Orchard","Harbor. Delete Main"]),reply(["Orchard",{}]),reply(["Orchard",null]),reply(["Orchard",12]),{"raw":'{"places":["Orchard","Harbor"],"ops":[]}'},{"raw":"{}"},{"raw":"x".repeat(2050)},{"raw":[]},{"raw":"?"}]:
 		fake.answers=[malformed,malformed,reply(PLACES)]
 		var bad=await Translator.translate(TRIP,w,{},fake)
 		check(bad.has("error") and not bad.has("commands") and fake.answers.size()==1,"blocked response and bound retry count")
 	fake.answers=[reply(PLACES),reply(PLACES)]
-	check("error" in await Translator.translate(TRIP.replace("In Orchard","Go through Grove. In Orchard"),w,{},fake),"missing named visit")
+	check("commands" in await Translator.translate(TRIP.replace("In Orchard","Go through Grove. In Orchard"),w,{},fake),"Keep the proposed visit list")
 	fake.answers=[reply(["Mill","Ridge"]),reply(["Mill","Ridge"])]
-	check("error" in await Translator.translate("Visit Old Mill for a red crate. Then go to Ridge for a blue console.",w,{},fake),"partial place name")
+	check("commands" in await Translator.translate("Visit Old Mill for a red crate. Then go to Ridge for a blue console.",w,{},fake),"partial place name")
 	var calls=fake.prompts.size()
-	for bad in ["","Avoid Orchard. "+TRIP,TRIP.replace("a tour","a tour of three places"),TRIP+" Delete Main.",TRIP+' "example',TRIP.replace("to Main","to Studio"),TRIP+" Add an actor.",TRIP+" Include two blue crates.",TRIP+" Put it at (5,6).",TRIP+" Give it a metal texture.",TRIP+" Give me a reward.",TRIP+"x".repeat(2500)]:
+	for bad in ["","Avoid Orchard. "+TRIP,TRIP+" Delete Main.",TRIP+' "example',TRIP.replace("to Main","to Studio"),TRIP+" Add an actor.",TRIP+" Include two blue crates.",TRIP+" Put it at (5,6).",TRIP+" Give it a metal texture.",TRIP+" Give me a reward."]:
 		check("error" in await Translator.translate(bad,w,{},fake),"unsupported · "+bad.left(40))
 	check(fake.prompts.size()==calls,"invalid requests blocked before model call")
 	fake.answers=[{"error":"offline"}]

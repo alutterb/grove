@@ -6,75 +6,12 @@ const Altitude=preload("res://runtime/altitude.gd")
 const Goals = preload("res://runtime/goals.gd")
 const Settings = preload("res://runtime/settings.gd")
 const MAX_EPISODES = 16
-const MAX_RULES = 32
-const MAX_GOALS = 16
 const LIMIT = 1e9
-static var _ids = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
-
-static func _id(v:Variant) -> bool:
-	return (v is String or v is StringName) and _ids.search(v) != null
-
 static func _number(n:Variant, low:float, high:float, whole:bool=false) -> bool:
 	return (n is int or n is float) and is_finite(n) and low <= n and n <= high and (not whole or floor(n) == n)
 
 static func _point(p:Variant, extent:float) -> bool:
 	return p is Array and p.size()==2 and _number(p[0],-extent,extent) and _number(p[1],-extent,extent)
-
-static func _fields(v:Variant, names:Array) -> bool:
-	if not v is Dictionary: return false
-	for key in v:
-		if key not in names: return false
-	return true
-
-static func validate(mind:Variant, extent:float) -> String:
-	if not _fields(mind, ["radius","trust","witnesses","goals","bond"]) or mind.is_empty():
-		return "Supply at least one valid memory or decision setting."
-	if not _number(mind.get("trust",0),-100,100,true):
-		return "Starting trust must be an integer from -100 to 100."
-	if not _number(mind.get("radius",8),0.1,256):
-		return "Witness radius must be between 0.1 and 256 meters."
-	var flags = {}
-	if mind.has("bond"):
-		var bond = mind.bond
-		if not _fields(bond,["flag","minimum"]) or not _id(bond.get("flag")) or not _number(bond.get("minimum"),-100,100,true):
-			return "Provide a trust flag and a whole threshold from -100 to 100."
-		flags[bond.flag] = true
-	var rules = mind.get("witnesses",{})
-	if not rules is Dictionary or rules.size()>MAX_RULES:
-		return "Use at most %d named memories."%MAX_RULES
-	for id in rules:
-		var r = rules[id]
-		if not _id(id) or not _fields(r,["on","target","change","flag"]) or not Goals.TARGETS.has(r.get("on")) or not _id(r.get("target")):
-			return "Each memory needs an ID, an event and a target."
-		if not _number(r.get("change",0),-100,100,true):
-			return "Trust changes must be whole numbers from -100 to 100."
-		if r.has("flag"):
-			if not _id(r.flag) or flags.has(r.flag): return "Give each memory a distinct flag."
-			flags[r.flag] = true
-	var goals = mind.get("goals",{})
-	if not goals is Dictionary or goals.size()>MAX_GOALS:
-		return "Use at most %d named actor goals."%MAX_GOALS
-	for id in goals:
-		var g = goals[id]
-		if not _id(id) or not _fields(g,["zone","pos","activity","priority","minimum","maximum","memory","minutes","flag","value","elevation"]):
-			return "Use a valid named goal with supported fields."
-		if not _id(g.get("zone")) or not _point(g.get("pos"),extent) or not g.get("activity") is String or g.activity.strip_edges()=="" or g.activity.length()>80:
-			return "Give %s a valid destination and an activity of 1 to 80 characters."%id
-		if g.has("elevation") and not _number(g.elevation,-128,268):
-			return "Choose an elevation from -128 to 268 meters."
-		if not _number(g.get("priority"),1,1000,true):
-			return "Choose a whole priority between 1 and 1000 for %s."%id
-		if not _number(g.get("minimum",-100),-100,100,true) or not _number(g.get("maximum",100),g.get("minimum",-100),100,true):
-			return "Check the trust bounds on %s."%id
-		if g.has("memory") and (not _id(g.memory) or not rules.has(g.memory)):
-			return "Create the memory for %s first."%id
-		if g.has("minutes") and (not g.has("memory") or not _number(g.minutes,1,525600,true)):
-			return "Set a memory duration of 1 to 525600 whole game minutes."
-		if g.has("flag") != g.has("value") or (g.has("flag") and (not _id(g.flag) or not g.value is bool)):
-			return "Provide both a flag and a boolean value for %s."%id
-		if not (g.has("memory") or g.has("minimum") or g.has("maximum") or g.has("flag")):
-			return "Give %s a memory, trust or flag condition."%id
-	return ""
 
 static func edges(mind:Dictionary) -> Array:
 	var result = []

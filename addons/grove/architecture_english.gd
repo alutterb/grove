@@ -26,10 +26,6 @@ static func _edit(c,label:String,delta:Dictionary,door_change:String=""):
 			c._fail("This building has no %s door."%side)
 			return
 	spec.merge(delta,true)
-	var error = Architecture.validate(spec)
-	if error:
-		c._fail(error)
-		return
 	c._patch(ref,{"building":spec})
 
 static func _build(c,m:RegExMatch):
@@ -40,10 +36,6 @@ static func _build(c,m:RegExMatch):
 	if m.get_string(1):
 		spec.width = float(m.get_string(1))
 		spec.depth = float(m.get_string(2))
-	var error = Architecture.validate(spec)
-	if error:
-		c._fail(error)
-		return
 	if not rest or c._match("(?:at|in|beside|next to|to the|near|left of|right of|behind|in front of) .+",rest):
 		var label = kind.capitalize()
 		var count = 1

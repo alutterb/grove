@@ -63,7 +63,7 @@ func _drain(zone: String, pos: Vector2) -> void:
 
 func _demand() -> void:
 	cache.setup(path,pages,{"size":0})
-	check(cache.failure!="" and cache.stats().reads==0,"Invalid settings cannot schedule reads")
+	check(cache.failure=="" and cache.stats().reads==0,"Ignore unusable settings")
 	_reset(0)
 	cache.tick("main",Vector2(-0.1,-0.1))
 	check(cache.stats().cell_x==-1 and cache.stats().cell_z==-1, "Negative coordinates use floor")

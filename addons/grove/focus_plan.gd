@@ -6,7 +6,6 @@ const English = preload("res://addons/grove/english.gd")
 const Brief = preload("res://addons/grove/brief.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const Store = preload("res://addons/grove/workspace.gd")
-const LIMIT = 256
 
 static func context(lens, id:String) -> Dictionary:
 	if id.begins_with("props."):
@@ -32,8 +31,6 @@ static func context(lens, id:String) -> Dictionary:
 	return {"world":w,"focus":focus,"revision":lens.revision,"lens":lens}
 
 static func english(lens, id:String, text:String) -> Dictionary:
-	if text.length() > 131072:
-		return {"error":"Split this request into smaller batches."}
 	var ctx = context(lens,id)
 	if ctx.has("error"): return ctx
 	var lines = "\n".join(Brief._parts(text))
@@ -51,8 +48,8 @@ static func propose(lens, id:String, plan:Dictionary) -> Dictionary:
 static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 	var id:String = ctx.focus.get("id","")
 	if plan.has("error"): return {"error":str(plan.error)}
-	if plan.size()!=1 or not plan.get("ops") is Array or plan.ops.is_empty() or plan.ops.size()>LIMIT:
-		return {"error":"Use 1–256 edits on a single object."}
+	if plan.size()!=1 or not plan.get("ops") is Array or plan.ops.is_empty():
+		return {"error":"Use edits on a single object."}
 	var world:Dictionary = ctx.world
 	var target = ""
 	var prior = null
@@ -80,16 +77,12 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 				return {"error":"Delete the selected object in a separate proposal."}
 			next = null
 			continue
-		if op.size()!=4 or not op.get("value") is Dictionary or op.value.is_empty():
-			return {"error":"Each object edit needs a nonempty value and no extra operation fields."}
+		if op.size()!=4 or not op.get("value") is Dictionary:
+			return {"error":"Each object edit needs a value and no extra operation fields."}
 		if op.op=="put":
 			if i!=0: return {"error":"Create the new object once, then patch it."}
 			next = op.value.duplicate(true)
 		else:
-			var blocked=Store.design_change(next,op.value)
-			if blocked:return {"error":blocked}
-			if Store.RoomGroup.children(world,target,op.value):
-				return {"error":"Switch to full editing to move a room with its contents."}
 			Store.merge_record(next,"props",op.value)
 	if next==prior: return {"error":"This object already matches the request."}
 	# Validate incoming references as well as the new record, without
@@ -98,8 +91,6 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 	else: world.props[target]=next
 	var issues=Graph.errors(world)
 	if issues: return {"error":"\n".join(issues)}
-	var issue=Store.Limits.focused(ctx.lens,target,next)
-	if issue: return {"error":issue}
 	var before={"props":{target:prior} if prior!=null else {}}
 	var after={"props":{target:next} if next!=null else {}}
 	var diff=Store.compare(before,after)

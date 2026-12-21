@@ -27,18 +27,13 @@ static func _direct(c,m:RegExMatch,amount_only:=false)->bool:
 	var ref=_target(c,m.get_string(1))
 	if ref.is_empty():return true
 	var entry=c._get_record(ref)
-	if amount_only and not entry.has("expression"):
-		c._fail("Choose a facial expression first, such as Make Ada look curious.")
-		return true
 	var mood=m.get_string(2).to_lower() if not amount_only else ""
-	var spec=entry.expression.duplicate() if amount_only else {"mood":ALIASES.get(mood,mood),"intensity":1.0}
+	var spec=entry.get("expression",{}).duplicate() if amount_only else {"mood":ALIASES.get(mood,mood),"intensity":1.0}
 	var index=2 if amount_only else 3
 	if m.get_string(index):
 		spec.intensity=float(m.get_string(index))
 		if m.get_string(index+1):spec.intensity/=100.0
-	var issue=Expressions.validate(spec)
-	if issue:c._fail(issue)
-	else:c._patch(ref,{"expression":spec})
+	c._patch(ref,{"expression":spec})
 	return true
 
 static func parse(c,s:String)->bool:

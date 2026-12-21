@@ -75,8 +75,8 @@ These are individual edits for a compatible selection. Use a display name, `prop
 | Windows | Enable windows on it. |
 | Roof | Disable roof on it. |
 
-- Rooms and tunnels need at least 4 by 4 meters. Other surfaces need at least 2 by 2. Each dimension can be up to 64 meters. Resize in meters.
-- Rise ranges from 2.6 to 12 meters. Stairs and ramps climb at most 0.65 meters per horizontal meter. Their low end is local front (+Z) and their high end is local back (−Z). North, west, south and east correspond to yaw 0, 90, 180 and −90 degrees.
+- Set width, depth and rise in meters.
+- For stairs and ramps the low end is local front (+Z) and their high end is local back (−Z). North, west, south and east correspond to yaw 0, 90, 180 and −90 degrees.
 - Room doorways are centered on local sides. Tunnels open through their front and back. Rails guard the left and right sides of a deck, bridge, ramp or staircase. A level roof is walkable. Check headroom and the route after changes.
 - Styles are studio, lodge, gallery and workshop. The standalone lodge or gallery command still creates the earlier building type. Use **room** for stackable rooms and **footbridge** for walkable bridges. A plain bridge without dimensions keeps the earlier decorative prop behavior.
 

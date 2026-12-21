@@ -49,8 +49,8 @@ static func free_spot(world:Dictionary,zone:String,origin:Vector2,extent:float)-
 	var occupied=[]
 	for table in ["props","actors","enemies"]:
 		for obj in world[table].values():
-			if obj.zone!=zone:continue
-			occupied.append(_bounds(obj if table=="props" else {"kind":"box","pos":obj.pos}))
+			if obj.get("zone")!=zone or not preload("res://runtime/playable.gd").numbers(obj.get("pos"),2):continue
+			occupied.append(_bounds(preload("res://runtime/playable.gd").prop(world,"",obj) if table=="props" else {"kind":"box","pos":obj.pos}))
 	var cube=_bounds({"kind":"box","pos":[0,0]})
 	cube.half+=Vector2.ONE*0.25
 	var edge=Vector2.ONE*(extent-1)
@@ -70,13 +70,16 @@ static func warnings(world:Dictionary,diff:Array)->Array:
 		if change.record.begins_with("props.") and change.field in SPATIAL:
 			changed[change.record.get_slice(".",1)]=true
 	if changed.is_empty():return []
+	world=preload("res://runtime/playable.gd").world(world)
 	var rooms={}
 	for id in world.props:
 		if Rooms.is_room(world.props[id]):rooms[id]=_bounds(world.props[id])
 	if rooms.is_empty():return []
 	var alerts=[]
 	for id in changed:
+		if not world.props.has(id): continue
 		var obj=world.props[id]
+		if not world.zones.has(obj.zone): continue
 		var box=_bounds(obj)
 		if not obj.has("elevation"):
 			box.low=Altitude.ground(world,obj.zone,box.center)

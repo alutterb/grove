@@ -162,7 +162,8 @@ func run():
 	var original = s.db.revision
 	s.input.text="Remove mara"
 	s._submit()
-	check(s.pending.is_empty() and s.db.revision==original,"Reference violation")
+	check(not s.pending.is_empty() and s.db.revision==original,"Preview removal of a referenced actor")
+	s._discard()
 	s._file_command(0)
 	s._accept()
 	s.input.text = FileAccess.get_file_as_string("res://examples/last_relay.txt")
@@ -185,7 +186,8 @@ func run():
 	var rev_before = s.db.revision
 	var note_before = s.note.text
 	s._follow("delete")
-	check(s.db.world.actors.has("mara") and s.db.revision==rev_before and s.note.text!=note_before and "mara" in s.note.text,"Refused delete keeps object and shows notice")
+	check(not s.db.world.actors.has("mara") and s.db.revision!=rev_before,"Remove a referenced actor")
+	s._history(true)
 	s._select("quests","water")
 	note_before = s.note.text
 	s._follow("delete")

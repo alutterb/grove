@@ -150,13 +150,11 @@ Add a key named Fuse""")
 	if w.is_empty():
 		return
 	var source = w.duplicate(true)
-	for prompt in [
-		"Color Red blue", "Paint one #123456", "Move it to (0, 0)", "Move two to (50, 0)",
-		"Add a crate named Duplicate [one]", "Add a portal named Door at (0, 1) to nowhere",
-		"Add a pickup named Bag for unknown", "Add an actor named %%", "Add a barrel at (0, 0) and fly it away",
-		"Add choice \"Yes.\" to yes then take 3 fuse and take 1 fuse", "Add choice \"Yes.\" to yes if sun rises",
-		"Set the theme to mystery", "Give two a uranium texture", "Delete missing", "Add a crate\nDo something else"
-	]:
+	for prompt in ["Move two to (50, 0)", "Add a portal named Door at (0, 1) to nowhere", "Add a pickup named Bag for unknown", "Add an actor named %%", "Set the theme to mystery"]:
+		expect(English.plan(prompt,w).has("ops"),"Keep "+prompt)
+	for prompt in ["Add choice \"Yes.\" to yes then take 3 fuse and take 1 fuse", "Give two a uranium texture"]:
+		expect(English.plan(prompt,w).has("ops"),"Keep "+prompt)
+	for prompt in ["Color Red blue", "Paint one #123456", "Move it to (0, 0)", "Add a crate named Duplicate [one]", "Add a barrel at (0, 0) and fly it away", "Add choice \"Yes.\" to yes if sun rises", "Delete missing", "Add a crate\nDo something else"]:
 		var result = English.plan(prompt, w)
 		expect(result.has("error") and not result.has("ops"), "reject unsupported or ambiguous input “%s”" % prompt)
 	expect(w == source, "invalid previews never edit the game")
@@ -164,7 +162,7 @@ Add a key named Fuse""")
 	if not by_path.is_empty():
 		expect(by_path.props.one.has("color") and not by_path.actors.one.has("color"),"disambiguate exact paths")
 	var bad = Store.apply(w, English.plan("Remove kiosk", w))
-	expect(bad.has("error"),"cannot leave a dangling link")
+	expect(bad.has("world"),"Keep dangling link")
 
 func check_guide():
 	var w = blank()

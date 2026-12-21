@@ -93,10 +93,10 @@ func run():
 	for invalid in [{},{"mood":"mauve"},{"mood":"happy","text":"changed"},{"mood":"angry","intensity":0.5},{"intensity":1.2},{"speaker":"ivo"},{"rig":{"style":"pilot"}}]:
 		fake.reply=invalid
 		var rejected=await fake.request("Make her look happy.",w,ACTOR,"acting")
-		check(rejected.has("error"),"deny unrelated or malformed mood "+str(invalid))
+		check(rejected.has("ops")==(not invalid.is_empty()),"Keep nonempty patch "+str(invalid))
 	fake.reply={"intensity":0.5,"mood":"neutral"}
 	var denied=await fake.request(CASES[2][1],w,ACTOR,"acting")
-	check(denied.has("error"),"intensity request cannot alter mood")
+	check(denied.has("ops"),"Keep both mood and intensity")
 	for ref in [PROP,{},{"table":"actors","id":"missing"}]:
 		fake.query=""
 		var rejected=await fake.request("Give it a smile.",w,ref,"acting")
@@ -110,7 +110,7 @@ func run():
 		for target in [LINE,{"table":"actors","id":unrigged}]:
 			fake.query=""
 			var rejected=await fake.request("Have them smile.",cast,target,"acting")
-			check(rejected.has("error") and not fake.query,"require rig on primary and alternate speakers")
+			check(rejected.has("ops"),"Keep expressions without a rig")
 			check("rig" in Model.prompt("Have them smile.",cast,target,"acting").to_lower(),"reject unrigged external targets")
 	var stale=Model._target(w,ACTOR,"acting").duplicate(true)
 	stale.record.name="Changed"

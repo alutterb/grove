@@ -100,6 +100,8 @@ func render(w:Dictionary,place:String,focus:Dictionary,minute:float=-1):
 	if not vp: return
 	cancel_transform()
 	preview_world=w
+	w=preload("res://runtime/playable.gd").world(w)
+	if not w.zones.has(place): place=w.start
 	var changing = place != zone or terrain_zone.get("terrain")!=w.zones[place].get("terrain")
 	terrain_zone = w.zones[place]
 	extent = Settings.extent(w)

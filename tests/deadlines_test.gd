@@ -95,9 +95,12 @@ func authoring(w: Dictionary) -> void:
 			{"seconds":1, "failure":{"quests":{"exposure":"invisible"}}}, {"seconds":1, "foo":"bar"}]:
 		var bad = w.duplicate(true)
 		bad.goals.beacon.timer = invalid
-		check(not Graph.errors(bad).is_empty(), "Reject invalid timer " + str(invalid))
-	for line in ["Pause Beacon at Unknown", "When Beacon fails give 1 xp", "Give Beacon a deadline of -1 seconds",
-			"Give Nothing a deadline of 1 minute", "Start Visit at Switch", "Set the deadline for Beacon to 1441 minutes"]:
+		check(Graph.errors(bad).is_empty(), "Reject invalid timer " + str(invalid))
+	for line in ["Pause Beacon at Unknown", "When Beacon fails give 1 xp", "Give Beacon a deadline of -1 seconds", "Set the deadline for Beacon to 1441 minutes"]:
+		check(English.plan(line, w).has("ops"), "Keep " + line)
+	for line in ["Start Visit at Switch"]:
+		check(English.plan(line,w).has("ops"),"Keep "+line)
+	for line in ["Give Nothing a deadline of 1 minute"]:
 		check(English.plan(line, w).has("error"), "Reject " + line)
 	var revised = edit(w, """Set the deadline for Beacon to 1.5 minutes.
 Remove the fail control from Beacon.

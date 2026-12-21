@@ -46,20 +46,20 @@ The next examples are individual edits. Select an actor to use `it` or `their` i
 
 | English request | What it controls |
 | --- | --- |
-| `Set Ada's body width to 118%.` | 80–125% of the chosen profile's width. |
-| `Set Ada's leg length to 96%.` | 90–110% of that profile's leg length. The torso compensates so height stays fixed. |
-| `Set Ada's rig height to 1.76 meters.` | Overall target height, 1.45–2.10 m. Boots and headwear can extend past this nominal height. |
+| `Set Ada's body width to 118%.` | Width relative to the chosen profile. |
+| `Set Ada's leg length to 96%.` | Leg length relative to the profile. The torso compensates so height stays fixed. |
+| `Set Ada's rig height to 1.76 meters.` | Overall target height in meters. Boots and headwear can extend past this nominal height. |
 | `Give Ada full detail.` | Choose full or simple geometry. Both use the same 17 bones, motion and gameplay collider. |
 | `Have Ada point with her left hand.` | Wave, point, salute or bow. Right hand by default. Bow uses both arms. Each motion loops. |
 | `Set Ada's motion hand to left.` | Change the active arm for a one-handed motion. |
-| `Set Ada's motion strength to 80%.` | Mix 25–100% of the gesture over the current pose. Lower strength can stop short of a target. |
-| `Set Ada's motion speed to 1.25x.` | 0.25–3×. At normal speed, each cycle lasts 2.5 seconds. |
+| `Set Ada's motion strength to 80%.` | Mix the gesture over the current pose. Lower strength can stop short of a target. |
+| `Set Ada's motion speed to 1.25x.` | At normal speed, each cycle lasts 2.5 seconds. |
 | `Copy the motion from Ada to Ivo.` | Copy the gesture and its settings. Ivo keeps his own rig dimensions, accessories, movement and dialogue. |
 | `Attach a red baton to Ivo's right hand.` | Batons and lanterns fit either hand. A new item replaces the existing one. |
 | `Attach a blue hat to Ada's head.` | Fit headwear to the head bone. |
 | `Attach a brown pack to Ada's back.` | Mount a pack on the spine. |
 | `Set Ada's accessory color to #34c4a8.` | Repurpose the current accessory. New items default to gold if the color is omitted. |
-| `Remove Ada's accessory.` | Free the attachment slot. A hand reaching for a prop must be free. |
+| `Remove Ada's accessory.` | Free the attachment slot. |
 | `Clear Ada's motion.` | Remove the gesture, retaining locomotion and dialogue reactions. |
 | `Reset Ada's leg length.` | Remove an override. Body width and detail can also be reset separately. |
 
@@ -75,12 +75,12 @@ The review omits terrain and other objects. Verify foot placement and reaching i
 
 | Request | Effect |
 | --- | --- |
-| `Set the triangle budget for Main to 50,000.` | Limit the sum of authored models in Main. |
-| `Cap Main at 40000 triangles.` | Change the limit. Valid limits are whole numbers from 1 to 1,000,000,000. |
+| `Set the triangle budget for Main to 50,000.` | Set a target for the triangle count in Main. |
+| `Cap Main at 40000 triangles.` | Change the target. |
 | `Set the triangle limit to 25000.` | Use the zone of the selection when the command starts, or the starting zone if none is selected. |
-| `Remove the triangle budget from Main.` | Stop enforcing a limit for Main. |
+| `Remove the triangle budget from Main.` | Clear the target for Main. |
 
-Every actor, enemy and prop counts once per placement, even if they share a mesh. Buildings include the roof. Clothing and attached items count. For a distance-dependent prop the budget takes the highest detail band. Generated landscape, effects, contact shadows, invisible collision shapes and alternate detail levels are excluded. These are design limits for starting zones. They do not predict the number of triangles drawn by a particular camera, memory consumption, draw calls or device performance.
+Every actor, enemy and prop counts once per placement, even if they share a mesh. Buildings include the roof. Clothing and attached items count. For a distance-dependent prop the budget takes the highest detail band. Generated landscape, effects, contact shadows, invisible collision shapes and alternate detail levels are excluded. These are estimates for starting zones. They do not predict the number of triangles drawn by a particular camera, memory consumption, draw calls or device performance.
 
 | First Light | Original | After simplifying Ivo |
 | --- | ---: | ---: |
@@ -90,7 +90,7 @@ Every actor, enemy and prop counts once per placement, even if they share a mesh
 | Receiver | 864 | 864 |
 | Whole zone | **14,664** | **12,108** |
 
-A full English batch is checked after all changes. If an edit exceeds a limit, the existing revision stays intact. In focused editing, a change inside a capped zone may read additional object pages to count that zone. The cache stays bounded. Publication verifies the budgets against the actual page contents. Editing limits, actors or multiple records requires the full editor.
+Triangle budgets guide review. You can save a zone above its budget.
 
 ## How motion transfer works
 

@@ -9,10 +9,6 @@ const PALETTE = {
 	"ceramic":Color("318e89"), "oak":Color("c48952"),
 	"linen":Color("dbc79d"), "basalt":Color("454552")
 }
-const RANGES = {
-	"seed":[0,65535], "tiles":[0.1,16], "rotation":[-360,360],
-	"relief":[0,2], "roughness":[0,1], "metallic":[0,1]
-}
 const MAPS = ["albedo","normal","roughness","metallic","ao"]
 const CACHE_PIXELS = 8 * 256 * 256
 static var _cache: Dictionary = {}
@@ -26,34 +22,27 @@ static func validate(value:Variant) -> String:
 		match key:
 			"pattern": pass
 			"when":
-				if not v is Dictionary or v.size()!=3 or not v.get("value") is bool or not v.get("flag") is String:
+				if not v is Dictionary or not v.get("value") is bool or not v.get("flag") is String:
 					return "A conditional finish requires a flag, Boolean value and alternate finish."
-				if not RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z").search(v.flag):
-					return "Use a valid flag ID for the conditional finish."
 				if not v.get("finish") is Dictionary or v.finish.has("when"):
 					return "Choose one alternate finish without nested conditions."
 				var problem := validate(v.finish)
 				if problem: return "Alternate finish. "+problem
 			"tint":
-				if not v is String or v.length()!=7 or not v.begins_with("#") or not Color.html_is_valid(v):
-					return "Use a six-digit hex finish tint such as #ffc899."
-			"mapping":
-				if not v is String or not v in ["uv","triplanar"]:
-					return "Use uv or triplanar mapping."
+				if not v is String or not Color.html_is_valid(v):
+					return "Use a hex finish tint such as #ffc899."
 			"resolution":
-				if not (v is int or v is float) or not (v == 64 or v == 128 or v == 256):
-					return "Choose a resolution of 64, 128 or 256 pixels."
-			_:
-				if not RANGES.has(key): return "Unknown finish field %s." % str(key)
-				var limits = RANGES[key]
-				if not (v is int or v is float) or not is_finite(v) or v < limits[0] or v > limits[1] or (key=="seed" and floorf(v)!=v):
-					return "Use a %s between %s and %s%s." % [key,limits[0],limits[1]," (whole number)" if key=="seed" else ""]
+				if not (v is int or v is float) or not is_finite(v) or v<2 or v*v>CACHE_PIXELS:
+					return "Finish image does not fit the texture cache."
+			"seed","tiles","rotation","relief","roughness","metallic":
+				if not (v is int or v is float) or not is_finite(v):
+					return "Nonnumeric finish field "+key+"."
 	return ""
 
 # CPU-only synthesis. Each call owns its noise source, scratch buffer and
 # images. The streaming worker never touches the legacy texture cache.
 static func images(spec: Dictionary, size: int) -> Dictionary:
-	if size not in [32,64,128,256,512] or validate(spec): return {}
+	if size<2 or size>CACHE_PIXELS or size*size>CACHE_PIXELS or validate(spec): return {}
 	var span := size-1
 	var pattern:String = spec.pattern
 	var body := Color.from_string(spec.get("tint",""),PALETTE[pattern])

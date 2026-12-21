@@ -89,10 +89,10 @@ Set `agents.textures` to `"provider": "gguf"` and `"model": "artist.gguf"` while
 | Deadlines | One goal's `timer` |
 | Partition | Project world-page settings in `partition` |
 | Atlas | Project texture streaming settings in `textures` |
-| General | All ten record tables, including [game scripts](SCRIPTS.md), and project settings, subject to validation |
+| General | All ten record tables, including [game scripts](SCRIPTS.md), and project settings, within role permissions |
 | Focus | Editor search, view, and preview controls in [Focused editor](FOCUSED_EDITING.md) |
 
-For broad edits, Grove sends the theme, relevant named records, and a bounded context sample to the model, then validates the full project graph before showing a preview. A valid edit can still break a quest design, so review the diff and check routes with **Project -> Tools -> Check routes** before saving.
+For broad edits, Grove sends the theme, relevant named records, and a bounded context sample to the model, then shows the proposed changes. A valid edit can still break a quest design, so review the diff and check routes with **Project -> Tools -> Check routes** before saving.
 
 ## Scoped edits by subsystem
 
@@ -104,7 +104,7 @@ For broad edits, Grove sends the theme, relevant named records, and a bounded co
 
 ## Limits and verification
 
-The GGUF bridge accepts up to 6,000 input tokens and aborts requests at 175 seconds; Ollama requests time out in Godot after 180 seconds (three minutes). Split large changes, select the target record first, and ask for one kind of edit per turn. Small models can invent IDs, add unknown fields, or emit invalid JSON; Grove rejects invalid proposals without changing the scene.
+Ollama requests time out after three minutes. The GGUF bridge accepts up to 6,000 input tokens and stops requests at 175 seconds. If a reply contains an unfamiliar field or a reference to a missing record, Grove keeps it in the preview.
 
 Run these offline checks from the project root (no real weights or Node packages required for the Godot scripts; Ollama checks use a test double):
 

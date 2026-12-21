@@ -46,9 +46,7 @@ static func _apply(c,place:String,patch:Dictionary,feature:String="",remove:bool
 		else:
 			pieces[index].merge(patch,true)
 		spec.features=pieces
-	var problem=Terrain.validate(spec,Settings.extent(c.draft))
-	if problem: c._fail(problem)
-	else: c._patch(ref,{"terrain":spec})
+	c._patch(ref,{"terrain":spec})
 	return true
 
 static func parse(c,s:String)->bool:

@@ -12,14 +12,14 @@ Set the page budget to 256 KiB
 
 Each setting can be changed independently. Specifying one setting also turns partitioning on. Repeating `Enable world partitioning` retains the current values. Numeric controls accept whole numbers.
 
-| English example | Default | Range | Effect |
-| --- | --- | --- | --- |
-| `Partition the world.` | Off | On or off | Store one manifest with its associated pages. |
-| `Use 48-meter partitions.` | 32 m | 8–256 m | Group full prop records by zone and square on the X/Z plane. Smaller squares can localize edits but create more files. |
-| `Cache 12 world pages.` | 8 pages | 1–64 pages | Bound the running game's cache of decoded prop pages. Active objects and shared records also use memory. |
-| `Prefetch 2 partition rings.` | 1 ring | 0–4 rings | Read nearby pages ahead of movement. Zero turns off speculative reads. |
-| `Set the page budget to 256 KiB.` | 512 KiB | 64–4,096 KiB | Target an encoded page size. A record stays whole, even if it exceeds the target. One KiB equals 1,024 bytes. |
-| `Show partition stats.` | Hidden | Show or hide | Show the partition monitor during play. `Hide partition stats.` turns it off without changing page settings. |
+| English example | Default | Effect |
+| --- | --- | --- |
+| `Partition the world.` | Off | Store one manifest with its associated pages. |
+| `Use 48-meter partitions.` | 32 m | Group full prop records by zone and square on the X/Z plane. Smaller squares can localize edits but create more files. |
+| `Cache 12 world pages.` | 8 pages | Bound the running game's cache of decoded prop pages. Active objects and shared records also use memory. |
+| `Prefetch 2 partition rings.` | 1 ring | Read nearby pages ahead of movement. Zero turns off speculative reads. |
+| `Set the page budget to 256 KiB.` | 512 KiB | Target an encoded page size. A record stays whole, even if it exceeds the target. One KiB equals 1,024 bytes. |
+| `Show partition stats.` | Hidden | Show the partition monitor during play. `Hide partition stats.` turns it off without changing page settings. |
 | `Disable world partitioning.` | — | — | Return to one document and clear overrides. |
 
 To watch page use, add `Show the partition monitor.` or `Show partition stats.` to a brief and play the applied revision. `Hide the partition monitor.` leaves the cache and prefetch settings in place. Hiding the monitor in a single-file world leaves it untouched.
@@ -52,7 +52,7 @@ After [configuring a model](MODELS.md), send explicit world assignments as a tea
 @partition world: Show the partition monitor during play.
 ```
 
-For a single request in the prompt bar, select the current zone or the world and start the prompt with `@partition`. The specialist's entry in [grove.agents.json](../grove.agents.json) defines its model and system prompt. It proposes one English instruction for storage settings only. The local compiler checks ranges, merges the setting into the full configuration, and rejects attempts to change simulation, object records or file paths. Approve the proposed values after review. Free phrasing may require a retry.
+For a single request in the prompt bar, select the current zone or the world and start the prompt with `@partition`. The specialist's entry in [grove.agents.json](../grove.agents.json) defines its model and system prompt. It proposes one English instruction for storage settings only. The local compiler merges the setting into the full configuration, and rejects attempts to change simulation, object records or file paths. Approve the proposed values after review. Free phrasing may require a retry.
 
 A team brief can combine independent page settings. Conflicting values for the same control stop the preview. To resolve a conflict, explicitly add `Keep the first proposal for partition.cache.` or `Keep the last proposal for partition.cache.` to the brief. The other controls are `partition.size`, `partition.prefetch`, `partition.page_kib` and `partition.monitor`. Use `partition` for conflicting on/off instructions.
 

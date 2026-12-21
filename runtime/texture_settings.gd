@@ -5,7 +5,6 @@ extends RefCounted
 const DEFAULTS={"size":128,"layers":4,"budget_kib":2048,"radius":40.0,"uploads":2,"compression":"zstd","monitor":false}
 const Tile=preload("res://runtime/texture_tile.gd")
 const SIZES=Tile.SIZES
-const RANGES={"layers":[1,16],"budget_kib":[16,65536],"radius":[1,8192],"uploads":[1,16]}
 
 static func config(w:Dictionary)->Dictionary:
 	var cfg=DEFAULTS.duplicate()
@@ -23,7 +22,7 @@ static func validate(value:Variant,check_fit:=true)->String:
 	if not value is Dictionary: return "Supply texture streaming settings as an object."
 	for key in value:
 		var field=value[key]
-		if not key is String or not DEFAULTS.has(key): return "Unknown texture setting "+str(key)+"."
+		if not key is String or not DEFAULTS.has(key): continue
 		if key=="monitor":
 			if not field is bool: return "Show or hide texture stats with a Boolean."
 		elif key=="compression":
@@ -32,13 +31,10 @@ static func validate(value:Variant,check_fit:=true)->String:
 			if not (field is int or field is float) or not is_finite(field) or field<32 or field>256 or field!=floorf(field) or int(field) not in SIZES:
 				return "Choose a texture resolution of 32, 64, 128 or 256 pixels."
 		else:
-			var limits=RANGES[key]
-			if not (field is int or field is float) or not is_finite(field) or field<limits[0] or field>limits[1] or (key!="radius" and field!=floorf(field)):
-				match key:
-					"layers":return "Choose 1 to 16 whole layers per texture atlas."
-					"budget_kib":return "Choose a whole texture budget from 16 to 65,536 KiB."
-					"uploads":return "Upload 1 to 16 whole textures per frame."
-					"radius":return "Stream textures within 1 to 8,192 meters."
+			if not (field is int or field is float) or not is_finite(field):
+				return "Nonnumeric texture setting "+key+"."
+			if key in ["uploads","layers"] and int(field)<1:
+				return "Streaming needs space to upload a layer."
 	var size=int(value.get("size",DEFAULTS.size))
 	var need=minimum_kib(size)
 	if check_fit and value.get("budget_kib",DEFAULTS.budget_kib)<need:

@@ -30,7 +30,7 @@ func _run() -> void:
 		if stem == "glass_choir":
 			await _puzzle()
 		else:
-			_check(not compiled.repairs.is_empty(), "Test the return route added during repair")
+			_check(compiled.world.props.has("fen_to_jetty"),"Test the explicit return route")
 			await _delivery()
 		_cleanup()
 		game.free()

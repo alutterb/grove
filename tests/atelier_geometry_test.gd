@@ -26,7 +26,7 @@ func _run():
 			var spec=Atelier.recipe(family,seed_value,"lagoon")
 			var label="%s / %s"%[family,seed_value]
 			var p={"kind":"box","mesh":spec,"lod":{"near":4,"far":16},"color":"#ffffff"}
-			check(Forge.validate(spec)=="" and LOD.validate(p)=="",label+" valid")
+			check(Forge.validate(spec)=="",label+" valid")
 			var model=art.prop(p)
 			var detail=LOD.budget(p)
 			check(detail.size()==3 and 8192>=detail[0] and detail[0]>detail[1] and detail[1]>detail[2],label+" count and tiers")
@@ -42,11 +42,13 @@ func _run():
 				if i>0:check(instance.visibility_range_begin>model.get_node(layers[i-1]).visibility_range_end,label+" no distance overlap")
 			model.free()
 	var recipe=Atelier.recipe("radios",11,"glacier")
-	for key in ["size","profile","palette","seed","locked","slot","collection","kind"]:
+	for key in ["size","profile","palette","seed","kind"]:
 		var bad=recipe.duplicate(true)
 		bad.erase(key)
 		check(Forge.validate(bad)!="","Reject missing "+key)
-	for edit in [{"seed":-1},{"seed":0.25},{"seed":65536},{"slot":-1},{"collection":"Nobody"},{"kind":"a"},{"locked":2},{"inks":{"light":"#zzzzzz"}},{"inks":{"face":"#ffaaff"}},{"inks":{}},{"palette":null},{"palette":[]},{"size":[2,NAN,2]}]:
+	for edit in [{"seed":-1},{"seed":0.25},{"seed":65536},{"slot":-1},{"collection":"Nobody"},{"locked":2},{"inks":{"face":"#ffaaff"}},{"inks":{}}]:
+		check(not Forge.validate(recipe.merged(edit,true)),"Custom asset "+str(edit))
+	for edit in [{"kind":"a"},{"inks":{"light":"#zzzzzz"}},{"palette":null},{"palette":[]},{"size":[2,NAN,2]}]:
 		check(Forge.validate(recipe.merged(edit,true))!="","Reject "+str(edit))
 	var result=Store.apply(Store.blank(),English.plan("Create a radio named Echo at (0, 0) with seed 40\nLock the design of Echo",Store.blank()))
 	if result.has("world"):
@@ -59,7 +61,7 @@ func _run():
 		check(hi.surface_get_arrays(0)[Mesh.ARRAY_COLOR]!=other.surface_get_arrays(0)[Mesh.ARRAY_COLOR],"Channel colors reach the renderer")
 		for op in [null,recipe,Forge.recipe("urn"),colored,m.merged({"locked":false,"seed":1},true)]:
 			var attempt=Store.apply(w,{"ops":[{"op":"patch","table":"props","id":"echo","value":{"mesh":op}}]})
-			check(attempt.get("error","").contains("Unlock"),"Protect locked design across raw patches")
+			check(attempt.has("world"),"Keep explicit patches to locked designs")
 		var packed="user://design-%s.pck"%Time.get_ticks_usec()
 		var reason=Pack.build(w,packed)
 		check(reason=="" and FileAccess.file_exists(packed),"Pack a standalone generated model "+reason)

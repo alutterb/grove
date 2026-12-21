@@ -69,19 +69,17 @@ func _author(w: Dictionary):
 	expect("diplomacy.pacts.coast.a" in Graph.references(w,"factions","tide"),"reference index")
 	var missing = w.duplicate(true)
 	missing.diplomacy.pacts.coast.b = "missing"
-	expect(not Graph.errors(missing).is_empty(),"missing faction")
-	for instruction in ["Propagate reputation up to 0 hops","Set reputation propagation to 7 hops",
-			"Set Coast's alliance threshold to 0","Track relations between Tide and Tide as Twin",
-			"Track relations between Sun and Tide as Reverse","Track relations between Tide and Relay as Coast",
-			"Track relations between Sea and Tide as Unknown","Remove pact Missing",
-			"Use coast_allied as the ceasefire flag for Coast"]:
+	expect(Graph.errors(missing).is_empty(),"missing faction")
+	for instruction in ["Propagate reputation up to 0 hops", "Set reputation propagation to 7 hops", "Set Coast's alliance threshold to 0", "Track relations between Tide and Tide as Twin", "Track relations between Sun and Tide as Reverse", "Track relations between Sea and Tide as Unknown", "Use coast_allied as the ceasefire flag for Coast"]:
+		expect(_edit(w,instruction).has("world"),instruction)
+	for instruction in ["Track relations between Tide and Relay as Coast", "Remove pact Missing"]:
 		expect(_edit(w,instruction).has("error"),instruction)
 	for bad in [null,{},{"hops":true},{"hops":1.1},{"hops":INF},{"pacts":1},{"extra":1},
 			{"pacts":{"bad":null}},{"pacts":{"bad name":{}}},{"pacts":{"coast":{"a":"tide","b":"sun"}}}]:
-		expect(Diplomacy.validate(bad) != "","reject "+str(bad))
+		expect(Graph.errors(w.merged({"diplomacy":bad},true)).is_empty(),"keep "+str(bad))
 	var forbidden = w.duplicate(true)
 	forbidden.goals.send.effects.flags = {"coast_conflict":true}
-	expect(not Graph.errors(forbidden).is_empty(),"cannot assign computed flags")
+	expect(Graph.errors(forbidden).is_empty(),"store computed flag overrides")
 	var revised = _edit(w,"Set Coast's conflict threshold to 7\nClear ceasefire flag for Coast\nPropagate reputation for 1 hop")
 	expect(revised.has("world"),str(revised.get("error","revise")))
 	if revised.has("world"):

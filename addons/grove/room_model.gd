@@ -43,14 +43,13 @@ static func query(text:String,w:Dictionary,scope:Dictionary)->String:
 	var task="""Design an original walkable room around the selected cube. Match the user's request and art direction. Include only the items the designer names. Match the requested counts. Add other items only if the designer asks you to furnish or decorate the room. Give each item its own entry, including repeats. Keep a clear route from each door.
 Return only JSON in this format. Replace the example with your design.
 {"room":{"type":"room","name":"Signal House","style":"gallery","doors":["front"],"windows":true,"roof":true,"floor_finish":"stone","wall_finish":"plain","items":[{"kind":"desk","name":"Corner desk","pos":[-2,-2],"yaw":0},{"kind":"chair","name":"Swivel chair","pos":[-2,-1],"yaw":180,"color":"#39597e"}]}}
-Grove retains the selected ID, position, yaw, zone and elevation. Omit all IDs, world coordinates and operations. Type can describe any setting. Styles are studio, workshop, gallery or lodge. Choose finishes from wood, stone, brick, metal, marble or plain. Add width and depth (4 to 64 metres) and rise (2.6 to 12) when sizing the room. Otherwise omit dimensions for the existing box_size [width,height,depth] times scale or a 12 by 10 room with rise 4 for a blank cube. Doors are unique sides from front, right, back, left.
-List up to 64 items. Use [] if the designer asks for an empty room or names no items and does not ask for furnishings. Omit items only if the designer invites you to furnish the room with a built-in layout (%s). Each item requires kind. Optional name up to 80 characters, pos [x,z] in metres from the room centre (+x right, +z front), yaw in degrees (0 faces front, 90 right), scale 0.15 to 5, color #rrggbb. Keep footprints inside walls, clear of doors and one another. Omit pos for automatic placement.
+Room settings include style, floor_finish, wall_finish, width, depth, rise and doors. The selected object supplies the origin. Each item can have a kind, name, local pos [x,z] in metres (+x right, +z front), yaw in degrees, scale and color. Omit pos for automatic placement. Omit items to use a built-in layout (%s).
 Furniture footprints [width,depth] in metres: """ % ", ".join(Design.LAYOUTS.keys())
 	if selected.has("room_id"):
-		task="""Replace only the selected furnishing. Return JSON like {"item":{"kind":"desk","name":"Drawing desk"}}. Match the user's description. Keep position, room, ID and connections implicit. Never include pos, IDs or operations. Optional color #rrggbb, scale 0.15 to 5, yaw in degrees if requested.
+		task="""Replace only the selected furnishing. Return JSON like {"item":{"kind":"desk","name":"Drawing desk"}}. Match the user's description. The current item supplies position, room, ID and connections. Optional color #rrggbb, scale, yaw in degrees if requested.
 Furniture footprints [width,depth] in metres: """
 	task+=JSON.stringify(dimensions)+"\nOther kinds: "+", ".join(Design.Nav.SIZE.keys())+". A box may have size [width,height,depth] in metres.\n"
-	task+='For a custom object use kind assembly, a name, size [width,height,depth] in metres (0.1 to 12 each) and a parts array. Optional inks override individual channels, e.g. {"body":"#8acbd1","trim":"#354a67"}. Apply these rules within each assembly only: '+Assembly.DIRECTIONS
+	task+='For a custom object use kind assembly, a name, size [width,height,depth] in metres and a parts array. Optional inks override individual channels, e.g. {"body":"#8acbd1","trim":"#354a67"}. The renderer understands these assembly fields. '+Assembly.DIRECTIONS
 	return task+"\nSelection: "+JSON.stringify(anchor)+"\nArt direction: "+JSON.stringify(w.get("theme",{}))+"\nRequest: "+text
 
 static func plan(reply:Dictionary,w:Dictionary,scope:Dictionary)->Dictionary:
@@ -62,17 +61,13 @@ static func plan(reply:Dictionary,w:Dictionary,scope:Dictionary)->Dictionary:
 		return {"error":"Return one design inside the %s field."%field}
 	var room={"items":[reply.item.duplicate(true)]} if replace else reply.room.duplicate(true)
 	var items=room.get("items",[])
-	if not items is Array or items.size()>Design.MAX_ITEMS:return {"error":"List up to %d room items."%Design.MAX_ITEMS}
+	if not items is Array:return {"error":"Supply an array of room items."}
 	for item in items:
-		if not item is Dictionary or item.has("mesh"):return {"error":"Describe each furnishing using kind or named parts."}
-		if item.get("kind")!="assembly":continue
-		# Build recipes here so models cannot supply asset data, external paths,
-		# arbitrary metadata, or collection membership through the mesh field.
-		if not item.get("parts") is Array or item.parts.size()<2 or item.parts.size()>12:
-			return {"error":"Use 2 to 12 named parts for a custom furnishing."}
+		if not item is Dictionary:return {"error":"Supply a room item record."}
+		if item.get("kind")!="assembly" or not item.get("parts") is Array: continue
 		var mesh=Assembly.Atelier.recipe("assembly",0,"dune")
-		mesh.size=item.get("size")
-		mesh.design={"title":item.get("name"),"parts":item.parts}
+		if item.has("size"): mesh.size=item.size
+		mesh.design={"title":item.get("name","Assembly"),"parts":item.parts}
 		mesh.collision={"mode":"fitted","level":0}
 		if item.has("inks"):mesh.inks=item.inks
 		item.erase("inks")
@@ -80,7 +75,6 @@ static func plan(reply:Dictionary,w:Dictionary,scope:Dictionary)->Dictionary:
 		item.erase("parts")
 		item.kind="box"
 		item.mesh=mesh
-	# The shared compiler validates custom geometry before fitting each item.
 	if replace:
 		var patch=Design.item_patch(prop,items[0])
 		if patch.has("error"):return patch

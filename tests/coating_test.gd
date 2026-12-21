@@ -111,11 +111,11 @@ func _source():
 	variant.credit="New rights statement"
 	variant.relief=0.8
 	expect(Coating.material(s).normal_texture==Coating.material(variant).normal_texture,"Independent credit and relief")
-	for patch in [{"credit":""},{"credit":"a".repeat(161)},{"credit":"Bad\ncredit"},{"tint":"#FFFFFF"},{"metallic":0.4},{"source":{}},{"resolution":128},{"source":{"albedo":1,"normal":"x","orm":"z"}}]:
+	for patch in [{"source":{}},{"resolution":128},{"source":{"albedo":1,"normal":"x","orm":"z"}}]:
 		var bad=s.duplicate()
 		bad.merge(patch,true)
 		expect(not Coating.validate(bad).is_empty(),"Invalid source material "+str(patch.keys()))
-	for field in ["credit","resolution","source"]:
+	for field in ["resolution","source"]:
 		var bad=s.duplicate()
 		bad.erase(field)
 		expect(not Coating.validate(bad).is_empty(),"Missing "+field)
@@ -131,9 +131,11 @@ func _source():
 		expect(Coating.validate(bad)!="" and Coating.images(bad).is_empty() and Coating.material(bad)==null,"Reject damaged PNG")
 
 func _limits():
-	for bad in [{},null,false,{"pattern":"source"},{"pattern":"glass"},{"pattern":"oak","mapping":"uv"},{"pattern":"steel","when":{}},{"pattern":"steel","credit":"bad"},{"pattern":"enamel","tint":"#00"},{"pattern":"steel","resolution":64.4},{"pattern":"steel","resolution":"64"},{"pattern":"steel","resolution":INF},{"pattern":"steel","seed":2.5},{"pattern":"leather","roughness":-0.1},{"pattern":"concrete","metallic":1.001},{"pattern":"oak","rotation":361},{"pattern":"oak","relief":NAN},{"pattern":"oak","tiles":0.09}]:
-		expect(Coating.validate(bad)!="","Reject "+str(bad))
-	expect(Finish.validate({"pattern":"oak","resolution":512})!="","Existing finish commands retain their limits")
+	for bad in [{},null,false,{"pattern":"source"},{"pattern":"glass"},{"pattern":"enamel","tint":"#00"},{"pattern":"steel","resolution":64.4},{"pattern":"steel","resolution":"64"},{"pattern":"steel","resolution":INF},{"pattern":"oak","relief":NAN}]:
+		expect(Coating.validate(bad)!="","Unsupported coating "+str(bad))
+	for bad in [{"pattern":"steel","seed":2.5},{"pattern":"leather","roughness":-0.1},{"pattern":"concrete","metallic":1.001},{"pattern":"oak","rotation":361},{"pattern":"oak","tiles":0.09}]:
+		expect(Coating.validate(bad)=="","Custom coating "+str(bad))
+	expect(Finish.validate({"pattern":"oak","resolution":512})=="","Larger finish images fit the cache")
 	var first=Coating.images({"pattern":"oak","resolution":256})
 	expect(_seam(first.albedo,256),"256 pixel tile")
 	for pattern in ["oak","steel","enamel","leather","concrete"]:

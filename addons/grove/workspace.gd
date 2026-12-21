@@ -5,12 +5,10 @@ extends RefCounted
 const RoomGroup = preload("res://addons/grove/room_group.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const Parts = preload("res://runtime/partitions.gd")
-const Limits = preload("res://addons/grove/limits.gd")
 const Recovery=preload("res://addons/grove/recovery.gd")
 const WORLD = "res://world/game.json"
 const MAX_BYTES = 16777216
 const LIMIT = 24
-const GLOBALS = ["title","theme","start","spawn","modules","simulation","builds","localization","lore","memory","components","bindings","saves","exchange","diplomacy","partition","textures","spawn_elevation"]
 const REMOVABLE = {"dialogue":["translations","variants","expression"],"actors":["speed","elevation","schedule","reaction","rig","voice","mind","expression"],"goals":["timer"],"factions":["links","drift"],
 	"zones":["terrain","triangle_limit"],"props":["box_size","room_id","texture","solid","mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics"],"items":["weapon"]}
 var path: String
@@ -43,8 +41,6 @@ static func _load(source:String) -> Dictionary:
 	if loaded.has("error"): return loaded
 	var errors=Graph.errors(loaded.world)
 	if errors: return {"error":"\n".join(errors)}
-	var issue=Limits.full(loaded.world)
-	if issue: return {"error":issue}
 	return loaded
 
 static func read_world(source:String) -> Dictionary:
@@ -76,26 +72,7 @@ func open() -> String:
 	failure = ""
 	return ""
 
-# Validate the entire candidate after resolving the batch. A single instruction
-# can refer to a speaker, destination, or quest created later in the same batch.
-# A design lock guards the generator recipe through all ordinary patch paths.
-# An explicit unlock is a separate operation. Generic placement, links and
-# material overrides remain independent of the underlying design.
-static func design_change(obj:Dictionary,patch:Dictionary)->String:
-	var before=obj.get("mesh")
-	if not before is Dictionary or before.get("profile")!="atelier" or before.get("locked")!=true or not patch.has("mesh"):return ""
-	var candidate=before.duplicate(true)
-	candidate.locked=false
-	if patch.mesh==candidate or patch.mesh==before:return ""
-	return "Unlock the design of "+str(obj.get("name","this asset"))+" before changing its mesh."
-
 static func merge_record(record:Dictionary,tab:String,patch:Dictionary):
-	# Drop geometry-specific settings when replacing the object's shape.
-	if tab=="props":
-		var box=patch.get("kind",record.get("kind"))=="box"
-		var mesh=patch.get("mesh",record.get("mesh"))!=null
-		if not box or mesh:record.erase("box_size")
-		if not box or not mesh:record.erase("solid")
 	record.merge(patch.duplicate(true),true)
 	for key in REMOVABLE.get(tab,[]):
 		if patch.has(key) and patch[key]==null:record.erase(key)
@@ -120,14 +97,14 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 		if not edit is Dictionary or not edit.get("op") in ["put","patch","remove","project"]:
 			return {"error":at + "Unsupported operation."}
 		var v = edit.get("value")
-		if edit.op != "remove" and (not v is Dictionary or v.is_empty()):
-			return {"error":at + "Supply a nonempty record."}
+		if edit.op != "remove" and (not v is Dictionary):
+			return {"error":at + "Supply a record."}
 		if edit.op == "project":
 			if edit.size() != 2:
 				return {"error":at + "Project takes a value only."}
 			for key in v:
-				if key not in GLOBALS:
-					return {"error":at + "Unsupported project field."}
+				if key in Graph.TABLES or key in ["version","format","migrations"]:
+					return {"error":at + "Use record operations for tables. Grove manages the file version and migrations."}
 			w.merge(v.duplicate(true),true)
 			for key in ["simulation","builds","localization","lore","memory","components","bindings","saves","exchange","diplomacy","partition","textures","spawn_elevation"]:
 				if v.has(key) and v[key]==null: w.erase(key)
@@ -147,16 +124,8 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 		elif not items.has(id):
 			return {"error":at + "Unknown record " + tab + "." + id + "."}
 		elif edit.op == "remove":
-			if tab=="props" and RoomGroup.is_room(items[id]):
-				# Deleting a shell must never silently delete its contents.
-				for child in RoomGroup.members(w,id):items[child].erase("room_id")
 			items.erase(id)
 		else:
-			if tab=="props":
-				var blocked=design_change(items[id],v)
-				if blocked:return {"error":at+blocked}
-				for change in RoomGroup.children(w,id,v):
-					items[change.id].merge(change.value,true)
 			merge_record(items[id],tab,v)
 	return verify(w)
 
@@ -164,8 +133,6 @@ static func verify(w:Dictionary) -> Dictionary:
 	var broken = Graph.errors(w)
 	if broken.size() > 0:
 		return {"error":"\n".join(broken)}
-	var issue=Limits.full(w)
-	if issue: return {"error":issue}
 	if w.has("partition"):
 		var problem=Parts.check(w)
 		if problem: return {"error":problem}
@@ -173,8 +140,9 @@ static func verify(w:Dictionary) -> Dictionary:
 
 static func compare(a:Dictionary,b:Dictionary) -> Array:
 	var changes = []
-	for k in GLOBALS+["migrations"]:
-		if a.get(k) != b.get(k):
+	for k in a.merged(b):
+		if k in Graph.TABLES: continue
+		if a.has(k)!=b.has(k) or a.get(k) != b.get(k):
 			changes.append({"record":"World","field":k,"before":a.get(k),"after":b.get(k)})
 	for table in Graph.TABLES:
 		for id in a.get(table,{}):
@@ -189,7 +157,7 @@ static func compare(a:Dictionary,b:Dictionary) -> Array:
 			for key in rhs:
 				if key not in fields: fields.append(key)
 			for key in fields:
-				if lhs.get(key) != rhs.get(key):
+				if lhs.has(key)!=rhs.has(key) or lhs.get(key) != rhs.get(key):
 					changes.append({"record":record,"field":key,"before":lhs.get(key),"after":rhs.get(key)})
 		for id in b.get(table,{}):
 			if not a.get(table,{}).has(id):
@@ -204,8 +172,6 @@ static func encode(w:Dictionary) -> String:
 static func _validated_bundle(w:Dictionary) -> Dictionary:
 	var errors=Graph.errors(w)
 	if errors: return {"error":"\n".join(errors)}
-	var issue=Limits.full(w)
-	if issue: return {"error":issue}
 	# prepare checks the same limits as check, while retaining the page
 	# bytes. Avoid compiling a large project twice on every commit.
 	return bundle(w)

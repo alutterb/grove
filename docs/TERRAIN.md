@@ -34,8 +34,8 @@ Each name identifies a feature within its zone. With a zone selected, you can le
 - Coordinates are `(X, Z)` in meters. Hills add height and basins subtract it, tapering smoothly to zero at the radius. Overlapping hills and basins add together.
 - Pads apply after hills and basins. Each pad sets the grid points inside the radius to an absolute elevation. Its outer edge blends back into the surroundings over 55% of its radius or 2 m, whichever is greater. The last pad wins where interiors overlap. Leave at least 1.5 grid intervals between a building’s furthest corner and the pad edge to allow for interpolation.
 - Choose `meadow`, `snow`, `canyon`, `heath` or `dune`. A patch covers the inner 65% of its radius and blends over the remainder. Later paint overlays earlier paint. The zone biome sets the atmosphere and distant ridges. The game’s mood still affects the light and sky.
-- Walking slope defaults to 40° for terrain and accepts 5–45°. This sets the player’s floor angle and the slope limit for [navigation](NAV_TILES.md). Widen a steep hill or lower the pad if walkers cannot reach the summit.
-- A zone accepts up to 64 features. Heights and depths range from 0 to 64 m. Pads can also sit below zero. Final ground heights are capped at ±64 m. Feature centers must lie inside the playable square. Radii range from one grid interval to twice the zone extent.
+- Walking slope defaults to 40°. It sets the player’s floor angle and affects navigation.
+- Heights, depths and radii use meters.
 - The default extent is ±45 m. To build farther out, use `Enable streaming` and `Set the world extent to 1024 meters` before adding features. The grid interval is the extent divided by 128, rounded up to the next whole meter. This gives 1 m at ±45 m and 8 m at ±1,024 m. On large maps, use radii spanning several grid intervals. Small edits between vertices may have little visible effect.
 - Repainting an existing surface can preserve a [save migration](MIGRATION.md). Adding or removing terrain, changing its geometry, spacing or walking slope requires a new run.
 

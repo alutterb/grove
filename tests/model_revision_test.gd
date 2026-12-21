@@ -114,12 +114,12 @@ func room():
 	check(not screen.live_reply.visible and not field.visible and field.text=="","Clear stream and note after success")
 
 	var second = screen.pending
-	provider.reply = {"room":{"items":[{"kind":"chair","pos":[90,90]}]}}
+	provider.reply = {"room":[]}
 	field.button.pressed.emit()
 	field.text = "Only one machine."
 	field.button.pressed.emit()
 	await process_frame
-	check(is_same(screen.pending,second) and field.visible and field.text=="Only one machine.","Invalid room keeps the preview and editable note")
+	check(is_same(screen.pending,second) and field.visible and field.text=="Only one machine.","Malformed reply keeps the preview and editable note")
 	check(not screen.apply_btn.disabled and not field.button.disabled,"Re-enable review after failure")
 	var single = darker.duplicate(true)
 	single.room.items.pop_back()

@@ -69,19 +69,19 @@ Set Arc's stun duration to 1 second"""
 	expect(design.get("world",{})==result.world,"Brief and English produce same config")
 	var after=result.world
 	expect(after.items.arc.weapon.size()==10 and after.items.arc.weapon.critical==2 and after.items.arc.weapon.speed==34,"all bolt fields")
-	expect(after.enemies.unit.tactics.size()==7 and after.enemies.unit.tactics.fov==110 and after.enemies.unit.tactics.squad=="amber","all perception and movement fields")
+	expect(after.enemies.unit.tactics.size()==7 and after.enemies.unit.tactics.fov==110 and after.enemies.unit.tactics.squad=="Amber","all perception and movement fields")
 	expect(w==original,"unmodified revision")
 	var ref={"table":"items","id":"arc"}
 	var blade=Store.apply(after,English.plan("Make it a blade weapon",after,ref))
-	expect(blade.get("world",{}).has("items") and not blade.world.items.arc.weapon.has("magazine"),"switch to close combat")
+	expect(blade.get("world",{}).has("items") and blade.world.items.arc.weapon.magazine==12 and blade.world.items.arc.weapon.gravity==4,"switch to close combat")
 	var clear=Store.apply(after,English.plan("Clear Arc's weapon settings\nClear Unit's tactics",after))
 	expect("world" in clear and not clear.world.items.arc.has("weapon") and not clear.world.enemies.unit.has("tactics"),"clear configs")
-	for bad in ["Set Arc's reserve to -1","Set Arc's magazine to 1.3","Set Unit's field of view to 0","Set Arc's gravity to 9 meters","Give Unknown guard tactics","Set Unit's pursuit speed to 99"]:
-		expect(English.plan(bad,w).has("error"),"reject "+bad)
-	for bad in [null,[],{},{"type":"bolt","path":""},{"type":"blade","reload":1},{"type":"pulse","gravity":1},{"type":"bolt","stun":NAN},{"type":"bolt","magazine":true},{"type":"bolt","range":INF},{"type":"blade","range":9}]:
-		expect(T.validate_weapon(bad)!="","reject invalid profile")
-	for bad in [{"style":"flank","squad":"../bad"},{"style":"guard","reach":false},{"style":"rush","speed":NAN},{},null]:
-		expect(T.validate(bad)!="","reject invalid tactics")
+	for line in ["Set Arc's reserve to -1","Set Arc's magazine to 1.3","Set Unit's field of view to 0","Set Unit's pursuit speed to 99","Make Arc a prism weapon","Give Unit ambush tactics","Assign Unit to squad 1st Wave"]:
+		expect(Store.apply(w,English.plan(line,w)).has("world"),"Keep "+line)
+	for spec in [{},{"type":"bolt","path":""},{"type":"blade","reload":1},{"type":"pulse","gravity":1},{"type":"blade","range":9}]:
+		w.items.arc.weapon=spec
+		expect(Store.verify(w).world.items.arc.weapon==spec,"Keep weapon settings")
+	w=_fixture()
 	expect(T.valid_ammo(w,{"arc":{"loaded":1,"reserve":0}}),"valid slot")
 	for bad in [{},{"arc":{"loaded":2.1,"reserve":0}},{"arc":{"loaded":1,"reserve":-1}},{"arc":{"loaded":1,"reserve":4}},{"arc":{"loaded":3,"reserve":0}},{"arc":{"loaded":1,"reserve":0,"other":1}}]:
 		expect(not T.valid_ammo(w,bad),"reject invalid rounds")

@@ -54,10 +54,10 @@ Try `Record fact alternate: Ada's home is "Tarn" from zones.main.name on branch 
 
 ## Supported references and safeguards
 
-- Use up to 30,000 stable fact IDs in a single file or a [partitioned world](PARTITION_STORE.md). Fact and branch IDs start with a lowercase letter and contain up to 48 lowercase letters, digits or underscores. Field names support 80 characters, values 320, aliases 100 and exception reasons 240.
-- Subjects are records from any standard world table. Supported text paths are `actors.ID.role`, `props.ID.text`, `dialogue.ID.text` and `zones.ID.description`, `items.ID.description` or `quests.ID.description`. Sources may also cite the name of a record with a name. The source field must contain text.
-- Each fact supports 16 aliases and 32 dependent fields. A template has exactly one `{value}` and at most 1,000 characters. One field can have only one owner. Use distinct lines for different branches. Adding or changing a binding explicitly writes its proposed text. The project review shows all edits.
-- Missing referenced records fail validation. A source fingerprint covers the record path and text. The compiler can detect a revision but cannot prove the source is truthful. The confirmation command acknowledges the new wording. It does not infer the new fact value.
+- Each fact has an ID. A branch groups facts about one version of the story.
+- Subjects are records from any standard world table. Supported text paths are `actors.ID.role`, `props.ID.text`, `dialogue.ID.text` and `zones.ID.description`, `items.ID.description` or `quests.ID.description`. Sources may also cite the name of a record with a name.
+- A template can include `{value}` to display the fact value.
+- Deleting a source leaves the reference in the fact. Its fingerprint records the source path and text.
 - Two active assertions conflict when their subject and normalized field match, their dates overlap, their branches are compatible and their normalized values differ. Comparison ignores letter case and repeated spaces. The sweep reports a conflicting witness per new interval, capped at 100 diagnostics. Separate words such as “birthplace” and “home” remain distinct fields.
 - Repairs follow one layer of declared text bindings. If a changed line supports another assertion, review its new source before repairing that assertion. Runtime choices and clocks need separate gameplay rules. Changing a branch label alone does not change the scene a player sees. Review translations and rebuild any recorded lines affected by changed dialogue.
 

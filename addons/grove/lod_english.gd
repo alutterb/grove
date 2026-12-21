@@ -12,9 +12,7 @@ static func _change(c,label:String,spec:Variant)->bool:
 		return true
 	var draft=prop.duplicate()
 	draft.lod=spec
-	var issue=LOD.validate(draft)
-	if issue: c._fail(issue)
-	else: c._patch(ref,{"lod":spec})
+	c._patch(ref,{"lod":spec})
 	return true
 
 static func parse(c,s:String)->bool:

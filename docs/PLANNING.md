@@ -9,16 +9,16 @@ Once a plan is applied, protect the trip in future revisions by adding `Complete
 1. Open `project.godot` in desktop Godot 4.8 and choose the **Grove** tab. If you are in the focused object editor, enter `Use full editing.`
 2. Choose **Project → Plan & test · Return Signal**. This only fills the text box. Edit names, colors, locations or the time limit to change the proposal.
 3. Click **Plan & test**. Grove checks the rules, then launches a private Godot player. The project stays editable after you choose **Revise** or **Discard**.
-4. In **Plan**, select sentence 1. Its instructions depend on two objects, so the planner builds the route and objects first. In **Playtests**, choose **Return Signal** to inspect actual interactions. Select **All changes** to inspect the exact records.
+4. In **Plan**, select sentence 7 to see which objects the goal uses. In **Playtests**, choose **Return Signal** to inspect actual interactions. Select **All changes** to inspect the exact records.
 5. **View in 3D** closes the board without committing. **Review plan and playtests** brings it back. **Apply** saves the tested version. **Undo** rolls back the entire revision.
 
-The [editable request](../examples/return_signal.plan.txt) starts with the goal. Grove interprets “light” and “activate” as interactions. If you want a change of material, dialogue, a reward or another consequence, describe that separately.
+The [editable request](../examples/return_signal.plan.txt) creates the route and its objects before naming them in the goal. You can also refer to objects by exact ID before creating them. Grove interprets “light” and “activate” as interactions. If you want a change of material, dialogue, a reward or another consequence, describe that separately.
 
-> To complete Return Signal, light Sol, activate Pulse and return to Main. Build a one-way route from Main through Grove (oasis) to Pier (industrial). Place a gold lantern called Sol in Grove. Put a teal console called Pulse in Pier. Give Pulse a metal texture. Add a sign named Post in Main at (-2, 2). Set the text of Post to "Follow the light. Bring the signal home." Test Return Signal within 60 seconds.
+> Build a two-way route from Main through Grove (oasis) to Pier (industrial). Place a gold lantern called Sol in Grove. Put a teal console called Pulse in Pier. Give Pulse a metal texture. Add a sign named Post in Main at (-2, 2). Set the text of Post to "Follow the light. Bring the signal home." To complete Return Signal, light Sol, activate Pulse and return to Main. Test Return Signal within 60 seconds.
 
 ![Godot plan review showing the requested goal](measurements/05J-goal.webp)
 
-The outward path initially strands the player. The preview proposes two return passages on the new links, verifies the required sequence and reports the proposed repair. Add **Do not add return paths.** to forbid that repair. Grove will then stop if it cannot reach the objective.
+The example asks for a two-way route so the player can return. Change it to a one-way route to see the effect on the trial. Grove leaves the passages as requested.
 
 ## Control the planner in English
 
@@ -35,7 +35,7 @@ You can mix the following sentences with [ordinary Brief commands](BRIEFS.md) an
 | `Test Inspection within 30 seconds.` | Also test an existing goal. Use `Test refill.done.` for one named quest stage. |
 | `Allow 75 seconds per playtest.` | Set a project-independent budget for this revision. Specific test instructions take precedence. |
 | `If blocked, reposition Dawn.` | Permit a retry for this new prop only, in the same room. A successful repair must preserve every other field and pass all requested playtests. |
-| `Do not add return paths.` | Keep one-way connections even if the player cannot return. Existing gates cannot be removed by automatic repair. |
+| `Do not add return paths.` | A one-way route already keeps its direction. |
 
 Protections, priorities, tests and repair permissions apply for this request only. Repeat them in subsequent requests if they still matter. A failed or ambiguous instruction prevents a partial commit. The review lists tasks in build order with the original sentence numbers. A retry cannot silently override a conflicting value from a later sentence.
 
@@ -49,16 +49,15 @@ The quest creates acceptance and hand-in choices. Completion consumes the two re
 
 ### Try a time limit that fails
 
-Replace `60 seconds` with `1 second` in Return Signal. The abstract goal still has a route. The player exhausts the time budget and Apply is disabled. Choose **Revise** to change the request. Grove will not invent extra time. A physical blockage can trigger at most two relocation attempts when you explicitly name a new prop. A timed failure, unsupported action, moving actor or missing page will not trigger a move.
+Replace `60 seconds` with `1 second` in Return Signal. The player runs out of time. Choose **Revise** to change the request or **Apply** to save it with the failed trial.
 
-![A failed one-second rehearsal blocks Apply](measurements/05J-blocked.webp)
 
 ## Local model assistance
 
 Choose **Plan + local AI** with a [local bridge](MODELS.md) running. No model weights or account are required for **Plan & test**. Structured sentences still use the offline compiler. Local inference is available for two specific tasks.
 
-1. **Interpret a tour.** A short paragraph naming two to eight new places and one supported interaction in each can use the local destination extractor if structured English cannot start a plan. The model proposes an ordered list of locations from the request. Grove checks the place names, compiles additions and retains quoted dialogue from the author. It avoids sending the whole project. Unknown constraints can be missed, so compare the proposed records to the original paragraph.
-2. **Delegate named edits.** Use `For Post, ask writing to Set the text to "A city of bells.".` or `For Dial, ask textures to Set texture to rust.` Specialist calls are run after the deterministic steps, against their exact named targets. A specialist may not delete, redirect, grant itself project-wide permissions or relax an author protection. Invalid record values can be retried up to twice per request. Unsupported roles, conflicts, and unauthorized edits stop the proposal.
+1. **Interpret a tour.** A short paragraph naming places and one supported interaction in each can use the local destination extractor if structured English cannot start a plan. The model proposes an ordered list of locations from the request. Grove uses the proposed place names in order, compiles additions and retains quoted dialogue from the author. It avoids sending the whole project. Unknown constraints can be missed, so compare the proposed records to the original paragraph.
+2. **Delegate named edits.** For example, use `For Dial, ask textures to Set texture to rust.` Each specialist works on its assigned record.
 
 Examples for separate blank projects follow.
 
@@ -70,14 +69,14 @@ Review every task. Model-generated instructions cannot override protection or te
 
 ## Verification boundaries
 
-- Each paragraph may contain up to 64 sentences and 16,000 characters, eight named model jobs and four physical objectives. At most 256 sentence attempts are made. Split longer designs into reviewed revisions. Keep a quote on one line.
-- The planner validates the full project graph, checks reachable objectives and replays the game rules. An exhausted search budget stops planning. A newly created or directly changed goal and each final stage on a new or changed quest receive a physical test. An indirect change, such as moving a wall near an old goal, needs an explicit `Test` sentence for that route.
+- Each request can run up to eight named model jobs and four physical tests. Keep a quote on one line.
+- The planner checks routes and tries the objectives in a temporary game. Check the trial report for unreachable goals or an incomplete search.
 - Each physical test runs the desktop Godot player without a display, using real keyboard input, physics, collision checks and interactions. The default limit is 90 simulated seconds with a permitted range of 1–120, up to 80 logical actions and a separate 90-second wall limit per player process. **Cancel test** asks the current operation to stop. An outstanding model request must return before cancellation finishes.
-- Each trial has its own temporary game and save area. The proof is checked against the draft, objective, engine and trace. Physical success does not prove visual quality, balanced difficulty, arbitrary combat, every route or target-device frame rates. Unsupported actions and failed movement block Apply in this mode. A blocked proposal may still be inspected.
+- A failed trial leaves **Apply** available. Play the game yourself to check appearance, encounter difficulty and performance.
 - Full editing holds the complete world in memory. Large projects can pause during compilation. For one prop in a large project, [focused editing](FOCUSED_EDITING.md) has lower memory requirements. Save migration is a separate reviewed edit.
 
 ## Command line
 
-From the project directory, run `godot --headless --no-header --script tools/direct.gd -- --mode plan --input examples/return_signal.plan.txt`. The JSON contains the draft token, changes, repair log and `design.planning`. Review the proposed changes. To commit, rerun the same command with `--apply` and its exact preview token. A changed request, draft or current revision invalidates the token. A failed physical test returns a nonzero exit without changing the file. For named specialists, add `--local qwen15.gguf` with a compatible configured local model.
+From the project directory, run `godot --headless --no-header --script tools/direct.gd -- --mode plan --input examples/return_signal.plan.txt`. The JSON contains the draft token, changes, repair log and `design.planning`. Review the proposed changes. To commit, rerun the same command with `--apply` and its exact preview token. A changed request, draft or current revision invalidates the token. Failed physical tests appear in the report. For named specialists, add `--local qwen15.gguf` with a compatible configured local model.
 
 See the [independent language trials](PLAN_TRIALS.md), [36-revision project](PLAN_LONG.md), [local-model trial](PLAN_LIVE.md) and [full test instructions](TESTING.md).

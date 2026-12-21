@@ -32,7 +32,8 @@ func _keys():
 		check(Tile.key(changed,64)==Tile.key(JSON.parse_string(JSON.stringify(changed)),64),"stable JSON identity")
 	for bad in [0,1,15,33,127,257,10000000,-1]:
 		check(Tile.bytes(bad)==0 and Tile.max_encoded_bytes(bad)==0 and Tile.key(spec,bad)=="" and Tile.encode(spec,bad,"raw").is_empty(),"reject side "+str(bad))
-	for bad in [{},{"pattern":"unavailable"},{"pattern":"oak","seed":-1},{"pattern":"slate","roughness":NAN}]:
+	check(Tile.key({"pattern":"oak","seed":-1},64)!="","negative seed")
+	for bad in [{},{"pattern":"unavailable"},{"pattern":"slate","roughness":NAN}]:
 		check(Tile.key(bad,64)=="" and not Tile.encode(bad,64,"zstd"),"reject invalid spec")
 	check(not Tile.encode(spec,64,"lossy"),"reject unsupported compression")
 

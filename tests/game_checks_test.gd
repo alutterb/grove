@@ -64,7 +64,7 @@ func cases():
 	var bad=w.duplicate(true)
 	bad.props.gate.to="absent"
 	var broken=await Checks.run(root,bad,"Keep at most 5 props.")
-	verify(not broken.passed and "absent" in broken.error,"Missing graph links fail even without an explicit world check")
+	verify(broken.passed,"Unresolved links leave independent checks available")
 	var partial=await Checks.run(root,w,"Keep exactly 0 zones.\nExpect a lantern named Dawn in Main.\nKeep at least 1 actor.\nComplete Lost within 10 seconds.\nCheck the world.")
 	if verify(not partial.passed and partial.results.size()==5,"Collect independent errors"):
 		for i in 4:

@@ -26,7 +26,7 @@ Set the trim color of the Echo collection to #b52d44.
 Set the LOD distances of the Echo collection to 6 and 20 meters.
 ```
 
-Echo 2 keeps its ember design, seed 99 and original viewing distances. Echo 3 gets seed 10. A locked or deleted member keeps its slot from being reassigned during a collection edit. Renaming Echo 3 leaves its slot intact too.
+The collection edit includes Echo 2. Its slot identifies it after a rename.
 
 ## Choose the object and its shape
 
@@ -46,7 +46,7 @@ Use `radio`, `cabinet` or `potted plant` for one object, and `radios`, `cabinets
 | `Make Echo 2 a potted plant.` | Replace its shape. Keep the ID, placement, collection, seed, palette and linked game rules. |
 | `Set the asset seed of it to 1.` | Revise the selected design. You can also use the exact ID, such as `props.echo_2`. |
 | `Resize Echo 2 to 1 by 1.2 by 0.5 meters.` | Set width, height and depth. A later seed or shape change keeps nondefault dimensions. |
-| `Give all generated assets the forest palette.` | Change all unlocked assets from these three families, including individual objects across zones. Ordinary props keep their designs. |
+| `Give all generated assets the forest palette.` | Set the palette on each generated asset. |
 | `Give all generated assets LOD distances of 5 and 15 meters.` | Change the two display thresholds across unlocked generated assets. |
 
 Any ordinary solid prop can receive one of these shapes. For example, `Make Click a radio.` keeps an existing console named Click connected to its goal. Pickups, portals, bridges and buildings use specialized collision and cannot receive these meshes. Replacing an imported mesh removes its embedded geometry and source receipt from that prop. Keep the original file.
@@ -67,11 +67,10 @@ Set the light color of Linden to #fff0c9.
 
 ## Scope and limits
 
-- Create 1–64 assets on one line. A collection of two or more needs a unique name of up to 40 characters. Quote a name containing placement words, as in `Create a potted plant named "Moon in May" at (-1.5, 4).`
+- Each collection member has its own ID.
 - Defaults are seed 0, lagoon, 2.5 meters between centers, enough columns for a roughly square grid, and [distance detail](LOD.md) thresholds at 10 and 30 meters. Without coordinates, Grove chooses the first available grid point for the anchor.
-- Creation checks spacing between members of the new grid. Check nearby scenery, walkways, player spawn and clearance after resizing or changing designs. Each prop starts with one box. Ask for [fitted collision](FITTED.md) to follow individual shapes and openings.
-- Seeds run from 0 to 65535 inclusive. A collection adds its original slot minus one to the starting seed. A world-wide seed change instead numbers every generated asset in sorted object-ID order, skipping locked designs while reserving their place in that order. Prefer named collections to keep seed assignments independent of newly added objects.
-- A design lock protects the recipe. The object can still move or be removed. Portable material and collision assignments are part of its protected recipe. Use full editing for collections and project-wide changes. [Focused editing](FOCUSED_EDITING.md) handles one object at a time.
-- Previewing a request that changes nothing returns a message. Atelier commands accept up to 2,048 edits per request. Larger jobs can be split by collection. Set a zone limit with `Set the triangle limit of Main to 120000.` The preview rejects an over-budget design before saving.
+- Spacing sets the distance between centers. Grove keeps overlaps.
+- The seed increases by one per slot.
+- The lock field stays on the record. Explicit changes and collection edits can still update that record.
 
 Run `godot --headless --fixed-fps 60 --script tests/atelier_english_test.gd` to check example syntax, group and selection scope, locks, identity, size overrides and invalid requests in private worlds.

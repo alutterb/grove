@@ -35,7 +35,7 @@ The most specific assignment wins, in this order.
 3. A whole object covers any remaining parts.
 4. Unassigned areas keep their ordinary palette colors.
 
-Custom designs accept up to 16 assignments per object. Applying one shared coating over a whole multicolored object hides those palette colors. A material uses its own pigment and receives no additional vertex tint. Clearing the assignment reveals the next applicable material or the original color. Choose **one** material assignment per target. A second assignment replaces the first.
+Applying one shared coating over a whole multicolored object hides those palette colors. A material uses its own pigment and receives no additional vertex tint. Clearing the assignment reveals the next applicable material or the original color. Choose **one** material assignment per target. A second assignment replaces the first.
 
 A generated cabinet, radio or plant accepts a whole-object material. Part and channel targeting require a custom design. To try a batch in a fresh project, run the following lines together.
 
@@ -45,7 +45,7 @@ Lock the design of Echo 2.
 Apply brushed steel material to the Echo collection with resolution 128.
 ```
 
-The locked radio keeps its original colors. A collection edit requires full editing. Use `all generated assets` to address every eligible generated object. A legacy [finish](FINISH.md) must be cleared before adding these materials.
+A collection edit requires full editing. Use `all generated assets` to address every eligible generated object.
 
 ## Material vocabulary
 
@@ -82,7 +82,7 @@ Each generated material repeats across both image axes. Grove samples a continuo
 | Normal | Tangent-space RGB, positive Y, linear data |
 | ORM | Red stores ambient occlusion, green stores roughness and blue stores metallic, all as linear data |
 
-Use matching square images for a custom material, in the same sizes as the recipes. Include a 1–160 character source and usage credit. Only tiles, rotation and relief can be adjusted after import. To change the actual image data, replace the source maps. The credit is a record supplied by the creator and cannot establish ownership.
+Use matching square images for a custom material, in the same sizes as the recipes. Record the source and usage credit. Only tiles, rotation and relief can be adjusted after import. To change the actual image data, replace the source maps. The credit is a record supplied by the creator and cannot establish ownership.
 
 The saved representation holds three base64 PNGs. The decoder expects 8-bit RGB or RGBA with standard filtering and no interlacing. It accepts an optional sRGB intent, checks dimensions and chunk integrity, rejects embedded profiles and comments, and discards alpha. Imported maps may have seams if their edges do not already match. Three embedded images per assignment can grow the project quickly, especially when copied across objects. Prefer procedural recipes for large batches.
 

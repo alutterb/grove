@@ -62,7 +62,7 @@ static func _plain_basis(b:Basis)->bool:
 # transform the base world gave it. {} = no change, {"value":{...}} = patch,
 # {"error":"..."} = Grove cannot store it. ground is the terrain height at the
 # handle's new spot.
-static func placement(table:String,obj:Dictionary,before:Transform3D,now:Transform3D,ground:float)->Dictionary:
+static func placement(_table:String,obj:Dictionary,before:Transform3D,now:Transform3D,ground:float)->Dictionary:
 	if not now.is_finite(): return {"error":"has an invalid transform."}
 	if not _plain_basis(now.basis):
 		return {"error":"was tilted, stretched or mirrored. Grove keeps only a turn around the up axis and one even size."}
@@ -73,14 +73,11 @@ static func placement(table:String,obj:Dictionary,before:Transform3D,now:Transfo
 	# An object that follows the terrain and sits on the ground at its new
 	# spot keeps following the terrain.
 	if absf(o.y-was.y)>EPS and (obj.has("elevation") or absf(o.y-ground)>EPS):
-		if table=="enemies": return {"error":"was lifted. Enemies follow the ground."}
 		value.elevation=_round(o.y,4)
 	if absf(angle_difference(_yaw(before.basis),_yaw(now.basis)))>deg_to_rad(0.01):
-		if table!="props": return {"error":"was turned. Characters and enemies have no stored facing."}
 		value.yaw=_round(wrapf(rad_to_deg(_yaw(now.basis)),-180.0,180.0),2)
 	var size=now.basis.y.length()
 	if absf(size-before.basis.y.length())>EPS:
-		if table!="props": return {"error":"was resized. Only objects have a size."}
 		value.scale=_round(size,3)
 	if value.is_empty(): return {}
 	return {"value":value}
@@ -283,25 +280,6 @@ static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)-
 			result.notes.append("%s has a script. Grove does not store scripts, so it stays in the Godot view only."%key)
 	return result
 
-# A room shell patch also moves, turns and lifts the room's members
-# (room_group.gd). Apply shells first, and give each edited member of a moved
-# room its full placement as Godot showed it, so the room does not carry the
-# member away from that spot. A null elevation keeps it following the ground.
-static func _rooms_first(ops:Array,w:Dictionary)->Array:
-	var shells=[]
-	var rest=[]
-	for op in ops:
-		if op.table=="props" and RoomGroup.is_room(w.props[op.id]): shells.append(op)
-		else: rest.append(op)
-	var rooms=shells.map(func(op): return op.id)
-	for op in rest:
-		var obj=w[op.table][op.id]
-		if op.table=="props" and obj.get("room_id") in rooms:
-			var value={"pos":obj.pos,"yaw":obj.get("yaw",0),"elevation":obj.get("elevation")}
-			value.merge(op.value,true)
-			op.value=value
-	return shells+rest
-
 # Apply the batch. If Grove refuses it, apply the edits one at a time, keep the
 # ones that pass and note the rest with Grove's reason.
 static func _apply(ops:Array,w:Dictionary,report:Dictionary)->Dictionary:
@@ -361,7 +339,7 @@ static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 		ops.append({"op":"patch","table":edit.table,"id":edit.id,"value":edit.change.value})
 	var changes=added_copied_deleted(view,found,w)
 	report.notes.append_array(changes.notes)
-	var next=_apply(_rooms_first(ops,w)+changes.ops,w,report) if ops or changes.ops else w
+	var next=_apply(ops+changes.ops,w,report) if ops or changes.ops else w
 	var added=changes.copies.filter(func(c): return report.ops.has(c.op)).map(func(c): return c.node)
 	for node in found.copies:
 		if not node in added: node.remove_meta(KEY)

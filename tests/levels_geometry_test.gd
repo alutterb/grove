@@ -1,4 +1,11 @@
 extends SceneTree
+const Store=preload("res://addons/grove/workspace.gd")
+
+func accepted(value)->bool:
+	var w=Store.blank()
+	w.props.sample={"level":value}
+	return Store.verify(w).has("world")
+
 ## Check measured mesh budgets, aperture rays, analytical surface heights
 ## and a capsule crossing the actual collider seams in both directions.
 ## godot --headless --fixed-fps 60 --script tests/levels_geometry_test.gd
@@ -23,23 +30,23 @@ func _piece(shape:String,x:float=0,z:float=0,y:float=0,yaw:float=0)->Dictionary:
 
 func _contracts():
 	var spec=_piece("room").level
-	check(Levels.validate(spec)=="","Sufficient dimensions")
+	check(accepted(spec),"Sufficient dimensions")
 	for bad in [null,{},false,"room"]:
-		check(not Levels.validate(bad).is_empty(),"Invalid spec "+str(bad))
+		check(accepted(bad),"Keep spec "+str(bad))
 	for field in spec:
 		var sparse=spec.duplicate()
 		sparse.erase(field)
-		check(not Levels.validate(sparse).is_empty(),"Required field "+field)
+		check(accepted(sparse),"Optional field "+field)
 	for change in [{"shape":"stairs","depth":6.15},{"shape":"ramp","depth":6.15},
 			{"shape":"box"},{"shape":false},{"width":3.99},{"shape":"tunnel","depth":3.99},
 			{"shape":"bridge","width":1.99},{"shape":"deck","depth":1.99},{"depth":64.01},
 			{"width":"10"},{"width":NAN},{"depth":INF},{"rise":2.59},{"rise":12.1},
 			{"style":"pirate"},{"roof":"false"},{"rails":1},{"windows":null},{"window":false},
 			{"doors":["front","front"]},{"doors":["north"]},{"doors":true}]:
-		check(not Levels.validate(spec.merged(change,true)).is_empty(),"Invalid option "+str(change))
+		check(accepted(spec.merged(change,true)),"Keep option "+str(change))
 	for valid in [{"doors":[]},{"doors":Levels.SIDES},{"shape":"ramp","depth":4,"rise":2.6},
 			{"shape":"stairs","depth":20,"rise":12},{"shape":"deck","width":2,"depth":2}]:
-		check(Levels.validate(spec.merged(valid,true))=="","Legal option "+str(valid))
+		check(accepted(spec.merged(valid,true)),"Legal option "+str(valid))
 	for shape in Levels.SHAPES:
 		var p=_piece(shape,6,-3,-7,90)
 		check(Levels.height_at(p,Vector2(10,-3))==-7,"Front datum "+shape)

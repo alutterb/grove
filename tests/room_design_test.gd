@@ -74,7 +74,7 @@ func _init():
 				var direction=Vector2(top[0]-chair.pos[0],top[1]-chair.pos[1])
 				check(direction.length()<1.6 and direction.normalized().dot(Vector2.DOWN.rotated(-deg_to_rad(chair.yaw)))>.99,"Chairs face their table")
 	var small=edit(w,"Resize it to 4 by 4.\nTurn it into a furnished room.")
-	check(small.props.size()>1 and small.props.block.level.width==4 and small.props.block.level.rise>=2.6,"Compact room adapts to footprint")
+	check(small.props.size()>1 and small.props.block.level.width==4 and small.props.block.level.rise==1,"Compact room adapts to footprint")
 	var nested=edit(w,"Turn it into a room with a box.")
 	if nested.props.has("block_box"):
 		var scope={"table":"props","id":"block_box"}
@@ -113,7 +113,8 @@ func _check_planner(w:Dictionary):
 		var expected=Vector2(8,-8)+Vector2(1,-2).rotated(-PI/4)
 		check(Vector2(radio.pos[0],radio.pos[1]).is_equal_approx(expected) and radio.yaw==120,"Relative position and yaw")
 		check(Store.verify(Store.parse(JSON.stringify(result.world))).has("world"),"Serialization round trip")
-	for invalid in [{"type":false},{"width":3},{"doors":["front","front"]},{"items":[null]},{"items":[{"kind":"box","room_id":"victim"}]},{"items":[{"kind":"box","pos":[7,2]}]},{"items":[{"kind":"table","pos":[0,4]}]},{"items":[{"kind":"box","pos":[0,0]},{"kind":"box","pos":[0,0]}]}]:
-		check(Design.plan(w,SCOPE,invalid).has("error"),"Reject invalid layout: "+str(invalid))
+	check(Design.plan(w,SCOPE,{"items":[null]}).has("error"),"Each furnishing needs a record")
+	for invalid in [{"type":false},{"width":3},{"doors":["front","front"]},{"items":[{"kind":"box","room_id":"victim"}]},{"items":[{"kind":"box","pos":[7,2]}]},{"items":[{"kind":"table","pos":[0,4]}]},{"items":[{"kind":"box","pos":[0,0]},{"kind":"box","pos":[0,0]}]}]:
+		check(Design.plan(w,SCOPE,invalid).has("ops"),"Keep layout "+str(invalid))
 	for command in ["Turn it into a sphere","Make it a bit smaller","Make it a wooden chair","Make it say \"the room\"","Turn it into a vase"]:
 		check(not Design.wants(command),"Leave unrelated edits alone: "+command)

@@ -57,7 +57,7 @@ Watch the live stream beside the scene. Drag the divider to give the stream more
 - **Steps** lists the commands a specialist proposes.
 - **Edits** describes changes as fields arrive. Until the first complete field parses, it shows `Writing changes...`.
 
-Once the reply finishes, the side pane closes and **Details** opens a plain-English summary of the proposal alongside warnings (such as skipped room furnishings or room overlaps). Click **Show JSON** to inspect the raw field-by-field diff and **Hide JSON** to fold it again. Below the summary, click **Let players load compatible saves** if existing player saves should carry over after the edit.
+Once the reply finishes, the side pane closes and **Details** opens a plain-English summary of the proposal alongside warnings (such as room overlaps). Click **Show JSON** to inspect the raw field-by-field diff and **Hide JSON** to fold it again. Below the summary, click **Let players load compatible saves** if existing player saves should carry over after the edit.
 
 Model proposals in Studio (including proposals returned from **Component lab**) place a **Revise** button beside **Discard** and **Apply**:
 
@@ -66,7 +66,7 @@ Model proposals in Studio (including proposals returned from **Component lab**) 
 3. Grove sends the original specialist request, the latest valid proposal JSON, and your new note to the configured provider. Your note takes priority and tells the model to keep the rest of the proposal intact. Previous notes do not stack; each revision builds on the latest valid proposal.
 4. You can select objects inside the preview (such as one chair in a new room) before clicking **Revise**; Grove still targets the original proposal.
 5. As the revision runs, Grove locks **Apply**, **Discard**, and **Revise**, streams the live view, and shows **Cancel**. If you click **Cancel** or the model returns an error or invalid proposal, Grove keeps the last valid preview and your editable note so you can retry, apply the prior preview, or discard.
-6. Once a revision passes validation, Grove replaces the preview and keeps any save-compatibility toggle you set. Click **Apply** to save the final result as one **Undo** step, or click **Discard** to restore the original world, selection, and camera.
+6. When the revision arrives, Grove replaces the preview and keeps any save-compatibility toggle you set. Click **Apply** to save the final result as one **Undo** step, or click **Discard** to restore the original world, selection, and camera.
 
 Offline commands, sample imports, plan reviews, general-model changes kept over more than one reply, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) (without a **Cancel** button).
 
@@ -78,9 +78,9 @@ Clicking **Preview** sends your prompt to the general model with Grove's record 
 
 The status bar shows the reply number, edits so far and elapsed time for this reply. **Cancel** stops the request and keeps the completed replies in the preview. If the first reply fails, you keep your prompt and the saved game stays unchanged.
 
-- Grove checks IDs, references, portals and whole-world rules after each reply. If a later reply fails, Grove keeps the completed replies. **DRAFT NOTES** says which reply failed and why.
-- If ChatGPT ends a reply before it finishes, Grove keeps the edits that reply finished and asks the next reply to continue. It drops edits at the end that fail its checks, such as one that points to a record the reply never sent. **DRAFT NOTES** says how many edits it kept.
-- When a character, object, or enemy has no position, or sits on an object placed before it, Grove moves it to the nearest free spot. Rooms, buildings, and their furnishings stay where the model put them.
+- Grove checks the edit format, record IDs and script permissions. If a later reply fails, **DRAFT NOTES** explains why and you can review the earlier replies.
+- If ChatGPT cuts a reply short, Grove keeps every complete edit and asks the model to continue. A character can refer to a line of dialogue that arrives later or never arrives.
+- Grove fills in missing positions. If two objects share coordinates, both stay there. The world file also keeps unfamiliar fields and values. The game uses the parts it understands.
 - The review shows record counts and links to each zone and goal. **DRAFT NOTES** lists placements, a stopped draft, and goals **Check routes** could not reach. For behavior the records cannot express, such as a party the player switches between, the model writes a game script. The **SCRIPTS** section shows each script's full source, what it listens for and what it changes, so you can read the code before you apply. **NOT BUILT** lists the parts of your prompt the model still could not build. Click **Check routes** to test goal logic, and **Play** after applying to check walking and sightlines.
 - Whole-game drafts show **Apply** and **Discard** without **Revise**. **Discard** returns to your original scene and keeps your prompt for another try; **Cancel** exits draft mode.
 

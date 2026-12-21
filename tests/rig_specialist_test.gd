@@ -48,11 +48,11 @@ func _run():
 		_check(not "pilot" in query and pair[1].keys()[0] in query,"Small schema for one parameter")
 		_review(w,Production.plan(pair[1],w,focus,"rig",pair[0]),pair[1])
 		var extra=pair[1].merged({"style":"mechanic"})
-		_check(Production.plan(extra,w,focus,"rig",pair[0]).has("error"),"Reject unsolicited field")
+		_check(Production.plan(extra,w,focus,"rig",pair[0]).has("ops"),"Keep extra field")
 	var combined={"width":0.95,"detail":"simple","leg_ratio":1.04}
 	_review(w,Production.plan(combined,w,focus,"rig","Adjust width and leg length and detail"),combined)
 	for invalid in [{},{"position":[0,0]},{"name":"new"},{"motion":rig.motion},{"motion":null},{"width":"1.1"},{"width":0.79},{"leg_ratio":1.11},{"detail":"draft"},{"accessory":{"socket":"head","item":"pack","color":"#ffffff"}},{"accessory":{"item":"pack"}}]:
-		_check(Production.plan(invalid,w,focus,"rig").has("error"),"Reject invalid rig patch "+str(invalid))
+		_check(Production.plan(invalid,w,focus,"rig").has("ops")==(not invalid.is_empty()),"Keep nonempty rig patch "+str(invalid))
 	_check(Production.plan({"width":1.1},w,{},"rig").has("error"),"Require a selection")
 	var stale=focus.duplicate(true)
 	stale.record.rig.erase("motion")

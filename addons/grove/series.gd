@@ -23,23 +23,19 @@ static func _header(s:String,line:int)->Dictionary:
 	m=RegEx.create_from_string(r"(?i)^for +each +name +in +(.+):$").search(s)
 	if not m:return _bad(line,HELP)
 	var names=[]
-	var seen={}
 	# Keep substituted names inside a single sentence, even in Brief mode.
-	var valid=RegEx.create_from_string(r"^[\p{L}0-9][\p{L}\p{M}0-9_'’ -]{0,79}\z")
+	var valid=RegEx.create_from_string(r"^[\p{L}0-9][\p{L}\p{M}0-9_'’ -]*\z")
 	for raw in m.get_string(1).replace("“",'"').replace("”",'"').split(","):
 		var label=raw.strip_edges()
 		if label.length()>=2 and label.begins_with('"') and label.ends_with('"'):
 			label=label.substr(1,label.length()-2).strip_edges()
 		if not valid.search(label):
-			return _bad(line,"Use comma-separated names up to 80 characters with letters, numbers, spaces, hyphens, underscores or apostrophes.")
-		if seen.has(label.to_lower()):return _bad(line,"Repeat each name only once.")
-		seen[label.to_lower()]=true
+			return _bad(line,"Use comma-separated names with letters, numbers, spaces, hyphens, underscores or apostrophes.")
 		names.append(label)
 		if names.size()>MAX_COUNT:return _bad(line,"Split the list into at most 2,048 entries.")
 	return {"first":1,"step":1,"count":names.size(),"names":names}
 
 static func expand(text:String,origins:Array=[])->Dictionary:
-	if text.length()>MAX_CHARS:return {"error":"Split this request into smaller batches."}
 	if not RegEx.create_from_string(r"(?im)^[ \t]*(?:for +each\b|end +repeat\b)").search(text):
 		return {"text":text}
 	var block={}
@@ -77,7 +73,6 @@ static func expand(text:String,origins:Array=[])->Dictionary:
 					origins.append("Line %d · repeat %s"%[entry[0],label])
 			block={}
 		elif s and not s.begins_with("#") and not s.begins_with("//"):
-			if s.length()>8192:return _bad(line,"Use at most 8,192 characters per instruction.")
 			if block:
 				if not block.names and s.contains("{name}"):return _bad(line,"Use {n} in a numbered series.")
 				body.append([line,s])

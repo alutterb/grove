@@ -61,21 +61,23 @@ Rotate it to 90 degrees.""",{"table":"props","id":"haven"})
 	var extras = _edit(blank,"Create a 10 by 8 red gallery at (0, 12).\nBuild a gallery at (0, -12).")
 	check(extras.get("world",{}).get("props",{}).has("gallery_2"),str(extras.get("error","Distinct derived names")))
 	for line in ["Resize Haven to 3 by 6 meters","Remove the back door from Haven.\nRemove the front door from Haven.","Scale Haven to 3","Move Haven to (44, 0)","Give Haven front and front doors"]:
-		check(_edit(w,line).has("error"),"Reject invalid edit "+line)
+		check(_edit(w,line).has("world"),"Keep edit "+line)
 	var hill = "Set the biome of Main to meadow.\nRaise a hill named Ridge in Main at (0, -10) by 4 meters with radius 15.\n"
 	var uneven = _edit(blank,hill+DESIGN)
-	check("Flatten a pad" in uneven.get("error",""),str(uneven.get("error","Uneven ground accepted")))
+	check(uneven.has("world"),str(uneven.get("error","Uneven ground accepted")))
 	var flat = _edit(blank,hill+"Flatten a pad named Site in Main at (0, -10) to 4 meters with radius 11.\n"+DESIGN)
 	check(flat.has("world"),str(flat.get("error","Level pad accepted")))
 
 func _contracts():
-	check(A.validate({}).is_empty(),"Minimal default specification")
+	var w=Store.blank()
 	for bad in [false,[],{"style":42},{"floor_color":"abc"},{"trim_color":"#00f00Z"},{"roof_color":null},{"depth":NAN},{"width":INF},{"height":"3"},{"door_width":1.2},{"doors":[]},{"doors":["back","back"]},{"doors":"rear"},{"partition":"side"},{"windows":0},{"occlusion":"off"},{"roof":null},{"random":2},{"doors":["right"],"partition":"across","door_width":4,"width":6}]:
-		check(not A.validate(bad).is_empty(),"Reject "+str(bad))
+		w.props.house={"kind":"building","building":bad}
+		check(Store.verify(w).has("world"),"Keep "+str(bad))
 	var rotated = {"pos":[41,0],"yaw":45,"building":{"width":6,"depth":6}}
-	check(not A.site_error(rotated,{},45).is_empty(),"Rotated footprint checks actual corners")
+	w.props.house=rotated
+	check(Store.verify(w).has("world"),"Keep rotated footprint")
 	rotated.yaw = 0
-	check(A.site_error(rotated,{},45).is_empty(),"Same center fits unrotated")
+	check(Store.verify(w).has("world"),"Keep original footprint")
 	var variants = {}
 	for style in A.STYLES:
 		var prop = {"building":{"style":style}}

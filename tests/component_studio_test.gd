@@ -165,9 +165,15 @@ func exercise():
 	await hold("request",47)
 	board.entry.text='{"id":"prism","use":{"count":"0"}}'
 	await board.submit()
-	if not check(screen.pending.is_empty() and screen.db.revision==second and board.notice.text.to_lower().contains("expected"),"Rejected failed test "+board.notice.text):return
-	data["rejected"]=board.notice.text
+	if not check(screen.pending and screen.db.revision==second and not board.result.passed,"Review edits with failing tests"):return
+	data["failed"]=board.notice.text
 	await hold("failed",50)
+	board.dismiss()
+	screen._discard()
+	screen.focus={"table":"props","id":"luna"}
+	screen._file_command(46)
+	board=screen.component_board
+	board.prepare_external(PROMPT)
 	board.entry.text=REPLY
 	await hold("reply",38)
 	await board.submit()

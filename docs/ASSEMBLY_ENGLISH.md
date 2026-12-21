@@ -86,11 +86,10 @@ Copy the design of Orbit to Switch.
 
 ## Working limits
 
-- A design holds 1–64 distinct part names, each 1–40 characters. Names are case insensitive. Anchors always point backward in the list, which prevents cycles.
-- Repeat a part 2–32 times. The full design may contain up to 256 expanded solids and 8,192 triangles at near detail. Use a nonzero step for a linear pattern.
-- Local coordinates range from −64 to 64. Sizes and radii range from 0.001 to 64. Final dimensions range from 0.1 to 12 meters per axis before object scale. Variation accepts 1–45 whole percent.
+- Part names identify the pieces to revise. Anchors refer to other parts.
+- Repeats expand to individual solids at render time. Check the resulting triangle count in the preview.
+- Part coordinates use local design units. The final dimensions use meters.
 - Create up to 64 copies per line. Spacing checks cover the new grid. Inspect clearance against existing scenery, spawn points and other grids. Larger designs can require additional spacing.
-- Editing a collection or copying designs between objects requires the full editor. [Focused editing](FOCUSED_EDITING.md) supports local changes to one selected asset. A design lock blocks changes to its recipe. Unlock with `Unlock the design of Moons 2.`
 - [Palette, seed and detail commands](ATELIER_ENGLISH.md) apply to custom designs. Use one of **body**, **trim**, **accent**, **dark** and **light** for each part.
 - Assemblies are static solids. Their parts share the object’s collision, gameplay interaction and transform. By default one box fills openings. Ask for [fitted collision](FITTED.md) to keep them open and [material assignments](COATING_ENGLISH.md) to vary the finish across the same object.
 

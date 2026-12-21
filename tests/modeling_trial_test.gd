@@ -83,7 +83,7 @@ func _author()->Array:
 	for edit in REVISIONS:
 		var links = Graph.references(first,edit[0],edit[1])
 		check(links and links==Graph.references(current,edit[0],edit[1]),"Incoming references preserved for "+edit[1])
-		check(Store.apply(current,English.plan("Delete "+edit[1],current)).has("error"),"Reject dangling link to "+edit[1])
+		check(Store.apply(current,English.plan("Delete "+edit[1],current)).has("world"),"Keep dangling link to "+edit[1])
 	return [first,current]
 
 func _key(key:Key, down:bool):

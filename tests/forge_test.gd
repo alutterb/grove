@@ -57,12 +57,13 @@ func _procedural():
 		spec.size=[2.0,2.5,0.5]
 		_geometry(spec)
 	var recipe=Forge.recipe("urn")
-	for bad in [{"twist":361},{"twist":false},{"flutes":12},{"sides":6.5},{"sides":100},{"size":[0,1,1]},
-			{"size":[1,INF,2]},{"size":[1,2]},{"size":"1"},{"points":[]},{"file":"mesh.obj"},{"profile":"unknown"}]:
+	for patch in [{"twist":361},{"flutes":12},{"sides":6.5},{"sides":100},{"size":[0,1,1]},{"points":[]},{"file":"mesh.obj"}]:
+		expect(not Forge.validate(recipe.merged(patch,true)),"Custom mesh setting "+str(patch))
+	for bad in [{"twist":false},{"sides":1e20},{"twist":1e24},{"size":[1,INF,2]},{"size":[1,2]},{"size":"1"},{"profile":"unknown"}]:
 		var invalid=recipe.duplicate(true)
 		invalid.merge(bad,true)
 		expect(Forge.validate(invalid)!="","reject "+str(bad))
-	for pts in [null,1,[],[[1,0],[1,0.6]],[[1,0],[0.7,1],[0.2,0.45]],[[0,0],[1,1]],[[0.1,0],[NAN,1]]]:
+	for pts in [null,1,[],[[0.1,0],[NAN,1]]]:
 		var invalid=recipe.duplicate(true)
 		invalid.profile="custom"
 		invalid.points=pts
@@ -102,7 +103,9 @@ Add a goal named Align: use Dial."""
 	expect(state.interact("dial")=="" and state.data.goals.align==1,"existing interaction survives replacement")
 	var reverted=Store.apply(v,English.plan("Clear the mesh of it",v,ref))
 	expect(reverted.has("world") and not reverted.world.props.dial.has("mesh") and reverted.world.props.dial.kind=="box","restore original prop")
-	for cmd in ["Give Dial 6 sides","Twist Dial by 500 degrees","Set the profile of Dial to (0.5,0),(1,0)","Set the profile of Dial to (1,0),bad,(1,1)","Set the mesh size of Dial to (0, 1, 1)"]:
+	for cmd in ["Give Dial 6 sides", "Twist Dial by 500 degrees", "Set the profile of Dial to (0.5,0),(1,0)", "Set the mesh size of Dial to (0, 1, 1)"]:
+		expect(Store.apply(w,English.plan(cmd,w)).has("world"),"keep "+cmd)
+	for cmd in ["Set the profile of Dial to (1,0),bad,(1,1)"]:
 		expect(Store.apply(w,English.plan(cmd,w)).has("error"),"refuse "+cmd)
 	var old=Store.apply(blank,English.plan("Add a lantern named Beacon at (1,2)",blank))
 	expect(old.has("world") and old.world.props.beacon.kind=="lantern" and not old.world.props.beacon.has("mesh"),"preserve legacy grammar")
@@ -161,7 +164,7 @@ func _glb():
 		var tampered=spec.duplicate(true)
 		tampered[key]=tampered[key].reverse()
 		expect(Forge.validate(tampered)!="","reject changed "+key)
-	expect(_read(raw," ").has("error"),"reject missing source")
+	expect(_read(raw," ").mesh.credit==" ","Preserve supplied credit")
 	for n in [0,16,raw.size()-1]:
 		expect(_read(raw.slice(0,n)).has("error"),"reject truncation")
 	for k in 24:

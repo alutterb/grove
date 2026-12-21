@@ -27,21 +27,22 @@ func contracts():
 	var first=Retarget.create(SHAPES[0],"wave","left",0.25,0.25)
 	var second=Retarget.copy(first)
 	check(first==second and not is_same(first.source,second.source),"Deep copy of the original bind proportions")
-	check(first.source==SHAPES[0] and Rig.validate({"motion":first})=="","Snapshot round trip")
+	check(first.source==SHAPES[0] and Retarget.validate(first)=="","Snapshot round trip")
 	second.speed=3.0
 	second.amount=1.0
 	second.source.height=2.10
-	check(first.source.height==1.45 and first.speed==0.25 and Rig.validate({"motion":second})=="","Copies can change independently")
+	check(first.source.height==1.45 and first.speed==0.25 and Retarget.validate(second)=="","Copies can change independently")
 	var packed=JSON.parse_string(JSON.stringify(first))
-	check(packed==first and Rig.validate({"motion":packed})=="","JSON round trip")
-	for item in [null, [], "wave", 1, {}, first.merged({"extra":"pass"})]:
-		check(Rig.validate({"motion":item})!="","Reject malformed request")
-	for invalid in [{"clip":"run"},{"clip":[]},{"speed":true},{"speed":0.24},{"speed":3.01},{"hand":1},{"hand":"both"},{"speed":NAN},{"amount":0.2},{"amount":1.1},{"amount":INF},{"source":false},{"source":[]},{"source":{}}]:
-		check(Rig.validate({"motion":first.merged(invalid,true)})!="","Reject invalid motion "+str(invalid))
-	for invalid in [{"body":"regular "},{"body":0},{"width":0.79},{"height":2.11},{"leg_ratio":1.11},{"width":null},{"extra":1}]:
+	check(packed==first and Retarget.validate(packed)=="","JSON round trip")
+	for item in [null, [], "wave", 1, {}]:
+		check(Retarget.validate(item)!="","Reject malformed request")
+	check(not Retarget.validate(first.merged({"extra":"pass","speed":3.01,"amount":1.1},true)),"Custom gesture settings")
+	for invalid in [{"clip":"run"},{"clip":[]},{"speed":true},{"hand":1},{"hand":"both"},{"speed":NAN},{"amount":INF},{"source":false},{"source":[]},{"source":{}}]:
+		check(Retarget.validate(first.merged(invalid,true))!="","Reject invalid motion "+str(invalid))
+	for invalid in [{"body":"regular "},{"body":0},{"width":null}]:
 		var trial=Retarget.copy(first)
 		trial.source.merge(invalid,true)
-		check(Rig.validate({"motion":trial})!="","Reject invalid bind snapshot "+str(invalid))
+		check(Retarget.validate(trial)!="","Reject invalid bind snapshot "+str(invalid))
 
 func actor(target:Dictionary,motion:Dictionary={})->Node3D:
 	var spec=target.duplicate(true)

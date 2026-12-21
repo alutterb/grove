@@ -52,8 +52,8 @@ var _totals := EMPTY_TOTALS.duplicate()
 func setup(path: String, pages: Dictionary, cfg: Dictionary) -> void:
 	close()
 	_totals = EMPTY_TOTALS.duplicate()
-	failure = Parts.validate(cfg)
-	if failure: return
+	failure = ""
+	cfg = Parts.config({"partition":cfg})
 	_path = path
 	_span = int(cfg.get("size", Parts.DEFAULTS.size))
 	_rings = int(cfg.get("prefetch", Parts.DEFAULTS.prefetch))
@@ -86,13 +86,11 @@ func _move(zone: String, center: Vector2i, pos: Vector2) -> void:
 	var cells: Dictionary = _cells[zone]
 	var distances := {}
 	var local := pos / float(_span) - Vector2(center)
-	for x in range(-_rings, _rings+1):
-		for z in range(-_rings, _rings+1):
-			var offset := Vector2i(x, z)
-			if not cells.has(center + offset): continue
-			# Rank by the nearest edge of each candidate at crossing time.
-			var lo := Vector2(offset)
-			distances[offset] = local.distance_squared_to(local.clamp(lo, lo + Vector2.ONE))
+	for cell in cells:
+		var offset:Vector2i = cell-center
+		if maxi(absi(offset.x),absi(offset.y))>_rings: continue
+		var lo := Vector2(offset)
+		distances[offset] = local.distance_squared_to(local.clamp(lo, lo + Vector2.ONE))
 	var offsets := distances.keys()
 	offsets.sort_custom(func(a: Vector2i, b: Vector2i):
 		if distances[a] != distances[b]: return distances[a] < distances[b]

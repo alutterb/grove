@@ -44,57 +44,6 @@ const CACHE_LIMIT=24
 static var wardrobe:Dictionary={}
 static var costs:Dictionary={}
 
-static func _valid_color(hue:Variant)->bool:
-	return hue is String and hue.length()==7 and hue.begins_with("#") and Color.html_is_valid(hue)
-
-static func _check_accessory(item:Variant)->String:
-	if not item is Dictionary or item.size()!=3 or not item.has_all(["item","socket","color"]):
-		return "An accessory needs an item, socket and color."
-	if not item.item is String or item.item not in SLOTS: return "Choose a lantern, baton, pack or hat."
-	if not item.socket is String or item.socket not in SLOTS[item.item]:
-		return "Attach the "+item.item+" to the "+" or ".join(SLOTS[item.item])+"."
-	if not _valid_color(item.color): return "Use a six-digit #rrggbb accessory color."
-	return ""
-
-static func validate(value:Variant) -> String:
-	if not value is Dictionary: return "Rig needs an object."
-	for key in value:
-		if key=="height":
-			var n=value.height
-			if not (n is int or n is float) or not is_finite(n) or n<1.45 or n>2.1:
-				return "Choose an actor height from 1.45 to 2.10 meters."
-		elif key in ["width","leg_ratio"]:
-			var n=value[key]
-			var limits=[0.8,1.25] if key=="width" else [0.90,1.10]
-			if not (n is int or n is float) or not is_finite(n) or n<limits[0] or n>limits[1]:
-				return "Choose a %s multiplier from %.2f to %.2f."%[key.replace("_"," "),limits[0],limits[1]]
-		elif key=="accessory":
-			var issue=_check_accessory(value.accessory)
-			if issue: return issue
-		elif key=="motion":
-			var issue=Retarget.validate(value.motion)
-			if issue: return issue
-		elif key in ["skin","hair"]:
-			if not _valid_color(value[key]):
-				return "Use a six-digit #rrggbb color for "+key+"."
-		elif key=="feet":
-			if not value.feet is bool: return "Foot placement needs true or false."
-		elif key=="reach":
-			var target=value.reach
-			if not target is Dictionary or target.size()!=3 or not target.get("prop") is String or target.prop.is_empty():
-				return "A reach needs a prop, hand and contact height."
-			if target.get("hand") not in ["left","right"]: return "Choose the left or right hand."
-			var h=target.get("height")
-			if not (h is int or h is float) or not is_finite(h) or h<0.3 or h>2.4:
-				return "Set the contact height between 0.3 and 2.4 meters."
-		elif not ENUM.has(key):
-			return "Unknown rig property "+str(key)+"."
-		elif not value[key] is String or not value[key] in ENUM[key]:
-			return "Choose a rig "+key+" from "+", ".join(ENUM[key])+"."
-	if value.has("accessory") and value.has("reach") and value.accessory.socket==value.reach.hand+" hand":
-		return "Free the reaching hand or move the accessory to the other hand."
-	return ""
-
 static func make(def:Dictionary)->Node3D:
 	var rig = new()
 	return rig._build(def)

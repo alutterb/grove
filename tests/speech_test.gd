@@ -63,11 +63,15 @@ func _run() -> void:
 	_check(world.actors.sol.voice.profile=="deep" and not true in world.modules.values(),"Voice-only world")
 	for profile in Speech.VOICES:
 		_check(Speech.validate({"profile":profile})=="","Valid profile "+profile)
-	for spec in [null,"bright",{},{"profile":"missing"},{"profile":"calm","pitch":NAN},
-			{"profile":"calm","speed":0.1},{"profile":"warm","speed":2},{"profile":"deep","volume":7},
-			{"profile":"bright","volume":"10"}, {"profile":"warm","unknown":1}]:
-		_check(Speech.validate(spec)!="","Invalid voice")
-	for command in ["Give Sol a velvet voice","Set Sol's voice volume to 0.8x","Set Sol's voice pitch to 2.0","Give ghost a deep voice"]:
+	for spec in [null,"bright",{},{"profile":"missing"},{"profile":"calm","pitch":NAN},{"profile":"bright","volume":"10"}]:
+		_check(Speech.validate(spec)!="","Unplayable voice")
+	for spec in [{"profile":"calm","speed":0.1},{"profile":"warm","speed":2},{"profile":"deep","volume":7},{"profile":"warm","unknown":1}]:
+		_check(Speech.validate(spec)=="","Custom voice")
+	for command in ["Give Sol a velvet voice"]:
+		_check(English.plan(command,world).has("ops"),"Keep "+command)
+	for command in ["Set Sol's voice pitch to 2.0"]:
+		_check(English.plan(command,world).has("ops"),"Keep "+command)
+	for command in ["Set Sol's voice volume to 0.8x", "Give ghost a deep voice"]:
 		_check(English.plan(command,world).has("error"),"Reject "+command)
 	var edit=English.plan("Give it a calm voice\nAssign the speaker of Reply to Ada",world,{"table":"actors","id":"ada"})
 	var patched=Store.apply(world,edit)

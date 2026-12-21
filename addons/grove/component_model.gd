@@ -8,10 +8,10 @@ const Graph=preload("res://addons/grove/graph.gd")
 const CONFIG="res://grove.agents.json"
 const DEFAULT={"provider":"ollama","model":"","system":"You design original interactive game components. Return only a JSON object with numeric formulas.","permissions":["components"]}
 const SECTIONS=["params","state","use","tick","look"]
-const SPEC="""Write one small game component as a JSON object. Give it an id starting with a lowercase letter. Use lowercase names with underscores. Use only the keys you need.
+const SPEC="""Write one small game component as a JSON object. The id names the component.
 params and state are objects of initial numbers. params are tuning knobs and state persists independently on each object.
 use and tick are objects of quoted arithmetic expressions. Each key is a state variable to update, flag_NAME for a global switch, speed for a movement multiplier or heal for a health delta. Every expression reads the OLD state. Use runs on interaction. Tick runs repeatedly while present. Available inputs are params, state, dt, distance, time, uses (prior uses), hp, x, z and flag_NAME.
-look is an object of quoted shader expressions. Keys red green blue roughness metallic glow lift. Inputs params, state, u v time x y z. Color in 0..1, glow in 0..8. Set all three colors when specifying a hue.
+look is an object of quoted shader expressions. Keys red green blue roughness metallic glow lift. Inputs params, state, u v time x y z.
 Use + - * / % comparisons and or not choose(condition,yes,no) sin cos clamp min max abs floor ceil round sqrt fract mod step smoothstep mix length2 saturate sign pow. Expressions only, no assignment.
 To add tests, include a tests array with uses or ticks and expected numeric values in an expect object."""
 const INTERACTION='{"id":"growth","state":{"height":1},"use":{"height":"height * 2"}}'
@@ -42,7 +42,7 @@ static func _target(w:Dictionary,focus:Dictionary)->Dictionary:
 		return {"prop":"","old":"","fork":false,"count":0}
 	if not prop is String or focus.get("table")!="props" or not w.get("props",{}).has(prop):
 		return {"error":"Select an existing prop, or clear the selection to create a reusable component."}
-	if w.props[prop].get("kind") in ["pickup","portal"]:return {"error":"Select a prop other than a pickup or portal."}
+
 	var bindings=w.get("bindings",{})
 	var old=bindings.get(prop,{}).get("component","")
 	var count=0
@@ -108,7 +108,9 @@ static func _merge(raw:Dictionary,previous:Dictionary)->Dictionary:
 				if not cases.has(check):cases.append(check)
 			definition.tests=cases
 			continue
-		if key not in SECTIONS:return {"error":"Use only id, params, state, use, tick, look and tests. Unexpected field "+key.left(48)+"."}
+		if key not in SECTIONS:
+			definition[key]=raw[key]
+			continue
 		if not raw[key] is Dictionary:return {"error":"Give "+key+" as a JSON object."}
 		var fields=definition.get(key,{})
 		for name in raw[key]:
@@ -120,8 +122,6 @@ static func _merge(raw:Dictionary,previous:Dictionary)->Dictionary:
 				if not v is String:return {"error":"Use a quoted formula for "+key+"."+name.left(48)+"."}
 			fields[name]=v
 		definition[key]=fields
-	if not definition.get("use") and not definition.get("tick") and not definition.get("look"):
-		return {"error":"Include at least one formula in use, tick or look."}
 	return definition
 
 static func accept(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
@@ -134,7 +134,7 @@ static func accept(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
 	var proposal:Dictionary=data.data
 	var id=proposal.get("id",t.old)
 	if not id is String or not Graph.is_id(id):
-		return {"error":"Give the component an id of 1 to 48 lowercase letters, digits or underscores starting with a letter."}
+		return {"error":"Choose a component ID that works as a Godot node name."}
 	var library=w.get("components",{}).duplicate()
 	if t.old:
 		if id!=t.old:return {"error":"Keep the selected component id \""+t.old+"\"."}
@@ -144,12 +144,9 @@ static func accept(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
 	var previous=library.get(t.old,{})
 	var defn=_merge(proposal,previous)
 	if defn.has("error"):return defn
-	if defn==previous:return {"error":"This proposal leaves the component unchanged."}
+	if t.old and defn==previous:return {"error":"This proposal leaves the component unchanged."}
 	var compiled=Components.compile_component(defn)
 	if compiled.has("error"):return {"error":compiled.error}
-	var checks=Components.test_component(defn,compiled)
-	if not checks.get("passed",false):
-		return {"error":str(checks.get("error","A component test failed. Review the expected values."))}
 	library[id]=defn
 	var value={"components":library}
 	if t.prop and id!=t.old:

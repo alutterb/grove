@@ -175,6 +175,8 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 	if not issues.is_empty():
 		_world_error(issues[0])
 		return
+	if not fingerprint: fingerprint=State.Migration.fingerprint(w)
+	w=Graph.Playable.world(w)
 	if storage.has("pages"):
 		_pages = PageCache.new()
 		_pages.setup(_world_path, storage.pages, Parts.config(w))
@@ -196,6 +198,7 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 	for table in ["actors", "props", "enemies"]:
 		for id in w[table]:
 			var node = w[table][id]
+			if not _zone_index.has(node.zone): continue
 			_zone_index[node.zone][table].append(id)
 			if table == "props" and node.kind == "portal":
 				_portals[node.zone].append(id)
@@ -313,7 +316,7 @@ func _pin_record(id: String, compact: Dictionary) -> Dictionary:
 		var issues = Graph.prop_errors(state.world, id, record)
 		if not issues.is_empty():
 			reason = issues[0]
-		elif Parts.project_prop(record) != compact:
+		elif Graph.Playable.prop(state.world,id,Parts.project_prop(record)) != compact:
 			reason = "The object does not match its routing record."
 	if reason:
 		partition_error = "Cannot load props.%s in %s. %s" % [id, state.data.zone, reason]
@@ -326,6 +329,7 @@ func _pin_record(id: String, compact: Dictionary) -> Dictionary:
 		_world_error(partition_error)
 		return {}
 	_compact[id] = compact
+	record=Graph.Playable.prop(state.world,id,record)
 	state.world.props[id] = record
 	return record
 

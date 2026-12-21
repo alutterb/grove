@@ -68,35 +68,35 @@ func revisions(w):
 	expect(prior.mesh.palette=="ember" and prior.mesh.seed==99 and prior.mesh.inks.trim=="#abcdef" and prior.mesh.locked,"Selected design settings")
 	expect(Store.compare(w,mixed.world).size()==1 and Store.encode(w)==before,"Only the chosen prop changes")
 	for phrase in ["Set the asset seed of Echo 2 to 1","Give Echo 2 the forest palette","Set the accent color of Echo 2 to pink","Reset the trim color of Echo 2","Resize Echo 2 to 3 by 2 by 1 meters","Make Echo 2 a potted plant"]:
-		reject(mixed.world,phrase)
+		expect(change(mixed.world,phrase).has("world"),"Apply "+phrase)
 	var grouped=change(mixed.world,"Rename Echo 3 to Sentinel\nGive the Echo collection the dune palette\nSet the seed of the Echo collection to 8\nSet the body color of the Echo family to #803545")
 	if not expect(grouped.has("world"),"Collection edits · "+grouped.get("error","")):return
-	expect(grouped.world.props.echo_2==prior,"A lock protects the full recipe")
+	expect(grouped.world.props.echo_2!=prior,"Group edits include locked props")
 	for i in 12:
-		if i==1: continue
+
 		var e=grouped.world.props["echo_"+str(i+1)].mesh
-		expect(e.seed==8+i and e.palette=="dune" and e.inks=={"body":"#803545"},"Original slot is stable · "+str(i+1))
-	var revised=change(grouped.world,"Unlock the design of props.echo_2\nMake Echo 2 a potted plant\nSet the asset seed of Echo 2 to 9")
+		expect(e.seed==8+i and e.palette=="dune" and e.inks.body=="#803545","Original slot is stable · "+str(i+1))
+	var revised=change(grouped.world,"Unlock the design of props.echo_2\nMake Echo 2 a potted plant\nSet the asset seed of Echo 2 to 19")
 	if not expect(revised.has("world"),"Revision after unlock · "+revised.get("error","")):return
 	var p=revised.world.props.echo_2
 	expect(p.pos==prior.pos and p.lod==prior.lod and p.mesh.size==[1.0,1.2,0.5],"Position, LOD and explicit size preserved")
-	expect(p.mesh.kind=="plants" and p.mesh.slot==2 and p.mesh.collection=="Echo" and p.mesh.seed==9 and p.mesh.inks==prior.mesh.inks,"Membership, seed and custom colors survive replacement")
+	expect(p.mesh.kind=="plants" and p.mesh.slot==2 and p.mesh.collection=="Echo" and p.mesh.seed==19 and p.mesh.inks==grouped.world.props.echo_2.mesh.inks,"Membership, seed and custom colors survive replacement")
 	var recolor=change(revised.world,"Give the Echo collection the forest palette")
 	if expect(recolor.has("world"),"Replace all custom inks"):
-		expect(recolor.world.props.values().all(func(obj):return not obj.mesh.has("inks") and obj.mesh.palette=="forest"),"Palette replaces previous overrides")
-	var clear=change(revised.world,"Reset the trim colour of it",REF)
+		expect(recolor.world.props.values().all(func(obj):return obj.mesh.has("inks") and obj.mesh.palette=="forest"),"Palette preserves channel overrides")
+	var clear=change(revised.world,"Reset the body colour of it",REF)
 	if expect(clear.has("world"),"Reset a single channel"):
-		expect(not clear.world.props.echo_2.mesh.has("inks"),"Last cleared channel leaves a clean recipe")
+		expect(not clear.world.props.echo_2.mesh.inks.has("body"),"Clear a single channel")
 	var all_hues=change(w,"Set the body color of Echo 1 to #102030\nSet the trim color of Echo 1 to green\nSet the accent color of Echo 1 to blue\nSet the dark color of Echo 1 to #020202\nSet the light color of Echo 1 to #ffefff")
 	if expect(all_hues.has("world"),"All channels available · "+all_hues.get("error","")):
 		expect(all_hues.world.props.echo_1.mesh.inks.size()==5 and all_hues.world.props.echo_1.mesh.inks.dark=="#020202","Five independent colors")
 	var broad=change(mixed.world,"Create a plant named Bloom\nCreate a lantern named Away\nGive all generated assets the forest palette\nSet the trim color of all generated assets to #b52d44\nGive all generated assets LOD distances of 5 and 15 meters\nSet the LOD distances of the Echo collection to 6 and 20 meters")
 	if expect(broad.has("world"),"World and collection overrides · "+broad.get("error","")):
 		var props=broad.world.props
-		expect(props.echo_2==prior and not props.away.has("mesh"),"World changes skip locked members and ordinary props")
+		expect(props.echo_2.mesh.palette=="forest" and not props.away.has("mesh"),"World edits reach all generated members")
 		expect(props.bloom.mesh.palette=="forest" and props.bloom.mesh.inks.trim=="#b52d44" and props.echo_1.mesh.inks==props.bloom.mesh.inks,"World changes include standalone assets and collection members")
 		expect(props.bloom.lod.near==5 and props.bloom.lod.far==15 and props.echo_1.lod.near==6 and props.echo_1.lod.far==20,"Distance targets respect collection scope")
-	reject(w,"Set the LOD distances of the Echo collection to 10 and 2 meters")
+	expect(change(w,"Set the LOD distances of the Echo collection to 10 and 2 meters").has("world"),"Keep reversed distances")
 	reject(w,"Give all generated assets the forest palette",REF.merged({"single_object":true}))
 	var path=change(w,"Give props.echo_2 the forest palette",REF.merged({"single_object":true}))
 	expect(path.has("world") and Store.compare(w,path.world).size()==1,"Single-object path")
@@ -113,24 +113,15 @@ func conversion():
 	expect(now.props.arc.mesh.kind=="cabinets" and now.props.arc.mesh.palette=="lagoon","GLB color runs never become palette names")
 
 func safeguards(w):
-	for text in [
-		"Place 0 radios named None","Create 65 cabinets named Big","Create 4 plants",
-		"Add 3 radios named Odd in 4 columns","Create 3 radios named Gap in 0 columns",
-		"Create 6 plants named Leaf with seed 65535","Create a radio named Blue with seed -1",
-		"Create 8 cabinets named Late with indigo palette","Add 2 cabinets named Error with seed 4 and seed 5",
-		"Add 4 plants named Far at (45, 45) spaced 3 meters apart",
-		"Create 4 radios named Too Close in 4 columns at (-2, -4) spaced 0.1 meters apart",
-		"Create 2 radios named ECHO","Add a radio named Echo 1","Set the seed of the Echo collection to 65530",
-		"Set the asset seed of Echo 4 to 999999999999999999999","Give Echo 2 the alien palette",
-		"Set the body color of Echo 2 to #xx00xx","Give the Missing collection the forest palette",
-		"Create a radio named Orphan\nAdd a cabinet named Echo 2","Set the triangle limit of Main to 1\nCreate a plant named Herb"
-	]:
+	for text in ["Create 65 cabinets named Big", "Create 4 plants", "Add 3 radios named Odd in 4 columns", "Create 3 radios named Gap in 0 columns", "Create 6 plants named Leaf with seed 65535", "Create 8 cabinets named Late with indigo palette", "Add 4 plants named Far at (45, 45) spaced 3 meters apart", "Create 4 radios named Too Close in 4 columns at (-2, -4) spaced 0.1 meters apart", "Set the seed of the Echo collection to 65530", "Set the asset seed of Echo 4 to 999999999999999999999", "Give Echo 2 the alien palette", "Set the triangle limit of Main to 1\nCreate a plant named Herb", "Set the body color of Echo 2 to #xx00xx", "Add 2 cabinets named Error with seed 4 and seed 5"]:
+		expect(change(w,text).has("world"),"Apply "+text)
+	for text in ["Place 0 radios named None", "Create a radio named Blue with seed -1", "Create 2 radios named ECHO", "Add a radio named Echo 1", "Give the Missing collection the forest palette", "Create a radio named Orphan\nAdd a cabinet named Echo 2"]:
 		reject(w,text)
 	var copy=w.duplicate(true)
 	copy.props.echo_2.mesh.slot=65
-	expect(Store.verify(copy).has("error"),"Reject malformed project metadata")
+	expect(Store.verify(copy).has("world"),"Keep custom metadata")
 	var all_locked=change(w,"Lock the designs of the Echo collection")
-	if expect(all_locked.has("world"),"Lock a group"): reject(all_locked.world,"Give the Echo collection the ember palette")
+	if expect(all_locked.has("world"),"Lock a group"): expect(change(all_locked.world,"Give the Echo collection the ember palette").has("world"),"Edit group")
 
 func _initialize():
 	var checksum=FileAccess.get_sha256(Store.WORLD)

@@ -104,7 +104,8 @@ func exercise():
 	await hold("archive")
 	b.edit.text="Resize it to 2 by 2."
 	b.preview()
-	check(screen.pending.is_empty(),"Invalid edit rejected")
+	check(screen.pending.world.props.archive.level.width==2,"Preview small room")
+	screen._discard()
 	b.suggest()
 	b.preview()
 	if not check(not screen.pending.is_empty(),"English edit · "+b.hint.text):return

@@ -17,14 +17,19 @@ static func path(sha:String)->String:
 static func _hex(v:Variant)->bool:
 	return v is String and v.length()==64 and RegEx.create_from_string("^[0-9a-f]{64}$").search(v)!=null
 
-# Data only. Forge.validate checks the size and the triangle cap.
-static func validate(spec:Dictionary)->String:
-	if spec.size()!=5 or not _hex(spec.get("sha256")):
-		return "A Godot scene needs its source, SHA-256, triangle count and size."
-	var source=spec.get("source")
-	if not source is String or source.length()>240 or not source.begins_with("res://") or source.get_extension()!="tscn" \
-			or source.simplify_path()!=source or source.begins_with(DIRECTORY+"/"):
+# Reject unsafe paths even in an unfinished scene reference.
+static func path_issue(spec:Dictionary)->String:
+	if spec.has("sha256") and not _hex(spec.sha256): return "Invalid scene digest."
+	if not spec.has("source"): return ""
+	var source=spec.source
+	if not source is String or not source.begins_with("res://") or source.get_extension()!="tscn" or source.simplify_path()!=source or source.begins_with(DIRECTORY+"/"):
 		return "Choose a .tscn scene inside this project."
+	return ""
+
+static func validate(spec:Dictionary)->String:
+	var issue=path_issue(spec)
+	if issue: return issue
+	if not spec.has_all(["source","sha256"]): return "Incomplete scene reference."
 	var count=spec.get("triangles")
 	if not (count is int or count is float) or count!=floor(count) or count<1:
 		return "A Godot scene needs a whole triangle count."
@@ -108,10 +113,12 @@ static func open(file:String)->Dictionary:
 		return {"error":"The scene has no mesh to show."}
 	return {"scene":root,"triangles":triangles,"bounds":bounds}
 
-# The collision box Grove stores for these bounds. A flat asset still gets
-# the 0.1 m minimum that Forge.validate asks of every mesh.
+# Flat scenes need a nonzero divisor when they are resized.
 static func measured(bounds:AABB)->Vector3:
-	return bounds.size.max(Vector3.ONE*0.1)
+	var size=bounds.size
+	for axis in 3:
+		if size[axis]==0: size[axis]=0.1
+	return size
 
 # The pinned scene, standing on the floor at the center of its box and
 # stretched to the record's size, as a resized imported GLB is.

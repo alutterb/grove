@@ -78,7 +78,7 @@ func exercise():
 	expect(Rehearsal.run("Rehearse R.\nAdvance components by 5000 ticks.",w).has("error"),"Tick work bounded")
 	var old=JSON.stringify(w)
 	var invalid=Store.apply(w,English.plan("On use of Clockwork set count = count + 2.",w))
-	expect(invalid.has("error") and "observed" in str(invalid.error),"Check failure is explained")
+	expect(invalid.has("world") and not Components.test_component(invalid.world.components.clockwork).passed,"Saved test reports the failure after applying")
 	expect(JSON.stringify(w)==old,"Rollback leaves input unchanged")
 	var edit=Store.apply(w,English.plan("For Clockwork set shader blue = 0.2.",w))
 	if not expect(edit.has("world"),"Revised shader"):return

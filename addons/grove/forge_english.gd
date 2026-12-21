@@ -5,29 +5,14 @@ const Forge = preload("res://runtime/forge.gd")
 
 static func _apply(c,ref:Dictionary,spec:Dictionary)->bool:
 	if ref.is_empty(): return true
-	var prop=c._get_record(ref)
-	if prop.kind in ["portal","pickup","bridge"]:
-		c._fail("Use a solid prop for new geometry. Portals, pickups and bridges have special collision rules.")
-		return true
-	var error=Forge.validate(spec)
-	if error: c._fail(error)
-	else: c._patch(ref,{"mesh":spec})
+	c._patch(ref,{"mesh":spec})
 	return true
 
 static func _modify(c,label:String,fields:Dictionary)->bool:
 	var ref=c._find(["props"],label)
 	if ref.is_empty(): return true
 	var rec=c._get_record(ref)
-	if not rec.has("mesh") and not fields.has("points"):
-		c._fail("Give this object a mesh first. Try Shape it into a vase.")
-		return true
 	var spec=rec.get("mesh",Forge.recipe("vase")).duplicate(true)
-	if spec.profile=="atelier" and not fields.has("size"):
-		c._fail("Use an asset seed to vary this design. Sides, flutes and twist require a radial mesh.")
-		return true
-	if spec.profile in ["glb","scene"] and not fields.has("size"):
-		c._fail("Imported meshes can be resized. Choose a procedural shape before editing rings.")
-		return true
 	spec.merge(fields,true)
 	return _apply(c,ref,spec)
 
@@ -92,10 +77,10 @@ static func parse(c,s:String)->bool:
 	if not m: m=c._match("resize (.+?) to ("+num+") (?:by|x) ("+num+") (?:by|x) ("+num+")(?: meters?)?",s)
 	if m:
 		return _modify(c,m.get_string(1),{"size":[float(m.get_string(2)),float(m.get_string(3)),float(m.get_string(4))]})
-	m=c._match("give (.+?) ([0-9]+) (sides|flutes)",s)
+	m=c._match("give (.+?) ("+num+") (sides|flutes)",s)
 	if m:
 		var opts={}
-		opts[m.get_string(3).to_lower()]=int(m.get_string(2))
+		opts[m.get_string(3).to_lower()]=float(m.get_string(2))
 		return _modify(c,m.get_string(1),opts)
 	m=c._match("twist (.+?) (?:by )?("+num+") degrees?",s)
 	if m: return _modify(c,m.get_string(1),{"twist":float(m.get_string(2))})

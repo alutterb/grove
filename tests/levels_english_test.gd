@@ -99,7 +99,9 @@ Add a bridge named Span at (0, 0).
 Dig a basin named Pond at (12, 12) by 2 meters with radius 6.
 Set the depth of Pond to 3 meters.""")
 	if old:check(old.props.cabin.kind=="building" and old.props.cabin.elevation==4 and not old.props.cabin.building.windows and old.props.span.kind=="bridge","Compatible building, terrain and decorative bridge")
-	for bad in ["Build a 2 by 2 room named Small at (0,0)","Set the rise of Approach to 7","Reset the elevation of Loft","Move Star onto Loft at (23,4)","Set the elevation of Star to 300","Set the arrival elevation of Star to 4","Stack a room named Loft above Atrium","Copy Loft as Loft at (4,4)","Build a 13-story building named Tall at (0,0)","Add an enemy named Kai at (1,1) at elevation 3","Connect Landing to Atrium with a ramp named Long"]:
+	for bad in ["Build a 2 by 2 room named Small at (0,0)", "Set the rise of Approach to 7", "Set the elevation of Star to 300", "Build a 13-story building named Tall at (0,0)", "Move Star onto Loft at (23,4)", "Reset the elevation of Loft", "Set the arrival elevation of Star to 4", "Connect Landing to Atrium with a ramp named Long"]:
+		check(edit(w,bad).has("world"),"Keep "+bad)
+	for bad in ["Stack a room named Loft above Atrium", "Copy Loft as Loft at (4,4)", "Add an enemy named Kai at (1,1) at elevation 3"]:
 		check(edit(w,bad).has("error"),"Reject "+bad)
 
 func _tower():

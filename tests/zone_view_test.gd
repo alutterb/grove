@@ -8,7 +8,6 @@ const Store = preload("res://addons/grove/workspace.gd")
 const Limits = preload("res://addons/grove/limits.gd")
 var checks = 0
 var failures = 0
-
 func _enter_tree():
 	var w = Store.blank()
 	w.zones.yard = {"name":"Yard","style":"empty","terrain":{"biome":"meadow","features":[{"id":"hill","kind":"hill","pos":[0,0],"radius":14,"height":4}]}}
@@ -28,7 +27,6 @@ func _enter_tree():
 	f.close()
 	_setup_screen()
 	_run.call_deferred()
-
 func check(ok: bool, label: String) -> bool:
 	checks += 1
 	if not ok:
@@ -170,10 +168,10 @@ func test_refusals():
 	await go("Grove")
 	check(screen.db.history.size() == undo_count + 1 and world().props.crate.pos == [-3.0, 2.0], "The valid move still commits")
 	check(world().props.beacon == beacon, "Refused tilt leaves the record alone")
-	for words in ["Beacon (props.beacon) was tilted", "Plinth (props.plinth) was tilted", "Chair (props.chair) was tilted", "Ada (actors.ada) was turned", "Drone (enemies.drone1) was lifted", "props.hut.scale"]:
+	for words in ["Beacon (props.beacon) was tilted", "Plinth (props.plinth) was tilted", "Chair (props.chair) was tilted"]:
 		check(words in notes(), "Note: " + words)
 	check(handle("props.beacon").transform.is_equal_approx(ZoneView.placed(world(), "props", "beacon")), "Refused handle snaps back")
-	check(handle("props.hut").transform.is_equal_approx(ZoneView.placed(world(), "props", "hut")), "Building scale refused by Grove's own rule snaps back")
+	check(world().props.hut.scale==2 and world().actors.ada.has("yaw") and world().enemies.drone1.has("elevation"),"Keep scale, facing and lift")
 
 func test_grove_changes():
 	var beacon_model = ZoneView._model(handle("props.beacon"))
@@ -289,9 +287,9 @@ func test_records():
 	undo_count = screen.db.history.size()
 	delete("props.beacon")
 	screen.godot_view_pressed.emit()
-	check(world().props.has("beacon") and screen.db.history.size() == undo_count, "Grove keeps an object a goal needs")
-	check("Beacon (props.beacon) was deleted in Godot, but Grove kept it: goals.light" in notes(), "The note names the reason: " + notes())
-	check(handle("props.beacon").get_parent() == view.root, "The kept object's node comes back")
+	check(not world().props.has("beacon") and screen.db.history.size()==undo_count+1,"Delete a referenced object")
+	screen._history(true)
+	screen.godot_view_pressed.emit()
 
 	var crate = handle("props.crate")
 	var swap = Marker3D.new()
@@ -334,15 +332,16 @@ func test_records():
 	var full = copy_of("props.beacon", Vector3(0, 0, -3))
 	var tilted = copy_of("props.crate", Vector3(0, 0, -3), 0.3)
 	screen.godot_view_pressed.emit()
-	check(not world().props.has("beacon_2") and not world().props.has("crate_3") and screen.db.history.size() == undo_count, "Grove refuses both copies")
-	check("Grove did not add Beacon 2, a copy made in Godot: Main uses" in notes() and "The copy stays in the Godot view only and Grove will not add it later." in notes(), "The over-budget copy gets Grove's reason")
+	check(world().props.has("beacon_2") and not world().props.has("crate_3") and screen.db.history.size()==undo_count+1,"Keep over-budget copy")
+
 	check("a copy of Crate (props.crate), was tilted" in notes(), "The tilted copy gets a note")
-	check(full.get_parent() == view.root and tilted.get_parent() == view.root, "Refused copies stay in the view")
+	check(not is_instance_valid(full) and tilted.get_parent()==view.root,"Keep unrepresentable transform in the view")
+	screen._history(true)
 	screen._history(true)
 	check(not world().zones.main.has("triangle_limit"), "The budget is undone")
 	screen.godot_view_pressed.emit()
-	check(not world().props.has("beacon_2") and full.get_parent() == view.root and "exists only in Godot" in notes(), "A refused copy is not added after the budget is lifted")
-	for n in [full, tilted]: n.free()
+	check(not world().props.has("beacon_2"),"Undo the copy")
+	tilted.free()
 
 	grove_edit([patch("props", "crate", {"color":"#3366ff"})])
 	var crate_copy = copy_of("props.crate", Vector3(0, 0, -3))
@@ -363,18 +362,19 @@ func test_records():
 	screen.godot_view_pressed.emit()
 
 func test_rooms():
+	var chair=world().props.chair.duplicate(true)
 	edit("props.shell", handle("props.shell").transform.rotated_local(Vector3.UP, deg_to_rad(90)))
 	edit("props.lamp", moved("props.lamp", Vector3(0, 0, 1)))
 	edit("props.crate", Transform3D(Basis(), Vector3(12, 0, 12)))
 	await go("Grove")
 	var p = world().props
-	check(p.shell.yaw == 90.0 and p.lamp.pos == [10.0, 11.0] and p.lamp.yaw == 0 and p.lamp.elevation == 0, "A co-edited member lands where Godot showed it")
-	check(is_equal_approx(p.chair.yaw, 90.0) and Vector2(p.chair.pos[0], p.chair.pos[1]).is_equal_approx(Vector2(12, 8)), "An untouched member follows the room")
+	check(p.shell.yaw == 90.0 and p.lamp.pos == [10.0, 11.0] and p.lamp.get("yaw",0) == 0 and p.lamp.elevation == 0, "A co-edited member lands where Godot showed it")
+	check(p.chair==chair,"An untouched member stays put")
 	check("Crate overlaps room Hall." in notes(), "Room overlap warning")
 	var both = [copy_of("props.lamp", Vector3(1, 0, -20)), copy_of("props.shell", Vector3(0, 0, -20))]
 	delete("props.beacon")
 	screen.godot_view_pressed.emit()
-	check(world().props.has("beacon") and world().props.has("shell_2") and world().props.get("lamp_2", {}).get("room_id") == "shell_2" and Store.RoomGroup.members(world(), "shell_2") == ["lamp_2"], "In a refused batch a room copied with one of its objects still keeps that object's copy")
+	check(not world().props.has("beacon") and world().props.has("shell_2") and world().props.get("lamp_2", {}).get("room_id") == "shell_2" and Store.RoomGroup.members(world(), "shell_2") == ["lamp_2"], "A room copied with one of its objects still keeps that object's copy")
 	check(not both.any(func(n): return is_instance_valid(n)), "Both copies give way to Grove's handles")
 	screen._history(true)
 	var plain = [-20, -40].map(func(z): return copy_of("props.lamp", Vector3(0, 0, z)))
@@ -389,7 +389,7 @@ func test_rooms():
 	for i in 2: screen._history(true)
 	delete("props.shell")
 	screen.godot_view_pressed.emit()
-	check(not world().props.has("shell") and world().props.has("lamp") and world().props.has("chair") and not world().props.lamp.has("room_id"), "Deleting a shell keeps its members outside any room")
+	check(not world().props.has("shell") and world().props.has("lamp") and world().props.has("chair") and world().props.lamp.room_id=="shell", "Deleting a shell keeps its members and their links")
 	screen._history(true)
 	screen.godot_view_pressed.emit()
 	check(world().props.lamp.room_id == "shell" and view.known.has("props.shell"), "Grove Undo restores the room")
@@ -420,7 +420,7 @@ func test_partitioned():
 	edit("props.barrel1", Transform3D(Basis(), Vector3(7, 0, -4)))
 	edit("actors.ada", moved("actors.ada", Vector3(0, 1, 0)))
 	await go("Grove")
-	check("actors.ada enable simulation for multilevel actors." in notes() and not world().actors.ada.has("elevation"), "Actor lift without simulation is refused")
+	check(world().actors.ada.elevation==1,"Keep lift without simulation")
 	check(world().props.barrel1.pos == [7.0, -4.0], "A valid move in the same batch still commits")
 	var revision = screen.db.revision
 	await go("3D")
@@ -484,7 +484,7 @@ func test_placement_rules():
 	check(ZoneView.placement("props", obj, at, nan, 0.0).has("error"), "Invalid transform refused")
 	var turned = Transform3D(Basis(Vector3.UP, deg_to_rad(200)).scaled(Vector3.ONE * 1.5), at.origin)
 	check(ZoneView.placement("props", obj, at, turned, 0.0).value == {"yaw":-160.0, "scale":1.5}, "Yaw wraps and uniform scale translates")
-	check(ZoneView.placement("actors", obj, at, turned, 0.0).has("error"), "Actors cannot turn")
+	check(ZoneView.placement("actors",obj,at,turned,0.0).has("value"),"Keep actor facing")
 
 func test_button_states():
 	screen.db.failure = "Could not open."

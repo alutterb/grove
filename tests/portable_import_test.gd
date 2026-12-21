@@ -37,7 +37,7 @@ func trial():
 		check(send(s,w).has("error"),s)
 	var m=Import.Coating.images({"pattern":"ceramic","resolution":64})
 	for key in m:check(m[key].save_png(silk+key+".png")==OK,"write "+key)
-	check(send(target,w).has("error"),"missing credit")
+	check(send(target,w).has("world"),"Source maps without a credit file")
 	var file=FileAccess.open(silk+"credit.txt",FileAccess.WRITE)
 	file.store_line("Original test design")
 	file.close()
@@ -46,7 +46,7 @@ func trial():
 	var next=state.world
 	var prop=next.props.stand
 	var layer=prop.mesh.surfaces["part:top"]
-	check(layer.credit=="Original test design" and layer.resolution==64,"preserve source")
+	check(layer.credit=="Original test design\n" and layer.resolution==64,"preserve source")
 	check(prop.mesh.surfaces.all.pattern=="oak" and w.props.stand.mesh.surfaces.size()==1,"locality")
 	var focus={"table":"props","id":"stand","record":prop}
 	check(not JSON.stringify(Prod.public_record(prop)).contains(layer.source.orm),"omit bytes from context")

@@ -54,9 +54,8 @@ func mixed() -> Dictionary:
 	}
 	return w
 
-func invalid(w: Dictionary, path: String) -> void:
-	var errors = "\n".join(Graph.errors(w))
-	check(path in errors, "Expected error at %s, got %s" % [path, errors])
+func accept_content(w: Dictionary, path: String) -> void:
+	check(Graph.errors(w).is_empty(),"Keep "+path)
 
 func validation() -> void:
 	var w = mixed()
@@ -71,10 +70,10 @@ func validation() -> void:
 	var found = Graph.search(w, "goals.restore", 1)
 	check(found.size() == 1 and found[0].id == "restore" and found[0].table == "goals", "Goal is searchable")
 	check(Goals.targets(w,"interact","lamp") and not Goals.targets(w,"interact","key"), "Only targeted props activate")
-	for value in [null, false, "x", ["x"], {"a":null}, {"Bad":w.goals.line}]:
+	for value in [null, false, "x", ["x"], {"a":null}]:
 		var bad = w.duplicate(true)
 		bad.goals = value
-		invalid(bad,"goals")
+		check(not Graph.errors(bad).is_empty(),"Record envelope")
 	for value in [null, false, "x", [], [true], [{}], [step("attack","drone")],
 			[step("enter","lamp")], [step("talk","cache")], [step("collect","lamp")],
 			[step("interact","guide")], [step("defeat","guide")],
@@ -82,31 +81,32 @@ func validation() -> void:
 			[{"on":23,"target":{},"label":[],"run":"code"}]]:
 		var bad = w.duplicate(true)
 		bad.goals.line.steps = value
-		invalid(bad, "goals.line.steps")
+		accept_content(bad, "goals.line.steps")
 	var chain = w.duplicate(true)
 	chain.goals.line.steps = []
 	for i in 128:
 		chain.goals.line.steps.append(step("talk","guide"))
 	check(Graph.errors(chain).is_empty(), "128 valid steps")
 	chain.goals.line.steps.append(step("talk","guide"))
-	invalid(chain, "goals.line.steps")
+	accept_content(chain, "goals.line.steps")
 	for value in ["no", [], null, {"unknown":true}, {"combat":1}, {"inventory":""}, {"combat":{}}]:
 		var bad = w.duplicate(true)
 		bad.modules = value
-		invalid(bad,"modules")
+		accept_content(bad,"modules")
 	var off = w.duplicate(true)
 	off.modules = {"combat":false}
-	invalid(off,"goals.restore.steps[1].on")
+	accept_content(off,"goals.restore.steps[1].on")
 	var bad = w.duplicate(true)
 	bad.goals.line.effects = {"run_script":"x"}
 	bad.goals.restore.requires.flags = {"lost":42}
 	bad.migrations = {}
-	invalid(bad,"migrations")
-	invalid(bad,"goals.line.effects")
-	invalid(bad,"goals.restore.requires")
+	check(not Graph.errors(bad).is_empty(),"Migration metadata")
+	bad.erase("migrations")
+	accept_content(bad,"goals.line.effects")
+	accept_content(bad,"goals.restore.requires")
 	bad = w.duplicate(true)
 	bad.quests.goal = {"name":"Same key","stages":{"restore":"Conflict"},"end":["restore"]}
-	invalid(bad,"goals.restore")
+	accept_content(bad,"goals.restore")
 	bad = w.duplicate(true)
 	bad.goals.line.steps.append(step("interact","cache"))
 	check("single-use" in "\n".join(Graph.warnings(bad)), "Detect repeated pickup including alias event")

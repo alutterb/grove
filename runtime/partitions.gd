@@ -5,38 +5,33 @@ extends RefCounted
 const Forge=preload("res://runtime/forge.gd")
 const Migration=preload("res://runtime/migration.gd")
 const DEFAULTS={"size":32,"cache":8,"prefetch":1,"page_kib":512}
-const LIMITS={"size":[8,256],"cache":[1,64],"prefetch":[0,4],"page_kib":[64,4096]}
 const FORMAT="grove-partitions-1"
 const TABLES=["actors","enemies","items","dialogue","zones","goals","quests","factions"]
 static func config(w:Dictionary)->Dictionary:
 	var result=DEFAULTS.duplicate()
-	result.merge(w.get("partition",{}),true)
+	if w.get("partition") is Dictionary:
+		for key in DEFAULTS:
+			var n=w.partition.get(key)
+			if (n is float or n is int) and is_finite(n) and (int(n)>0 or key=="prefetch"):
+				result[key]=int(n)
+		if w.partition.has("monitor"): result.monitor=w.partition.monitor
 	return result
 
 static func _integer(n,lo,hi=INF)->bool:
 	return (n is int or n is float) and is_finite(n) and n>=lo and n<=hi and n==int(n)
 
-static func validate(cfg:Variant)->String:
-	if not cfg is Dictionary: return "World partitioning requires a dictionary of settings."
-	for key in cfg:
-		if key=="monitor":
-			if not cfg[key] is bool:return "Show or hide partition stats."
-			continue
-		if key not in LIMITS: return "Unknown partition option %s."%str(key)
-		var r=LIMITS[key]
-		if not _integer(cfg[key],r[0],r[1]):
-			return "Choose an integer for %s between %d and %d."%[key,r[0],r[1]]
-	return ""
-
 static func project_prop(p:Dictionary)->Dictionary:
 	var outline=p.duplicate()
+	if not outline.get("zone") is String: outline.zone=""
+	var pos=outline.get("pos")
+	if not pos is Array or pos.size()!=2 or not pos.all(func(n):return n is int or n is float): outline.pos=[0,0]
 	for k in ["text","description","color","finish","texture","lod"]: outline.erase(k)
-	if p.has("mesh") and p.mesh.has("collision"):
+	if p.get("mesh") is Dictionary and p.mesh.has("collision"):
 		# Route through openings even when the visual page is absent. Exclude
 		# surface data and imported PNGs from the navigation index.
 		outline.mesh=p.mesh.duplicate()
 		outline.mesh.erase("surfaces")
-	elif p.has("mesh"):
+	elif p.get("mesh") is Dictionary and p.mesh.get("size") is Array:
 		outline.mesh=Forge.recipe("column")
 		for key in ["sides","twist","flutes"]: outline.mesh[key]=float(outline.mesh[key])
 		outline.mesh.size=p.mesh.size.duplicate()
@@ -116,8 +111,7 @@ static func _split(out:Dictionary,records:Dictionary,locator:Dictionary,budget:i
 # Only valid editor worlds reach this compiler. Global systems stay available
 # while individual object records may be absent from a running game.
 static func _compile(w:Dictionary,keep:bool)->Dictionary:
-	var issue=validate(w.get("partition"))
-	if issue: return _bad(issue)
+	var issue=""
 	var cfg=config(w)
 	var budget=int(cfg.page_kib)*1024
 	var out={"total":0,"keep":keep,"catalog":[],"payloads":[],"lookup":{},"blobs":{}}
@@ -134,10 +128,10 @@ static func _compile(w:Dictionary,keep:bool)->Dictionary:
 	if issue:return _bad(issue)
 	var cells={}
 	for id in w.props:
-		var prop=w.props[id]
+		var prop=project_prop(w.props[id])
 		var key=cell_of(prop,int(cfg.size))
 		var group=cells.get_or_add(prop.zone,{})
-		group.get_or_add(key,{})[id]=prop
+		group.get_or_add(key,{})[id]=w.props[id]
 	var zones=PackedStringArray(cells.keys())
 	zones.sort()
 	for zone in zones:
@@ -219,7 +213,7 @@ static func _header(head:Dictionary)->String:
 		if entry.size()!=4 or not entry.get("table") is String or entry.table not in head.tables+["world","index"]:
 			return "Invalid catalog entry."
 	for entry in head.payloads:
-		if entry.size()!=6 or not entry.get("zone") is String or not _integer(entry.get("x"),-128,128) or not _integer(entry.get("z"),-128,128):
+		if entry.size()!=6 or not entry.get("zone") is String or not _integer(entry.get("x"),-2147483648,2147483647) or not _integer(entry.get("z"),-2147483648,2147483647):
 			return "Invalid partition cell."
 	return ""
 
@@ -291,7 +285,7 @@ static func _restore(path:String,result:Dictionary,lazy:bool)->Dictionary:
 		if not _merge(target,page.records):return _bad("Duplicate catalog record.")
 	for table in TABLES+["props"]:
 		if shared.has(table):return _bad("A shared page shadows a world table.")
-	if not shared.has("partition") or validate(shared.partition)!="":return _bad("Invalid partition settings.")
+	if not shared.has("partition"):return _bad("Invalid partition settings.")
 	world.merge(shared)
 	var edge=int(config(world).size)
 	var by_sha={}
@@ -321,7 +315,6 @@ static func _restore(path:String,result:Dictionary,lazy:bool)->Dictionary:
 		for id in page.records:
 			if not pages.has(id) or pages[id].sha!=entry.sha or not page.records[id] is Dictionary:return _bad("Unexpected record "+id+".")
 			var obj=page.records[id]
-			if obj.has("mesh") and (not obj.mesh is Dictionary or not obj.mesh.get("size") is Array):return _bad("Malformed mesh.")
 			if project_prop(obj)!=world.props[id]:return _bad("Index mismatch for "+id+".")
 			world.props[id]=obj
 	if not lazy:

@@ -40,12 +40,13 @@ static func _maps(path:String)->Dictionary:
 	var spec={"pattern":"source","source":{}}
 	for key in ["credit","albedo","normal","orm"]:
 		var file=key+(".txt" if key=="credit" else ".png")
+		if key=="credit" and not dir.file_exists(file): continue
 		if not dir.file_exists(file) or dir.is_link(file):return {"error":"Provide a local "+file+"."}
 		var handle=FileAccess.open(path.path_join(file),FileAccess.READ)
 		var limit=1024 if key=="credit" else Coating._cap(512)
 		if not handle or handle.get_length()>limit:return {"error":"Cannot read "+file+" within the size limit."}
 		if key=="credit":
-			spec.credit=handle.get_as_text().strip_edges()
+			spec.credit=handle.get_as_text()
 			continue
 		var bytes=handle.get_buffer(handle.get_length())
 		if bytes.size()<33:return {"error":"Incomplete PNG in "+file+"."}

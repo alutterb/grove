@@ -62,7 +62,7 @@ func run():
 	for option in ["","first","last"]:
 		scripted.replies=["Use 4 layers per atlas","Use 3 layers per atlas"]
 		var result=await Brief.team("@atlas world: Four layers.\n@atlas world: Three layers."+("\nKeep the "+option+" proposal for textures.layers." if option else ""),w,{},scripted)
-		if not option:check("textures.layers" in result.get("error",""),"conflicting edits")
+		if not option:check(result.has("world"),"Keep the last edit by default")
 		else:check(result.get("world",{}).get("textures",{}).get("layers")== (4 if option=="first" else 3),"honor "+option)
 	scripted.queue_free()
 	var args=OS.get_cmdline_user_args()

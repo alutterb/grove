@@ -20,24 +20,11 @@ static func _field(c,key:String,raw:String):
 	if not c._match(c.NUMBER,text) or not is_finite(text.to_float()):
 		c._fail("Give the material "+key+" a finite number.")
 		return null
-	var number=text.to_float()
-	if key=="resolution":
-		if not (number==64 or number==128 or number==256 or number==512):
-			c._fail("Choose material resolution 64, 128, 256 or 512 pixels.")
-			return null
-		return int(number)
-	var bounds=Finish.RANGES[key]
-	if number<bounds[0] or number>bounds[1] or (key=="seed" and floorf(number)!=number):
-		c._fail("Choose material %s between %s and %s%s."%[key,bounds[0],bounds[1]," (whole number)" if key=="seed" else ""])
-		return null
-	return int(number) if key=="seed" else number
+	return text.to_float()
 
 static func _recipe(c,description:String,suffix:String)->Dictionary:
 	var tokens=description.to_lower().split(" ",false)
 	var pattern=tokens[-1]
-	if not Coating.PALETTE.has(pattern):
-		c._fail("Choose a material from "+", ".join(Coating.PALETTE.keys())+".")
-		return {}
 	var recipe={"pattern":pattern}
 	var quality=""
 	for i in tokens.size()-1:
@@ -51,8 +38,6 @@ static func _recipe(c,description:String,suffix:String)->Dictionary:
 			c._fail("Choose one material quality and one tint.")
 			return {}
 	if not suffix or c.issue:return recipe
-	var supplied={}
-	if recipe.has("tint"):supplied.tint=true
 	var items=c._regex("\\s*,\\s*(?:and +)?| +and +").sub(suffix,"\n",true)
 	for item in items.split("\n"):
 		var m=c._match(FIELDS+" +(?:(?:of|to) +)?(.+)",item.strip_edges())
@@ -60,10 +45,6 @@ static func _recipe(c,description:String,suffix:String)->Dictionary:
 			c._fail("Unknown material setting “"+item.left(80)+"”. Try with seed 3 and roughness 0.6.")
 			return {}
 		var key=Colors.FIELDS[m.get_string(1).to_lower()]
-		if supplied.has(key):
-			c._fail("Choose "+key+" only once per material.")
-			return {}
-		supplied[key]=true
 		recipe[key]=_field(c,key,m.get_string(2))
 		if c.issue:return {}
 	return recipe
@@ -163,7 +144,6 @@ static func _edit(c,target:String,action:String,value=null):
 			return
 		refs.append(ref)
 	var pending=[]
-	var skipped=0
 	for ref in refs:
 		var prop=c._get_record(ref)
 		var old=prop.get("mesh",{})
@@ -173,31 +153,15 @@ static func _edit(c,target:String,action:String,value=null):
 				c._patch(ref,{"texture":"plain"})
 			else:c._fail("Choose a generated asset or custom design.")
 			return
-		if old.locked:
-			if group:
-				skipped+=1
-				continue
-			c._fail("Unlock the design of "+prop.name+" before changing it.")
-			return
-		if material and prop.has("finish"):
-			c._fail("Clear the finish of "+prop.name+" before applying individual materials.")
-			return
 		var mesh=old.duplicate(true)
 		var problem=_material(mesh,selection.key,action,value) if material else _collision(mesh,action,value)
-		# Allow a base treatment before the first solid in this proposal.
-		# Named parts must already exist. The final graph always validates.
-		var preparing=mesh.kind=="assembly" and mesh.design.parts.is_empty()
-		if not problem and not preparing:problem=Atelier.validate(mesh)
 		if problem:
 			c._fail(prop.name+" · "+problem)
 			return
 		if old==mesh:continue
-		if c.batches.size()+pending.size()>=Family.MAX_OPS:
-			c._fail("Split this request into batches of at most 2,048 edits.")
-			return
 		pending.append([ref,mesh])
 	if pending.is_empty():
-		c._fail("Unlock a design in the collection first." if skipped==refs.size() else "No changes. Check the target and its current settings.")
+		c._fail("No changes. Check the target and its current settings.")
 		return
 	for op in pending:c._patch(op[0],{"mesh":op[1]})
 

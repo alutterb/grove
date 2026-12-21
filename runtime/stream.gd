@@ -69,6 +69,7 @@ func setup(game, config: Dictionary, local: Dictionary) -> void:
 		record.make_read_only()
 		var lo := _cell(pos - Vector2.ONE * bound)
 		var hi := _cell(pos + Vector2.ONE * bound)
+		if (1.0+hi.x-lo.x)*(1.0+hi.y-lo.y)>65536: continue
 		for x in range(lo.x, hi.x + 1):
 			for z in range(lo.y, hi.y + 1):
 				_buckets.get_or_add(Vector2i(x, z), []).append(record)
@@ -129,17 +130,17 @@ func _shift(game, pos: Vector2) -> void:
 	_center = _cell(pos)
 	_window.clear()
 	var next := {}
-	for x in range(-_prefetch, _prefetch + 1):
-		for z in range(-_prefetch, _prefetch + 1):
-			var key := _center + Vector2i(x, z)
-			_window[key] = true
-			if maxi(absi(x), absi(z)) <= _radius:
-				next[key] = true
-				if not _cache.has(key):
-					# Initial load, teleport or a player ahead of the worker.
-					_cache[key] = Preparation.compile_cell(_buckets.get(key, []))
-				elif not _active.has(key):
-					_hits += 1
+	for key in _buckets:
+		var delta:Vector2i=key-_center
+		var distance=maxi(absi(delta.x),absi(delta.y))
+		if distance>_prefetch: continue
+		_window[key] = true
+		if distance<=_radius:
+			next[key] = true
+			if not _cache.has(key):
+				_cache[key] = Preparation.compile_cell(_buckets[key])
+			elif not _active.has(key):
+				_hits += 1
 	_active = next
 	for key in _cache.keys():
 		if not _window.has(key):
@@ -151,7 +152,7 @@ func _shift(game, pos: Vector2) -> void:
 	for id in game.enemies.keys():
 		var node: Node3D = game.enemies[id]
 		var here := Vector2(node.position.x, node.position.z)
-		if not _active.has(_cell(here)):
+		if not _near(here):
 			_store_enemy(id, here, node.get_meta("cooldown"))
 			game._unmount("enemies", id)
 			_evictions += 1
@@ -159,7 +160,10 @@ func _shift(game, pos: Vector2) -> void:
 	_waiting.clear()
 	for key in _active:
 		wanted.merge(_cache[key])
-		for pose in _enemy_cells.get(key, {}).values():
+	for key in _enemy_cells:
+		var offset:Vector2i=key-_center
+		if maxi(absi(offset.x),absi(offset.y))>_radius: continue
+		for pose in _enemy_cells[key].values():
 			if not game.enemies.has(pose.id) and not game.state.data.dead.has(pose.id):
 				_waiting.append(pose)
 	for id in game.props.keys():
@@ -173,12 +177,16 @@ func _shift(game, pos: Vector2) -> void:
 	_waiting.sort_custom(func(a, b):
 		return pos.distance_to(a.pos) - a.bound > pos.distance_to(b.pos) - b.bound)
 
+func _near(pos:Vector2)->bool:
+	var delta=_cell(pos)-_center
+	return maxi(absi(delta.x),absi(delta.y))<=_radius
+
 func _reconcile_actors(game, ids: Dictionary) -> void:
 	var data: Dictionary = game.state.data
 	for id in ids:
 		var actor: Dictionary = data.sim.actors[id]
 		var here := _point(actor.pos)
-		if actor.zone == data.zone and _active.has(_cell(here)):
+		if actor.zone == data.zone and _near(here):
 			if not game.actors.has(id):
 				_incoming[id] = here
 		else:

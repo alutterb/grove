@@ -43,7 +43,7 @@ Use the prop's name, its exact path such as `props.haven` or `it` when selected.
 
 ## Preparing a site
 
-The full rotated wall footprint must fit within the zone and rest on level ground. Grove clears meadow grass around the footprint. For a sloped site, start a new world and try these lines together.
+For easy access, place the full rotated wall footprint on level ground. Grove clears meadow grass around the footprint. For a sloped site, start a new world and try these lines together.
 
 ```text
 Set the biome of Main to meadow.
@@ -52,19 +52,19 @@ Flatten a pad named Site in Main at (0, -10) to 4 meters with radius 11.
 Build a 12 by 10 studio named Haven at (0, -10).
 ```
 
-Extend the pad past the corners and leave room for the terrain grid. If validation detects a slope, it suggests a radius for the current zone. Ensure the approach is also traversable. A steep plateau may require gentler surrounding slopes.
+Extend the pad past the corners and leave room for the terrain grid. Ensure the approach is also traversable. A steep plateau may require gentler surrounding slopes.
 
 ## Data and physical limits
 
 `props.<id>` uses `kind` equal to `building` and a `building` dictionary. Every key below is optional. Keep prop scale at 1. Use building dimensions to resize. Apply a surface finish to the walls or paint the whole shell with the prop color. A replacement mesh or prop texture is incompatible with these openings.
 
-| Building field | Default | Accepted values |
+| Building field | Default | Meaning in play |
 |---|---|---|
-| `width`, `depth` | 10, 8 | 6–30 meters between wall centerlines |
-| `height` | 4 | 3–8 meters to the ceiling |
+| `width`, `depth` | 10, 8 | Meters between wall centerlines |
+| `height` | 4 | Meters to the ceiling |
 | `style` | `studio` | `studio`, `lodge`, `gallery`, `workshop` |
-| `doors` | `["front"]` | One to four distinct sides from front (+Z), back (−Z), left (−X) and right (+X) before rotation |
-| `door_width` | 2.4 | 1.6–5 meters, at least 2 meters less than the shorter dimension |
+| `doors` | `["front"]` | Front (+Z), back (−Z), left (−X) and right (+X) before rotation |
+| `door_width` | 2.4 | Width of a doorway in meters |
 | `partition` | `none` | `none`, `across` or `along` |
 | `roof`, `windows`, `occlusion` | true | Independent booleans |
 | `trim_color`, `roof_color`, `floor_color` | Style palette | Hex RGB strings such as `"#336699"` |

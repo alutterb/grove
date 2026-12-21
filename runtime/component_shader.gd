@@ -23,7 +23,7 @@ static func build(defn:Dictionary)->Dictionary:
 	if not look is Dictionary:return {"error":"The component look must be a set of shader channels."}
 	if look.is_empty():return {"source":""}
 	for channel in look:
-		if not DEFAULTS.has(channel):return {"error":"Unknown shader channel. Choose red, green, blue, glow, lift, roughness or metallic."}
+		if not DEFAULTS.has(channel):continue
 		if not look[channel] is String:return {"error":"Write the shader formula for "+channel+" as text."}
 
 	# Only numbered uniforms enter the shader grammar. The comment maps those
@@ -49,6 +49,7 @@ static func build(defn:Dictionary)->Dictionary:
 	var code=DEFAULTS.duplicate()
 	var used={}
 	for channel in look:
+		if not DEFAULTS.has(channel):continue
 		var compiled=Formula.compile_formula(look[channel],symbols,true)
 		if compiled.has("error"):return {"error":"Shader "+channel+". "+compiled.error}
 		code[channel]=compiled.code

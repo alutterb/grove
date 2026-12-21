@@ -33,36 +33,28 @@ static func recipe(kind:String,asset_seed:int,palette:String)->Dictionary:
 
 static func title(spec:Dictionary)->String:
 	if spec.kind=="assembly":return spec.design.title
-	return FAMILIES[spec.kind].title(int(spec.seed)%4)
+	return FAMILIES[spec.kind].title(posmod(int(spec.seed),4))
 
-static func _number(n,lo,hi,whole:=false)->bool:
-	return (n is int or n is float) and is_finite(n) and n>=lo and n<=hi and (not whole or int(n)==n)
+static func fitted_level(level)->bool:
+	return Assembly._number(level) and int(level)==level and int(level) in [0,1,2]
 
 static func validate(s:Dictionary)->String:
 	if s.has("inks"):
-		if not s.inks is Dictionary or s.inks.is_empty() or s.inks.size()>5:return "Use one to five palette colors."
+		if not s.inks is Dictionary:return "Unrecognized palette."
 		for channel in s.inks:
 			var ink=s.inks[channel]
-			if channel not in CHANNELS or not ink is String or ink.length()!=7 or not ink.begins_with("#") or not ink.substr(1).is_valid_html_color():
-				return "Use a six-digit hex code for each palette color."
+			if channel in CHANNELS and (not ink is String or not Color.html_is_valid(ink)):
+				return "Use a hex code for each palette color."
 	var custom=s.get("kind")=="assembly"
-	if s.size()!=8+int(s.has("inks"))+int(custom)+int(s.has("surfaces"))+int(s.has("collision")) or s.get("profile")!="atelier" or not s.get("kind") is String or (not custom and not FAMILIES.has(s.kind)):
+	if s.get("profile")!="atelier" or not s.get("kind") is String or (not custom and not FAMILIES.has(s.kind)):
 		return "Choose a cabinet, radio, potted plant or a named design."
 	if custom:
 		var problem=Assembly.validate(s.get("design"),CHANNELS)
 		if problem:return problem
 	if not s.get("palette") is String or not PALETTES.has(s.palette):
 		return "Choose lagoon, ember, dune, orchid, glacier or forest."
-	if not _number(s.get("seed"),0,65535,true):return "Use a whole asset seed from 0 to 65535."
-	if not s.get("size") is Array or s.size.size()!=3:return "Provide width, height and depth."
-	for n in s.size:
-		if not _number(n,0.1,12):return "Use mesh dimensions from 0.1 to 12 meters."
-	if not s.get("locked") is bool or not s.get("collection") is String or s.collection.length()>40 or s.collection.strip_edges()!=s.collection:
-		return "Give the collection a short name and a valid design lock."
-	for i in s.collection.length():
-		if s.collection.unicode_at(i)<32:return "Use printable collection names."
-	if not _number(s.get("slot"),0,64,true) or (s.slot==0)!=s.collection.is_empty():
-		return "Use slots 1 to 64 in a collection, or 0 for a standalone asset."
+	if not Assembly._number(s.get("seed")): return "Nonnumeric asset seed."
+	if not Assembly._xyz(s.get("size")): return "Unrecognized dimensions."
 	if count(s)>8192:return "This asset exceeds the 8192 triangle limit."
 	if not s.has("surfaces") and not s.has("collision"):return ""
 	var names={}
@@ -70,7 +62,7 @@ static func validate(s:Dictionary)->String:
 		for part in s.design.parts:names[part.name.to_lower()]=int(part.get("detail",0))
 	if s.has("surfaces"):
 		var layers=s.surfaces
-		if not layers is Dictionary or layers.is_empty() or layers.size()>16:return "Apply between 1 and 16 material assignments."
+		if not layers is Dictionary:return "Unrecognized material assignments."
 		for key in layers:
 			if not key is String or not (key=="all" or (custom and (key in CHANNELS or (key.begins_with("part:") and names.has(key.substr(5)))))):
 				return "Choose all, a design channel or an existing named part."
@@ -78,7 +70,7 @@ static func validate(s:Dictionary)->String:
 			if problem:return "Material "+key+" · "+problem
 	if s.has("collision"):
 		var fit=s.collision
-		if not fit is Dictionary or fit.size()!=2+int(fit.has("exclude")) or fit.get("mode")!="fitted" or not _number(fit.get("level"),0,2,true):
+		if not fit is Dictionary or fit.get("mode")!="fitted" or not fitted_level(fit.get("level")):
 			return "Choose fitted collision at near, mid or far detail."
 		if fit.has("exclude"):
 			if not custom or not fit.exclude is Array or fit.exclude.is_empty() or fit.exclude.size()>64:
@@ -161,7 +153,7 @@ class Builder:
 	var hi=Vector3(-INF,-INF,-INF)
 	func _init(spec:Dictionary,level:int,dry:bool):
 		seed=int(spec.seed)
-		form=seed%4
+		form=posmod(seed,4)
 		detail=level
 		rng.seed=seed+18263
 		measuring=dry

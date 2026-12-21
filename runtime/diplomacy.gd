@@ -2,48 +2,6 @@
 extends RefCounted
 ## Optional multi-hop standing and derived relations. No additional save tables.
 const MODES = ["conflict", "allied", "ceasefire", "neutral"]
-const MAX_HOPS = 6
-const MAX_PACTS = 64
-
-static func _integer(n: Variant, high: int) -> bool:
-	return (n is int or n is float) and is_finite(n) and floor(n) == n and n >= 1 and n <= high
-
-static func _id(v: Variant, limit: int = 48) -> bool:
-	if not (v is String or v is StringName): return false
-	var s = str(v)
-	return s.length() <= limit and s.is_valid_ascii_identifier() and s == s.to_lower() and not s.begins_with("_")
-
-static func validate(spec: Variant) -> String:
-	if not spec is Dictionary or spec.is_empty():
-		return "Supply reputation hops or a table of pacts."
-	for k in spec:
-		if k not in ["hops","pacts"]: return "Unknown diplomacy field %s." % str(k)
-	if not _integer(spec.get("hops",1), MAX_HOPS):
-		return "Reputation propagation needs 1 to %d hops." % MAX_HOPS
-	var pacts = spec.get("pacts",{})
-	if not pacts is Dictionary or pacts.size() > MAX_PACTS:
-		return "Supply at most %d named pacts." % MAX_PACTS
-	var pairs = {}
-	for id in pacts:
-		if not _id(id,38): return "Use a pact ID of up to 38 lowercase letters, digits or underscores, beginning with a letter."
-		var p = pacts[id]
-		if not p is Dictionary or not _id(p.get("a")) or not _id(p.get("b")) or p.a == p.b:
-			return "Choose two distinct factions for %s." % id
-		for k in p:
-			if k not in ["a","b","conflict","alliance","truce"]: return "Unknown field %s on pact %s." % [str(k),id]
-		var pair = [str(p.a),str(p.b)]
-		pair.sort()
-		var key = "/".join(pair)
-		if pairs.has(key): return "Track each pair of factions once. %s is already tracked." % key
-		pairs[key] = true
-		for field in ["conflict","alliance"]:
-			if not _integer(p.get(field),1000000): return "Set the %s threshold on %s from 1 to 1000000." % [field,id]
-		if p.has("truce") and not _id(p.truce): return "Supply a valid ceasefire flag for %s." % id
-	for p in pacts.values():
-		if p.has("truce") and reserved(spec,p.truce):
-			return "Use a separate ceasefire flag. %s is computed by diplomacy." % p.truce
-	return ""
-
 static func reserved(spec: Dictionary, flag: String) -> bool:
 	for mode in MODES:
 		if flag.ends_with("_"+mode) and spec.get("pacts",{}).has(flag.trim_suffix("_"+mode)):

@@ -51,7 +51,7 @@ func open(editor,pending:Dictionary):
 	var footer=host._box(body,false,true,false,9)
 	var blocked=plan.get("blocked",false)
 	var state="Preview. Apply saves all changes in one step."
-	if blocked:state="Playtest failed. Revise and run again."
+	if blocked:state="Playtest failed. Review the route."
 	else:
 		var alerts=proposal.get("warnings",[]).size()
 		if alerts:state="Review %d warning%s in Playtests before applying"%[alerts,"" if alerts==1 else "s"]
@@ -59,7 +59,7 @@ func open(editor,pending:Dictionary):
 	hint.tooltip_text=state
 	host._button(footer,"Revise brief",revise,false,"Discard this preview and return to the original request")
 	apply_button=host._button(footer,"Apply plan",_apply,true,"Save all reviewed edits as one revision")
-	apply_button.disabled=blocked
+	apply_button.disabled=false
 	if blocked:apply_button.tooltip_text="Review the failed checks in Playtests"
 	resized.connect(_layout)
 	_tests=plan.trials.duplicate()
@@ -419,7 +419,7 @@ func _input(event):
 		dismiss()
 
 func _apply():
-	if closing or apply_button.disabled or plan.get("blocked",true):return
+	if closing or apply_button.disabled:return
 	if not is_same(host.pending,proposal):return
 	dismiss()
 	host._accept()

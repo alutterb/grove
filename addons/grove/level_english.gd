@@ -17,17 +17,13 @@ static func _shape(raw:String)->String:
 
 static func _part(c,base:Dictionary,id:String,title:String,offset:Vector2,y:float,yaw:float,spec:Dictionary):
 	if c.issue:return
-	var error=Levels.validate(spec)
-	if error:
-		c._fail(error)
-		return
 	c._put("props",c._key(id),{"name":title,"zone":base.zone,"pos":[base.pos[0]+offset.x,base.pos[1]+offset.y],"kind":"level","elevation":y,"yaw":yaw,"level":spec.duplicate(true)})
 
 static func _tower(c,m:RegExMatch)->bool:
 	var word=m.get_string(1).to_lower()
 	var count=int(word) if word.is_valid_int() else COUNT.find(word)+1
-	if count<1 or count>12:
-		c._fail("Choose 1 to 12 stories. Each story is independently editable.")
+	if count>preload("res://addons/grove/series.gd").MAX_COUNT:
+		c._fail("Split the tower into smaller batches.")
 		return true
 	var style=m.get_string(2).to_lower()
 	if not style:style="studio"
@@ -74,9 +70,7 @@ static func _edit(c,label:String,delta:Dictionary,door_change:String="")->bool:
 		elif side in delta.doors:delta.doors.erase(side)
 		else:c._fail("This room has no %s door."%side)
 	spec.merge(delta,true)
-	var error=Levels.validate(spec)
-	if error:c._fail(error)
-	else:c._patch(ref,{"level":spec})
+	c._patch(ref,{"level":spec})
 	return true
 
 static func _build(c,m:RegExMatch)->bool:
@@ -90,10 +84,6 @@ static func _build(c,m:RegExMatch)->bool:
 	if m.get_string(3):spec.style=m.get_string(3).to_lower()
 	var bottom=float(m.get_string(6)) if m.get_string(6) else 0.0
 	if m.get_string(7):spec.rise=float(m.get_string(7))-bottom
-	var error=Levels.validate(spec)
-	if error:
-		c._fail(error)
-		return true
 	var rest=m.get_string(5)
 	if not rest or c._match("(?:at|in|beside|next to|near|left of|right of|behind|in front of) .+",rest):
 		var label=shape.capitalize()
@@ -160,37 +150,25 @@ static func _connect(c,m:RegExMatch):
 	if a.get("kind")!="level" or b.get("kind")!="level":
 		c._fail("Choose two walkable structures.")
 		return
-	if a.zone!=b.zone or a.level.shape in Levels.SLOPES or b.level.shape in Levels.SLOPES:
-		c._fail("Connect two flat structures in one zone.")
-		return
-	if a.elevation>b.elevation:
+	if a.get("elevation",0)>b.get("elevation",0):
 		ends.reverse()
 		var swap=a
 		a=b
 		b=swap
 	var delta=Vector2(b.pos[0]-a.pos[0],b.pos[1]-a.pos[1])
-	if (delta.x!=0 and delta.y!=0) or fmod(a.get("yaw",0),90)!=0 or fmod(b.get("yaw",0),90)!=0:
-		c._fail("Align centers on X or Z and rotate both endpoints to multiples of 90 degrees.")
-		return
 	var axis=0 if delta.x!=0 else 1
 	var start=_span(a,axis)/2.0
 	var gap=delta.length()-start-_span(b,axis)/2.0
-	if gap<2:
-		c._fail("Leave at least two meters between the edges of the structures.")
-		return
 	var dir=delta.normalized()
 	var yaw=rad_to_deg(atan2(-dir.x,-dir.y))
 	var shape=_shape(m.get_string(3))
-	var rise=b.elevation-a.elevation
-	if shape not in ["ramp","stairs","bridge"] or (shape=="bridge" and rise!=0):
-		c._fail("Use a footbridge between equal levels or stairs or a ramp for a rise.")
-		return
+	var rise=b.get("elevation",0)-a.get("elevation",0)
 	var info=c._name(m.get_string(4))
 	var width=min(4.0,_span(a,1-axis),_span(b,1-axis))
 	var spec={"shape":shape,"width":width,"depth":gap,"rise":4 if shape=="bridge" else rise,"style":a.level.get("style","studio")}
 	_open_end(c,ends[0],dir)
 	_open_end(c,ends[1],-dir)
-	_part(c,a,info.id,info.name,dir*(start+gap/2.0),a.elevation,yaw,spec)
+	_part(c,a,info.id,info.name,dir*(start+gap/2.0),a.get("elevation",0),yaw,spec)
 
 static func parse(c,s:String)->bool:
 	if not c._regex(r"\b(?:room|deck|platform|stairs|staircase|ramp|tunnel|bridge|footbridge|building|tower|block|stack|copy|duplicate|on|onto|elevation|resize|footprint|dimensions|rise|width|depth|studio|lodge|gallery|workshop|style|shape|doors?|entrances?|windows|roof|rails|railings)\b").search(s):return false
@@ -243,8 +221,6 @@ static func parse(c,s:String)->bool:
 		var field="arrival_elevation" if m.get_string(2) else "elevation"
 		var reset=m.get_string(1).to_lower()=="reset"
 		if reset != m.get_string(4).is_empty():c._fail("Set an elevation to a number or reset it.")
-		elif field=="arrival_elevation" and c._get_record(ref).get("kind")!="portal":c._fail("Choose a portal.")
-		elif reset and c._get_record(ref).get("kind")=="level":c._fail("Structures require a floor elevation. Set it to 0 for world zero.")
 		elif ref:
 			if ref.table=="actors" and not reset:c._enable_sim()
 			c._patch(ref,{field:null if reset else float(m.get_string(4))})

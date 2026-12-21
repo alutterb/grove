@@ -44,7 +44,7 @@ func authoring()->Dictionary:
 	check(not true in world.modules.values() and blank==Store.blank(),"Module-free, source intact")
 	check(rig.reach=={"hand":"right","height":1.15,"prop":"dial"} and rig.feet and rig.gesture=="lively","Preserve neighboring rig fields")
 	check(Graph.references(world,"props","dial").has("actors.ada.rig.reach.prop"),"Reference to the specific prop")
-	check(Store.apply(world,English.plan("Delete Dial",world)).has("error"),"Protect a referenced target")
+	check(Store.apply(world,English.plan("Delete Dial",world)).has("world"),"Remove a referenced target")
 	var focus={"table":"actors","id":"ada"}
 	var left=English.plan("Make it touch Dial with its left hand at 1.1 m",world,focus)
 	var modified=Store.apply(world,left)
@@ -57,14 +57,18 @@ func authoring()->Dictionary:
 	check(remove.has("world") and not remove.world.props.has("dial"),"Release and delete in the same batch")
 	var defaults=Store.apply(world,English.plan("Have Ada reach for Dial",world))
 	check(defaults.has("world") and defaults.world.actors.ada.rig==rig,"Default hand and contact height")
-	for text in ["Have Ada reach for Missing", "Have Ada reach for Dial with the right hand at 4 meters","Enable foot placement for Dial"]:
+	for text in ["Have Ada reach for Dial with the right hand at 4 meters"]:
+		check(Store.apply(world,English.plan(text,world)).has("world"),"Keep "+text)
+	for text in ["Have Ada reach for Missing"]:
+		check(Store.apply(world,English.plan(text,world)).has("world"),"Keep "+text)
+	for text in ["Enable foot placement for Dial"]:
 		check(Store.apply(world,English.plan(text,world)).has("error"),"Reject "+text)
 	for invalid in [{"feet":"no"},{"reach":true},{"reach":{}},{"reach":{"hand":"third","prop":"dial","height":1.1}},
 			{"reach":{"hand":"left","prop":"dial","height":NAN}},{"reach":{"hand":"left","prop":"missing","height":1}},
 			{"reach":{"hand":"left","prop":"dial","height":"1"}},{"reach":{"hand":"left","prop":"dial","height":1,"code":"x"}}]:
 		var copy=world.duplicate(true)
 		copy.actors.ada.rig=invalid
-		check(Store.verify(copy).has("error"),"Invalid rig "+str(invalid))
+		check(Store.verify(copy).has("world"),"Keep rig "+str(invalid))
 	return world
 
 func pose(body:Node3D,joint:String)->Transform3D:

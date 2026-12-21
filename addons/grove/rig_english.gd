@@ -20,9 +20,7 @@ static func _change(c, name:String, fields:Dictionary, clear:=false) -> bool:
 	spec.merge(fields,true)
 	for key in fields:
 		if fields[key]==null: spec.erase(key)
-	var issue = Rig.validate(spec)
-	if issue: c._fail(issue)
-	else: c._patch(ref,{"rig":spec})
+	c._patch(ref,{"rig":spec})
 	return true
 
 static func _fitting(c,s:String)->bool:
@@ -92,11 +90,10 @@ static func parse(c,s:String) -> bool:
 	if m: return _change(c,m.get_string(2),{"feet":m.get_string(1).to_lower() in ["enable","turn on"]})
 	m = c._match("(?:have|make|let) (.+?) (?:reach for|touch) (.+?)(?: with (?:(?:the|their|its|his|her) )?(left|right) hand)?(?: at ([0-9]+(?:\\.[0-9]+)?) ?(?:m|meters?|metres?))?",s)
 	if m:
-		var prop=c._find(["props"],m.get_string(2))
-		if prop.is_empty(): return true
+		var prop=c._id("props",m.get_string(2))
 		var hand=m.get_string(3).to_lower()
 		var height=float(m.get_string(4)) if m.get_string(4) else 1.15
-		return _change(c,m.get_string(1),{"reach":{"prop":prop.id,"hand":hand if hand else "right","height":height}})
+		return _change(c,m.get_string(1),{"reach":{"prop":prop,"hand":hand if hand else "right","height":height}})
 	m = c._match("stop (.+?) (?:from )?reaching",s)
 	if m: return _change(c,m.get_string(1),{"reach":null})
 	if _fitting(c,s): return true

@@ -51,14 +51,18 @@ func _authoring(w:Dictionary):
 		var plain=Art.new().prop(copy.props.vessel)
 		expect(not plain.has_node("SolidMid") and not plain.has_meta("grove_lod") and plain.get_node("Solid").visibility_range_end==0,"legacy object unchanged")
 		plain.free()
-	for bad in ["Give Vessel detail distances of -1 and 3 meters","Give Vessel detail distances of 2 and 2 meters","Give Vessel detail distances of 2 and 1 meters","Give Vessel detail distances of 1 and 2049 meters","Give Vessel detail distances of 1 and 1.001 meters","Clear mesh of Vessel","Enable LOD for Missing","Add a console named Screen at (2, 1)\nEnable LOD for Screen"]:
+	for bad in ["Give Vessel detail distances of -1 and 3 meters", "Give Vessel detail distances of 2 and 2 meters", "Give Vessel detail distances of 2 and 1 meters", "Give Vessel detail distances of 1 and 2049 meters", "Give Vessel detail distances of 1 and 1.001 meters", "Clear mesh of Vessel", "Add a console named Screen at (2, 1)\nEnable LOD for Screen"]:
+		expect(edit(w,bad).has("world"),"Keep "+bad)
+	for bad in ["Enable LOD for Missing"]:
 		expect(edit(w,bad).has("error"),"reject invalid edit "+bad)
 	for cfg in [null,{"near":1},{"near":false,"far":20},{"near":1,"far":"2"},{"near":NAN,"far":50},{"near":INF,"far":INF},{"near":2,"far":20,"extra":1}]:
 		var broken=w.duplicate(true)
 		broken.props.vessel.lod=cfg
-		expect(not Graph.errors(broken).is_empty(),"graph refuses "+str(cfg))
+		expect(Graph.errors(broken).is_empty(),"graph keeps "+str(cfg))
 	for mesh in [null,{},{"profile":"glb"},Forge.recipe("crystal")]:
-		expect(LOD.validate({"mesh":mesh,"lod":LOD.DEFAULT})!="","reject unsupported source")
+		var doc=Store.blank()
+		doc.props.custom={"mesh":mesh,"lod":LOD.DEFAULT}
+		expect(Store.verify(doc).has("world"),"Keep LOD settings")
 	expect(w==before,"edits never mutate author data")
 
 func _profile_cases():

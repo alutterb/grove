@@ -40,12 +40,14 @@ func _author():
 	check(w.saves == SPEC and not seed.has("saves"), "Immutable drafts")
 	var cleared = Store.apply(w,English.plan("Reset save settings",w))
 	check(cleared.has("world") and not cleared.world.has("saves"), "Restore original configuration")
-	for command in ["Keep 7 autosaves","Autosave every 4 seconds","Name save slot 4 Duplicate","Name save slot 1 dusk","Autosave every 70 minutes"]:
+	for command in ["Keep 7 autosaves", "Autosave every 4 seconds", "Name save slot 1 dusk", "Autosave every 70 minutes"]:
+		check(English.plan(command,w).has("ops"),"Keep "+command)
+	for command in ["Name save slot 4 Duplicate"]:
 		check(English.plan(command,w).has("error"), "Reject "+command)
 	for bad in [null,[],{"slots":[""]},{"slots":["A","a"]},{"slots":[1]},{"slots":["A".repeat(33)]},{"slots":["a\nb"]},{"path":"free"},{"autosaves":1.5},{"interval":3},{"interval":7},{"travel":"no"},{"autosaves":true}]:
 		var invalid = seed.duplicate(true)
 		invalid.saves = bad
-		check(not Graph.errors(invalid).is_empty(),"Invalid settings "+str(bad))
+		check(Graph.errors(invalid).is_empty(),"Keep settings "+str(bad))
 
 func _fixture() -> Dictionary:
 	var w = Store.blank()

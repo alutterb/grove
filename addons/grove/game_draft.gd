@@ -11,14 +11,13 @@ const LiveStream = preload("res://addons/grove/live_stream.gd")
 const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start.
 Build it over several replies of about 100 ops each, and continue with next until the game is complete. The game can be as large as the request needs.
 """
-const CONTINUE = """Use as many replies as you need. To continue, add "next" beside ops with a note about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
+const CONTINUE = """Use as many replies as you need. To continue, add "next" beside ops with a note about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete.
 If the request asks for behavior these records cannot express, write a script for it when your permissions include scripts. Add "missing" beside ops with a list naming each part you still cannot build and what Grove lacks for it.
 You may leave out pos on new actors, props and enemies. Grove then places them in a free spot.
 """
 const OBJECTS = ["actors","props","enemies"]
 
 var missing = []
-# A new game starts empty, so Grove also moves objects that overlap.
 var fresh = false
 
 # Project -> Draft game from prompt...: a new game that replaces the current one.
@@ -90,16 +89,13 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		if not note: break
 	return replies
 
-# Keep the edits a cut reply finished, dropping any at the end that fail the
-# checks, such as a reference to a record the cut left out. Returns the count.
+# A cut can leave a link unresolved. Keep the complete operations together.
 func _finished(partial:String) -> int:
 	var parsed = LiveStream.scan_partial(partial)
 	if not parsed.has("complete"): return 0
-	var ops = parsed.doc.ops.slice(0,parsed.complete)
-	if Model.authorize({"ops":ops},"general"): return 0
-	# _take sets stand-in positions, so each try gets its own copy.
-	while ops and _take({"ops":ops.duplicate(true)},{}): ops.pop_back()
-	return ops.size()
+	var plan = {"ops":parsed.doc.ops.slice(0,parsed.complete)}
+	if Model.authorize(plan,"general") or _take(plan,{}): return 0
+	return plan.ops.size()
 
 # Index each live record touched by earlier replies once.
 func _added() -> String:
@@ -114,72 +110,29 @@ func _added() -> String:
 
 # Place, check and keep one authorized reply.
 func _take(plan:Dictionary,review:Dictionary) -> String:
-	# Check the reply with a stand-in position, then place the new objects
-	# that had none or that overlap another object.
-	var unplaced = {}
-	var later = {}
-	for op in plan.ops:
-		if op.op!="put" or op.table not in OBJECTS: continue
-		later[op.table+"."+op.id] = true
-		if not op.value.has("pos"):
-			op.value.pos = [0,0]
-			unplaced[op.table+"."+op.id] = true
 	var checked = Store.apply(draft,plan)
 	if checked.has("error"): return checked.error
-	var world = checked.world
 	var moved = []
+	var world = checked.world
 	for op in plan.ops:
 		if op.op!="put" or op.table not in OBJECTS or not world[op.table].has(op.id): continue
-		# An object moves for those before it, never for the ones after it.
-		later.erase(op.table+"."+op.id)
-		if op.table+"."+op.id not in unplaced and not (fresh and _overlaps(world,op.table,op.id,later)): continue
 		var record = world[op.table][op.id]
-		world[op.table].erase(op.id)
-		var spot = Placement.free_spot(world,record.zone,Vector2(record.pos[0],record.pos[1]),Settings.extent(world))
-		world[op.table][op.id] = record
-		if spot==Vector2.INF:
-			repairs.append("No free spot for %s. Grove left it where it was."%record.name)
-			continue
+		if record.has("pos") or op.value.has("pos"): continue
+		var spot = Placement.free_spot(world,str(record.get("zone",world.get("start","main"))),Vector2.ZERO,Settings.extent(world))
+		if spot==Vector2.INF: spot=Vector2.ZERO
 		record.pos = [spot.x,spot.y]
-		op.value.pos = [spot.x,spot.y]
-		moved.append(record.name)
+		op.value.pos = record.pos
+		moved.append(str(record.get("name",op.id)))
 	if moved:
-		var names = ", ".join(moved.slice(0,8))+(" and %d more"%(moved.size()-8) if moved.size()>8 else "")
-		repairs.append("Grove placed objects that had no position or overlapped another: "+names+".")
+		repairs.append("Grove filled in missing positions for "+", ".join(moved)+".")
 	if review.get("missing") is Array:
 		for part in review.missing:
 			if part is String and part.strip_edges() and part.strip_edges() not in missing:
 				missing.append(part.strip_edges())
-	# Replay a reply with moved objects so the game always equals its operations.
-	if moved:
-		checked = Store.apply(draft,plan)
-		if checked.has("error"): return checked.error
 	operations.append_array(plan.ops)
 	draft = checked.world
 	_note("general","Reply %d"%(logbook.size()+1),plan.ops.size())
 	return ""
-
-# Rooms, buildings and furnishings overlap other objects on purpose.
-static func _structural(record:Dictionary) -> bool:
-	return record.has("level") or record.has("building") or record.has("room_id")
-
-static func _footprint(table:String,record:Dictionary):
-	if table=="props": return Placement._bounds(record)
-	return Placement._bounds({"kind":"box","pos":record.pos,"elevation":record.get("elevation",0.0)})
-
-static func _overlaps(world:Dictionary,table:String,id:String,later:Dictionary) -> bool:
-	var record = world[table][id]
-	if _structural(record): return false
-	var box = _footprint(table,record)
-	for other_table in OBJECTS:
-		for other_id in world[other_table]:
-			var other = world[other_table][other_id]
-			if (other_id==id and other_table==table) or later.has(other_table+"."+other_id): continue
-			if other.zone!=record.zone or _structural(other): continue
-			var near = _footprint(other_table,other)
-			if box.low>=near.high or near.low>=box.high: continue
-			if Placement._overlap(box,near): return true
-	return false
 
 func _game(replies:int) -> Dictionary:
 	var report = Explorer.explore(draft)

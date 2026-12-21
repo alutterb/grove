@@ -67,7 +67,7 @@ Use **Enable** or **Disable** with **combat**, **inventory**, **journal**, or **
 | Take a pickup | Pickup prop | `collect Cache`, `pick up Cache` |
 | Win a fight | Enemy | `defeat Sentry` |
 
-Create each target before referencing it. Chain up to 128 steps with `then` or `->`. Only the next matching event advances a goal, and one interaction advances any single goal by at most one step. Starting in a zone does not count as entering it. Plan one-time pickups so players cannot spend them out of order.
+A step can refer to an ID you plan to add later. Chain steps with `then` or `->`. Only the next matching event advances a goal, and one interaction advances any single goal by at most one step. Starting in a zone does not count as entering it. Plan one-time pickups so players cannot spend them out of order.
 
 | Edit | Example |
 | --- | --- |
@@ -209,14 +209,14 @@ Remove choice "Later." from offer
 Remove Locker
 ```
 
-## Vocabulary and limits
+## Vocabulary
 
 - **World**: zone styles are `empty`, `desert`, `industrial`, and `oasis`. Moods are `neutral`, `desert`, `horror`, `cozy`, `dreamlike`, and `noir`. Graphics modes are `standard`, `ps2`, and `pixel`. Voice and notes accept free text.
 - **Scenery**: `box`, `crate`, `rock`, `tree`, `lantern`, `tower`, `house`, `fence`, `sign`, `console`, `sphere`, `barrel`, `bridge`, `antenna`, `cactus`, and `wall`. Use `portal` for zone travel and `pickup` for collectible items.
 - **Materials**: combine a tint and finish, as in `Give it a red brick texture`. Built-in finishes are `plain`, `wood`, `stone`, `brick`, `metal`, `rust`, `cloth`, `marble`, and `moss`. Tints accept basic color names or six-digit hex codes.
-- **Coordinates**: `(x, z)` in meters from -45 to 45 on each axis by default (up to 1,024 meters with streaming enabled). North decreases Z. Omit coordinates to place in an open cell near the center. Add `in Ridge` to target a specific zone; otherwise Grove uses the selected record's zone or the start zone.
-- **Names and IDs**: append `[id]` after a display name to fix its ID; otherwise Grove derives an ID from the name. IDs start with a letter and use letters, digits, or underscores up to 48 characters. Use paths like `props.lift` when names collide. Keep speaker IDs unique across actors and props.
+- **Coordinates**: `(x, z)` in meters. North decreases Z. Omit coordinates to place in an open cell near the center. Add `in Ridge` to target a specific zone; otherwise Grove uses the selected record's zone or the start zone.
+- **Names and IDs** — Append `[id]` after a display name to choose its ID. Otherwise Grove derives one from the name. Use a path such as `props.lift` to distinguish duplicate names. See [record IDs](AUTHORING.md).
 - **Syntax**: quote player choices in double quotes and keep one instruction per line. Avoid IDs containing keywords like `and`, `if`, or `then`, and avoid names with embedded location phrases like `"in Ridge"`. Start comments with `#` on a separate line.
-- **Revisions**: fix any rejected line and preview the whole batch again. Remove dependent choices or links before deleting a referenced record. Run **Project -> Tools -> Check routes** and test changes in **Play**.
+- **Revisions** — Deleting a record leaves its incoming links intact. Run **Project → Tools → Check routes** to review the effect on objectives.
 
 See [the Last Relay script](../examples/last_relay.txt) for a larger multi-ending example.

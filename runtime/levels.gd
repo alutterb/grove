@@ -18,34 +18,6 @@ const GUARD = 1.05
 static func is_room(obj:Variant)->bool:
 	return obj is Dictionary and obj.get("kind")=="level" and obj.get("level") is Dictionary and obj.level.get("shape")=="room"
 
-static func _range(v:Variant,lo:float,hi:float)->bool:
-	return (v is int or v is float) and is_finite(v) and v>=lo and v<=hi
-
-static func validate(spec:Variant)->String:
-	if not spec is Dictionary: return "Supply the shape, width, depth and rise of the level."
-	for k in spec:
-		if k not in ["shape","width","depth","rise","floor_finish","wall_finish"] and not DEFAULTS.has(k):
-			return "Unknown level setting %s."%str(k)
-	if spec.get("shape") not in SHAPES: return "Choose a room, deck, bridge, ramp, stairs or tunnel."
-	for k in ["floor_finish","wall_finish"]:
-		if not spec.has(k): continue
-		if spec.shape!="room": return "Only rooms support %s."%k
-		if spec[k] not in FINISHES: return "Choose wood, stone, brick, metal, marble or plain for %s."%k
-	var minimum = 4 if spec.shape in ENCLOSED else 2
-	for k in ["width","depth"]:
-		if not _range(spec.get(k),minimum,64): return "Choose a %s of %d to 64 meters."%[k,minimum]
-	if not _range(spec.get("rise"),2.6,12): return "Choose a rise of 2.6 to 12 meters."
-	if spec.shape in SLOPES and spec.rise>spec.depth*0.65+0.0000001:
-		return "Extend the run or lower the rise. The maximum climb is 0.65 m per horizontal meter."
-	for k in ["rails","windows","roof"]:
-		if not spec.get(k,DEFAULTS[k]) is bool: return "Set %s to true or false."%k
-	if spec.get("style","studio") not in Architecture.STYLES: return "Choose studio, lodge, workshop or gallery."
-	if spec.has("doors"):
-		if not spec.doors is Array or spec.doors.size()>4: return "List up to four sides with doors."
-		for side in spec.doors:
-			if side not in SIDES or spec.doors.count(side)!=1: return "Choose each door once from front, right, back and left."
-	return ""
-
 static func radius(p:Dictionary)->float:
 	return 0.5*Vector2(p.level.width,p.level.depth).length()+0.23
 

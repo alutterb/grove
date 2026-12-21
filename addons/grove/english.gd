@@ -75,7 +75,7 @@ class Compiler:
 	const COORDS = "\\(\\s*(" + NUMBER + ")\\s*,\\s*(" + NUMBER + ")\\s*\\)"
 	const ADD = "(?:add|create|place|build|put|spawn) (?:(?:a|an|the|some) )?(?:new )?"
 	const NAMED = "(?:(?:named|called) )?"
-	const ID = "[a-z][a-z0-9_]{0,47}"
+	const ID = "[^\\s,\\[\\]]+"
 
 	var single_object := false
 	var draft: Dictionary
@@ -87,15 +87,11 @@ class Compiler:
 
 	func run(text: String, original: Dictionary, scope: Dictionary) -> Dictionary:
 		single_object = scope.get("single_object",false)
-		if text.length() > 131072:
-			return {"error":"Split this request into smaller batches."}
 		for table in TABLES:
 			if table == "goals" and not original.has(table):
 				continue
 			if not original.get(table) is Dictionary:
 				return {"error":"Missing world table " + table + "."}
-		if not original.get("modules", {}) is Dictionary:
-			return {"error":"Expected a map of modules."}
 		draft = original.duplicate(true)
 		# Older worlds gain this table on their first goal edit only.
 		if not draft.has("goals"):
@@ -107,22 +103,18 @@ class Compiler:
 			if here.table == "zones":
 				zone = here.id
 			elif here.table in SPATIAL:
-				zone = _get_record(here).zone
+				zone = _get_record(here).get("zone",zone)
 		var number = 0
 		for raw in text.split("\n"):
 			number += 1
 			var s = raw.strip_edges()
 			if s.is_empty() or s.begins_with("#") or s.begins_with("//"):
 				continue
-			if s.length() > 8192:
-				return {"error":"Line %s is longer than 8,192 characters." % number}
 			s = s.replace("“", '"').replace("”", '"').trim_suffix(".").strip_edges()
 			for initial in ["please ", "can you ", "could you ", "please ", "- "]:
 				if s.to_lower().begins_with(initial):
 					s = s.substr(initial.length()).strip_edges()
 			_line(s)
-			if batches.size()>2048:
-				_fail("Split the request into batches of at most 2,048 edits.")
 			if not issue.is_empty():
 				return {"error":"Line %d · %s" % [number, issue]}
 		if batches.is_empty():
@@ -153,23 +145,22 @@ class Compiler:
 		var s = value.strip_edges()
 		if s.begins_with('"') and s.ends_with('"') and s.length() >= 2:
 			s = s.substr(1, s.length() - 2)
-		if s.is_empty():
-			_fail("Supply nonempty text.")
 		return s
+
+	func _number(value:String):
+		return value.to_int() if value.length()<19 and value.is_valid_int() else value.to_float()
 
 	func _key(value: String) -> String:
 		var key = _regex("[^a-z0-9]+").sub(value.to_lower(), "_", true).trim_prefix("_").trim_suffix("_")
-		if not _match(ID, key):
-			_fail("Use an ID such as relay_09, beginning with a letter, up to 48 characters. Append [relay_09] after a display name.")
-			return ""
+		if not key: key=value
 		return key
 
 	func _name(value: String) -> Dictionary:
-		var m = _match("(.+?)\\s+\\[(" + ID + ")\\]", value.strip_edges())
+		var m = _match(r"(.+?)\s+\[([^\[\]]+)\]", value.strip_edges())
 		var title = _text(m.get_string(1) if m else value)
 		if not m and (title.contains("[") or title.contains("]")):
 			_fail("Use an ID such as [relay_09] after the name.")
-		var key = m.get_string(2).to_lower() if m else _key(title)
+		var key = m.get_string(2) if m else _key(title)
 		return {"id":key, "name":title}
 
 	func _get_record(ref: Dictionary) -> Dictionary:
@@ -179,7 +170,7 @@ class Compiler:
 
 	func _find(tables: Array, label: String) -> Dictionary:
 		var what = label.strip_edges()
-		var path = _match("([a-z]+)\\.(" + ID + ")",what.to_lower())
+		var path = _match(r"([a-z]+)\.(.+)",what)
 		if path and path.get_string(1) in TABLES:
 			var table = path.get_string(1)
 			var id = path.get_string(2)
@@ -195,7 +186,7 @@ class Compiler:
 		var explicit_id = what.begins_with("[") and what.ends_with("]")
 		var key = _text(what).to_lower()
 		if explicit_id:
-			key = key.substr(1, key.length() - 2)
+			key = what.substr(1, what.length() - 2)
 		var candidates = [key]
 		if key.begins_with("the ") and not explicit_id:
 			candidates.append(key.substr(4))
@@ -220,7 +211,14 @@ class Compiler:
 		return {}
 
 	func _id(table: String, label: String) -> String:
-		return _find([table], label).get("id", "")
+		var previous = issue
+		var found = _find([table],label)
+		if found: return found.id
+		var key = label.trim_prefix(table+".").trim_prefix("[").trim_suffix("]")
+		if issue.begins_with("Unknown") and Store.Graph.is_id(key):
+			issue = previous
+			return key
+		return ""
 
 	func _put(table: String, id: String, fields: Dictionary):
 		if not issue.is_empty():
@@ -236,9 +234,6 @@ class Compiler:
 		if not issue.is_empty() or ref.is_empty():
 			return
 		var record = _get_record(ref)
-		if ref.table=="props":
-			for child in Store.RoomGroup.children(draft,ref.id,fields):
-				draft.props[child.id].merge(child.value,true)
 		Store.merge_record(record,ref.table,fields)
 		batches.append({"op":"patch", "table":ref.table, "id":ref.id, "value":fields})
 		here = ref
@@ -333,7 +328,7 @@ class Compiler:
 						elif word in ["philosophical", "minimal", "folklore", "wry", "poetic", "plain"]:
 							theme.voice = word
 						else:
-							_fail("Unknown style “%s”. Use Set the theme notes to … for free text." % word)
+							theme.mood = word
 				_: theme[field] = value.to_lower().trim_suffix(" graphics")
 			_project({"theme":theme})
 			return true
@@ -344,7 +339,7 @@ class Compiler:
 			_put("zones", info.id, {"name":info.name, "style":style if style else "empty", "description":""})
 			zone = info.id
 			return true
-		m = _match("(?:set|change) (?:the )?style of (.+?) to (empty|desert|industrial|oasis)", s)
+		m = _match("(?:set|change) (?:the )?style of (.+?) to (.+)", s)
 		if m:
 			_patch(_find(["zones"], m.get_string(1)), {"style":m.get_string(2).to_lower()})
 			return true
@@ -353,29 +348,25 @@ class Compiler:
 			zone = _id("zones", m.get_string(1))
 			_project({"start":zone,"spawn":_xy(m, 2)})
 			return true
-		m = _match(ADD + "(faction|quest|key|weapon|armor|armour|healing item|medicine|item|misc item) " + NAMED + "(.+?)(?: (?:worth|with value) ([0-9]+))?", s)
+		m = _match(ADD + "(faction|quest|key|weapon|armor|armour|healing item|medicine|item|misc item) " + NAMED + "(.+?)(?: (?:worth|with value) ("+NUMBER+"))?", s)
 		if m:
 			var kind = m.get_string(1).to_lower()
 			var info = _name(m.get_string(2))
 			var value = m.get_string(3)
-			if kind in ["faction","quest"] and not value.is_empty():
-				_fail("Only items can have a value.")
-			elif kind == "faction":
-				_put("factions", info.id, {"name":info.name})
-			elif kind == "quest":
-				_put("quests", info.id, {"name":info.name, "stages":{}, "end":[], "description":""})
+			if kind in ["faction","quest"]:
+				var record={"name":info.name}
+				if kind=="quest": record.merge({"stages":{},"end":[],"description":""})
+				if value: record.value=_number(value)
+				_put(kind+"s",info.id,record)
 			else:
 				kind = {"armour":"armor", "healing item":"heal", "medicine":"heal", "item":"misc", "misc item":"misc"}.get(kind,kind)
 				var fallback = {"heal":25, "armor":3, "weapon":10}.get(kind,1)
-				_put("items", info.id, {"kind":kind,"name":info.name,"value":int(value) if value else fallback})
+				_put("items", info.id, {"kind":kind,"name":info.name,"value":_number(value) if value else fallback})
 			return true
 		return false
 
 	func _xy(m: RegExMatch, i: int) -> Array:
 		var result = [float(m.get_string(i)), float(m.get_string(i+1))]
-		var extent = Settings.extent(draft)
-		if abs(result[0]) > extent or abs(result[1]) > extent:
-			_fail("Both coordinates must lie between -%d and %d. For larger zones, enable streaming and set the world extent first." % [extent, extent])
 		return result
 
 	# Presence of simulation opts in. Preserve sparse overrides and never
@@ -410,7 +401,7 @@ class Compiler:
 				modules[id] = enabled
 				edit_modules = true
 				continue
-			edit_options = true
+			var known_option=true
 			match id:
 				"simulation", "world simulation", "living world": clear_options = not enabled
 				"navigation", "pathfinding": options.navigation = enabled
@@ -421,8 +412,13 @@ class Compiler:
 					cells.enabled = enabled
 					options.streaming = cells
 				_:
-					_fail("Unknown module “%s”. Choose simulation, navigation, daylight, streaming, factions, combat, inventory, journal or progression." % word)
-					return
+					if not id:
+						_fail("Name the module to change.")
+						return
+					modules[id]=enabled
+					edit_modules=true
+					known_option=false
+			if known_option: edit_options=true
 		var change = {}
 		if edit_modules: change.modules = modules
 		if edit_options: change.simulation = null if clear_options else options
@@ -471,21 +467,21 @@ class Compiler:
 		if m:
 			_set_sim("clearance", float(m.get_string(1)))
 			return true
-		m = _match(SET + "(cell size|world extent|zone extent) to ([0-9]+)" + LENGTH, s)
+		m = _match(SET + "(cell size|world extent|zone extent) to ("+NUMBER+")" + LENGTH, s)
 		if m:
-			_set_sim("size" if m.get_string(1).to_lower() == "cell size" else "extent", int(m.get_string(2)), true)
+			_set_sim("size" if m.get_string(1).to_lower() == "cell size" else "extent", _number(m.get_string(2)), true)
 			return true
-		m = _match(SET + "(active|prefetch)(?: cell)? radius to ([0-9]+)(?: cells?| rings?)?", s)
+		m = _match(SET + "(active|prefetch)(?: cell)? radius to ("+NUMBER+")(?: cells?| rings?)?", s)
 		if m:
-			_set_sim("radius" if m.get_string(1).to_lower() == "active" else "prefetch", int(m.get_string(2)), true)
+			_set_sim("radius" if m.get_string(1).to_lower() == "active" else "prefetch", _number(m.get_string(2)), true)
 			return true
-		m = _match("prefetch ([0-9]+) (?:rings?|cells?)", s)
+		m = _match("prefetch ("+NUMBER+") (?:rings?|cells?)", s)
 		if m:
-			_set_sim("prefetch", int(m.get_string(1)), true)
+			_set_sim("prefetch", _number(m.get_string(1)), true)
 			return true
-		m = _match("(?:load |" + SET + "(?:load|streaming) budget to )([0-9]+) models? per frame", s)
+		m = _match("(?:load |" + SET + "(?:load|streaming) budget to )("+NUMBER+") models? per frame", s)
 		if m:
-			_set_sim("budget", int(m.get_string(1)), true)
+			_set_sim("budget", _number(m.get_string(1)), true)
 			return true
 		return false
 
@@ -549,7 +545,7 @@ class Compiler:
 		return false
 
 	func _faction_line(s: String) -> bool:
-		var m = _match("(?:link|share) reputation from (.+?) to (.+?) (?:by|at) ([+-]?[0-9]+) ?%", s)
+		var m = _match("(?:link|share) reputation from (.+?) to (.+?) (?:by|at) ("+NUMBER+") ?%", s)
 		var add = m != null
 		if not m:
 			m = _match(CLEAR + "(?:reputation )?link from (.+?) to (.+)", s)
@@ -557,22 +553,20 @@ class Compiler:
 			var ref = _find(["factions"], m.get_string(1))
 			var target = _id("factions", m.get_string(2))
 			var links = _get_record(ref).get("links", {}).duplicate()
-			if ref.get("id") == target:
-				_fail("Choose two different factions.")
-			elif add:
+			if add:
 				if not draft.get("simulation", {}).has("factions"):
 					_set_sim("factions", true)
-				links[target] = int(m.get_string(3))
+				links[target] = _number(m.get_string(3))
 			elif not links.erase(target):
 				_fail("That reputation link does not exist.")
 			_patch(ref, {"links":null if links.is_empty() else links})
 			return true
-		m = _match(SET + "(?:(.+?)['’]s (?:reputation )?drift|(?:reputation )?drift (?:of|for) (.+?)) to ([+-]?[0-9]+)(?: points?)? per (?:game )?hour", s)
+		m = _match(SET + "(?:(.+?)['’]s (?:reputation )?drift|(?:reputation )?drift (?:of|for) (.+?)) to ("+NUMBER+")(?: points?)? per (?:game )?hour", s)
 		if m:
 			var ref = _find(["factions"], m.get_string(1) + m.get_string(2))
 			if not draft.get("simulation", {}).has("factions"):
 				_set_sim("factions", true)
-			_patch(ref, {"drift":int(m.get_string(3))})
+			_patch(ref, {"drift":_number(m.get_string(3))})
 			return true
 		m = _match(CLEAR + "(?:(.+?)['’]s (?:reputation )?drift|(?:reputation )?drift (?:for|of|from) (.+))", s)
 		if m:
@@ -589,17 +583,10 @@ class Compiler:
 				_fail("Unknown goal step “%s”. Try use, enter, talk to, collect or defeat followed by a name." % clause)
 				return []
 			var event = EVENTS[m.get_string(1).to_lower()]
-			var ref = _find([Goals.TARGETS[event]], m.get_string(2))
-			if ref.is_empty():
-				return []
-			var record = _get_record(ref)
-			if event == "collect" and record.get("kind") != "pickup":
-				_fail("Collect needs a pickup in the scene. For other objects, use interact with.")
-				return []
-			steps.append({"on":event, "target":ref.id, "label":VERBS[event] + " " + record.name})
-			if steps.size() > 128:
-				_fail("Split this route into goals of at most 128 steps each.")
-				return []
+			var table=Goals.TARGETS[event]
+			var id=_id(table,m.get_string(2))
+			var label=draft[table].get(id,{}).get("name",id)
+			steps.append({"on":event,"target":id,"label":VERBS[event]+" "+str(label)})
 		return steps
 
 	func _goal_line(s: String) -> bool:
@@ -625,8 +612,6 @@ class Compiler:
 			var ref = _find(["goals"], m.get_string(1))
 			if not ref.is_empty():
 				var steps = _get_record(ref).steps + _steps(m.get_string(2))
-				if steps.size() > 128:
-					_fail("A goal supports at most 128 steps.")
 				_patch(ref, {"steps":steps})
 			return true
 		m = _match("(?:(?:set|change) (?:the )?(label of )?step ([0-9]+) (?:of|for) (.+?) to (.+)|(?:remove|delete) step ([0-9]+) from (.+))", s)
@@ -639,10 +624,7 @@ class Compiler:
 			if i < 0 or i >= steps.size():
 				_fail("Choose a step from 1 to %d." % steps.size())
 			elif m.get_string(5):
-				if steps.size() == 1:
-					_fail("A goal needs at least one step. Remove the goal to delete it.")
-				else:
-					steps.remove_at(i)
+				steps.remove_at(i)
 			elif m.get_string(1):
 				steps[i].label = _text(m.get_string(4))
 			else:
@@ -656,21 +638,21 @@ class Compiler:
 		return false
 
 	func _story_line(s: String) -> bool:
-		var m = _match("give (.+?) (?:a )?fetch quest " + NAMED + "(.+?) for (?:([0-9]+) )?(.+?)(?: and reward ([0-9]+) xp)?",s)
+		var m = _match("give (.+?) (?:a )?fetch quest " + NAMED + "(.+?) for (?:("+NUMBER+") )?(.+?)(?: and reward ("+NUMBER+") xp)?",s)
 		if m:
 			var actor = _find(["actors"],m.get_string(1))
 			var quest = _name(m.get_string(2))
-			var count = int(m.get_string(3)) if m.get_string(3) else 1
+			var count = _number(m.get_string(3)) if m.get_string(3) else 1
 			var item = _id("items",m.get_string(4))
-			var xp = int(m.get_string(5)) if m.get_string(5) else 10
+			var xp = _number(m.get_string(5)) if m.get_string(5) else 10
 			if issue.is_empty():
 				_fetch_quest(actor,quest,count,item,xp)
 			return true
-		m = _match("let (.+?) unlock (.+?) (?:in exchange )?for (?:([0-9]+) )?(.+)",s)
+		m = _match("let (.+?) unlock (.+?) (?:in exchange )?for (?:("+NUMBER+") )?(.+)",s)
 		if m:
 			var actor = _find(["actors"],m.get_string(1))
 			var portal = _find(["props"],m.get_string(2))
-			var count = int(m.get_string(3)) if m.get_string(3) else 1
+			var count = _number(m.get_string(3)) if m.get_string(3) else 1
 			var item = _id("items",m.get_string(4))
 			if issue.is_empty():
 				_gate(actor,portal,count,item)
@@ -679,12 +661,10 @@ class Compiler:
 		if m:
 			var ref = _find(["quests"], m.get_string(3))
 			var key = _key(_text(m.get_string(2)))
-			if key == "none":
-				_fail("Use a different stage name. The word none means unstarted.")
 			if not ref.is_empty():
 				var q = _get_record(ref)
-				var stages = q.stages.duplicate()
-				var ends = q.end.duplicate()
+				var stages = q.get("stages",{}).duplicate()
+				var ends = q.get("end",[]).duplicate()
 				if stages.has(key):
 					_fail("Stage %s already exists. Use Set stage %s of %s to … to revise it." % [key, key, ref.id])
 				stages[key] = _text(m.get_string(4))
@@ -697,9 +677,7 @@ class Compiler:
 			var ref = _find(["quests"], m.get_string(2))
 			var key = _key(_text(m.get_string(1)))
 			if not ref.is_empty():
-				var stages = _get_record(ref).stages.duplicate()
-				if not stages.has(key):
-					_fail("Unknown stage %s." % key)
+				var stages = _get_record(ref).get("stages",{}).duplicate()
 				stages[key] = _text(m.get_string(3))
 				_patch(ref, {"stages":stages})
 			return true
@@ -774,15 +752,12 @@ class Compiler:
 			id = actor.id.left(42) + "_intro"
 			_make_line(id, actor, text)
 		var ref = _find(["dialogue"], id)
-		var speaker = _get_record(ref).get("speaker", "")
-		if speaker and speaker != actor.id:
-			_fail("This actor shares a different speaker's greeting. Connect a dedicated greeting first.")
 		return ref
 
-	func _fetch_quest(actor: Dictionary, quest: Dictionary, count: int, item: String, xp: int):
+	func _fetch_quest(actor: Dictionary, quest: Dictionary, count, item: String, xp):
 		var id = quest.id
-		var who = _get_record(actor).name
-		var what = "%s × %d" % [draft.items[item].name,count]
+		var who = _get_record(actor).get("name",actor.id)
+		var what = "%s × %d" % [draft.items.get(item,{}).get("name",item),count]
 		var task = "Bring %s to %s." % [what,who]
 		_put("quests",id,{"name":quest.name, "description":task, "stages":{"find":task,
 			"done":"Delivered %s to %s." % [what,who]}, "end":["done"]})
@@ -801,22 +776,16 @@ class Compiler:
 		_patch(greeting,{"choices":choices})
 		here = actor
 
-	func _gate(actor: Dictionary, portal: Dictionary, count: int, item: String):
+	func _gate(actor: Dictionary, portal: Dictionary, count, item: String):
 		var gate = _get_record(portal)
-		if gate.kind != "portal":
-			_fail("An unlock exchange needs a portal as the destination.")
-			return
 		var flag = portal.id.left(39) + "_unlocked"
 		var req = gate.get("requires",{}).duplicate(true)
-		if req.get("flags",{}).has(flag):
-			_fail("This portal already has a requirement for %s." % flag)
-			return
 		_assign(req,"flags",flag,true)
-		var greeting = _greeting(actor,"You want to get through to %s?" % gate.name)
+		var greeting = _greeting(actor,"You want to get through to %s?" % gate.get("name",portal.id))
 		if issue:
 			return
 		var choices = _get_record(greeting).choices.duplicate()
-		choices.append({"label":"Unlock %s for %s × %d." % [gate.name,draft.items[item].name,count],
+		choices.append({"label":"Unlock %s for %s × %d." % [gate.get("name",portal.id),draft.items.get(item,{}).get("name",item),count],
 			"requires":{"items":{item:count},"flags":{flag:false}},
 			"effects":{"items":{item:-count},"flags":{flag:true}}})
 		_patch(greeting,{"choices":choices})
@@ -838,22 +807,20 @@ class Compiler:
 	func _assign(out: Dictionary, section: String, key: String, value):
 		if not out.has(section):
 			out[section] = {}
-		if out[section].has(key):
-			_fail("Duplicate instruction for %s. Use one entry per field." % key)
 		out[section][key] = value
 
 	func _condition(s: String, out: Dictionary):
-		var m = _match("(speech|repair|combat) (?:>=|at least|is at least) ([0-9]+)", s)
+		var m = _match("(speech|repair|combat) (?:>=|at least|is at least) ("+NUMBER+")", s)
 		if m:
-			_assign(out, "skills", m.get_string(1).to_lower(), int(m.get_string(2)))
+			_assign(out, "skills", m.get_string(1).to_lower(), _number(m.get_string(2)))
 			return
-		m = _match("(?:rep|reputation) with (.+?) (?:>=|at least|is at least) ([+-]?[0-9]+)", s)
+		m = _match("(?:rep|reputation) with (.+?) (?:>=|at least|is at least) ("+NUMBER+")", s)
 		if m:
-			_assign(out, "rep", _id("factions", m.get_string(1)), int(m.get_string(2)))
+			_assign(out, "rep", _id("factions", m.get_string(1)), _number(m.get_string(2)))
 			return
-		m = _match("(?:you )?(?:have|has|carry) (?:([0-9]+) )?(.+)", s)
+		m = _match("(?:you )?(?:have|has|carry) (?:("+NUMBER+") )?(.+)", s)
 		if m:
-			_assign(out, "items", _id("items", m.get_string(2)), int(m.get_string(1)) if m.get_string(1) else 1)
+			_assign(out, "items", _id("items", m.get_string(2)), _number(m.get_string(1)) if m.get_string(1) else 1)
 			return
 		m = _match("(.+?) is (.+)", s)
 		if m:
@@ -874,28 +841,24 @@ class Compiler:
 		if m:
 			_assign(out, "quests", _id("quests", m.get_string(1)), _key(m.get_string(2)))
 			return
-		m = _match("(give|take) ([+-]?[0-9]+) (?:rep|reputation) with (.+)", s)
+		m = _match("(give|take) ("+NUMBER+") (?:rep|reputation) with (.+)", s)
 		if m:
-			var amount = int(m.get_string(2)) * (-1 if m.get_string(1).to_lower() == "take" else 1)
+			var amount = _number(m.get_string(2)) * (-1 if m.get_string(1).to_lower() == "take" else 1)
 			_assign(out, "rep", _id("factions", m.get_string(3)), amount)
 			return
-		m = _match("heal ([0-9]+)", s)
+		m = _match("heal ("+NUMBER+")", s)
 		if m:
-			if out.has("heal"):
-				_fail("Duplicate heal effect.")
-			out.heal = int(m.get_string(1))
+			out.heal = _number(m.get_string(1))
 			return
-		m = _match("(give|take) (?:([0-9]+) )?(.+)", s)
+		m = _match("(give|take) (?:("+NUMBER+") )?(.+)", s)
 		if m:
 			var label = m.get_string(3).to_lower()
-			var amount = int(m.get_string(2)) if m.get_string(2) else 1
+			var amount = _number(m.get_string(2)) if m.get_string(2) else 1
 			if m.get_string(1).to_lower() == "take":
 				amount *= -1
 			if label in SKILLS:
 				_assign(out, "skills", label, amount)
 			elif label in ["xp", "experience"]:
-				if out.has("xp"):
-					_fail("Duplicate XP effect.")
 				out.xp = amount
 			else:
 				_assign(out, "items", _id("items", label), amount)
@@ -934,9 +897,6 @@ class Compiler:
 			kind = {"cube":"box","prop":"box","object":"box","door":"portal"}.get(kind,kind)
 			rec.kind = kind
 		if m.get_string(1) or m.get_string(3):
-			if table != "props":
-				_fail("Only props accept a scale or surface pattern.")
-				return true
 			if m.get_string(1):
 				rec.scale = SIZES[m.get_string(1).to_lower()]
 			if m.get_string(3):
@@ -950,13 +910,13 @@ class Compiler:
 			rec.to = _id("zones", m.get_string(2))
 			rec.arrival = _xy(m,3) if m.get_string(3) else [0,7]
 		if kind == "pickup":
-			m = _match("(?:(.+?) )?(?:for|containing) (?:([0-9]+) )?(.+)", rest)
+			m = _match("(?:(.+?) )?(?:for|containing) (?:("+NUMBER+") )?(.+)", rest)
 			if not m:
 				_fail("Try Add a pickup named Case at (2, 2) for 1 fuse. Define its item first.")
 				return true
 			rest = m.get_string(1)
 			rec.item = _id("items", m.get_string(3))
-			rec.count = int(m.get_string(2)) if m.get_string(2) else 1
+			rec.count = _number(m.get_string(2)) if m.get_string(2) else 1
 		var relation = _relative(rest)
 		if issue:
 			return true
@@ -977,9 +937,6 @@ class Compiler:
 		if m:
 			rest = m.get_string(1)
 			rec.zone = _id("zones", m.get_string(2))
-			if not relation.is_empty() and rec.zone != relation.zone:
-				_fail("A relative placement must share its reference object's zone.")
-				return true
 		if not rec.has("pos"):
 			rec.pos = _free_position(rec.zone)
 		var id = ""
@@ -1023,16 +980,15 @@ class Compiler:
 		var occupied = {}
 		for table in SPATIAL:
 			for obj in draft[table].values():
-				if obj.zone == zone_id:
+				if obj.get("zone",draft.get("start")) == zone_id and Store.Graph.Playable.numbers(obj.get("pos"),2):
 					occupied[Vector2i(round(obj.pos[0]/2.0), round(obj.pos[1]/2.0))] = true
-		if draft.start == zone_id:
+		if draft.get("start") == zone_id and Store.Graph.Playable.numbers(draft.get("spawn"),2):
 			occupied[Vector2i(round(draft.spawn[0]/2.0), round(draft.spawn[1]/2.0))] = true
 		for ring in range(23):
 			for z in range(-ring, ring+1):
 				for x in range(-ring, ring+1):
 					if maxi(absi(x), absi(z)) == ring and not occupied.has(Vector2i(x,z)):
 						return [x*2,z*2]
-		_fail("No open grid position. Place the object explicitly.")
 		return [0,0]
 
 	func _color(value: String) -> String:
@@ -1041,14 +997,11 @@ class Compiler:
 			return COLORS[name]
 		if _match("#[a-f0-9]{6}", name):
 			return name
-		_fail("Name a basic color or specify a six-digit hex value, like #bf613d.")
-		return ""
+		return value
 
 	func _texture(value: String) -> String:
 		var name = value.to_lower().trim_prefix("a ").trim_prefix("an ").trim_suffix(" texture").trim_suffix(" finish").trim_suffix(" material")
 		name = FINISH_ALIASES.get(name, name)
-		if not name in FINISHES:
-			_fail("Use a supported surface such as rusty metal, wood or stone.")
 		return name
 
 	func _update(s: String) -> bool:
@@ -1059,9 +1012,6 @@ class Compiler:
 		if shape:
 			var ref = _find(["props"],shape.get_string(1))
 			var kind = shape.get_string(4).to_lower()
-			if kind in ["portal","pickup"] or _get_record(ref).get("kind") in ["portal","pickup"]:
-				_fail("Configure pickups and portals with their own creation commands.")
-				return true
 			var fields = {"kind":"box" if kind == "cube" else kind}
 			var previous=_get_record(ref)
 			if previous.has("room_id") and previous.has("mesh"):
@@ -1158,14 +1108,14 @@ class Compiler:
 		if m:
 			Travel.patrol(self,m.get_string(1),m.get_string(2))
 			return true
-		m = _match("(?:make|have) (.+?) drop (?:([0-9]+) )?(.+)", s)
+		m = _match("(?:make|have) (.+?) drop (?:("+NUMBER+") )?(.+)", s)
 		if m:
 			var ref = _find(["enemies"],m.get_string(1))
 			var drops = _get_record(ref).get("drops",{}).duplicate()
-			drops[_id("items",m.get_string(3))] = int(m.get_string(2)) if m.get_string(2) else 1
+			drops[_id("items",m.get_string(3))] = _number(m.get_string(2)) if m.get_string(2) else 1
 			_patch(ref, {"drops":drops})
 			return true
-		m = _match("(?:give|make) (.+?) (?:a |an )?(?:("+paint+") )?("+finish+") (?:texture|finish|material)|(?:texture|cover) (.+?) (?:in|with) (.+)", s)
+		m = _match("(?:give|make) (.+?) (?:a |an )?(?:("+paint+") )?("+finish+"|[^ ]+) (?:texture|finish|material)|(?:texture|cover) (.+?) (?:in|with) (.+)", s)
 		if m:
 			var fields = {"texture":_texture(m.get_string(3)+m.get_string(5))}
 			if m.get_string(2):
@@ -1185,8 +1135,6 @@ class Compiler:
 			var ref = _find(TABLES,m.get_string(1))
 			if not ref.is_empty():
 				batches.append({"op":"remove","table":ref.table,"id":ref.id})
-				if ref.table=="props" and Store.RoomGroup.is_room(_get_record(ref)):
-					for child in Store.RoomGroup.members(draft,ref.id):draft.props[child].erase("room_id")
 				draft[ref.table].erase(ref.id)
 				if here == ref:
 					here = {}

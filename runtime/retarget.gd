@@ -25,21 +25,21 @@ static func create(spec:Dictionary,clip:String,hand:="right",speed:=1.0,amount:=
 static func copy(motion:Dictionary)->Dictionary:
 	return motion.duplicate(true)
 
-static func _number(value:Variant,low:float,high:float)->bool:
-	return (value is int or value is float) and is_finite(value) and value>=low and value<=high
+static func _number(value:Variant)->bool:
+	return (value is int or value is float) and is_finite(value)
 
 static func validate(motion:Variant)->String:
-	if not motion is Dictionary or motion.size()!=5 or not motion.has_all(["clip","hand","speed","amount","source"]):
+	if not motion is Dictionary or not motion.has_all(["clip","hand","speed","amount","source"]):
 		return "A motion needs a clip, hand, speed, amount and source proportions."
 	if not motion.clip is String or motion.clip not in CLIPS: return "Choose a wave, salute, point or bow."
 	if not motion.hand is String or motion.hand not in ["left","right"]: return "Choose the left or right hand."
-	if not _number(motion.speed,0.25,3.0): return "Choose a motion speed between 0.25 and 3."
-	if not _number(motion.amount,0.25,1.0): return "Choose a motion amount between 25% and 100%."
+	if not _number(motion.speed): return "Motion speed is not numeric."
+	if not _number(motion.amount): return "Motion amount is not numeric."
 	var source=motion.source
-	if not source is Dictionary or source.size()!=4 or not source.has_all(["body","height","width","leg_ratio"]):
+	if not source is Dictionary or not source.has_all(["body","height","width","leg_ratio"]):
 		return "A copied motion needs its source body, height, width and leg ratio."
-	if not source.body is String or not HEIGHTS.has(source.body) or not _number(source.height,1.45,2.10) or not _number(source.width,0.80,1.25) or not _number(source.leg_ratio,0.90,1.10):
-		return "The motion's original body proportions are outside Grove's supported range."
+	if not source.body is String or not HEIGHTS.has(source.body) or not _number(source.height) or not _number(source.width) or not _number(source.leg_ratio):
+		return "Unknown body or nonnumeric proportions."
 	return ""
 
 # Sample the source gesture in the spine frame with the arm lengths and

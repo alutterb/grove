@@ -45,7 +45,7 @@ In **English**, use one command per line. In **Brief** you can also combine comp
 | `Disable progression` | Turn off progression without deleting the definitions. |
 | `Enable progression` | Restore progression and any configured builds. |
 
-There are up to 12 profiles. Keys 1–9 select the first nine in ID order, and the menu can select any profile. The point budget is 1–30. Presets can spend less than the budget. Each profile has up to 24 uniquely named perks. Profile and perk names use up to 48 characters. Set the XP interval from 1 to 100,000. Each perk adds 1–100 points to speech, repair, combat, damage or armor from its chosen level onward. Level runs from 1 to 100.
+Keys 1–9 select the first nine profiles in ID order. The menu lists player builds. The budget and XP interval describe advancement. Perks can affect speech, repair, combat, damage and armor.
 
 ## How changes affect play and saves
 

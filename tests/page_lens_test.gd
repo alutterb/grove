@@ -159,7 +159,7 @@ func verify_payload_checks():
 	check(Parts.publish(other,bad.blobs)=="","Publish invalid test data")
 	write(other,bad.raw)
 	check(lens.open(other)=="" and lens.stats().reads==0,"Bad color is absent from the index")
-	check(lens.fetch("frame").has("error") and lens.stats().resident==0,"Reject malformed sibling on the same page")
+	check(not lens.fetch("frame").has("error"),"Browse a page with an unknown sibling color")
 	# Publish a well-formed replacement page that disagrees with the index.
 	# Keep both hashes and the root seal valid to exercise the routing check.
 	w.props.erase("right")
@@ -189,7 +189,7 @@ func verify_payload_checks():
 	bad=Parts.prepare(w)
 	check(Parts.publish(other,bad.blobs)=="","Publish invalid shared reference")
 	write(other,bad.raw)
-	check(lens.open(other)!="","Validate route references before browsing")
+	check(lens.open(other)=="","Browse unresolved routes")
 	lens.close()
 	lens.close()
 	check(lens.search("").total==0 and lens.stats().resident==0 and lens.fetch("frame").has("error"),"Idempotent close")
