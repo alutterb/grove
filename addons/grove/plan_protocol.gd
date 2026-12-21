@@ -289,5 +289,6 @@ class Completion:
 		if _issue:return {"error":_issue}
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()
-		if not _done or not text:return {"error":"ChatGPT stopped before finishing the reply."}
+		# A game draft keeps the edits a reply finished before ChatGPT ended it.
+		if not _done or not text:return {"error":"ChatGPT stopped before finishing the reply.","partial":text}
 		return {"raw":text}

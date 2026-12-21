@@ -5,7 +5,11 @@ extends "res://addons/grove/brief.gd"
 ## Each reply sees the project with the changes so far.
 const Placement = preload("res://addons/grove/scene_placement.gd")
 const Settings = preload("res://runtime/settings.gd")
+const LiveStream = preload("res://addons/grove/live_stream.gd")
+# ChatGPT ended whole-game replies mid-answer after up to 15 minutes, so a new
+# game comes in smaller replies. Grove still accepts a reply of any size.
 const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start.
+Build it over several replies of about 100 ops each, and continue with next until the game is complete. The game can be as large as the request needs.
 """
 const CONTINUE = """Use as many replies as you need. To continue, add "next" beside ops with a note about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
 If the request asks for behavior these records cannot express, write a script for it when your permissions include scripts. Add "missing" beside ops with a list naming each part you still cannot build and what Grove lacks for it.
@@ -45,6 +49,8 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable()):
 	var note = ""
 	var replies = 0
+	# Edits kept from the last reply when ChatGPT ended it early.
+	var cut = 0
 	while true:
 		# The prompt box keeps its plain waiting label until a reply asks to continue.
 		if notify.is_valid() and (fresh or replies>0):
@@ -59,6 +65,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		var progress = rules
 		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"
 		if note: progress+="Your note on what is left: "+note+"\n"
+		if cut: progress+="Your last reply was cut off. Grove kept its first %d edits. Continue from there.\n"%cut
 		# Only the first reply can be revised, so only it records the proposal.
 		var review = request if not replies else {}
 		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
@@ -67,6 +74,13 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			repairs.append("Cancelled during reply %d. Grove kept the replies before it."%(replies+1))
 			break
 		var issue = str(plan.error) if plan.has("error") else _take(plan,review)
+		# ChatGPT can end a long reply early. A new game keeps the edits that
+		# reply finished and continues, so each reply adds work.
+		cut = _finished(plan.partial) if issue and fresh and plan.get("partial") is String else 0
+		if cut:
+			replies+=1
+			repairs.append("ChatGPT ended reply %d before it finished. Grove kept %d finished edits and continued."%[replies,cut])
+			continue
 		if issue:
 			if not replies: return issue
 			repairs.append("Grove stopped after reply %d. Reply %d failed: %s"%[replies,replies+1,issue])
@@ -75,6 +89,17 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		note = review.next.strip_edges() if review.get("next") is String else ""
 		if not note: break
 	return replies
+
+# Keep the edits a cut reply finished, dropping any at the end that fail the
+# checks, such as a reference to a record the cut left out. Returns the count.
+func _finished(partial:String) -> int:
+	var parsed = LiveStream.scan_partial(partial)
+	if not parsed.has("complete"): return 0
+	var ops = parsed.doc.ops.slice(0,parsed.complete)
+	if Model.authorize({"ops":ops},"general"): return 0
+	# _take sets stand-in positions, so each try gets its own copy.
+	while ops and _take({"ops":ops.duplicate(true)},{}): ops.pop_back()
+	return ops.size()
 
 # Index each live record touched by earlier replies once.
 func _added() -> String:
