@@ -262,7 +262,7 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,_allow_omis
 		var angle=deg_to_rad(yaw)
 		var span=Vector2.from_angle(angle).abs()*dims.x+Vector2.from_angle(angle+PI/2).abs()*dims.z
 		var at=target if item.has("pos") else _place(half,span,used,target)
-		if defaults and (at==Vector2.INF or dims.y>spec.rise+.001):continue
+		if defaults and (at==Vector2.INF or ((spec.rise is int or spec.rise is float) and dims.y>spec.rise+.001)):continue
 		if at==Vector2.INF: at=target
 		if not defaults and item.kind in SURFACES:seats.append(_seats(item.kind,at,dims,yaw))
 		used.append(Rect2(at-span*.5,span))
