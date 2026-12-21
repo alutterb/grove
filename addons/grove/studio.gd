@@ -443,6 +443,14 @@ func _saved(action:String,label:String):
 	_notify(action+" · "+label,MINT)
 	note.tooltip_text=note.text.strip_edges()+"\nRevision "+db.revision
 
+func _input(event: InputEvent):
+	if not stage.has_focus() or not (event is InputEventKey and event.keycode == KEY_DELETE):
+		return
+	# Keep Godot's scene-tree shortcuts away from the Stage's selection.
+	get_viewport().set_input_as_handled()
+	if event.pressed and not event.echo:
+		_delete_selected()
+
 func _shortcut(event:InputEvent):
 	if focused or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER and event.is_command_or_control_pressed():
