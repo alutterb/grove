@@ -3,7 +3,6 @@ extends "res://addons/grove/brief.gd"
 ## A prompt the general model builds with Grove's own records, over as many
 ## replies as it needs: a whole new game or a larger edit to the current one.
 ## Each reply sees the project with the changes so far.
-const Placement = preload("res://addons/grove/scene_placement.gd")
 const Settings = preload("res://runtime/settings.gd")
 const LiveStream = preload("res://addons/grove/live_stream.gd")
 # ChatGPT ended whole-game replies mid-answer after up to 15 minutes, so a new

@@ -675,7 +675,7 @@ func _controls():
 	submit_btn.visible = not review and not waiting and (not busy or planning_active)
 	cancel_plan.visible=busy
 	revision.sync(pending,busy)
-	apply_btn.disabled=busy
+	apply_btn.disabled=busy or (review and pending.summary.get("planning",{}).get("blocked",false))
 	apply_btn.visible = review
 	dismiss_btn.disabled = busy
 	var drafting = _input_mode=="game" and not review and not busy
@@ -1538,7 +1538,7 @@ func _review(offset:=0):
 	ScriptView.review(self,db.world,pending.world)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
-		if pending.summary.planning.blocked:_text("Playtest failed. Review the route before applying.",RED,14,2)
+		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
 	var game = pending.summary.has("game")
 	if game: _review_game()
 	elif pending.replace: _text("Replaces the whole scene",AMBER,16,2)
@@ -1664,6 +1664,9 @@ func _accept():
 	if pending.is_empty() or busy: return
 	if pending.summary.has("planning"):
 		var proposal=pending.summary.planning
+		if proposal.blocked:
+			_notify("Revise the failed playtest before applying.",RED)
+			return
 		if proposal.world_hash!=Store.encode(pending.world).sha256_text() or proposal.source_hash!=Store.encode(db.world).sha256_text():
 			_failure("This draft changed after the checks. Preview again.")
 			return

@@ -62,7 +62,7 @@ func _run():
 		check(Atelier.mesh(edit,level).get_faces()!=mesh.get_faces(),"part values in cache key")
 		check(Atelier.mesh(m,level)==mesh,"unchanged mesh stays shared")
 	var locked=Store.apply(made,English.plan("Lock the design of Switch.",made)).world
-	check((await mock.request("@sculpting "+REQUEST,locked,FOCUS)).has("ops"),"Edit locked selection")
+	check((await mock.request("@sculpting "+REQUEST,locked,FOCUS)).has("error") and mock.sent.size()==1,"locked before inference")
 	var copy=made.duplicate(true)
 	copy.props.switch.mesh.size=[3,2,1]
 	var other=await mock.request("@sculpting "+REQUEST,copy,FOCUS)

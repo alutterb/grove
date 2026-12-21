@@ -113,12 +113,10 @@ static func open(file:String)->Dictionary:
 		return {"error":"The scene has no mesh to show."}
 	return {"scene":root,"triangles":triangles,"bounds":bounds}
 
-# Flat scenes need a nonzero divisor when they are resized.
+# The collision box Grove stores for these bounds. A flat asset still gets
+# the 0.1 m minimum that Forge.validate asks of every mesh.
 static func measured(bounds:AABB)->Vector3:
-	var size=bounds.size
-	for axis in 3:
-		if size[axis]==0: size[axis]=0.1
-	return size
+	return bounds.size.max(Vector3.ONE*0.1)
 
 # The pinned scene, standing on the floor at the center of its box and
 # stretched to the record's size, as a resized imported GLB is.

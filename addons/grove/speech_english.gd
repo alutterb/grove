@@ -7,7 +7,9 @@ static func _write(c, name:String, field:String, value:Variant):
 	if ref.is_empty(): return
 	var spec = c._get_record(ref).get("voice",{"profile":"warm"}).duplicate()
 	spec[field]=value
-	c._patch(ref, {"voice":spec})
+	var issue = Speech.validate(spec)
+	if issue: c._fail(issue)
+	else: c._patch(ref, {"voice":spec})
 
 static func parse(c, s:String) -> bool:
 	var m = c._match("give (.+?) (?:a |an )?([a-z]+) voice",s)

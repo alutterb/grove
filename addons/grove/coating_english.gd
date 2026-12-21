@@ -144,6 +144,7 @@ static func _edit(c,target:String,action:String,value=null):
 			return
 		refs.append(ref)
 	var pending=[]
+	var skipped=0
 	for ref in refs:
 		var prop=c._get_record(ref)
 		var old=prop.get("mesh",{})
@@ -153,6 +154,12 @@ static func _edit(c,target:String,action:String,value=null):
 				c._patch(ref,{"texture":"plain"})
 			else:c._fail("Choose a generated asset or custom design.")
 			return
+		if old.get("locked",false):
+			if group:
+				skipped+=1
+				continue
+			c._fail("Unlock the design of "+prop.name+" before changing it.")
+			return
 		var mesh=old.duplicate(true)
 		var problem=_material(mesh,selection.key,action,value) if material else _collision(mesh,action,value)
 		if problem:
@@ -161,7 +168,7 @@ static func _edit(c,target:String,action:String,value=null):
 		if old==mesh:continue
 		pending.append([ref,mesh])
 	if pending.is_empty():
-		c._fail("No changes. Check the target and its current settings.")
+		c._fail("Unlock a design in the collection first." if skipped==refs.size() else "No changes. Check the target and its current settings.")
 		return
 	for op in pending:c._patch(op[0],{"mesh":op[1]})
 

@@ -5,10 +5,39 @@ extends RefCounted
 const Nav = preload("res://runtime/navigation.gd")
 const STYLES = ["guard","flank","rush","cover"]
 const TYPES = ["pulse","bolt","blade"]
+const ENEMY_LIMITS = {"speed":[0.2,8],"fov":[15,360],"memory":[0.2,30],"reach":[1,30],"interval":[0.2,10]}
+const TOOL_LIMITS = {"magazine":[1,500],"reserve":[0,100000],"reload":[0.1,15],"range":[1,60],"cooldown":[0.06,5],"speed":[1,160],"gravity":[0,30],"stun":[0,5],"critical":[1,5]}
 const MAX_SHOTS = 96
 
 static func _number(n,lo,hi,integer:bool=false)->bool:
 	return (n is float or n is int) and is_finite(n) and n>=lo and n<=hi and (not integer or floorf(n)==n)
+
+static func _limits(cfg:Dictionary,limits:Dictionary,allowed:Array)->String:
+	for key in cfg:
+		if key in allowed: continue
+		if not limits.has(key): return "Unsupported setting "+str(key)+"."
+		var bounds=limits[key]
+		if not _number(cfg[key],bounds[0],bounds[1],key in ["magazine","reserve"]):
+			return "%s needs %s between %s and %s."%[str(key),"an integer" if key in ["magazine","reserve"] else "a number",bounds[0],bounds[1]]
+	return ""
+
+static func validate(value:Variant)->String:
+	if not value is Dictionary or not value.get("style") in STYLES:
+		return "Choose guard, flank, cover or rush tactics."
+	if value.has("squad") and (not value.squad is String or RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z").search(value.squad)==null):
+		return "Choose a squad ID of 1 to 48 lower-case letters, digits or underscores, starting with a letter."
+	return _limits(value,ENEMY_LIMITS,["style","squad"])
+
+static func validate_weapon(value:Variant)->String:
+	if not value is Dictionary or not value.get("type") in TYPES:
+		return "Choose a pulse, bolt or blade weapon."
+	var issue = _limits(value,TOOL_LIMITS,["type"])
+	if issue: return issue
+	if value.type!="bolt" and (value.has("gravity") or value.has("speed")): return "Only bolts use velocity and gravity."
+	if value.type=="blade":
+		if value.has("magazine") or value.has("reserve") or value.has("reload"): return "Blades do not use ammunition."
+		if value.get("range",2.8)>4: return "Blade reach cannot exceed four meters."
+	return ""
 
 static func initial_ammo(w:Dictionary)->Dictionary:
 	var ammo={}

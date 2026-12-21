@@ -46,17 +46,17 @@ func run():
 	check(a.world.zones.size()==3 and a.routes.size()==3 and not a.repairs,"Three puzzle routes")
 	check(a.world.props.riddle.text=="Water before fire. The last note waits above.","Punctuation preserved")
 	check(b.world.zones.size()==3 and b.routes.has("low_water.done"),"Quest completion verified")
-	check("low_water.done" in b.routes and b.world.props.has_all(["jetty_to_main","fen_to_jetty"]),"Explicit return routes")
+	check(b.repairs.size()==1 and "low_water.done" in b.repairs[0] and b.world.props.has_all(["jetty_to_main","fen_to_jetty"]),"Repair restored missing route")
 	check(Brief.is_blank(blank),"No proposal modified the original")
 	check(Store.apply(blank,b.plan).world==b.world,"Exact operation replay")
-
+	print("Bounded repair · ",b.repairs[0])
 	for key in b.routes: print(key," · "," → ".join(b.routes[key]))
 	# A fixed gate cannot be bypassed by adding a shortcut on a different edge.
 	var refused = Brief.compile("Link Main to Hall. Require seal is true for main_to_hall. To win, enter Hall.",blank)
-	check(refused.has("world") and not refused.routes.has("goal.finish"),"Keep unreachable goal")
-	check("world" in Brief.compile("Link Main to Main.",blank),"Keep self-link")
-	check("world" in Brief.compile("Add a goal named Lost: use Gone.",blank),"Unresolved objective reference")
-	check("world" in Brief.compile("Remove Ember.",a.world),"Apply deletion")
+	check("error" in refused and "goal.finish" in refused.error,"Unsolved lock fails closed")
+	check("error" in Brief.compile("Link Main to Main.",blank),"Self-link rejected")
+	check("error" in Brief.compile("Add a goal named Lost: use Gone.",blank),"Unresolved objective reference")
+	check("error" in Brief.compile("Remove Ember.",a.world),"Deletion forbidden")
 	var tiny = Brief.compile('Add a sign named Beacon at (1, 2). Set the text of Beacon to "Night."',blank).world
 	var mock=Fixture.new()
 	var sign=patch("beacon",{"text":"Dawn"})
@@ -85,7 +85,10 @@ func run():
 	plan=await Brief.team("@textures props.beacon: weathered",tiny,{},mock)
 	check("error" in plan and mock.responses.size()==3,"Out-of-scope replies stop before retry")
 	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]}]
-	check("error" in await Brief.team("@level new: replace the area",tiny,{},mock),"Worker cannot erase")
+	check("error" in await Brief.team("@level new: replace the area",tiny,{},mock),"A new-record assignment cannot erase an existing sign")
+	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]}]
+	plan=await Brief.team("@level props.beacon: remove this sign",tiny,{},mock)
+	check(plan.has("world") and not plan.world.props.has("beacon") and tiny.props.has("beacon"),"Review removal of an assigned record without changing the source")
 	check("error" in await Brief.team("@level props.beacon: update\n".repeat(13),tiny,{},mock),"Task limit")
 	check("error" in await Brief.team(NEW,tiny,{},mock),"Cannot overwrite a nonempty world via Trail")
 	var example = {"title":"Lost","goal":"Rekindle","places":[{"name":"Moors","style":"oasis","object":"First","kind":"tree","color":"teal"},{"name":"Cliff","style":"desert","object":"Next","kind":"rock","color":"gold"}]}

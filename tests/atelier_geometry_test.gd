@@ -61,7 +61,7 @@ func _run():
 		check(hi.surface_get_arrays(0)[Mesh.ARRAY_COLOR]!=other.surface_get_arrays(0)[Mesh.ARRAY_COLOR],"Channel colors reach the renderer")
 		for op in [null,recipe,Forge.recipe("urn"),colored,m.merged({"locked":false,"seed":1},true)]:
 			var attempt=Store.apply(w,{"ops":[{"op":"patch","table":"props","id":"echo","value":{"mesh":op}}]})
-			check(attempt.has("world"),"Keep explicit patches to locked designs")
+			check(attempt.get("error","").contains("Unlock"),"Protect locked design across raw patches")
 		var packed="user://design-%s.pck"%Time.get_ticks_usec()
 		var reason=Pack.build(w,packed)
 		check(reason=="" and FileAccess.file_exists(packed),"Pack a standalone generated model "+reason)

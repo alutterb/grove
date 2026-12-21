@@ -77,7 +77,7 @@ Have Pax patrol Up then Up at (23, 5) then (18, 6).""")
 	var hybrid=world(leg,"Have Ari patrol (1, 2) at elevation 0 then (-3, -2) at elevation -1.")
 	check(hybrid.has("simulation") and hybrid.actors.ari.patrol==[[1.0,2.0,0.0],[-3.0,-2.0,-1.0]],"Numeric route enables simulation even at zero")
 	var remote=world(w,"Add a desert zone named Elsewhere.\nBuild a 6 by 6 deck named Next in Elsewhere at (0, 0) at elevation 4.")
-	check(edit(remote,"Have Ari patrol Ray 1 then Next.").has("world"),"Keep resolved stops across zones")
+	check(edit(remote,"Have Ari patrol Ray 1 then Next.").has("error"),"Patrol stays in home zone")
 	var trip=world(remote,"At 11:00 send Ari to Next for Visit.")
 	check(trip.actors.ari.get("schedule",[{}])[0].get("zone")=="elsewhere","Schedule may cross zones")
 	for bad in ["Place Ari on Ray 3 at (30, 2).", "Set the elevation of Ari to 9999.", "Have Ari patrol (2, 3) at elevation 999 then Ray 3.", "When alert is true send Ari to Ray 2 at (30, 2) for Repair."]:

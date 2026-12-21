@@ -1,6 +1,6 @@
 # From an idea to a playable district
 
-A brief groups edits into one revision. **Brief** reads structured English offline. **AI team** assigns work to configured models. Both show you a preview and check routes before you decide whether to save.
+A brief groups edits into one revision. **Brief** reads structured English offline. **AI team** assigns work to configured models. Offline briefs check routes and replay the steps before preview. AI team shows the proposed edits even when a route is incomplete.
 
 ## Make a two-room interaction
 
@@ -15,13 +15,13 @@ The first three sentences define travel and objects. The fourth defines a one-st
 | Phrase | Meaning |
 | --- | --- |
 | `Link Main (oasis) to Port (industrial) to Hill (desert).` | Create missing zones, set the specified styles and connect each neighboring pair both ways. The same syntax works with `Connect`. |
-| `Route through Main to Port to Hill.` | Create outward passages. Use `Link Main to Port to Hill.` for travel in both directions. |
-| `Add a goal named Tune: use Dial then enter Port then talk to Pat.` | Ordered steps can mix interaction, zone arrival, conversation, pickup collection and enemy defeat. Targets are record IDs. |
+| `Route through Main to Port to Hill.` | Create outward passages. If a required route fails, try adding return travel on the new links, then rerun all logical checks. |
+| `Add a goal named Tune: use Dial then enter Port then talk to Pat.` | Ordered steps can mix interaction, zone arrival, conversation, pickup collection and enemy defeat. Targets must exist. |
 | `Unlock main_to_port after Tune.` | Set a completion flag and use it as a gate. Avoid circular requirements, such as making access to Port depend on a visit to Port. |
 | `To win, enter Hill then use Telescope.` | Create a completion goal called Finish. Completion changes the HUD. Players can keep exploring. |
 | `Disable combat, inventory, journal and progression.` | Pin a specific combination of optional systems. This works through the **Game systems** panel as well. |
 
-Use sentences or line breaks. Keep periods inside quoted dialogue. Layout instructions run first. Prefer familiar short names for automatic IDs. The full [command reference](PHRASES.md) covers lower-level edits. Brief accepts removals and unresolved references.
+Use sentences or line breaks. Keep periods inside quoted dialogue. Layout instructions run first. Define other records before referring to them. At most four layout instructions with up to 13 places each fit one offline brief. Prefer familiar short names for automatic IDs. The full [command reference](PHRASES.md) covers lower-level edits. Use **English** for explicit removals, work-in-progress quests, custom portal positions, or deliberately unreachable content.
 
 ### Time and movement
 
@@ -53,9 +53,9 @@ For an example with optional progression and combat, choose **Project → Combat
 
 A goal contributes at most one step per action. Each qualifying completion pays its effects once. Simultaneous rewards use the same eligibility snapshot and roll back together if any fails. Entering a location means arriving through a portal. A collect target identifies the placed pickup.
 
-**Check routes** shows a separate path for every reachable goal or quest stage. A path to one ending may exclude another. The route planner can trade, craft and wait for the next deadline to expire. Other actions take no time in the logic search. The world clock and actors stay at their initial values. Scheduled solutions can be missed and a theoretical route may take too long in play. Use English for that case and test it in Play. The solver has a finite search budget and assumes free movement in a zone, successful combat and valid geometry. You can apply the brief even when a route is missing or unverified. Every accepted path is replayed from the beginning using the runtime rules. When builds are active, each route starts from one authored preset. Different goals can require different presets. The search skips custom point distributions and assumes victory without checking ammunition, cover or projectile trajectories. Keyboard-driven playtests exercise known layouts. Test new layouts and encounter difficulty in **Play**.
+**Check routes** shows a separate path for every reachable goal or quest stage. A path to one ending may exclude another. The route planner can trade, craft and wait for the next deadline to expire. Other actions take no time in the logic search. The world clock and actors stay at their initial values. Scheduled solutions can be missed and a theoretical route may take too long in play. Use English for that case and test it in Play. The solver has a finite search budget and assumes free movement in a zone, successful combat and valid geometry. A brief with a missing or unverified route is rejected. Every accepted path is replayed from the beginning using the runtime rules. When builds are active, each route starts from one authored preset. Different goals can require different presets. The search skips custom point distributions and assumes victory without checking ammunition, cover or projectile trajectories. Keyboard-driven playtests exercise known layouts. Test new layouts and encounter difficulty in **Play**.
 
-In **Salt Line**, the brief asks for links in both directions so the player can bring salt back to Ada. Change `Link` to `Route through` to see the missing return trip in the route report.
+In **Salt Line**, the initial route cannot bring salt back to Ada. The planner adds two return portals, repeats the check and lists that repair in review. It never removes a gate to force success. The return pass is limited to passages created by `Route through`. It can add returns on multiple segments. Check which passages were added.
 
 ## Add a local model
 
@@ -77,7 +77,7 @@ Link Main (oasis) to Dock (industrial). Add a sign named Notice in Main at (-2, 
 @textures props.notice: Give it a rusty metal texture.
 ```
 
-Specialists work on assigned targets and see the previous edits. Later patches to a field take effect unless you specify a [priority](CAMPAIGN.md). Only the editor can commit the preview.
+Specialists work on assigned targets and see the previous edits. A specialist with permission to remove a record can propose deleting its assigned target. Review the removal before applying it. Later patches to a field take effect unless you specify a [priority](CAMPAIGN.md). Only the editor can commit the preview.
 
 ### Assign a production specialist
 

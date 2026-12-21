@@ -151,11 +151,11 @@ Add a key named Fuse""")
 	if w.is_empty():
 		return
 	var source = w.duplicate(true)
-	for prompt in ["Move two to (50, 0)", "Add a portal named Door at (0, 1) to nowhere", "Add a pickup named Bag for unknown", "Add an actor named %%", "Set the theme to mystery"]:
+	for prompt in ["Move two to (50, 0)", "Add a portal named Door at (0, 1) to nowhere", "Add a pickup named Bag for unknown", "Add an actor named %%"]:
 		expect(English.plan(prompt,w).has("ops"),"Keep "+prompt)
 	for prompt in ["Add choice \"Yes.\" to yes then take 3 fuse and take 1 fuse", "Give two a uranium texture"]:
 		expect(English.plan(prompt,w).has("ops"),"Keep "+prompt)
-	for prompt in ["Color Red blue", "Paint one #123456", "Move it to (0, 0)", "Add a crate named Duplicate [one]", "Add a barrel at (0, 0) and fly it away", "Add choice \"Yes.\" to yes if sun rises", "Delete missing", "Add a crate\nDo something else"]:
+	for prompt in ["Set the theme to mystery", "Color Red blue", "Paint one #123456", "Move it to (0, 0)", "Add a crate named Duplicate [one]", "Add a barrel at (0, 0) and fly it away", "Add choice \"Yes.\" to yes if sun rises", "Delete missing", "Add a crate\nDo something else"]:
 		var result = English.plan(prompt, w)
 		expect(result.has("error") and not result.has("ops"), "reject unsupported or ambiguous input “%s”" % prompt)
 	expect(w == source, "invalid previews never edit the game")

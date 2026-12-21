@@ -109,12 +109,12 @@ Set the seed of the Moons collection to 90.
 Set the LOD distances of the Moons collection to 7 and 24 meters.
 Move part Rim of Orbit by (0, 0.5, 0).""")
 	if not changed:return
-	expect(changed.props.moons_2.mesh.seed==91 and changed.props.moons_2.mesh.palette=="dune","Explicit edits reach locked members")
+	expect(changed.props.moons_2.mesh.seed==9 and changed.props.moons_2.mesh.palette=="lagoon","Locked member skipped")
 	expect(changed.props.moons_4.mesh.design.parts[0].channel=="light" and changed.props.moons_4.mesh.seed==93,"Reseeding keeps part edits")
 	expect(batch.props.moons_4.mesh.design.parts[0].channel=="trim" and changed.props.orbit.mesh.design.parts[0].channel=="trim","Source and prior revision intact")
 	var refreshed=accept(changed,"Copy the design of Orbit to the Moons collection.")
 	if not refreshed:return
-	expect(refreshed.props.moons_2!=changed.props.moons_2,"Refresh includes locked members")
+	expect(refreshed.props.moons_2==changed.props.moons_2,"Refresh respects lock")
 	for i in 12:
 		if i==1:continue
 		var key="moons_"+str(i+1)
@@ -128,7 +128,7 @@ Create a copy of Orbit named Solo at (-2, 4).""")
 	if not connected:return
 	expect(connected.props.switch.kind=="console" and connected.goals.has("listen") and connected.props.switch.mesh.design==connected.props.orbit.mesh.design,"Gameplay identity")
 	expect(connected.props.solo.mesh.slot==0 and not connected.props.solo.mesh.collection and connected.props.solo.mesh.seed==3,"Standalone duplicate")
-	accept(changed,"Move part Rim of Moons 2 to (0, 1, 0)")
+	reject(changed,"Move part Rim of Moons 2 to (0, 1, 0)")
 	reject(changed,"Move part Rim of the Moons collection to (0, 1, 0)",FOCUS)
 	reject(changed,"Remove part Keys from Moons 12\nRename part Keys of the Moons collection to Teeth")
 	reject(changed,"Copy the design of Orbit to Moons 1",FOCUS)
@@ -136,9 +136,9 @@ Create a copy of Orbit named Solo at (-2, 4).""")
 func safeguards(w):
 	accept(W.blank(),START)
 	reject(w,COPY,FOCUS)
-	for command in ["Rename part Stem of Orbit to BASE", "Set the channel of part Rim of Orbit to ultraviolet", "Set the end of part Stem of Orbit to (0, 0, 0)", "Rotate part Stem of Orbit to (0, 15, 0)", "Resize part Stand of Orbit to (0,1,1)", "Set the axis of part Rim of Orbit to q", "Set the variation of part Dots of Orbit to 46 percent", "Set the radius of part Rim of Orbit to 0.01", "Repeat part Keys of Orbit 2 times by (0,0,0)", "Repeat part Dots of Orbit 33 times around y at (0,0,0)", "Repeat part Rim of Orbit 32 times by (0, 1, 0)", "Add an accent ball named Hull to Orbit at (0,0,0) sized (1,1,1) with bevel 0.02", "Create 3 copies of Orbit named TooClose spaced 0.5 meters", "Create 2 copies of Orbit named TooHigh with seed 65535", "Create 65 copies of Orbit named TooMany", "Lock the design of Orbit\nRemove part Keys from Orbit", "Remove part Stem from Orbit", "Set the anchor of part Stem of Orbit to Rim", "Move part Stem of Orbit to (0, 2, 1)", "Add a body box named Spur to Orbit at (0,0,0) sized (1,1,1) with bevel 0.01 and bevel 0.02"]:
+	for command in ["Rename part Stem of Orbit to BASE", "Set the channel of part Rim of Orbit to ultraviolet", "Set the end of part Stem of Orbit to (0, 0, 0)", "Rotate part Stem of Orbit to (0, 15, 0)", "Resize part Stand of Orbit to (0,1,1)", "Set the axis of part Rim of Orbit to q", "Set the variation of part Dots of Orbit to 46 percent", "Set the radius of part Rim of Orbit to 0.01", "Repeat part Keys of Orbit 2 times by (0,0,0)", "Repeat part Dots of Orbit 33 times around y at (0,0,0)", "Repeat part Rim of Orbit 32 times by (0, 1, 0)", "Add an accent ball named Hull to Orbit at (0,0,0) sized (1,1,1) with bevel 0.02", "Create 3 copies of Orbit named TooClose spaced 0.5 meters", "Create 2 copies of Orbit named TooHigh with seed 65535", "Create 65 copies of Orbit named TooMany", "Remove part Stem from Orbit", "Set the anchor of part Stem of Orbit to Rim", "Move part Stem of Orbit to (0, 2, 1)", "Add a body box named Spur to Orbit at (0,0,0) sized (1,1,1) with bevel 0.01 and bevel 0.02"]:
 		accept(w,command)
-	for command in ["Move part Missing of Orbit by (0, 1, 1)", "Add a dark box named Stand to Orbit at (1,1,1) sized (1,1,1)", "Create copies of Orbit named Unknown", "Add a cabinet named Cedar\nRemove part Stand from Cedar"]:
+	for command in ["Lock the design of Orbit\nRemove part Keys from Orbit", "Move part Missing of Orbit by (0, 1, 1)", "Add a dark box named Stand to Orbit at (1,1,1) sized (1,1,1)", "Create copies of Orbit named Unknown", "Add a cabinet named Cedar\nRemove part Stand from Cedar"]:
 		reject(w,command)
 	var single=accept(W.blank(),START+"\n"+STAND)
 	if single:

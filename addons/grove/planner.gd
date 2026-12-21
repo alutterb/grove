@@ -7,6 +7,8 @@ const Policy=preload("res://addons/grove/plan_policy.gd")
 const Itinerary=preload("res://addons/grove/itinerary.gd")
 const Local=preload("res://addons/grove/plan_model.gd")
 const Play=preload("res://addons/grove/plan_play.gd")
+const MAX_SENTENCES=64
+const MAX_ATTEMPTS=256
 const WORKERS=["writing","textures","acting","voices","modeling","rigging","lighting","animation","sculpting","surfaces","architecture","detail","terrain"]
 var b=Brief.new()
 var rules=Policy.new()
@@ -17,6 +19,7 @@ var model
 var model_id=""
 var progress:Callable
 var cancel:Callable
+var attempts=0
 var assisted=false
 var live_calls=0
 var corrections=0
@@ -36,7 +39,7 @@ func _cancelled()->bool:
 	return cancel.is_valid() and cancel.call()
 
 func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
-	if not text.strip_edges():return {"error":"Describe an edit."}
+	if text.length()>16000 or not text.strip_edges():return {"error":"Describe an edit in 1 to 16,000 characters."}
 	if not Store.verify(base).has("world"):return {"error":"Fix the current project before adding a plan."}
 	var rows=[]
 	var workers=[]
@@ -58,6 +61,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 			if rest and rest[0].to_upper()!=rest[0].to_lower() and rest[0].to_upper()==rest[0]:clean+="."
 	for s in Brief._parts(clean):
 		count+=1
+		if count>MAX_SENTENCES or s.length()>8192:return {"error":"Split the plan into at most 64 sentences of 8,192 characters each."}
 		var setting=rules.control(s,base,focus)
 		if setting.has("error"):return _error(count,setting.error)
 		if setting:continue
@@ -79,6 +83,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 	source_focus=focus.duplicate()
 	last_focus=source_focus
 	b._start(base,source_focus)
+	if b.before.truncated:return {"error":"The existing project exceeded the route search budget. No changes prepared."}
 	var failure=_schedule(rows)
 	if failure:
 		if not model or steps or workers or not failure.get("unresolved",false) or _cancelled():return failure
@@ -97,8 +102,18 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 		if response:return _error(worker.number,response.error)
 	if _cancelled():return {"error":"Plan cancelled. No edits saved."}
 	_status("Finding a route to each objective…")
-	var result=b._finish()
+	if not rules.allow_repairs:b.routes.clear()
+	var before=b.draft
+	var first=b.operations.size()
+	var result=b._proposal(Brief.Explorer.explore(b.draft)) if assisted else b._finish()
 	if result.has("error"):return result
+	var repair_diff=Store.compare(before,result.world)
+	if repair_diff:
+		var commands=[]
+		for op in b.operations.slice(first):
+			if op.op!="put" or op.table!="props" or op.value.kind!="portal":return {"error":"An unexpected repair was refused."}
+			commands.append("Connect "+op.value.zone+" → "+op.value.to)
+		steps.append({"number":count+1,"request":"Repair return travel","commands":commands,"roles":["level"],"depends":[],"diff":repair_diff})
 	var changes=Store.compare(base,result.world)
 	if changes.is_empty():return {"error":"The project already matches this plan."}
 	Policy.dependencies(steps,result.world)
@@ -165,7 +180,7 @@ func _reposition(host,id:String,result:Dictionary,planning:Dictionary,targets:Di
 	var count=0
 	for offset in [[0,-2.6],[2.6,0],[-2.6,0],[0,2.6]]:
 		var pos=[snappedf(origin.x+offset[0],0.01),snappedf(origin.z+offset[1],0.01)]
-		if not Brief._usable(result.world,prop.zone,pos):continue
+		if not Brief.Placement.usable(result.world,prop.zone,pos):continue
 		var op={"op":"patch","table":"props","id":id,"value":{"pos":pos}}
 		var issue=Brief.Model.authorize({"ops":[op]},"level")
 		if issue:return {"error":issue}
@@ -215,6 +230,8 @@ func _schedule(requests:Array)->Dictionary:
 		var messages=[]
 		for job in todo:
 			if _cancelled():return {"error":"Plan cancelled. No edits saved."}
+			attempts+=1
+			if attempts>MAX_ATTEMPTS:return {"error":"Too many unresolved prerequisites. Split the plan."}
 			var n=job.number
 			if not last_refs.has(n):last_refs[n]=last_focus
 			job.focus=last_refs[n]
@@ -234,7 +251,7 @@ func _schedule(requests:Array)->Dictionary:
 
 func _try(job:Dictionary,expanded:Dictionary,generated:=false)->Dictionary:
 	var commands=expanded.get("commands",[job.request])
-	if not commands:return {"error":"Expected a command.","fatal":true}
+	if not commands or commands.size()>40:return {"error":"Expected one to forty commands.","fatal":true}
 	var temp=Brief.new()
 	temp.source=b.source
 	temp.draft=b.draft
@@ -250,12 +267,14 @@ func _try(job:Dictionary,expanded:Dictionary,generated:=false)->Dictionary:
 				return {"error":"Separate the next instruction with a period after the quotation mark.","fatal":true}
 	var denied=rules.check(diff,job.number,generated,b.source)
 	if denied:return {"error":denied,"fatal":true}
+	if temp.operations.size()+b.operations.size()>2048:return {"error":"Split this plan into smaller requests.","fatal":true}
 	var roles=[]
 	for task in temp.logbook:
 		if not task.role in roles:roles.append(task.role)
 		task.task=job.request.left(360)
 	b.logbook.append_array(temp.logbook)
 	b.operations.append_array(temp.operations)
+	b.routes.append_array(temp.routes)
 	b.draft=temp.draft
 	rules.notes.append_array(expanded.get("notes",[]))
 	if not diff:rules.notes.append("Sentence %d already matched the draft."%job.number)

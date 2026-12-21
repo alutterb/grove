@@ -46,9 +46,9 @@ The next examples are individual edits. Select an actor to use `it` or `their` i
 
 | English request | What it controls |
 | --- | --- |
-| `Set Ada's body width to 118%.` | Width relative to the chosen profile. |
-| `Set Ada's leg length to 96%.` | Leg length relative to the profile. The torso compensates so height stays fixed. |
-| `Set Ada's rig height to 1.76 meters.` | Overall target height in meters. Boots and headwear can extend past this nominal height. |
+| `Set Ada's body width to 118%.` | 80–125% of the chosen profile's width. |
+| `Set Ada's leg length to 96%.` | 90–110% of that profile's leg length. The torso compensates so height stays fixed. |
+| `Set Ada's rig height to 1.76 meters.` | Overall target height, 1.45–2.10 m. Boots and headwear can extend past this nominal height. |
 | `Give Ada full detail.` | Choose full or simple geometry. Both use the same 17 bones, motion and gameplay collider. |
 | `Have Ada point with her left hand.` | Wave, point, salute or bow. Right hand by default. Bow uses both arms. Each motion loops. |
 | `Set Ada's motion hand to left.` | Change the active arm for a one-handed motion. |
@@ -59,7 +59,7 @@ The next examples are individual edits. Select an actor to use `it` or `their` i
 | `Attach a blue hat to Ada's head.` | Fit headwear to the head bone. |
 | `Attach a brown pack to Ada's back.` | Mount a pack on the spine. |
 | `Set Ada's accessory color to #34c4a8.` | Repurpose the current accessory. New items default to gold if the color is omitted. |
-| `Remove Ada's accessory.` | Free the attachment slot. |
+| `Remove Ada's accessory.` | Free the attachment slot. A hand reaching for a prop must be free. |
 | `Clear Ada's motion.` | Remove the gesture, retaining locomotion and dialogue reactions. |
 | `Reset Ada's leg length.` | Remove an override. Body width and detail can also be reset separately. |
 

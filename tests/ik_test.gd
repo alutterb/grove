@@ -57,11 +57,7 @@ func authoring()->Dictionary:
 	check(remove.has("world") and not remove.world.props.has("dial"),"Release and delete in the same batch")
 	var defaults=Store.apply(world,English.plan("Have Ada reach for Dial",world))
 	check(defaults.has("world") and defaults.world.actors.ada.rig==rig,"Default hand and contact height")
-	for text in ["Have Ada reach for Dial with the right hand at 4 meters"]:
-		check(Store.apply(world,English.plan(text,world)).has("world"),"Keep "+text)
-	for text in ["Have Ada reach for Missing"]:
-		check(Store.apply(world,English.plan(text,world)).has("world"),"Keep "+text)
-	for text in ["Enable foot placement for Dial"]:
+	for text in ["Have Ada reach for Dial with the right hand at 4 meters","Have Ada reach for Missing","Enable foot placement for Dial"]:
 		check(Store.apply(world,English.plan(text,world)).has("error"),"Reject "+text)
 	for invalid in [{"feet":"no"},{"reach":true},{"reach":{}},{"reach":{"hand":"third","prop":"dial","height":1.1}},
 			{"reach":{"hand":"left","prop":"dial","height":NAN}},{"reach":{"hand":"left","prop":"missing","height":1}},

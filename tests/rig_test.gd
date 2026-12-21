@@ -58,9 +58,7 @@ func authoring():
 		check(not custom.actors.ada.rig.has("height") and custom.actors.ada.rig.gesture=="reserved" and custom.actors.ada.rig.hair=="#23355f","Focused color and reset commands")
 	var removed=edit(next,"Remove Ada's rig.")
 	if removed: check(not removed.actors.ada.has("rig") and removed.actors.ada.patrol==first.patrol,"Original actor restored")
-	for text in ["Give Ada a dizzy gait", "Set Ada's rig height to 4 meters", "Give Ivo a reserved stance", "Set Ada's hair color to #123"]:
-		check(Store.apply(w,English.plan(text,w)).has("world"),"Keep "+text)
-	for text in ["Rig Ada as a ship", "Rig an unknown visitor as a pilot"]:
+	for text in ["Rig Ada as a ship","Give Ada a dizzy gait","Set Ada's rig height to 4 meters","Set Ada's hair color to #123","Rig an unknown visitor as a pilot","Give Ivo a reserved stance"]:
 		check(Store.apply(w,English.plan(text,w)).has("error"),"Reject "+text)
 	for invalid in [false,5,[],{"body":true},{"style":"doctor"},{"height":"2"},{"stance":1},{"extra":true},{"gait":"fast"},{"gesture":"brisk"},{"height":NAN},{"height":1.44},{"height":2.11},{"skin":"orange"},{"hair":"#12345Q"}]:
 		var bad=w.duplicate(true)

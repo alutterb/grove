@@ -52,21 +52,23 @@ Add a pickup named Armory at (0, 4) for Arc
 
 ## Tune the defaults
 
-| Control | Default |
-| --- | --- |
-| Drone detection range | 10 m |
-| Field of view | 180° |
-| Pursuit speed | 1.96 m/s |
-| Sighting memory | 4 s |
-| Attack reach | Rush 1.86 m, others 9 m |
-| Attack interval | 1.3 s |
-| Magazine / reserve | 6 / 24 |
-| Reload time | 1.2 s |
-| Weapon range | 18 m, blade 2.8 m |
-| Cooldown | 0.34 s, blade 0.42 s |
-| Bolt speed / gravity | 26 m/s / 0 m/s² |
-| Stun duration | 0 s |
-| Critical multiplier | 1.5 |
+The ranges below describe the English commands. Grove stores model-supplied weapon and enemy fields even when they fall outside these ranges.
+
+| Control | Allowed range | Default |
+| --- | --- | --- |
+| Drone detection range | 1–30 m | 10 m |
+| Field of view | 15–360° | 180° |
+| Pursuit speed | 0.2–8 m/s | 1.96 m/s |
+| Sighting memory | 0.2–30 s | 4 s |
+| Attack reach | 1–30 m | Rush 1.86 m, others 9 m |
+| Attack interval | 0.2–10 s | 1.3 s |
+| Magazine / reserve | 1–500 / 0–100,000 whole rounds | 6 / 24 |
+| Reload time | 0.1–15 s | 1.2 s |
+| Weapon range | 1–60 m, blade 1–4 m | 18 m, blade 2.8 m |
+| Cooldown | 0.06–5 s | 0.34 s, blade 0.42 s |
+| Bolt speed / gravity | 1–160 m/s / 0–30 m/s² | 26 m/s / 0 m/s² |
+| Stun duration | 0–5 s | 0 s |
+| Critical multiplier | 1–5 | 1.5 |
 
 Enemy profiles live in `enemies.<id>.tactics`, with fields such as `style`, `squad`, `speed`, `memory`, `interval`, `fov` and `reach`. The existing enemy `range` controls detection. Perception requires line of sight, range and facing. Squad members in the zone can investigate a shared position until its timestamp expires. A hit alerts the victim. Attackers still need their own sighting to shoot. Movement uses the planar scene navigator and its authored clearance. Keep navigation on for obstacle detours. Units can overlap one another.
 

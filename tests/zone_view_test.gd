@@ -168,10 +168,10 @@ func test_refusals():
 	await go("Grove")
 	check(screen.db.history.size() == undo_count + 1 and world().props.crate.pos == [-3.0, 2.0], "The valid move still commits")
 	check(world().props.beacon == beacon, "Refused tilt leaves the record alone")
-	for words in ["Beacon (props.beacon) was tilted", "Plinth (props.plinth) was tilted", "Chair (props.chair) was tilted"]:
+	for words in ["Beacon (props.beacon) was tilted", "Plinth (props.plinth) was tilted", "Chair (props.chair) was tilted", "Ada (actors.ada) was turned", "Drone (enemies.drone1) was lifted"]:
 		check(words in notes(), "Note: " + words)
 	check(handle("props.beacon").transform.is_equal_approx(ZoneView.placed(world(), "props", "beacon")), "Refused handle snaps back")
-	check(world().props.hut.scale==2 and world().actors.ada.has("yaw") and world().enemies.drone1.has("elevation"),"Keep scale, facing and lift")
+	check(world().props.hut.scale==2 and not world().actors.ada.has("yaw") and not world().enemies.drone1.has("elevation"),"Keep building scale and refuse unsupported character transforms")
 
 func test_grove_changes():
 	var beacon_model = ZoneView._model(handle("props.beacon"))
@@ -483,7 +483,7 @@ func test_placement_rules():
 	check(ZoneView.placement("props", obj, at, nan, 0.0).has("error"), "Invalid transform refused")
 	var turned = Transform3D(Basis(Vector3.UP, deg_to_rad(200)).scaled(Vector3.ONE * 1.5), at.origin)
 	check(ZoneView.placement("props", obj, at, turned, 0.0).value == {"yaw":-160.0, "scale":1.5}, "Yaw wraps and uniform scale translates")
-	check(ZoneView.placement("actors",obj,at,turned,0.0).has("value"),"Keep actor facing")
+	check(ZoneView.placement("actors", obj, at, turned, 0.0).has("error"), "Actors cannot turn")
 
 func test_button_states():
 	screen.db.failure = "Could not open."

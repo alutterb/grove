@@ -137,6 +137,9 @@ func _model(w:Dictionary):
 	var prompt=Model.prompt(TOWER,Store.blank(),{},"structures")
 	check('"commands"' in prompt and "lodge" in prompt and TOWER in prompt,"External command contract")
 	var reply=Store.parse('{"commands":["Build a five-story lodge building named Ray at (0, 0).","Set the style of Ray 5 to gallery."]}')
+	var small="Build a 2 by 2 room named Small at (0,0)"
+	var model_room=Model.structure_plan({"command":small},Store.blank())
+	check(model_room.get("ops",[])==English.plan(small,Store.blank()).get("ops") and Store.apply(Store.blank(),model_room).has("world"),"Structure replies and typed commands share the room compiler")
 	var plan=Model.structure_plan(reply,Store.blank())
 	check(plan.get("ops",[]).size()==23 and Store.apply(Store.blank(),plan).has("world"),"External JSON compiles to editable records")
 	check(Model.structure_plan(plan,Store.blank())==plan,"Ordinary ops accepted")

@@ -76,8 +76,7 @@ func trial():
 	expect(Review.query("Trace impact of props.plaque for 0 steps.",w).has("error"),"Depth bound")
 	var prompt=Model.prompt("Retouch this.",w,FOCUS,"writing")
 	expect(prompt.contains(notes.mood.text) and prompt.contains(notes.harbor.text) and not prompt.contains(notes.distant.text),"Relevant context only")
-	expect(edit(w,'Remember decision huge: "'+"m".repeat(1201)+'"').has("world"),"Keep long decision")
-	for wrong in ['Remember decision mood: "Conflict."','Remember decision no about Missing: "No."','Forget decision unknown.','Remember decision no: ""','Confirm decision mood: "Oops."','Watch decision mood.']:
+	for wrong in ['Remember decision mood: "Conflict."','Remember decision no about Missing: "No."','Forget decision unknown.','Remember decision no: ""','Confirm decision mood: "Oops."','Watch decision mood.','Remember decision huge: "'+"m".repeat(1201)+'"']:
 		expect(edit(w,wrong).has("error"),"Reject "+wrong.left(46))
 	for bad in [null, [], {"k":[]},{"a":{"text":"","watch":{}}},{"b":{"text":"x","watch":{"props.anchor":"bad"}}},{"c":{"text":"x","watch":{"../../tmp":"b".repeat(64)}}}]:
 		var world=w.duplicate()

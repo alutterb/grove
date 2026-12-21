@@ -64,7 +64,7 @@ Only the lowercase tokens shown here are expanded. A lore binding such as `"Entr
 ## Keep large changes reviewable
 
 - A single instruction can use several operations. For example, creating a line for an actor can also patch its dialogue link.
-- **English** and **Brief** share a repeat expansion budget of 2,048 instructions and 131,072 characters. An expanded instruction may create several edits.
+- **English** and **Brief** share a repeat expansion budget of 2,048 instructions and 131,072 characters. An expanded instruction may create several edits. Offline Brief also checks for 32,768 characters, 128 sentences and four route instructions.
 - Instructions use the latest draft. A duplicate ID, incomplete block or malformed edit fails the proposal without publishing a partial batch. English errors identify the original source line and repeat value when the compiler reports the issue on a specific line.
 - Use exact paths such as `zones.room{n}` and `props.marker{n}` to avoid scanning large tables by display name. Keep transformations and attachments in independent revisions if you want separate undo steps.
 

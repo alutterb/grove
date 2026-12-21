@@ -47,12 +47,12 @@ func route():
 	check(w.zones.size()==3 and w.zones.orchard.style=="oasis" and w.zones.jetty.style=="industrial","Three stops and two explicit styles")
 	check(w.props.dawn.zone=="orchard" and w.props.dawn.kind=="lantern" and w.props.dawn.color=="#3077cc","Dawn placed and colored")
 	check(w.props.bell.zone=="jetty" and w.props.bell.kind=="console" and w.props.bell.color=="#cd4135","Bell placed and colored")
-	check("interacting" in result.notes.back(),"Explain the use alias")
+	check(result.notes.size()==2 and "interacting" in result.notes[1],"Review discloses return repair policy and use alias")
 	check(w.goals.first_light.steps.map(func(step):return step.target)==["dawn","bell","main"],"Exact requested order")
-	check(not w.props.has("jetty_to_orchard") and not w.props.has("orchard_to_main"),"Respect one-way passages")
-	check(not result.routes.has("goal.first_light"),"Report the unavailable return route")
-
-
+	check(result.repairs.size()==1 and w.props.has_all(["jetty_to_orchard","orchard_to_main"]),"Repair missing return links")
+	check(result.routes.has("goal.first_light"),"Finish by taking the repaired route")
+	var report=Explorer.explore(w)
+	check(Explorer.replay(w,report.actions["goal.first_light"]).get("data",{}).get("goals",{}).get("first_light")==3,"Rule replay reaches all three steps")
 	check(w.actors.is_empty() and w.items.is_empty() and w.quests.is_empty() and w.enemies.is_empty(),"No implied genre-specific content")
 	var equivalent=one.replace("To complete First Light, light Dawn, activate Bell and return to Main","Have the player light Dawn, then activate Bell, then return to Main to complete First Light")
 	check(plan(equivalent,base).get("world")==w,"Alternate phrasing reaches same ordered goal")
@@ -61,12 +61,12 @@ func route():
 	var alternate=one.replace("through Orchard (oasis) to Jetty (industrial)","to Jetty (industrial) via Orchard (oasis)")
 	check(plan(alternate,base).get("world")==w,"Trailing via means the intermediate stop comes first")
 	var two=plan(one.replace("one-way","two-way"),base)
-	check(two.has("world") and two.routes.has("goal.first_light"),"Explicit two-way route reaches the goal")
+	check(two.has("world") and two.repairs.is_empty(),"A two-way journey needs no repairs")
 	var forward=plan(one.replace(" and return to Main",""),base)
 	check(forward.has("world") and forward.repairs.is_empty() and not forward.world.props.has("jetty_to_orchard"),"Forward-only stays forward without a return step")
 
 func delivery():
-	var text="""Please plan a two way path from Main via North Port (factory) to Amber Bay (sandy).
+	var text="""Please plan a one way path from Main via North Port (factory) to Amber Bay (sandy).
 Station an actor called Nova in Main at (1, 2). Make Nova say "Supply run?".
 Add a key named Sea Glass. Leave 2 Sea Glass in a pickup called Cache in Amber Bay.
 For the quest Refill, bring 2 Sea Glass to Nova for 12 XP.
@@ -83,7 +83,7 @@ Have the player enter North Port, then pick up Cache and report to Nova to compl
 	check(greeting.text=="Supply run?" and greeting.choices.size()==2,"Preserve greeting text")
 	check(greeting.choices[1].effects.xp==12 and greeting.choices[1].effects.items.sea_glass==-2,"Exact payout and hand-in")
 	check(w.goals.delivery.steps.map(func(step):return step.on)==["enter","collect","talk"],"Visit, collect, report")
-	check(result.repairs.is_empty(),"No implicit returns")
+	check(result.repairs.size()==1,"One round of return repairs")
 	check("0 xp" in I.expand("For quest Water, deliver Sea Glass to Nova",w).commands[0],"No implicit reward")
 
 func extensions():
@@ -107,28 +107,18 @@ Complete Visit by touching Orb and talking to Mira."""
 	check(I.expand("Goal Survey: inspect Orb",ambiguous).has("error"),"Ambiguity requires exact target")
 	check(I.expand("Goal Survey: inspect props.orb",ambiguous).has("commands"),"Resolve ambiguity by qualified ID")
 	var original=w.duplicate(true)
-	for request in [
-		"Build a route from Wrong to Door","Build a route from Main directly to Hall",
-		"Build a route from Main through Main to Dock",
-		"Build a route from Main to Port (ice)",
-		"Place a green sphere called Star in Missing",
-		"Leave 2 Unknown in a pickup called Bundle in Main",
-		"Goal Show: collect Orb",
-		"To complete Finish, enter North Hall then use Missing",
-		"To complete Test, talk to Orb",
-		"For quest Restore, bring 1 Missing to Mira",
-	]:
-		check(I.expand(request,w).has("commands"),"Keep "+request)
 	for bad in [
-		"Build a route from Main to Plaza without a return",
+		"Build a route from Wrong to Door","Build a route from Main through Main to Dock",
+		"Build a route from Main to Port (ice)","Build a route from Main to Plaza without a return",
 		"Build a route from Main to Yard and add a tower","Build a route from Main to Pier. Remove Orb",
-		"Build a path from Main to North-Hall",
+		"Build a path from Main to North-Hall","Build a route from Main directly to Hall",
 		"Build a route from Main to Dock then add a tower", "Build a route from Main to Dock to remove Orb",
-		"Put an unknown lantern called Amber in Main",
+		"Place a green sphere called Star in Missing","Put an unknown lantern called Amber in Main",
+		"Leave 2 Unknown in a pickup called Bundle in Main","Goal Show: collect Orb",
 		"To finish Visit, use Orb","To complete Inspect, inspect Orb and delete Mira",
-		"Goal Show: use Orb then ",
-		"Goal Test: dance with Mira",
-		"Goal A: use Orb\nDelete Orb"
+		"To complete Finish, enter North Hall then use Missing","Goal Show: use Orb then ",
+		"To complete Test, talk to Orb","Goal Test: dance with Mira",
+		"For quest Restore, bring 1 Missing to Mira","Goal A: use Orb\nDelete Orb"
 	]:
 		check(I.expand(bad,w).has("error"),"Reject "+bad)
 	check(w==original,"Validation never mutates the draft")

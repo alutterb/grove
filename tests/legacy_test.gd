@@ -38,16 +38,16 @@ func _init() -> void:
 		var loglines = "\n".join(converted.notes)
 		expect(Graph.errors(w).is_empty(), "Valid graph")
 		expect(w.title == "Old Grove" and w.zones.size() == 3, "Title and scenes")
-		expect(w.start == "7-UP" and w.spawn == [4,3], "Custom scene and player spawn")
+		expect(w.start == "g_7_up" and w.spawn == [4.0,3.0], "Custom scene and player spawn")
 		expect(w.theme.notes == "A red sunset." and w.theme.mood == "noir" and w.theme.graphics == "ps2" and w.theme.voice == "wry", "Theme")
 		expect("old agent prompt" not in JSON.stringify(converted), "Private browser prompts should be discarded")
-		var p = w.props["TX-1"]
-		expect(p.name == "Mast" and p.pos == [2.5,-8] and p.kind == "tower" and p.scale == 2.5 and p.yaw == 21 and p.texture == "rust" and p.color == "#bb7733" and p.text == "A radio.", "Object transform, materials, text")
-		expect(w.props.tx_1.kind == "box", "ID aliases and placeholder")
-		expect(w.props.door_2.pos == [100,-20], "Keep wide coordinates")
+		var p = w.props.tx_1
+		expect(p.name == "Mast" and p.pos == [2.5,-8.0] and p.kind == "tower" and p.scale == 2.5 and p.yaw == 21 and p.texture == "rust" and p.color == "#bb7733" and p.text == "A radio.", "Object transform, materials, text")
+		expect(w.props.tx_1_2.kind == "box", "ID aliases and placeholder")
+		expect(w.props.door_2.pos == [45.0, -9.0], "Uniform position scale")
 		expect(w.enemies.has("beast"), "Hostile drone")
-		expect(w.enemies.beast.text == "Beware the fog.", "Enemy retains text")
-		for loss in ["custom primitive", "event rules", "specialist", "hostile drone"]:
+		expect(w.props.beast_sign.text == "Beware the fog.", "Enemy text is readable on a sign")
+		for loss in ["scaled", "height", "custom primitive", "event rules", "specialist", "intensity", "hostile drone"]:
 			expect(loss in loglines, "Migration should report " + loss)
 		var game = State.new()
 		game.reset(w)
@@ -56,16 +56,19 @@ func _init() -> void:
 		expect(game.data.talk == "t" and w.dialogue.t.text == "A bit of copper.", "Pickup dialogue")
 		game.begin("")
 		expect(game.interact("door").is_empty(), "Open door")
-		expect(game.data.zone == "Distant" and game.data.pos == [3,7], "Arrival based on spawn")
+		expect(game.data.zone == "distant" and game.data.pos == [1.35,3.15], "Arrival based on spawn")
 		expect(game.interact("door_2").is_empty(), "Open goal")
 		expect(game.choose(0).is_empty() and game.data.quests.has("grove_goal"), "Finish")
 		expect(Legacy.convert(source) == converted, "Repeatable preview and IDs")
 	for invalid in [{}, {"scenes":[]}, {"name":"Old","scenes":[null]}, {"name":"Old","scenes":[{"id":"n","name":"N","nodes":[1]}]}]:
 		expect(Legacy.convert(invalid).has("error"), "Invalid root or node")
-	for entry in [{"z":NAN},{"x":"0"},{"color":"unsafe"},{"kind":"script"},{"script":"res://test.gd"},{"pos":[]},{"texture":"glossy"},{"target":"unknown"}]:
+	var custom = source.duplicate(true)
+	custom.scenes[1].nodes[1].color = "unsafe"
+	expect(Legacy.convert(custom).has("world"), "Keep custom color data")
+	for entry in [{"z":NAN},{"x":"0"},{"kind":"script"},{"script":"res://test.gd"},{"pos":[]},{"texture":"glossy"},{"target":"unknown"}]:
 		var bad = source.duplicate(true)
 		bad.scenes[1].nodes[1].merge(entry, true)
-		expect(Legacy.convert(bad).has("world"),"Legacy conversion and custom color "+str(entry))
+		expect(Legacy.convert(bad).has("error"), "Invalid node field " + str(entry))
 	# Optional real browser project, supplied explicitly by the test operator.
 	for path in OS.get_cmdline_user_args():
 		var result = Legacy.convert(JSON.parse_string(FileAccess.get_file_as_string(path)))

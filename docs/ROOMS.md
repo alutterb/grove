@@ -48,7 +48,7 @@ Set the height of it to 4.
 
 An unresized box expands to a 12 x 10 m room with a 4 m ceiling. A resized box keeps its dimensions. The room keeps the box ID, position, and rotation.
 
-Offline commands build built-in furniture types (`table`, `chair`, `desk`, `bench`, `stool`, `sofa`, `bed`, `cabinet`, `bookshelf`, `workbench`, `counter`, `machine`, `fireplace`, `planter`, `rug`) and standard scenery (`console`, `crate`, `barrel`, `lantern`). Unfamiliar item names become plain box placeholders that you can reshape, edit, or replace with a GLB via **Project -> Import GLB on selection...**. Offline room types map to four built-in styles (`studio`, `lodge`, `gallery`, `workshop`).
+Offline commands accept up to 64 items per request. Offline commands build built-in furniture types (`table`, `chair`, `desk`, `bench`, `stool`, `sofa`, `bed`, `cabinet`, `bookshelf`, `workbench`, `counter`, `machine`, `fireplace`, `planter`, `rug`) and standard scenery (`console`, `crate`, `barrel`, `lantern`). Unfamiliar item names become plain box placeholders that you can reshape, edit, or replace with a GLB via **Project -> Import GLB on selection...**. Offline room types map to four built-in styles (`studio`, `lodge`, `gallery`, `workshop`).
 
 ## Edit one item
 
@@ -90,10 +90,11 @@ Grove saves your Godot moves to `world/game.json` as one **Undo** step when you:
 
 Use Godot's **Ctrl+Z** before one of these steps and Grove's **Undo** after it. A visit to the Script or 2D screen keeps Godot's undo history. Switching to the 3D screen shows the edits you made in Grove since the last sync. If you float the 3D screen beside Grove, click **Sync Godot**, press **Ctrl+S** or run the game to save your moves.
 
-Grove stores position, height, a turn around the up axis and one uniform scale. Characters and enemies can use the same transforms. The status bar explains when Grove restores an earlier transform.
+Grove stores position, height, a turn around the up axis and one even size. It puts the object back and explains why in the status bar when you:
 
-- Grove cannot represent tilt, nonuniform scale or a mirrored object.
-- If both views moved an object since the last sync, Grove keeps its own placement.
+- tilt, stretch or mirror an object;
+- turn or resize a character or enemy, or lift an enemy;
+- move an object that Grove also moved since the last sync (Grove keeps its own placement).
 
 Delete a node in Godot to delete its record in the same **Undo** step as your moves. Other records keep references to the deleted ID.
 

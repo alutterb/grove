@@ -1,5 +1,5 @@
 Call the game "Salt Line". Enable inventory, journal and progression. Disable combat.
-Set the theme to desert, wry. Link Main (desert) to Jetty (industrial) to Fen (oasis).
+Set the theme to desert, wry. Route through Main (desert) to Jetty (industrial) to Fen (oasis).
 Add an actor named Ada in Main at (-1, 3). Make Ada say "We ran out of salt before we ran out of sea."
 Add a tower named Watch in Main at (6, -8). Give Watch a rusty metal texture.
 Add a key named Salt. Add a pickup named Cask in Fen at (0, 1) for 1 Salt.

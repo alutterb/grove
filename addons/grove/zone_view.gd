@@ -62,7 +62,7 @@ static func _plain_basis(b:Basis)->bool:
 # transform the base world gave it. {} = no change, {"value":{...}} = patch,
 # {"error":"..."} = Grove cannot store it. ground is the terrain height at the
 # handle's new spot.
-static func placement(_table:String,obj:Dictionary,before:Transform3D,now:Transform3D,ground:float)->Dictionary:
+static func placement(table:String,obj:Dictionary,before:Transform3D,now:Transform3D,ground:float)->Dictionary:
 	if not now.is_finite(): return {"error":"has an invalid transform."}
 	if not _plain_basis(now.basis):
 		return {"error":"was tilted, stretched or mirrored. Grove keeps only a turn around the up axis and one even size."}
@@ -73,11 +73,14 @@ static func placement(_table:String,obj:Dictionary,before:Transform3D,now:Transf
 	# An object that follows the terrain and sits on the ground at its new
 	# spot keeps following the terrain.
 	if absf(o.y-was.y)>EPS and (obj.has("elevation") or absf(o.y-ground)>EPS):
+		if table=="enemies": return {"error":"was lifted. Enemies follow the ground."}
 		value.elevation=_round(o.y,4)
 	if absf(angle_difference(_yaw(before.basis),_yaw(now.basis)))>deg_to_rad(0.01):
+		if table!="props": return {"error":"was turned. Characters and enemies have no stored facing."}
 		value.yaw=_round(wrapf(rad_to_deg(_yaw(now.basis)),-180.0,180.0),2)
 	var size=now.basis.y.length()
 	if absf(size-before.basis.y.length())>EPS:
+		if table!="props": return {"error":"was resized. Only objects have a size."}
 		value.scale=_round(size,3)
 	if value.is_empty(): return {}
 	return {"value":value}

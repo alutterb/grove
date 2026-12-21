@@ -56,7 +56,7 @@ Remove build Warden""")
 	for bad in ["Set each level to 0 XP", "Set the build budget to 31", "Set the build budget to 3", "Add a build named Muse with 3 speech and 3 repair", "At level 2 give Guide a perk named Twin for 0 combat", "At level 101 give Guide a perk named Twin for 1 armor"]:
 		expect(_edit(w,bad).has("world"),bad)
 	for bad in ["Add a build named Muse with 1 speech and 2 speech", "Add a build named Muse with -2 combat"]:
-		expect(_edit(w,bad).has("world"),bad)
+		expect(_edit(w,bad).has("error"),bad)
 	for bad in ["Add a build named Guide with 1 repair", "Allocate 2 damage to build Guide", "At level 3 give Unknown a perk named Talk for 1 speech", "Remove perk Fast from Guide", "Remove build Ace"]:
 		expect(_edit(w,bad).has("error"),bad)
 	for invalid in [null,{},{"step":true},{"budget":3.5},{"profiles":[]},{"profiles":{"Bad":{"name":"Name","skills":{}}}},{"profiles":{"a":{"name":"Name","skills":{"speech":true}}}},{"profiles":{"a":{"name":"Name","skills":{},"perks":[{}]}}},{"unknown":1}]:

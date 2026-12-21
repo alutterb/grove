@@ -6,6 +6,7 @@ const Model = preload("res://addons/grove/model.gd")
 const English = preload("res://addons/grove/english.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const Graph = preload("res://addons/grove/graph.gd")
+const Placement=preload("res://addons/grove/scene_placement.gd")
 const MAX_TASKS = 12
 const MAX_REPAIRS = 2
 const AUTHOR = {"actors":"gameplay","items":"gameplay","props":"level","enemies":"combat",
@@ -15,6 +16,7 @@ var draft: Dictionary
 var operations = []
 var logbook = []
 var repairs = []
+var routes = []
 var claims = {}
 var preferences = {}
 var before: Dictionary
@@ -118,6 +120,7 @@ func _local_ops(plan:Dictionary, label:String) -> String:
 	if plan.has("error"): return str(plan.error)
 	var owners = {}
 	for op in plan.ops:
+		if op.op=="remove": return "Briefs cannot delete records. Review removals separately in English mode."
 		var role = _owner(op)
 		var denied = Model.authorize({"ops":[op]},role)
 		if denied: return denied
@@ -138,35 +141,12 @@ func _local_ops(plan:Dictionary, label:String) -> String:
 static func _key(name:String) -> String:
 	return RegEx.create_from_string("[^a-z0-9]+").sub(name.to_lower(),"_",true).trim_suffix("_")
 
-static func _usable(world:Dictionary,zone:String,p:Array) -> bool:
-	for table in ["props","actors","enemies"]:
-		for rec in world[table].values():
-			if rec.get("zone")==zone and Store.Graph.Playable.numbers(rec.get("pos"),2) and Vector2(rec.pos[0]-p[0],rec.pos[1]-p[1]).length()<1.9: return false
-	return true
-
-func _passage(a:String,b:String,reverse:bool) -> Dictionary:
-	for r in draft.props.values():
-		if r.get("zone")==a and r.get("kind")=="portal" and r.get("to")==b: return {}
-	var id = a+"_to_"+b
-	if draft.props.has(id): return {"error":"Choose a different ID for props."+id}
-	var point = []
-	var arrival = []
-	for x in [0,4,-4,8,-8,12,-12,16,-16]:
-		var p = [x,10 if reverse else -6]
-		if point.is_empty() and _usable(draft,a,p): point=p
-		var dest = [x,-3 if reverse else 6]
-		if arrival.is_empty() and _usable(draft,b,dest): arrival=dest
-	if not point: point=[0,10 if reverse else -6]
-	if not arrival: arrival=[0,-3 if reverse else 6]
-	return {"op":"put","table":"props","id":id,"value":{
-		"name":"To "+str(draft.zones[b].get("name",b)),"kind":"portal","zone":a,"pos":point,"to":b,"arrival":arrival}}
-
 func _connect(places:String,paired:bool) -> String:
 	var names = RegEx.create_from_string("(?i)\\s+(?:to|then)\\s+").sub(places,"\n",true).split("\n")
-	if names.size()<2: return "Name the two ends of the link."
+	if names.size()<2 or names.size()>13: return "Link 2–13 zones, e.g. Link Main (oasis) to Foundry (industrial)."
 	var previous = ""
 	for label in names:
-		var m = RegEx.create_from_string("(?i)^(.+?)(?:\\s*\\(([^()]+)\\))?$").search(label.strip_edges())
+		var m = RegEx.create_from_string("(?i)^([a-z][a-z0-9 _-]*?)(?:\\s*\\((oasis|industrial|empty|desert)\\))?$").search(label.strip_edges())
 		if not m: return "Expected a zone name with optional style in parentheses. Check "+label+"."
 		var title = m.get_string(1).strip_edges()
 		var style = m.get_string(2).to_lower()
@@ -183,14 +163,16 @@ func _connect(places:String,paired:bool) -> String:
 			var err = _local_ops({"ops":[{"op":"patch","table":"zones","id":id,"value":{"style":style}}]},"Set "+title+" to "+style)
 			if err: return err
 		if previous!="":
+			if id==previous: return "A route needs different neighboring zones."
 			for rev in ([false,true] if paired else [false]):
 				var a = id if rev else previous
 				var b = previous if rev else id
-				var op = _passage(a,b,rev)
+				var op = Placement.passage(draft,a,b,rev)
 				if op.has("error"): return op.error
 				if op.is_empty(): continue
 				var err = _local_ops({"ops":[op]},"Connect "+a+" → "+b)
 				if err: return err
+				if not paired: routes.append([b,a])
 		previous = id
 	return ""
 
@@ -198,11 +180,16 @@ func _offline(text:String) -> String:
 	var expanded=preload("res://addons/grove/series.gd").expand(text)
 	if expanded.has("error"):return expanded.error
 	text=expanded.text
+	if text.length()>32768: return "Split this brief into smaller sections."
 	var clauses = _parts(text)
+	if clauses.size()>128 or clauses.is_empty(): return "Enter 1–128 sentences."
 	var commands = []
+	var connections = 0
 	for c in clauses:
 		var links = RegEx.create_from_string("(?i)^(link|connect|route through) (?!reputation )(.+)$").search(c)
 		if links and not (links.get_string(1).to_lower()=="connect" and " with " in links.get_string(2).to_lower()):
+			connections+=1
+			if connections>4: return "Split the brief into sections with at most four route instructions each."
 			var err = _connect(links.get_string(2),links.get_string(1).to_lower()!="route through")
 			if err: return err
 			continue
@@ -218,6 +205,16 @@ func _offline(text:String) -> String:
 	if commands:
 		var plan = English.plan("\n".join(commands),draft,active)
 		if plan.has("error"): return str(plan.error)
+		# Unlock shortcuts must never erase an existing gate or payout.
+		var touched = {}
+		for op in plan.ops:
+			if op.op!="patch": continue
+			for key in op.value:
+				if key not in ["requires","effects"]: continue
+				var path = op.table+"."+op.id+"."+key
+				var old = touched.get(path,draft.get(op.table,{}).get(op.id,{}).get(key,{}))
+				if old and old!=op.value[key]: return path+" already has rules. Combine them explicitly in English mode."
+				touched[path] = op.value[key]
 		var err = _local_ops(plan,"Compose "+str(commands.size())+" instructions")
 		if err: return err
 	return ""
@@ -233,11 +230,32 @@ func _missing(report:Dictionary) -> Array:
 	return need.keys()
 
 func _finish() -> Dictionary:
-	if operations.is_empty(): return {"error":"No new changes in this brief."}
 	var report = Explorer.explore(draft)
 	var missing = _missing(report)
-	if missing: repairs.append("Check routes found no path to "+", ".join(missing)+".")
-	if report.truncated: repairs.append("Check routes reached the search limit.")
+	# Never unlock an existing gate. Try one reverse route pass only over
+	# newly generated forward links, then rerun the complete check.
+	if missing and routes and not report.truncated:
+		var count = 0
+		for pair in routes:
+			var op = Placement.passage(draft,pair[0],pair[1],true)
+			if op.has("error"): return op
+			if op:
+				var error = _local_ops({"ops":[op]},"Repair return travel on the requested route")
+				if error: return {"error":error}
+				count+=1
+		if count:
+			repairs.append("Unreachable at first · "+", ".join(missing)+". Added "+str(count)+(" return passage" if count==1 else " return passages")+" and verified the route.")
+			report=Explorer.explore(draft)
+			missing=_missing(report)
+	if missing or report.truncated or before.truncated:
+		return {"error":("Search limit reached. Split the brief." if report.truncated or before.truncated else "No route found for "+", ".join(missing)+". Check gates and return travel.")+" No edits saved."}
+	for key in report.actions:
+		var replay = Explorer.replay(draft,report.actions[key])
+		if replay.get("error",""): return {"error":"Route replay failed for "+key+". "+str(replay.error)}
+	return _proposal(report)
+
+func _proposal(report:Dictionary) -> Dictionary:
+	if operations.is_empty(): return {"error":"No new changes in this brief."}
 	var plan = {"ops":operations}
 	var output = Store.apply(source,plan)
 	if output.has("error"): return output
@@ -245,9 +263,6 @@ func _finish() -> Dictionary:
 	return {"plan":plan,"world":draft,"tasks":logbook,"repairs":repairs,"routes":report.paths,"visited":report.visited}
 
 
-# Team mode accepts either explicit calls at the end of a structured brief
-# or a local director's proposed task list. Each worker sees the new draft.
-# No model is allowed to invent permission to change existing world records.
 const Trail = preload("res://addons/grove/trail.gd")
 const DIRECTOR = """Split this design brief into 1–12 ordered tasks. Respond with JSON only, exactly
 {"tasks":[{"role":"level","target":"new","request":"Create a zone with ID coast and a portal from main to it."},{"role":"textures","target":"props.dock","request":"Give the dock a wood texture."}]}
@@ -266,7 +281,7 @@ func _status(s:String):
 	if progress.is_valid(): progress.call(s)
 
 func _run_team(text:String,model,model_id:String) -> Dictionary:
-	if not text.strip_edges(): return {"error":"Enter a brief."}
+	if text.length()>16000 or not text.strip_edges(): return {"error":"Use a brief between 1 and 16,000 characters."}
 	var tasks = []
 	var rules = []
 	for line in text.split("\n"):
@@ -303,13 +318,13 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		for index in range(1,spec.objects.size()):
 			var a = spec.objects[index-1].value.zone
 			var b = spec.objects[index].value.zone
-			for link in [_passage(a,b,false),_passage(b,a,true)]:
+			for link in [Placement.passage(draft,a,b,false),Placement.passage(draft,b,a,true)]:
 				if link.has("error"): return link
 				var err = _local_ops({"ops":[link]},"Add travel to "+link.value.to)
 				if err: return {"error":err}
 		var failure = _local_ops({"ops":[spec.goal]},"Verify the activation sequence")
 		if failure: return {"error":failure}
-		if not explicit: return _finish()
+		if not explicit: return _proposal(Explorer.explore(draft))
 	elif explicit and rules:
 		var err = _offline("\n".join(rules))
 		if err: return {"error":err}
@@ -392,7 +407,7 @@ Request: %s"""%[prop.kind,options,text]
 			operations.append_array(accepted)
 			_note(step.role,step.target+" · "+step.request,accepted.size())
 			break
-	return _finish()
+	return _proposal(Explorer.explore(draft))
 
 func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
@@ -415,8 +430,11 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 			if draft.props.has(op.id):return {"error":"Room furnishings need new IDs."}
 		else:
 			var target = Model._target(draft,scope,role)
-			if op.op!="patch" or op.table!=target.table or op.id!=target.id:
-				return {"error":"Only patch the assigned target."}
+			if op.op not in ["patch","remove"] or op.table!=target.table or op.id!=target.id:
+				return {"error":"Edit the assigned target."}
+			if op.op=="remove":
+				accepted.append(op)
+				continue
 			if role=="structures" and Model.RoomModel.can_design(draft,scope) and op.value.get("kind")=="level" and op.value.get("level") is Dictionary and op.value.level.get("shape")=="room":
 				expanding=true
 			if not explicit and source.get(op.table,{}).has(op.id) and op.table!=scope.table:

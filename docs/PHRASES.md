@@ -209,12 +209,12 @@ Remove choice "Later." from offer
 Remove Locker
 ```
 
-## Vocabulary
+## Vocabulary and limits
 
 - **World**: zone styles are `empty`, `desert`, `industrial`, and `oasis`. Moods are `neutral`, `desert`, `horror`, `cozy`, `dreamlike`, and `noir`. Graphics modes are `standard`, `ps2`, and `pixel`. Voice and notes accept free text.
 - **Scenery**: `box`, `crate`, `rock`, `tree`, `lantern`, `tower`, `house`, `fence`, `sign`, `console`, `sphere`, `barrel`, `bridge`, `antenna`, `cactus`, and `wall`. Use `portal` for zone travel and `pickup` for collectible items.
 - **Materials**: combine a tint and finish, as in `Give it a red brick texture`. Built-in finishes are `plain`, `wood`, `stone`, `brick`, `metal`, `rust`, `cloth`, `marble`, and `moss`. Tints accept basic color names or six-digit hex codes.
-- **Coordinates**: `(x, z)` in meters. North decreases Z. Omit coordinates to place in an open cell near the center. Add `in Ridge` to target a specific zone; otherwise Grove uses the selected record's zone or the start zone.
+- **Coordinates** use `(x, z)` in meters. The default extent is 45 meters in either direction. Streaming uses the configured world extent. North decreases Z. Omit coordinates to place in an open cell near the center. Add `in Ridge` to target a specific zone; otherwise Grove uses the selected record's zone or the start zone.
 - **Names and IDs** — Append `[id]` after a display name to choose its ID. Otherwise Grove derives one from the name. Use a path such as `props.lift` to distinguish duplicate names. See [record IDs](AUTHORING.md).
 - **Syntax**: quote player choices in double quotes and keep one instruction per line. Avoid IDs containing keywords like `and`, `if`, or `then`, and avoid names with embedded location phrases like `"in Ridge"`. Start comments with `#` on a separate line.
 - **Revisions** — Deleting a record leaves its incoming links intact. Run **Project → Tools → Check routes** to review the effect on objectives.

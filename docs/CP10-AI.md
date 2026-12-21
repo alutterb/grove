@@ -70,6 +70,8 @@ Model proposals in Studio (including proposals returned from **Component lab**) 
 
 Offline commands, sample imports, plan reviews, general-model changes kept over more than one reply, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) (without a **Cancel** button).
 
+Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. If a check would block a model reply on either path, Grove leaves it out for both. The editor still respects design locks and lets you review and undo changes.
+
 ## Draft a game
 
 With a model connected in **AI setup**, choose **Project -> Draft game from prompt...** and describe the game you want, at any size and in any genre. For instance, try `Open a museum at midnight. Read the caretaker's note in the courtyard. In a furnished gallery, inspect a sculpture and switch on the lights. End in a garden where the player finds a message under a lantern.`

@@ -167,28 +167,17 @@ When Charge is used, decrease amount by 2.
 Test Charge after 2 uses expect amount=4.
 Attach Charge to it.""")
 	expect(fixture.has("world"),"Decrease "+str(fixture.get("error","")))
-	for s in ["Attach Tuner to Dial.", "Attach Tuner to Main.", "Attach Tuner to Missing.", "Attach Unknown to Dial.", "Delete component Tuner.", "Tune mystery on Second to 4.", "Tune goal on Dial to 6.\nAttach Tuner to Missing."]:
-		expect(edit(w,s).has("world"),"Keep "+s)
 	for s in [
-		"Create component Tuner.",
-		"Create component 77.",
-		"Create component compound name.",
-		"Test Tuner after expect count=0.",
-		"Test Tuner after 3 uses expect count=bad.",
-		"Test Tuner after -1 uses expect count=-1.",
-		"Detach Pointer from Dial.",
-		"Delete component Missing.",
-		"Duplicate component Tuner as Tuner.",
-		"Reset parameter goal on Dial.",
-		"Tune goal on it to 2.",
-		"On use of Tuner set count = 2, count = 3.",
-		"On tick of Tuner set count = max(count, 2.",
-		"For Tuner set shader red=0.2, blue=0.5,",
-		"Give Tuner a parameter bad of 1e999.",
-		"Remove test 0 from Tuner.",
-		"Remove test 2 from Tuner.",
-		"Remove parameter missing from Tuner.",
-		"Clear tests for Unknown."]:
+		"Create component Tuner.","Create component 77.","Create component compound name.",
+		"Test Tuner after expect count=0.","Test Tuner after 3 uses expect count=bad.",
+		"Test Tuner after -1 uses expect count=-1.","Attach Tuner to Dial.","Attach Tuner to Main.",
+		"Attach Tuner to Missing.","Attach Unknown to Dial.","Detach Pointer from Dial.",
+		"Delete component Tuner.","Delete component Missing.","Duplicate component Tuner as Tuner.",
+		"Tune mystery on Second to 4.","Reset parameter goal on Dial.","Tune goal on it to 2.",
+		"On use of Tuner set count = 2, count = 3.","On tick of Tuner set count = max(count, 2.",
+		"For Tuner set shader red=0.2, blue=0.5,","Give Tuner a parameter bad of 1e999.",
+		"Remove test 0 from Tuner.","Remove test 2 from Tuner.","Remove parameter missing from Tuner.","Clear tests for Unknown.",
+		"Tune goal on Dial to 6.\nAttach Tuner to Missing."]:
 		expect(edit(w,s).has("error"),"Refuse "+s)
 	expect(edit(w,"Tune goal on it to 5.",{"table":"props","id":"dial","single_object":true}).has("error"),"No project edits in isolated mode")
 	var rejected=edit(w,"""For each name in Dial, Unknown:

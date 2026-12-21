@@ -45,7 +45,7 @@ Lock the design of Echo 2.
 Apply brushed steel material to the Echo collection with resolution 128.
 ```
 
-A collection edit requires full editing. Use `all generated assets` to address every eligible generated object.
+The locked radio keeps its original colors. A collection edit requires full editing. Use `all generated assets` to address every eligible generated object.
 
 ## Material vocabulary
 
@@ -82,7 +82,7 @@ Each generated material repeats across both image axes. Grove samples a continuo
 | Normal | Tangent-space RGB, positive Y, linear data |
 | ORM | Red stores ambient occlusion, green stores roughness and blue stores metallic, all as linear data |
 
-Use matching square images for a custom material, in the same sizes as the recipes. Record the source and usage credit. Only tiles, rotation and relief can be adjusted after import. To change the actual image data, replace the source maps. The credit is a record supplied by the creator and cannot establish ownership.
+Use matching square images for a custom material, in the same sizes as the recipes. Include a 1–160 character source and usage credit. Only tiles, rotation and relief can be adjusted after import. To change the actual image data, replace the source maps. The credit is a record supplied by the creator and cannot establish ownership.
 
 The saved representation holds three base64 PNGs. The decoder expects 8-bit RGB or RGBA with standard filtering and no interlacing. It accepts an optional sRGB intent, checks dimensions and chunk integrity, rejects embedded profiles and comments, and discards alpha. Imported maps may have seams if their edges do not already match. Three embedded images per assignment can grow the project quickly, especially when copied across objects. Prefer procedural recipes for large batches.
 

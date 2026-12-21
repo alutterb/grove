@@ -18,12 +18,13 @@ static func _allocation(c,raw:String)->Dictionary:
 	if raw.to_lower() in ["no points","none"]:return points
 	var clean=c._regex("\\s*(?:,\\s*(?:and\\s+)?|\\s+and\\s+)").sub(raw,",",true)
 	for text in clean.split(","):
-		var p=c._match("("+c.NUMBER+") (speech|combat|repair)(?: points?)?",text.strip_edges())
+		var p=c._match("([0-9]{1,3}) (speech|combat|repair)(?: points?)?",text.strip_edges())
 		if not p:
 			c._fail("Try 2 speech and 2 repair.")
 			return {}
 		var stat=p.get_string(2).to_lower()
-		points[stat]=c._number(p.get_string(1))
+		if points.has(stat):c._fail("Assign points to "+stat+" just once.")
+		points[stat]=int(p.get_string(1))
 	return points
 
 static func parse(c,s:String)->bool:
@@ -35,14 +36,14 @@ static func parse(c,s:String)->bool:
 		c.draft.erase("builds")
 		return true
 	var cfg=c.draft.get("builds",{"budget":4,"step":50,"profiles":{}}).duplicate(true)
-	var m=c._match("set (?:the )?(?:player )?build (?:point )?budget to ("+c.NUMBER+")(?: points?)?",s)
+	var m=c._match("set (?:the )?(?:player )?build (?:point )?budget to ([0-9]{1,5})(?: points?)?",s)
 	if m:
-		cfg.budget=c._number(m.get_string(1))
+		cfg.budget=int(m.get_string(1))
 		c._project({"builds":cfg})
 		return true
-	m=c._match("set (?:each level|xp per level|level cost) to ("+c.NUMBER+")(?: xp)?",s)
+	m=c._match("set (?:each level|xp per level|level cost) to ([0-9]{1,9})(?: xp)?",s)
 	if m:
-		cfg.step=c._number(m.get_string(1))
+		cfg.step=int(m.get_string(1))
 		c._project({"builds":cfg})
 		return true
 	m=c._match("(?:add|create) (?:a )?(?:player )?build (?:named |called )?(.+?) with (.+)",s)
@@ -58,14 +59,14 @@ static func parse(c,s:String)->bool:
 		if id!="": cfg.profiles[id].skills=_allocation(c,m.get_string(1))
 		c._project({"builds":cfg})
 		return true
-	m=c._match("at level ("+c.NUMBER+"),? give (?:the build )?(.+?) (?:a )?perk (?:named |called )?(.+?) for ("+c.NUMBER+") "+ATTR,s)
+	m=c._match("at level ([0-9]{1,4}),? give (?:the build )?(.+?) (?:a )?perk (?:named |called )?(.+?) for ([0-9]{1,4}) "+ATTR,s)
 	if m:
 		var id=_lookup(c,cfg,m.get_string(2))
 		if id!="":
 			var p=cfg.profiles[id]
 			var perks=p.get("perks",[])
 			var name=c._text(m.get_string(3))
-			var next={"level":c._number(m.get_string(1)),"name":name,"stat":m.get_string(5).to_lower().replace("armour","armor"),"amount":c._number(m.get_string(4))}
+			var next={"level":int(m.get_string(1)),"name":name,"stat":m.get_string(5).to_lower().replace("armour","armor"),"amount":int(m.get_string(4))}
 			var found=false
 			for i in perks.size():
 				if perks[i].name.to_lower()==name.to_lower():

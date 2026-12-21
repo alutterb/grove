@@ -99,3 +99,26 @@ static func warnings(world:Dictionary,diff:Array)->Array:
 				continue
 			alerts.append("%s overlaps room %s."%[obj.name,room.name])
 	return alerts
+
+static func usable(world:Dictionary,zone:String,p:Array) -> bool:
+	for table in ["props","actors","enemies"]:
+		for rec in world[table].values():
+			if rec.get("zone")==zone and preload("res://runtime/playable.gd").numbers(rec.get("pos"),2) and Vector2(rec.pos[0]-p[0],rec.pos[1]-p[1]).length()<1.9: return false
+	return true
+
+static func passage(draft:Dictionary,a:String,b:String,reverse:bool) -> Dictionary:
+	for r in draft.props.values():
+		if r.get("zone")==a and r.get("kind")=="portal" and r.get("to")==b: return {}
+	var id = a+"_to_"+b
+	if id.length()>48: id = id.left(38)+"_"+id.sha256_text().left(9)
+	if draft.props.has(id): return {"error":"Choose a different ID for props."+id}
+	var point = []
+	var arrival = []
+	for x in [0,4,-4,8,-8,12,-12,16,-16]:
+		var p = [x,10 if reverse else -6]
+		if point.is_empty() and usable(draft,a,p): point=p
+		var dest = [x,-3 if reverse else 6]
+		if arrival.is_empty() and usable(draft,b,dest): arrival=dest
+	if point.is_empty() or arrival.is_empty(): return {"error":"Place a portal manually between %s and %s."%[a,b]}
+	return {"op":"put","table":"props","id":id,"value":{
+		"name":"To "+str(draft.zones[b].get("name",b)),"kind":"portal","zone":a,"pos":point,"to":b,"arrival":arrival}}

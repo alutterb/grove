@@ -45,7 +45,7 @@ func exercise():
 	var original=Store.encode(screen.db.world)
 	screen._file_command(39)
 	var text=screen.input.text
-	check(screen._input_mode=="plan" and text.begins_with("Build a two-way route") and not screen.pending,"Open the English request")
+	check(screen._input_mode=="plan" and text.begins_with("To complete") and not screen.pending,"Open the English request")
 	await hold("brief",66)
 	await screen._submit()
 	if not check(screen.plan_board!=null,"Open verified board"):return
@@ -60,7 +60,7 @@ func exercise():
 	data.repairs=screen.pending.summary.repairs
 	await hold("steps",52)
 	board.select_step(6)
-	check(board.selected==6 and plan.steps[6].number==7,"Goal can be selected by execution order")
+	check(board.selected==6 and plan.steps[6].number==1,"Goal can be selected by execution order")
 	await hold("goal",52)
 	board.select_step(7)
 	await hold("repair",52)
@@ -84,11 +84,11 @@ func exercise():
 	await screen._submit()
 	if not check(screen.plan_board!=null,"Inspect failed draft"):return
 	var blocked=screen.pending.summary.planning
-	check(not screen.plan_board.apply_button.disabled and not screen.apply_btn.disabled and blocked.blocked,"Trial failure leaves Apply available")
+	check(screen.plan_board.apply_button.disabled and screen.apply_btn.disabled and blocked.blocked,"Apply disabled")
 	check(blocked.trials[0].ticks==60 and "budget" in blocked.trials[0].reason,"One second timeout")
 	data.timeout=blocked.trials[0]
-
-
+	screen._accept()
+	check(not screen.db.world.props and screen.db.revision==initial,"Cannot commit a failed test")
 	await hold("blocked",55)
 	screen.plan_board.revise()
 	screen.input.text=text

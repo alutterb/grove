@@ -18,6 +18,8 @@ static func error(focus:Dictionary)->String:
 	if focus.get("table")!="props" or not focus.has("record") or focus.record.get("kind") in ["portal","pickup","bridge","building"]:
 		return "Select an ordinary prop for the new design."
 	var m=focus.record.get("mesh",{})
+	if m.get("locked",false):return "Unlock this design first."
+	if m.get("profile")=="glb":return "Choose a prop without an imported mesh."
 	return ""
 
 static func _spec(focus:Dictionary,parts:Array)->Dictionary:

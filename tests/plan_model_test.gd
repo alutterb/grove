@@ -93,7 +93,7 @@ func run():
 	fake.answers=[reply(["Mill","Ridge"]),reply(["Mill","Ridge"])]
 	check("commands" in await Translator.translate("Visit Old Mill for a red crate. Then go to Ridge for a blue console.",w,{},fake),"partial place name")
 	var calls=fake.prompts.size()
-	for bad in ["","Avoid Orchard. "+TRIP,TRIP+" Delete Main.",TRIP+' "example',TRIP.replace("to Main","to Studio"),TRIP+" Add an actor.",TRIP+" Include two blue crates.",TRIP+" Put it at (5,6).",TRIP+" Give it a metal texture.",TRIP+" Give me a reward."]:
+	for bad in ["","Avoid Orchard. "+TRIP,TRIP.replace("a tour","a tour of three places"),TRIP+" Delete Main.",TRIP+' "example',TRIP.replace("to Main","to Studio"),TRIP+" Add an actor.",TRIP+" Include two blue crates.",TRIP+" Put it at (5,6).",TRIP+" Give it a metal texture.",TRIP+" Give me a reward.",TRIP+"x".repeat(2500)]:
 		check("error" in await Translator.translate(bad,w,{},fake),"unsupported · "+bad.left(40))
 	check(fake.prompts.size()==calls,"invalid requests blocked before model call")
 	fake.answers=[{"error":"offline"}]

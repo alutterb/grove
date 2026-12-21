@@ -51,7 +51,7 @@ In Blender, join the intended static parts into one mesh, export just that mesh 
 
 - Limits are 8 MiB per GLB, 1 MiB for its JSON manifest, 64 primitive groups, 24,576 source vertices and 8,192 triangles. Each instance stores its geometry in the world file or a [partition page](PARTITION_STORE.md).
 - External references, extensions, extra scenes, hierarchy, morphs, skins, sparse data and animation are rejected. The reader uses only embedded geometry and solid base color factors. It skips images, authored normals, material textures and shader effects. Apply a Grove finish for procedural material maps.
-- Geometry must span all three axes. The importer preserves the original dimensions. Very flat models, degenerate triangles, out-of-range indices, incorrect data lengths and nonfinite coordinates are rejected. Ground placement is centered on the base of the fitted bounds.
+- Geometry must span all three axes. Out-of-range dimensions are rescaled uniformly where possible. Very flat models, degenerate triangles, out-of-range indices, incorrect data lengths and nonfinite coordinates are rejected. Ground placement is centered on the base of the fitted bounds.
 
 ### What travels with the game
 
@@ -81,7 +81,7 @@ After Godot loads the copy, Grove checks Godot's own record of the scene and ref
 - any node other than `Node3D` or `MeshInstance3D`, including lights, physics bodies, sounds and particles;
 - scripts, instanced scenes and signal connections.
 
-Grove refuses a scene with no mesh, more than 8,192 triangles or more than 8 MiB. A flat scene uses 0.1 m on its zero-width axis so it can be resized. A scene cannot take a shader finish or distance detail, because Godot owns its materials. Grove runs the same checks when you attach a scene, each time Stage or the game loads one, and when it builds a pack. Prompts and model requests see the prop's mesh record without its source path.
+Grove refuses a scene with no mesh, more than 8,192 triangles or more than 8 MiB. Grove measures each side as at least 0.1 m so a flat scene can be resized. A scene cannot take a shader finish or distance detail, because Godot owns its materials. Grove runs the same checks when you attach a scene, each time Stage or the game loads one, and when it builds a pack. Prompts and model requests see the prop's mesh record without its source path.
 
 Run `godot --headless --fixed-fps 60 --script tests/scene_art_test.gd` to exercise the refusals, pinning, re-pinning, budgets, Stage and runtime mounting, recovery and the exported pack.
 

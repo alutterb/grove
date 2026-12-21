@@ -77,14 +77,18 @@ func migration():
 	var old=world()
 	old.scripts={"idle":{}}
 	var next=old.duplicate(true)
-	next.enemies.Gull_2={"name":"Gull"}
+	next.enemies.Gull_2={"name":"Gull","hp":250000}
+	next.enemies.wisp={"hp":0.5}
+	next.simulation={"start":1500,"streaming":{"enabled":true,"extent":3000}}
+	next.actors.scout={"zone":"dock","pos":[-2000,1700],"elevation":400}
 	next.quests.rescue.erase("end")
 	next.goals={"Sail":{"name":"Sail"}}
 	var authored=next.duplicate(true)
 	var prepared=Migration.prepare(old,next)
 	if not check(prepared.has("world"),"Prepare a migration across partial records · "+str(prepared.get("error",""))):return
 	var link=prepared.world.migrations.back()
-	check(link.add_enemies.has("Gull_2") and link.add_goals,"Carry new records with any valid ID")
+	check(link.add_enemies.Gull_2==250000 and link.add_enemies.wisp==0 and link.add_goals,"Carry enemy health in save units")
+	check(link.sim.start==60 and link.sim.added.scout.pos==[-2000,1700] and link.sim.added.scout.elevation==400,"Keep distant spawns and start at the requested time of day")
 	check(Store.Graph.errors(prepared.world).is_empty(),"The approved world passes Grove's checks")
 	var kept=prepared.world.duplicate(true)
 	kept.erase("migrations")

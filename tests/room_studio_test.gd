@@ -156,7 +156,7 @@ func exercise():
 	drag(handle,Vector2(30,0),false)
 	check(s.db.world.props[id].yaw==30,"Rotate room")
 	for key in members:
-		check(s.db.world.props[key]==before.props[key],"Preserve child "+key)
+		check(s.db.world.props[key].yaw==before.props[key].yaw+30,"Child follows parent "+key)
 	s._history(true)
 	check(s.db.world==before,"Undo parent gesture and all children")
 	var persisted=Store.read_world(s.db.path)

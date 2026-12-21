@@ -116,13 +116,13 @@ Use fitted collision for the Moons collection at far detail.
 Include part Blades in collision on the Moons collection.
 Set the seed of the Moons collection to 100.""")
 	if edited:
-		expect(edited.props.orbit==w.props.orbit and edited.props.moons_2!=batch.props.moons_2,"Edit locked sibling and preserve source")
+		expect(edited.props.orbit==w.props.orbit and edited.props.moons_2==batch.props.moons_2,"Source and locked sibling unchanged")
 		for i in 12:
 			if i==1:continue
 			var member=edited.props["moons_"+str(i+1)].mesh
 			expect(member.seed==100+i and member.surfaces.trim.pattern=="leather" and member.surfaces.trim.seed==42 and member.surfaces["part:blades"].relief==0.55 and member.collision.level==0 and not member.collision.has("exclude"),"Collection member "+str(i+1))
-	accept(batch,"Apply marble material to Moons 2")
-	accept(batch,"Use box collision for Moons 2")
+	reject(batch,"Apply marble material to Moons 2")
+	reject(batch,"Use box collision for Moons 2")
 	reject(batch,"Apply copper material to the Moons collection",FOCUS)
 	reject(batch,"Use box collision for the Moons collection",FOCUS)
 	reject(batch,"Use box collision for Moons 1",FOCUS)

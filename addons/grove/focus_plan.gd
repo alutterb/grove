@@ -31,6 +31,8 @@ static func context(lens, id:String) -> Dictionary:
 	return {"world":w,"focus":focus,"revision":lens.revision,"lens":lens}
 
 static func english(lens, id:String, text:String) -> Dictionary:
+	if text.length() > 131072:
+		return {"error":"Split this request into smaller batches."}
 	var ctx = context(lens,id)
 	if ctx.has("error"): return ctx
 	var lines = "\n".join(Brief._parts(text))

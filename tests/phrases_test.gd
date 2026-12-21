@@ -95,11 +95,11 @@ Require power is false for Circuit""")
 	check(state.data.flags.get("power", false) and state.data.xp == 7 and state.data.inventory.is_empty(), "composed effects")
 	var old = w.duplicate(true)
 	check(English.plan("Add a goal called Bad: " + "use Beacon then ".repeat(128) + "use Beacon",w).has("ops"),"Keep long objective")
-	for prompt in ["Disable combat", "Add a goal called Bad: collect Beacon", "Add a goal called Bad: collect Fuse", "Add a goal called Bad: talk to Cache", "Add a goal called Bad: enter Missing", "Add a goal called Bad: defeat Cache", "Add a goal named Test: use Beacon\nRemove step 1 from Test", "Remove Beacon"]:
+	for prompt in ["Disable combat", "Add a goal called Bad: collect Beacon", "Add a goal called Bad: collect Fuse", "Add a goal called Bad: talk to Cache", "Add a goal called Bad: enter Missing", "Add a goal called Bad: defeat Cache", "Remove Beacon"]:
 		check(Store.apply(w,English.plan(prompt,w)).has("world"),"Keep "+prompt)
-	for prompt in ["Disable combat, journal and vehicles", "When Circuit is complete set power true and set power false"]:
+	for prompt in ["When Circuit is complete set power true and set power false", "Add a goal called Bad: use actors.neri"]:
 		check(Store.apply(w,English.plan(prompt,w)).has("world"),"Keep "+prompt)
-	for prompt in ["Enable inventory,,progression", "Add a goal called Bad: use actors.neri", "Add a goal called Bad: teleport to Summit", "Set step 0 of Circuit to use Beacon", "Set step 1 of Circuit to use Beacon then enter Summit", "Remove step 6 from Circuit"]:
+	for prompt in ["Disable combat, journal and vehicles", "Enable inventory,,progression", "Add a goal called Bad: teleport to Summit", "Set step 0 of Circuit to use Beacon", "Set step 1 of Circuit to use Beacon then enter Summit", "Add a goal named Test: use Beacon\nRemove step 1 from Test", "Remove step 6 from Circuit"]:
 		var result = Store.apply(w, English.plan(prompt, w))
 		check(result.has("error") and not result.has("world"), "reject " + prompt.left(60))
 	check(old == w, "rejected batches keep the original world")

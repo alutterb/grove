@@ -172,6 +172,10 @@ static func read_glb(path:String,credit:String)->Dictionary:
 	var size=hi-lo
 	if not size.is_finite() or size[size.min_axis_index()]<0.00001:
 		return _error("The collision box needs nonzero width, height and depth.")
+	var factor=1.0
+	if size[size.max_axis_index()]>12: factor=11.999/size[size.max_axis_index()]
+	elif size[size.min_axis_index()]<0.1: factor=0.10001/size[size.min_axis_index()]
+	var dims=size*factor
 	var buf=PackedByteArray()
 	buf.resize(Forge.STRIDE*corners.size())
 	for i in corners.size():
@@ -184,7 +188,7 @@ static func read_glb(path:String,credit:String)->Dictionary:
 	hash.start(HashingContext.HASH_SHA256)
 	hash.update(raw)
 	var spec={"profile":"glb","palette":palette,"credit":credit,"source_sha256":hash.finish().hex_encode(),
-		"data":Marshalls.raw_to_base64(buf),"size":[size.x,size.y,size.z]}
+		"data":Marshalls.raw_to_base64(buf),"size":[dims.x,dims.y,dims.z]}
 	spec.digest=Forge.signature(spec)
 	var err=Forge.validate(spec)
 	if err: return _error(err)

@@ -32,6 +32,7 @@ static func spawn(c,s:String)->bool:
 static func patrol(c,label:String,route:String):
 	var ref=c._find(["actors"],label)
 	if not ref:return
+	var area=c._get_record(ref).zone
 	var points=[]
 	var elevated=false
 	# Do not split commas inside coordinate pairs or words in object names.
@@ -52,8 +53,14 @@ static func patrol(c,label:String,route:String):
 				return
 			var landing=surface(c,target.get_string(1),c._xy(target,2) if target.get_string(2) else [])
 			if c.issue:return
+			if landing.zone!=area:
+				c._fail("Patrol stops must share the actor's home zone. Use a schedule or reaction for portal travel.")
+				return
 			elevated=true
 			points.append([landing.pos[0],landing.pos[1],landing.elevation])
+		if points.size()>64:
+			c._fail("Choose up to 64 patrol stops.")
+			return
 	if elevated:c._enable_sim()
 	c._patch(ref,{"patrol":points})
 

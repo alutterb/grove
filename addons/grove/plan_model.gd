@@ -9,7 +9,7 @@ const English=preload("res://addons/grove/english.gd")
 const PROMPT="""Read a trip. For every interaction extract its destination, in order. Do not add a location for the start or return trip. Copy place names from the paragraph, without articles or prepositions. Use null if unknown. Return a JSON object whose only key is "places", value an array of destination names. No examples."""
 const KINDS=["lantern","console","sign","antenna","sphere","crate","barrel","box","tree","rock","tower","cactus","guide","actor"]
 const UNSAFE=r"(?i)\b(?:remove|replace|update|modify|overwrite|erase|delete|rename|instead|except|no|not|never|avoid|without|don['’]t|can['’]t|shouldn['’]t|unless|skip|change|edit|move(?! on\b)|one[- ]way|enemy|fight|combat|timer|inventory|pick up|collect|purchase|enable|disable|objectives|spawn|script|code|existing|recolor|before going|reward|paint|unlock|gate|switch off|if|each|every|either|or|reverse|opposite|reduce|increase|materials?|roughness|textures?|damage|seconds?|coins?|pickups?|locks?|saves?|voice|sounds?|animations?|lighting|difficulty|portal|steel|wooden|metal|enemies|teleport|houses?|walls?|fences?|multiple)\b"
-const ADVICE="For a trip, describe places in visiting order, with one object or guide to interact with in each."
+const ADVICE="For a trip, describe two to eight new places in visiting order, with one object or guide to interact with in each."
 const LOCATION=r"^[A-Za-z][A-Za-z0-9-]*(?: [A-Za-z][A-Za-z0-9-]*)*\z"
 
 static func _rx(pattern:String)->RegEx:
@@ -22,13 +22,13 @@ static func _fail(why:String)->Dictionary:
 	return {"error":why+" No changes made."}
 
 static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
-	if text.strip_edges().is_empty():
-		return _fail("Describe a trip.")
+	if text.strip_edges().is_empty() or text.length()>2400:
+		return _fail("Use up to 2,400 characters for a local trip description.")
 	var anchor=focus.get("id") if focus.get("table")=="zones" else world.get("start")
 	if not anchor is String or not world.get("zones",{}).has(anchor) or not _rx("^[a-z][a-z0-9_]*$").search(anchor):
 		return _fail("Choose an existing starting zone.")
 	var cleaned=text.replace("“",'"').replace("”",'"').strip_edges()
-	var literal=_rx('"([^"\\r\\n]+)"')
+	var literal=_rx('"([^"\\r\\n]{1,480})"')
 	var quotes=literal.search_all(cleaned)
 	var clean=literal.sub(cleaned,"",true)
 	if '"' in clean or _rx(r"[\x00-\x09\x0b\x0c\x0e-\x1f]").search(cleaned):
@@ -49,15 +49,15 @@ static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 		var actor=kind in ["guide","actor"]
 		markers.append({"kind":kind,"color":item.get_string(1).to_lower(),"start":item.get_start(),"end":item.get_end(),"actor":actor,"literal":""})
 		spans.append(kind)
-	if markers.is_empty():return _fail(ADVICE)
+	if markers.size()<2 or markers.size()>8:return _fail(ADVICE)
 	if _rx(r"(?i)\b(?:"+"|".join(KINDS)+r")(?:s|es)\b").search(clean):
 		return _fail("Use one interaction at each location.")
 	var title=""
 	for q in quotes:
 		var prefix=mask.left(q.get_start()).strip_edges()
 		if _rx(r"(?i)(?:call (?:the |this )?(?:trip|tour|route|goal|quest)|(?:trip|tour|route|goal|quest) (?:named|called))$").search(prefix):
-			if title or not _rx(LOCATION).search(q.get_string(1)):
-				return _fail("Use one goal name in double quotes.")
+			if title or not _rx(LOCATION).search(q.get_string(1)) or q.get_string(1).length()>46:
+				return _fail("Use one short goal name in double quotes.")
 			title=q.get_string(1)
 			continue
 		var mark={}
@@ -66,10 +66,18 @@ static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 		if not mark or not (mark.actor or mark.kind=="sign") or mark.literal or not q.get_string(1).strip_edges():
 			return _fail("Place each quoted line immediately after its sign or guide.")
 		mark.literal=q.get_string(1)
+	for mark in markers:
+		if mark.actor and not mark.literal:return _fail("Give each guide a quoted line to say.")
 	var unbound=_rx("(?i)\\b("+colors+")\\b").search_all(clean).size()
 	for m in markers:
 		if m.color:unbound-=1
 	if unbound:return _fail("Place each requested color directly before its object.")
+	var count_words=["zero","one","two","three","four","five","six","seven","eight","nine","ten"]
+	var count_re=_rx(r"(?i)\b([0-9]+|"+"|".join(count_words)+r")[ -](?:new )?(?:stops?|locations?|places?|rooms?|destinations?|interactions?|stations?)\b")
+	for c in count_re.search_all(clean):
+		var val=c.get_string(1).to_lower()
+		if (int(val) if val.is_valid_int() else count_words.find(val))!=markers.size():
+			return _fail("The requested stop count and interaction count differ. "+ADVICE)
 	var returning=_rx(r"(?i)\b(return(?:ing)?|(?:come|go|head|walk|bring (?:me|us|them|the player)|then|travel|take (?:me|us|them|the player)) back)\b").search(clean)
 	if returning:
 		var later=clean.substr(returning.get_end()).strip_edges().to_lower()

@@ -8,7 +8,6 @@ const Store=preload("res://addons/grove/workspace.gd")
 const MAX_TRIALS=4
 var locked={}
 var additions_only=false
-var allow_last=false
 var allow_repairs=true
 var movable=""
 var limits={}
@@ -63,7 +62,6 @@ func control(s:String,base:Dictionary,focus:Dictionary)->Dictionary:
 		allow_repairs=false
 		return _once("returns",s)
 	if s.to_lower() in ["if edits conflict, use the last one","use the last change when edits conflict"]:
-		allow_last=true
 		return _once("conflicts",s)
 	return {}
 

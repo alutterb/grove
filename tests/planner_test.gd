@@ -33,20 +33,18 @@ func run():
 	var r=await Planner.prepare(sample,base,{},null,"",Callable(),root)
 	if check(r.has("world"),str(r.get("error",""))):
 		var p=r.planning
-		check(p.order==[1,2,3,4,5,6,7] and p.steps[6].depends==[2,4],"Dependencies")
+		check(p.order==[2,3,4,5,6,7,1,9] and p.steps[6].depends==[3,5],"Dependencies and repair")
 		check(p.steps[5].request.ends_with('home."') and r.world.props.post.text=="Follow the light. Bring the signal home.","Quote boundaries")
 		check(not p.blocked and p.trials.size()==1 and p.trials[0].limit==60 and p.trials[0].events.size()==6,"Physical checks")
 		check(p.trials[0].events[-1].end.zone=="main","Returned")
-		check(not p.assisted and r.repairs.is_empty() and Store.apply(base,r.plan).world==r.world,"Reproducible plan")
+		check(not p.assisted and r.repairs.size()==1 and Store.apply(base,r.plan).world==r.world,"Reproducible repair")
 		evidence.order=p.order
 		evidence.distance=p.trials[0].meters
 		evidence.ticks=p.trials[0].ticks
 		evidence.writes=r.plan.ops.size()
 	check(base==Store.blank(),"Original preserved")
 	var start=(await Planner.prepare(Intro,base)).world
-	for request in ["Color Post red. Color Post blue.","Remove Post.","Link Port to Port.","Color Post red. ".repeat(65)]:
-		check("world" in await Planner.prepare(request,start),"Apply "+request)
-	for bad in ["Keep Dial unchanged. Color Dial green.","Keep all existing records unchanged. Set the style of Port to desert.","Test Blurry. Color Dial amber.","Use 0 seconds per test. Color Dial red.","Test missing within 10 seconds. Color Dial green.",'Set the text of Post to "A missing quote.',"Color Dial red. Teleport everything to Mars.","If blocked, move Dial. Color Dial amber.","Keep Missing unchanged. Color Post red.","For Post, ask writing to change its text.","If blocked, move main_to_alcove. Color Dial blue."]:
+	for bad in ["Keep Dial unchanged. Color Dial green.","Keep all existing records unchanged. Set the style of Port to desert.","Remove Post.","Test Blurry. Color Dial amber.","Use 0 seconds per test. Color Dial red.","Test missing within 10 seconds. Color Dial green.",'Set the text of Post to "A missing quote.',"Color Dial red. Teleport everything to Mars.","If blocked, move Dial. Color Dial amber.","Keep Missing unchanged. Color Post red.","For Post, ask writing to change its text.","Link Port to Port.","If blocked, move main_to_alcove. Color Dial blue.","Color Post red. ".repeat(65)]:
 		var snapshot=Store.encode(start)
 		var issue=await Planner.prepare(bad,start,{},null,"",Callable(),root)
 		check(issue.has("error") and not issue.has("plan") and Store.encode(start)==snapshot,"Reject "+bad.left(68))
@@ -54,10 +52,12 @@ func run():
 	if check(edited.has("world"),"Scoped follow-up "+str(edited.get("error",""))):
 		check(edited.world.props.post==start.props.post and edited.world.props.dial.texture=="rust" and edited.world.props.dial.color=="#238f88","Exact compound follow-up")
 		check(edited.planning.trials.is_empty() and edited.planning.notes.size()>=2 and edited.planning.preserved==start.props.size()+2,"Logic-only evidence")
+	var latest=await Planner.prepare("Color Post red. Color Post blue.",start)
+	check(latest.has("world") and latest.world.props.post.color=="#3077cc","Shared plan checks retain the latest edit")
 	var priority=await Planner.prepare("Color Post red. Color Post blue. If edits conflict, use the last one.",start)
 	check(priority.has("world") and priority.world.props.post.color=="#3077cc","Author resolves conflict")
 	var gate=await Planner.prepare(sample+" Do not add return paths.",base)
-	check(gate.has("world"),"Respect explicit one-way constraint")
+	check(gate.has("error") and "No route" in gate.error,"Respect explicit one-way constraint")
 	var canceled=await Planner.prepare(sample,base,{},null,"",Callable(),root,func():return true)
 	check(canceled.has("error") and "cancelled" in canceled.error,"Guard cancellation")
 	await physical()

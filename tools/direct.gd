@@ -108,6 +108,8 @@ func start():
 		if design.has("error"): return finish(design)
 		if design.has("planning"):
 			summary.planning=design.planning
+			if design.planning.blocked:
+				return finish({"error":"Playtest failed. Nothing applied.","saved":false,"design":design.planning,"repairs":design.repairs})
 		plan = design.plan
 		for k in ["tasks","repairs","routes","visited"]: summary[k]=design[k]
 	elif opts.has("--ops"):

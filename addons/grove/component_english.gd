@@ -119,12 +119,19 @@ static func _test(c,id:String,m:RegExMatch):
 	_replace(c,id,d)
 
 static func _bind(c,id:String,label:String,params:String=""):
-	var target={"table":"props","id":c._id("props",label)}
+	var d=_definition(c,id)
+	if c.issue:return
+	var target=c._find(["props"],label)
 	if c.issue:return
 	var bindings=c.draft.get("bindings",{}).duplicate()
+	if bindings.has(target.id):
+		c._fail("Detach "+bindings[target.id].component+" from props."+target.id+" before attaching another component.")
+		return
 	var entry={"component":id}
 	if params:
 		entry.params=_pairs(c,params,true)
+		for key in entry.params:
+			if not d.get("params",{}).has(key):c._fail("Unknown parameter "+key+" on "+id+".")
 	bindings[target.id]=entry
 	_save(c,"bindings",bindings)
 	if not c.issue:c.here=target
@@ -144,6 +151,9 @@ static func _instance(c,label:String,action:String,key:String="",value:String=""
 			return
 		bindings.erase(target.id)
 	else:
+		if not c.draft.components[id].get("params",{}).has(key):
+			c._fail("Unknown parameter "+key+" on "+id+".")
+			return
 		if action=="reset":
 			if not entry.get("params",{}).has(key):
 				c._fail(key+" already uses its default on props."+target.id+".")
@@ -180,6 +190,10 @@ static func parse(c,s:String)->bool:
 		var id=m.get_string(1).to_lower()
 		var definitions=c.draft.get("components",{}).duplicate()
 		if not definitions.erase(id):c._fail("No component called "+id+".")
+		for prop in c.draft.get("bindings",{}):
+			if c.draft.bindings[prop].component==id:
+				c._fail("Detach "+id+" from props."+prop+" before deleting the component.")
+				break
 		_save(c,"components",definitions)
 		return true
 	m=c._match("give "+NAME+" (?:a |the )?(parameter|state) "+ID+" (?:of |starting at |= *)?"+NUMBER,s)

@@ -98,7 +98,7 @@ End repeat.""")
 	reject(duplicate)
 	check("Line 3 · repeat 2" in English.plan(duplicate,W.blank()).get("error",""),"Source line and iteration")
 	var short="For each number from 1 to 129:\nAdd a sign named Wall{n}.\nEnd repeat."
-	check(Brief.compile(short,W.blank()).has("world"),"Brief keeps the expanded commands")
+	check(Brief.compile(short,W.blank()).has("error"),"Brief sentence limit still applies")
 	check(Series.expand("For each name in Red, RED:\n{name}\nEnd repeat.").text=="Red\nRED","Names may repeat")
 	check(English.plan(short,W.blank()).get("ops",[]).size()==129,"Longer batch in English")
 	var over="For each number from 1 to 700:\nAdd an actor named A{n} at (0, 0).\nAdd a line named B{n} for actors.a{n}: \"Yes.\".\nEnd repeat."

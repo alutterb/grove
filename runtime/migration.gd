@@ -100,12 +100,12 @@ static func _sim_defaults(sim: Variant) -> bool:
 			return false
 		if actor.has("elevation"):
 			var y = actor.elevation
-			if not (y is float or y is int) or not is_finite(y) or y < -128 or y > 268:
+			if not (y is float or y is int) or not is_finite(y):
 				return false
 		if not actor.get("pos") is Array or actor.pos.size() != 2:
 			return false
 		for n in actor.pos:
-			if not (n is int or n is float) or not is_finite(n) or absf(n) > 1024:
+			if not (n is int or n is float) or not is_finite(n):
 				return false
 	return true
 
@@ -165,7 +165,7 @@ static func errors(w: Dictionary) -> PackedStringArray:
 			seen[key] = true
 		for key in link.add_enemies:
 			var hp = link.add_enemies[key]
-			if not Playable.is_id(key) or not (hp is float or hp is int) or not is_finite(hp) or hp < 1 or hp > 100000 or floor(hp) != hp:
+			if not Playable.is_id(key) or not Playable.whole(hp,0):
 				out.append(path + "has an invalid enemy or health value.")
 				break
 		if not out.is_empty():
@@ -401,7 +401,7 @@ static func prepare(old: Dictionary, new_world: Dictionary, remaps: Dictionary =
 			"add_enemies":{}, "add_factions":[],
 			"add_goals":old.get("goals", {}).is_empty() and not new_world.get("goals", {}).is_empty()}
 		if new_world.has("simulation"):
-			link.sim = {"start":-1 if tracked else int(Settings.resolve(new_world).start), "added":{}}
+			link.sim = {"start":-1 if tracked else posmod(int(Settings.resolve(new_world).start),1440), "added":{}}
 			if promoted: link.sim.promote = promoted
 			var actor_targets = remaps.get("actors", {}).values()
 			for id in new_world.actors:
@@ -497,6 +497,7 @@ static func _convert(d: Dictionary, link: Dictionary) -> bool:
 		if d.enemy_hp.has(key) or d.dead.has(key):
 			return false
 		d.enemy_hp[key] = link.add_enemies[key]
+		if d.enemy_hp[key] == 0: d.dead[key] = true
 	for key in link.add_factions:
 		if d.rep.has(key):
 			return false
@@ -536,6 +537,6 @@ static func upgrade(w: Dictionary, current_hash: String, from_hash: String, cand
 			return {"error":INVALID}
 		if not actor.get("pos") is Array or actor.pos.size() != 2: return {"error":INVALID}
 		for n in actor.pos:
-			if not (n is int or n is float) or not is_finite(n) or absf(n) > 1024: return {"error":INVALID}
+			if not (n is int or n is float) or not is_finite(n): return {"error":INVALID}
 		actor.elevation = Altitude.ground(w, actor.zone, Vector2(actor.pos[0], actor.pos[1]))
 	return {"data":d}
