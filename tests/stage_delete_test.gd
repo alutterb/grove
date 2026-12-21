@@ -2,6 +2,17 @@
 extends "res://addons/grove/plugin.gd"
 ## Editor shortcut regression. The verifier runs this in a disposable project.
 const Store = preload("res://addons/grove/workspace.gd")
+const Model = preload("res://addons/grove/model.gd")
+
+class PendingModel:
+	extends Model
+	signal stopped
+	func request(_text: String, _w: Dictionary, _scope: Dictionary, _role: String = "auto", _model: String = "", _review: Dictionary = {}) -> Dictionary:
+		await stopped
+		return {"error": "Cancelled."}
+	func cancel_request():
+		stopped.emit()
+
 var failures = 0
 var checks = 0
 
@@ -30,6 +41,8 @@ func _run():
 		{"name": "Stage", "screen": "Grove", "shift": true, "focus": screen.stage, "owner": "grove"},
 		{"name": "World tree", "screen": "Grove", "shift": false, "focus": screen.tree, "owner": "grove"},
 		{"name": "World tree", "screen": "Grove", "shift": true, "focus": screen.tree, "owner": "grove"},
+		{"name": "World tree row picked during a cancelled request", "screen": "Grove", "shift": false, "focus": screen.tree, "owner": "grove", "cancelled": true},
+		{"name": "World tree without a highlighted row", "screen": "Grove", "shift": false, "focus": screen.tree, "owner": "none"},
 		{"name": "Text entry", "screen": "Grove", "shift": false, "focus": screen.filter, "owner": "text"},
 		{"name": "Godot scene tree beside Grove", "screen": "Grove", "shift": false, "focus": native_tree, "owner": "godot"},
 		{"name": "Godot 3D view", "screen": "3D", "shift": false, "focus": null, "owner": "godot"},
@@ -45,14 +58,20 @@ func _run():
 			row.focus.grab_focus()
 		if row.focus == screen.tree:
 			screen._select("props", "house")
-			screen.row_index["props.bucket"].select(0)
+			if row.has("cancelled"):
+				await pick_during_cancelled_request()
+			else:
+				screen.row_index["props.bucket"].select(0)
 		elif row.screen == "Grove":
 			screen.stage.picked.emit("props", "bucket")
 		await get_tree().process_frame
 		await get_tree().process_frame
+		if row.owner == "none":
+			screen.tree.deselect_all()
 		check(row.focus == null or (row.focus.has_focus() and row.focus.is_visible_in_tree()), label + " delivers to the expected focus")
 		if row.screen == "Grove":
-			check(screen.focus == {"table": "props", "id": "bucket"}, label + " starts with the bucket picked in Grove")
+			var picked = "house" if row.has("cancelled") else "bucket"
+			check(screen.focus == {"table": "props", "id": picked}, label + " starts with the %s selected in Grove" % picked)
 		await press_delete(row.shift)
 		var dialog = delete_dialog()
 		check((dialog != null) == (row.owner == "godot"), label + " opens confirmation only in Godot")
@@ -72,6 +91,22 @@ func _run():
 	if failures == 0:
 		print("PASS stage_delete_test")
 	get_tree().quit(int(failures > 0))
+
+func pick_during_cancelled_request():
+	var original = screen.model
+	var pending_model = PendingModel.new()
+	screen.add_child(pending_model)
+	screen.model = pending_model
+	screen._model_preview({"text": "Paint it blue"})
+	check(screen.busy, "The request is running when the bucket row is picked")
+	screen.row_index["props.bucket"].select(0)
+	await get_tree().process_frame
+	screen.cancel_plan.pressed.emit()
+	await get_tree().process_frame
+	check(not screen.busy and screen.pending.is_empty(), "Cancel ends the request without a preview")
+	check(screen.tree.get_selected() == screen.row_index["props.bucket"], "The bucket row stays highlighted after Cancel")
+	screen.model = original
+	pending_model.queue_free()
 
 func press_delete(shift: bool):
 	for pressed in [true, false]:
