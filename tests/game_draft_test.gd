@@ -121,7 +121,7 @@ func exercise(original:Dictionary):
 	check(call.url.ends_with("/api/plan") and call.body.model=="manor.gguf" and call.body.stream,"Configured provider and model")
 	var prompt = call.body.prompt
 	check(prompt.ends_with("Request: "+REQUEST) and "Private keepsake" not in prompt and "keepsake" not in prompt,"Send the request without the current game")
-	check("at most 25 operations" in prompt and "Build the whole game" in prompt and "dialogue: text, choices" in prompt and "builds" in prompt,"The general record format and the multi-reply rules")
+	check("Leave out next" in prompt and "Build the whole game" in prompt and "dialogue: text, choices" in prompt and "builds" in prompt,"The general record format and the multi-reply rules")
 	check("256 operations" not in prompt and "scenes" not in prompt,"No single-reply cap and no fixed scene format")
 	check(not screen.pending and not screen.busy and not screen.live_reply.visible and "stopped" in screen.info.get_parsed_text(),"Interrupted stream cannot be applied")
 	provider.play([FIRST,SECOND])
@@ -140,8 +140,7 @@ func exercise(original:Dictionary):
 	var file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(Store.encode(original)+"\n")
 	file.close()
-	await process_frame
-	await process_frame
+	while screen.busy: await process_frame
 	check(not screen.pending and "Project changed" in screen.info.get_parsed_text(),"A change on disk while streaming invalidates the draft")
 	file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(Store.encode(original))
@@ -227,8 +226,7 @@ func other_providers(expected:Dictionary):
 		provider.play([FIRST,SECOND])
 		screen._submit()
 		check(screen.busy and screen.live_reply.visible and not screen.pending,backend+" streams before Preview")
-		await process_frame
-		await process_frame
+		while screen.busy: await process_frame
 		var call=provider.calls.back()
 		check(call.url.ends_with("/responses" if account.enabled else "/api/chat") and call.body.model=="manor",backend+" uses configured model")
 		var effort=call.body.get("reasoning",{}).get("effort") if account.enabled else call.body.get("think")

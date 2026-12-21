@@ -54,7 +54,7 @@ Try `Record fact alternate: Ada's home is "Tarn" from zones.main.name on branch 
 
 ## Supported references and safeguards
 
-- Use up to 30,000 stable fact IDs within the 16 MiB single-file limit or the [partitioned revision budget](PARTITION_STORE.md). Fact and branch IDs start with a lowercase letter and contain up to 48 lowercase letters, digits or underscores. Field names support 80 characters, values 320, aliases 100 and exception reasons 240.
+- Use up to 30,000 stable fact IDs in a single file or a [partitioned world](PARTITION_STORE.md). Fact and branch IDs start with a lowercase letter and contain up to 48 lowercase letters, digits or underscores. Field names support 80 characters, values 320, aliases 100 and exception reasons 240.
 - Subjects are records from any standard world table. Supported text paths are `actors.ID.role`, `props.ID.text`, `dialogue.ID.text` and `zones.ID.description`, `items.ID.description` or `quests.ID.description`. Sources may also cite the name of a record with a name. The source field must contain text.
 - Each fact supports 16 aliases and 32 dependent fields. A template has exactly one `{value}` and at most 1,000 characters. One field can have only one owner. Use distinct lines for different branches. Adding or changing a binding explicitly writes its proposed text. The project review shows all edits.
 - Missing referenced records fail validation. A source fingerprint covers the record path and text. The compiler can detect a revision but cannot prove the source is truthful. The confirmation command acknowledges the new wording. It does not infer the new fact value.

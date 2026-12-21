@@ -109,7 +109,7 @@ func whole_game(original:Dictionary):
 	check(call.body.get("reasoning",{}).get("effort")=="max","Saved effort")
 	check("Build what the request describes" in call.payload and "ONE Grove English sentence" not in call.payload,"The prompt reaches the general model, not the archivist")
 	check("builds" in call.payload and "rig" in call.payload,"The general model sees optional record fields without a keyword")
-	check("at most 64 operations in each reply" in call.payload and "If the request needs more" in call.payload,"The general model is told its reply size and how to continue")
+	check("at most 64 operations" not in call.payload and "Leave out next" in call.payload,"The model decides when to continue")
 	var shown = screen.info.get_parsed_text()
 	check("couldn't parse" not in shown,"No reply is read as an instruction")
 	if not check(screen.pending.has("world"),"Preview the drafted records. "+shown.left(300)): return

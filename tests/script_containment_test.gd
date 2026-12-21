@@ -95,7 +95,10 @@ func rejects():
 	for i in 10: nested += "\t".repeat(i+1) + "if true:\n"
 	nested += "\t".repeat(11) + "pass"
 	check(Parse.parse(nested).get("error","").contains("Nest blocks"), "Rejected deep blocks")
-	check(Parse.parse("on start:\n\tpass\n".repeat(400)).get("error","").contains("lines"), "Rejected a long script")
+	var long_script = "on start:\n"+"\tpass  # Inspect the next room in the lattice.\n".repeat(500)
+	check(not Parse.parse(long_script).has("error"), "A long script can use the same language")
+	var escape = Parse.parse(long_script+'\tOS.execute("rm", [])')
+	check(escape.get("error","").begins_with("Line 502:"), "Check containment through the last line")
 	var big = Parse.parse("var best = 1000000000000000\nvar worst = 9999999999999999")
 	check(big.get("error","").begins_with("Line 2:") and big.error.contains("up to 1000000000000000"), "Rejected a number past the limit · " + str(big.get("error","accepted")))
 

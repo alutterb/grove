@@ -20,7 +20,7 @@ var _edge:int
 # An empty batch validates the entire existing revision without rewriting it.
 static func compile(path:String,revision:String,edits:Dictionary)->Dictionary:
 	var source=FileAccess.open(path,FileAccess.READ)
-	if not source or source.get_length()>Parts.MAX_FILE:return Parts._bad("Cannot open a valid partition manifest.")
+	if not source:return Parts._bad("Cannot open a valid partition manifest.")
 	var raw=source.get_buffer(source.get_length()).get_string_from_utf8()
 	source.close()
 	if raw.sha256_text()!=revision:return {"error":Parts.WRONG_REVISION}
@@ -31,13 +31,11 @@ static func validate_snapshot(path:String,raw:String)->String:
 	return new()._compile(path,raw,{}).get("error","")
 
 func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
-	var byte_count=raw.to_utf8_buffer().size()
-	if byte_count>Parts.MAX_FILE:return Parts._bad("Oversized manifest.")
 	var parsed=Parts._decode(raw)
 	if parsed.has("error"):return parsed
 	var head:Dictionary=parsed.data
 	if head.get("format")!=Parts.FORMAT:return Parts._bad("Open a partitioned world to edit its pages.")
-	var issue=Parts._header(head,byte_count)
+	var issue=Parts._header(head)
 	if issue:return Parts._bad(issue)
 	var source=Parts._restore(path,{"head":head,"revision":raw.sha256_text()},true)
 	if source.has("error"):return source
@@ -74,7 +72,7 @@ func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
 	# Reorder via a disposable file, avoiding repeated reads for interleaved IDs.
 	_scratch=FileAccess.create_temp(FileAccess.READ_WRITE,"grove-rows","bin")
 	if not _scratch:return Parts._bad("Cannot create temporary storage for verification.")
-	var total=byte_count
+	var total=raw.to_utf8_buffer().size()
 	for entry in head.catalog+head.payloads:
 		_prior[entry.sha]=true
 		total+=int(entry.bytes)
@@ -197,8 +195,7 @@ func _assemble(head:Dictionary,pages:Dictionary,world:Dictionary,edits:Dictionar
 	result.seal=Parts._canonical(result).sha256_text()
 	var raw=JSON.stringify(result,"",true,true)+"\n"
 	var size_bytes=raw.to_utf8_buffer().size()
-	if size_bytes>Parts.MAX_FILE:return Parts._bad("Manifest exceeds 16 MiB.")
-	reason=Parts._header(result,size_bytes)
+	reason=Parts._header(result)
 	if reason:return Parts._bad(reason)
 	return {"raw":raw,"blobs":out.blobs,"total":out.total+size_bytes,"payloads":out.payloads,"catalog":out.catalog,"stats":_metrics}
 

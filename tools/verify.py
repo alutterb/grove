@@ -215,7 +215,7 @@ class Suite:
                           "--quit-after", "4"], cwd=".")
         else:
             flags = []
-            if self.args.scale and name == "graph_test":
+            if self.args.scale and name in {"graph_test", "hosted_build_test"}:
                 flags = ["--large"]
             if self.args.live and name in LIVE_TESTS:
                 flags = ["--live", *self.args.live]

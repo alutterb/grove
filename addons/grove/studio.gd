@@ -284,7 +284,8 @@ func _ready():
 	if Engine.is_editor_hint():
 		godot_btn = _button(upper,"Open in Godot",func(): godot_view_pressed.emit(),false,"Move this zone's objects with Godot's 3D tools")
 	blocked = [file_menu,play_btn]
-	var work = _box(page,false,true,true,2)
+	var split = _add(page,HSplitContainer.new(),true,true)
+	var work = _box(split,false,true,true,2)
 	outline = _card(work,PANEL,10,false,true)
 	var left = _box(outline,true,true,true)
 	var head = _box(left)
@@ -340,8 +341,12 @@ func _ready():
 	input.custom_minimum_size.y = 72
 	input.gui_input.connect(_shortcut)
 	input.text_changed.connect(_on_input_changed)
-	_add(bar,live_reply,true)
+	_add(split,live_reply,true,true)
 	live_stream.attach(live_reply)
+	live_reply.size_flags_stretch_ratio = 0.7
+	live_reply.custom_minimum_size.x = 120
+	live_reply.selection_enabled = true
+	live_reply.visibility_changed.connect(_layout)
 	model.text_delta.connect(_stream_text)
 	model.thinking_delta.connect(_stream_thinking)
 	var tools = _box(bar)
@@ -401,6 +406,9 @@ func _layout():
 	outline.visible = _show_left and (wide >= 866 or not force_details) and wide >= 586
 	details.visible = wide >= 975 or force_details
 	if wide < 918 and details.visible: outline.visible = false
+	if live_reply.visible:
+		details.hide()
+		if wide < 975: outline.hide()
 	upper.get_child(0).visible = wide > 706
 	title.visible = wide > 900
 	for b in history_buttons: b.visible = wide > 630

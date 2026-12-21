@@ -7,7 +7,7 @@ const Placement = preload("res://addons/grove/scene_placement.gd")
 const Settings = preload("res://runtime/settings.gd")
 const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start.
 """
-const CONTINUE = """Return at most %d operations in each reply. If the request needs more, add "next" beside ops with a short note to yourself about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
+const CONTINUE = """Use as many replies as you need. To continue, add "next" beside ops with a note about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete. Every reference must exist by the end of each reply, so create zones and dialogue before the records that use them.
 If the request asks for behavior these records cannot express, write a script for it when your permissions include scripts. Add "missing" beside ops with a list naming each part you still cannot build and what Grove lacks for it.
 You may leave out pos on new actors, props and enemies. Grove then places them in a free spot.
 """
@@ -43,14 +43,20 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 # of replies kept, or the first reply's error. A later failure or Cancel keeps
 # the replies before it.
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable()):
-	var limit = model.reply_limit()
 	var note = ""
 	var replies = 0
 	while true:
 		# The prompt box keeps its plain waiting label until a reply asks to continue.
 		if notify.is_valid() and (fresh or replies>0):
 			notify.call("Building the game · reply %d · %d edits so far"%[replies+1,operations.size()])
-		var progress = rules%limit
+		if replies:
+			# Give Cancel a frame between committing a reply and sending another.
+			await model.get_tree().process_frame
+		if cancelled.is_valid() and cancelled.call():
+			if not replies: return "Cancelled."
+			repairs.append("Cancelled after reply %d. Grove kept the completed replies."%replies)
+			break
+		var progress = rules
 		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"
 		if note: progress+="Your note on what is left: "+note+"\n"
 		# Only the first reply can be revised, so only it records the proposal.
@@ -66,42 +72,33 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			repairs.append("Grove stopped after reply %d. Reply %d failed: %s"%[replies,replies+1,issue])
 			break
 		replies+=1
-		note = review.next.strip_edges().left(2000) if review.get("next") is String else ""
+		note = review.next.strip_edges() if review.get("next") is String else ""
 		if not note: break
 	return replies
 
-# Each record earlier replies added or changed, by ID and name, so a later
-# reply can extend and link them. Bounded so the prompt stays within provider limits.
+# Index each live record touched by earlier replies once.
 func _added() -> String:
-	var rows = []
-	var seen = {}
-	var bytes = 2
-	for i in range(operations.size() - 1, -1, -1):
-		var op = operations[i]
-		if op.op=="project" or seen.has(op.table+"."+op.id) or not draft[op.table].has(op.id): continue
-		seen[op.table+"."+op.id] = true
+	var rows = {}
+	for op in operations:
+		if op.op=="project" or not draft[op.table].has(op.id): continue
 		var record = draft[op.table][op.id]
-		var row = [op.table,op.id,str(record.get("name",record.get("text",""))).left(60)]
+		var row = [op.table,op.id,record.get("name",record.get("text",""))]
 		if record.has("zone"): row.append_array([record.zone,record.get("pos",[])])
-		var encoded = JSON.stringify(row)
-		if bytes + encoded.length() + 1 > 32768: break
-		bytes += encoded.length() + 1
-		rows.append(row)
-	rows.reverse()
-	return JSON.stringify(rows)
+		rows[op.table+"."+op.id] = row
+	return JSON.stringify(rows.values())
 
 # Place, check and keep one authorized reply.
 func _take(plan:Dictionary,review:Dictionary) -> String:
 	# Check the reply with a stand-in position, then place the new objects
 	# that had none or that overlap another object.
-	var unplaced = []
+	var unplaced = {}
 	var later = {}
 	for op in plan.ops:
 		if op.op!="put" or op.table not in OBJECTS: continue
 		later[op.table+"."+op.id] = true
 		if not op.value.has("pos"):
 			op.value.pos = [0,0]
-			unplaced.append(op.table+"."+op.id)
+			unplaced[op.table+"."+op.id] = true
 	var checked = Store.apply(draft,plan)
 	if checked.has("error"): return checked.error
 	var world = checked.world
@@ -125,9 +122,9 @@ func _take(plan:Dictionary,review:Dictionary) -> String:
 		var names = ", ".join(moved.slice(0,8))+(" and %d more"%(moved.size()-8) if moved.size()>8 else "")
 		repairs.append("Grove placed objects that had no position or overlapped another: "+names+".")
 	if review.get("missing") is Array:
-		for part in review.missing.slice(0,12):
-			if part is String and part.strip_edges() and part.strip_edges().left(300) not in missing:
-				missing.append(part.strip_edges().left(300))
+		for part in review.missing:
+			if part is String and part.strip_edges() and part.strip_edges() not in missing:
+				missing.append(part.strip_edges())
 	# Replay a reply with moved objects so the game always equals its operations.
 	if moved:
 		checked = Store.apply(draft,plan)
@@ -166,13 +163,8 @@ func _game(replies:int) -> Dictionary:
 	else:
 		var unreachable = _missing(report)
 		if unreachable: repairs.append("Check routes found no way to reach "+", ".join(unreachable)+".")
-	var w = source
-	var start = 0
-	for reply in logbook:
-		var output = Store.apply(w,{"ops":operations.slice(start,start+reply.edits)})
-		if output.has("error"): return output
-		w = output.world
-		start += reply.edits
-	if w!=draft: return {"error":"The combined replies diverged from the checked game."}
+	var replay = Store.apply(source,{"ops":operations})
+	if replay.has("error"): return replay
+	if replay.world!=draft: return {"error":"The combined replies diverged from the checked game."}
 	return {"plan":{"ops":operations},"world":draft,"tasks":logbook,"repairs":repairs,
 		"routes":report.paths,"visited":report.visited,"game":{"replies":replies,"missing":missing}}

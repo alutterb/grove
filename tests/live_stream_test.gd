@@ -1,6 +1,6 @@
 extends SceneTree
 ## Unit coverage for partial JSON parsing, shared ChangeReview proposal lines
-## and compact readable live-stream formatting.
+## and readable live-stream formatting.
 const LiveStream = preload("res://addons/grove/live_stream.gd")
 const Review = preload("res://addons/grove/change_review.gd")
 const Store = preload("res://addons/grove/workspace.gd")
@@ -84,7 +84,7 @@ func _init():
 	check(Review.proposal({"text":"Café [b]open[/b]"},w,{"table":"props","id":"sign"}).edits == PackedStringArray(['Set Sign text to "Café [b]open[/b]"']),"Compact text patch")
 	check(w == saved,"Formatting never mutates the saved world")
 
-	# LiveStream widget behavior: sections, escaping, truncation and multi-turn reset.
+	# LiveStream widget behavior: sections, escaping and multi-turn reset.
 	var label = RichTextLabel.new()
 	var view = LiveStream.new()
 	view.attach(label)
@@ -107,11 +107,11 @@ func _init():
 	view.clear()
 	check(not label.visible and label.text == "" and label.get_parsed_text() == "","Clear hides and empties view")
 
-	# Long thinking stays compact.
+	# The side pane can show more than the former 420-character tail.
 	var long_thought = "Plan the room layout carefully. ".repeat(30)
 	view.add_thinking(long_thought)
 	var rendered = label.get_parsed_text()
-	check(rendered.begins_with("Thinking\n…") and rendered.length() <= LiveStream.THINKING_CAP + 20,"Long thinking trimmed to compact tail")
+	check(rendered=="Thinking\n"+long_thought.strip_edges(),"Read back several paragraphs of thinking")
 	label.free()
 
 	# Provider stream readers separate thinking from final reply text.

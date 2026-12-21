@@ -188,7 +188,8 @@ static func completion(stream:String)->Dictionary:
 
 class Completion:
 	var _data=PackedStringArray()
-	var _text=""
+	var _parts=PackedStringArray()
+	var _issue=""
 	var _done=false
 	var _ended=false
 	var _rejected=false
@@ -222,7 +223,18 @@ class Completion:
 		var tool=""
 		var item_id=data.get("item_id","")
 		match data.type:
-			"error","response.failed","response.incomplete","response.cancelled","response.refusal.delta","response.refusal.done":return false
+			"response.refusal.delta","response.refusal.done":
+				_issue="ChatGPT declined the request."
+				return false
+			"error","response.failed","response.incomplete","response.cancelled":
+				_issue="ChatGPT stopped the reply."
+				var response=data.get("response",data)
+				if response is Dictionary:
+					var detail=response.get("incomplete_details",response.get("error",response))
+					if detail is Dictionary:
+						var code=detail.get("reason",detail.get("code"))
+						if code is String and code.is_valid_identifier():_issue+=" ("+code.left(100)+")"
+				return false
 			"response.reasoning_summary_part.added":
 				if _done:return false
 				if _saw_thinking and _on_thinking.is_valid():_on_thinking.call("\n")
@@ -243,7 +255,7 @@ class Completion:
 				if _done or not data.get("delta") is String:return false
 				if not data.delta:return true
 				if data.type=="response.output_text.delta" and (not item_id or item_id!=_commentary_id):
-					_text+=data.delta
+					_parts.append(data.delta)
 					if _on_delta.is_valid():_on_delta.call(data.delta)
 				else:
 					_saw_thinking=true
@@ -262,8 +274,8 @@ class Completion:
 							if not part is Dictionary or part.get("type")!="output_text" or not part.get("text") is String:return false
 							full+=part.text
 				if full:
-					if _text and _text!=full:return false
-					_text=full
+					if _parts and "".join(_parts)!=full:return false
+					_parts=PackedStringArray([full])
 				_done=true
 		# A tool can send both an output item and progress events for the same call.
 		# Show its name once. Arguments and results never enter the proposal.
@@ -274,6 +286,8 @@ class Completion:
 
 	func finish()->Dictionary:
 		line("")
-		if _rejected or not _done or not _text.strip_edges():
-			return {"error":"The model stopped before finishing or refused the request. Nothing changed."}
-		return {"raw":_text.strip_edges()}
+		if _issue:return {"error":_issue}
+		if _rejected:return {"error":"ChatGPT sent an invalid response."}
+		var text="".join(_parts).strip_edges()
+		if not _done or not text:return {"error":"ChatGPT stopped before finishing the reply."}
+		return {"raw":text}

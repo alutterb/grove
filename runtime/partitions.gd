@@ -6,8 +6,6 @@ const Forge=preload("res://runtime/forge.gd")
 const Migration=preload("res://runtime/migration.gd")
 const DEFAULTS={"size":32,"cache":8,"prefetch":1,"page_kib":512}
 const LIMITS={"size":[8,256],"cache":[1,64],"prefetch":[0,4],"page_kib":[64,4096]}
-const MAX_FILE=16*1024*1024
-const MAX_TOTAL=128*1024*1024
 const FORMAT="grove-partitions-1"
 const TABLES=["actors","enemies","items","dialogue","zones","goals","quests","factions"]
 static func config(w:Dictionary)->Dictionary:
@@ -15,8 +13,8 @@ static func config(w:Dictionary)->Dictionary:
 	result.merge(w.get("partition",{}),true)
 	return result
 
-static func _integer(n,lo,hi)->bool:
-	return (n is int or n is float) and is_finite(n) and n>=lo and n<=hi and n==floor(n)
+static func _integer(n,lo,hi=INF)->bool:
+	return (n is int or n is float) and is_finite(n) and n>=lo and n<=hi and n==int(n)
 
 static func validate(cfg:Variant)->String:
 	if not cfg is Dictionary: return "World partitioning requires a dictionary of settings."
@@ -50,7 +48,6 @@ static func directory(path:String)->String:
 static func blob_path(path:String,sha:String)->String:
 	return directory(path).path_join(sha+".json")
 
-const MAX_PAGES=65536
 const WRONG_REVISION="Another editor changed this project. Reload before applying."
 
 static func _sha(data:PackedByteArray)->String:
@@ -81,14 +78,11 @@ static func cell_of(p:Dictionary,edge:int)->Vector2i:
 	return Vector2i(floori(float(p.pos[0])/edge),floori(float(p.pos[1])/edge))
 
 # Build shared records in stable ID order. Split only between complete records.
-# A single oversized record can exceed the target, never the hard file limit.
+# A single oversized record can exceed the page target.
 static func _emit(out:Dictionary,rows:PackedStringArray,locator:Dictionary,ids:Array)->String:
 	if rows.is_empty(): return ""
 	var bytes=("{"+",".join(rows)+"}\n").to_utf8_buffer()
-	if bytes.size()>MAX_FILE: return "An individual record exceeds the 16 MiB page limit."
 	out.total+=bytes.size()
-	if out.total>MAX_TOTAL: return "The partitioned project exceeds 128 MiB including indexes."
-	if out.catalog.size()+out.payloads.size()>=MAX_PAGES: return "Too many pages. Increase the partition size or page budget."
 	var sha=_sha(bytes)
 	if out.keep: out.blobs[sha]=bytes
 	var entry=locator.duplicate()
@@ -161,8 +155,6 @@ static func _compile(w:Dictionary,keep:bool)->Dictionary:
 	head.seal=_canonical(head).sha256_text()
 	var raw=JSON.stringify(head,"",true,true)+"\n"
 	var root_bytes=raw.to_utf8_buffer().size()
-	if root_bytes>MAX_FILE: return _bad("Manifest exceeds 16 MiB. Increase the partition size or page budget.")
-	if out.total+root_bytes>MAX_TOTAL:return _bad("The partitioned project exceeds 128 MiB including indexes.")
 	return {"raw":raw,"blobs":out.blobs,"total":out.total+root_bytes,"payloads":out.payloads,"catalog":out.catalog}
 
 static func check(w:Dictionary)->String:
@@ -184,7 +176,7 @@ static func publish(path:String,blobs:Dictionary)->String:
 	var folder=DirAccess.open(dir)
 	if not folder:return "Cannot open the world page directory."
 	for sha in blobs:
-		if not _hex(sha) or not blobs[sha] is PackedByteArray or blobs[sha].size()>MAX_FILE:
+		if not _hex(sha) or not blobs[sha] is PackedByteArray:
 			return "Invalid world page."
 		var file=sha+".json"
 		var target=dir.path_join(file)
@@ -203,12 +195,12 @@ static func publish(path:String,blobs:Dictionary)->String:
 			return "Unable to verify or publish page "+sha.left(12)+"."
 	return ""
 
-static func _header(head:Dictionary,n:int)->String:
+static func _header(head:Dictionary)->String:
 	if head.get("format")!=FORMAT or head.size()!=6 or not _hex(head.get("fingerprint")) or not _hex(head.get("seal")):
 		return "Invalid partition manifest."
 	if not head.get("tables") is Array or not head.get("catalog") is Array or not head.get("payloads") is Array:
 		return "Incomplete partition manifest."
-	if head.catalog.is_empty() or head.catalog.size()+head.payloads.size()>MAX_PAGES:return "Invalid page count."
+	if head.catalog.is_empty():return "Invalid page count."
 	if head.tables.size()>TABLES.size():return "Unexpected global table."
 	for table in head.tables:
 		if not table is String or table not in TABLES or head.tables.count(table)!=1: return "Invalid global table."
@@ -217,14 +209,12 @@ static func _header(head:Dictionary,n:int)->String:
 	if _canonical(unsigned).sha256_text()!=head.seal: return "Manifest checksum failed. Restore its matching revision."
 	var seen={}
 	for entry in head.catalog+head.payloads:
-		if not entry is Dictionary or not _hex(entry.get("sha")) or not _integer(entry.get("bytes"),2,MAX_FILE) or not _integer(entry.get("count"),1,MAX_FILE):
+		if not entry is Dictionary or not _hex(entry.get("sha")) or not _integer(entry.get("bytes"),2) or not _integer(entry.get("count"),1,entry.bytes):
 			return "Malformed page reference."
 		# Identical dictionaries in separate tables can share one blob.
 		var descriptor=str(entry.get("table",""))+":"+entry.sha
 		if seen.has(descriptor):return "Repeated page reference."
 		seen[descriptor]=true
-		n+=int(entry.bytes)
-		if n>MAX_TOTAL:return "Manifest references over 128 MiB of page data."
 	for entry in head.catalog:
 		if entry.size()!=4 or not entry.get("table") is String or entry.table not in head.tables+["world","index"]:
 			return "Invalid catalog entry."
@@ -236,7 +226,7 @@ static func _header(head:Dictionary,n:int)->String:
 # Only validated descriptors are passed to background reads. Read and hash
 # the same buffer, preventing a mismatched file from crossing the boundary.
 static func load_page(path:String,entry:Dictionary)->Dictionary:
-	if not _hex(entry.get("sha")) or not _integer(entry.get("bytes"),2,MAX_FILE):return _bad("Invalid page reference.")
+	if not _hex(entry.get("sha")) or not _integer(entry.get("bytes"),2):return _bad("Invalid page reference.")
 	var label=entry.sha.left(12)
 	var file=FileAccess.open(blob_path(path,entry.sha),FileAccess.READ)
 	if not file or file.get_length()!=entry.bytes:return _bad("Page "+label+" is missing or has the wrong size. Restore the matching .parts folder.")
@@ -251,14 +241,13 @@ static func load_page(path:String,entry:Dictionary)->Dictionary:
 static func _root(path:String)->Dictionary:
 	var file=FileAccess.open(path,FileAccess.READ)
 	if not file:return {"error":"Cannot open world file "+path}
-	if file.get_length()>MAX_FILE:return {"error":"File exceeds 16 MB. Enable world partitioning before expanding this world."}
 	var data=file.get_buffer(file.get_length())
 	file.close()
 	var raw=data.get_string_from_utf8()
 	var parsed=_decode(raw)
 	if parsed.has("error"):return parsed
 	if parsed.data.has("format"):
-		var reason=_header(parsed.data,data.size())
+		var reason=_header(parsed.data)
 		if reason:return _bad(reason)
 	return {"head":parsed.data,"revision":_sha(data)}
 
@@ -278,11 +267,9 @@ static func _merge(dest:Dictionary,rows:Dictionary)->bool:
 	return dest.size()==count
 
 static func read_snapshot(path:String,raw:String)->Dictionary:
-	var bytes=raw.to_utf8_buffer().size()
-	if bytes>MAX_FILE:return _bad("Oversized history manifest.")
 	var parsed=_decode(raw)
 	if parsed.has("error"):return parsed
-	var reason=_header(parsed.data,bytes)
+	var reason=_header(parsed.data)
 	if reason:return _bad(reason)
 	return _restore(path,{"head":parsed.data,"revision":raw.sha256_text()},false)
 

@@ -6,8 +6,6 @@ extends RefCounted
 ## runs that data. Godot never compiles script text, and a script can name
 ## only its own variables and functions, the HELPERS and the GAME functions.
 
-const MAX_SOURCE = 16384
-const MAX_LINES = 400
 # Grove runs scripts by recursion inside GDScript's own 1,024-call stack,
 # so blocks, expressions and calls stay shallow.
 const MAX_BLOCKS = 8
@@ -50,8 +48,6 @@ var _nest = 0
 # or {"error":"Line N: ..."}. A script with an error never runs.
 static func parse(source) -> Dictionary:
 	if not source is String: return {"error":"Write the script source as text."}
-	if source.length() > MAX_SOURCE: return {"error":"Keep a script under %d characters."%MAX_SOURCE}
-	if source.count("\n") >= MAX_LINES: return {"error":"Keep a script under %d lines."%MAX_LINES}
 	var parser = new()
 	parser._tokens = parser._scan(source)
 	var program = {} if parser._issue else parser._program()

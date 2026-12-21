@@ -15,14 +15,15 @@ const EFFORT = {"ChatGPT":"high","Claude":"xhigh","Gemini":"minimal","Ollama":"l
 # handle their own requests, including ChatGPT status and event checks.
 class Loopback extends "res://addons/grove/model_http.gd":
 	var base:String
-	var short_timeout = false
 	var urls = []
+	var bounds = []
 	func request(node:Node,url:String,headers:PackedStringArray,payload:String,timeout:int,limit:int,reader=null) -> Array:
 		urls.append(url)
+		bounds.append([timeout,limit])
 		if url.ends_with("/api/tags"):
 			return [HTTPRequest.RESULT_SUCCESS,200,[],'{"models":[{"name":"test"}]}'.to_utf8_buffer()]
 		var path = "/responses" if url.ends_with("/responses") else "/api/"+url.get_file()
-		return await super.request(node,base+path,headers,payload,1 if short_timeout else timeout,limit,reader)
+		return await super.request(node,base+path,headers,payload,timeout,limit,reader)
 
 var server = TCPServer.new()
 var screen = Studio.new()
@@ -160,6 +161,7 @@ func exercise(provider:String,interrupted=false):
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
 	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 	if provider in ["Claude","Gemini"]:
+		check(screen.model._transport.bounds.back()==[0,-1],provider+" has no inference deadline or byte limit")
 		var route = "/api/"+provider.to_lower()+"/plan"
 		check(screen.model._transport.urls.back()==screen.model.BRIDGE+route and sent.get("model")==screen.ai_model and sent.get("system"),provider+" plans through the bridge")
 		check(("Waiting for "+provider) in screen.note.text,provider+" names the provider while waiting")
@@ -319,7 +321,7 @@ func exercise_long_draft():
 		var peer = await connection(true)
 		if not peer: return
 		check(sent.model==plan.selected and sent.reasoning=={"effort":"max","summary":"auto"},"Ask Astra for a summary at max effort")
-		check("at most 64 operations" in sent.input[0].content,"Hosted game reply size")
+		check("at most 64 operations" not in sent.input[0].content,"No hosted edit allowance")
 		if turn:
 			check("coin_0_63" in sent.input[0].content,"Continuation includes the first reply")
 			check("reply 2" in screen.note.text and not screen.live_reply.visible,"Clear the last reply while waiting for the next")
@@ -336,13 +338,6 @@ func exercise_long_draft():
 			await displayed("Thinking\nPlanning the island.\nTool · web search","Search activity appears once")
 			chunk(peer,'data: {"type":"response.output_item.added","item":{"type":"function_call","name":"map_island","arguments":"private"}}\n\n'.to_utf8_buffer())
 			await displayed("Thinking\nPlanning the island.\nTool · web search\nTool · map island","Show the tool without its arguments")
-			# Only SSE comments arrive for longer than the one-second test timeout.
-			for i in 4:
-				chunk(peer,": keepalive\n\n".to_utf8_buffer())
-				for frame in 5: await process_frame
-				OS.delay_msec(300)
-			await process_frame
-			if not check(screen.busy,"Wait while reasoning and keepalives arrive"): return
 		var doc = {"ops":[]}
 		if turn==0: doc.next = "Add the remaining coins."
 		for i in 64:
@@ -363,54 +358,33 @@ func exercise_long_draft():
 
 func exercise_transport_errors():
 	configure("ChatGPT")
-	for failure in ["start","idle","drop","status","limit","chunked"]:
+	for failure in ["drop","status"]:
 		screen._submit()
 		var peer = await connection(true)
 		if not peer: return
 		var header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-		if failure=="start":
-			OS.delay_msec(1100)
-		elif failure=="limit":
-			peer.put_data((header+"Content-Length: 4194305\r\n\r\n").to_ascii_buffer())
-		elif failure=="status":
+		if failure=="status":
 			peer.put_data("HTTP/1.1 429 Too Many Requests\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
 			chunk(peer,"private".to_ascii_buffer())
 			for frame in 10: await process_frame
 			peer.disconnect_from_host()
-		elif failure=="chunked":
-			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
-			var comment = (":"+"x".repeat(8190)+"\n").to_ascii_buffer()
-			for i in 512:
-				chunk(peer,comment)
-				await process_frame
-			check(screen.busy,"Accept exactly 4 MiB across many chunks")
-			chunk(peer,"x".to_ascii_buffer())
 		else:
 			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
 			await displayed(EDIT_LAST,"Partial reply before "+failure)
-			if failure=="idle": OS.delay_msec(1100)
-			else: peer.disconnect_from_host()
+			peer.disconnect_from_host()
 		await completed()
 		var message = screen.info.get_parsed_text()
 		match failure:
-			"start": check("150 seconds" in message and "start replying" in message,"Explain the wait for a response")
-			"idle": check("150 seconds" in message and "more data" in message,"Explain the idle timeout")
 			"drop": check("dropped" in message,"Explain the lost connection")
 			"status": check("HTTP 429" in message and "dropped" in message and "private" not in message,"Keep the status when the error body cuts off")
-			"limit","chunked": check("4 MiB" in message,"Name the reply limit")
 		check(not screen.pending,"Reject partial reply after "+failure)
 		peer.disconnect_from_host()
 
-func run():
-	var path = "user://model-stream-%s.json"%Time.get_ticks_usec()
-	var world = Store.blank()
-	world.props.sign = {"name":"Sign","kind":"sign","pos":[0,0],"zone":"main"}
-	world.props.box = {"name":"Object 1","kind":"box","pos":[4,0],"zone":"main","box_size":[2,2,2]}
-	world.props.chair_2 = {"name":"Chair 2","kind":"crate","pos":[-2,0],"zone":"main"}
+func start_provider(world:Dictionary,path:String):
 	if not check(server.listen(0,"127.0.0.1")==OK and not Store.export_world(world,path),"Loopback fixture"):
 		quit(1)
-		return
+		return false
 	var mock = Loopback.new()
 	mock.base = "http://127.0.0.1:"+str(server.get_local_port())
 	screen.model._transport = mock
@@ -426,6 +400,15 @@ func run():
 	screen.db = Store.new(path)
 	root.add_child(screen)
 	await process_frame
+	return true
+
+func run():
+	var path = "user://model-stream-%s.json"%Time.get_ticks_usec()
+	var world = Store.blank()
+	world.props.sign = {"name":"Sign","kind":"sign","pos":[0,0],"zone":"main"}
+	world.props.box = {"name":"Object 1","kind":"box","pos":[4,0],"zone":"main","box_size":[2,2,2]}
+	world.props.chair_2 = {"name":"Chair 2","kind":"crate","pos":[-2,0],"zone":"main"}
+	if not await start_provider(world,path): return
 	screen._select("props","sign")
 	var before = screen.db.world.duplicate(true)
 	var revision = FileAccess.get_sha256(path)
@@ -473,7 +456,6 @@ func run():
 	screen.input.text = "@writing Write a line on this sign."
 	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
-	mock.short_timeout = true
 	await exercise_transport_errors()
 	await exercise_long_draft()
 	check(screen.db.world==before and FileAccess.get_sha256(path)==revision,"No edit before Apply")

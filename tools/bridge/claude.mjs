@@ -1,11 +1,15 @@
-// Claude through Anthropic's official SDK. A client created with no arguments
+// Claude through Anthropic's official SDK. A client without explicit credentials
 // finds the user's own `ant auth login` sign-in or ANTHROPIC_API_KEY, so no
 // credential passes through Grove. Usage bills the user's Claude Console
 // organization. The SDK is imported only when a Claude route is used.
 
-async function client() {
+async function client(signal) {
   const { default: Anthropic } = await import('@anthropic-ai/sdk')
-  return new Anthropic()
+  const { hostedFetch } = await import('./hosted.mjs')
+  return new Anthropic({
+    streamIdleTimeout: null,
+    fetch: (url, init) => hostedFetch(url, { ...init, signal })
+  })
 }
 
 // The Models API reports the effort levels each model accepts. Anthropic's effort
@@ -25,15 +29,20 @@ export async function models() {
 // Streams summarized thinking and reply text as they arrive. Returns the reply text.
 // effort is the level picked in AI setup, sent as output_config.effort.
 export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
+  const api = await client(signal)
+  // Messages requires max_tokens, which varies with the selected model.
+  // Read the body directly so the SDK's non-streaming deadline cannot end a build.
+  const info = await api.models.retrieve(model, {}, { signal }).asResponse()
+  const { max_tokens } = await info.json()
   const request = {
     model,
-    max_tokens: 64000,
+    max_tokens,
     system,
     thinking: { type: 'adaptive', display: 'summarized' },
     messages: [{ role: 'user', content: prompt }]
   }
   if (effort) request.output_config = { effort }
-  const stream = (await client()).messages.stream(request, { signal })
+  const stream = api.messages.stream(request, { signal })
   if (onThinking) {
     stream.on('thinking', delta => onThinking(delta))
     stream.on('streamEvent', event => {

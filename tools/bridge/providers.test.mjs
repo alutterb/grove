@@ -54,6 +54,7 @@ async function streamed(t, route, model, extra = {}) {
 
 test('Claude adapter streams summarized thinking and reply text', {skip: await missing('@anthropic-ai/sdk')}, async t => {
   const api = await provider(t, (request, res) => {
+    if (request.url.startsWith('/v1/models/')) return json(res, 200, {max_tokens: 128000})
     if (request.url.startsWith('/v1/models')) return json(res, 200, {data:[
       {id:'claude-opus-5-5', type:'model', capabilities:{effort:{supported:true, low:{supported:true}, medium:{supported:true},
         high:{supported:true}, xhigh:{supported:true}, max:{supported:true}}}},
@@ -94,7 +95,7 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
   const expected = [{thinking:'Check the sign.'}, {thinking:'\nTool · web search\n'},
     {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}]
   assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5'), expected)
-  assert.deepEqual(api.requests.at(-1).body, {model:'claude-opus-5-5', max_tokens:64000, system:'Writing',
+  assert.deepEqual(api.requests.at(-1).body, {model:'claude-opus-5-5', max_tokens:128000, system:'Writing',
     thinking:{type:'adaptive', display:'summarized'}, messages:[{role:'user', content:'Write a sign.'}], stream:true})
   for (const effort of ['low', 'max']) {
     assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5', {effort}), expected)

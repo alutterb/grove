@@ -8,7 +8,8 @@ async function client() {
   // Without a key the SDK tries Google Cloud credentials instead, slowly and with a confusing error.
   if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) throw Error(keyHelp)
   const { GoogleGenAI } = await import('@google/genai')
-  return new GoogleGenAI({})
+  const { hostedFetch } = await import('./hosted.mjs')
+  return new GoogleGenAI({httpOptions: {fetch: hostedFetch}})
 }
 
 // Each model's default thinking level and the levels it accepts, from Google's table:

@@ -53,11 +53,10 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 	var client := HTTPClient.new()
 	var failure := [HTTPRequest.RESULT_CONNECTION_ERROR,0]
 	if client.connect_to_host(host[0],port,tls)!=OK: return [HTTPRequest.RESULT_CANT_CONNECT]
-	var last_activity := Time.get_ticks_msec()
+	var started := Time.get_ticks_msec()
 	var sent := false
 	var status := 0
 	var streaming := false
-	var event_stream := false
 	var fields := PackedStringArray()
 	var body := PackedByteArray()
 	var pending := PackedByteArray()
@@ -66,7 +65,7 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 		if _cancelled:
 			client.close()
 			return failure
-		if Time.get_ticks_msec()-last_activity>=timeout*1000: return [HTTPRequest.RESULT_TIMEOUT,status]
+		if timeout>0 and Time.get_ticks_msec()-started>=timeout*1000: return [HTTPRequest.RESULT_TIMEOUT,status]
 		if client.poll()!=OK:
 			match client.get_status():
 				HTTPClient.STATUS_CANT_RESOLVE: return [HTTPRequest.RESULT_CANT_RESOLVE]
@@ -86,19 +85,15 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 				if field.to_lower().begins_with("content-type:"):
 					var mime := field.get_slice(":",1).get_slice(";",0).strip_edges().to_lower()
 					if mime=="application/json": streaming = false
-			if client.get_response_body_length()>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
-			# ChatGPT can send reasoning and keepalives long before the first edit.
-			# Only this stream uses an idle timeout. Local providers keep their deadline.
-			event_stream = streaming and "Accept: text/event-stream" in headers
-			if event_stream: last_activity = Time.get_ticks_msec()
+			if limit>=0 and client.get_response_body_length()>limit:
+				return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
 		# Drain small token chunks together, yielding regularly for the editor.
 		var budget := 65536
 		while client.get_status()==HTTPClient.STATUS_BODY and budget>0:
 			var chunk := client.read_response_body_chunk()
 			if chunk.is_empty(): break
-			if event_stream: last_activity = Time.get_ticks_msec()
 			received += chunk.size()
-			if received>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
+			if limit>=0 and received>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
 			budget -= chunk.size()
 			if streaming: _lines(pending,chunk,on_line)
 			else: body.append_array(chunk)

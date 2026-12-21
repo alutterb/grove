@@ -81,7 +81,7 @@ Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries
 
 Grove checks a script when it enters the world (a model reply, your edit, or loading the project or an exported game). Every record ID a handler names, and every ID written as text in `give`, `take`, `item_count`, `defeated` or `move_to`, must exist. The first problem stops the check, and the review or world check shows it with its line number. A script with a problem never runs.
 
-- A script holds at most 16,384 characters and 400 lines, blocks nest at most 8 deep, and an expression nests at most 20 deep.
+- Blocks nest at most 8 deep and expressions nest at most 20 deep.
 - One event may run at most 20,000 steps, and functions call each other at most 16 deep.
 - A list or dictionary holds at most 256 values, counted through nested ones, and nests at most 8 deep. Text holds at most 1,000 characters. Numbers, written or computed, stay between -1,000,000,000,000,000 and 1,000,000,000,000,000.
 
