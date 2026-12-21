@@ -214,7 +214,12 @@ class Compiler:
 		var previous = issue
 		var found = _find([table],label)
 		if found: return found.id
-		var key = label.trim_prefix(table+".").trim_prefix("[").trim_suffix("]")
+		var what = label.strip_edges()
+		var key = _key(_text(what))
+		if what.begins_with(table+"."):
+			key = what.substr(table.length()+1)
+		elif what.begins_with("[") and what.ends_with("]"):
+			key = what.substr(1, what.length()-2)
 		if issue.begins_with("Unknown") and Store.Graph.is_id(key):
 			issue = previous
 			return key
@@ -234,6 +239,9 @@ class Compiler:
 		if not issue.is_empty() or ref.is_empty():
 			return
 		var record = _get_record(ref)
+		if ref.table=="props":
+			for child in Store.RoomGroup.children(draft,ref.id,fields):
+				draft.props[child.id].merge(child.value,true)
 		Store.merge_record(record,ref.table,fields)
 		batches.append({"op":"patch", "table":ref.table, "id":ref.id, "value":fields})
 		here = ref
@@ -611,7 +619,7 @@ class Compiler:
 		if m:
 			var ref = _find(["goals"], m.get_string(1))
 			if not ref.is_empty():
-				var steps = _get_record(ref).steps + _steps(m.get_string(2))
+				var steps = _get_record(ref).get("steps",[]) + _steps(m.get_string(2))
 				_patch(ref, {"steps":steps})
 			return true
 		m = _match("(?:(?:set|change) (?:the )?(label of )?step ([0-9]+) (?:of|for) (.+?) to (.+)|(?:remove|delete) step ([0-9]+) from (.+))", s)
@@ -619,7 +627,7 @@ class Compiler:
 			var ref = _find(["goals"], m.get_string(3) + m.get_string(6))
 			if ref.is_empty():
 				return true
-			var steps = _get_record(ref).steps.duplicate(true)
+			var steps = _get_record(ref).get("steps",[]).duplicate(true)
 			var i = int(m.get_string(2) + m.get_string(5)) - 1
 			if i < 0 or i >= steps.size():
 				_fail("Choose a step from 1 to %d." % steps.size())
@@ -709,7 +717,7 @@ class Compiler:
 				choice.effects = _clauses(m.get_string(4), true)
 			if m.get_string(5) and m.get_string(5).to_lower() != "end":
 				choice.next = _id("dialogue", m.get_string(5))
-			var options = _get_record(node).choices.duplicate()
+			var options = _get_record(node).get("choices",[]).duplicate()
 			options.append(choice)
 			_patch(node, {"choices":options})
 			return true
@@ -717,10 +725,10 @@ class Compiler:
 		if m:
 			var ref = _find(["dialogue"], m.get_string(2))
 			if not ref.is_empty():
-				var options = _get_record(ref).choices
+				var options = _get_record(ref).get("choices",[])
 				var new_options = []
 				for item in options:
-					if item.label != m.get_string(1):
+					if not item is Dictionary or item.get("label") != m.get_string(1):
 						new_options.append(item)
 				if new_options.size() != options.size() - 1:
 					_fail("Specify one unique existing choice label, matching its capitalization.")
@@ -766,7 +774,7 @@ class Compiler:
 		var greeting = _greeting(actor,"Can you bring me something?")
 		if issue:
 			return
-		var choices = _get_record(greeting).choices.duplicate()
+		var choices = _get_record(greeting).get("choices",[]).duplicate()
 		var thanks = id.left(41) + "_thanks"
 		_make_line(thanks,actor,"That's everything I needed. Thank you.")
 		choices.append({"label":"I can bring you %s." % what,"requires":{"quests":{id:"none"}},
@@ -784,7 +792,7 @@ class Compiler:
 		var greeting = _greeting(actor,"You want to get through to %s?" % gate.get("name",portal.id))
 		if issue:
 			return
-		var choices = _get_record(greeting).choices.duplicate()
+		var choices = _get_record(greeting).get("choices",[]).duplicate()
 		choices.append({"label":"Unlock %s for %s × %d." % [gate.get("name",portal.id),draft.items.get(item,{}).get("name",item),count],
 			"requires":{"items":{item:count},"flags":{flag:false}},
 			"effects":{"items":{item:-count},"flags":{flag:true}}})
@@ -967,13 +975,13 @@ class Compiler:
 			return {}
 		var distance = float(m.get_string(2)) if m.get_string(2) else 2.0
 		var anchor = _get_record(ref)
-		var pos = anchor.pos.duplicate()
+		var pos = anchor.get("pos",[0,0]).duplicate()
 		match m.get_string(3).to_lower():
 			"left of","west of": pos[0] -= distance
 			"behind","north of": pos[1] -= distance
 			"in front of","south of": pos[1] += distance
 			_: pos[0] += distance
-		return {"prefix":m.get_string(1),"pos":pos,"zone":anchor.zone}
+		return {"prefix":m.get_string(1),"pos":pos,"zone":anchor.get("zone",draft.get("start"))}
 
 	func _free_position(zone_id: String) -> Array:
 		# Skip occupied cells when the author leaves out a position.
@@ -1051,7 +1059,7 @@ class Compiler:
 			var ref = _find(SPATIAL,m.get_string(1))
 			if not ref.is_empty():
 				var distance = float(m.get_string(2))
-				var pos = _get_record(ref).pos.duplicate()
+				var pos = _get_record(ref).get("pos",[0,0]).duplicate()
 				match m.get_string(3).to_lower():
 					"left","west": pos[0] -= distance
 					"right","east": pos[0] += distance

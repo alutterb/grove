@@ -3,6 +3,7 @@ const Store=preload("res://addons/grove/workspace.gd")
 const Lens=preload("res://addons/grove/page_lens.gd")
 const Focus=preload("res://addons/grove/focus_plan.gd")
 const Graph=Store.Graph
+const Group=Store.RoomGroup
 var checks=0
 var failures=0
 
@@ -35,24 +36,27 @@ func _init():
 	var original=w.duplicate(true)
 	check(not Store.verify(w).has("error"),"Group accepted")
 	check(Graph.references(w,"props","shell").size()==2,"Indexed membership")
+	check(Group.children(w,"shell",{"name":"A"}).is_empty(),"Renaming does not transform contents")
 	var spoken=Store.apply(w,preload("res://addons/grove/english.gd").plan("Move props.shell to (10,9).",w))
-	check(spoken.has("world") and spoken.world.props.lens==w.props.lens,"Moving a room in English leaves child positions intact")
+	check(spoken.has("world") and near(spoken.world.props.lens.pos,10,7),"Moving a room in English carries its contents")
 	var rotated=change(w,"shell",{"pos":[10,9],"yaw":180,"elevation":4,"zone":"annex"})
 	if check(rotated.has("world"),str(rotated.get("error","Grouped transform"))):
 		var a=rotated.world.props
-		check(a.lens==w.props.lens and a.panel==w.props.panel,"Editing the shell leaves members intact")
+		check(Vector2(a.lens.pos[0],a.lens.pos[1]).is_equal_approx(Vector2(8,9)),"Local-space orbit")
+		check(a.lens.yaw==135 and a.lens.elevation==5.5,"Preserve facing and lift offset")
+		check(a.lens.zone=="annex" and a.panel.zone=="annex","Room members follow zone")
 		check(a.loose==w.props.loose,"Unrelated overlapping object untouched")
 		var restored=change(rotated.world,"shell",w.props.shell)
 		if check(restored.has("world"),"Return to origin"):
 			check(near(restored.world.props.lens.pos,3,4),"Inverse rotation")
 	var resized=change(w,"shell",{"level":w.props.shell.level.merged({"width":20},true)})
 	if check(resized.has("world"),"Resize"):
-		check(resized.world.props.lens==w.props.lens,"Resize keeps authored positions")
+		check(near(resized.world.props.lens.pos,3,2),"Resize center spacing in room coordinates")
 		check(resized.world.props.panel.box_size==[1,2,0.5],"Retain child dimensions")
 	var edited=change(w,"panel",{"pos":[2,7],"color":"#113399"})
 	if check(edited.has("world"),"Independent child"):
 		var grouped=change(edited.world,"shell",{"pos":[4,8]})
-		check(grouped.world.props.panel==edited.world.props.panel,"Honor independent edits")
+		check(near(grouped.world.props.panel.pos,3,9) and grouped.world.props.panel.color=="#113399","Honor new relative placement")
 		check(edited.world.props.lens==w.props.lens and edited.world.props.shell==w.props.shell,"Siblings and owner stable")
 	var released=change(w,"panel",{"room_id":null})
 	check(not released.world.props.panel.has("room_id"),"Detach")
@@ -85,10 +89,10 @@ func pages(w:Dictionary,path:String):
 	var lens=Lens.new()
 	if not check(not lens.open(path,1),"Open index"):return
 	var found=lens.fetch("lens")
-	check(found.has("record") and near(found.record.pos,3,8.5) and found.record.room_id=="shell","Member identity survives paging")
+	check(found.has("record") and near(found.record.pos,-12,5.5) and found.record.room_id=="shell","Member identity survives paging")
 	var plan=Focus.english(lens,"panel","Color it red.")
 	check(plan.has("edits") and plan.edits.panel.room_id=="shell","Focused child edit preserves owner")
-	check(Focus.propose(lens,"shell",{"ops":[{"table":"props","id":"shell","op":"patch","value":{"pos":[1,1]}}]}).has("edits"),"Permit shell movement")
+	check(Focus.propose(lens,"shell",{"ops":[{"table":"props","id":"shell","op":"patch","value":{"pos":[1,1]}}]}).has("error"),"Prevent partial group movement")
 	lens.close()
 	check(not db.travel(true) and near(db.world.props.lens.pos,3,8.5),"Undo across cells")
-	check(not db.travel(false) and near(db.world.props.lens.pos,3,8.5),"Redo across cells")
+	check(not db.travel(false) and near(db.world.props.lens.pos,-12,5.5),"Redo across cells")

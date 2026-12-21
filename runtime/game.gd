@@ -162,12 +162,12 @@ func _enabled(feature: String) -> bool:
 func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 	# Restart the same disk revision even if the editor published a newer
 	# manifest while this game was running. New content requires a new boot.
-	var restart: bool = _pages != null and is_same(w, state.world) and not storage.has("pages")
-	var fingerprint := ""
+	var same: bool = is_same(w, state.world)
+	var restart: bool = _pages != null and same and not storage.has("pages")
+	var fingerprint: String = state._world_hash if same else ""
 	_close_stream()
 	if restart:
 		_unpin_all()
-		fingerprint = state._world_hash
 	else:
 		_close_pages()
 	partition_error = ""

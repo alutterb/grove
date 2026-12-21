@@ -17,7 +17,6 @@ const MAX_NESTING = 8
 const LIMIT = Parse.LIMIT
 # Runtime event names as scripts write them.
 const NAMES = {"interact":"use","talk":"talk","defeat":"defeat","enter":"enter","start":"start","tick":"tick","fall":"fall","key":"key"}
-static var _id_rule = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 
 var programs = {}
 # Free keys and props some script listens for, and every event name any
@@ -461,8 +460,8 @@ func _game(name:String, args:Array, line:int):
 	return null
 
 func _flag(id, line:int) -> bool:
-	if id is String and _id_rule.search(id): return true
-	_fail(line, "Name flags with lowercase letters, digits and _, such as \"gate_open\".")
+	if id is String and not id.is_empty() and id.validate_node_name() == id: return true
+	_fail(line, "Name flags without . : @ / \" or %, such as \"gate_open\".")
 	return false
 
 func _whole(value, low:float, high:float, line:int, whole:=true) -> bool:

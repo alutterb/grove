@@ -70,6 +70,8 @@ static func _access(doc:Dictionary,key:Variant,kind:String)->Dictionary:
 	return {"start":int(first+offset),"stride":int(stride),"count":int(a.count),"unit":unit}
 
 static func read_glb(path:String,credit:String)->Dictionary:
+	credit=credit.strip_edges()
+	if not Forge.credit_ok(credit): return _error("Give the creator and usage basis in 3–240 characters.")
 	if path.get_extension().to_lower()!="glb": return _error("Choose a .glb mesh.")
 	var f=FileAccess.open(path,FileAccess.READ)
 	if not f: return _error("Could not read the selected file.")

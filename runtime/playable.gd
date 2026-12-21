@@ -9,6 +9,8 @@ const Levels=preload("res://runtime/levels.gd")
 const Goals=preload("res://runtime/goals.gd")
 const Terrain=preload("res://runtime/terrain.gd")
 
+const LIMIT = 1_000_000_000
+const SKILLS = {"speech": 1, "combat": 1, "repair": 1}
 const COLORS = {"blue":"#277dff","red":"#ff4943","teal":"#35e9dc","gold":"#ffb632","green":"#61bd67","violet":"#a783fb","white":"#faffff","yellow":"#ffe067","orange":"#ff8429","purple":"#923ada","pink":"#ff7fa5"}
 
 static func _number(n)->bool:
@@ -17,9 +19,33 @@ static func _number(n)->bool:
 static func numbers(v, size:int)->bool:
 	return v is Array and v.size()==size and v.all(_number)
 
+static func is_id(s)->bool:
+	# Godot replaces these characters in node names. A dot also separates table and ID.
+	return (s is String or s is StringName) and not String(s).is_empty() and String(s).validate_node_name()==String(s)
+
+static func whole(n, low:float=-LIMIT, high:float=LIMIT)->bool:
+	return _number(n) and n>=low and n<=high and floor(n)==n
+
+static func entry(w:Dictionary, group:String, id, value)->bool:
+	if not (id is String or id is StringName): return false
+	match group:
+		"items": return w.items.has(id) and whole(value)
+		"skills": return SKILLS.has(id) and whole(value)
+		"rep": return w.factions.has(id) and whole(value)
+		"flags": return is_id(id) and value is bool
+		"quests":
+			if not w.quests.has(id) or not value is String: return false
+			var stages=w.quests[id].get("stages")
+			return value=="none" or (stages is Dictionary and stages.has(value))
+	return false
+
 static func _numeric(o:Dictionary,fields:Array):
 	for key in fields:
 		if o.has(key) and not _number(o[key]): o.erase(key)
+
+static func _transform(o:Dictionary):
+	_numeric(o,["yaw","scale"])
+	if o.get("scale",1)<=0: o.erase("scale")
 
 static func _links(w:Dictionary,o:Dictionary):
 	if o.has("dialogue") and not w.dialogue.has(o.dialogue): o.erase("dialogue")
@@ -33,24 +59,15 @@ static func _effects(w:Dictionary,o:Dictionary):
 			o.erase(field)
 			continue
 		for group in values.keys():
-			if group in ["xp","heal"]:
-				_numeric(values,[group])
+			if group in ["xp","heal"] and field!="requires":
+				if not whole(values[group]): values.erase(group)
 				continue
 			if group not in ["flags","items","skills","rep","quests"] or not values[group] is Dictionary:
 				values.erase(group)
 				continue
 			var entries=values[group]
 			for id in entries.keys():
-				var n=entries[id]
-				match group:
-					"quests":
-						if not n is String or not w.quests.has(id): entries.erase(id)
-					"flags":
-						if not n is bool: entries.erase(id)
-					_:
-						if not (n is int or n is float): entries.erase(id)
-						if group=="items" and not w.items.has(id): entries.erase(id)
-						if group=="rep" and not w.factions.has(id): entries.erase(id)
+				if not entry(w,group,id,entries[id]): entries.erase(id)
 
 static func _mesh(mesh)->bool:
 	if not mesh is Dictionary: return false
@@ -66,7 +83,9 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 	if not numbers(p.get("pos"),2): p.pos=[0,0]
 	if not p.has("zone"): p.zone=w.start
 	if not p.get("kind") is String: p.kind=""
-	_numeric(p,["yaw","scale","count","arrival_elevation","elevation"])
+	_numeric(p,["arrival_elevation","elevation"])
+	if p.has("count") and not whole(p.count,1): p.erase("count")
+	_transform(p)
 	_links(w,p)
 	_effects(w,p)
 	if not numbers(p.get("arrival"),2): p.erase("arrival")
@@ -114,7 +133,7 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 static func mind(spec:Dictionary):
 	_numeric(spec,["trust","radius"])
 	var bond=spec.get("bond")
-	if not bond is Dictionary or not bond.get("flag") is String or not _number(bond.get("minimum")):
+	if not bond is Dictionary or not is_id(bond.get("flag")) or not _number(bond.get("minimum")):
 		spec.erase("bond")
 	if not spec.get("witnesses") is Dictionary: spec.erase("witnesses")
 	for id in spec.get("witnesses",{}).keys():
@@ -123,7 +142,7 @@ static func mind(spec:Dictionary):
 			spec.witnesses.erase(id)
 			continue
 		_numeric(r,["change"])
-		if not r.get("flag") is String: r.erase("flag")
+		if not is_id(r.get("flag")): r.erase("flag")
 	if not spec.get("goals") is Dictionary: spec.erase("goals")
 	for id in spec.get("goals",{}).keys():
 		var g=spec.goals[id]
@@ -140,7 +159,7 @@ static func diplomacy(w:Dictionary,spec:Dictionary):
 	if not spec.get("pacts") is Dictionary: spec.erase("pacts")
 	for id in spec.get("pacts",{}).keys():
 		var p=spec.pacts[id]
-		if not p is Dictionary or not w.factions.has(p.get("a")) or not w.factions.has(p.get("b")):
+		if not is_id(id) or not p is Dictionary or not w.factions.has(p.get("a")) or not w.factions.has(p.get("b")):
 			spec.pacts.erase(id)
 		elif not _number(p.get("conflict")) or not _number(p.get("alliance")):
 			spec.pacts.erase(id)
@@ -268,6 +287,7 @@ static func world(source:Dictionary)->Dictionary:
 				o.merge({"pos":[0,0],"zone":w.start})
 				if not numbers(o.pos,2): o.pos=[0,0]
 				_links(w,o)
+				_transform(o)
 			_numeric(o,["speed","elevation","range","hp","damage","value","drift"])
 			match table:
 				"actors": _actor(w,o)

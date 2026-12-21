@@ -83,6 +83,10 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 			if i!=0: return {"error":"Create the new object once, then patch it."}
 			next = op.value.duplicate(true)
 		else:
+			var blocked=Store.design_change(next,op.value)
+			if blocked:return {"error":blocked}
+			if Store.RoomGroup.children(world,target,op.value):
+				return {"error":"Switch to full editing to move a room with its contents."}
 			Store.merge_record(next,"props",op.value)
 	if next==prior: return {"error":"This object already matches the request."}
 	# Validate incoming references as well as the new record, without

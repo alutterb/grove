@@ -143,10 +143,10 @@ func exercise():
 	screen.input.text="Give the Echo collection the forest palette."
 	await hold("collection",36)
 	await screen._submit()
-	if not check(screen.pending.get("diff",[]).size()==12,"All twelve radios receive the change"):return
+	if not check(screen.pending.get("diff",[]).size()==11,"Eleven changes skip the locked radio"):return
 	screen._accept()
 	var recolored=screen.db.revision
-	check(screen.db.world.props.echo_1.mesh.palette=="forest","Recolor locked design")
+	check(screen.db.world.props.echo_1==locked,"Locked design untouched")
 	check(screen.db.world.props.echo_2.mesh.palette=="forest","Unlocked members recolored")
 	screen._file_command(41)
 	board=screen.atelier_board
@@ -181,4 +181,4 @@ func exercise():
 	screen.input.clear()
 	await hold("end",30)
 	var fresh=Store.new(path)
-	check(fresh.open()=="" and fresh.revision==recolored and fresh.world.props.echo_1.mesh.palette=="forest" and fresh.world.props.echo_2.mesh.palette=="forest","Reopen the saved game with selected and collection changes")
+	check(fresh.open()=="" and fresh.revision==recolored and fresh.world.props.echo_1==Store.parse(Store.encode(locked)) and fresh.world.props.echo_2.mesh.palette=="forest","Reopen the saved game with selected and collection changes")

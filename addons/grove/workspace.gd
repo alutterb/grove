@@ -72,6 +72,17 @@ func open() -> String:
 	failure = ""
 	return ""
 
+# A design lock guards the generator recipe through all ordinary patch paths.
+# An explicit unlock is a separate operation. Generic placement, links and
+# material overrides remain independent of the underlying design.
+static func design_change(obj:Dictionary,patch:Dictionary)->String:
+	var before=obj.get("mesh")
+	if not before is Dictionary or before.get("profile")!="atelier" or before.get("locked")!=true or not patch.has("mesh"):return ""
+	var candidate=before.duplicate(true)
+	candidate.locked=false
+	if patch.mesh==candidate or patch.mesh==before:return ""
+	return "Unlock the design of "+str(obj.get("name","this asset"))+" before changing its mesh."
+
 static func merge_record(record:Dictionary,tab:String,patch:Dictionary):
 	record.merge(patch.duplicate(true),true)
 	for key in REMOVABLE.get(tab,[]):
@@ -126,6 +137,11 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 		elif edit.op == "remove":
 			items.erase(id)
 		else:
+			if tab=="props":
+				var blocked=design_change(items[id],v)
+				if blocked:return {"error":at+blocked}
+				for change in RoomGroup.children(w,id,v):
+					items[change.id].merge(change.value,true)
 			merge_record(items[id],tab,v)
 	return verify(w)
 

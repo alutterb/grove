@@ -19,7 +19,7 @@ const RULES={
 	"unlocked":"expect unlocked (.+)",
 	"value":r"expect component (.+?) ([a-z][a-z0-9_]{0,47}) (?:is|to be) (-?[0-9]+(?:\.[0-9]+)?)",
 	"advance":r"advance components? (?:by )?([0-9]{1,4}) ticks?",
-	"flag":r"expect flag (?:flags\.)?([a-z][a-z0-9_]{0,47}) (?:is|to be) (true|false|unset)",
+	"flag":r"expect flag (?:flags\.)?(.+?) (?:is|to be) (true|false|unset)",
 	"goal":"expect goal (.+?) (?:is|to be) (complete|incomplete)",
 	"quest":"expect quest (.+?) (?:is|to be) ([a-z][a-z0-9_]{0,47})",
 	"item":"expect item (.+?) (?:is|to be) ([0-9]{1,10})",
@@ -193,7 +193,7 @@ func _step(op:String,args:PackedStringArray)->String:
 				if issue:return issue
 			detail="Advanced %.2f seconds of component time."%(int(args[1])*State.COMPONENT_STEP)
 		"flag":
-			id=args[1].to_lower()
+			id=args[1]
 			key="flags."+id
 			var actual=str(data.flags[id]) if data.flags.has(id) else "unset"
 			if actual!=args[2].to_lower():return "Flag "+id+" is "+actual+"."

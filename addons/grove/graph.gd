@@ -21,8 +21,7 @@ var _incoming = {}
 var _catalog = []
 
 static func is_id(s: String) -> bool:
-	# Godot replaces these characters in node names. A dot also separates table and ID.
-	return not s.is_empty() and s.validate_node_name()==s
+	return Playable.is_id(s)
 
 static func prop_errors(_w:Dictionary,id:String,obj:Dictionary)->PackedStringArray:
 	if not is_id(id): return ["Invalid prop ID."]

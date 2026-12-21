@@ -17,7 +17,8 @@ static func _shape(raw:String)->String:
 
 static func _part(c,base:Dictionary,id:String,title:String,offset:Vector2,y:float,yaw:float,spec:Dictionary):
 	if c.issue:return
-	c._put("props",c._key(id),{"name":title,"zone":base.zone,"pos":[base.pos[0]+offset.x,base.pos[1]+offset.y],"kind":"level","elevation":y,"yaw":yaw,"level":spec.duplicate(true)})
+	var at=base.get("pos",[0,0])
+	c._put("props",c._key(id),{"name":title,"zone":base.get("zone",c.draft.get("start")),"pos":[at[0]+offset.x,at[1]+offset.y],"kind":"level","elevation":y,"yaw":yaw,"level":spec.duplicate(true)})
 
 static func _tower(c,m:RegExMatch)->bool:
 	var word=m.get_string(1).to_lower()
@@ -61,7 +62,7 @@ static func _edit(c,label:String,delta:Dictionary,door_change:String="")->bool:
 		# Shared syntax also addresses buildings and terrain features.
 		c.issue=prior
 		return false
-	var spec=prop.level.duplicate(true)
+	var spec=prop.get("level",{}).duplicate(true)
 	if door_change:
 		var side=delta.doors[0]
 		delta.doors=spec.get("doors",["front","back"]).duplicate()
@@ -109,18 +110,18 @@ static func _stack(c,m:RegExMatch):
 	var info=c._name(m.get_string(1))
 	var ref=c._find(["props"],m.get_string(2))
 	var p=c._get_record(ref)
-	if p.get("kind")!="level" or p.level.shape!="room":
+	if not Levels.is_room(p):
 		c._fail("Stack a room above another room.")
 		return
 	var spec=p.level.duplicate(true)
 	spec.roof=false
 	c._patch(ref,{"level":spec.duplicate(true)})
 	spec.roof=true
-	_part(c,p,info.id,info.name,Vector2.ZERO,p.elevation+spec.rise,p.get("yaw",0),spec)
+	_part(c,p,info.id,info.name,Vector2.ZERO,p.get("elevation",0)+spec.get("rise",4),p.get("yaw",0),spec)
 
 static func _span(p:Dictionary,axis:int)->float:
 	var swapped=posmod(roundi(p.get("yaw",0)/90.0),2)
-	return p.level.width if axis==swapped else p.level.depth
+	return p.level.get("width",10) if axis==swapped else p.level.get("depth",8)
 
 # A room needs a centered doorway on the connecting face. Deck rails
 # are a single pair, so a side approach must open both sides.
@@ -129,13 +130,13 @@ static func _open_end(c,ref:Dictionary,direction:Vector2):
 	var local=direction.rotated(deg_to_rad(p.get("yaw",0))).round()
 	var side=Levels.SIDES[AXES.find(local)]
 	var spec=p.level.duplicate(true)
-	if spec.shape=="room":
+	if spec.get("shape")=="room":
 		var doors=spec.get("doors",Levels.DEFAULTS.doors).duplicate()
 		if side in doors:return
 		doors.append(side)
 		spec.doors=doors
 	elif side in ["left","right"]:
-		if spec.shape=="tunnel":
+		if spec.get("shape")=="tunnel":
 			c._fail("Turn the tunnel to face the connecting span.")
 			return
 		if not spec.get("rails",true):return
@@ -147,7 +148,7 @@ static func _connect(c,m:RegExMatch):
 	var ends=[c._find(["props"],m.get_string(1)),c._find(["props"],m.get_string(2))]
 	var a=c._get_record(ends[0])
 	var b=c._get_record(ends[1])
-	if a.get("kind")!="level" or b.get("kind")!="level":
+	if a.get("kind")!="level" or b.get("kind")!="level" or not a.get("level") is Dictionary or not b.get("level") is Dictionary:
 		c._fail("Choose two walkable structures.")
 		return
 	if a.get("elevation",0)>b.get("elevation",0):
@@ -155,7 +156,9 @@ static func _connect(c,m:RegExMatch):
 		var swap=a
 		a=b
 		b=swap
-	var delta=Vector2(b.pos[0]-a.pos[0],b.pos[1]-a.pos[1])
+	var from=a.get("pos",[0,0])
+	var to=b.get("pos",[0,0])
+	var delta=Vector2(to[0]-from[0],to[1]-from[1])
 	var axis=0 if delta.x!=0 else 1
 	var start=_span(a,axis)/2.0
 	var gap=delta.length()-start-_span(b,axis)/2.0

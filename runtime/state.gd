@@ -19,11 +19,12 @@ const Migration = preload("res://runtime/migration.gd")
 const Settings = preload("res://runtime/settings.gd")
 const Components = preload("res://runtime/components.gd")
 const Scripts = preload("res://runtime/script_run.gd")
+const Playable = preload("res://runtime/playable.gd")
 const COMPONENT_STEP := 1.0 / 20.0
 const SAVE_VERSION = 1
 const MAX_FILE = 16 * 1024 * 1024
-const LIMIT = 1_000_000_000
-const INITIAL_SKILLS = {"speech": 1, "combat": 1, "repair": 1}
+const LIMIT = Playable.LIMIT
+const INITIAL_SKILLS = Playable.SKILLS
 const GROUPS = ["items", "skills", "rep", "flags", "quests"]
 
 var components = Components.new()
@@ -39,7 +40,6 @@ var _raised := {}
 var _supports := {}
 var _extent: float
 var _factions: bool
-var _flag_id = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 
 func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 	world = w
@@ -133,24 +133,10 @@ func _valid_elevation(d: Dictionary) -> bool:
 	return true
 
 func _amount(n: Variant, low: int = -LIMIT, high: int = LIMIT) -> bool:
-	return (n is int or n is float) and is_finite(n) and n >= low and n <= high and floor(n) == n
+	return Playable.whole(n, low, high)
 
 func _valid_entry(group: String, id: Variant, value: Variant) -> bool:
-	# Dot access on a new Dictionary key in GDScript creates a StringName.
-	if not (id is String or id is StringName):
-		return false
-	match group:
-		"items":
-			return world.items.has(id) and _amount(value)
-		"skills":
-			return INITIAL_SKILLS.has(id) and _amount(value)
-		"rep":
-			return world.factions.has(id) and _amount(value)
-		"flags":
-			return _flag_id.search(id) != null and value is bool
-		"quests":
-			return world.quests.has(id) and value is String and (value == "none" or world.quests[id].stages.has(value))
-	return false
+	return Playable.entry(world, group, id, value)
 
 func select_build(id:String, allocation:Dictionary={}) -> String:
 	return Builds.select(self,id,allocation)

@@ -58,10 +58,10 @@ Offline commands build built-in furniture types (`table`, `chair`, `desk`, `benc
 
 ## Edit the room as a group
 
-- Editing the room shell leaves the positions of its furnishings intact. Select an item to move it independently.
+- Select the room in **SCENE**. Moving, lifting, or turning the room carries all attached items with it. Resizing the footprint changes spacing; check clearances after shrinking a room.
 - Enter `Add a back door to it.` to add a second entrance.
 - Enter `Set the floor finish of it to wood.`, `Set the wall finish of it to brick.`, or `Set the height of it to 5.`
-- Select an item and enter `Detach it from its room.` to clear the room link.
+- Select an item and enter `Detach it from its room.` so moving the room leaves that item in place.
 - Select the room and enter `Remove it.` to delete the shell while keeping its contents. Review the change list before applying.
 
 ## Build and revise rooms with a connected model

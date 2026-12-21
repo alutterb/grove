@@ -164,7 +164,7 @@ func _glb():
 		var tampered=spec.duplicate(true)
 		tampered[key]=tampered[key].reverse()
 		expect(Forge.validate(tampered)!="","reject changed "+key)
-	expect(_read(raw," ").mesh.credit==" ","Preserve supplied credit")
+	expect(_read(raw," ").has("error"),"reject missing source")
 	for n in [0,16,raw.size()-1]:
 		expect(_read(raw.slice(0,n)).has("error"),"reject truncation")
 	for k in 24:

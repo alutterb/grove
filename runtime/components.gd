@@ -6,12 +6,13 @@ const Settings=preload("res://runtime/settings.gd")
 const Terrain=preload("res://runtime/terrain.gd")
 const Formula=preload("res://runtime/component_formula.gd")
 const Paint=preload("res://runtime/component_shader.gd")
+const Playable=preload("res://runtime/playable.gd")
 const INPUTS=["x","z","dt","distance","hp","time","uses","speed"]
 const RESERVED=["u","v","y","heal","and","or","not"]
 const LIMIT=1000000000
 const MAX_TEST_OPS=4096
 static var _name=RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
-static var _flag=RegEx.create_from_string("\\bflag_([a-z][a-z0-9_]{0,47})\\b")
+static var _flag=RegEx.create_from_string("\\bflag_([A-Za-z0-9_]+)\\b")
 var _programs={}
 var _links={}
 var _zones={}
@@ -29,7 +30,7 @@ static func _keys(obj:Dictionary,allowed:Array)->String:
 	return ""
 
 static func _flag_key(key)->bool:
-	return (key is String or key is StringName) and String(key).begins_with("flag_") and _id(String(key).substr(5))
+	return (key is String or key is StringName) and String(key).begins_with("flag_") and String(key).length()>5 and String(key).is_valid_ascii_identifier()
 
 static func _inputs(defn:Dictionary)->Dictionary:
 	var vars={}
@@ -144,7 +145,7 @@ static func _trial(defn:Dictionary,program:Dictionary,t:Dictionary)->Dictionary:
 	var flags=t.get("flags",{})
 	if not flags is Dictionary or flags.size()>64:return {"error":"Use up to 64 initial flags."}
 	for key in flags:
-		if not _id(key) or (not flags[key] is bool and not _num(flags[key],0,1)):return {"error":"Check initial test flag."}
+		if not Playable.is_id(key) or (not flags[key] is bool and not _num(flags[key],0,1)):return {"error":"Check initial test flag."}
 		player.flags[key]=bool(flags[key])
 	issue=_params(defn,t.get("params",{}))
 	if issue:return {"error":issue}

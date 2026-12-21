@@ -362,14 +362,13 @@ func test_records():
 	screen.godot_view_pressed.emit()
 
 func test_rooms():
-	var chair=world().props.chair.duplicate(true)
 	edit("props.shell", handle("props.shell").transform.rotated_local(Vector3.UP, deg_to_rad(90)))
 	edit("props.lamp", moved("props.lamp", Vector3(0, 0, 1)))
 	edit("props.crate", Transform3D(Basis(), Vector3(12, 0, 12)))
 	await go("Grove")
 	var p = world().props
-	check(p.shell.yaw == 90.0 and p.lamp.pos == [10.0, 11.0] and p.lamp.get("yaw",0) == 0 and p.lamp.elevation == 0, "A co-edited member lands where Godot showed it")
-	check(p.chair==chair,"An untouched member stays put")
+	check(p.shell.yaw == 90.0 and p.lamp.pos == [10.0, 11.0] and p.lamp.yaw == 0 and p.lamp.elevation == 0, "A co-edited member lands where Godot showed it")
+	check(is_equal_approx(p.chair.yaw, 90.0) and Vector2(p.chair.pos[0], p.chair.pos[1]).is_equal_approx(Vector2(12, 8)), "An untouched member follows the room")
 	check("Crate overlaps room Hall." in notes(), "Room overlap warning")
 	var both = [copy_of("props.lamp", Vector3(1, 0, -20)), copy_of("props.shell", Vector3(0, 0, -20))]
 	delete("props.beacon")

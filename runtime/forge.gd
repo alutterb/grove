@@ -79,6 +79,12 @@ static func validate(value:Variant) -> String:
 	if triangles(value)>MAX_TRIANGLES: return "Mesh exceeds the triangle budget."
 	return ""
 
+static func credit_ok(credit:String)->bool:
+	if credit.length()>240 or credit.strip_edges().length()<3: return false
+	for i in credit.length():
+		if credit.unicode_at(i)<32 or credit.unicode_at(i)==127: return false
+	return true
+
 static func signature(spec:Dictionary)->String:
 	# Independently resized instances retain their source and geometry receipt.
 	var swatches=""

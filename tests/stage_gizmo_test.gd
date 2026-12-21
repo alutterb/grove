@@ -182,6 +182,13 @@ func test_handles():
 	drag(handle("Scale"),delta)
 	check(edits.size()==1 and is_equal_approx(edits[0].patch.scale,1.64),"Uniform scale on an ordinary prop")
 	edits.clear()
+	world.props.seed.scale=0
+	show_object("seed")
+	check(stage.handles["props.seed"].node.scale.is_equal_approx(Vector3.ONE),"Preview shows a zero scale at full size")
+	drag(handle("Scale"),Vector2(-64,0))
+	check(edits.size()==1 and is_equal_approx(edits[0].patch.scale,0.15),"A drag keeps scale at or above the minimum")
+	edits.clear()
+	world.props.seed.erase("scale")
 
 func room_bounds()->Rect2:
 	var entry=stage.handles["props.seed"]
@@ -209,7 +216,7 @@ func test_group():
 	var finish=start+Vector2(68,0)
 	button(start,true)
 	move(start,finish)
-	check(node.transform==before,"Room resize preview keeps child placement")
+	check(node.position.x>2 and node.scale.is_equal_approx(Vector3.ONE),"Room preview adjusts spacing without stretching contents")
 	button(finish,false)
 	check(edits.size()==1 and edits[0].patch.level.width>10 and edits[0].patch.level.doors==["left"],"Room dimension patch preserves other details")
 	check(world.props.seed.level.width==10 and node.transform==before,"Room and contents restored after preview")
@@ -217,7 +224,7 @@ func test_group():
 	start=handle("Turn")
 	button(start,true)
 	move(start,start+Vector2(90,0))
-	check(node.transform==before,"Room turn preview keeps child placement")
+	check(node.position.is_equal_approx(Vector3(0,0,-2)),"Contents rotate around room origin")
 	stage.cancel_transform()
 	button(start+Vector2(90,0),false)
 	check(node.transform==before and not edits,"Room cancellation restores children")

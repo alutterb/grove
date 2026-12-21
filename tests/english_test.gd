@@ -33,6 +33,7 @@ func _initialize():
 	check_failures()
 	check_guide()
 	check_relative()
+	check_partial()
 	print("English checks %d, failures %d" % [checks,failures])
 	quit(1 if failures > 0 else 0)
 
@@ -196,3 +197,30 @@ Add a console next to it""")
 	expect(w.props.crate.pos == [2.5,-8.0] and w.props.crate.zone == "marsh", "relative move")
 	expect(w.props.console.pos == [4.5,-8.0], "relative pronoun")
 
+func check_partial():
+	var w = blank()
+	w.actors["ada"] = {"name":"Ada","dialogue":"hi"}
+	w.dialogue["hi"] = {"speaker":"ada","text":"Hello."}
+	w.goals = {"route":{"name":"Route"}}
+	w.props["hall"] = {"name":"Hall","kind":"level","level":{"shape":"room"}}
+	w.items["fuse"] = {"name":"Fuse","kind":"key"}
+	var asked = compile_text(w, 'Add choice "Ask" to hi')
+	expect(asked.get("dialogue",{}).get("hi",{}).get("choices",[]).size() == 1, "add a choice to a line written without choices")
+	var fetched = compile_text(w, "Give Ada a fetch quest named Errand for 2 fuse")
+	expect(fetched.get("dialogue",{}).get("hi",{}).get("choices",[]).size() == 2, "a fetch quest extends a greeting written without choices")
+	var stepped = compile_text(w, "Add steps to Route: talk to Ada")
+	expect(stepped.get("goals",{}).get("route",{}).get("steps",[]).size() == 1, "add a step to a goal written without steps")
+	var near = compile_text(w, "Add a crate 2 meters south of Ada\nMove Ada 3 meters east")
+	var crate = near.get("props",{}).get("crate",{}).get("pos",[])
+	var ada = near.get("actors",{}).get("ada",{}).get("pos",[])
+	expect(crate.size() == 2 and Vector2(crate[0],crate[1]) == Vector2(0,2) and ada.size() == 2 and Vector2(ada[0],ada[1]) == Vector2(3,0), "place and move from a record written without a position")
+	var stacked = compile_text(w, "Stack a room named Loft above Hall")
+	expect(stacked.get("props",{}).get("loft",{}).get("zone") == "main" and stacked.get("props",{}).get("loft",{}).get("elevation") == 4.0, "stack above a room written with only its shape")
+	var labelled = w.duplicate(true)
+	labelled.dialogue.hi.choices = [{"next":"hi"},{"label":"Ask"}]
+	var removed = compile_text(labelled, 'Remove choice "Ask" from hi')
+	expect(removed.get("dialogue",{}).get("hi",{}).get("choices",[]) == [{"next":"hi"}], "remove a choice beside one written without a label")
+	var forward = compile_text(blank(), "Add a pickup named Case at (2, 2) for 1 Fuse Cell\nAdd a key named Fuse Cell")
+	expect(forward.get("props",{}).get("case",{}).get("item") == "fuse_cell" and forward.get("items",{}).has("fuse_cell"), "a display name used before creation resolves to the ID creation gives it")
+	var explicit = compile_text(blank(), "Add a pickup named Case at (2, 2) for 1 [Fuse_X]\nAdd a key named Fuse [Fuse_X]")
+	expect(explicit.get("props",{}).get("case",{}).get("item") == "Fuse_X", "an explicit ID used before creation keeps its spelling")

@@ -280,6 +280,25 @@ static func added_copied_deleted(view:Dictionary,found:Dictionary,w:Dictionary)-
 			result.notes.append("%s has a script. Grove does not store scripts, so it stays in the Godot view only."%key)
 	return result
 
+# A room shell patch also moves, turns and lifts the room's members
+# (room_group.gd). Apply shells first, and give each edited member of a moved
+# room its full placement as Godot showed it, so the room does not carry the
+# member away from that spot. A null elevation keeps it following the ground.
+static func _rooms_first(ops:Array,w:Dictionary)->Array:
+	var shells=[]
+	var rest=[]
+	for op in ops:
+		if op.table=="props" and RoomGroup.is_room(w.props[op.id]): shells.append(op)
+		else: rest.append(op)
+	var rooms=shells.map(func(op): return op.id)
+	for op in rest:
+		var obj=w[op.table][op.id]
+		if op.table=="props" and obj.get("room_id") in rooms:
+			var value={"pos":obj.pos,"yaw":obj.get("yaw",0),"elevation":obj.get("elevation")}
+			value.merge(op.value,true)
+			op.value=value
+	return shells+rest
+
 # Apply the batch. If Grove refuses it, apply the edits one at a time, keep the
 # ones that pass and note the rest with Grove's reason.
 static func _apply(ops:Array,w:Dictionary,report:Dictionary)->Dictionary:
@@ -339,7 +358,7 @@ static func reconcile(view:Dictionary,db,art,idle:bool,zone:String)->Dictionary:
 		ops.append({"op":"patch","table":edit.table,"id":edit.id,"value":edit.change.value})
 	var changes=added_copied_deleted(view,found,w)
 	report.notes.append_array(changes.notes)
-	var next=_apply(ops+changes.ops,w,report) if ops or changes.ops else w
+	var next=_apply(_rooms_first(ops,w)+changes.ops,w,report) if ops or changes.ops else w
 	var added=changes.copies.filter(func(c): return report.ops.has(c.op)).map(func(c): return c.node)
 	for node in found.copies:
 		if not node in added: node.remove_meta(KEY)

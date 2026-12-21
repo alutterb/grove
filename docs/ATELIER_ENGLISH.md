@@ -26,7 +26,7 @@ Set the trim color of the Echo collection to #b52d44.
 Set the LOD distances of the Echo collection to 6 and 20 meters.
 ```
 
-The collection edit includes Echo 2. Its slot identifies it after a rename.
+Echo 2 keeps its ember design, seed 99 and original viewing distances. Echo 3 gets seed 10. A locked or deleted member keeps its slot from being reassigned during a collection edit. Renaming Echo 3 leaves its slot intact too.
 
 ## Choose the object and its shape
 
@@ -46,7 +46,7 @@ Use `radio`, `cabinet` or `potted plant` for one object, and `radios`, `cabinets
 | `Make Echo 2 a potted plant.` | Replace its shape. Keep the ID, placement, collection, seed, palette and linked game rules. |
 | `Set the asset seed of it to 1.` | Revise the selected design. You can also use the exact ID, such as `props.echo_2`. |
 | `Resize Echo 2 to 1 by 1.2 by 0.5 meters.` | Set width, height and depth. A later seed or shape change keeps nondefault dimensions. |
-| `Give all generated assets the forest palette.` | Set the palette on each generated asset. |
+| `Give all generated assets the forest palette.` | Change all unlocked assets from these three families, including individual objects across zones. Ordinary props keep their designs. |
 | `Give all generated assets LOD distances of 5 and 15 meters.` | Change the two display thresholds across unlocked generated assets. |
 
 Any ordinary solid prop can receive one of these shapes. For example, `Make Click a radio.` keeps an existing console named Click connected to its goal. Pickups, portals, bridges and buildings use specialized collision and cannot receive these meshes. Replacing an imported mesh removes its embedded geometry and source receipt from that prop. Keep the original file.
@@ -70,7 +70,7 @@ Set the light color of Linden to #fff0c9.
 - Each collection member has its own ID.
 - Defaults are seed 0, lagoon, 2.5 meters between centers, enough columns for a roughly square grid, and [distance detail](LOD.md) thresholds at 10 and 30 meters. Without coordinates, Grove chooses the first available grid point for the anchor.
 - Spacing sets the distance between centers. Grove keeps overlaps.
-- The seed increases by one per slot.
-- The lock field stays on the record. Explicit changes and collection edits can still update that record.
+- The seed increases by one per slot. A world-wide seed change instead numbers every generated asset in sorted object-ID order, skipping locked designs while reserving their place in that order.
+- A design lock protects the recipe. The object can still move or be removed. Portable material and collision assignments are part of its protected recipe. Use full editing for collections and project-wide changes. [Focused editing](FOCUSED_EDITING.md) handles one object at a time.
 
 Run `godot --headless --fixed-fps 60 --script tests/atelier_english_test.gd` to check example syntax, group and selection scope, locks, identity, size overrides and invalid requests in private worlds.

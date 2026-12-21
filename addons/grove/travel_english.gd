@@ -6,14 +6,16 @@ const Levels=preload("res://runtime/levels.gd")
 
 static func surface(c,label:String,point:Array=[])->Dictionary:
 	var p=c._get_record(c._find(["props"],label))
-	if p.get("kind")!="level":
+	if p.get("kind")!="level" or not p.get("level") is Dictionary or p.level.get("shape") not in Levels.SHAPES:
 		c._fail("Choose a walkable surface, such as a room, landing or ramp.")
 		return {}
-	var pos=point.duplicate() if point else p.pos.duplicate()
-	var y=Levels.height_at(p,Vector2(pos[0],pos[1]))
+	var at=p.merged({"pos":[0,0],"zone":c.draft.get("start"),"elevation":0})
+	at.level={"width":10,"depth":8,"rise":4}.merged(p.level,true)
+	var pos=point.duplicate() if point else at.pos.duplicate()
+	var y=Levels.height_at(at,Vector2(pos[0],pos[1]))
 	if not is_finite(y):
-		return {"pos":pos,"zone":p.zone,"elevation":p.get("elevation",0)}
-	return {"pos":pos,"zone":p.zone,"elevation":y}
+		return {"pos":pos,"zone":at.zone,"elevation":at.elevation}
+	return {"pos":pos,"zone":at.zone,"elevation":y}
 
 static func spawn(c,s:String)->bool:
 	if not (" on " in s.to_lower() or " onto " in s.to_lower()):return false

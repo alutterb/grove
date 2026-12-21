@@ -154,6 +154,7 @@ static func _revise(c,label:String,field:String,value):
 		refs.append(c._find(["props"],label))
 		if c.issue: return
 	var changed=0
+	var locked=0
 	for index in refs.size():
 		var ref=refs[index]
 		var prop=c._get_record(ref)
@@ -161,6 +162,12 @@ static func _revise(c,label:String,field:String,value):
 		var existing=old.get("profile")=="atelier"
 		if not existing and field!="kind":
 			c._fail("Choose a generated asset or a custom design first.")
+			return
+		if existing and old.get("locked")==true and field!="locked":
+			if group:
+				locked+=1
+				continue
+			c._fail("Unlock the design of "+str(prop.get("name",ref.id))+" before revising it.")
 			return
 		var patch={}
 		var mesh=old.duplicate(true)
@@ -203,7 +210,7 @@ static func _revise(c,label:String,field:String,value):
 		c._patch(ref,patch)
 		changed+=1
 	if changed==0:
-		c._fail("The selected designs already match that request.")
+		c._fail("All designs are locked. Unlock a design before revising it." if locked==refs.size() else "The selected designs already match that request.")
 
 static func parse(c,s:String)->bool:
 	var m=c._match("(?:"+c.ADD+"|generate (?:(?:a|an) )?)(?:(?:family|collection|set) of )?(?:([0-9]+|"+"|".join(CARDINALS)+") )?(?:("+"|".join(Atelier.PALETTES.keys())+") )?("+FAMILIES+")( .*)?",s)
