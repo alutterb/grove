@@ -1,7 +1,6 @@
 no_ci: true
 commands:
   test: |
-    godot --headless --import --path . &&
     report=$(mktemp) &&
     trap 'rm -f "$report"' EXIT &&
     python3 tools/verify_parallel.py --jobs 1 --report "$report"
