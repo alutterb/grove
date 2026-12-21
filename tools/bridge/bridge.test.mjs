@@ -105,7 +105,6 @@ test('hosted providers stream thinking and reply rows and report their own error
   assert.deepEqual(await noKey.json(),{error:'Gemini: no key'})
   assert.equal((await post('/api/other/plan',{})).status,404)
   assert.equal((await post('/api/claude/plan',{model:' '})).status,400)
-  assert.equal((await post('/api/claude/plan',{system:'x'.repeat(8001)})).status,400)
   assert.deepEqual(await (await post('/api/claude/plan',{})).json(),{raw:'{"text":"Open"}'})
   const streamed = await post('/api/claude/plan',{stream:true})
   assert.match(streamed.headers.get('content-type'),/^application\/x-ndjson/)
@@ -119,4 +118,35 @@ test('hosted providers stream thinking and reply rows and report their own error
   assert.deepEqual(calls[0],{model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing',effort:undefined})
   await post('/api/claude/plan',{effort:'high'})
   assert.equal(calls.at(-1).effort,'high')
+  const prompt = 'x'.repeat(300000)
+  const system = 'y'.repeat(9000)
+  assert.equal((await post('/api/claude/plan',{prompt,system})).status,200)
+  assert.equal(calls.at(-1).prompt,prompt)
+  assert.equal(calls.at(-1).system,system)
+})
+
+test('closing the editor request cancels a silent hosted plan', {timeout:5000}, async t => {
+  const started = Promise.withResolvers()
+  const stopped = Promise.withResolvers()
+  const claude = {
+    async plan(model, prompt, signal) {
+      started.resolve()
+      await once(signal, 'abort')
+      stopped.resolve()
+    }
+  }
+  const server = serve([], {claude})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const controller = new AbortController()
+  const request = fetch('http://127.0.0.1:'+server.address().port+'/api/claude/plan', {
+    method:'POST', signal:controller.signal,
+    headers:{'x-grove-client':'editor','content-type':'application/json'},
+    body:JSON.stringify({model:'test',system:'Write',prompt:'Build the island.'})
+  })
+  await started.promise
+  controller.abort()
+  await assert.rejects(request,{name:'AbortError'})
+  await stopped.promise
 })

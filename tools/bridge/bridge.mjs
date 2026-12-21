@@ -7,11 +7,10 @@ import { loadGGUFs } from './gguf.mjs'
 import * as claude from './claude.mjs'
 import * as gemini from './gemini.mjs'
 
-const maxBytes = 256 * 1024
 function serve(models, providers = {}) {
   const registry = new Map(models.map(model => [model.name, model]))
   if (registry.size !== models.length) throw Error('Supply unique GGUF filenames.')
-  return createServer({ requestTimeout: 10000, headersTimeout: 6000 }, async (req, res) => {
+  return createServer({ requestTimeout: 0, headersTimeout: 6000 }, async (req, res) => {
     function start(status, type) {
       res.writeHead(status, {
         'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
@@ -47,7 +46,7 @@ function serve(models, providers = {}) {
       let n = 0
       for await (const chunk of req.iterator({destroyOnReturn:false})) {
         n += chunk.length
-        if (n > maxBytes) return fail(413, 'Request exceeds 256 KiB.')
+        if (!provider && n > 256 * 1024) return fail(413, 'Request exceeds 256 KiB.')
         chunks.push(chunk)
       }
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -56,11 +55,11 @@ function serve(models, providers = {}) {
     if (!provider && !registry.has(model)) return fail(400, 'Unknown model. Use the filename of a loaded GGUF.')
     if (provider && (typeof model !== 'string' || !model.trim())) return fail(400, 'Choose a model.')
     if (typeof prompt !== 'string' || !prompt.trim() || typeof system !== 'string' ||
-        !system.trim() || system.length > 8000)
+        !system.trim() || (!provider && system.length > 8000))
       return fail(400, 'Check your model prompt and instructions.')
     const abort = new AbortController()
     res.once('close', () => abort.abort())
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(175000)])
+    const signal = provider ? abort.signal : AbortSignal.any([abort.signal, AbortSignal.timeout(175000)])
     // Keep normal JSON errors until the first token. Once streaming, end
     // with exactly one raw result or error record, even if generation fails.
     // Reply text arrives as {delta} rows, reasoning summaries as {thinking} rows.
@@ -77,7 +76,7 @@ function serve(models, providers = {}) {
         : await registry.get(model).plan(prompt, signal, system, onTextChunk)
       send(200, {raw})
     } catch (e) {
-      if (provider) return fail(502, signal.aborted ? 'The model timed out. Try a shorter request.' : provider.problem(e))
+      if (provider) return fail(502, provider.problem(e))
       const context = e.message?.includes('local context')
       fail(422, context ? 'Prompt exceeds 6,000 tokens. Select a single object or shorten the request.' :
         'Model failed or busy. Retry with a shorter request.')

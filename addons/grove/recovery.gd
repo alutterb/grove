@@ -10,6 +10,7 @@ const SceneArt=preload("res://runtime/scene_art.gd")
 const LIMIT=5
 const MAX_CHECKS=16384
 const MAX_META=8192
+const MAX_SCENES=128*1024*1024
 const FORMAT="Grove backup 1"
 const REASONS=["World edit","Checks edit","Before restore","Import","Export replacement"]
 const STALE="Files changed since review. Refresh backups before continuing."
@@ -129,14 +130,14 @@ static func _read(path:String,id:String,include_data=false)->Dictionary:
 	if not _id(id):return damaged
 	var file=folder(path).path_join(id)
 	var fp=FileAccess.open(file,FileAccess.READ) if _plain(file) else null
-	if not fp or fp.get_length()<4 or fp.get_length()>2*Parts.MAX_TOTAL+MAX_META+MAX_CHECKS+4:return damaged
+	if not fp or fp.get_length()<4:return damaged
 	var total=fp.get_length()
 	if FileAccess.get_sha256(file)!=id.substr(17,64):return damaged
 	var bytes=fp.get_32()
 	if bytes<2 or bytes>MAX_META or bytes+4>total:return damaged
 	var meta=Parts._decode(fp.get_buffer(bytes).get_string_from_utf8()).get("data",{})
 	if meta.get("format")!=FORMAT or not Parts._hex(meta.get("revision")) or not meta.get("title") is String or not meta.get("time") is String or meta.get("reason") not in REASONS:return damaged
-	if not Parts._integer(meta.get("size"),1,Parts.MAX_FILE) or not Parts._integer(meta.get("checks"),-1,MAX_CHECKS):return damaged
+	if not Parts._integer(meta.get("size"),1,total) or not Parts._integer(meta.get("checks"),-1,MAX_CHECKS):return damaged
 	if fp.get_position()+int(meta.size)+maxi(0,int(meta.checks))>total:return damaged
 	var result={"id":id,"title":meta.title,"time":meta.time,"revision":meta.revision,"checks":meta.checks>=0,"reason":meta.reason,"contents":str(meta.get("contents","")),"error":""}
 	if not include_data:return result
@@ -145,7 +146,7 @@ static func _read(path:String,id:String,include_data=false)->Dictionary:
 	var parsed=Parts._decode(raw)
 	if parsed.has("error"):return damaged
 	var head=parsed.data
-	if head.has("format") and Parts._header(head,int(meta.size))!="":return damaged
+	if head.has("format") and Parts._header(head)!="":return damaged
 	result.raw=raw
 	result.text=null
 	if result.checks:
@@ -154,7 +155,7 @@ static func _read(path:String,id:String,include_data=false)->Dictionary:
 		if data.has(0) or data!=result.text.to_utf8_buffer():return damaged
 	result.blobs={}
 	for page in _pages(head):
-		if fp.get_position()+int(page.bytes)>total:return damaged
+		if page.bytes>total-fp.get_position():return damaged
 		var data=fp.get_buffer(int(page.bytes))
 		if Parts._sha(data)!=page.sha:return damaged
 		result.blobs[page.sha]=data
@@ -192,7 +193,7 @@ static func capture(path:String,expected:String,reason="World edit")->String:
 	if not parent or parent.is_link(dir.get_file()):return BLOCKED+"Unsafe backup directory."
 	if not DirAccess.dir_exists_absolute(dir) and DirAccess.make_dir_absolute(dir)!=OK:return BLOCKED+"Cannot create the backup directory."
 	var raw=FileAccess.get_file_as_bytes(path)
-	if raw.size()>Parts.MAX_FILE or Parts._sha(raw)!=expected:return Parts.WRONG_REVISION
+	if Parts._sha(raw)!=expected:return Parts.WRONG_REVISION
 	var ids=_entries(path)
 	if ids and _read(path,ids[0]).revision==expected:
 		var latest=_read(path,ids[0],true)
@@ -230,7 +231,7 @@ static func capture(path:String,expected:String,reason="World edit")->String:
 		if not ok or not FileAccess.file_exists(SceneArt.path(sha)):continue
 		var data=FileAccess.get_file_as_bytes(SceneArt.path(sha))
 		if Parts._sha(data)!=sha:continue
-		if total+data.size()>Parts.MAX_TOTAL:break
+		if total+data.size()>MAX_SCENES:break
 		total+=data.size()
 		ok=fp.store_32(data.size()) and fp.store_buffer(data)
 	fp.flush()

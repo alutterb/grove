@@ -4,7 +4,6 @@ extends RefCounted
 ## The persisted registration contains no OAuth tokens, prompt or email.
 const P=preload("res://addons/grove/plan_protocol.gd")
 const REG="user://grove_registration.cfg"
-const MAX_REPLY_MIB=4
 var _transport=preload("res://addons/grove/model_http.gd").new()
 var enabled=false
 var selected=""
@@ -83,17 +82,11 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	if url.ends_with("/responses"):
 		headers.append("Accept: text/event-stream")
 		reader=P.Completion.new(node.text_delta.emit,node.thinking_delta.emit)
-	var timeout=150 if reader else 25
-	var reply=await _transport.request(node,url,headers,payload,timeout,MAX_REPLY_MIB*1024*1024,reader)
+	var reply=await _transport.request(node,url,headers,payload,0,-1,reader)
 	if reply[0]!=HTTPRequest.RESULT_SUCCESS:
 		var status=reply[1] if reply.size()>1 else 0
 		var msg="The connection to ChatGPT dropped before the reply finished."
 		match reply[0]:
-			HTTPRequest.RESULT_TIMEOUT:
-				if not reader:msg="The ChatGPT account request timed out after %d seconds."%timeout
-				elif status:msg="Grove waited %d seconds for more data from ChatGPT."%timeout
-				else:msg="Grove waited %d seconds for ChatGPT to start replying."%timeout
-			HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:msg="The ChatGPT reply exceeded Grove's %d MiB limit."%MAX_REPLY_MIB
 			HTTPRequest.RESULT_CANT_RESOLVE:msg="Grove could not resolve the ChatGPT server address."
 			HTTPRequest.RESULT_CANT_CONNECT:msg="Grove could not connect to the ChatGPT server."
 			HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:msg="Grove could not establish a secure connection to ChatGPT."

@@ -49,7 +49,7 @@ Try the included [Armillary sample](../examples/assets/README.md) with `Add an a
 
 In Blender, join the intended static parts into one mesh, export just that mesh as GLB 2.0, keep its UVs, and disable animation, cameras, lights and compression. Use a single scene with one root mesh node. Each material group must be a triangle list. The reader accepts indexed or non-indexed data, float32 positions, optional float32 UV0 and unsigned 8-, 16- or 32-bit indices. Missing UVs use per-triangle fallback coordinates. One static matrix or translation, rotation and scale is supported, including mirrored transforms.
 
-- Limits are 8 MiB per GLB, 1 MiB for its JSON manifest, 64 primitive groups, 24,576 source vertices and 8,192 triangles. Embedded geometry on every instance counts toward the 16 MiB flat file limit or 128 MiB [partitioned revision budget](PARTITION_STORE.md). Each page has a hard 16 MiB limit.
+- Limits are 8 MiB per GLB, 1 MiB for its JSON manifest, 64 primitive groups, 24,576 source vertices and 8,192 triangles. Each instance stores its geometry in the world file or a [partition page](PARTITION_STORE.md).
 - External references, extensions, extra scenes, hierarchy, morphs, skins, sparse data and animation are rejected. The reader uses only embedded geometry and solid base color factors. It skips images, authored normals, material textures and shader effects. Apply a Grove finish for procedural material maps.
 - Geometry must span all three axes. Out-of-range dimensions are rescaled uniformly where possible. Very flat models, degenerate triangles, out-of-range indices, incorrect data lengths and nonfinite coordinates are rejected. Ground placement is centered on the base of the fitted bounds.
 

@@ -34,7 +34,7 @@ Each accepted trace plays back from a fresh state. A SHA-256 digest checks the f
 
 ## Bounds and interpretation
 
-Choose 1–256 sessions of 1–512 steps, at most 16,384 steps total, and a seed from 0 to 999,999,999. Single-file inputs and briefs are capped at 16 MiB. [Partitioned projects](PARTITION_TOOLS.md) can use up to 128 MiB. Exported fixtures retain a separate 32 MiB limit. Preserve the JSON field order for exact actor update order and use the same Godot and Grove revisions for deterministic comparisons.
+Choose 1–256 sessions of 1–512 steps, at most 16,384 steps total, and a seed from 0 to 999,999,999. Exported fixtures retain a separate 32 MiB limit. Preserve the JSON field order for exact actor update order and use the same Godot and Grove revisions for deterministic comparisons.
 
 The simulation treats every location in the current region as reachable and every actor there as active. Only wait actions advance time. Hits exercise logical combat and rewards. Movement, aiming, enemy retaliation, rendering, disk saves, custom point allocation and player skill require separate tests. Coverage counts can show an unvisited region, but random sampling cannot prove a route is impossible. Use the campaign audit for dependency analysis and the controller walkthrough for physical routes.
 

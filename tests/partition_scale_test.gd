@@ -1,5 +1,5 @@
 extends SceneTree
-## Build a fresh, playable survey larger than the single-file limit. The optional
+## Build a fresh, playable survey larger than 16 MiB. The optional
 ## --example NAME argument writes a portable copy in a new project subdirectory.
 const Game = preload("res://runtime/game.gd")
 const Store = preload("res://addons/grove/workspace.gd")
@@ -128,13 +128,20 @@ func _author()->bool:
 	var flat = w.duplicate()
 	flat.erase("partition")
 	stats["flat_compact_bytes"] = JSON.stringify(flat,"",true,true).to_utf8_buffer().size()
-	if not _expect(stats.flat_compact_bytes>16*MIB and Store.verify(flat).has("error"),"Flat design exceeds the legacy bound"): return false
-	flat = {}
+	if not _expect(stats.flat_compact_bytes>16*MIB and Store.verify(flat).has("world"),"Large single-file draft"): return false
 	var db = Store.new(fixture)
-	var err = Store.export_world(Store.blank(),fixture)
-	if not _expect(err.is_empty(),err): return false
+	var err = Store.export_world(flat,fixture)
+	if not _expect(not err,err): return false
 	err = db.open()
-	if not _expect(err.is_empty(),err): return false
+	if not _expect(not err,err): return false
+	if not _expect(db.world.props.size()==flat.props.size() and db.world.props[EDITED].text==_chart(47,0),"Reopen a large single-file draft"): return false
+	flat = {}
+	err = db.commit(Store.blank(),db.revision)
+	if not _expect(not err,err): return false
+	err = db.travel(true)
+	if not _expect(not err and db.world.props.has(EDITED),"Undo a replacement of the large game. "+err): return false
+	err = db.travel(false)
+	if not _expect(not err,err): return false
 	var start = Time.get_ticks_msec()
 	err = db.commit(w,db.revision)
 	if not _expect(err.is_empty(),err): return false

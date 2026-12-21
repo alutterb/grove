@@ -103,7 +103,7 @@ func combat():
 	check(result.repairs.is_empty() and result.routes.has("goal.clear") and result.routes.has("yard_job.done"),"Every goal and quest stage reachable")
 
 # A game beyond one reply's old limit: 24 chained zones and 263 operations
-# over 11 replies. Each reply stays at 25 operations, as the prompt asks.
+# over 11 replies of up to 25 operations.
 func open_world():
 	var ops = [{"op":"project","value":{"title":"Island Chain","theme":{"mood":"cozy","graphics":"pixel","voice":"warm","notes":""}}}]
 	for i in 24:
@@ -127,7 +127,7 @@ func open_world():
 	for start in range(0,ops.size(),25):
 		replies.append({"ops":ops.slice(start,start+25),"next":"Keep adding islands."})
 	replies.back().erase("next")
-	check(ops.size()>256 and replies.size()==11,"Fixture exceeds one reply's 256-operation cap")
+	check(ops.size()>256 and replies.size()==11,"Fixture exceeds the old 256-operation cap")
 	var replies_in = Replies.new(replies)
 	var result = await draft("Small islands joined by ferries, a shell to find on each.",replies_in)
 	if not check(result.has("world"),"Large game. "+str(result.get("error",""))): return
@@ -154,7 +154,7 @@ func stops():
 	var huge = {"ops":[]}
 	for i in 257: huge.ops.append({"op":"put","table":"items","id":"coin_%d"%i,"value":{"name":"Coin","kind":"misc"}})
 	result = await draft("Coins.",Replies.new([huge]))
-	check("1–256 operations" in result.get("error",""),"One reply still holds at most 256 operations")
+	check(result.get("world",{}).get("items",{}).size()==257,"One reply can exceed 256 edits")
 	var full = []
 	for reply in 26:
 		full.append({"next":"More coins.","ops":[]})
@@ -180,13 +180,14 @@ func stops():
 		check(cancel_in.prompts.size()==3 and result.repairs.has("Cancelled during reply 3. Grove kept the replies before it.") and not result.repairs.any(func(note):return "failed" in note),"Cancel is not reported as a failed reply")
 	result = await draft("A house.",Replies.new([first]),func():return true)
 	check(result.get("error")=="Cancelled.","Cancel during the first reply builds nothing")
-	var m = Model.new()
-	check(m.reply_limit()==25,"GGUF bridge and Ollama use 25-operation replies")
-	m.api_provider = "claude"
-	check(m.reply_limit()==64,"Hosted providers use 64-operation replies")
-	m.api_provider = ""
-	m.plan_account.enabled = true
-	check(m.reply_limit()==64,"ChatGPT (Astra) uses 64-operation replies")
+	var crowded = {"ops":[]}
+	for i in 12:
+		crowded.ops.append({"op":"put","table":"items","id":"seal_%d"%i,"value":{"name":"Seal","kind":"key"}})
+		crowded.ops.append({"op":"put","table":"props","id":"cache_%d"%i,"value":{"name":"Cache","kind":"pickup","item":"seal_%d"%i,"zone":"main","pos":[i*3,0]}})
+	crowded.ops.append({"op":"put","table":"goals","id":"all_seals","value":{"name":"All seals","steps":[{"on":"enter","target":"main","label":"Return"}],"requires":{"items":{}}}})
+	for i in 12: crowded.ops.back().value.requires.items["seal_%d"%i]=1
+	result = await draft("A vault.",Replies.new([crowded]))
+	check(result.get("world",{}).get("props",{}).size()==12 and result.repairs.any(func(note):return "search limit" in note),"Incomplete route search reports and retains the whole game")
 	var lost = {"missing":["Day and night","Day and night"],"ops":[
 		{"op":"put","table":"props","id":"lever","value":{"name":"Lever","zone":"main","kind":"console","pos":[3,3],"requires":{"flags":{"never":true}}}},
 		{"op":"put","table":"goals","id":"pull","value":{"name":"Pull the lever","requires":{"flags":{"never":true}},"steps":[{"on":"interact","target":"lever","label":"Pull it"}]}}]}
@@ -194,4 +195,4 @@ func stops():
 	check(result.has("world") and result.game.missing==["Day and night"],"Missing parts are listed once")
 	check(result.repairs.any(func(note):return "no way to reach goal.pull" in note),"An unreachable goal is a review note, not a failure")
 	result = await draft("A tower.",Replies.new([{"question":"How many floors?"}]))
-	check("1–256 operations" in result.get("error",""),"A reply without ops is refused")
+	check("nonempty ops array" in result.get("error",""),"A reply without ops is refused")

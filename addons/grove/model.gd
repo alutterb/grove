@@ -122,8 +122,10 @@ static func _permitted(permissions:Array, table:String, field:String) -> bool:
 static func authorize(plan:Dictionary, role:String) -> String:
 	var cfg = _config(role)
 	if cfg.has("error"): return cfg.error
-	if not Store.valid_plan(plan,256):
-		return "Expected a JSON object containing 1–256 operations in ops."
+	if not Store.valid_plan(plan):
+		return "Expected a JSON object with a nonempty ops array."
+	if role!="general" and plan.ops.size()>256:
+		return "A specialist can return up to 256 operations."
 	var allowed = cfg.permissions
 	for op in plan.ops:
 		if not op is Dictionary or not op.get("op") in ["put","patch","remove","project"]:
@@ -217,17 +219,17 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 			var row = [t,key,Production.public_record(r)]
 			var named = short.contains(str(key).replace("_"," ")) or short.contains(str(key)) or (not label.is_empty() and short.contains(label.to_lower()))
 			if named or focus_json.contains('"' + str(key) + '"'):
-				if explicit.size() < 40: explicit.append(row)
+				if scope.has("game") or explicit.size() < 40: explicit.append(row)
 				else: more_ids.append([t,key])
 			elif r.get("zone","") == zone or (t == "zones" and key == zone):
-				if local.size() < 40: local.append(row)
+				if scope.has("game") or local.size() < 40: local.append(row)
 				else: nearby_ids.append([t,key])
 			else: more_ids.append([t,key])
 	var details = []
 	var used = 0
 	for r in explicit + local:
 		var size = JSON.stringify(r).length()
-		if size + used > 8200:
+		if not scope.has("game") and size + used > 8200:
 			nearby_ids.append([r[0],r[1]])
 			continue
 		details.append(r)
@@ -235,8 +237,9 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 	var context = {
 		"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
 		"spawn":w.get("spawn",[]),"modules":w.get("modules","automatic"),"focus":focus,"active_zone":zone,
-		"relevant_records":details,"other_ids":(nearby_ids+more_ids).slice(0,80)
+		"relevant_records":details,"other_ids":nearby_ids+more_ids
 	}
+	if not scope.has("game"): context.other_ids=context.other_ids.slice(0,80)
 	if w.has("lore"): context.facts=Lore.context(w,text,scope)
 	for key in ["saves","localization","spawn_elevation"]:
 		if w.has(key): context[key]=w[key]
@@ -349,8 +352,6 @@ Allowed permissions override all examples and schemas above: %s.
 		task+="Optional fields on actors: rig, voice. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
 		if scope.get("single_object",false)==true:
 			task+=("Change only %s/%s, or create one new prop.\n" % [focus.table,focus.id]) if focus else "Create one new prop.\n"
-		elif not scope.has("game"):
-			task+="You have at most 256 operations, so build the most important parts first.\n"
 		if "scripts" in cfg.permissions and not scope.get("single_object",false): task+=ScriptParse.GUIDE
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
@@ -533,7 +534,14 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var failure = {"error":"Check the local Grove bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
 	var reader = LocalReply.new(url.begins_with(BRIDGE),text_delta.emit,thinking_delta.emit) if body.get("stream",false) else null
 	var payload = "" if body.is_empty() else JSON.stringify(body)
-	var res = await _transport.request(self,url,headers,payload,6 if body.is_empty() else 180,2097152,reader)
+	var timeout = 6 if body.is_empty() else 180
+	var limit = 2097152
+	if api_provider and not body.is_empty():
+		timeout = 0
+		limit = -1
+	var res = await _transport.request(self,url,headers,payload,timeout,limit,reader)
+	if res[0]==HTTPRequest.RESULT_CONNECTION_ERROR and api_provider:
+		return {"error":"The connection to the Grove bridge dropped before the reply finished."}
 	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The model timed out. Try a shorter request."}
 	if res[0] != HTTPRequest.RESULT_SUCCESS: return failure
 	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
@@ -597,11 +605,6 @@ func cancel_request():
 	if plan_account.enabled:plan_account.cancel_request()
 	else:_transport.cancel_request()
 
-# Operations the general model may return per reply. 25 (about 1,500 output
-# tokens) fits the GGUF bridge's 1,840-token and Ollama's 4,096-token budgets.
-func reply_limit() -> int:
-	return 64 if plan_account.enabled or api_provider else 25
-
 static func revision_query(query:String,review:Dictionary) -> String:
 	if not review.has("proposal"): return query
 	query += "\nCurrent proposal (JSON data): " + review.proposal
@@ -612,7 +615,7 @@ static func revision_query(query:String,review:Dictionary) -> String:
 func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_override:String="",review:Dictionary={}) -> Dictionary:
 	if _busy: return {"error":"Wait for the current model request."}
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
-	if text.strip_edges().is_empty() or text.length() > 16000: return {"error":"Write a request of 1 to 16,000 characters."}
+	if text.strip_edges().is_empty(): return {"error":"Write a request first."}
 	if role == "auto":
 		var named = named_role(text)
 		role = named.role

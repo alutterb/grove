@@ -63,7 +63,7 @@ Only the lowercase tokens shown here are expanded. A lore binding such as `"Entr
 
 ## Keep large changes reviewable
 
-- The existing editor limit is 2,048 operations per proposal. A single instruction can use several operations. For example, creating a line for an actor can also patch its dialogue link.
+- The English compiler accepts up to 2,048 edits per proposal. A single instruction can use several operations. For example, creating a line for an actor can also patch its dialogue link.
 - **English** accepts up to 2,048 expanded instruction lines, 8,192 characters per line and 131,072 characters overall. **Brief** retains its 32,768-character, 128-sentence and four-route-instruction limits. Both use the same English expansion.
 - Instructions use the latest draft. A duplicate ID, unknown destination, incomplete block or invalid edit fails the proposal without publishing a partial batch. English errors identify the original source line and repeat value when the compiler reports the issue on a specific line.
 - Use exact paths such as `zones.room{n}` and `props.marker{n}` to avoid scanning large tables by display name. Keep transformations and attachments in independent revisions if you want separate undo steps.

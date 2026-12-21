@@ -1,9 +1,8 @@
 @tool
 extends RefCounted
-## Format streamed model thinking and partial JSON proposals into a compact
-## readable view. Presentation only; never applies or validates proposals.
+## Format streamed thinking and partial edits for display only.
+## The model adapter receives and validates the entire reply.
 const Review = preload("res://addons/grove/change_review.gd")
-const THINKING_CAP = 420
 const COLOR_SOFT = "#a2b5be"
 const COLOR_MINT = "#87e4c2"
 const COLOR_TEXT = "#edf3f1"
@@ -11,6 +10,7 @@ const COLOR_TEXT = "#edf3f1"
 var _label:RichTextLabel
 var _thinking := ""
 var _raw := ""
+var _edits := PackedStringArray()
 var _done := false
 var _before:Dictionary = {}
 var _focus:Dictionary = {}
@@ -38,6 +38,7 @@ func attach(label:RichTextLabel):
 func clear():
 	_thinking = ""
 	_raw = ""
+	_edits.clear()
 	_done = false
 	_before = {}
 	_focus = {}
@@ -47,22 +48,19 @@ func clear():
 
 func add_thinking(delta:String):
 	if not delta: return
-	if _done:
-		_thinking = ""
-		_raw = ""
-		_done = false
+	if _done: clear()
+	# Redrawing megabytes of reasoning for each token stalls the editor.
+	# Keep scrollback in this pane independent of the response buffer.
 	_thinking += delta
+	if _thinking.length()>8192:
+		_thinking = "…"+_thinking.right(8191)
 	_render()
 
 func add_text(delta:String,before:Dictionary={},focus:Dictionary={}):
 	if not delta: return
 	if _done:
-		if "{" in delta:
-			_thinking = ""
-			_raw = ""
-			_done = false
-		else:
-			return
+		if "{" not in delta: return
+		clear()
 	_before = before
 	_focus = focus
 	_raw += delta
@@ -71,10 +69,17 @@ func add_text(delta:String,before:Dictionary={},focus:Dictionary={}):
 func _render():
 	var parsed := scan_partial(_raw)
 	_done = parsed.closed
+	if parsed.has("tail"):
+		# Only the current operation can still change. Keep the finished
+		# lines, so the next token doesn't reparse the whole game.
+		_raw = parsed.tail
+		_edits.append_array(Review.lines(parsed.doc.ops.slice(0,parsed.complete),_before))
+		parsed.doc.ops = parsed.doc.ops.slice(parsed.complete)
 	var groups := Review.proposal(parsed.doc,_before,_focus)
+	if _edits: groups.edits = _edits + groups.edits
 	var markup := format(_thinking,groups,not _raw.strip_edges().is_empty())
 	if not is_instance_valid(_label): return
-	if markup.is_empty(): return
+	if markup.is_empty() or _label.text==markup: return
 	_label.text = markup
 	_label.show()
 
@@ -86,12 +91,7 @@ static func _trim_thinking(text:String)->String:
 	for raw_line in text.replace("\r\n","\n").replace("\r","\n").split("\n"):
 		var clean := raw_line.strip_edges()
 		if clean: lines.append(clean)
-	var joined := "\n".join(lines)
-	if joined.length() <= THINKING_CAP: return joined
-	var tail := joined.right(THINKING_CAP)
-	var cut := tail.find(" ")
-	if cut > 0 and cut < 40: tail = tail.substr(cut + 1)
-	return "…" + tail
+	return "\n".join(lines)
 
 static func format(thinking:String,groups:Dictionary,has_text:bool)->String:
 	var sections := PackedStringArray()
@@ -238,5 +238,13 @@ static func scan_partial(raw:String)->Dictionary:
 		out.append(frames[k].close)
 	var doc := JSON.new()
 	if doc.parse(out.get_string_from_utf8()) == OK and doc.data is Dictionary:
+		# A comma in the top-level ops array ends a complete operation.
+		# Use the scanner's byte offset, even when text contains commas or braces.
+		if frames.size()>=2 and doc.data.get("ops") is Array and doc.data.keys().back()=="ops":
+			var array = frames[1]
+			if array.close==93 and array.cut<n and buf[array.cut]==44:
+				var complete = doc.data.ops.size()-int(array.has_value)
+				var tail = '{"ops":['+buf.slice(array.cut+1,n).get_string_from_utf8()
+				return {"doc":doc.data,"closed":false,"tail":tail,"complete":complete}
 		return {"doc":doc.data,"closed":false}
 	return {"doc":{},"closed":false}

@@ -59,6 +59,10 @@ func _protocol():
 	for kind in ["response.failed","response.incomplete","response.cancelled","response.refusal.delta","error","response.completed"]:
 		check(P.completion('data: {"type":"'+kind+'"}\n\n').has("error"),"No partial responses")
 	check(P.completion('data: {"type":"response.output_text.delta","delta":"{}"}\n\ndata: [DONE]\n\n').has("error"),"Missing completion")
+	var stopped=P.completion('data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}\n\n')
+	check("max_output_tokens" in stopped.error,"Name an incomplete response's provider limit")
+	var failed=P.completion('data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"private"}}}\n\n')
+	check("server_error" in failed.error and "private" not in failed.error,"Show the provider code without its private message")
 	check(not P.has_grant("chatgpt.tokens.use.direct.extra resource.invoke"),"No substring permission")
 	check(Plan.problem(429).error.contains("Manage usage"),"Usage action")
 

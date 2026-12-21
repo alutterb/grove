@@ -23,7 +23,7 @@ Choose **Preview → Inspect world partitions** to check the layout. **Apply** s
 - **Keep editing on another computer.** Use **Project → Export current world** in a new, empty directory. Send the exported JSON and the adjacent folder whose name ends in `.json.parts` together. Preserve both names. In the other Grove project choose **Project → Import world or browser Grove JSON** and select the exported JSON. Review the replacement before applying it. Imported geometry travels with its records. Custom voice files or other external dependencies may also need to travel with your project.
 - **Share a playable game.** Choose **Project → Build playable pack**. The Godot pack embeds a runtime manifest, its referenced pages and the required game resources. It excludes retired pages, editor settings, model profiles, author-only lore and theme notes. See [packing and testing](TESTING.md).
 - **Save a milestone.** Commit the manifest and page directory together in version control. Keep a separate copy of your project for recovery. A working directory can contain data from older revisions, including material you later removed. A fresh export contains only the current design.
-- **Return to one file.** Preview `Disable world partitioning`. The formatted single-file design must fit within 16 MiB. If it exceeds the limit, Grove rejects the write and leaves the existing manifest in place.
+- **Return to one file.** Preview `Disable world partitioning`. Click **Apply** to save the records together in one JSON file.
 
 ## What changes after an edit
 
@@ -31,7 +31,7 @@ The editor validates the complete set of records and references. Global tables a
 
 The full workspace holds the complete editable design. The [focused workspace](FOCUSED_EDITING.md) keeps a shared index and a local selection. Its [writer](PAGE_WRITER.md) checks each page in turn. Each partitioned entry in the 24-step undo and redo history keeps only the compact manifest. Grove reconstructs the requested snapshot from its immutable files when you undo or redo. A missing historical page blocks that step without moving the history pointer. Single-file history retains the original in-memory behavior.
 
-A partitioned revision may span up to 128 MiB of serialized data counting the manifest, catalog, index and full records, with at most 65,536 page references. The manifest and every page must individually fit within 16 MiB. An indivisible record may exceed the selected page budget. The budget is a grouping target. It does not split a record. The runtime cache is a separate setting.
+The page budget controls how Grove groups records. A record stays on one page even if it exceeds the budget. You can set the runtime cache size separately.
 
 ## Interrupted writes and recovery
 
@@ -45,6 +45,6 @@ Grove checks the current root revision and every referenced page before committi
 | Both roots need the same missing page | Restore that page from version control or a separate archive. |
 | The writer lock persists after an interrupted process | Close every Grove writer for the project and confirm that no save is in progress before removing the empty `.grove-write` directory. |
 
-Grove retains older page files so prior manifests, undo history and running games can still use them. Historical and interrupted writes can therefore increase disk use beyond the current revision's size limit. To produce a compact copy, export to a new directory and verify it separately. Keep old directories intact while another session or backup relies on them.
+Grove retains older page files so prior manifests, undo history and running games can still use them. These files and interrupted writes can take up extra disk space. To produce a compact copy, export to a new directory and verify it separately. Keep old directories intact while another session or backup relies on them.
 
 Run `python3 tools/verify.py --only partition_store_test` from the project directory to reproduce the storage, interruption, recovery, stale-writer and pack-content checks.

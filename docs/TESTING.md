@@ -11,7 +11,7 @@ python3 tools/verify_parallel.py --jobs 4 --report ../scale10.json
 
 Pass one group name to `--only` (quote names with spaces, such as `"play game pack"` or `"encounter endurance"`). Each group runs in a temporary project copy with its own home directory and sample world, isolating your current `world/game.json`, installed models, Godot cache, saves, and `node_modules`.
 
-`tools/verify.py` discovers `tests/*_test.gd` from the repository. Each test prints a summary containing `checks` and exits zero on success; Godot script errors fail the group even with exit status 0. `--scale` adds large graph, region, and extended encounter trials. `--live writer.gguf artist.gguf` enables live calls against your running [local GGUF bridge](MODELS.md) for model, config, brief, production, campaign, rules, world building, partition, focused editing, rigging, acting, planning, and atlas specialist groups. The default run uses simulated providers; live weights, timings, and GPU results vary by host.
+`tools/verify.py` discovers `tests/*_test.gd` from the repository. Each test prints a summary containing `checks` and exits zero on success; Godot script errors fail the group even with exit status 0. `--scale` adds large graph, region, and extended encounter trials. It also holds a mock ChatGPT stream silent for 152 seconds in `hosted_build_test`. Run `python3 tools/verify.py --only hosted_build_test` for the shorter offline test of both prompt paths, cancellation and replies over 4 MiB. `--live writer.gguf artist.gguf` enables live calls against your running [local GGUF bridge](MODELS.md) for model, config, brief, production, campaign, rules, world building, partition, focused editing, rigging, acting, planning, and atlas specialist groups. The default run uses simulated providers; live weights, timings, and GPU results vary by host.
 
 ## Core UI, streaming, and AI tests
 
@@ -146,7 +146,7 @@ Run `python3 tools/render_checks.py --report fresh-render.json` with a desktop G
 
 ## Runtime limits covered by tests
 
-- Single-file scenes cap at 16 MiB; partitioned revisions cap at 128 MiB including index and manifest.
+- `partition_scale_test` reopens and restores a single-file game over 16 MiB, then checks its partitioned version.
 - Focused editor loads props on demand; full editing loads the entire graph.
 - NPC navigation uses a bounded planar grid search over static footprints and unlocked portals; actors avoid the player and can overlap each other.
 - Inactive actors process up to 512 updates per tick, 64 fresh path searches per tick, and 128 path transitions per update, retaining up to 10 seconds of catch-up elapsed time.

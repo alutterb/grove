@@ -20,7 +20,7 @@ Each setting can be changed independently. Specifying one setting also turns par
 | `Prefetch 2 partition rings.` | 1 ring | 0–4 rings | Read nearby pages ahead of movement. Zero turns off speculative reads. |
 | `Set the page budget to 256 KiB.` | 512 KiB | 64–4,096 KiB | Target an encoded page size. A record stays whole, even if it exceeds the target. One KiB equals 1,024 bytes. |
 | `Show partition stats.` | Hidden | Show or hide | Show the partition monitor during play. `Hide partition stats.` turns it off without changing page settings. |
-| `Disable world partitioning.` | — | — | Return to one document and clear overrides. The candidate must fit the single-file limit before it can replace the project. |
+| `Disable world partitioning.` | — | — | Return to one document and clear overrides. |
 
 To watch page use, add `Show the partition monitor.` or `Show partition stats.` to a brief and play the applied revision. `Hide the partition monitor.` leaves the cache and prefetch settings in place. Hiding the monitor in a single-file world leaves it untouched.
 

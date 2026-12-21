@@ -211,4 +211,4 @@ func focused():
 	check(desk.session.pending and desk.session.pending.edits.keys()==["stall"] and desk.session.pending.edits.stall.name=="Stall","An unnamed focused edit can create one new object while another is selected. "+desk.error)
 	desk._discard()
 	var full_prompt = Studio.Model.prompt("Write a friendly line on the sign.",Store.read_world(path).world,{"table":"props","id":"sign"})
-	check("256 operations" in full_prompt and "Change only props/sign" not in full_prompt,"The full editor's general model may edit several records")
+	check("256 operations" not in full_prompt and "Change only props/sign" not in full_prompt,"The full editor's general model may edit several records")

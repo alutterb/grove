@@ -31,8 +31,6 @@ static func blank() -> Dictionary:
 		"actors":{},"props":{},"enemies":{},"items":{},"factions":{},"quests":{},"dialogue":{}}
 
 static func parse(raw:String) -> Dictionary:
-	if raw.length() > MAX_BYTES or raw.to_utf8_buffer().size() > MAX_BYTES:
-		return {"error":"File exceeds 16 MB."}
 	var reader = JSON.new()
 	if reader.parse(raw) != OK:
 		return {"error":"Invalid JSON at line %d. %s" % [reader.get_error_line(),reader.get_error_message()]}
@@ -104,16 +102,16 @@ static func merge_record(record:Dictionary,tab:String,patch:Dictionary):
 
 # Only the local room compiler adds a PackedStringArray. JSON replies decode
 # to ordinary Arrays and must still contain just the operations.
-static func valid_plan(plan:Dictionary, limit:int) -> bool:
+static func valid_plan(plan:Dictionary) -> bool:
 	if plan.size()!=1 and not (plan.size()==2 and plan.get("room_warnings") is PackedStringArray):
 		return false
-	return plan.get("ops") is Array and not plan.ops.is_empty() and plan.ops.size()<=limit
+	return plan.get("ops") is Array and not plan.ops.is_empty()
 
 static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 	if plan.has("error"):
 		return {"error":str(plan.error)}
-	if not valid_plan(plan,2048):
-		return {"error":"Expected between 1 and 2,048 operations in an ops array."}
+	if not valid_plan(plan):
+		return {"error":"Expected a nonempty ops array."}
 	var w = base.duplicate(true)
 	var n = 0
 	for edit in plan.ops:
@@ -171,8 +169,6 @@ static func verify(w:Dictionary) -> Dictionary:
 	if w.has("partition"):
 		var problem=Parts.check(w)
 		if problem: return {"error":problem}
-	elif JSON.stringify(w).to_utf8_buffer().size() > MAX_BYTES:
-		return {"error":"World file exceeds 16 MiB. Enable world partitioning."}
 	return {"world":w}
 
 static func compare(a:Dictionary,b:Dictionary) -> Array:
@@ -217,8 +213,6 @@ static func _validated_bundle(w:Dictionary) -> Dictionary:
 static func bundle(w:Dictionary) -> Dictionary:
 	if w.has("partition"): return Parts.prepare(w)
 	var raw=encode(w)
-	if raw.to_utf8_buffer().size()>MAX_BYTES:
-		return {"error":"Formatted project exceeds 16 MiB. Enable world partitioning."}
 	return {"raw":raw,"blobs":{}}
 
 static func _install(file_path:String,raw:String,expected:String="") -> String:
