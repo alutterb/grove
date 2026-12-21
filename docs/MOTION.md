@@ -6,7 +6,7 @@ Open the **Grove** tab in Godot 4.8. For more space, open `studio.tscn` and run 
 
 1. In an empty project, choose **Project → Motion study · First Light**. Read the [English instructions](../examples/first_light.brief.txt) and **Apply**. If you already have work in the editor, export it first. Applying the example replaces the open world.
 2. Enter `Compare Ada, Ivo and Sol.` on its own and press **Preview**. All three wave. Sol uses the opposite hand. Choose **Orbit**, try half speed and watch the attachments. Select **Done**.
-3. Enter `Set the triangle budget for Main to 13,000.` and preview. Grove reports the scene is 1,664 triangles over. This proposal changes nothing.
+3. Enter `Set the triangle budget for Main to 13,000.` and preview. **Inspect geometry budgets** shows the scene is 1,664 triangles over. The budget is advisory, so nothing blocks the edit. Choose **Discard**.
 4. Replace the input with the next three lines. Preview, inspect the numbers under **Project → Assets and builds → Inspect geometry budgets**, then **Apply**.
 
 ```text

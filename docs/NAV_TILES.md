@@ -36,8 +36,8 @@ Try `Give Atrium front and back doors` to open a shorter approach. The doors and
 
 | English request | Effect |
 | --- | --- |
-| `Set the walking slope of Main to 25 degrees` | Set the grade limit for the zone's walkers and the player's floor angle. Choose 5–45°. The terrain default is 40°. |
-| `Set clearance to 0.6 meters` | Reserve space on every side of a walker. The project range is 0.4–1.5 m, with 0.45 m by default. |
+| `Set the walking slope of Main to 25 degrees` | Set the grade limit for the zone's walkers and the player's floor angle. The terrain default is 40°. |
+| `Set clearance to 0.6 meters` | Reserve space on every side of a walker. The project default is 0.45 m. |
 | `Set the doorway width of Atrium to 3 meters` | Change the openings in exterior walls and partitions. Leave more than twice the clearance between jambs. |
 | `Disable navigation` | Skip slope and ordinary obstacle checks for simulated walks. Portal conditions still apply. `Enable navigation` restores the checks. |
 

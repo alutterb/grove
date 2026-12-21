@@ -49,7 +49,7 @@ Use `radio`, `cabinet` or `potted plant` for one object, and `radios`, `cabinets
 | `Give all generated assets the forest palette.` | Change all unlocked assets from these three families, including individual objects across zones. Ordinary props keep their designs. |
 | `Give all generated assets LOD distances of 5 and 15 meters.` | Change the two display thresholds across unlocked generated assets. |
 
-Any ordinary solid prop can receive one of these shapes. For example, `Make Click a radio.` keeps an existing console named Click connected to its goal. Pickups, portals, bridges and buildings use specialized collision and cannot receive these meshes. Replacing an imported mesh removes its embedded geometry and source receipt from that prop. Keep the original file.
+Any ordinary solid prop can receive one of these shapes. For example, `Make Click a radio.` keeps an existing console named Click connected to its goal. Replacing an imported mesh removes its embedded geometry and source receipt from that prop. Keep the original file.
 
 ## Direct the colors
 

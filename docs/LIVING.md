@@ -53,7 +53,7 @@ A destination changes where the actor walks and what activity is recorded. “Te
 | --- | --- |
 | `Enable simulation` | Opt into the clock and actor simulation. Defaults include navigation and daylight. Older worlds retain their original behavior until opted in. |
 | `Start the clock at 06:30` | Initial game time, default 08:00. Use 00:00–23:59, `7:45 pm`, `noon` or `midnight`. The setting applies to a new run. |
-| `Set clock rate to 0.5 minutes per second` | Game minutes per real second, from 0 to 60. Default 1. |
+| `Set clock rate to 0.5 minutes per second` | Game minutes per real second. Default 1. |
 | `Freeze time` | Set the clock rate to 0. Actors can still move and react. Set a positive rate to advance time again. |
 | `Disable daylight` | Keep lighting independent of the clock. `Enable daylight` restores the cycle. |
 | `Disable navigation` | Skip ordinary prop avoidance. Portal conditions still apply. `Enable navigation` restores obstacle routing. |

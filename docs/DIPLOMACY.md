@@ -43,19 +43,19 @@ Save in Harbor after the choice and reload. Your route remains open, and Reed st
 
 | Request | Behavior |
 | --- | --- |
-| `Propagate reputation up to 3 hops` | Set the maximum number of links traveled per change, from 1 through 6. The default is 1. |
+| `Propagate reputation up to 3 hops` | Set the maximum number of links traveled per change. The default is 1. |
 | `Share reputation from Tide to Relay by -25%` | Send a signed percentage from one group to another. Each direction has its own link. |
-| `Set Tide's drift to 4 per hour` | Apply a direct change each game hour. Drift and links accept whole numbers from −100 through 100. |
-| `Track relations between Tide and Sun as Coast` | Watch one pair of distinct factions. Each pair can appear once. Up to 64 pairs can be tracked. |
+| `Set Tide's drift to 4 per hour` | Apply a direct change each game hour. |
+| `Track relations between Tide and Sun as Coast` | Watch one pair of distinct factions. |
 | `Set Coast's conflict threshold to 12` | Use the absolute gap between the two standings. The default is 10. |
-| `Set Coast's alliance threshold to 3` | Require both standings to reach this minimum. The default is 5. Both thresholds accept integers from 1 through 1,000,000. |
+| `Set Coast's alliance threshold to 3` | Require both standings to reach this minimum. The default is 5. |
 | `Use treaty as the ceasefire flag for Coast` | While treaty is true, a ceasefire takes precedence. Set it false through a choice or reward to resume the relationship implied by the current scores. |
 | `Clear ceasefire flag for Coast` | Disconnect the override. Keep the flag available for other rules. |
 | `Remove pact Coast` | Stop tracking this pair. Edit gates that still depend on its outputs. |
 | `Clear diplomacy` | Remove all pacts and restore one-hop sharing. Existing links and hourly changes remain. |
 | `Disable factions` | Suspend sharing and hourly changes. Pacts read as neutral. Direct changes still apply. Use `Enable factions` to reactivate. |
 
-An edit enables faction simulation unless you explicitly disabled it. Pair names become lowercase IDs up to 38 characters long, beginning with a letter. Spaces become underscores. Each pair produces four read-only flags. Exactly one is true, in this order of priority.
+An edit enables faction simulation unless you explicitly disabled it. Pair names become lowercase IDs. Spaces become underscores. Each pair produces four read-only flags. Exactly one is true, in this order of priority.
 
 1. `coast_ceasefire` while the optional override is true.
 2. `coast_conflict` when the absolute gap reaches the conflict threshold.

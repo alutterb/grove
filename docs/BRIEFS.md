@@ -67,7 +67,7 @@ Configure [Ollama or a GGUF bridge](MODELS.md) and select **AI team**. The optio
 
 Review the proposed marker names, colors, shapes and order in the preview. Grove keeps the director’s choices.
 
-**Delegate a mixed change.** Select a sign and enter `Rewrite the selected sign so it says "A city of bells." and give it a rust texture.` The director assigns writing and surface edits to the selected prop. Other objects stay untouched. For broader automatic planning, select a zone or begin without a selection. An open-ended director can propose up to 12 ordered assignments. This path is experimental, especially with small models.
+**Delegate a mixed change.** Select a sign and enter `Rewrite the selected sign so it says "A city of bells." and give it a rust texture.` The director assigns writing and surface edits to the selected prop. Other objects stay untouched. For broader automatic planning, select a zone or begin without a selection. An open-ended director can propose several ordered assignments. This path is experimental, especially with small models.
 
 **Specify who edits what.** Keep the supported English instructions at the top, then put each specialist request on a separate line. This works with records generated in the same draft. Start from an empty project for the following example.
 

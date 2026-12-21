@@ -25,7 +25,7 @@ Each row below is a separate edit to try after building Ray. Use a name, a quali
 | `Have Ari patrol Ray 1 then (1, 2) at elevation 4 then Ray 3 at (2, 1).` | Mix named and numeric stops in order. |
 | `Have Ari patrol (0, 0) then Ray 3.` | Use terrain for the first point and the third floor for the second. |
 
-Grove resolves names when you make the edit. Reissue the affected commands after moving a destination. A point on a named surface must lie inside its footprint. A numeric height can describe an unsupported point. Check the path after changing geometry, doors or destinations.
+Grove resolves names when you make the edit. Reissue the affected commands after moving a destination. A point beyond a named surface's footprint, or one with a numeric height, can be unsupported. Check the path after changing geometry, doors or destinations.
 
 ## Add a routine
 

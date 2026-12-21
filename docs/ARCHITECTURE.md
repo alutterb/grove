@@ -69,7 +69,7 @@ Extend the pad past the corners and leave room for the terrain grid. Ensure the 
 | `roof`, `windows`, `occlusion` | true | Independent booleans |
 | `trim_color`, `roof_color`, `floor_color` | Style palette | Hex RGB strings such as `"#336699"` |
 
-Walls are 24 cm thick. Each door is a centered, permanently open passage 2.65 meters high. A divider meeting an entrance stops short by 1.25 meters to preserve access. Validation rejects combinations that leave too little wall for this clearance. Windows have solid sills 1.05 meters high and open space up to 2.5 meters. Short wall sections stay solid. Navigation treats the sills as obstacles while physical rays can pass through the openings.
+Walls are 24 cm thick. Each door is a centered, permanently open passage 2.65 meters high. A divider meeting an entrance stops short by 1.25 meters to preserve access. Windows have solid sills 1.05 meters high and open space up to 2.5 meters. Short wall sections stay solid. Navigation treats the sills as obstacles while physical rays can pass through the openings.
 
 The original building command supports one rectangular story and one optional divider per building. Use the [multistory commands](LEVEL_ENGLISH.md) for stacked rooms, staircases, ramps and bridges. It does not supply hinged doors, arbitrary floor plans, stairs, room-by-room visibility or automatic furniture placement. The optional Godot occluder covers solid masonry only. It helps the renderer skip hidden objects when enabled and has no effect on collision or movement.
 

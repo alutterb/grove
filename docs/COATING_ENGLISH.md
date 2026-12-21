@@ -35,7 +35,7 @@ For an architectural example, open the [Arcade instructions](measurements/arcade
 | `Apply linen material to the trim of the Moons collection.` | Matching channel on every unlocked collection member. |
 | `Apply basalt material to all generated assets.` | Base material on unlocked generated objects across the project. |
 
-Whole-object materials work on [preset families](ATELIER_ENGLISH.md) and [custom assemblies](ASSEMBLY_ENGLISH.md). Channel and part assignments require assemblies. Valid channels are **body**, **trim**, **accent**, **dark** and **light**. Each object holds up to 16 assignments. The most specific assignment wins. Unassigned parts use the underlying palette if there is no matching channel or base material.
+Whole-object materials work on [preset families](ATELIER_ENGLISH.md) and [custom assemblies](ASSEMBLY_ENGLISH.md). Channel and part assignments require assemblies. Valid channels are **body**, **trim**, **accent**, **dark** and **light**. The most specific assignment wins. Unassigned parts use the underlying palette if there is no matching channel or base material.
 
 To switch from a [finish](FINISH.md) to material assignments, use `Clear the finish of Orbit.` To remove the assignments, use `Clear all materials from Orbit.`
 
@@ -43,15 +43,7 @@ To switch from a [finish](FINISH.md) to material assignments, use `Clear the fin
 
 Available patterns are **oak**, **linen**, **copper**, **brass**, **marble**, **slate**, **ceramic**, **basalt**, **steel**, **enamel**, **leather** and **concrete**. Optional qualities and tints can be combined, for example `Apply polished ivory marble material to Orbit.`
 
-| Parameter | Range or choices |
-| --- | --- |
-| seed | Whole number from 0 to 65535. Independent of the asset’s geometry seed. |
-| resolution | 64, 128, 256 or 512 pixels per side. |
-| roughness, metallic | 0 to 1. |
-| tiles | 0.1 to 16. |
-| rotation | −360 to 360 degrees. |
-| relief | 0 to 2. Affects shading, leaving geometry and physics unchanged. |
-| tint | A basic color, a [finish tint](FINISH.md) or a six-digit hex value. |
+The [material settings](COATING.md#material-vocabulary) table lists each parameter, its default and an example command. The material seed is independent of the asset’s geometry seed.
 
 Applying a new material replaces the recipe at just that target. Use `Set the material tiles of part Stand of Orbit to 3.` to change one property. When Stand inherits brass, this edit copies the inherited recipe to Stand, then changes its tiling. Other trim parts keep the original.
 

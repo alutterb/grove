@@ -68,7 +68,7 @@ Try the following revision on Dial with **Edit shared** off.
 {"look":{"green":"0.2"},"tests":[{"uses":3,"expect":{"score":6}}]}
 ```
 
-The original Stand keeps its green channel. Dial’s copy retains the first test and adds a second one. Try changing the score formula on Dial to `score + 1`. The first test now reports two points where it expected four. The saved game stays intact. To change that expectation deliberately, use the English test commands and revise the behavior and its tests in one proposal.
+The original Stand keeps its green channel. Dial’s copy retains the first test and adds a second one. Try changing the score formula on Dial to `score + 1`. The first test now reports two points where it expected four. You can still apply the edit. To change that expectation deliberately, use the English test commands and revise the behavior and its tests in one proposal.
 
 ## Model configuration and scope
 

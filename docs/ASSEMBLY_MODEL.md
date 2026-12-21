@@ -12,7 +12,7 @@ Build a design named Stool at (3, 4) by stacking four slim trim boxes named Legs
 
 Grove figures out the centers of the layers, working from bottom to top. A single piece is centered, two make a pair on the X axis, and four make two pairs. For four pieces, the back row takes the original name and the front row adds `Front`. Foot placement uses the dimensions of a neighboring layer. Inspect support and fit, especially when adjacent layers differ greatly in size. This operation creates a recipe once. Later edits to that recipe do not re-solve the stack.
 
-Use one, two or four boxes or balls per layer and two to twelve layers. Separate layers with `then`. Each layer needs a name, a size and one of the five color channels. Here is another complete example.
+Use one, two or four boxes or balls per layer. Separate layers with `then`. Each layer needs a name, a size and one of the five color channels. Here is another complete example.
 
 ```text
 Create a design named Light by stacking two dark boxes named Feet sized (0.2, 0.2, 0.2) then a large light ball named Globe.
@@ -30,7 +30,7 @@ A size can be a triple in meters or a named proportion.
 | medium | 0.55 × 0.55 × 0.55 |
 | large | 0.9 × 0.9 × 0.9 |
 
-Grove derives one bounding box from the result, scaling the whole object uniformly if necessary to fit the allowed 0.1 to 12 meters per axis. Extremely thin objects may fail validation. See [named parts](ASSEMBLY_ENGLISH.md) for tapered rods, rotations, rings, patterns and incremental edits.
+Grove derives one bounding box from the result and keeps its dimensions. See [named parts](ASSEMBLY_ENGLISH.md) for tapered rods, rotations, rings, patterns and incremental edits.
 
 ## Start with an idea in your own words
 

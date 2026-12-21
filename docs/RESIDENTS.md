@@ -44,7 +44,7 @@ For an in-game readout of each actor’s trust, latest memory and decision, add 
 | English instruction | Effect |
 | --- | --- |
 | `Set Pia's starting trust to -2` | Set the initial relationship with the player. Default 0. |
-| `Set Pia's witness radius to 12 meters` | Choose a range from 0.1 to 256 meters. Default 8. |
+| `Set Pia's witness radius to 12 meters` | Set how close an event must be. Default 8. |
 | `When Pia sees me talk to Lee remember meeting` | Record a conversation without changing trust. Create Lee first. |
 | `When Pia sees me enter Loft remember arrival and gain 3 trust` | Respond to arrival at the destination. Pia must be in the Loft near the arrival point. |
 | `When Pia remembers arrival set pia_greeted true` | Expose a persistent fact for dialogue, goals, doors or other flag conditions. |
@@ -52,7 +52,7 @@ For an in-game readout of each actor’s trust, latest memory and decision, add 
 | `Give Pia a goal named Guide with priority 90 when remembering arrival for 20 minutes and trust is at least 5 and flag open is true in Loft at (3, 1) to guide visitors` | Combine conditions. All must hold. Omit the duration for a permanent memory condition. |
 | `Give Pia a goal named Pause with priority 15 when trust is at most -1 at (3, 1) to take a break` | Omit the zone for the actor’s authored starting zone. |
 | `Remove Pia's goal Watch` | Delete a priority rule. Repeating the original command with the same goal ID instead replaces that rule. |
-| `Remove Pia's memory alarm` | Remove the observation rule and its output. Remove any goals using that memory first. |
+| `Remove Pia's memory alarm` | Remove the observation rule and its output. Revise any goals using that memory. |
 | `Clear Pia's memory flag for alarm` | Stop publishing the event flag and keep the memory. |
 | `Clear Pia's trust flag` | Stop publishing the relationship threshold. |
 | `Clear Pia's mind` | Remove all memory, trust and priority settings. Keep the schedule, simulation and any explicit reaction. |
@@ -63,8 +63,8 @@ A first instruction about an actor’s mind enables simulation automatically. Fo
 
 - **Events.** Use an object, collect a pickup, enter a zone, talk to an actor or defeat an enemy. Only successful actions count. A pickup can emit both use and collect. A portal can emit use at departure and enter at arrival. A use rule makes an otherwise inert prop interactive.
 - **Perception.** Witnesses use their simulated position in the same zone and distance in the horizontal plane. The source is the object, actor, moving enemy location or arrival point. Walls, gaze and lighting do not affect this radius. Offscreen positions follow the configured actor update interval.
-- **History.** Each actor supports up to 32 observation rules. Recent history stores the last 16 matching episodes with absolute game time, zone and location. Each named rule also retains its most recent time independently. Repetition renews the time window and never pays trust twice. Trust sums the starting value and all distinct awards before clamping to −100 through 100. Starting trust and each change must be whole numbers in that range.
-- **Decisions.** An explicit flag reaction overrides actor goals. Of up to 16 eligible goals, the highest priority from 1 to 1000 wins. Equal priorities use alphabetical ID order. Memory windows last 1 to 525600 whole game minutes and cross midnight. After an interruption the actor chooses the current schedule entry, then a patrol, then home if no higher rule applies. A frozen clock holds time windows open.
+- **History.** Recent history stores the last 16 matching episodes with absolute game time, zone and location. Each named rule also retains its most recent time independently. Repetition renews the time window and never pays trust twice. Trust sums the starting value and all distinct awards before clamping to −100 through 100.
+- **Decisions.** An explicit flag reaction overrides actor goals. The eligible goal with the highest priority wins. Equal priorities use alphabetical ID order. Memory windows are measured in game minutes and cross midnight. After an interruption the actor chooses the current schedule entry, then a patrol, then home if no higher rule applies. A frozen clock holds time windows open.
 - **Movement.** A chosen goal supplies a destination and activity label. Existing navigation handles travel and door conditions. A blocked destination retries until conditions change. Supply a usable route in both directions for cross-zone visits. An activity label alone cannot perform a custom action or create an animation.
 - **Persistence.** Saves carry the individual relationship, event history and selected goal alongside the simulation clock and actor locations. An actor can switch goals while the player is in a different zone. The runtime uses authored rules and does not call a model during play.
 

@@ -26,7 +26,7 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 | Center the selection | Click **Frame** |
 | Reset the camera | Click **Reset view** |
 
-**Delete object** saves one revision, so **Undo** restores the object. Deleting a room keeps its contents. While a preview is open or a request is running, or while other records still refer to the object, Grove leaves the world unchanged and explains why in the status bar.
+**Delete object** saves one revision, so **Undo** restores the object. Deleting a room keeps its contents. While a preview is open or a request is running, Grove leaves the world unchanged and explains why in the status bar.
 
 ## Build a room offline
 

@@ -27,7 +27,7 @@ Choose **Preview → Inspect world partitions** to check the layout. **Apply** s
 
 ## What changes after an edit
 
-The editor validates the complete set of records and references. Global tables and the routing index occupy catalog pages. The full prop definitions occupy separate pages grouped by zone and square on the X/Z plane. Changing one object's color regenerates the affected page and its index information. Moving it across a boundary can change both its old and new groups. A new partition size or page budget can regroup many records.
+The editor checks the format and IDs of the complete set of records. Global tables and the routing index occupy catalog pages. The full prop definitions occupy separate pages grouped by zone and square on the X/Z plane. Changing one object's color regenerates the affected page and its index information. Moving it across a boundary can change both its old and new groups. A new partition size or page budget can regroup many records.
 
 The full workspace holds the complete editable design. The [focused workspace](FOCUSED_EDITING.md) keeps a shared index and a local selection. Its [writer](PAGE_WRITER.md) checks each page in turn. Each partitioned entry in the 24-step undo and redo history keeps only the compact manifest. Grove reconstructs the requested snapshot from its immutable files when you undo or redo. A missing historical page blocks that step without moving the history pointer. Single-file history retains the original in-memory behavior.
 

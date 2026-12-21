@@ -32,7 +32,7 @@ Select Vessel and try one of these edits in **English**.
 | `Disable LOD for Vessel` | Restore full detail at every distance. Keep the original mesh, finish, goal and placement. |
 | `Enable levels of detail for Vessel` | Enable switches at 10 m and 30 m. Existing custom distances are retained if LOD is already enabled. |
 
-The optional `lod` field stores the two distances, for example `{"near":8,"far":24}`. Choose increasing values from 1 to 2,048 meters separated by at least 0.01 m. Resizing the prop leaves these values unchanged. If the silhouette visibly jumps while walking, move the switch farther out. Check the result from your game’s actual camera.
+The optional `lod` field stores the two distances, for example `{"near":8,"far":24}`. Choose increasing values in meters. Resizing the prop leaves these values unchanged. If the silhouette visibly jumps while walking, move the switch farther out. Check the result from your game’s actual camera.
 
 ## Scope and cost
 

@@ -18,7 +18,7 @@ Add an accent box named Keys to Orbit at (-0.24, 0.09, 0.39) sized (0.10, 0.08, 
 
 The pair `(-6, 0)` places the object in the world on the X/Z plane. The first triple `(2, 2, 2)` sets the final width, height and depth in meters. Grove fits the complete design to that box. Editing the outer bounds of a part can therefore change how much room other parts occupy.
 
-All part positions and lengths use local design units. Positive Y points up. Box and ball positions are centers and their three sizes are full dimensions. Rods run between endpoints and can taper to a smaller tip. Rings turn around X, Y or Z. The tube radius must be smaller than the ring radius.
+All part positions and lengths use local design units. Positive Y points up. Box and ball positions are centers and their three sizes are full dimensions. Rods run between endpoints and can taper to a smaller tip. Rings turn around X, Y or Z.
 
 ## Revise one object
 
@@ -46,11 +46,11 @@ With a single object selected, replace `Orbit` with `it`. To resolve ambiguous n
 | `Set the anchor of part Base of Orbit to Stem.` | Measure offsets from the first instance of an earlier part. A rod anchor uses its midpoint. Local coordinates keep their numeric values. |
 | `Repeat part Keys of Orbit 4 times by (0.18, 0, 0).` | Replace the repetition pattern. The specified count includes the original. |
 | `Repeat part Dots of Orbit 8 times around y at (0, 0, 0).` | Space eight instances evenly around an axis through a local pivot. |
-| `Set the detail of part Dots of Orbit to mid and near.` | Choose **near only**, **mid and near** or **all**. At least one part must remain at every distance. |
+| `Set the detail of part Dots of Orbit to mid and near.` | Choose **near only**, **mid and near** or **all**. |
 | `Set the variation of part Base of Orbit to 20 percent.` | Vary the size using the asset seed and part name. Repeated instances share one variation. |
 | `Clear the repetition of part Keys of Orbit.` | Keep one instance. Also clear an **anchor**, **rotation**, **bevel**, **tip**, **variation** or **detail** override this way. |
 | `Replace part Keys of Orbit with a trim ball at (0, 0.2, 0.4) sized (0.15, 0.15, 0.15).` | Replace the whole definition at the same position in the parts list. Repeat any options you want to keep. |
-| `Remove part Keys from Orbit.` | Remove the named part. Reattach or remove its dependents first. |
+| `Remove part Keys from Orbit.` | Remove the named part. Reattach or remove its dependents too. |
 
 ## Create a collection
 
@@ -76,7 +76,7 @@ Copy the design of Orbit to the Moons collection.
 
 The second line explicitly replaces the design title and **entire parts list** on unlocked members, including the earlier Plinth channel change. Each retains its own palette, custom colors, seed, size, viewing distances and placement. For a smaller revision, address the part on the collection directly. If an unlocked member lacks that part, the whole proposal fails.
 
-To give an existing solid prop the new shape, try the following. This console keeps its ID and goal. Portals, pickups, bridges and buildings have specialized collision and cannot receive a custom design.
+To give an existing solid prop the new shape, try the following. This console keeps its ID and goal.
 
 ```text
 Add a console named Switch at (-4, 2).
@@ -89,7 +89,7 @@ Copy the design of Orbit to Switch.
 - Part names identify the pieces to revise. Anchors refer to other parts.
 - Repeats expand to individual solids at render time. Check the resulting triangle count in the preview.
 - Part coordinates use local design units. The final dimensions use meters.
-- Create up to 64 copies per line. Spacing checks cover the new grid. Inspect clearance against existing scenery, spawn points and other grids. Larger designs can require additional spacing.
+- Inspect clearance between copies and against existing scenery, spawn points and other grids. Larger designs can require additional spacing.
 - Editing a collection or copying designs between objects requires the full editor. [Focused editing](FOCUSED_EDITING.md) supports local changes to one selected asset. A design lock blocks changes to its recipe. Unlock with `Unlock the design of Moons 2.`
 - [Palette, seed and detail commands](ATELIER_ENGLISH.md) apply to custom designs. Use one of **body**, **trim**, **accent**, **dark** and **light** for each part.
 - Assemblies are static solids. Their parts share the object’s collision, gameplay interaction and transform. By default one box fills openings. Ask for [fitted collision](FITTED.md) to keep them open and [material assignments](COATING_ENGLISH.md) to vary the finish across the same object.

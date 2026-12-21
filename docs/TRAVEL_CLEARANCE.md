@@ -15,7 +15,7 @@ Have Ari patrol Landing then (0, 6) at elevation 0.
 
 Use `Show Ari's patrol.` to inspect the route. Run `Check Ari's patrol.` to rehearse it. In this example the check covers three legs over 44.83 m, including the return to the first stop.
 
-Now try `Set clearance to 1 meter.` and repeat the check. The first leg is blocked. Both rails take 0.12 m from the 2 m ramp, leaving 1.76 m between them. A 1 m margin on each side needs more than 2 m. Restore `Set clearance to 0.45 meters.` and the check passes again. Clearance is a **project-wide** setting from 0.4 to 1.5 m. Widening the passage is another way to give actors enough room.
+Now try `Set clearance to 1 meter.` and repeat the check. The first leg is blocked. Both rails take 0.12 m from the 2 m ramp, leaving 1.76 m between them. A 1 m margin on each side needs more than 2 m. Restore `Set clearance to 0.45 meters.` and the check passes again. Clearance is a **project-wide** setting. Widening the passage is another way to give actors enough room.
 
 ## Diagnosing a blocked leg
 
