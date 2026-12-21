@@ -956,7 +956,8 @@ func _route(step: Dictionary, routes: Dictionary) -> Dictionary:
 	var table: String = Goals.TARGETS[step.on]
 	var dest: String = step.target
 	if table != "zones":
-		var record = state.world[table][step.target]
+		var record = state.world[table].get(step.target)
+		if record == null: return {}
 		if table == "props" and (state.data.taken.has(step.target) or not state.meets(record.get("requires", {}))):
 			return {}
 		if table == "enemies" and state.data.dead.has(step.target):

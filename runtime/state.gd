@@ -367,8 +367,6 @@ func interact(prop_id: String) -> String:
 	var events = [["interact", prop_id]]
 	var bound = world.get("bindings", {}).has(prop_id)
 	if bound and component_error: return component_error
-	if bound and prop.kind in ["portal", "pickup"]:
-		return "Choose a prop other than a portal or pickup for this component."
 	var before = _stage_event(["taken"] if prop.kind == "pickup" else [], bound)
 	if bound:
 		# Other props are read-only. Share those records until a write. The

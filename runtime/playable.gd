@@ -338,7 +338,7 @@ static func world(source:Dictionary)->Dictionary:
 					if o.get("tactics") is Dictionary: _numeric(o.tactics,["speed","fov","reach","memory","interval"])
 					if o.get("drops") is Dictionary:
 						for item in o.drops.keys():
-							if not w.items.has(item): o.drops.erase(item)
+							if not entry(w,"items",item,o.drops[item]) or o.drops[item]<=0: o.drops.erase(item)
 					else: o.erase("drops")
 				"quests":
 					if not o.get("stages") is Dictionary: o.stages={}
@@ -348,7 +348,10 @@ static func world(source:Dictionary)->Dictionary:
 					o.steps=o.steps.filter(func(s):return s is Dictionary and Goals.TARGETS.has(s.get("on")) and s.get("target") is String)
 					for step in o.steps: step.merge({"label":step.target})
 					_effects(w,o)
-					if o.steps and o.get("timer") is Dictionary and _number(o.timer.get("seconds")) and o.timer.seconds>0: _effects(w,o.timer)
+					if o.steps and o.get("timer") is Dictionary and _number(o.timer.get("seconds")) and o.timer.seconds>0:
+						_effects(w,o.timer)
+						for action in Goals.Deadlines.CONTROLS:
+							if not w.props.has(o.timer.get(action)): o.timer.erase(action)
 					else: o.erase("timer")
 				"dialogue":
 					dialogue(o)
@@ -372,7 +375,7 @@ static func world(source:Dictionary)->Dictionary:
 			else: profile.perks=profile.perks.filter(func(p):return p is Dictionary and p.has_all(["name","stat"]) and _number(p.get("level")) and _number(p.get("amount")))
 	for id in w.get("bindings",{}).keys():
 		var b=w.bindings[id]
-		if not b is Dictionary or not w.get("components",{}).has(b.get("component")) or not w.props.has(id):
+		if not b is Dictionary or not w.get("components",{}).has(b.get("component")) or not w.props.has(id) or w.props[id].kind in ["portal","pickup"]:
 			w.bindings.erase(id)
 		elif b.get("params") is Dictionary: _numeric(b.params,b.params.keys())
 		else: b.erase("params")

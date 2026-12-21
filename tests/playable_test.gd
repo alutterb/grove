@@ -39,6 +39,9 @@ func run():
 	placement()
 	migration()
 	saving()
+	rewards()
+	bound_props()
+	await objectives()
 	await restart()
 	print("Playable · %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
@@ -151,6 +154,66 @@ func saving():
 	check(state.save_game(slot)=="","Save after the defeat")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+".bak"))
+
+func rewards():
+	for amount in [1.5,"two",-1,0,null,[],1e300]:
+		var w=world()
+		w.items.pearl={"name":"Pearl","kind":"key"}
+		w.enemies.gull.merge({"zone":"main","hp":5,"drops":{"pearl":2,"fuse":amount}},true)
+		w.goals={"hunt":{"steps":[{"on":"defeat","target":"gull"}],"effects":{"xp":7}}}
+		var authored=w.duplicate(true)
+		var state=State.new()
+		state.reset(Playable.world(w))
+		var label=" · drop amount "+str(amount)
+		check(state.attack("gull",9)=="" and state.data.dead.has("gull"),"Defeat an enemy"+label)
+		check(state.data.inventory=={"pearl":2} and state.data.goals.get("hunt")==1 and state.data.xp==7,"Grant valid drops and the goal reward"+label)
+		check(state.save_game(slot)=="" and w==authored,"Save and keep the authored drops"+label)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+".bak"))
+
+func bound_props():
+	var w=world()
+	w.props.gate.erase("requires")
+	w.props.case.count=2
+	w.components={"counter":{"state":{"n":0},"use":{"n":"n + 1"}}}
+	w.bindings={}
+	for id in ["gate","case","crate"]: w.bindings[id]={"component":"counter"}
+	var authored=w.duplicate(true)
+	check(Store.Graph.errors(w).is_empty(),"Accept components on a portal and a pickup")
+	var play=Playable.world(w)
+	var state=State.new()
+	state.reset(play)
+	check(state.interact("crate")=="" and state.data.components.crate.values.n==1,"An ordinary prop runs its component")
+	check(state.interact("case")=="" and state.data.taken.has("case") and state.data.inventory.get("fuse")==2,"Collect a bound pickup")
+	check(state.interact("gate")=="" and state.data.zone=="dock","Travel through a bound portal")
+	check(state.save_game(slot)=="","Save after using bound props")
+	var loaded=State.new()
+	loaded.reset(play)
+	check(loaded.load_game(slot)=="" and loaded.data.zone=="dock","Load after using bound props")
+	check(w==authored,"Keep the authored bindings")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
+
+func objectives():
+	var w=world()
+	w.goals={}
+	for on in ["talk","interact","collect","defeat","enter"]:
+		w.goals["a_"+on]={"steps":[{"on":on,"target":"ghost","label":"Missing "+on}]}
+	w.goals.b_open={"steps":[{"on":"interact","target":"ghost","label":"Unreachable"}],"timer":{"seconds":1,"start":"ghost","pause":"ghost","resume":"ghost","restart":"ghost","fail":"ghost"}}
+	w.goals.c_greet={"steps":[{"on":"talk","target":"captain","label":"Greet the captain"},{"on":"collect","target":"case","label":"Take the fuse"}],
+		"timer":{"seconds":300,"start":"ghost"}}
+	var authored=w.duplicate(true)
+	var game=preload("res://runtime/game.gd").new()
+	root.add_child(game)
+	game.boot(w)
+	await physics_frame
+	check(game.hud.objective=="Greet the captain" and game._waypoint=={"table":"actors","id":"captain"},"Missing targets leave a valid objective and waypoint · "+game.hud.objective)
+	check(game.state.talk_to("captain")=="" and game.state.data.goals.get("c_greet")==1,"A goal advances without its missing start control")
+	State.Deadlines.advance(game.state,2)
+	check(game.state.data.timers.b_open.phase=="failed" and game.state.data.timers.c_greet.phase=="active","Timers run without their missing controls")
+	game._update_header()
+	check(game.hud.objective=="Take the fuse" and game._waypoint=={"table":"props","id":"case"},"The header follows the next valid step · "+game.hud.objective)
+	check(w==authored,"Keep the authored targets and controls")
+	game.free()
 
 func restart():
 	var w=world()
