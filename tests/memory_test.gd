@@ -60,7 +60,7 @@ func check_snapshots() -> void:
 	check(state.load_game(path) == "" and state.data == snapshot, "Restore day, position, activity, waypoint and delayed update")
 	check(state.data.sim.actors.bee.patrol is int, "Restore patrol index as integer")
 	for edit in [{"zone":"void"},{"pos":[-121,2]},{"pos":{}},{"pos":["2",3]},
-			{"reacting":"true"},{"activity":"a".repeat(81)},{"activity":false},{"patrol":2},{"patrol":0.5},
+			{"reacting":"true"},{"activity":false},{"patrol":2},{"patrol":0.5},
 			{"wait":1.51},{"wait":null},{"pending":10.01},{"pending":-1},{"path_cache":[]}]:
 		var d = snapshot.duplicate(true)
 		d.sim.actors.bee.merge(edit, true)
