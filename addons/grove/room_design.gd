@@ -86,7 +86,7 @@ static func _preset(title:String)->String:
 
 static func _spec(p:Dictionary,design:Dictionary,preset:String)->Dictionary:
 	var dims=_size(p) if p.has("box_size") else Vector3(12,4,10)
-	var spec={"shape":"room","width":dims.x,"depth":dims.z,"rise":dims.y,
+	var spec={"shape":"room","width":maxf(4,dims.x),"depth":maxf(4,dims.z),"rise":maxf(2.6,dims.y),
 		"style":"studio","doors":["front"],"roof":true,"windows":true}
 	spec.merge(DEFAULT_STYLES.get(preset,{}),true)
 	for key in PARAMETERS:
@@ -262,6 +262,7 @@ static func plan(world:Dictionary,scope:Dictionary,design:Dictionary,_allow_omis
 		var angle=deg_to_rad(yaw)
 		var span=Vector2.from_angle(angle).abs()*dims.x+Vector2.from_angle(angle+PI/2).abs()*dims.z
 		var at=target if item.has("pos") else _place(half,span,used,target)
+		if defaults and (at==Vector2.INF or ((spec.rise is int or spec.rise is float) and dims.y>spec.rise+.001)):continue
 		if at==Vector2.INF: at=target
 		if not defaults and item.kind in SURFACES:seats.append(_seats(item.kind,at,dims,yaw))
 		used.append(Rect2(at-span*.5,span))

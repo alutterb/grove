@@ -46,7 +46,7 @@ Resize it to 12 by 10.
 Set the height of it to 4.
 ```
 
-An unresized box expands to a 12 x 10 m room with a 4 m ceiling. A resized box keeps its dimensions. The room keeps the box ID, position, and rotation.
+An unresized box expands to a 12 x 10 m room with a 4 m ceiling. A resized box supplies any omitted dimensions, with minimums of 4 x 4 m and a 2.6 m ceiling for those defaults. Grove skips preset furniture that cannot fit. The room keeps the box ID, position, and rotation.
 
 Offline commands build built-in furniture types (`table`, `chair`, `desk`, `bench`, `stool`, `sofa`, `bed`, `cabinet`, `bookshelf`, `workbench`, `counter`, `machine`, `fireplace`, `planter`, `rug`) and standard scenery (`console`, `crate`, `barrel`, `lantern`). Unfamiliar item names become plain box placeholders that you can reshape, edit, or replace with a GLB via **Project -> Import GLB on selection...**. Offline room types map to four built-in styles (`studio`, `lodge`, `gallery`, `workshop`).
 

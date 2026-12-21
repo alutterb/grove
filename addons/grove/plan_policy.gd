@@ -8,6 +8,7 @@ const Store=preload("res://addons/grove/workspace.gd")
 const MAX_TRIALS=4
 var locked={}
 var additions_only=false
+var allow_last=false
 var allow_repairs=true
 var movable=""
 var limits={}
@@ -62,6 +63,7 @@ func control(s:String,base:Dictionary,focus:Dictionary)->Dictionary:
 		allow_repairs=false
 		return _once("returns",s)
 	if s.to_lower() in ["if edits conflict, use the last one","use the last change when edits conflict"]:
+		allow_last=true
 		return _once("conflicts",s)
 	return {}
 
@@ -99,6 +101,10 @@ func check(diff:Array,number:int,from_model:bool,base:Dictionary)->String:
 		for other in writes:
 			if not (other==k or k.begins_with(other+".") or other.begins_with(k+".") or other.begins_with(k+"[") or k.begins_with(other+"[")):continue
 			var msg="Sentences %d and %d both change %s."%[writes[other],number,k]
+			if not allow_last or from_model:
+				return msg+" Choose one change or say “If edits conflict, use the last one.”"
+			# Last means latest in the user's instructions, not the retry order.
+			if writes[other]>=number:return msg+" Put prerequisites before conflicting instructions."
 			notes.append(msg+" Kept the last request.")
 	for k in updates:writes[k]=number
 	return ""

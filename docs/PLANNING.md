@@ -31,13 +31,13 @@ You can mix the following sentences with [ordinary Brief commands](BRIEFS.md) an
 | `To complete Inspection, light Dawn and return to Main.` | Require the specified events in order. |
 | `Keep Post unchanged.` | Protect an existing record, even when the instruction comes last. |
 | `Keep existing records unchanged.` | Allow additions while protecting all existing records and project settings. |
-| `If edits conflict, use the last one.` | The latest edit to a field in execution order takes effect. Review lists conflicting instructions. |
+| `If edits conflict, use the last one.` | Use the value from the later sentence when your commands edit the same field. Without this instruction, conflicting commands stop the proposal. Generated tour edits still cannot override a conflict. |
 | `Test Inspection within 30 seconds.` | Also test an existing goal. Use `Test refill.done.` for one named quest stage. |
 | `Allow 75 seconds per playtest.` | Set a project-independent budget for this revision. Specific test instructions take precedence. |
 | `If blocked, reposition Dawn.` | Permit a retry for this new prop only, in the same room. A successful repair must preserve every other field and pass all requested playtests. |
 | `Do not add return paths.` | Keep one-way connections even if the player cannot return. Existing gates cannot be removed by automatic repair. |
 
-Protections, priorities, tests and repair permissions apply for this request only. Repeat them in subsequent requests if they still matter. A failed or ambiguous instruction prevents a partial commit. The review lists tasks in build order with the original sentence numbers. A retry cannot silently override a conflicting value from a later sentence.
+Protections, priorities, tests and repair permissions apply for this request only. Repeat them in subsequent requests if they still matter. A failed or ambiguous instruction prevents a partial commit. The review lists tasks in build order with the original sentence numbers. A retried command that conflicts with a later sentence stops the proposal. Move prerequisites before conflicting commands.
 
 ### Try a delivery instead
 

@@ -85,7 +85,12 @@ func _init():
 				var direction=Vector2(top[0]-chair.pos[0],top[1]-chair.pos[1])
 				check(direction.length()<1.6 and direction.normalized().dot(Vector2.DOWN.rotated(-deg_to_rad(chair.yaw)))>.99,"Chairs face their table")
 	var small=edit(w,"Resize it to 4 by 4.\nTurn it into a furnished room.")
-	check(small.props.size()>1 and small.props.block.level.width==4 and small.props.block.level.rise==1,"Compact room adapts to footprint")
+	check(small.props.size()>1 and small.props.block.level.width==4 and small.props.block.level.rise>=2.6,"Compact room adapts to footprint")
+	var tiny=edit(w,"Resize it to 2 by 3.")
+	var command="Turn it into a furnished tavern"
+	var furnished=edit(tiny,command)
+	check(furnished.props.block.level.width==4 and furnished.props.block.level.depth==4,"Omitted dimensions use the minimum footprint")
+	check(furnished.props.size()>1 and furnished.props.size()<classic.props.size(),"Skip preset furniture that cannot fit")
 	var nested=edit(w,"Turn it into a room with a box.")
 	if nested.props.has("block_box"):
 		var scope={"table":"props","id":"block_box"}

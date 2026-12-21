@@ -1,4 +1,5 @@
 extends SceneTree
+const Policy=preload("res://addons/grove/plan_policy.gd")
 const Planner=preload("res://addons/grove/planner.gd")
 const Store=preload("res://addons/grove/workspace.gd")
 const Model=preload("res://addons/grove/model.gd")
@@ -44,7 +45,7 @@ func run():
 		evidence.writes=r.plan.ops.size()
 	check(base==Store.blank(),"Original preserved")
 	var start=(await Planner.prepare(Intro,base)).world
-	for bad in ["Keep Dial unchanged. Color Dial green.","Keep all existing records unchanged. Set the style of Port to desert.","Remove Post.","Test Blurry. Color Dial amber.","Use 0 seconds per test. Color Dial red.","Test missing within 10 seconds. Color Dial green.",'Set the text of Post to "A missing quote.',"Color Dial red. Teleport everything to Mars.","If blocked, move Dial. Color Dial amber.","Keep Missing unchanged. Color Post red.","For Post, ask writing to change its text.","Link Port to Port.","If blocked, move main_to_alcove. Color Dial blue.","Color Post red. ".repeat(65)]:
+	for bad in ["Keep Dial unchanged. Color Dial green.","Keep all existing records unchanged. Set the style of Port to desert.","Color Post red. Color Post blue.","Remove Post.","Test Blurry. Color Dial amber.","Use 0 seconds per test. Color Dial red.","Test missing within 10 seconds. Color Dial green.",'Set the text of Post to "A missing quote.',"Color Dial red. Teleport everything to Mars.","If blocked, move Dial. Color Dial amber.","Keep Missing unchanged. Color Post red.","For Post, ask writing to change its text.","Link Port to Port.","If blocked, move main_to_alcove. Color Dial blue.","Color Post red. ".repeat(65)]:
 		var snapshot=Store.encode(start)
 		var issue=await Planner.prepare(bad,start,{},null,"",Callable(),root)
 		check(issue.has("error") and not issue.has("plan") and Store.encode(start)==snapshot,"Reject "+bad.left(68))
@@ -52,10 +53,16 @@ func run():
 	if check(edited.has("world"),"Scoped follow-up "+str(edited.get("error",""))):
 		check(edited.world.props.post==start.props.post and edited.world.props.dial.texture=="rust" and edited.world.props.dial.color=="#238f88","Exact compound follow-up")
 		check(edited.planning.trials.is_empty() and edited.planning.notes.size()>=2 and edited.planning.preserved==start.props.size()+2,"Logic-only evidence")
-	var latest=await Planner.prepare("Color Post red. Color Post blue.",start)
-	check(latest.has("world") and latest.world.props.post.color=="#3077cc","Shared plan checks retain the latest edit")
 	var priority=await Planner.prepare("Color Post red. Color Post blue. If edits conflict, use the last one.",start)
 	check(priority.has("world") and priority.world.props.post.color=="#3077cc","Author resolves conflict")
+	var conflict=await Planner.prepare("Color Post red. "+Intro+"Color Post blue. If edits conflict, use the last one.",base)
+	check(conflict.get("error","").contains("Put prerequisites before conflicting instructions.") and not conflict.has("world"),"An earlier sentence retried after a prerequisite cannot override a later edit")
+	var rules=Policy.new()
+	rules.control("If edits conflict, use the last one",base,{})
+	var authored=[{"record":"props.post","field":"color","before":"white","after":"red"}]
+	var generated=[{"record":"props.post","field":"color","before":"red","after":"blue"}]
+	check(rules.check(authored,1,false,base).is_empty(),"Record the authored color for a new prop")
+	check(rules.check(generated,2,true,base).contains("both change"),"Last-edit permission does not let generated text overrule the author")
 	var gate=await Planner.prepare(sample+" Do not add return paths.",base)
 	check(gate.has("error") and "No route" in gate.error,"Respect explicit one-way constraint")
 	var canceled=await Planner.prepare(sample,base,{},null,"",Callable(),root,func():return true)

@@ -72,6 +72,7 @@ func _run():
 		await _edits(local,w,proposal.world,result)
 	await _other_settings(local,w)
 	await _crowded_room(local,w)
+	await _preset_rise(local,w)
 	await _bad_replies(local,w)
 	check(w==before,"requests never write to the source")
 	local.free()
@@ -182,6 +183,19 @@ func _crowded_room(local:Local,w:Dictionary):
 	check(Model.structure_plan(response,w,FOCUS,REQUEST).has("ops"),"Keep unknown color")
 	var forged={"ops":plan.get("ops",[]),"room_warnings":["forged"]}
 	check(Model.authorize(forged,"structures")!="" and Store.apply(w,forged).has("error"),"Reject warnings supplied in JSON")
+
+func _preset_rise(local:Local,w:Dictionary):
+	local.replies=[{"room":{"type":"tavern"}}]
+	var expected=(await local.request("@structures "+REQUEST,w,FOCUS)).get("ops",[]).size()
+	check(expected>1,"Furnish a built-in layout")
+	for rise in ["3 m",null]:
+		local.replies=[{"room":{"type":"tavern","rise":rise}}]
+		var ops=(await local.request("@structures "+REQUEST,w,FOCUS)).get("ops",[])
+		check(ops.size()==expected,"Keep preset furniture with rise "+str(rise))
+		check(not ops.is_empty() and ops[0].value.level.rise==rise,"Keep supplied rise "+str(rise))
+	local.replies=[{"room":{"type":"tavern","width":4,"depth":4,"rise":"3 m"}}]
+	var small=(await local.request("@structures "+REQUEST,w,FOCUS)).get("ops",[]).size()
+	check(small>0 and small<expected,"Skip preset furniture that has no floor space")
 
 func _bad_replies(local:Local,w:Dictionary):
 	var unrelated={"ops":[{"op":"remove","table":"props","id":"object_1_planter"}]}
