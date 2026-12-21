@@ -55,6 +55,9 @@ func run():
 	await stops()
 	await endings()
 	await person_problems()
+	await locks()
+	await extra_fields()
+	await director_queue()
 	await corrected_revision()
 	bot.free()
 	print("Model feedback · %d checks, %d failures"%[checks,failures])
@@ -66,8 +69,7 @@ func mixed():
 	var bad = [null,{"op":"move"},ITEM.merged({"extra":2}),{"op":"patch","table":"items","id":"leaf"},
 		{"op":"remove","table":"items","id":"leaf","value":{}},ITEM.merged({"table":"cloud"},true),
 		ITEM, FIX.merged({"id":"absent"},true),{"op":"remove","table":"props","id":"absent"},
-		BAD_SCRIPT,{"op":"project","value":{"components":{"lamp":{"look":{"red":"missing"}}}}},
-		{"op":"patch","table":"props","id":"sign","value":{"mesh":{}}}]
+		BAD_SCRIPT,{"op":"project","value":{"components":{"lamp":{"look":{"red":"missing"}}}}}]
 	for key in ["version","format","migrations","props"]:
 		bad.append({"op":"project","value":{key:{}}})
 	for id in ["","a.b","a/b","a:b","a@b","a%b",'a"b']:
@@ -273,6 +275,67 @@ func person_problems():
 	review={"preview":func(edit):return Focus._preview(ctx,edit)}
 	plan=await bot.request("@writing Say hello",w,SIGN,"auto","",review)
 	check("already matches" in plan.get("error","") and bot.answers.size()==1,"An unchanged object goes to the person")
+
+func locks():
+	var w=Store.blank()
+	w.props.sign={"name":"Sign","kind":"box","zone":"main","pos":[1,1],"mesh":preload("res://runtime/atelier.gd").recipe("assembly",0,"dune")}
+	w.props.sign.mesh.locked=true
+	var edit={"op":"patch","table":"props","id":"sign","value":{"mesh":{}}}
+	bot.answers=[{"ops":[ITEM,edit,TITLE],"next":"More"},{"ops":[FIX]}]
+	live.clear()
+	var result=await Draft.extend("Plant",w,{},bot,"",{})
+	check(result.get("plan",{}).get("ops")==[ITEM,TITLE] and bot.answers.size()==1 and "Unlock the design of Sign" in str(result.notes) and not live,"A locked design goes to the person and keeps the other edits")
+	check(result.world.props.sign==w.props.sign,"The locked design stays unchanged")
+	bot.answers=[{"ops":[edit]},{"ops":[FIX]}]
+	result=await Draft.extend("Change the sign",w,{},bot,"",{})
+	check("Unlock the design of Sign" in result.get("error","") and bot.answers.size()==1,"A reply with only a locked edit ends the run")
+	bot.answers=[{"commands":["Set the asset seed of Sign to 19.","Build a 10 by 8 gallery room named Hall at (0, -8)."]},{"commands":[]}]
+	var review={}
+	var plan=await bot.request("@structures Build a gallery.",w,{},"auto","",review)
+	check(plan.get("ops",[]).size()==1 and "Unlock the design of Sign" in str(review.notes) and bot.answers.size()==1,"A locked design in a command goes to the person")
+	var Focus=preload("res://addons/grove/focus_plan.gd")
+	var ctx={"world":w,"focus":SIGN,"revision":"r"}
+	bot.answers=[{"ops":[{"op":"patch","table":"props","id":"sign","value":{"scale":2}},edit]},{"ops":[]}]
+	review={"preview":func(next):return Focus._preview(ctx,next)}
+	plan=await bot.request("@general Change the sign",w,SIGN,"auto","",review)
+	check(plan.get("ops",[]).size()==1 and "Unlock the design of Sign" in str(review.notes) and bot.answers.size()==1,"Focused editing treats the lock the same way")
+	w.partition={"size":32}
+	bot.answers=[{"ops":[ITEM,TITLE,edit]},{"ops":[]}]
+	result=await Draft.extend("Plant",w,{},bot,"",{})
+	check(result.plan.ops==[ITEM] and bot.answers.size()==1 and "Unlock the design of Sign" in str(result.notes),"A page failure beside a lock still ends at the person")
+
+func extra_fields():
+	var w=Store.blank()
+	w.props.sign={"name":"Sign","kind":"sign","zone":"main","pos":[1,1]}
+	bot.answers=[{"ops":[ITEM],"summary":"Added a leaf.","notes":[1]}]
+	var result=await Draft.extend("Plant",w,{},bot,"",{})
+	check(result.plan.ops==[ITEM] and not bot.answers and not result.notes,"Keep edits beside a summary")
+	bot.answers=[{"ops":[],"summary":"Done"},{"ops":[ITEM]}]
+	result=await Draft.extend("Plant",w,{},bot,"",{})
+	check(result.plan.ops==[] and bot.answers.size()==1,"A summary beside an empty list still ends the run")
+	var hall="Build a 10 by 8 gallery room named Hall at (0, -8)."
+	for case in [["general",{"ops":[ITEM],"next":"More"}],["structures",{"commands":[hall],"summary":"A hall"}],
+		["structures",{"commands":[hall],"ops":[]}],["continuity",{"command":"Keep 3 autosaves","next":"More"}]]:
+		bot.answers=[case[1],{"ops":[]}]
+		var review={}
+		var plan=await bot.request("Edit this",w,{},case[0],"",review)
+		check(plan.get("ops",[]).size()==1 and review.calls==1 and not review.notes,"Ignore extra reply fields "+str(case))
+	bot.answers=[{"commands":[hall,"Paint it with Where."],"summary":"A hall"},{"commands":[]}]
+	var kept=await bot.request("@structures Build a gallery.",w,{})
+	check(kept.get("ops",[]).size()==1 and "Paint it with Where." in bot.prompts[-1],"Keep valid commands beside a summary and a bad command")
+	bot.answers=[{"writing":"Say hello.","summary":"One task"},{"text":"Hello"}]
+	var team=await Brief.team("Say hello.",w,SIGN,bot)
+	check(team.get("world",{}).get("props",{}).get("sign",{}).get("text")=="Hello" and not bot.answers,"Ignore extra director fields")
+
+func director_queue():
+	var make=func(id): return {"role":"gameplay","target":"new","request":"Create "+id+"."}
+	var item=func(id): return {"ops":[ITEM.merged({"id":id},true)]}
+	var bad={"role":"writing","target":"props.absent","request":"Write it."}
+	bot.answers=[{"tasks":[make.call("a"),bad,make.call("c")],"summary":"Three tasks"},item.call("a"),
+		{"tasks":[make.call("b"),make.call("c")]},item.call("b"),item.call("c"),item.call("c")]
+	var team=await Brief.team("Create three items.",Store.blank(),{},bot)
+	check(team.get("world",{}).get("items",{}).keys()==["a","b","c"] and bot.answers.size()==1,"A corrected director answer runs each queued task once "+str(team.get("error","")))
+	check(team.get("tasks",[]).size()==3 and "Create c." in bot.prompts[-3].get_slice("queued tasks:",1),"Tell the director which tasks were queued")
 
 func corrected_revision():
 	var w=Store.blank()

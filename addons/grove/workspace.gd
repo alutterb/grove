@@ -147,7 +147,7 @@ static func apply_edit(w:Dictionary,edit,number:int) -> Dictionary:
 	else:
 		if tab=="props":
 			var blocked=design_change(items[id],v)
-			if blocked:return {"error":at+blocked}
+			if blocked:return {"error":at+blocked,"person":true}
 			for change in RoomGroup.children(w,id,v):
 				items[change.id].merge(change.value,true)
 		merge_record(items[id],tab,v)

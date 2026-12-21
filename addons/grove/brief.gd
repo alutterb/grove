@@ -344,6 +344,7 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 			if explicit or stopped: return result
 			var problem = Model.Feedback.problem(step,result.error)
 			var feedback = Model.Feedback.feedback(model,[problem],tasks.slice(0,calls),repairs)
+			feedback += "\nReturn every task still to do, in order. Leave out the kept tasks. Your answer replaces the failed task and these queued tasks: "+JSON.stringify(tasks.slice(calls+1))
 			if model is Node:
 				await model.get_tree().process_frame
 				if model.cancelled:
@@ -355,7 +356,7 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 				if not operations:return answer
 				repairs.append(answer.error)
 				break
-			tasks = tasks.slice(0,calls)+answer.tasks+tasks.slice(calls+1)
+			tasks = tasks.slice(0,calls)+answer.tasks
 			continue
 		calls+=1
 		draft=result.world

@@ -214,6 +214,7 @@ static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionar
 		if line.strip_edges().ends_with("?"):
 			return Feedback.question(line.strip_edges())
 	var plan=English.plan("\n".join(lines),w,focus)
+	if plan.has("person"): return plan
 	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands.\n"+plan.error}
 	return plan
 

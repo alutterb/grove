@@ -167,7 +167,7 @@ static func _revise(c,label:String,field:String,value):
 			if group:
 				locked+=1
 				continue
-			c._fail("Unlock the design of "+str(prop.get("name",ref.id))+" before revising it.")
+			c._locked("Unlock the design of "+str(prop.get("name",ref.id))+" before revising it.")
 			return
 		var patch={}
 		var mesh=old.duplicate(true)

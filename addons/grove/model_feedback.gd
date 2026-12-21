@@ -120,6 +120,7 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 # the cause, with a frame between them for Cancel.
 static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> Dictionary:
 	var draft = w.duplicate(true)
+	var person = ""
 	for op in kept: Store.apply_edit(draft,op,1)
 	for i in fresh.size():
 		await model.get_tree().process_frame
@@ -127,12 +128,15 @@ static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> 
 		var next = draft.duplicate(true)
 		var result = Store.apply_edit(next,fresh[i],i+1)
 		if not result: result = model._check_world(next)
+		if result.has("person"):
+			person = result.error
+			continue
 		if result.has("error"):
 			issues.append(problem(fresh[i],result.error))
 			continue
 		kept.append(fresh[i])
 		draft = next
-	return draft
+	return {"draft":draft,"person":person}
 
 static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w:Dictionary,scope:Dictionary,role:String,review:Dictionary) -> Dictionary:
 	var game = scope.has("game")
@@ -158,6 +162,7 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 		var issues = []
 		var person = ""
 		var decoded = _decode(reply,game,review,issues)
+		if decoded: decoded.doc = model._envelope(decoded.doc,role)
 		if decoded and not game:
 			for part in review.missing: notes.append(UNBUILT+part)
 		var before = kept.size()
@@ -184,17 +189,21 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				var issue = model._permissions([op],role,cfg.permissions)
 				if not issue: issue = model.check_scope({"ops":[op]},scope,w,role)
 				if not issue and review.has("assigned"): issue = review.assigned.call(op,kept)
+				var result = {}
 				if not issue and review.has("preview"):
-					var result = review.preview.call({"ops":kept+[op]})
+					result = review.preview.call({"ops":kept+[op]})
 					if result.has("unchanged"):
 						if not kept:
 							same = result.error
 							continue
-					else: issue = result.get("error","")
+						result = {}
 				elif not issue:
-					var result = Store.check_edit(draft,op,i+1)
+					result = Store.check_edit(draft,op,i+1)
 					if not result: result = Store.apply_edit(draft,op,i+1)
-					issue = result.get("error","")
+				if result.has("person"):
+					person = result.error
+					continue
+				if not issue: issue = result.get("error","")
 				if issue:
 					issues.append(problem(op,issue))
 				else:
@@ -204,7 +213,9 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 		if kept.size()>before and draft.has("partition") and not review.has("preview") and model._check_world(draft).has("error"):
 			var fresh = kept.slice(before)
 			kept.resize(before)
-			draft = await _isolate(model,w,kept,fresh,issues)
+			var checked = await _isolate(model,w,kept,fresh,issues)
+			draft = checked.draft
+			if checked.person: person = checked.person
 		if person:
 			review.stopped = person
 			if not kept: return {"error":person}

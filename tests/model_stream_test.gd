@@ -365,6 +365,23 @@ func exercise_long_draft():
 	check(screen.request_clock.is_stopped(),"Stop timing the completed draft")
 	screen._discard()
 
+func exercise_drop_after_completion():
+	for provider in EFFORT:
+		configure(provider)
+		screen._submit()
+		var peer = await connection(true)
+		if not peer: return
+		var mime = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
+		peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+mime+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+		chunk(peer,delta(provider,RAW).to_utf8_buffer())
+		await displayed(EDIT_LAST,provider+" reply before the drop")
+		chunk(peer,terminal(provider).to_utf8_buffer())
+		for frame in 5: await process_frame
+		peer.disconnect_from_host()
+		await completed()
+		check(not screen.pending.is_empty() and not server.is_connection_available() and "dropped" not in screen.info.get_parsed_text(),provider+" keeps a finished reply after the connection drops")
+		if screen.pending: screen._discard()
+
 func exercise_transport_errors():
 	configure("ChatGPT")
 	for failure in ["drop","status"]:
@@ -473,6 +490,7 @@ func run():
 	screen.input.text = "@writing Write a line on this sign."
 	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
+	await exercise_drop_after_completion()
 	await exercise_transport_errors()
 	await exercise_long_draft()
 	check(screen.db.world==before and FileAccess.get_sha256(path)==revision,"No edit before Apply")

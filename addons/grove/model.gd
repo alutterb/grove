@@ -540,6 +540,7 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 		timeout = 0
 		limit = -1
 	var res = await _transport.request(self,url,headers,payload,timeout,limit,reader)
+	if reader and reader._result and res[0]!=HTTPRequest.RESULT_SUCCESS: return reader.finish()
 	if payload and res[0]==HTTPRequest.RESULT_CONNECTION_ERROR and (res.size()<2 or res[1] in [0,200]):
 		var partial = "".join(reader._parts) if reader else ""
 		return {"error":"The connection dropped before the reply finished.","partial":partial}
@@ -661,6 +662,17 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	var plan = await Feedback.edits(self,cfg,model_override,revision_query(query,review),compile,w,scope,role,review)
 	_busy = false
 	return plan
+
+static func _envelope(doc:Dictionary,role:String) -> Dictionary:
+	var fields = ["ops"]
+	if role=="structures": fields = ["room","item","commands","command","ops"]
+	elif role in Campaign.ROLES: fields = ["command","ops"]
+	var known = {}
+	for key in fields:
+		if doc.has(key): known[key] = doc[key]
+	for key in known.keys():
+		if known.size()>1 and not known[key]: known.erase(key)
+	return known if known else doc
 
 static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
 	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}

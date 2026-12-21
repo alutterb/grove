@@ -62,7 +62,7 @@ func _run():
 				if other[0]!=role: expect(Model.authorize(plan,other[0]) != "","separate "+role+" from "+other[0])
 		var query = Campaign.query(command,w,scope,role)
 		expect("command" in query and "Reference data" in query and command in query,"role prompt "+role)
-		for bad in [{"command":"Add a red lantern at (0,1)"},{"command":command+"\nRename Main to City"},{"ops":[]},{"command":command,"code":"ignore"}]:
+		for bad in [{"command":"Add a red lantern at (0,1)"},{"command":command+"\nRename Main to City"},{"ops":[]}]:
 			expect("error" in Campaign.compile(bad,w,scope,role),"reject reply "+role)
 		expect("error" in Campaign.compile({"command":command},w,{"table":"props","id":"bell"},role),"reject unrelated target "+role)
 	var test = await Brief.team("\n".join(assignments),w,{},_prime(stub,commands))

@@ -44,9 +44,10 @@ static func _tasks(raw:String,focused:bool,allowed:Array,active:Dictionary) -> D
 	var tasks = []
 	if focused:
 		for role in doc:
+			if role not in Model.roles(): continue
 			if role not in allowed: return {"error":"Choose a supported role for this prop from "+", ".join(allowed)+"."}
 			tasks.append({"role":role,"request":doc[role],"target":"props."+active.id})
-	elif doc.size()==1 and doc.get("tasks") is Array:
+	elif doc.get("tasks") is Array:
 		tasks=doc.tasks
 	if not tasks: return {"error":"Supply at least one task per team brief."}
 	return {"tasks":tasks}

@@ -93,8 +93,8 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		if status and status!=200:msg=problem(status).error+" "+msg
 		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
 			var ended=reader.finish()
-			if ended.has("error") and not ended.has("partial"):return ended
-			return {"error":msg,"partial":ended.get("partial",ended.get("raw",""))}
+			if not ended.has("partial"):return ended
+			return {"error":msg,"partial":ended.partial}
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
 		var issue=problem(reply[1])

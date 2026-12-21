@@ -203,8 +203,8 @@ func _preset_rise(local:Local,w:Dictionary):
 func _bad_replies(local:Local,w:Dictionary):
 	var unrelated={"ops":[{"op":"remove","table":"props","id":"object_1_planter"}]}
 	for bad in [unrelated,{"command":"Paint Unrelated red."},{"room":[]},{"room":{}},{"room":RESPONSE.room,"ops":[]},{"room":{"items":[null]}},{"room":{"items":[{"kind":"box","mesh":{}}]}},{"room":{"items":[{"kind":"assembly","parts":[{},{}]}]}},{"room":{"items":[{"kind":"table","pos":[100,100]}]}}]:
-		var accepted=bad.get("room") is Dictionary and bad.room.get("items",[null])[0] is Dictionary and not bad.has("ops")
-		check(Model.structure_plan(bad,w,FOCUS,REQUEST).has("ops")==accepted,"Design envelope "+str(bad).left(60))
+		var accepted=bad.get("room") is Dictionary and bad.room.get("items",[null])[0] is Dictionary
+		check(Model.structure_plan(bad,w,FOCUS,REQUEST).has("ops")==(accepted and not bad.has("ops")),"Design envelope "+str(bad).left(60))
 		local.replies=[bad,RESPONSE]
 		var plan=await local.request("@structures "+REQUEST,w,FOCUS)
 		check(plan.has("ops") and local.replies.size()==int(accepted) and (accepted or "problems" in local.sent.back().messages[1].content),"Correct only invalid room replies "+str(bad).left(60))

@@ -86,6 +86,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		for part in review.get("missing",[]):
 			if part not in missing: missing.append(part)
 		if plan.ops: _take(plan,review)
+		if review.get("stopped"): break
 		if review.get("next") is String: note=review.next.strip_edges()
 		elif not feedback: note=""
 		if not note and not feedback: break

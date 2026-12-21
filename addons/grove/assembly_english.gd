@@ -222,7 +222,7 @@ static func _edit(c,target:String,action:String,label:String,value=null):
 		var original=prop.get("mesh",{})
 		if original.get("locked",false):
 			if group: continue
-			c._fail("Unlock the design of "+prop.name+" before changing its parts.")
+			c._locked("Unlock the design of "+prop.name+" before changing its parts.")
 			return
 		var mesh=original.duplicate(true)
 		var patch={}

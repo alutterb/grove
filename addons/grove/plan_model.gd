@@ -99,8 +99,8 @@ static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 	return {"text":mask,"kinds":spans,"markers":markers,"anchor":anchor,"title":title,"round_trip":returning!=null}
 
 static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionary:
-	if doc.size()!=1 or not doc.get("places") is Array:
-		return _fail("Return the places array only.")
+	if not doc.get("places") is Array:
+		return _fail("Return a places array.")
 	var places=doc.places
 	var anchor=src.anchor
 	var n=src.markers.size()
