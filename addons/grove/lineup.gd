@@ -6,6 +6,7 @@ const Art=preload("res://runtime/art.gd")
 const Rig=preload("res://runtime/rig.gd")
 const Retarget=preload("res://runtime/retarget.gd")
 const English=preload("res://addons/grove/english.gd")
+const Playable=preload("res://runtime/playable.gd")
 const INK=Color("0d1419")
 const ACCENTS=[Color("83e5c6"),Color("ffbd79"),Color("9ac5ff")]
 const VIEWS={"Front":0.0,"Side":PI*0.5,"Back":PI,"Orbit":0.0}
@@ -43,6 +44,7 @@ static func parse(request:String,w:Dictionary,focus:Dictionary)->Dictionary:
 
 func open(editor,w:Dictionary,ids:Array,direction:="Front"):
 	host=editor
+	w=Playable.world(w)
 	previous=get_viewport().gui_get_focus_owner()
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	add_theme_stylebox_override("panel",host._skin(INK,0,18,16))
