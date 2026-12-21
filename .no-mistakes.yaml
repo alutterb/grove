@@ -1,0 +1,18 @@
+no_ci: true
+commands:
+  test: |
+    godot --headless --import --path . &&
+    report=$(mktemp) &&
+    trap 'rm -f "$report"' EXIT &&
+    python3 tools/verify_parallel.py --jobs 1 --report "$report"
+review:
+  path_instructions:
+    - path: "*.gd"
+      instructions: |
+        Raise a finding only when you can name the steps an ordinary user takes to hit it.
+        Put cases that need thousands of objects, a value exactly at a limit, or two unusual
+        conditions together in a closing note, not in a finding.
+        When you review after a fix round, judge the fix and anything it broke. Report a new
+        problem elsewhere only if it is a way around a safety check or it loses data.
+        Do not ask for a new guard, option, cache, retry or helper unless the failure it
+        prevents happens in normal use.
