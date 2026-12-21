@@ -34,7 +34,7 @@ const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"ite
 const GUIDE = """scripts: name, source. Write a script only for behavior these records cannot express, such as a party the player switches between. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
 var party = ["Mara", "Ilo"]  (top-level vars keep their values and go into saves)
 func name(a, b):  on start:  on tick:  on fall:  on key "1":  on use PROP_ID:  on talk ACTOR_ID:  on defeat ENEMY_ID:  on enter ZONE_ID:
-Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list, range(n) or a dictionary (its keys in sorted order), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not in. List + list joins lists; text + text joins text, use str(n) for numbers.
+Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list, range(n) or a dictionary (its keys in sorted order), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not, in and not in. List + list joins lists; text + text joins text, use str(n) for numbers.
 Helpers: len, range, min, max, abs, floor, ceil, round, clamp, str, int.
 Game functions, the only way to reach the game: hp(), xp(), zone(), dt() (seconds since the last tick), flag(id), item_count(item_id), defeated(enemy_id), set_hp(0..100), set_flag(id, true), give(item_id, n) and take(item_id, n) return false when they cannot, add_xp(n), move_to(zone_id, x, z), say(text) shows a short message, status(text) sets one HUD line that stays.
 on tick runs 20 times a second. on fall runs when health reaches 0; set health above 0 there to keep playing. Keys 1-9 and the letters b c f h k l m n o p q t u v x y z are free. Lists and dictionaries copy when you assign or pass them and hold at most 256 values. There is no . access, no other names and no files, nodes or engine calls.
@@ -326,10 +326,12 @@ func _expression(level:=0) -> Dictionary:
 		result = _deep({"is":"not","value":_expression(level),"line":line}) if _take("not") else _expression(level+1)
 	else:
 		result = _expression(level+1)
-		while not _issue and _peek().kind in ["op","name"] and _peek().text in LEVELS[level]:
+		while not _issue and _peek().kind in ["op","name"] and (_peek().text in LEVELS[level] or (level == 3 and _is("not") and _tokens[_at+1].kind == "name" and _tokens[_at+1].text == "in")):
 			var line = _peek().line
+			var negate = _take("not")
 			var op = _next().text
 			result = _deep({"is":"op","op":op,"left":result,"right":_expression(level+1),"line":line})
+			if negate: result = _deep({"is":"not","value":result,"line":line})
 			if level == 3: break
 	_nest -= 1
 	return result
@@ -470,10 +472,7 @@ func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, pr
 			if not scope.has(node.name) and not globals.has(node.name):
 				_fail("Unknown name %s. A script can use only its own variables, its functions, the helpers and the game functions." % node.name, node.line)
 		"call":
-			var arity = -1
-			if program.funcs.has(node.name): arity = program.funcs[node.name].params.size()
-			elif HELPERS.has(node.name): arity = HELPERS[node.name]
-			elif GAME.has(node.name): arity = GAME[node.name]
+			var arity = program.funcs[node.name].params.size() if program.funcs.has(node.name) else HELPERS.get(node.name, GAME.get(node.name, -1))
 			if arity < 0:
 				_fail("Unknown function %s. A script can call only its own functions, the helpers and the game functions." % node.name, node.line)
 			elif node.args.size() != arity:

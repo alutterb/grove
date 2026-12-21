@@ -54,7 +54,7 @@ Scripts look like GDScript and use tab or space indentation.
 | Events | `on start` (a new game), `on tick` (20 times a second during play), `on fall` (health reached 0, from a hit or a script's `set_hp`), `on key "1"`, `on use PROP_ID`, `on talk ACTOR_ID`, `on defeat ENEMY_ID`, `on enter ZONE_ID` (through a portal or `move_to`) |
 | Statements | `var`, `=`, `+=`, `-=`, `list[i] = x`, `if`/`elif`/`else`, `for x in list` or `range(n)`, `for key in dictionary` (keys in sorted order, so a loaded game loops the same way), `while`, `break`, `continue`, `return`, `pass`, a call on its own line |
 | Values | numbers, `"text"`, `true`, `false`, `[lists]`, `{"key": value}` with text keys |
-| Operators | `+ - * / %`, `== != < <= > >=`, `and or not`, `in`. `+` joins two lists or two texts. Use `str(n)` to add a number to text. |
+| Operators | `+ - * / %`, `== != < <= > >=`, `and or not`, `in`, `not in`. `+` joins two lists or two texts. Use `str(n)` to add a number to text. |
 | Helpers | `len`, `range`, `min`, `max`, `abs`, `floor`, `ceil`, `round`, `clamp`, `str`, `int` |
 
 Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries copy when you assign them or pass them to a function, so changing one copy leaves the other alone. Keys 1 to 9 and the letters b, c, f, h, k, l, m, n, o, p, q, t, u, v, x, y and z are free for scripts. Grove keeps W, A, S, D, E, R, G, I and J for movement and its own panels. The keys in the W, A, S and D positions move the player on every keyboard layout and never run a script. On an AZERTY keyboard those positions type z and q, so `on key "z"` and `on key "q"` cannot run there.

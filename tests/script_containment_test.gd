@@ -38,6 +38,8 @@ const ESCAPES = [
 	'var f = func(): return 1',
 	'say("a".to_upper())',
 	'say(names.size())',
+	'var leak = "PATH" not in OS',
+	'var leak = "x" not in OS.environment()',
 ]
 const TOP_LEVEL = [
 	'@tool\non start:\n\tpass',
@@ -193,7 +195,14 @@ func events():
 # Values are only numbers, booleans, text, lists and dictionaries, and only
 # declared variables reach a save.
 func values():
-	var state = play("func first():\n\tpass\non start:\n\tvar x = first()")
+	var state = play("var seen = [\"a\"]\nvar found = []\non start:\n\tif \"b\" not in seen:\n\t\tfound = [\"b\" not in seen, \"a\" not in seen, \"k\" not in {\"k\": 1}, not \"a\" in seen]")
+	check(state.script_error == "" and state.data.scripts.probe.found == [true, false, false, false], "x not in y means not (x in y) · " + state.script_error + str(state.data.scripts.probe))
+	var w = Store.blank()
+	w.items.coin = {"name":"Coin","kind":"key"}
+	state = play("var counts = [0, 0, 0, 0]\nvar picks = 0\nfunc pick():\n\tgive(\"coin\", 1)\n\tpicks += 1\n\treturn picks\non start:\n\tcounts[pick()] += 5", w)
+	var probe = state.data.scripts.probe
+	check(state.script_error == "" and probe.picks == 1 and probe.counts == [0.0, 5.0, 0.0, 0.0] and state.data.inventory.coin == 1, "+= on an entry runs its key once and changes the entry it read · " + state.script_error + str(probe) + str(state.data.inventory))
+	state = play("func first():\n\tpass\non start:\n\tvar x = first()")
 	check(state.script_error.contains("line 4: first returns no value"), "Using a function without a result stops · " + state.script_error)
 	state = play("on start:\n\tvar x = say(\"hi\")")
 	check(state.script_error.contains("say returns no value"), "Using a game function without a result stops · " + state.script_error)

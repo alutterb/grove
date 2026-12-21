@@ -193,22 +193,24 @@ func _statement(s:Dictionary, locals:Dictionary) -> String:
 
 func _assign(s:Dictionary, locals:Dictionary) -> void:
 	var value = _eval(s.value, locals)
+	var target = s.target
+	var container = null
+	var key = null
+	if target.is == "index":
+		container = _eval(target.target, locals)
+		key = _eval(target.key, locals)
 	if _error: return
 	if s.op != "=":
-		var current = _eval(s.target, locals)
+		var current = _eval(target, locals) if target.is == "name" else _entry(container, key, s.line)
 		if _error: return
 		value = _binary(s.op.left(1), current, value, s.line)
 		if _error: return
 	value = _stored(value)
-	var target = s.target
 	if target.is == "name":
 		var values = _state.data.scripts[_id]
 		if values.has(target.name): values[target.name] = value
 		else: locals[target.name] = value
 		return
-	var container = _eval(target.target, locals)
-	var key = _eval(target.key, locals)
-	if _error: return
 	if container is Array and _index(container, key, s.line): container[int(key)] = value
 	elif container is Dictionary and key is String: container[key] = value
 	elif not _error: _fail(s.line, "Set entries only in a list by number or in a dictionary by text.")
@@ -246,10 +248,7 @@ func _eval(node:Dictionary, locals:Dictionary):
 			var container = _eval(node.target, locals)
 			var key = _eval(node.key, locals)
 			if _error: return null
-			if container is Array and _index(container, key, node.line): return container[int(key)]
-			if container is Dictionary and key is String and container.has(key): return container[key]
-			_fail(node.line, "That list or dictionary has no entry %s." % _shown(key))
-			return null
+			return _entry(container, key, node.line)
 		"not":
 			var value = _truth(_eval(node.value, locals), node.line)
 			return null if _error else not value
@@ -278,6 +277,12 @@ func _call(node:Dictionary, locals:Dictionary):
 	if programs[_id].funcs.has(node.name): return _user(programs[_id].funcs[node.name], args, node.line)
 	if Parse.HELPERS.has(node.name): return Helpers.run(self, node.name, args, node.line)
 	return _game(node.name, args, node.line)
+
+func _entry(container, key, line:int):
+	if container is Array and _index(container, key, line): return container[int(key)]
+	if container is Dictionary and key is String and container.has(key): return container[key]
+	_fail(line, "That list or dictionary has no entry %s." % _shown(key))
+	return null
 
 func _name(name:String, line:int, locals:Dictionary):
 	if locals.has(name): return locals[name]
