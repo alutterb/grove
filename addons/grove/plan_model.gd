@@ -138,21 +138,13 @@ static func translate(text:String,world:Dictionary,focus:Dictionary,model,model_
 	if cfg.has("error"):return cfg
 	if not model is Object or not is_instance_valid(model) or not model.has_method("_ask"):return _fail("Choose a local model for a prose trip.")
 	var question=PROMPT+"\nInteractions: "+", ".join(source.kinds)+"\nParagraph: "+source.text
-	var correction=""
-	for turn in 2:
-		if not is_instance_valid(model):return _fail("The local planner has closed.")
-		if notify.is_valid():notify.call("Checking place names with the local model…" if turn==0 else "Retrying destination extraction once…")
-		var reply=await model._ask(cfg,model_id,question+correction)
-		if not reply is Dictionary:return _fail("Invalid local model response.")
-		if reply.has("error"):return _fail(str(reply.error).left(240))
-		var raw=reply.get("raw")
-		var json=JSON.new()
-		var doc={}
-		if raw is String and json.parse(raw)==OK and json.data is Dictionary:doc=json.data
-		var result=_commands(doc,source,world)
-		if not result.has("error"):
-			if turn:result.notes.push_front("One invalid model answer was rejected. The second answer passed source checks.")
-			return result
-		if turn:return _fail(result.error.trim_suffix(" No changes made.")+" "+ADVICE)
-		correction="\nCorrection: "+result.error+" Supply only the "+str(source.markers.size())+" destination names. Never include a return stop."
-	return _fail(ADVICE)
+	if notify.is_valid():notify.call("Checking place names with the local model…")
+	var review={}
+	var result=await Model.Feedback.single(model,cfg,model_id,question,_places.bind(source,world),review)
+	if result.has("notes"):result.notes=review.notes+result.notes
+	return result
+
+static func _places(raw:String,source:Dictionary,world:Dictionary)->Dictionary:
+	var doc=Model.Store.parse(raw)
+	if doc.has("error"):return doc
+	return _commands(doc,source,world)

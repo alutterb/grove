@@ -265,11 +265,11 @@ func _details():
 	play_btn.disabled=hold
 	add_btn.disabled=hold
 	commit.visible=is_draft or importing
-	discard.visible=commit.visible
+	discard.visible=commit.visible or locked
 	commit.text="Use copy" if importing else "Apply"
-	discard.text="Cancel" if importing else "Discard"
+	discard.text="Cancel" if importing or locked else "Discard"
 	commit.disabled=locked
-	discard.disabled=locked
+	discard.disabled=locked and not host.model.correction.is_connected(live_stream.correction)
 	revision.sync(session.pending,locked)
 	if not locked:live_stream.clear()
 	send.visible=not commit.visible
@@ -299,6 +299,7 @@ func _details():
 		_text("Use copy replaces your active project. Cancel keeps it unchanged.\n",AMBER,14)
 	if is_draft:
 		_text("%d changed field%s"%[session.pending.diff.size(),"" if session.pending.diff.size()==1 else "s"],WHITE,18)
+		for note in session.pending.get("notes",[]): _text(note,AMBER,13)
 		for change in session.pending.diff:
 			_text("\n"+change.record,SOFT,12)
 			_text(change.field.capitalize(),MINT,14)
@@ -481,12 +482,14 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	if channel:
 		locked=true
 		_report("Waiting for local model...",AMBER)
+		host.model.correction.connect(live_stream.correction)
 		_details()
 		if channel==2:
 			parsed=await Words.translate(host.model,text,host.ai_model)
 		else:
 			var ctx=Plan.context(lens,session.selected)
 			if ctx.has("error"):
+				host.model.correction.disconnect(live_stream.correction)
 				locked=false
 				_fail(ctx.error)
 				return
@@ -494,10 +497,14 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			var stream=live_stream.add_text.bind(ctx.world,ctx.focus)
 			host.model.text_delta.connect(stream)
 			host.model.thinking_delta.connect(live_stream.add_thinking)
+			review.preview=func(plan):return Plan._preview(ctx,plan)
 			var plan=await host.model.request(text,ctx.world,ctx.focus.merged({"single_object":true}),"auto",host.ai_model,review)
+			review.erase("preview")
 			host.model.text_delta.disconnect(stream)
 			host.model.thinking_delta.disconnect(live_stream.add_thinking)
 			result=Plan.propose(lens,session.selected,plan)
+			result.notes=review.get("notes",[])
+		host.model.correction.disconnect(live_stream.correction)
 		locked=false
 		var stale=lens.check_revision()
 		if stale:_fail(stale);return
@@ -505,7 +512,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	if channel==1:
 		if result.has("error"):_fail(result.error);return
 		session.pending=result
-		session.pending.model_request=review
+		if review.has("proposal"):session.pending.model_request=review
 		result={"frame":true,"scene":true}
 	else:
 		if parsed.has("error"):_fail(parsed.error);return
@@ -548,7 +555,9 @@ func _create():
 	_report("Apply to create the box, then describe changes.",AMBER)
 
 func _discard():
-	if locked:return
+	if locked:
+		host.model.cancel_request()
+		return
 	if source:
 		host._exit_focus(true)
 		return

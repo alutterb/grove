@@ -4,7 +4,6 @@ extends "res://addons/grove/brief.gd"
 ## replies as it needs: a whole new game or a larger edit to the current one.
 ## Each reply sees the project with the changes so far.
 const Settings = preload("res://runtime/settings.gd")
-const LiveStream = preload("res://addons/grove/live_stream.gd")
 # ChatGPT ended whole-game replies mid-answer after up to 15 minutes, so a new
 # game comes in smaller replies. Grove still accepts a reply of any size.
 const GAME = """Build the whole game the request describes with these records. It replaces any current game, so set the title and theme, and use or rename zone main as the start.
@@ -47,8 +46,7 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable()):
 	var note = ""
 	var replies = 0
-	# Edits kept from the last reply when ChatGPT ended it early.
-	var cut = 0
+	var feedback = ""
 	while true:
 		# The prompt box keeps its plain waiting label until a reply asks to continue.
 		if notify.is_valid() and (fresh or replies>0):
@@ -57,44 +55,35 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			# Give Cancel a frame between committing a reply and sending another.
 			await model.get_tree().process_frame
 		if cancelled.is_valid() and cancelled.call():
-			if not replies: return "Cancelled."
+			if not operations: return "Cancelled."
 			repairs.append("Cancelled after reply %d. Grove kept the completed replies."%replies)
 			break
 		var progress = rules
 		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"
 		if note: progress+="Your note on what is left: "+note+"\n"
-		if cut: progress+="Your last reply was cut off. Grove kept its first %d edits. Continue from there.\n"%cut
-		# Only the first reply can be revised, so only it records the proposal.
-		var review = request if not replies else {}
+		if feedback:
+			if operations and request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
+			progress+=feedback+"\n"
+		var review = request.duplicate() if not operations else {}
 		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
 		if cancelled.is_valid() and cancelled.call():
-			if not replies: return "Cancelled."
+			if not operations: return "Cancelled."
 			repairs.append("Cancelled during reply %d. Grove kept the replies before it."%(replies+1))
 			break
-		var issue = str(plan.error) if plan.has("error") else _take(plan,review)
-		# ChatGPT can end a long reply early. A new game keeps the edits that
-		# reply finished and continues, so each reply adds work.
-		cut = _finished(plan.partial) if issue and fresh and plan.get("partial") is String else 0
-		if cut:
-			replies+=1
-			repairs.append("ChatGPT ended reply %d before it finished. Grove kept %d finished edits and continued."%[replies,cut])
-			continue
-		if issue:
-			if not replies: return issue
-			repairs.append("Grove stopped after reply %d. Reply %d failed: %s"%[replies,replies+1,issue])
+		if plan.has("error"):
+			if not operations: return str(plan.error)
+			repairs.append("Grove stopped after reply %d. %s"%[replies,plan.error])
 			break
 		replies+=1
-		note = review.next.strip_edges() if review.get("next") is String else ""
-		if not note: break
+		repairs.append_array(review.get("notes",[]))
+		feedback = review.get("feedback","")
+		if plan.ops:
+			_take(plan,review)
+			if replies==1 and review.has("proposal"): request.proposal=review.proposal
+		if review.get("next") is String: note=review.next.strip_edges()
+		elif not feedback: note=""
+		if not note and not feedback: break
 	return replies
-
-# A cut can leave a link unresolved. Keep the complete operations together.
-func _finished(partial:String) -> int:
-	var parsed = LiveStream.scan_partial(partial)
-	if not parsed.has("complete"): return 0
-	var plan = {"ops":parsed.doc.ops.slice(0,parsed.complete)}
-	if Model.authorize(plan,"general") or _take(plan,{}): return 0
-	return plan.ops.size()
 
 # Index each live record touched by earlier replies once.
 func _added() -> String:
@@ -108,11 +97,9 @@ func _added() -> String:
 	return JSON.stringify(rows.values())
 
 # Place, check and keep one authorized reply.
-func _take(plan:Dictionary,review:Dictionary) -> String:
-	var checked = Store.apply(draft,plan)
-	if checked.has("error"): return checked.error
+func _take(plan:Dictionary,review:Dictionary):
 	var moved = []
-	var world = checked.world
+	var world = review.world
 	for op in plan.ops:
 		if op.op!="put" or op.table not in OBJECTS or not world[op.table].has(op.id): continue
 		var record = world[op.table][op.id]
@@ -129,9 +116,8 @@ func _take(plan:Dictionary,review:Dictionary) -> String:
 			if part is String and part.strip_edges() and part.strip_edges() not in missing:
 				missing.append(part.strip_edges())
 	operations.append_array(plan.ops)
-	draft = checked.world
+	draft = world
 	_note("general","Reply %d"%(logbook.size()+1),plan.ops.size())
-	return ""
 
 func _game(replies:int) -> Dictionary:
 	var report = Explorer.explore(draft)

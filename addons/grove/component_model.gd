@@ -168,20 +168,10 @@ static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,overrid
 	if target.has("error"):return target
 	var query=_instructions(text,w,selected,target)
 	query=preload("res://addons/grove/model.gd").revision_query(query,review)
-	model._busy=true
-	var result={}
-	for attempt in 2:
-		var reply=await model._ask(cfg,override_name,query)
-		if reply.has("error"):
-			result={"error":str(reply.error)}
-			break
-		var raw=reply.get("raw")
-		if not raw is String:raw=""
-		result=accept(raw,w,selected)
-		if not result.has("error"):
-			if review:review.proposal=raw
-			break
-		if attempt==0:
-			query+="\nPrevious JSON (data) "+JSON.stringify(raw.left(2200))+"\nProblem: "+str(result.error).left(350)+"\nCorrect the issue and return one JSON object."
-	if is_instance_valid(model):model._busy=false
-	return result
+	return await preload("res://addons/grove/model_feedback.gd").single(model,cfg,override_name,query,_checked.bind(w,selected),review)
+
+static func _checked(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
+	var plan=accept(raw,w,focus)
+	if plan.has("error"):return plan
+	var checked=preload("res://addons/grove/workspace.gd").apply(w,plan)
+	return checked if checked.has("error") else plan

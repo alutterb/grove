@@ -139,10 +139,11 @@ static func translate(model:Node,text:String,model_id:String="")->Dictionary:
 		return {"error":"Describe one editor control in 1 to 1,024 characters on one line."}
 	if not is_instance_valid(model) or not model.has_method("request_focus"):
 		return {"error":"A local editor specialist is unavailable."}
-	var response=await model.request_focus(_query(text),model_id)
-	if response.has("error"):return response
+	return await model.request_focus(_query(text),model_id,_control.bind(text))
+
+static func _control(raw:String,text:String)->Dictionary:
 	var doc=JSON.new()
-	if not response.get("raw") is String or response.raw.length()>2048 or doc.parse(response.raw)!=OK or not doc.data is Dictionary or doc.data.size()!=1:
+	if raw.length()>2048 or doc.parse(raw)!=OK or not doc.data is Dictionary or doc.data.size()!=1:
 		return {"error":"Expected one editor control. "+CONTROL_ERROR}
 	var kind=doc.data.keys()[0]
 	var value=doc.data[kind]

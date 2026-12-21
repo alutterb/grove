@@ -107,8 +107,9 @@ func _run():
 	extended.props.pot.name="Pot"
 	extended.props.pot.pos=[-5,3]
 	for pair in [[0,"Set the biome of Other to snow"],[1,"Add a left door to Shed"],[2,"Enable LOD for Pot"],[1,"Paint Haven blue"],[2,"Give Vessel 32 sides"]]:
-		stub.commands=[pair[1]]
-		expect("error" in await Brief.team(assignments[pair[0]],extended,{},stub) and stub.commands.is_empty(),"reject redirected response "+pair[1])
+		stub.commands=[pair[1],commands[pair[0]]]
+		var corrected=await Brief.team(assignments[pair[0]],extended,{},stub)
+		expect(corrected.get("world")==Brief.compile(commands[pair[0]],extended).world and pair[1] in stub.queries[-1],"correct redirected response "+pair[1])
 	for i in [1,2]:
 		var request=REQUESTS[i]
 		var scope={"table":"props","id":request[1].split(".")[1]}
@@ -117,8 +118,9 @@ func _run():
 		expect(directed.get("world")==Brief.compile(request[3],w).world,"director delegates "+request[0])
 		var wrong_role=REQUESTS[3-i][0]
 		expect(request[0] in stub.queries[-2] and '"'+wrong_role+'"' not in stub.queries[-2],"director lists only compatible roles")
-		stub.commands=[{wrong_role:request[2]}]
-		expect("error" in await Brief.team(request[2],w,scope,stub),"deny incompatible director choice")
+		stub.commands=[{wrong_role:request[2]},{request[0]:request[2]},request[3]]
+		directed=await Brief.team(request[2],w,scope,stub)
+		expect(directed.get("world")==Brief.compile(request[3],w).world and "supported role" in stub.queries[-2],"correct incompatible director choice")
 	var house={"table":"props","id":"haven"}
 	for feature in ["roof","trim","floor"]:
 		var command="Paint the "+feature+" of Haven red"

@@ -60,6 +60,8 @@ Choose **Plan + local AI** with a [local bridge](MODELS.md) running. No model we
 1. **Interpret a tour.** A short paragraph naming two to eight places and one supported interaction in each can use the local destination extractor. The model supplies a place name for each interaction. Grove retains the quoted dialogue locally. Compare the proposed names and order with your paragraph.
 2. **Delegate named edits.** For example, use `For Dial, ask textures to Set texture to rust.` Each specialist works on its assigned record. Review the wording of generated dialogue before applying.
 
+Grove asks the model to correct invalid destinations or edits before you review the plan. The live view shows each problem. The review keeps the messages beside the plan notes. Click **Cancel** to stop.
+
 Examples for separate blank projects follow.
 
 > Take me on a tour. In Orchard, I want to light a blue lantern. Over in Harbor, let me operate a red console. Bring me back to Main.
@@ -72,7 +74,7 @@ Review every task. Model-generated instructions cannot override protection or te
 
 - Each paragraph may contain up to 64 sentences and 16,000 characters, eight named model jobs and four physical objectives. At most 256 sentence attempts are made. Split longer designs into reviewed revisions. Keep a quote on one line.
 - Offline plans check routes and replay the actions. A missing route or exhausted search budget stops the offline plan. Playtests run in a temporary game. A failed playtest disables Apply.
-- Each physical test runs the desktop Godot player without a display, using real keyboard input, physics, collision checks and interactions. The default limit is 90 simulated seconds with a permitted range of 1–120, up to 80 logical actions and a separate 90-second wall limit per player process. **Cancel test** asks the current operation to stop. An outstanding model request must return before cancellation finishes.
+- Each physical test runs the desktop Godot player without a display, using real keyboard input, physics, collision checks and interactions. The default limit is 90 simulated seconds with a permitted range of 1–120, up to 80 logical actions and a separate 90-second wall limit per player process. **Cancel test** asks the current operation to stop. If you cancel during a specialist request or the provider reports a sign-in or usage error, you can review the completed edits. Apply stays disabled on an untested plan.
 - Each trial has its own temporary game and save area. The proof is checked against the draft, objective, engine and trace. Physical success does not prove visual quality, balanced difficulty, arbitrary combat, every route or target-device frame rates. Unsupported actions and failed movement block Apply in this mode. A blocked proposal may still be inspected.
 - Full editing holds the complete world in memory. Large projects can pause during compilation. For one prop in a large project, [focused editing](FOCUSED_EDITING.md) has lower memory requirements. Save migration is a separate reviewed edit.
 

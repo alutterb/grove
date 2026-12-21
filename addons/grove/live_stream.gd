@@ -8,6 +8,7 @@ const COLOR_MINT = "#87e4c2"
 const COLOR_TEXT = "#edf3f1"
 
 var _label:RichTextLabel
+var _problems := PackedStringArray()
 var _thinking := ""
 var _raw := ""
 var _edits := PackedStringArray()
@@ -36,6 +37,14 @@ func attach(label:RichTextLabel):
 	_label.hide()
 
 func clear():
+	_problems.clear()
+	next_reply()
+
+func correction(messages:Array):
+	_problems.append_array(messages)
+	next_reply()
+
+func next_reply():
 	_thinking = ""
 	_raw = ""
 	_edits.clear()
@@ -45,10 +54,11 @@ func clear():
 	if is_instance_valid(_label):
 		_label.hide()
 		_label.text = ""
+	if _problems: _render()
 
 func add_thinking(delta:String):
 	if not delta: return
-	if _done: clear()
+	if _done: next_reply()
 	# Redrawing megabytes of reasoning for each token stalls the editor.
 	# Keep scrollback in this pane independent of the response buffer.
 	_thinking += delta
@@ -60,7 +70,7 @@ func add_text(delta:String,before:Dictionary={},focus:Dictionary={}):
 	if not delta: return
 	if _done:
 		if "{" not in delta: return
-		clear()
+		next_reply()
 	_before = before
 	_focus = focus
 	_raw += delta
@@ -78,6 +88,8 @@ func _render():
 	var groups := Review.proposal(parsed.doc,_before,_focus)
 	if _edits: groups.edits = _edits + groups.edits
 	var markup := format(_thinking,groups,not _raw.strip_edges().is_empty())
+	if _problems:
+		markup = "[color=#efbf7d]Sent back for correction[/color]\n"+_escape("\n".join(_problems))+"\n"+markup
 	if not is_instance_valid(_label): return
 	if markup.is_empty() or _label.text==markup: return
 	_label.text = markup
@@ -240,6 +252,11 @@ static func scan_partial(raw:String)->Dictionary:
 	if doc.parse(out.get_string_from_utf8()) == OK and doc.data is Dictionary:
 		# A comma in the top-level ops array ends a complete operation.
 		# Use the scanner's byte offset, even when text contains commas or braces.
+		if doc.data.get("ops") is Array:
+			if frames.size()==1 or doc.data.keys().back()!="ops":
+				return {"doc":doc.data,"closed":false,"complete":doc.data.ops.size()}
+			if frames.size()==2 and not in_string and src.strip_edges().ends_with("}"):
+				return {"doc":doc.data,"closed":false,"complete":doc.data.ops.size()}
 		if frames.size()>=2 and doc.data.get("ops") is Array and doc.data.keys().back()=="ops":
 			var array = frames[1]
 			if array.close==93 and array.cut<n and buf[array.cut]==44:

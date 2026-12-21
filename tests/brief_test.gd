@@ -18,9 +18,14 @@ class Fixture:
 	var responses = []
 	var contexts = []
 	var tasks = []
+	var first = []
 	func _ask(_cfg,_model,_question):
-		return {"raw":JSON.stringify({"tasks":tasks})}
-	func request(prompt,world,scope,role,_model):
+		if first:return {"raw":JSON.stringify(first.pop_front())}
+		if not tasks:return {"error":"No more director responses."}
+		var answer = {"raw":JSON.stringify({"tasks":tasks})}
+		tasks=[]
+		return answer
+	func request(prompt,world,scope,role,_model,_review={}):
 		contexts.append({"world":world,"scope":scope,"role":role,"prompt":prompt})
 		return responses.pop_front() if responses else {"error":"Unexpected additional call."}
 
@@ -71,10 +76,16 @@ func run():
 	mock.responses=[{"ops":[{"op":"put","table":"props","id":"beacon","value":{"name":"Beacon","kind":"sign","pos":[1,1],"zone":"main"}}]},sign]
 	plan=await Brief.team("Place a sign by the trail and write its message.",blank,{},mock)
 	check(plan.has("world") and plan.world.props.beacon.text=="Dawn","Director proposals route through specialists")
-	mock.tasks=[{"role":"writing","target":"props.beacon","request":"Change it."}]
-	check("error" in await Brief.team("Write a line.",tiny,{},mock),"Cannot edit unselected existing records")
-	mock.responses=[patch("beacon",{"texture":"wood"}),rust]
-	check("error" in await Brief.team(scripted,tiny,{},mock),"Permission loss aborts the batch")
+	var create={"ops":[{"op":"put","table":"props","id":"box","value":{"kind":"box","zone":"main"}}]}
+	var new_task={"role":"level","target":"new","request":"Add a box."}
+	mock.first=[{"tasks":[{"role":"writing","target":"props.beacon","request":"Change it."}]}]
+	mock.tasks=[new_task]
+	mock.responses=[create]
+	plan=await Brief.team("Add a box.",tiny,{},mock)
+	check(plan.has("world") and plan.world.props.beacon==tiny.props.beacon and "unselected" in str(plan.repairs),"Correct the director's unselected target")
+	mock.responses=[patch("beacon",{"texture":"wood"}),sign,rust]
+	plan=await Brief.team(scripted,tiny,{},mock)
+	check(plan.has("world") and plan.world.props.beacon.text=="Dawn" and "cannot edit" in str(plan.repairs),"Correct the writing handoff before calling textures")
 	mock.responses=[patch("beacon",{"texture":"wood"}),rust]
 	check("world" in await Brief.team("@textures props.beacon: Wood\n@textures props.beacon: Rust",tiny,{},mock),"Later edit wins")
 	mock.responses=[patch("beacon",{"texture":"paper"}),rust]
@@ -83,9 +94,10 @@ func run():
 	var broken=patch("missing",{"texture":"paper"})
 	mock.responses=[broken,broken,broken,rust]
 	plan=await Brief.team("@textures props.beacon: weathered",tiny,{},mock)
-	check("error" in plan and mock.responses.size()==3,"Out-of-scope replies stop before retry")
-	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]}]
-	check("error" in await Brief.team("@level new: replace the area",tiny,{},mock),"A new-record assignment cannot erase an existing sign")
+	check(plan.has("world") and mock.responses.is_empty() and plan.repairs.size()==3,"Ask until the worker edits its assigned record")
+	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]},create]
+	plan=await Brief.team("@level new: replace the area",tiny,{},mock)
+	check(plan.has("world") and plan.world.props.has_all(["beacon","box"]) and "new-record" in str(plan.repairs),"Correct an attempted removal in a new-record assignment")
 	mock.responses=[{"ops":[{"op":"remove","table":"props","id":"beacon"}]}]
 	plan=await Brief.team("@level props.beacon: remove this sign",tiny,{},mock)
 	check(plan.has("world") and not plan.world.props.has("beacon") and tiny.props.has("beacon"),"Review removal of an assigned record without changing the source")

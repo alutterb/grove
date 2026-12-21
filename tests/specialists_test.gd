@@ -82,7 +82,10 @@ func _run():
 			["@deadlines goals.signal: Allow a minute","Give Close a deadline of 60 seconds"],
 			["@economy world: Set market terms","Propagate reputation up to 2 hops"],
 			["@diplomacy world: Tune factions","Enable navigation"]]:
-		expect("error" in await Brief.team(pair[0],w,{},_prime(stub,[pair[1]])),"block redirect "+pair[1])
+		for task in TASKS:
+			if not pair[0].begins_with("@"+task[0]):continue
+			var corrected=await Brief.team(pair[0],w,{},_prime(stub,[pair[1],task[2]]))
+			expect(corrected.has("world") and pair[1] in stub.queries[-1] and stub.commands.is_empty(),"correct redirect "+pair[1])
 	var cold = w.duplicate(true)
 	cold.erase("simulation")
 	for task in [TASKS[1],TASKS[2]]:

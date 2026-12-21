@@ -1,0 +1,192 @@
+extends SceneTree
+## Exercise the emitted requests and replay the proposals without a provider.
+const Model = preload("res://addons/grove/model.gd")
+const Store = Model.Store
+const Draft = preload("res://addons/grove/game_draft.gd")
+const Brief = preload("res://addons/grove/brief.gd")
+const Planner = preload("res://addons/grove/planner.gd")
+const Component = preload("res://addons/grove/component_model.gd")
+const Protocol = preload("res://addons/grove/plan_protocol.gd")
+const SIGN = {"table":"props","id":"sign"}
+const TITLE = {"op":"project","value":{"title":"River"}}
+const ITEM = {"op":"put","table":"items","id":"leaf","value":{"name":"Leaf"}}
+const FIX = {"op":"patch","table":"items","id":"leaf","value":{"name":"Fern"}}
+const BAD_SCRIPT = {"op":"put","table":"scripts","id":"run","value":{"source":"on start:\n  OS.execute()"}}
+const LOCK = {"profile":"atelier","locked":true}
+
+class Replies extends Model:
+	var answers = []
+	var prompts = []
+	func _ask(_cfg:Dictionary,_id:String,query:String)->Dictionary:
+		prompts.append(query)
+		if not answers: return {"error":"Unexpected request"}
+		var answer = answers.pop_front()
+		if answer is Dictionary and answer.has("error"): return answer
+		return {"raw":answer if answer is String else JSON.stringify(answer)}
+
+	# The current page writer always succeeds. Simulate its error return at
+	# the workspace boundary without imposing a new page size or content rule.
+	func _apply_edit(draft:Dictionary,op:Dictionary,index:int)->Dictionary:
+		var result = super._apply_edit(draft,op,index)
+		if draft.has("partition") and op==TITLE: return {"error":"World partition · page rejected"}
+		return result
+
+var bot = Replies.new()
+var checks = 0
+var failures = 0
+var live = []
+
+func check(ok:bool,label:String):
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAILED: ",label)
+
+func _init(): run.call_deferred()
+
+func run():
+	root.add_child(bot)
+	bot.correction.connect(func(messages): live.append_array(messages))
+	await mixed()
+	await interruption()
+	await roles()
+	await proposals()
+	await stops()
+	bot.free()
+	print("Model feedback · %d checks, %d failures"%[checks,failures])
+	quit(int(failures>0))
+
+func mixed():
+	var w = Store.blank()
+	w.props.sign={"mesh":LOCK}
+	var bad = [null,{"op":"move"},ITEM.merged({"extra":2}),{"op":"patch","table":"items","id":"leaf"},
+		{"op":"remove","table":"items","id":"leaf","value":{}},ITEM.merged({"table":"cloud"},true),
+		ITEM, FIX.merged({"id":"absent"},true),{"op":"remove","table":"props","id":"absent"},
+		BAD_SCRIPT,{"op":"project","value":{"components":{"lamp":{"look":{"red":"missing"}}}}},
+		{"op":"patch","table":"props","id":"sign","value":{"mesh":{}}},
+		{"op":"patch","table":"props","id":"sign","value":{"mesh":{"profile":"atelier","locked":false}}}]
+	for key in ["version","format","migrations","props"]:
+		bad.append({"op":"project","value":{key:{}}})
+	for id in ["","a.b","a/b","a:b","a@b","a%b",'a"b']:
+		bad.append(ITEM.merged({"id":id},true))
+	for mesh in [{"source":"res://../x.tscn"},{"source":"user://x.tscn"},{"source":"res://x.txt"},{"sha256":"oops"}]:
+		mesh.profile="scene"
+		bad.append({"op":"put","table":"props","id":"unsafe","value":{"mesh":mesh}})
+	bot.answers=[{"ops":[ITEM]+bad+[TITLE],"next":"Finish the garden."},{"ops":[FIX]}]
+	var result = await Draft.extend("Add a leaf",w,{},bot,"",{})
+	check(result.get("plan",{}).get("ops")==[ITEM,TITLE,FIX],"Keep valid siblings in order and apply only the supplied fix")
+	check(result.world.props==w.props and not result.world.has("scripts") and not result.world.has("components"),"Rejected sandbox changes never enter preview")
+	check(not w.items and result.world.items.leaf.name=="Fern","Source preserved")
+	var request = bot.prompts.back()
+	check("Finish the garden." in request and "Correct these problems" in request,"Continue and correct in one request")
+	var report = Store.parse(request.split("Correct these problems and carry on.\n")[1].get_slice("\n",0))
+	check(report.kept==[ITEM,TITLE] and report.problems.size()==bad.size(),"Only completed edits count")
+	for i in bad.size():
+		var issue=report.problems[i]
+		check(issue.edit==Store.parse(JSON.stringify({"edit":bad[i]})).edit and issue.message!="" and issue.message in str(live) and issue.message in str(result.notes),"Report original edit and message "+str(i))
+	check(Store.apply(w,result.plan).world==result.world,"Proposal replays")
+	w.partition={"size":32}
+	bot.answers=[{"ops":[TITLE,ITEM]},{"ops":[FIX]}]
+	result=await Draft.extend("Plant",w,{},bot,"",{})
+	check(result.plan.ops==[ITEM,FIX] and "page rejected" in bot.prompts.back() and "River" in bot.prompts.back(),"Feed page failure back with its edit")
+
+func interruption():
+	var last={"type":"response.incomplete","response":{"output":[{"type":"message","content":[{"type":"output_text","text":JSON.stringify({"ops":[ITEM]})}]}]}}
+	var event=Protocol.completion("data: "+JSON.stringify(last)+"\n\n")
+	check(Model.Feedback.finished(event.partial)==[ITEM],"Keep output delivered only in the incomplete event")
+	var partial='{"ops":['+JSON.stringify(ITEM)+","+JSON.stringify(BAD_SCRIPT)+","+JSON.stringify(TITLE)
+	var cut=Protocol.completion("data: "+JSON.stringify({"type":"response.output_text.delta","delta":partial})+'\n\ndata: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}\n\n')
+	bot.answers=[cut,"not JSON",{"ops":[]},{"ops":[FIX]}]
+	var result=await Draft.prepare("A garden",bot,"")
+	check(result.plan.ops==[ITEM,TITLE,FIX],"Keep a complete edit after a broken script, even without the final comma")
+	var prompt=bot.prompts[-3]
+	check("max_output_tokens" in prompt and "scripts.run.source" in prompt and '"kept":[' in prompt,"Incomplete response includes the cause, rejected script and kept edits")
+	check("not JSON" in bot.prompts[-2] and "nonempty ops" in bot.prompts[-1],"Explain each subsequent failure")
+	check(result.game.replies==4 and result.world.items.leaf.name=="Fern","No cap on corrections")
+
+func roles():
+	var w = Brief.compile(preload("res://tests/specialists_test.gd").WORLD,Store.blank()).world
+	w.props.sign={"name":"Sign","kind":"sign","zone":"main","pos":[2,-2]}
+	w=Brief.compile(preload("res://tests/site_roles_test.gd").DESIGN,w).world
+	w.enemies.foe={"name":"Foe","zone":"main","pos":[8,8]}
+	var actor={"table":"actors","id":"ada"}
+	var enemy={"table":"enemies","id":"foe"}
+	var zone={"table":"zones","id":"main"}
+	var write={"op":"patch","table":"props","id":"sign","value":{"text":"Hello"}}
+	var cases={
+		"general":[{},{"ops":[TITLE]}],"writing":[SIGN,{"text":"Hello"}],"textures":[SIGN,{"texture":"stone"}],
+		"modeling":[SIGN,{"scale":2}],"level":[{},{"ops":[write]}],"gameplay":[{},{"ops":[ITEM]}],
+		"combat":[enemy,{"hp":42}],"quests":[{},{"ops":[ITEM]}],"animation":[actor,{"patrol":[[1,2],[3,4]]}],
+		"lighting":[{},{"ops":[{"op":"project","value":{"theme":{"mood":"bright"}}}]}],
+		"simulation":[actor,{"speed":2}],"sculpting":[SIGN,{"profile":"urn"}],"surfaces":[SIGN,{"style":"gold"}],
+		"voices":[actor,{"profile":"warm"}],"acting":[actor,{"mood":"happy"}],"rigging":[actor,{"style":"pilot"}],
+		"progression":[{},{"points":1}],"tactics":[enemy,{"style":"rush"}],
+		"structures":[{},{"commands":["Build a 10 by 8 gallery room named Hall at (0, -8)."]}],
+		"continuity":[{},{"command":"Keep 3 autosaves"}],"translation":[{},{"command":"Set dialogue language to es"}],
+		"archivist":[{},{"command":'Record fact home: Main’s name is "Main" from zones.main.name'}],
+		"terrain":[zone,{"command":"Set the biome of Main to snow"}],
+		"architecture":[{"table":"props","id":"haven"},{"command":"Set the doorway width of Haven to 3 meters"}],
+		"detail":[{"table":"props","id":"vessel"},{"command":"Give Vessel detail distances of 8 and 24 meters"}],
+		"partition":[{},{"command":"Enable world partitioning"}],"atlas":[{},{"command":"Enable texture streaming"}]}
+	for task in preload("res://tests/specialists_test.gd").TASKS:
+		var scope={} if task[1]=="world" else {"table":task[1].get_slice(".",0),"id":task[1].get_slice(".",1)}
+		cases[task[0]]=[scope,{"command":task[2]}]
+	check(cases.size()==Model.roles().size(),"Role inventory")
+	for role in Model.roles():
+		var entry=cases[role]
+		bot.answers=["broken response",entry[1]]
+		var review={}
+		var plan=await bot.request("@"+role+" Edit this.",w,entry[0],"auto","",review)
+		check(plan.has("ops") and review.calls==2 and "broken response" in bot.prompts[-1] and "instead of JSON" in bot.prompts[-1],role+" correction · "+str(plan.get("error",""))+" "+str(review.get("notes",[])))
+
+func proposals():
+	var w=Store.blank()
+	w.props.sign={"name":"Sign","kind":"sign","zone":"main","pos":[1,1]}
+	bot.answers=[{"commands":["Build a 10 by 8 gallery room named Hall at (0, -8).","Where?"]},{"command":"Give Hall front and back doors."}]
+	var structures=await bot.request("@structures Build a gallery.",w,{})
+	check(structures.get("ops",[]).size()==2 and "Where?" in bot.prompts[-1] and "Hall" in bot.prompts[-1],"Keep valid commands and compile the correction against the new room")
+	bot.answers=[{"ops":[{"op":"remove","table":"props","id":"sign"},ITEM]},{"ops":[{"op":"put","table":"items","id":"flower","value":{}}]}]
+	var assigned=await Brief.team("@gameplay new: Add a leaf and flower.",w,{},bot)
+	check(assigned.get("world",{}).get("items",{}).has_all(["leaf","flower"]) and assigned.world.props==w.props and "new-record task" in bot.prompts[-1],"Keep authorized operations in a mixed handoff")
+	var task={"role":"writing","target":"props.sign","request":"Say hello."}
+	for assignment in ["@writing props.sign: Say hello.","Say hello."]:
+		bot.answers=["bad worker",{"text":"Hello"}]
+		if assignment=="Say hello.":bot.answers=["bad director",{"writing":"Say hello."}]+bot.answers
+		var team=await Brief.team(assignment,w,SIGN,bot)
+		check(team.world.props.sign.text=="Hello" and "bad worker" in bot.prompts[-1] and "bad worker" in str(team.repairs),"Team worker and repairs")
+		if assignment=="Say hello.":check("bad director" in bot.prompts[-3],"Focused director feedback")
+	bot.answers=[{"tasks":[task]},{"tasks":[{"role":"level","target":"new","request":"Build a sign."}]},{"ops":[{"op":"put","table":"props","id":"sign","value":w.props.sign}]}]
+	var team=await Brief.team("Add a sign.",Store.blank(),{},bot)
+	check(team.get("world",{}).get("props",{})==Store.parse(Store.encode(w)).props and "unknown record" in bot.prompts[-2],"Team director corrects the target")
+	bot.answers=[{"places":[42]},{"places":[{"name":"Field","object":"Light"}]}]
+	team=await Brief.team("Trail: Find a light.",Store.blank(),{},bot)
+	check(team.has("world") and "Expected a place record" in bot.prompts[-1],"Trail correction")
+	bot.answers=["bad plan",{"text":"Fresh"}]
+	var plan=await Planner.prepare("For Sign, ask writing to say Fresh.",w,{},bot)
+	check(plan.get("world",{}).get("props",{}).get("sign",{}).get("text")=="Fresh" and "bad plan" in bot.prompts[-1] and "bad plan" in str(plan.repairs),"Plan worker feedback")
+	w.bindings={"sign":{"component":"lamp"}}
+	w.components={"lamp":{"look":{"red":"0.5"}}}
+	for shared in [false,true]:
+		bot.answers=[{"id":"lamp","look":{"red":"bad_variable"}},{"id":"lamp","look":{"red":"0.9"}}]
+		var review={"proposal":JSON.stringify(w.components.lamp),"note":"More red"}
+		var output=await Component.request(bot,"Glow",w,SIGN.merged({"shared":shared}),"",review)
+		check(output.has("ops") and "bad_variable" in bot.prompts[-1] and "More red" in bot.prompts[-1] and review.notes.size()==1,"Component revision and shared definition")
+
+func stops():
+	var w=Store.blank()
+	w.props.sign={"name":"Sign","kind":"sign","zone":"main","pos":[1,1]}
+	bot.answers=[{"ops":[ITEM,BAD_SCRIPT]},bot.plan_account.problem(429),{"text":"Never"}]
+	var team=await Brief.team("@gameplay new: Plant.\n@writing props.sign: Say never.",w,{},bot)
+	check(team.get("plan",{}).get("ops")==[ITEM] and bot.answers.size()==1 and "429" in str(team.repairs),"A usage limit stops further handoffs and keeps finished edits")
+	bot.answers=[{"text":"Fresh"},bot.plan_account.problem(401),{"text":"Never"}]
+	var trial=await Planner.prepare("For Sign, ask writing to say Fresh. For Sign, ask textures to use wood.",w,{},bot)
+	check(trial.get("world",{}).get("props",{}).get("sign",{}).get("text")=="Fresh" and trial.planning.blocked and "401" in str(trial.repairs) and bot.answers.size()==1,"Keep stopped plans for review without approving untested edits")
+	for code in [401,429]:
+		bot.answers=[{"ops":[ITEM, BAD_SCRIPT]},bot.plan_account.problem(code),{"ops":[FIX]}]
+		var result=await Draft.prepare("A garden",bot,"")
+		check(result.plan.ops==[ITEM] and str(code) in str(result.repairs) and bot.answers.size()==1,"Stop with completed edits on HTTP "+str(code))
+	bot.answers=[{"ops":[ITEM,BAD_SCRIPT]},{"ops":[FIX]}]
+	var stop = func(_messages):bot.cancel_request()
+	bot.correction.connect(stop,CONNECT_ONE_SHOT)
+	var plan=await bot.request("Plant",Store.blank(),{})
+	check(plan.ops==[ITEM] and bot.answers.size()==1,"Cancel during correction keeps the valid edit")

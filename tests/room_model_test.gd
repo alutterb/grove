@@ -102,8 +102,11 @@ func _edits(local:Local,w:Dictionary,draft:Dictionary,result:Dictionary):
 	var updated=Store.apply(draft,await local.request("@textures Paint it blue.",draft,target))
 	check(updated.has("world") and updated.world.props[injector].color=="#0055dd" and Store.compare(draft,updated.world).size()==1,"one editable prop")
 	var redirect={"ops":[{"op":"patch","table":"props","id":FOCUS.id,"value":{"pos":[0,0]}}]}
-	local.replies=[redirect]
-	check((await local.request("@level Move it left.",draft,target)).has("error"),"movement cannot redirect to the room")
+	var move=redirect.duplicate(true)
+	move.ops[0].id=injector
+	local.replies=[redirect,move]
+	var moved=await local.request("@level Move it left.",draft,target)
+	check(moved==Store.parse(JSON.stringify(move)) and "Only patch" in local.sent.back().messages[1].content,"Correct a redirect before moving the furnishing")
 	check(Model.structure_plan(RESPONSE,draft,target).has("error"),"cannot consume a generated assembly as a blank box")
 	var swap="Turn this into a desk."
 	check('"item"' in Model.prompt(swap,draft,target,"structures"),"single object replacement")
@@ -199,11 +202,21 @@ func _preset_rise(local:Local,w:Dictionary):
 
 func _bad_replies(local:Local,w:Dictionary):
 	var unrelated={"ops":[{"op":"remove","table":"props","id":"object_1_planter"}]}
-	for bad in [unrelated,{"command":"Paint Unrelated red."},{"room":[]},{"room":{}},{"room":RESPONSE.room,"ops":[]},{"room":{"items":[null]}},{"room":{"items":[{"kind":"box","mesh":{}}]}},{"room":{"items":[{"kind":"assembly","parts":[{},{}]}]}},{"room":{"items":[{"kind":"chair","id":"object_1_planter"}]}},{"room":{"items":[{"kind":"table","pos":[100,100]}]}}]:
+	for bad in [unrelated,{"command":"Paint Unrelated red."},{"room":[]},{"room":{}},{"room":RESPONSE.room,"ops":[]},{"room":{"items":[null]}},{"room":{"items":[{"kind":"box","mesh":{}}]}},{"room":{"items":[{"kind":"assembly","parts":[{},{}]}]}},{"room":{"items":[{"kind":"table","pos":[100,100]}]}}]:
 		var accepted=bad.get("room") is Dictionary and bad.room.get("items",[null])[0] is Dictionary and not bad.has("ops")
 		check(Model.structure_plan(bad,w,FOCUS,REQUEST).has("ops")==accepted,"Design envelope "+str(bad).left(60))
-		local.replies=[bad]
-		check((await local.request("@structures "+REQUEST,w,FOCUS)).has("ops")==accepted,"Same local design envelope")
+		local.replies=[bad,RESPONSE]
+		var plan=await local.request("@structures "+REQUEST,w,FOCUS)
+		check(plan.has("ops") and local.replies.size()==int(accepted) and (accepted or "problems" in local.sent.back().messages[1].content),"Correct only invalid room replies "+str(bad).left(60))
+	# A room can compile to a valid shell and a duplicate furniture ID.
+	var chair={"room":{"items":[{"kind":"chair","id":"object_1_planter"}]}}
+	var furniture=Model.structure_plan(chair,w,FOCUS,REQUEST).ops[1]
+	furniture.id="new_chair"
+	local.replies=[chair,{"ops":[furniture]}]
+	var review={}
+	var room=await local.request("@structures "+REQUEST,w,FOCUS,"auto","",review)
+	var built=Store.apply(w,room)
+	check(review.calls==2 and "already exists" in local.sent.back().messages[1].content and built.has("world") and built.world.props.has("new_chair") and built.world.props.object_1_planter==w.props.object_1_planter,"Keep the room and correct a duplicate furnishing ID")
 	check(Model.structure_plan(RESPONSE,w,{}).has("error"),"selection required")
 	check(Model.structure_plan(RESPONSE,w,{"table":"props","id":"missing"}).has("error"),"deleted cube")
 	for changed in [{"size":[3,1,-1]},{"parts":[{},{}]},{"inks":{"accent":"red"}},{"room_id":"unrelated"},{"script":"hidden"}]:

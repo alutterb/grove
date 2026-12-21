@@ -211,9 +211,9 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionary:
 	for line in lines:
 		if line.strip_edges().ends_with("?"):
-			return {"error":"The model asked: “%s” Add the answer to your request and preview again. Nothing changed."%line.strip_edges()}
+			return {"error":"The model asked “%s”"%line.strip_edges()}
 	var plan=English.plan("\n".join(lines),w,focus)
-	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands. Nothing changed.\n"+plan.error}
+	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands.\n"+plan.error}
 	return plan
 
 static func external(role:String)->String:

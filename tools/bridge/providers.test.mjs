@@ -160,7 +160,8 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   }
   assert.equal(await gemini.plan('gemini-helium', 'Write a sign.', undefined, 'Writing'), '{"text":"Open"}')
   const reason = async model => gemini.problem(await gemini.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
-  assert.match(await reason('long'), /output limit/)
+  assert.match(await reason('long'), /incomplete/)
+  assert.equal((await streamed(t, '/api/gemini/plan', 'long')).at(-1).partial, '{"text":"Open"}')
   assert.match(await reason('broken'), /Gateway timeout/)
   assert.match(await reason('bad-key'), /GEMINI_API_KEY/)
   const stopped = new AbortController()

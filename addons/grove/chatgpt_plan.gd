@@ -91,6 +91,10 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 			HTTPRequest.RESULT_CANT_CONNECT:msg="Grove could not connect to the ChatGPT server."
 			HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:msg="Grove could not establish a secure connection to ChatGPT."
 		if status and status!=200:msg=problem(status).error+" "+msg
+		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
+			var ended=reader.finish()
+			if ended.has("error") and not ended.has("partial"):return ended
+			return {"error":msg,"partial":ended.get("partial",ended.get("raw",""))}
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
 		var issue=problem(reply[1])

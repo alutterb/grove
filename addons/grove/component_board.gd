@@ -599,7 +599,7 @@ func _mode():
 	ai_label.text=host.ai_label.text
 	ai_button.disabled=busy or waiting
 	shared.visible=has_ai and (attached!="") and not waiting
-	close_button.disabled=busy
+	close_button.text="Cancel" if busy else "Back"
 	for btn in [target_picker,attach,shared,starter]:btn.disabled=busy or waiting
 	chooser.disabled=busy or waiting or not selected
 	search.editable=not busy and not waiting
@@ -674,8 +674,10 @@ func submit():
 		var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
 		_say("Waiting for "+names.get(active,"local model")+"...",host.AMBER)
 		review={"text":text,"component":context.duplicate()}
+		host.model.correction.connect(_correction)
 		plan=await Specialist.request(host.model,text,scene,context,host.ai_model,review)
 		if not is_instance_valid(host) or not is_inside_tree():return
+		host.model.correction.disconnect(_correction)
 		busy=false
 		_mode()
 		if version!=host.db.revision or host.pending or host.db.check_disk():
@@ -705,7 +707,7 @@ func submit():
 				target=id
 				context={"table":"props","id":id}
 				break
-	host._preview(proposed,context)
+	host._preview(proposed,context,[],false,{},review.get("notes",[]))
 	if not host.pending:
 		_say("No changes proposed. Check your request.",host.RED)
 		return
@@ -716,8 +718,14 @@ func submit():
 	tab="Rules"
 	_load()
 
+func _correction(messages:Array):
+	_say("\n".join(messages),host.AMBER)
+
 func dismiss():
-	if busy or closed:return
+	if busy:
+		host.model.cancel_request()
+		return
+	if closed:return
 	closed=true
 	host.component_board=null
 	host.full_screen.show()

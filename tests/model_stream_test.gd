@@ -173,7 +173,16 @@ func exercise(provider:String,interrupted=false):
 	await displayed(EDIT_FIRST,provider+" first edit without Thinking",previous)
 	chunk(peer,delta(provider,last).to_utf8_buffer())
 	await displayed(edit,provider+" final edit without Thinking",previous)
-	if not interrupted: chunk(peer,terminal(provider,FIRST+last).to_utf8_buffer())
+	if interrupted:
+		peer.put_data("0\r\n\r\n".to_ascii_buffer())
+		var first_peer = peer
+		peer = await connection(true)
+		first_peer.disconnect_from_host()
+		if not peer: return
+		check("problems" in str(sent) and is_same(screen.pending,previous),provider+" corrects before preview")
+		peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+		chunk(peer,delta(provider,FIRST+last).to_utf8_buffer())
+	chunk(peer,terminal(provider,FIRST+last).to_utf8_buffer())
 	peer.put_data("0\r\n\r\n".to_ascii_buffer())
 	await completed()
 	peer.disconnect_from_host()
@@ -373,12 +382,19 @@ func exercise_transport_errors():
 			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
 			await displayed(EDIT_LAST,"Partial reply before "+failure)
 			peer.disconnect_from_host()
+			peer=await connection(true)
+			if not peer:return
+			check("dropped" in sent.input[0].content and '"kept":[]' in sent.input[0].content,"Report the dropped connection")
+			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+			chunk(peer,terminal("ChatGPT").to_utf8_buffer())
+			peer.put_data("0\r\n\r\n".to_ascii_buffer())
 		await completed()
 		var message = screen.info.get_parsed_text()
 		match failure:
 			"drop": check("dropped" in message,"Explain the lost connection")
 			"status": check("HTTP 429" in message and "dropped" in message and "private" not in message,"Keep the status when the error body cuts off")
-		check(not screen.pending,"Reject partial reply after "+failure)
+		check(screen.pending.is_empty()==(failure=="status"),"Only a corrected reply reaches preview")
+		if screen.pending: screen._discard()
 		peer.disconnect_from_host()
 
 func start_provider(world:Dictionary,path:String):
@@ -438,10 +454,11 @@ func run():
 		check(screen.pending.has("uncarried") and screen.pending.world.has("migrations"),provider+" preserves the save compatibility choice")
 		var revised = screen.pending
 		await exercise(provider,true)
-		check(is_same(screen.pending,revised) and not screen.apply_btn.disabled,provider+" keeps the last preview on interruption")
+		check(screen.pending.world==revised.world and not screen.apply_btn.disabled,provider+" corrected revision")
 		screen._discard()
 		await exercise(provider,true)
-		check(not screen.pending and not screen.apply_btn.visible,provider+" rejects valid JSON without a final record")
+		check(screen.pending.world==expected and screen.apply_btn.visible,provider+" previews corrected response")
+		screen._discard()
 	await exercise("ChatGPT")
 	await cancel_wait("ChatGPT",true,true,true)
 	screen._discard()

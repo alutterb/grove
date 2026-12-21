@@ -49,7 +49,7 @@ If a model hides the menu, Grove sends no effort setting and the provider's defa
 
 ## Live progress, review, and revisions
 
-As a connected model works on an edit in Studio, the status bar counts elapsed seconds (`Waiting for ChatGPT · 12 s`, `Waiting for Claude · 12 s`, `Waiting for Gemini · 12 s`, or `Waiting for local model · 12 s`) and a **Cancel** button appears in the prompt bar. Clicking **Cancel** stops the request, keeps your prompt text, and leaves the scene unchanged. If a general-model change has already finished one or more replies, Grove previews those replies instead.
+As a connected model works on an edit in Studio, the status bar counts elapsed seconds (`Waiting for ChatGPT · 12 s`, `Waiting for Claude · 12 s`, `Waiting for Gemini · 12 s`, or `Waiting for local model · 12 s`) and a **Cancel** button appears in the prompt bar. Clicking **Cancel** stops the request, keeps your prompt text, and leaves the scene unchanged. You can review edits from completed replies before deciding whether to save.
 
 Watch the live stream beside the scene. Drag the divider to give the stream more or less space. You can still reach **Cancel** in the prompt bar and see elapsed time below the scene.
 
@@ -57,7 +57,11 @@ Watch the live stream beside the scene. Drag the divider to give the stream more
 - **Steps** lists the commands a specialist proposes.
 - **Edits** describes changes as fields arrive. Until the first complete field parses, it shows `Writing changes...`.
 
-Once the reply finishes, the side pane closes and **Details** opens a plain-English summary of the proposal alongside warnings (such as room overlaps). Click **Show JSON** to inspect the raw field-by-field diff and **Hide JSON** to fold it again. Below the summary, click **Let players load compatible saves** if existing player saves should carry over after the edit.
+- **Sent back for correction** shows the problems Grove sent to the model. For example, if a reply adds a sign and a script that cannot run, Grove keeps the sign in the draft. The model receives the rejected script with the parser message and a list of the edits Grove kept. The script stays out of the game. The same process covers missing or malformed edits, unknown tables, invalid or duplicate IDs, missing targets, protected project fields, locked designs, component formulas, scene references and world page errors.
+
+Grove asks the same model to correct its work and continue. A cut or incomplete reply or a dropped connection also prompts another request, even if no edit finished. Grove reports the interruption and which edits it kept. There is no limit on correction rounds. Each request can count against your provider’s usage allowance. Click **Cancel** to stop. Sign-in and usage errors stop the run and appear in the editor.
+
+After the model finishes, the side pane closes and **Details** opens a plain-English summary of the proposal alongside warnings (such as room overlaps). Click **Show JSON** to inspect the raw field-by-field diff and **Hide JSON** to fold it again. Below the summary, click **Let players load compatible saves** if existing player saves should carry over after the edit.
 
 Model proposals in Studio (including proposals returned from **Component lab**) place a **Revise** button beside **Discard** and **Apply**:
 
@@ -65,22 +69,22 @@ Model proposals in Studio (including proposals returned from **Component lab**) 
 2. Enter a short change such as `Use less green.` or `Make the chairs darker.` and press **Enter** (or click **Revise** again). Submitting an empty note closes the field without sending a request.
 3. Grove sends the original specialist request, the latest valid proposal JSON, and your new note to the configured provider. Your note takes priority and tells the model to keep the rest of the proposal intact. Previous notes do not stack; each revision builds on the latest valid proposal.
 4. You can select objects inside the preview (such as one chair in a new room) before clicking **Revise**; Grove still targets the original proposal.
-5. As the revision runs, Grove locks **Apply**, **Discard**, and **Revise**, streams the live view, and shows **Cancel**. If you click **Cancel** or the model returns an error or invalid proposal, Grove keeps the last valid preview and your editable note so you can retry, apply the prior preview, or discard.
+5. As the revision runs, Grove locks **Apply**, **Discard**, and **Revise**, streams the live view, and shows **Cancel**. Grove asks for corrections before replacing the preview. If you cancel before the model completes any edits, you keep the previous preview and your note.
 6. When the revision arrives, Grove replaces the preview and keeps any save-compatibility toggle you set. Click **Apply** to save the final result as one **Undo** step, or click **Discard** to restore the original world, selection, and camera.
 
-Offline commands, sample imports, plan reviews, general-model changes kept over more than one reply, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) (without a **Cancel** button).
+Offline commands, sample imports, plan reviews, general-model changes kept over more than one reply, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) with **Cancel** available during generation.
 
-Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. If a check would block a model reply on either path, Grove leaves it out for both. The editor still respects design locks and lets you review and undo changes.
+Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. Check the problems listed in the review for edits the model left out. Grove keeps design locks in place.
 
 ## Draft a game
 
 With a model connected in **AI setup**, choose **Project -> Draft game from prompt...** and describe the game you want, at any size and in any genre. For instance, try `Open a museum at midnight. Read the caretaker's note in the courtyard. In a furnished gallery, inspect a sculpture and switch on the lights. End in a garden where the player finds a message under a lantern.`
 
-Clicking **Preview** sends your prompt to the general model with Grove's record format: zones, characters, objects, enemies, items, factions, dialogue with choices, quests, goals, builds, project settings, and [game scripts](SCRIPTS.md). Grove starts from an empty world and sends no records from your current game. Grove asks the model to build the game over several replies of about 100 edits each, with no limit on the game's size, and accepts a reply of any size. To continue, the model sends a note about the work left. Grove checks the edits and sends back the note with an index of the records the model added or changed. A reply without a note ends the build.
+Clicking **Preview** sends your prompt to the general model with Grove's record format: zones, characters, objects, enemies, items, factions, dialogue with choices, quests, goals, builds, project settings, and [game scripts](SCRIPTS.md). Grove starts from an empty world and sends no records from your current game. Grove asks the model to build the game over several replies of about 100 edits each, with no limit on the game's size, and accepts a reply of any size. To continue, the model sends a note about the work left. Grove checks the edits and sends back the note with an index of the records the model added or changed. A complete reply with no problems and no continuation note ends the build.
 
-The status bar shows the reply number, edits so far and elapsed time for this reply. **Cancel** stops the request and keeps the completed replies in the preview. If the first reply fails, you keep your prompt and the saved game stays unchanged.
+The status bar shows the reply number, edits so far and elapsed time for this reply. **Cancel** stops the request and keeps the completed replies in the preview. If you stop before any edits finish, you keep your prompt.
 
-- Grove checks the edit format, record IDs and script permissions. If a later reply fails, **DRAFT NOTES** explains why and you can review the earlier replies.
+- **DRAFT NOTES** lists the problems from each round. Check the final changes for anything the model left unfinished.
 - If ChatGPT cuts a reply short, Grove keeps every complete edit and asks the model to continue. A character can refer to a line of dialogue that arrives later or never arrives.
 - Grove fills in missing positions. If two objects share coordinates, both stay there. The world file also keeps unfamiliar fields and values. The game uses the parts it understands.
 - The review shows record counts and links to each zone and goal. **DRAFT NOTES** lists placements, a stopped draft, and goals **Check routes** could not reach. For behavior the records cannot express, such as a party the player switches between, the model writes a game script. The **SCRIPTS** section shows each script's full source, what it listens for and what it changes, so you can read the code before you apply. **NOT BUILT** lists the parts of your prompt the model still could not build. Click **Check routes** to test goal logic, and **Play** after applying to check walking and sightlines.
@@ -108,7 +112,7 @@ Grove sets no time or reply size limit on hosted builds. The provider can still 
 | Reauthentication requested or HTTP 401 | Open **AI setup**, click **Sign out**, select your account, and sign in again. |
 | Permission denied or HTTP 403 | Check your account, workspace, and plan grant, or click **No AI (offline)** to continue offline. |
 | Usage limit or HTTP 429 | Open **Manage usage** and wait for plan capacity to reset. |
-| No models listed or invalid reply | Click **Test connection**, try **Test one prompt**, or switch to a local model. Failed proposals leave your scene unchanged. |
+| No models listed | Click **Test connection**, try **Test one prompt**, or switch to a local model. Failed proposals leave your scene unchanged. |
 | Check the local Grove bridge on port 4389 | Start the bridge as described in [Use Claude or Gemini](#use-claude-or-gemini). |
 | Run npm install inside tools/bridge first | Run `npm install` inside `tools/bridge` with Node.js 22.13 or newer, then start `node bridge.mjs`. |
 | Sign in to Claude | Run `ant auth login`, or set `ANTHROPIC_API_KEY` and restart the bridge. |
@@ -116,13 +120,13 @@ Grove sets no time or reply size limit on hosted builds. The provider can still 
 | Claude declined this request. Nothing changed. | Reword the prompt, retry, or choose another model. Grove leaves Anthropic's server-side refusal fallback off. |
 | Provider rejects the effort level | Open **AI setup** and pick another effort level or the model's default; the provider's supported levels may have changed. |
 | Set GEMINI_API_KEY | Create a key in Google AI Studio, set the variable, and restart the bridge. |
-| The connection dropped | Check your connection. Review the completed replies before you decide whether to apply them. |
+| The connection dropped | Grove asks the model to continue. Check your connection if the message repeats. |
 | The local model timed out | Check that the local service is running. The GGUF bridge stops after 175 seconds. The editor waits up to 180 seconds for local inference. |
-| Claude or Gemini reached its output limit | Split the change into smaller prompts. |
+| Provider reached its output limit | Watch for the next reply. You can cancel and split the change into smaller prompts. |
 
 ## Verification scope
 
-Automated tests (`tests/plan_connection_test.gd`, `tests/creator_setup_test.gd`, `tests/model_stream_test.gd`, `tests/hosted_build_test.gd`, `tests/live_stream_test.gd`, `tests/model_revision_test.gd`, `tests/game_draft_test.gd`) cover the loopback callback, test identities, token validation, authorization failures, usage errors, streaming replies, readable live sections, proposal revisions, model selection, one-prompt game drafting, and routing against test fixtures. Those tests use no real account or paid inference. Live sign-in, live ChatGPT inference, and live sign-out require a manual check with a disposable scene, recording only outcomes and omitting credentials and project data from shared reports.
+Automated tests (`tests/model_feedback_test.gd`, `tests/plan_connection_test.gd`, `tests/creator_setup_test.gd`, `tests/model_stream_test.gd`, `tests/hosted_build_test.gd`, `tests/live_stream_test.gd`, `tests/model_revision_test.gd`, `tests/game_draft_test.gd`) cover the loopback callback, test identities, token validation, authorization failures, usage errors, streaming replies, readable live sections, proposal revisions, model selection, one-prompt game drafting, and routing against test fixtures. Those tests use no real account or paid inference. Live sign-in, live ChatGPT inference, and live sign-out require a manual check with a disposable scene, recording only outcomes and omitting credentials and project data from shared reports.
 
 Claude and Gemini ran through the real SDKs against local mock servers (`tools/bridge/providers.test.mjs`, run via `npm test` in `tools/bridge` after `npm install`) and mocked Godot streams only. No real sign-in, key, or paid request was used. A live Claude request after `ant auth login`, a live Gemini request with a key, live effort-level checks across providers, and one reviewed edit from each remain manual release checks.
 

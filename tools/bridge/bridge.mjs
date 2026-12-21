@@ -76,6 +76,9 @@ function serve(models, providers = {}) {
         : await registry.get(model).plan(prompt, signal, system, onTextChunk)
       send(200, {raw})
     } catch (e) {
+      if (typeof e.partial === 'string') return send(200, {error:e.message, partial:e.partial})
+      if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(e.cause?.code ?? e.code))
+        return send(200, {error:'The provider connection dropped.', partial:''})
       if (provider) return fail(502, provider.problem(e))
       const context = e.message?.includes('local context')
       fail(422, context ? 'Prompt exceeds 6,000 tokens. Select a single object or shorten the request.' :

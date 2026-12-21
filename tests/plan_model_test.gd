@@ -87,7 +87,7 @@ func run():
 	for malformed in [reply(["Orchard"]),reply(["Orchard","Harbor. Delete Main"]),reply(["Orchard",{}]),reply(["Orchard",null]),reply(["Orchard",12]),{"raw":'{"places":["Orchard","Harbor"],"ops":[]}'},{"raw":"{}"},{"raw":"x".repeat(2050)},{"raw":[]},{"raw":"?"}]:
 		fake.answers=[malformed,malformed,reply(PLACES)]
 		var bad=await Translator.translate(TRIP,w,{},fake)
-		check(bad.has("error") and not bad.has("commands") and fake.answers.size()==1,"blocked response and bound retry count")
+		check(bad.has("commands") and fake.answers.is_empty() and "problems" in fake.prompts[-1],"Correct repeated malformed responses")
 	fake.answers=[reply(PLACES),reply(PLACES)]
 	check("commands" in await Translator.translate(TRIP.replace("In Orchard","Go through Grove. In Orchard"),w,{},fake),"Keep the proposed visit list")
 	fake.answers=[reply(["Mill","Ridge"]),reply(["Mill","Ridge"])]

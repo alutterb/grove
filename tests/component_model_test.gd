@@ -112,13 +112,12 @@ func provider(w:Dictionary,proposal:Dictionary):
 	mock.replies=['{"id":"test","use":{"score":"typo"}}',DEMO]
 	var repaired=await Maker.request(mock,"Build the signal.",w,DIAL,"tiny.gguf")
 	check(repaired==proposal,"One correction matches the external proposal")
-	check(mock.requests.size()==2 and "Problem:" in mock.requests[-1].prompt,"A correction includes the compiler problem")
+	check(mock.requests.size()==2 and "typo" in mock.requests[-1].prompt and "problems" in mock.requests[-1].prompt,"A correction includes the compiler problem")
 	check("Build the signal." in mock.requests[0].prompt and mock.requests[0].model=="tiny.gguf","Named bridge request")
 	check(not mock._busy,"Local request released")
 	mock.replies=["[]","bad",DEMO]
-	check((await Maker.request(mock,"Change it",w,DIAL,"trial")).has("error"),"Bad second answer returns a diagnostic")
-	check(mock.replies.size()==1 and not mock._busy,"Only one retry")
-	check((await Maker.request(mock,"Change it",w,DIAL,"trial"))==proposal,"Ollama adapter")
+	check((await Maker.request(mock,"Change it",w,DIAL,"trial"))==proposal,"Ollama accepts the third answer")
+	check(mock.replies.is_empty() and not mock._busy and "bad" in mock.requests[-1].messages[1].content,"Second problem reaches the model")
 	check(mock.requests[-1].model=="trial:latest" and not mock.requests[-1].stream,"Model selection")
 	mock.replies=[{"error":"Disconnected"},DEMO]
 	check((await Maker.request(mock,"Change it",w,DIAL,"trial")).error=="Disconnected","Pass on transport errors")

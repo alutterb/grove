@@ -190,6 +190,7 @@ class Completion:
 	var _data=PackedStringArray()
 	var _parts=PackedStringArray()
 	var _issue=""
+	var _incomplete=false
 	var _done=false
 	var _ended=false
 	var _rejected=false
@@ -226,7 +227,7 @@ class Completion:
 			"response.refusal.delta","response.refusal.done":
 				_issue="ChatGPT declined the request."
 				return false
-			"error","response.failed","response.incomplete","response.cancelled":
+			"error","response.failed","response.cancelled":
 				_issue="ChatGPT stopped the reply."
 				var response=data.get("response",data)
 				if response is Dictionary:
@@ -260,10 +261,19 @@ class Completion:
 				else:
 					_saw_thinking=true
 					if _on_thinking.is_valid():_on_thinking.call(data.delta)
-			"response.completed":
-				if _done or not data.get("response") is Dictionary:return false
-				var response=data.response
-				if response.get("status")!="completed" or response.get("error"):return false
+			"response.completed","response.incomplete":
+				if _done:return false
+				var response=data.get("response",{})
+				_incomplete=data.type=="response.incomplete"
+				if not response is Dictionary:return false
+				_incomplete=_incomplete or response.get("status")=="incomplete"
+				if _incomplete:
+					_issue="ChatGPT left the reply incomplete."
+					var detail=response.get("incomplete_details")
+					if detail is Dictionary:
+						var reason=detail.get("reason")
+						if reason is String and reason.is_valid_identifier():_issue+=" ("+reason.left(100)+")"
+				if not _incomplete and (response.get("status")!="completed" or response.get("error")):return false
 				var full=""
 				if response.get("output") is Array:
 					for item in response.output:
@@ -286,6 +296,7 @@ class Completion:
 
 	func finish()->Dictionary:
 		line("")
+		if _incomplete:return {"error":_issue if _issue else "ChatGPT left the reply incomplete.","partial":"".join(_parts)}
 		if _issue:return {"error":_issue}
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()

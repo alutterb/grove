@@ -18,6 +18,12 @@ func finish(reply:Dictionary):
 	print(JSON.stringify(reply,"  "))
 	quit(1 if reply.has("error") or (reply.get("kind")=="rehearsal" and not reply.get("passed",false)) else 0)
 
+func _model():
+	var model = Model.new()
+	root.add_child(model)
+	model.correction.connect(func(messages): printerr("\n".join(messages)))
+	return model
+
 func start():
 	var db = Store.new()
 	var failure = db.open()
@@ -61,6 +67,7 @@ func start():
 	if role!="auto" and role not in Model.roles(): return finish({"error":"Unknown role."})
 	var plan = {}
 	var summary = {}
+	var review = {}
 	var mode = opts.get("--mode","edit")
 	if mode in ["component","shared-component"]:
 		if role!="auto" or "--ops" in opts:return finish({"error":"Use the component profile without a role or patch list."})
@@ -70,9 +77,8 @@ func start():
 			if not prepared.contains("\n"):return finish({"error":prepared})
 			return finish({"prompt":prepared,"revision":db.revision})
 		if opts.has("--local"):
-			var generator=Model.new()
-			root.add_child(generator)
-			plan=await Specialist.request(generator,text,db.world,focus,opts["--local"])
+			var generator=_model()
+			plan=await Specialist.request(generator,text,db.world,focus,opts["--local"],review)
 			generator.queue_free()
 		else:
 			plan=Specialist.accept(text,db.world,focus)
@@ -94,13 +100,11 @@ func start():
 		var design
 		if mode=="plan":
 			if "--keep-saves" in opts:return finish({"error":"Playtests verify the exact draft. Prepare save migration separately."})
-			var local=Model.new() if "--local" in opts else null
-			if local:root.add_child(local)
+			var local=_model() if "--local" in opts else null
 			design=await Planner.prepare(text,db.world,focus,local,opts.get("--local",""),Callable(),root)
 			if local:local.queue_free()
 		elif mode=="team":
-			var team_model = Model.new()
-			root.add_child(team_model)
+			var team_model = _model()
 			design = await Brief.team(text,db.world,focus,team_model,opts.get("--local",""))
 			team_model.queue_free()
 		else:
@@ -109,7 +113,7 @@ func start():
 		if design.has("planning"):
 			summary.planning=design.planning
 			if design.planning.blocked:
-				return finish({"error":"Playtest failed. Nothing applied.","saved":false,"design":design.planning,"repairs":design.repairs})
+				return finish({"error":design.planning.get("stopped","Playtest failed. Nothing applied."),"saved":false,"design":design.planning,"repairs":design.repairs})
 		plan = design.plan
 		for k in ["tasks","repairs","routes","visited"]: summary[k]=design[k]
 	elif opts.has("--ops"):
@@ -125,17 +129,16 @@ func start():
 			if chosen not in Model.roles(): return finish(Model._config(chosen))
 		return finish({"role":chosen,"revision":db.revision,"prompt":Model.prompt(text,db.world,focus,chosen)})
 	elif opts.has("--local"):
-		var model = Model.new()
-		root.add_child(model)
-		plan = await model.request(text,db.world,focus,role,opts["--local"])
+		var model = _model()
+		plan = await model.request(text,db.world,focus,role,opts["--local"],review)
 		model.queue_free()
 	else:
-		var review=preload("res://addons/grove/continuity.gd").query(text,db.world,focus)
-		if review:return finish(review)
+		var continuity=preload("res://addons/grove/continuity.gd").query(text,db.world,focus)
+		if continuity:return finish(continuity)
 		plan = preload("res://addons/grove/portable.gd").plan(text,db.world,focus)
 		if not plan: plan = English.plan(text,db.world,focus)
 	if "error" in plan: return finish({"error":str(plan.error)})
-	if role!="auto":
+	if role!="auto" and not review.has("calls"):
 		failure = Model.authorize(plan,role)
 		if not failure: failure = Model.check_scope(plan,focus,db.world,role)
 		if failure: return finish({"error":failure})
@@ -162,6 +165,7 @@ func start():
 	if plan.has("room_warnings"):
 		report.warnings.append_array(plan.room_warnings)
 		plan.erase("room_warnings")
+	if review.get("notes"):report.warnings.append_array(review.notes)
 	if summary: report["design"]=summary
 	if "--keep-saves" in opts: report["compatible_with"]=Migration.fingerprint(db.world)
 	if "--apply" in opts:

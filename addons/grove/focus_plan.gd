@@ -52,7 +52,8 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
 	if plan.size()!=1 or not plan.get("ops") is Array or plan.ops.is_empty():
 		return {"error":"Use edits on a single object."}
-	var world:Dictionary = ctx.world
+	var world:Dictionary = ctx.world.duplicate()
+	world.props = world.props.duplicate()
 	var target = ""
 	var prior = null
 	var next = null

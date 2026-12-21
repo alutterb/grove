@@ -51,7 +51,7 @@ func open(editor,pending:Dictionary):
 	var footer=host._box(body,false,true,false,9)
 	var blocked=plan.get("blocked",false)
 	var state="Preview. Apply saves all changes in one step."
-	if blocked:state="Playtest failed. Revise and run again."
+	if blocked:state=plan.get("stopped","Playtest failed. Revise and run again.")
 	else:
 		var alerts=proposal.get("warnings",[]).size()
 		if alerts:state="Review %d warning%s in Playtests before applying"%[alerts,"" if alerts==1 else "s"]
