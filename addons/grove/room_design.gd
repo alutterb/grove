@@ -12,7 +12,6 @@ const Atelier = preload("res://runtime/atelier.gd")
 const LOD = preload("res://runtime/lod.gd")
 const TABLES = ["actors","props","enemies","zones","quests","items","factions","dialogue","goals"]
 const PARAMETERS = ["width","depth","rise","style","doors","windows","roof","floor_finish","wall_finish"]
-const MAX_ITEMS = 64
 const COMMAND = "(?i)^(?:(?:please|can you|could you) )?(?:(?:turn|convert|transform|change) (.+?) (?:into (?:an? )?|to an? )|make (.+?) (?:into (?:an? )?|an? ))(.+)$"
 
 # Preferred local placements [object, x, z, facing] in a 12 by 10 room.
@@ -62,9 +61,6 @@ static func wants(text:String)->bool:
 	for prefix in ["member of ","bit ","little ","few ","lot ","pair of "]:
 		if category.begins_with(prefix):return false
 	return noun not in ["vase","urn","bowl","bottle","pedestal","pawn","pot","jug","object","prop","mesh","asset","radio","receiver","cupboard","plant"]
-
-static func _number(v:Variant,lo:float,hi:float)->bool:
-	return (v is int or v is float) and is_finite(v) and v>=lo and v<=hi
 
 static func _title(v:Variant)->bool:
 	return v is String and not v.strip_edges().is_empty()
@@ -317,9 +313,7 @@ static func _resize(c,s:String)->bool:
 	else:
 		var idx={"width":0,"height":1,"rise":1,"depth":2}[axis.get_string(1).to_lower()]
 		dims[idx]=float(axis.get_string(3))
-	if not _number(dims.x,.15,64) or not _number(dims.y,.15,12) or not _number(dims.z,.15,64):
-		c._fail("Use a width and depth of 0.15 to 64 meters and a height of 0.15 to 12 meters.")
-	else:c._patch(ref,{"box_size":[dims.x,dims.y,dims.z],"scale":1})
+	c._patch(ref,{"box_size":[dims.x,dims.y,dims.z],"scale":1})
 	return true
 
 static func _contents(c,detail:String,design:Dictionary):
@@ -345,9 +339,6 @@ static func _contents(c,detail:String,design:Dictionary):
 		if amount:count=int(amount) if amount.is_valid_int() else COUNTS.find(amount)
 		elif noun!=kind and noun.ends_with("s"):
 			count=maxi(2,slots.filter(func(slot):return slot[0]==kind).size())
-		if count<1 or count+items.size()>MAX_ITEMS:
-			c._fail("Choose 1 to %s items in total."%MAX_ITEMS)
-			return
 		var item={"kind":kind}
 		if custom:
 			if not _title(desc):
@@ -358,6 +349,9 @@ static func _contents(c,detail:String,design:Dictionary):
 		if header.get_string(3):item.name=c._text(header.get_string(3))
 		var color=raw.get_slice(" ",0)
 		if c.COLORS.has(color):item.color=c.COLORS[color]
+		if count>preload("res://addons/grove/series.gd").MAX_COUNT:
+			c._fail("Split the furniture request into smaller batches.")
+			return
 		for i in count:items.append(item)
 	if items:design.items=items
 	elif remove:

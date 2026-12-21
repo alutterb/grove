@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Model=preload("res://addons/grove/model.gd")
 const English=preload("res://addons/grove/english.gd")
 const Design=preload("res://addons/grove/room_design.gd")
 const Store=preload("res://addons/grove/workspace.gd")
@@ -26,6 +27,16 @@ func edit(w:Dictionary,request:String,scope:Dictionary=SCOPE)->Dictionary:
 
 func _init():
 	var w=blank()
+	for command in ["Resize it to 70 by 10","Turn it into a room with 65 chairs"]:
+		var plan=Model.structure_plan({"command":command},w,SCOPE)
+		var proposal=Store.apply(w,plan)
+		check(proposal.has("world"),command+" "+str(plan.get("error","")))
+		if proposal.has("world"):
+			check(proposal.world==edit(w,command),"Structure replies and English use the same dimensions and counts")
+			if command.begins_with("Resize"):
+				check(proposal.world.props.block.box_size[0]==70,"Keep the requested width")
+			else:
+				check(proposal.world.props.size()==66,"Keep the room and all 65 chairs")
 	var resized=edit(w,"Resize it to 12 by 10.\nSet the height of it to 4.")
 	check(resized.props.block.get("box_size")==[12.0,4.0,10.0],"Box can be resized in three dimensions")
 	resized.props.block.texture="wood"
