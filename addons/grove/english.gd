@@ -171,11 +171,18 @@ class Compiler:
 	func _find(tables: Array, label: String) -> Dictionary:
 		var what = label.strip_edges()
 		var path = _match(r"([a-z]+)\.(.+)",what)
-		if path and path.get_string(1) in TABLES:
-			var table = path.get_string(1)
+		var typed = path.get_string(1).to_lower() if path else ""
+		if typed in TABLES:
 			var id = path.get_string(2)
-			if table in tables and draft[table].has(id):
-				return {"table":table,"id":id}
+			if typed in tables:
+				if draft[typed].has(id):
+					return {"table":typed,"id":id}
+				var matches = draft[typed].keys().filter(func(key): return key.to_lower() == id.to_lower())
+				if matches.size() == 1:
+					return {"table":typed,"id":matches[0]}
+				if matches.size() > 1:
+					_fail("Several records match “%s”. Use the exact path, such as %s.%s." % [what,typed,matches[0]])
+					return {}
 			_fail("Unknown or incompatible reference “%s”." % what)
 			return {}
 		if what.to_lower() in ["it", "this", "them", "him", "her", "the selection", "this object", "the selected object", "the selected actor", "this actor", "the selected npc"]:
@@ -192,11 +199,16 @@ class Compiler:
 			candidates.append(key.substr(4))
 		for candidate in candidates:
 			var found: Array = []
+			var folded: Array = []
 			for table in tables:
 				for id in draft[table]:
 					var n = str(draft[table][id].get("name", "")).to_lower()
 					if id == candidate or (not explicit_id and n == candidate):
 						found.append({"table":table, "id":id})
+					elif id.to_lower() == candidate.to_lower():
+						folded.append({"table":table, "id":id})
+			if found.is_empty():
+				found = folded
 			if found.size() == 1:
 				return found[0]
 			if found.size() > 1:
@@ -216,7 +228,7 @@ class Compiler:
 		if found: return found.id
 		var what = label.strip_edges()
 		var key = _key(_text(what))
-		if what.begins_with(table+"."):
+		if what.to_lower().begins_with(table+"."):
 			key = what.substr(table.length()+1)
 		elif what.begins_with("[") and what.ends_with("]"):
 			key = what.substr(1, what.length()-2)

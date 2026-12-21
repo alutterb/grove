@@ -75,15 +75,20 @@ func revisions(w):
 	for i in 12:
 		if i==1: continue
 		var e=grouped.world.props["echo_"+str(i+1)].mesh
-		expect(e.seed==8+i and e.palette=="dune" and e.inks.body=="#803545","Original slot is stable · "+str(i+1))
+		expect(e.seed==8+i and e.palette=="dune" and e.inks=={"body":"#803545"},"Original slot is stable · "+str(i+1))
 	var revised=change(grouped.world,"Unlock the design of props.echo_2\nMake Echo 2 a potted plant\nSet the asset seed of Echo 2 to 19")
 	if not expect(revised.has("world"),"Revision after unlock · "+revised.get("error","")):return
 	var p=revised.world.props.echo_2
 	expect(p.pos==prior.pos and p.lod==prior.lod and p.mesh.size==[1.0,1.2,0.5],"Position, LOD and explicit size preserved")
-	expect(p.mesh.kind=="plants" and p.mesh.slot==2 and p.mesh.collection=="Echo" and p.mesh.seed==19 and p.mesh.inks==grouped.world.props.echo_2.mesh.inks,"Membership, seed and custom colors survive replacement")
+	expect(p.mesh.kind=="plants" and p.mesh.slot==2 and p.mesh.collection=="Echo" and p.mesh.seed==19 and p.mesh.inks==prior.mesh.inks,"Membership, seed and custom colors survive replacement")
 	var recolor=change(revised.world,"Give the Echo collection the forest palette")
 	if expect(recolor.has("world"),"Replace all custom inks"):
-		expect(recolor.world.props.values().all(func(obj):return obj.mesh.has("inks") and obj.mesh.palette=="forest"),"Palette preserves channel overrides")
+		expect(recolor.world.props.values().all(func(obj):return not obj.mesh.has("inks") and obj.mesh.palette=="forest"),"Palette replaces previous overrides")
+	var shaped=change(Store.blank(),"Create a design named Orbit sized (2, 2, 2) at (-6, 0)\nAdd a trim box named Stand to Orbit at (0, 0, 0) sized (1, 0.2, 1)\nSet the trim color of Orbit to #abcdef\nCreate a copy of Orbit named Same at (0, 4)\nCreate a copy of Orbit named Fresh at (4, 4) with Dune palette")
+	if expect(shaped.has("world"),"Copy a colored design · "+shaped.get("error","")):
+		var made=shaped.world.props
+		expect(made.same.mesh.inks=={"trim":"#abcdef"} and made.same.mesh.palette==made.orbit.mesh.palette,"A plain copy keeps its custom colors")
+		expect(not made.fresh.mesh.has("inks") and made.fresh.mesh.palette=="dune" and made.orbit.mesh.inks=={"trim":"#abcdef"},"A copy with a new palette drops the custom colors")
 	var clear=change(revised.world,"Reset the trim colour of it",REF)
 	if expect(clear.has("world"),"Reset a single channel"):
 		expect(not clear.world.props.echo_2.mesh.has("inks"),"Last cleared channel leaves a clean recipe")

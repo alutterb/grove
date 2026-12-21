@@ -37,6 +37,7 @@ func world()->Dictionary:
 func run():
 	effects()
 	placement()
+	reshaping()
 	migration()
 	saving()
 	rewards()
@@ -77,6 +78,31 @@ func placement():
 	check(not play.props.crate.has("yaw") and not play.props.crate.has("scale"),"A prop ignores unusable transforms")
 	var paged=Playable.prop(play,"crate",world().props.crate)
 	check(not paged.has("yaw") and not paged.has("scale"),"A paged prop reads the same way")
+
+func reshaping():
+	var w=Store.blank()
+	var mesh=preload("res://runtime/forge.gd").recipe("column")
+	var panel={"name":"Panel","zone":"main","pos":[0,0],"box_size":[6,2,6],"solid":false}
+	for kind in ["box","lantern","bridge","monolith"]:
+		w.props[kind]=panel.merged({"kind":kind})
+		w.props[kind+"_mesh"]=panel.merged({"kind":kind,"mesh":mesh})
+	w.props.broken=panel.merged({"kind":"box","mesh":{"profile":"missing"}})
+	var authored=w.duplicate(true)
+	var props=Playable.world(w).props
+	check(w==authored,"Reshaped records keep their authored geometry")
+	var sized=props.keys().filter(func(id):return props[id].has("box_size")).map(func(id):return String(id))
+	var open=props.keys().filter(func(id):return props[id].has("solid")).map(func(id):return String(id))
+	sized.sort()
+	open.sort()
+	check(sized==["box","broken","monolith"],"Only a drawn box uses box dimensions · "+str(sized))
+	check(open==["box_mesh","bridge_mesh","lantern_mesh","monolith_mesh"],"Only a drawn mesh can turn collision off · "+str(open))
+	var state=State.new()
+	var nav=preload("res://runtime/navigation.gd").new()
+	var one=Store.blank()
+	one.props.lamp=w.props.lantern
+	state.reset(Playable.world(one))
+	nav.setup(state)
+	check(nav.clear("main",Vector2(-4,2),Vector2(4,2)) and not nav.clear("main",Vector2(-4,0),Vector2(4,0)),"Routes follow the lantern, not the old panel")
 
 func migration():
 	var old=world()

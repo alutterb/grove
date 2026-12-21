@@ -31,6 +31,7 @@ func _initialize():
 	check_edit()
 	check_quest()
 	check_failures()
+	check_references()
 	check_guide()
 	check_relative()
 	check_partial()
@@ -164,6 +165,36 @@ Add a key named Fuse""")
 		expect(by_path.props.one.has("color") and not by_path.actors.one.has("color"),"disambiguate exact paths")
 	var bad = Store.apply(w, English.plan("Remove kiosk", w))
 	expect(bad.has("world"),"Keep dangling link")
+
+func check_references():
+	var w = compile_text(blank(),"""Add a key named Fuse
+Add a box named Large Shell [shell] at (3, 3)
+Add a box named Other [Gull_2] at (6, 3)""")
+	if w.is_empty():
+		return
+	var next = compile_text(w,"""Paint [Shell] red
+Move props.Shell to (1, 1)
+Paint Props.gull_2 blue
+Move [GULL_2] to (5, 5)
+Add a pickup named First for [Fuse]
+Add a pickup named Second for items.Fuse
+Add a pickup named Third for Items.fuse
+Add a pickup named Later for Items.Coil_2
+Add a pickup named Last for [Valve]""")
+	if not next.is_empty():
+		var props = next.props
+		expect(props.shell.has("color") and props.shell.pos == [1.0,1.0] and props.Gull_2.has("color") and props.Gull_2.pos == [5.0,5.0],"typed references ignore case")
+		expect([props.first.item,props.second.item,props.third.item] == ["fuse","fuse","fuse"],"item references use the stored ID")
+		expect(props.later.item == "Coil_2" and props.last.item == "Valve","forward references keep their spelling")
+		expect(props.has("Gull_2") and not props.has("gull_2"),"stored IDs keep their spelling")
+	var twins = w.duplicate(true)
+	twins.items.FUSE = {"name":"Spare","kind":"key"}
+	twins.props.SHELL = twins.props.shell.duplicate(true)
+	var exact = compile_text(twins,"Move props.SHELL to (0, 1)\nMove [shell] to (0, 2)\nAdd a pickup named First for [FUSE]")
+	if not exact.is_empty():
+		expect(exact.props.SHELL.pos == [0.0,1.0] and exact.props.shell.pos == [0.0,2.0] and exact.props.first.item == "FUSE","an exact ID wins")
+	for prompt in ["Paint [Shell] red","Move props.Shell to (1, 1)","Add a pickup named First for [Fuse]","Add a pickup named First for items.Fuse"]:
+		expect(English.plan(prompt,twins).get("error","").contains("Several records match"),"ask which record “%s” means" % prompt)
 
 func check_guide():
 	var w = blank()

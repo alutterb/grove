@@ -51,7 +51,7 @@ static func _options(c,tail:String,options:Dictionary):
 				"cols": options.cols=value.to_int()
 				"seed": options.seed=c._number(value)
 				"step": options.step=value.to_float()
-				"palette": options.palette=value
+				"palette": options.palette=value.to_lower()
 				"zone": options.zone=c._id("zones",value)
 			tail=tail.substr(m.get_end())
 			break
@@ -71,7 +71,7 @@ static func _make(c,m):
 	var kind=_kind(m.get_string(3))
 	var tail=m.get_string(4)
 	var options={}
-	if m.get_string(2): options.palette=m.get_string(2)
+	if m.get_string(2): options.palette=m.get_string(2).to_lower()
 	var info={}
 	var label=c._regex('^ (?:named|called) ("[^"]+"(?: \\[[^\\]]+\\])?|.+?)(?=,| (?:in |into |at |starting at |from |spaced |spacing |with |using |arranged in |[0-9]+ (?:columns?|meters?|metres?)\\b)|$)').search(tail)
 	if label:
@@ -117,7 +117,7 @@ static func _grid(c,n:int,info:Dictionary,options:Dictionary,kind:String,source:
 			mesh.locked=false
 			if options.has("palette"):
 				mesh.palette=options.palette
-
+				mesh.erase("inks")
 		if n>1:
 			mesh.collection=info.name
 			mesh.slot=i+1
@@ -177,7 +177,7 @@ static func _revise(c,label:String,field:String,value):
 				patch.lod=value.duplicate()
 			"palette":
 				mesh.palette=value
-
+				mesh.erase("inks")
 			"locked": mesh.locked=value
 			"ink":
 				var inks=mesh.get("inks",{}).duplicate()
@@ -240,7 +240,7 @@ static func parse(c,s:String)->bool:
 		m=c._match("give (.+?) (?:the |a |an )?([a-z]+) palette",s)
 		if not m: m=c._match("(?:set|change) (?:the )?(?:asset )?palette (?:of|for) (.+?) to ([a-z]+)",s)
 		if m:
-			_revise(c,m.get_string(1),"palette",m.get_string(2))
+			_revise(c,m.get_string(1),"palette",m.get_string(2).to_lower())
 			return true
 	if "seed" in line:
 		m=c._match("(?:set|change) (?:the )?(?:asset |design )?seed (?:of|for) (.+?) to ([+-]?[0-9]+)",s)

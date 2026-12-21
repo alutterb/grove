@@ -9,6 +9,7 @@ const Levels=preload("res://runtime/levels.gd")
 const Goals=preload("res://runtime/goals.gd")
 const Terrain=preload("res://runtime/terrain.gd")
 const Settings=preload("res://runtime/settings.gd")
+const Navigation=preload("res://runtime/navigation.gd")
 
 const LIMIT = 1_000_000_000
 const SKILLS = {"speech": 1, "combat": 1, "repair": 1}
@@ -139,6 +140,9 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 				p.erase(field)
 				p.kind=""
 				break
+	var modeled=p.has("mesh") and p.kind not in ["level","building"]
+	if modeled or (p.kind!="box" and (Navigation.SIZE.has(p.kind) or p.kind in ["portal","pickup","bridge","level","building"])): p.erase("box_size")
+	if not modeled: p.erase("solid")
 	return p
 
 static func mind(spec:Dictionary):
