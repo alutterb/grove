@@ -62,7 +62,7 @@ func _run():
 				if other[0]!=role: expect(Model.authorize(plan,other[0]) != "","separate "+role+" from "+other[0])
 		var query = Campaign.query(command,w,scope,role)
 		expect("command" in query and "Reference data" in query and command in query,"role prompt "+role)
-		for bad in [{"command":"Add a red lantern at (0,1)"},{"command":command+"\nRename Main to City"},{"ops":[]},{"command":command,"code":"ignore"}]:
+		for bad in [{"command":"Add a red lantern at (0,1)"},{"command":command+"\nRename Main to City"},{"ops":[]}]:
 			expect("error" in Campaign.compile(bad,w,scope,role),"reject reply "+role)
 		expect("error" in Campaign.compile({"command":command},w,{"table":"props","id":"bell"},role),"reject unrelated target "+role)
 	var test = await Brief.team("\n".join(assignments),w,{},_prime(stub,commands))
@@ -82,7 +82,10 @@ func _run():
 			["@deadlines goals.signal: Allow a minute","Give Close a deadline of 60 seconds"],
 			["@economy world: Set market terms","Propagate reputation up to 2 hops"],
 			["@diplomacy world: Tune factions","Enable navigation"]]:
-		expect("error" in await Brief.team(pair[0],w,{},_prime(stub,[pair[1]])),"block redirect "+pair[1])
+		for task in TASKS:
+			if not pair[0].begins_with("@"+task[0]):continue
+			var corrected=await Brief.team(pair[0],w,{},_prime(stub,[pair[1],task[2]]))
+			expect(corrected.has("world") and pair[1] in stub.queries[-1] and stub.commands.is_empty(),"correct redirect "+pair[1])
 	var cold = w.duplicate(true)
 	cold.erase("simulation")
 	for task in [TASKS[1],TASKS[2]]:

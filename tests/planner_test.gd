@@ -12,7 +12,7 @@ var evidence={}
 class Mock:
 	var queue=[]
 	var called=[]
-	func request(prompt,world,ref,role,_id):
+	func request(prompt,world,ref,role,_id,_review={}):
 		called.append([role,ref.id])
 		world.title="Not an operation"
 		world.props.clear()
@@ -112,9 +112,9 @@ func specialists(base):
 	var m=Mock.new()
 	var text="For Dial, ask textures to set the texture to rust."
 	for value in [patch("post",{"texture":"rust"}),patch("dial",{"kind":"crate"}),{"ops":[{"op":"remove","table":"props","id":"dial"}]},{"ops":[{"op":"project","value":{"title":"Leaked"}}]}]:
-		m.queue=[value]
-		var issue=await Planner.prepare(Intro+text,base,{},m)
-		check(issue.has("error") and not issue.has("world"),"Reject alternate record, field or action")
+		m.queue=[value,patch("dial",{"texture":"rust"})]
+		var corrected=await Planner.prepare(Intro+text,base,{},m)
+		check(corrected.has("world") and corrected.world.props.dial.texture=="rust" and corrected.repairs.size()==1 and m.queue.is_empty(),"Correct alternate record, field or action")
 	m.queue=[patch("dial",{"texture":"paper"}),patch("dial",{"texture":"rust"})]
 	var retry=await Planner.prepare(Intro+text,base,{},m)
 	check(retry.world.props.dial.texture=="paper" and retry.planning.specialist_calls==1,"Keep unknown texture without retry")

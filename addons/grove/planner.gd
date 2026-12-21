@@ -22,7 +22,6 @@ var cancel:Callable
 var attempts=0
 var assisted=false
 var live_calls=0
-var corrections=0
 
 static func prepare(text:String,world:Dictionary,focus:Dictionary={},local=null,override_id:String="",notify:Callable=Callable(),host:Node=null,stop:Callable=Callable())->Dictionary:
 	var session=new()
@@ -99,8 +98,9 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 	for worker in workers:
 		if _cancelled():return {"error":"Plan cancelled. No edits saved."}
 		var response=await _delegate(worker)
+		if b.stopped and b.operations:break
 		if response:return _error(worker.number,response.error)
-	if _cancelled():return {"error":"Plan cancelled. No edits saved."}
+	if _cancelled() and not b.stopped:return {"error":"Plan cancelled. No edits saved."}
 	_status("Finding a route to each objective…")
 	if not rules.allow_repairs:b.routes.clear()
 	var before=b.draft
@@ -115,7 +115,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 			commands.append("Connect "+op.value.zone+" → "+op.value.to)
 		steps.append({"number":count+1,"request":"Repair return travel","commands":commands,"roles":["level"],"depends":[],"diff":repair_diff})
 	var changes=Store.compare(base,result.world)
-	if changes.is_empty():return {"error":"The project already matches this plan."}
+	if changes.is_empty():return {"error":"\n".join(["The project already matches this plan."]+b.repairs)}
 	Policy.dependencies(steps,result.world)
 	var testing=rules.objectives(result.world,changes)
 	if testing.has("error"):return testing
@@ -128,6 +128,11 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 	var planning={"steps":steps,"order":order,"blocked":false,"trials":[],"preserved":preserved,
 		"assisted":assisted,"specialist_calls":live_calls,"notes":rules.notes,"deadline":rules.deadline,
 		"source_hash":snapshot,"world_hash":Store.encode(result.world).sha256_text()}
+	if b.stopped:
+		planning.blocked=true
+		planning.stopped=b.stopped
+		result.planning=planning
+		return result
 	if not testing.targets:
 		planning.notes.append("No new objective to walk. Existing routes were checked by logic only. To rehearse one, add “Test <goal name>.”")
 	var movable=""
@@ -291,27 +296,16 @@ func _delegate(job:Dictionary)->Dictionary:
 	var target=Brief.Model._target(b.draft,ref,role)
 	if not target:return {"error":"Select a valid target for "+role+"."}
 	if ref.table+"."+ref.id in rules.locked or target.table+"."+target.id in rules.locked:return {"error":"A protected record cannot be delegated."}
-	var prompt=job.prompt
 	assisted=true
-	while true:
-		_status("Asking "+role+" about "+job.target+"…")
-		live_calls+=1
-		var output=await model.request(prompt,b.draft.duplicate(true),ref.duplicate(),role,model_id)
-		if _cancelled():return {"error":"Plan cancelled. No edits saved."}
-		var checked=b._check_worker(output,ref,role,true)
-		if checked.has("error"):
-			if not checked.get("retry",false) or corrections>=Brief.MAX_REPAIRS:return checked
-			corrections+=1
-			b.repairs.append("Retry %d · %s · %s"%[corrections,role,str(checked.error).left(180)])
-			prompt=job.prompt+"\nCorrect this proposal only. "+str(checked.error).left(300)
-			continue
-		var diff=Store.compare(b.draft,checked.world)
-		var denied=rules.check(diff,job.number,false,b.source)
-		if denied:return {"error":denied}
-		b.operations.append_array(checked.accepted)
-		b.draft=checked.world
-		b._note(role,job.request,checked.accepted.size())
-		steps.append({"number":job.number,"request":job.request,"commands":[job.prompt],"roles":[role],"diff":diff,"depends":[]})
-		return {}
-	return {"error":"No proposal received."}
-
+	_status("Asking "+role+" about "+job.target+"…")
+	var checked=await b._worker(model,model_id,job.prompt,ref,role,true)
+	if checked.has("error"):return checked
+	live_calls+=checked.calls
+	var diff=Store.compare(b.draft,checked.world)
+	var denied=rules.check(diff,job.number,false,b.source)
+	if denied:return {"error":denied}
+	b.operations.append_array(checked.accepted)
+	b.draft=checked.world
+	b._note(role,job.request,checked.accepted.size())
+	steps.append({"number":job.number,"request":job.request,"commands":[job.prompt],"roles":[role],"diff":diff,"depends":[]})
+	return {}

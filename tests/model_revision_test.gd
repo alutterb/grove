@@ -13,10 +13,11 @@ const ROOM = {"room":{"type":"workshop","name":"Print shop","doors":["front","le
 class Provider extends Studio.Model:
 	var sent = []
 	var reply = {}
+	var queue = []
 	func _http(url:String,body:Dictionary={}) -> Dictionary:
 		if url != BRIDGE+"/api/plan": return {"error":"Unexpected provider"}
 		sent.append(body)
-		var raw = JSON.stringify(reply)
+		var raw = JSON.stringify(queue.pop_front() if queue else reply)
 		text_delta.emit(raw)
 		await get_tree().process_frame
 		return {"raw":raw}
@@ -120,13 +121,13 @@ func room():
 	field.button.pressed.emit()
 	await process_frame
 	check(is_same(screen.pending,second) and field.visible and field.text=="Only one machine.","Malformed reply keeps the preview and editable note")
-	check(not screen.apply_btn.disabled and not field.button.disabled,"Re-enable review after failure")
+	check(screen.busy and screen.apply_btn.disabled and field.button.disabled,"Keep review locked through correction")
 	var single = darker.duplicate(true)
 	single.room.items.pop_back()
 	provider.reply = single
-	field.button.pressed.emit()
+	await process_frame
 	var prompt = provider.sent[-1].prompt
-	check(original_query in prompt and JSON.stringify(darker) in prompt and "Only one machine." in prompt,"Revise the last valid proposal")
+	check("problems" in prompt and original_query in prompt and JSON.stringify(darker) in prompt and "Only one machine." in prompt,"Revise the last valid proposal")
 	check("Make the chairs darker." not in prompt and JSON.stringify(ROOM) not in prompt,"Do not accumulate old notes or drafts")
 	await process_frame
 	expected.props.erase("cube_machine_2")
@@ -199,11 +200,13 @@ func focused():
 	if not check(desk.session.pending and desk.session.pending.edits.sign.text=="Fresh fish today.","An unnamed focused edit previews the sign. "+desk.error): return
 	desk._discard()
 	var stall = {"op":"put","table":"props","id":"stall","value":{"name":"Stall","zone":"main","kind":"box","pos":[3,3]}}
-	provider.reply = {"ops":[provider.reply.ops[0],stall]}
+	provider.queue = [{"ops":[provider.reply.ops[0],stall]}]
+	provider.reply = {"ops":[{"op":"patch","table":"props","id":"sign","value":{"text":"Corrected"}}]}
 	desk.input.text = "Write a friendly line on the sign."
 	await desk._submit()
-	check(not desk.session.pending and "Change one object per proposal" in desk.error,"An unnamed focused edit changes one object. "+desk.error)
+	check(desk.session.pending.edits.sign.text=="Corrected" and "Change one object per proposal" in provider.sent[-1].prompt,"An unnamed focused edit changes one object. "+desk.error)
 	check(Store.read_world(path).world.props.sign.text=="Keep me.","A rejected focused edit leaves the sign unchanged")
+	desk._discard()
 	desk._choose("sign")
 	provider.reply = {"ops":[stall]}
 	desk.input.text = "Add a stall beside the sign."

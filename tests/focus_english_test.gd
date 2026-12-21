@@ -21,6 +21,7 @@ class Mock:
 	func _http(url:String,body:Dictionary={}) -> Dictionary:
 		if url.ends_with("/api/tags"):return {"models":[{"name":"mock:latest"}]}
 		calls.append(body)
+		if "problems" in str(body):raw='{"cache":4}'
 		if url.ends_with("/api/chat"):return {"message":{"content":raw}}
 		return {"raw":raw}
 
@@ -101,18 +102,22 @@ func _run():
 		var reply=await FocusEnglish.translate(mock,entry[0],"test.gguf")
 		expect(reply=={"ops":[{"kind":entry[1],"value":entry[2]}]},"control decoded "+entry[0])
 		expect("editor view" in mock.calls[-1].system and not "theme" in mock.calls[-1].prompt and entry[0] in mock.calls[-1].prompt,"scoped prompt")
-	for bad in ['{"ops":[]}','{"project":{}}','{"cache":32}','{"cache":4.5}','{"cache":"4"}','{"cache":true}','{"cache":4,"stats":true}','{"stats":1}','{"find":"nonexistent"}','{"focus":"unrelated"}','{"edit":"Delete it"}','{"mode":"full"}','{"undo":true}','{"clear_cache":true}','[4]','something','{}',null]:
+	for bad in ['{"project":{}}','{"cache":32}','{"cache":4.5}','{"cache":"4"}','{"cache":true}','{"cache":4,"stats":true}','{"stats":1}','{"find":"nonexistent"}','{"focus":"unrelated"}','{"edit":"Delete it"}','{"mode":"full"}','{"undo":true}','{"clear_cache":true}','[4]','something',null]:
 		mock.raw=bad
-		expect((await FocusEnglish.translate(mock,"I want 4 pages.","test.gguf")).has("error"),"unexpected model output "+str(bad))
+		expect((await FocusEnglish.translate(mock,"I want 4 pages.","test.gguf")).get("ops")==[{"kind":"cache","value":4}] and "problems" in mock.calls[-1].prompt,"correct unexpected output "+str(bad))
+	for finished in ['{}','{"ops":[]}']:
+		mock.raw=finished
+		var calls=mock.calls.size()
+		expect((await FocusEnglish.translate(mock,"I want 4 pages.","test.gguf")).has("error") and mock.calls.size()==calls+1,"a reply with no control ends the run")
 	mock.raw='{"cache":4}'
-	expect((await FocusEnglish.translate(mock,"Keep 4 editor pages and display 16 objects.")).has("error"),"one requested number only")
+	expect(FocusEnglish._control(mock.raw,"Keep 4 editor pages and display 16 objects.").has("error"),"one requested number only")
 	mock.raw='{"stats":false}'
 	expect((await FocusEnglish.translate(mock,"Conceal the editor counters.")).get("ops",[])==[{"kind":"stats","value":false}],"Ollama response")
 	expect("editor view" in mock.calls[-1].messages[0].content,"Ollama configured system prompt")
-	expect((await FocusEnglish.translate(mock,"Show editor stats.")).has("error"),"detect reversed explicit control")
+	expect(FocusEnglish._control(mock.raw,"Show editor stats.").has("error"),"detect reversed explicit control")
 	mock.raw='{"radius":7}'
-	expect((await FocusEnglish.translate(mock,"Cache 7 editor pages.")).has("error"),"detect wrong setting")
-	expect((await FocusEnglish.translate(mock,"Preview things within 7 feet.")).has("error"),"distance unit rejection")
+	expect(FocusEnglish._control(mock.raw,"Cache 7 editor pages.").has("error"),"detect wrong setting")
+	expect(FocusEnglish._control(mock.raw,"Preview things within 7 feet.").has("error"),"distance unit rejection")
 	var before=mock.calls.size()
 	for invalid in ["", "x".repeat(1025),"one\ntwo"]:expect((await FocusEnglish.translate(mock,invalid)).has("error"),"invalid prompt")
 	expect(mock.calls.size()==before,"invalid requests never leave the editor")

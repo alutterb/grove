@@ -76,7 +76,7 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
       onTextChunk?.(event.delta.text)
     }
   }
-  if (status === 'incomplete') throw Error('Gemini reached its output limit. Split this change.')
+  if (!status || status === 'incomplete') throw Object.assign(Error('Gemini left the reply incomplete.'), {partial:raw})
   if (status !== 'completed') throw Error('Gemini stopped before finishing. Nothing changed.')
   return raw
 }

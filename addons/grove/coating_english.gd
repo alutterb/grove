@@ -158,7 +158,7 @@ static func _edit(c,target:String,action:String,value=null):
 			if group:
 				skipped+=1
 				continue
-			c._fail("Unlock the design of "+prop.name+" before changing it.")
+			c._locked("Unlock the design of "+prop.name+" before changing it.")
 			return
 		var mesh=old.duplicate(true)
 		var problem=_material(mesh,selection.key,action,value) if material else _collision(mesh,action,value)

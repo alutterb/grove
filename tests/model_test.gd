@@ -16,6 +16,7 @@ class Mock:
 		if url.ends_with("/api/tags"):
 			return {"models":[{"name":"remote","remote_host":"example.com"},{"name":"example-cloud:9b"},{"name":"local:latest"}]}
 		sent.append(body)
+		if "problems" in str(body):out='{"texture":"stone"}'
 		if url.ends_with("/api/chat"): return {"message":{"content":out}}
 		return {"raw":out}
 
@@ -66,15 +67,15 @@ func _go():
 	_check((await fake.request("@writing Write a line",w,ACTOR,"auto","writer.gguf")) == _patch(LINE,{"text":"Welcome home."}),"linked line")
 	_check(fake.sent[-1].model == "writer.gguf" and "narrative designer" in fake.sent[-1].system,"bridge system role")
 	fake.out = '{"texture":"stone","damage":12}'
-	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"out of scope edit")
+	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("ops") and "damage" in fake.sent[-1].messages[1].content,"Correct out of scope edit")
 	fake.out = '{"ops":[{"op":"patch","table":"props","id":"other","value":{"texture":"stone"}}]}'
-	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"cannot redirect operation")
+	_check((await fake.request("@textures Set texture to stone",w,PROP)).ops[0].id=="chest","Correct redirected operation")
 	fake.out = '{"patrol":[[1,2],[3,3]]}'
 	_check((await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("ops"),"apply proposed patrol coordinates")
 	fake.out = '{"patrol":[[1,2],[4,3]]}'
 	_check(not (await fake.request("@animation Patrol (1,2) to (4,3).",w,ACTOR)).has("error"),"matching patrol coordinates")
 	fake.out = "bad json"
-	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("error"),"reject malformed response")
+	_check((await fake.request("@textures Set texture to stone",w,PROP)).has("ops") and "bad json" in fake.sent[-1].messages[1].content,"Correct malformed response")
 	fake.queue_free()
 	var args = OS.get_cmdline_user_args()
 	if "--live" in args:

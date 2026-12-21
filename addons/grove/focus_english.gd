@@ -139,22 +139,25 @@ static func translate(model:Node,text:String,model_id:String="")->Dictionary:
 		return {"error":"Describe one editor control in 1 to 1,024 characters on one line."}
 	if not is_instance_valid(model) or not model.has_method("request_focus"):
 		return {"error":"A local editor specialist is unavailable."}
-	var response=await model.request_focus(_query(text),model_id)
-	if response.has("error"):return response
+	return await model.request_focus(_query(text),model_id,_control.bind(text))
+
+static func _control(raw:String,text:String)->Dictionary:
 	var doc=JSON.new()
-	if not response.get("raw") is String or response.raw.length()>2048 or doc.parse(response.raw)!=OK or not doc.data is Dictionary or doc.data.size()!=1:
+	if doc.parse(raw)==OK and doc.data is Dictionary and doc.data.is_empty():
+		return {"error":CONTROL_ERROR,"person":true}
+	if raw.length()>2048 or doc.parse(raw)!=OK or not doc.data is Dictionary or doc.data.size()!=1:
 		return {"error":"Expected one editor control. "+CONTROL_ERROR}
 	var kind=doc.data.keys()[0]
 	var value=doc.data[kind]
 	var op={}
 	if kind in BOUNDS and (value is int or value is float) and is_finite(value) and value==floor(value):
-		if value<1 or value>BOUNDS[kind]:return {"error":CONTROL_ERROR}
 		if kind=="radius" and RegEx.create_from_string(r"(?i)\b(?:feet|foot|ft|miles?|mi|kilometers?|kilometres?|km|cm|inches|yards?|yd)\b").search(text):
-			return {"error":"Give the preview radius in meters."}
+			return {"error":"Give the preview radius in meters.","person":true}
 		var supplied=RegEx.create_from_string(r"[-+]?\d+(?:\.\d+)?").search_all(text)
 		if supplied.size()!=1 or supplied[0].get_string().to_float()!=value:
 			return {"error":"Use one explicit whole number. The model must preserve that number."}
 		op=_numeric(kind,str(int(value)))
+		if op.has("error"):op.person=true
 	elif kind=="stats" and value is bool:
 		op=_op(kind,value)
 	elif kind in ["find","focus"] and value is String and text.findn(value)>=0:

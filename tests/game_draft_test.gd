@@ -111,7 +111,7 @@ func exercise(original:Dictionary):
 	check(screen._input_mode=="" and "Private keepsake" in screen.scope_label.text,"Cancel restores ordinary input")
 	menu.id_pressed.emit(61)
 	screen.input.text=REQUEST
-	provider.play([FIRST],0)
+	provider.play([FIRST,SECOND],0)
 	screen._submit()
 	check(screen.busy and screen.model._busy and screen.live_reply.visible and "Add Hobbs" in screen.live_reply.text,"Live model text")
 	check(not screen.pending and not screen.apply_btn.visible,"No unfinished preview")
@@ -123,18 +123,22 @@ func exercise(original:Dictionary):
 	check(prompt.ends_with("Request: "+REQUEST) and "Private keepsake" not in prompt and "keepsake" not in prompt,"Send the request without the current game")
 	check("Leave out next" in prompt and "Build the whole game" in prompt and "dialogue: text, choices" in prompt and "builds" in prompt,"The general record format and the multi-reply rules")
 	check("256 operations" not in prompt and "scenes" not in prompt,"No single-reply cap and no fixed scene format")
-	check(not screen.pending and not screen.busy and not screen.live_reply.visible and "stopped" in screen.info.get_parsed_text(),"Interrupted stream cannot be applied")
+	check(not screen.pending and screen.busy and "stopped" in screen.live_reply.get_parsed_text(),"Show the interruption before applying")
+	while screen.busy:await process_frame
+	check(screen.pending.world.actors.has("maid") and "kept" in provider.calls[-1].body.prompt,"Continue after interrupted stream")
+	screen._discard()
 	provider.play([FIRST,SECOND])
 	screen._submit()
 	screen.cancel_plan.pressed.emit()
 	await process_frame
 	check(not screen.pending and not screen.busy and screen.db.world==original,"Cancelled response ignored")
-	provider.play([{"ops":[{"op":"remove","table":"props","id":"keepsake"}]}])
+	provider.play([{"ops":[{"op":"remove","table":"props","id":"keepsake"}]},SECOND])
 	await screen._submit()
-	check(not screen.pending and "Unknown record props.keepsake" in screen.info.get_parsed_text(),"A reply cannot reach the current game")
-	provider.play(["Which manor era do you want?"])
+	check(screen.pending and "Unknown record props.keepsake" in screen.info.get_parsed_text(),"A reply cannot reach the current game")
+	screen._discard()
+	provider.play(["Which manor era do you want?",SECOND])
 	await screen._submit()
-	check(not screen.pending and "Which manor era" in screen.info.get_parsed_text(),"Show a prose reply")
+	check(not screen.pending and "Which manor era" in screen.info.get_parsed_text() and screen._input_mode=="game","A question goes to the person")
 	provider.play([FIRST,SECOND])
 	screen._submit()
 	var file = FileAccess.open(path,FileAccess.WRITE)
@@ -198,14 +202,14 @@ func exercise(original:Dictionary):
 	var trial = await Studio.Planner.Play.run(screen,screen.db.world,"goal.accuse",120)
 	check(not trial.passed and "route" in trial.reason,"Play reports the obstruction without moving the ledger")
 
-# A failed later reply keeps the game built so far and says why it stopped.
+# A later interruption keeps completed edits and asks for the rest.
 func partial():
-	provider.play([FIRST,SECOND],1)
+	provider.play([FIRST,SECOND,{"ops":[{"op":"project","value":{"title":"Complete"}}]}],1)
 	await screen._submit()
 	if not check(screen.pending.has("world"),"Keep the first reply. "+screen.info.get_parsed_text().left(240)): return
 	var w = screen.pending.world
-	check(w.actors.has("butler") and not w.actors.has("maid"),"Only the first reply's records")
-	check("Grove stopped after reply 1" in screen.info.get_parsed_text(),"Say why the draft stopped")
+	check(w.actors.has("butler") and w.actors.has("maid") and w.title=="Complete","Keep both replies and correction")
+	check("stopped before finishing" in screen.info.get_parsed_text(),"Show interrupted reply")
 	screen._discard()
 	screen.input.text=REQUEST
 

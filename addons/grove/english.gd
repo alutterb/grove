@@ -83,6 +83,7 @@ class Compiler:
 	var zone: String
 	var batches: Array = []
 	var issue: String = ""
+	var person := false
 	var rx: Dictionary = {}
 
 	func run(text: String, original: Dictionary, scope: Dictionary) -> Dictionary:
@@ -116,7 +117,9 @@ class Compiler:
 					s = s.substr(initial.length()).strip_edges()
 			_line(s)
 			if not issue.is_empty():
-				return {"error":"Line %d · %s" % [number, issue]}
+				var failed = {"error":"Line %d · %s" % [number, issue]}
+				if person: failed.person = true
+				return failed
 		if batches.is_empty():
 			return {"error":"Describe an edit, for example, Add a red lantern at (2, 1)."}
 		# A quest can be drafted on its own. Explicit stages in the same request
@@ -140,6 +143,10 @@ class Compiler:
 	func _fail(message: String):
 		if issue.is_empty():
 			issue = message
+
+	func _locked(message: String):
+		if issue.is_empty(): person = true
+		_fail(message)
 
 	func _text(value: String) -> String:
 		var s = value.strip_edges()

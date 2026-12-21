@@ -348,6 +348,7 @@ func _ready():
 	live_reply.selection_enabled = true
 	live_reply.visibility_changed.connect(_layout)
 	model.text_delta.connect(_stream_text)
+	model.correction.connect(live_stream.correction)
 	model.thinking_delta.connect(_stream_thinking)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
@@ -1025,6 +1026,12 @@ func _failure(message):
 	if not db.world.is_empty(): _link("Offline commands","guide")
 	_notify(message,RED)
 
+func _model_finished(notes:Array):
+	_open_right("MODEL FINISHED")
+	_text(Model.Feedback.FINISHED,TEXT,14,2)
+	for note in notes: _text(note,AMBER,13,2)
+	_notify(Model.Feedback.FINISHED,AMBER)
+
 func _no_provider_prompt():
 	_open_right("NO AI CONNECTED")
 	showing_error=true
@@ -1057,7 +1064,7 @@ func _waiting():
 	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
 
 func _draft_reply_started(message:String):
-	live_stream.clear()
+	live_stream.next_reply()
 	draft_progress=" · "+message
 	request_started=Time.get_ticks_msec()
 	_waiting()
@@ -1067,11 +1074,7 @@ func _cancel_work():
 	cancel_requested=true
 	cancel_plan.disabled=true
 	request_clock.stop()
-	# A game draft drops its open request. A plan stops between its steps.
-	if planning_active and _input_mode!="game":
-		_notify("Cancelling...")
-	else:
-		model.cancel_request()
+	model.cancel_request()
 
 func _review_plan():
 	if plan_board or not pending or not pending.summary.has("planning"):return
@@ -1114,11 +1117,14 @@ func _design(s:String):
 	planning_active=false
 	busy=false
 	_controls()
-	if cancel_requested and (not game or answer.has("error")):
+	if cancel_requested and answer.has("error"):
 		_notify("Cancelled. Nothing changed.")
 		return
 	if version!=db.revision or db.check_disk():
 		_failure("Project changed during planning. Reload and try again.")
+		return
+	if answer.get("plan",{}).get("ops")==[]:
+		_model_finished(answer.notes)
 		return
 	_show_plan(answer,game)
 	if pending and pending.summary.has("planning"):
@@ -1358,7 +1364,7 @@ func _model_preview(request:Dictionary):
 	var plan
 	var world = {}
 	var notes = []
-	var replies = 1
+	var continued = false
 	var target = previous.get("old_focus",focus)
 	var named = Model.named_role(request.text)
 	if request.has("component"):
@@ -1370,22 +1376,26 @@ func _model_preview(request:Dictionary):
 		plan = built.get("plan",built)
 		world = built.get("world",{})
 		notes = built.get("notes",[])
-		replies = built.get("replies",1)
+		continued = built.get("continued",false)
 	else:
 		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
 	request_clock.stop()
 	busy = false
 	_controls()
-	if cancel_requested and (named.role!="general" or plan.has("error")):
+	if cancel_requested and plan.has("error"):
 		_notify("Request cancelled. Nothing changed.")
 		return
 	if version != db.revision:
 		_failure("Project changed while waiting for the model.")
 		return
+	notes += request.get("notes",[])
+	if plan.get("ops")==[]:
+		_model_finished(notes)
+		return
 	_propose(plan,notes,world)
 	if is_same(previous,pending): return
-	# Revise rewrites one reply, so a change built over several has no Revise.
-	if replies==1: pending.model_request = request
+	# A change the model continued with next has no Revise. Corrections do.
+	if not continued and request.has("proposal"): pending.model_request = request
 	# Discard returns to the view before the first proposal, even after inspecting a child.
 	for key in ["old_focus","old_zone","camera"]:
 		if previous.has(key): pending[key] = previous[key]

@@ -8,7 +8,7 @@ var checks=0
 var failed=0
 class TaskPair:
 	var replies=[]
-	func request(_prompt,_world,_scope,_role,_id):
+	func request(_prompt,_world,_scope,_role,_id,_review={}):
 		return replies.pop_front() if replies else {"error":"Unexpected retry."}
 
 func _init(): call_deferred("run")
@@ -41,9 +41,9 @@ func run():
 			expect(res.world.props.log.texture==("stone" if preference=="first" else "wood") and res.world.props.log.scale==1.4,"preserve other fields")
 			expect(res.repairs.size()==1 and "stone" in res.repairs[0] and "wood" in res.repairs[0],"explain decision")
 			expect(Store.apply(w,res.plan).world==res.world and res.routes.has("goal.finish"),"replay exact merged operations")
-	model.replies=[patch({"texture":"stone"}),patch({"texture":"wood","name":"Renamed"})]
+	model.replies=[patch({"texture":"stone"}),patch({"texture":"wood","name":"Renamed"}),patch({"texture":"wood"})]
 	var wrong=await Brief.team("Keep the last proposal for props.log.texture\n"+work.replace("@modeling","@textures"),w,{},model)
-	expect("error" in wrong,"preferences cannot override permissions")
+	expect(wrong.has("world") and wrong.world.props.log.name==w.props.log.name and "Renamed" in str(wrong.repairs),"correct the unauthorized field despite a preference")
 	model.replies=[patch({"texture":"stone"}),patch({"texture":"wood"})]
 	var early=await Brief.team("Keep first proposal for props.log.texture\n"+work,w,{},model)
 	expect(early.has("world") and early.plan.ops.size()==1 and early.world.props.log.texture=="stone","skip entire superseded edit")

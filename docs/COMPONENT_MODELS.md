@@ -85,7 +85,7 @@ The original Stand keeps its green channel. Dial’s copy retains the first test
 }
 ```
 
-Set `model` to an installed Ollama model or use `provider` of `gguf` with a loaded filename ending in `.gguf`. A model ID entered in the lab overrides the profile for that request. The model sees the current request, relevant design decisions, project style, the selected object’s name and kind, and any existing component and parameter overrides. An invalid reply gets one correction attempt with diagnostic feedback. A disconnected provider returns its error immediately.
+Set `model` to an installed Ollama model or use `provider` of `gguf` with a loaded filename ending in `.gguf`. A model ID entered in the lab overrides the profile for that request. The model sees the current request, relevant design decisions, project style, the selected object’s name and kind, and any existing component and parameter overrides. If a formula fails to compile, Grove shows the error and sends it back with the definition. Corrections continue without a round limit. Click **Cancel** in the lab to stop.
 
 Component output can include `params`, `state`, `use`, `tick`, `look` and `tests`. Omitted entries survive a revision. Tests append. Review their results before applying. See [numeric expressions](COMPONENT_FORMULAS.md) and [shader channels](COMPONENT_SHADER.md). The model reply cannot select more attachments, supply arbitrary GDScript, open files or alter the project configuration.
 
@@ -105,7 +105,7 @@ A successful preview contains the normalized reply in `design.component.reply`. 
 
 ## Evidence and limits
 
-Run `godot --headless --script tests/component_model_test.gd` for deterministic tests covering selected-object edits, generated code, independent thresholds, revisions, transport errors and the one-retry policy.
+Run `godot --headless --script tests/component_model_test.gd` for deterministic tests covering selected-object edits, generated code, independent thresholds, revisions, transport errors and repeated corrections.
 
 The optional [local model experiment](measurements/component_models.gd) used two small GGUF models, three free-form requests each and an independent check of the returned behavior. It ran in a blank in-memory project. With the weights documented in [testing](TESTING.md) loaded in the Grove bridge, repeat it with the following command.
 

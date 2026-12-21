@@ -14,10 +14,7 @@ Tune goal on props.luna to 5."""
 const PROMPT="Give this sphere rings of blue light that drift toward the sky. Keep the charge mechanic and its tests."
 const REPLY="""{"id":"prism","look":{"red":"0.18 + 0.17*sin(y*30-time*4)","green":"0.5+0.48*sin(y*30-time*4)","blue":"0.95","glow":"0.25 + count / goal"}}"""
 class MockLocal:
-	extends Node
-	var _busy=false
-	var api_provider=""
-	var effort=""
+	extends Studio.Model
 	var requested=""
 	var model_name=""
 	func _ask(_cfg,model_id,query):

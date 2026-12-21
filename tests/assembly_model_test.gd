@@ -11,6 +11,7 @@ class Mock extends Model:
 	var sent=[]
 	func _ask(_cfg:Dictionary,_override:String,query:String)->Dictionary:
 		sent.append(query)
+		if not reply.has("parts") and "problems" in query:return {"raw":JSON.stringify({"parts":Assembly.EXAMPLE})}
 		return {"raw":JSON.stringify(reply)}
 
 var checks=0
@@ -82,7 +83,7 @@ func _run():
 		check(is_equal_approx(proposed.size[0],1.8) and is_equal_approx(proposed.size[1],0.65),"preserve generated proportions")
 	for reply in [{"ops":[]},{"parts":[]},{"parts":[[],null]},{"parts":Assembly.EXAMPLE,"size":[1,1,1]},{"parts":[Assembly.EXAMPLE[0],Assembly.EXAMPLE[0]]},{"parts":[Assembly.EXAMPLE[0],{"shape":"script"}]}]:
 		mock.reply=reply
-		check((await mock.request("@sculpting "+REQUEST,w,FOCUS)).has("ops")==reply.has("parts"),"Apply the supplied parts array")
+		check((await mock.request("@sculpting "+REQUEST,w,FOCUS)).has("ops"),"Apply the supplied or corrected parts array")
 	for patch in [{"anchor":"Cap"},{"copies":32,"step":[0,0,0]},{"step":[1,2,3]},{"orbit":{"axis":"q","at":[]},"copies":4},{"anchor":{}},{"channel":false},{"rotate":[0,0,0]},{"radius":0},{"start":[NAN,0,0]},{"start":[0,1,0]},{"end":[0,INF,0]},{"name":"\nBad"},{"detail":3},{"script":"any"},{"vary":0.5}]:
 		var bad=m.duplicate(true)
 		bad.design.parts[0].merge(patch,true)

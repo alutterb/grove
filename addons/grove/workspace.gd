@@ -101,52 +101,72 @@ static func apply(base:Dictionary, plan:Dictionary) -> Dictionary:
 	if not valid_plan(plan):
 		return {"error":"Expected a nonempty ops array."}
 	var w = base.duplicate(true)
-	var n = 0
-	for edit in plan.ops:
-		n += 1
-		var at = "Edit %d. " % n
-		if not edit is Dictionary or not edit.get("op") in ["put","patch","remove","project"]:
-			return {"error":at + "Unsupported operation."}
-		var v = edit.get("value")
-		if edit.op != "remove" and (not v is Dictionary):
-			return {"error":at + "Supply a record."}
-		if edit.op == "project":
-			if edit.size() != 2:
-				return {"error":at + "Project takes a value only."}
-			for key in v:
-				if key in Graph.TABLES or key in ["version","format","migrations"]:
-					return {"error":at + "Use record operations for tables. Grove manages the file version and migrations."}
-			w.merge(v.duplicate(true),true)
-			for key in ["simulation","builds","localization","lore","memory","components","bindings","saves","exchange","diplomacy","partition","textures","spawn_elevation"]:
-				if v.has(key) and v[key]==null: w.erase(key)
-			continue
-		var tab = edit.get("table")
-		var id = edit.get("id")
-		if tab not in Graph.TABLES or not id is String or not Graph.is_id(id):
-			return {"error":at + "Use a valid world table and ID."}
-		if edit.size() != (3 if edit.op == "remove" else 4):
-			return {"error":at + "Unexpected operation fields."}
-		if tab in ["goals", "scripts"] and not w.has(tab): w[tab] = {}
-		var items = w[tab]
-		if edit.op == "put":
-			if items.has(id):
-				return {"error":at + tab + "." + id + " already exists. Patch it or choose a new ID."}
-			items[id] = v.duplicate(true)
-		elif not items.has(id):
-			return {"error":at + "Unknown record " + tab + "." + id + "."}
-		elif edit.op == "remove":
-			if tab=="props" and RoomGroup.is_room(items[id]):
-				# Deleting a shell must never silently delete its contents.
-				for child in RoomGroup.members(w,id):items[child].erase("room_id")
-			items.erase(id)
-		else:
-			if tab=="props":
-				var blocked=design_change(items[id],v)
-				if blocked:return {"error":at+blocked}
-				for change in RoomGroup.children(w,id,v):
-					items[change.id].merge(change.value,true)
-			merge_record(items[id],tab,v)
+	for i in plan.ops.size():
+		var result = apply_edit(w,plan.ops[i],i+1)
+		if result.has("error"): return result
 	return verify(w)
+
+# Mutate a private draft only after the edit's structural checks pass.
+# Callers still verify executable content, file references and world pages.
+static func apply_edit(w:Dictionary,edit,number:int) -> Dictionary:
+	var at = "Edit %d. " % number
+	if not edit is Dictionary or not edit.get("op") in ["put","patch","remove","project"]:
+		return {"error":at + "Unsupported operation."}
+	var v = edit.get("value")
+	if edit.op != "remove" and (not v is Dictionary):
+		return {"error":at + "Supply a record."}
+	if edit.op == "project":
+		if edit.size() != 2:
+			return {"error":at + "Project takes a value only."}
+		for key in v:
+			if key in Graph.TABLES or key in ["version","format","migrations"]:
+				return {"error":at + "Use record operations for tables. Grove manages the file version and migrations."}
+		w.merge(v.duplicate(true),true)
+		for key in ["simulation","builds","localization","lore","memory","components","bindings","saves","exchange","diplomacy","partition","textures","spawn_elevation"]:
+			if v.has(key) and v[key]==null: w.erase(key)
+		return {}
+	var tab = edit.get("table")
+	var id = edit.get("id")
+	if tab not in Graph.TABLES or not id is String or not Graph.is_id(id):
+		return {"error":at + "Use a valid world table and ID."}
+	if edit.size() != (3 if edit.op == "remove" else 4):
+		return {"error":at + "Unexpected operation fields."}
+	var items = w.get(tab,{})
+	if edit.op == "put":
+		if items.has(id):
+			return {"error":at + tab + "." + id + " already exists. Patch it or choose a new ID."}
+		items[id] = v.duplicate(true)
+		w[tab] = items
+	elif not items.has(id):
+		return {"error":at + "Unknown record " + tab + "." + id + "."}
+	elif edit.op == "remove":
+		if tab=="props" and RoomGroup.is_room(items[id]):
+			# Deleting a shell must never silently delete its contents.
+			for child in RoomGroup.members(w,id):items[child].erase("room_id")
+		items.erase(id)
+	else:
+		if tab=="props":
+			var blocked=design_change(items[id],v)
+			if blocked:return {"error":at+blocked,"person":true}
+			for change in RoomGroup.children(w,id,v):
+				items[change.id].merge(change.value,true)
+		merge_record(items[id],tab,v)
+	return {}
+
+# Check one edit against a small world with only its record. Later edits cannot
+# hide unsafe content, and the rest of the project is not copied or reparsed.
+static func check_edit(w:Dictionary,edit:Dictionary,number:int) -> Dictionary:
+	var probe = blank()
+	for table in Graph.REQUIRED: probe[table] = {}
+	if edit.op=="project":
+		for key in w:
+			if key not in Graph.TABLES: probe[key] = w[key]
+	elif w.get(edit.table,{}).has(edit.id):
+		probe[edit.table] = {edit.id:w[edit.table][edit.id].duplicate(true)}
+	var result = apply_edit(probe,edit,number)
+	if result.has("error"): return result
+	var broken = Graph.errors(probe)
+	return {"error":"\n".join(broken)} if broken else {}
 
 static func verify(w:Dictionary) -> Dictionary:
 	var broken = Graph.errors(w)

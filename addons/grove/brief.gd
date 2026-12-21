@@ -7,7 +7,6 @@ const English = preload("res://addons/grove/english.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const Placement=preload("res://addons/grove/scene_placement.gd")
-const MAX_REPAIRS = 2
 const AUTHOR = {"actors":"gameplay","items":"gameplay","props":"level","enemies":"combat",
 	"zones":"level","goals":"gameplay","dialogue":"quests","quests":"quests","factions":"gameplay"}
 var source: Dictionary
@@ -15,13 +14,12 @@ var draft: Dictionary
 var operations = []
 var logbook = []
 var repairs = []
+var stopped = ""
 var routes = []
 var claims = {}
 var preferences = {}
 var before: Dictionary
-var attempts = 0
 var active = {}
-var submitter: Callable
 var progress: Callable
 
 static func is_blank(w:Dictionary) -> bool:
@@ -254,7 +252,7 @@ func _finish() -> Dictionary:
 	return _proposal(report)
 
 func _proposal(report:Dictionary) -> Dictionary:
-	if operations.is_empty(): return {"error":"No new changes in this brief."}
+	if operations.is_empty(): return {"error":"\n".join(["No new changes in this brief."]+repairs)}
 	var plan = {"ops":operations}
 	var output = Store.apply(source,plan)
 	if output.has("error"): return output
@@ -263,17 +261,11 @@ func _proposal(report:Dictionary) -> Dictionary:
 
 
 const Trail = preload("res://addons/grove/trail.gd")
-const DIRECTOR = """Split this design brief into ordered tasks. Respond with JSON only, exactly
-{"tasks":[{"role":"level","target":"new","request":"Create a zone with ID coast and a portal from main to it."},{"role":"textures","target":"props.dock","request":"Give the dock a wood texture."}]}
-Use actual requests, consistent IDs, no examples. Role level creates connected zones and props. Role structures builds walkable rooms, multistory buildings, stairs, bridges, ramps, tunnels and decks. Gameplay creates actors, pickups, items and goals. Quests creates quests with dialogue and backlinks. Combat creates enemies. Only those roles may use target new. Target a single record like props.dock for writing (text), textures, modeling (shape), lighting (zones), animation (actor patrol) or combat. Use terrain for a selected zone's biome and landforms, architecture for a selected building's layout and detail for a procedural mesh's LOD distances. For the selected actor use level (position and elevation), animation (patrol stops), simulation (schedules and reactions) or residents (trust, memories and priorities). For elevated travel the project must have simulation enabled first. For a selected goal use deadlines (timer settings). Mention the exact IDs in every instruction. You may add new records. Edit existing records only if selected. Preserve unrelated records, permissions and game systems. Return tasks only."""
-const WORLD_ROLES = ["structures","simulation","progression","continuity","translation","archivist","economy","diplomacy","partition","atlas"]
-const NEW_ROLES = ["gameplay","quests","level","combat","structures"]
-
+const Director = preload("res://addons/grove/director.gd")
 static func team(text:String,base:Dictionary,focus:Dictionary,model,model_id:String="",notify:Callable=Callable()) -> Dictionary:
 	var work = new()
 	work._start(base,focus)
 	work.progress = notify
-	work.submitter = Callable(model,"request")
 	return await work._run_team(text,model,model_id)
 
 func _status(s:String):
@@ -307,9 +299,10 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		var cfg = Model._config("general")
 		if cfg.has("error"): return cfg
 		_status("Planning a sequence of interactive places…")
-		var reply = await model._ask(cfg,model_id,Trail.PROMPT+query)
-		if reply.has("error"): return reply
-		var spec = Trail.layout(Store.parse(reply.get("raw","") if reply.get("raw") is String else ""))
+		var review = {}
+		var layout = func(raw): return Trail.layout(Store.parse(raw))
+		var spec = await Model.Feedback.single(model,cfg,model_id,Trail.PROMPT+query,layout,review)
+		repairs.append_array(review.notes)
 		if spec.has("error"): return spec
 		for k in ["zones","objects"]:
 			var err = _local_ops({"ops":spec[k]},"Plan trail "+k)
@@ -329,118 +322,115 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		if err: return {"error":err}
 	elif not explicit:
 		_status("Director is planning specialist tasks…")
-		var cfg = Model._config("general")
-		if cfg.has("error"): return cfg
-		var focused = active.get("table")=="props" and source.props.has(active.get("id"))
-		var question = DIRECTOR+"\nWorld data:\n"+Model._context(text,source,active)+"\nDesign brief:\n"+text
-		var allowed = ["writing","textures","modeling"]
-		if focused:
-			var prop = source.props[active.id]
-			var site_role = Model.Campaign.site_prop_role(prop)
-			var options = '"writing" (text), "textures" (surface or tint), "modeling" (shape or size)'
-			if prop.kind=="level":
-				allowed.append("structures")
-				options += ', "structures" (walkable geometry, elevation, doors, windows, rails, roof and stairs)'
-			elif Model.RoomModel.can_design(source,active):
-				allowed.append("structures")
-				options += ', "structures" (convert this cube into any walkable interior and describe all its furnishings together as one task)'
-			elif prop.has("room_id"):
-				allowed.append("structures")
-				options += ', "structures" (replace this furnishing with a different object)'
-			if site_role:
-				allowed.append(site_role)
-				options += ', "architecture" (building layout, doors, roof, windows, walls)' if site_role=="architecture" else ', "detail" (mesh detail distances or LOD)'
-			question = """You are planning edits to a single %s. For each requested change choose a specialist and task. Return ONLY a JSON dictionary mapping role to task. Keys must be one of %s. Do not add other fields. Split requests. Example: {"writing":"Set text to Rain","textures":"Give it a wood texture."}
-Request: %s"""%[prop.kind,options,text]
-		var reply = await model._ask(cfg,model_id,question)
-		if reply.has("error"): return reply
-		var doc = Store.parse(reply.get("raw","") if reply.get("raw") is String else "")
-		if focused:
-			for role in doc:
-				if role not in allowed: return {"error":"Choose a supported role for this prop from "+", ".join(allowed)+"."}
-				tasks.append({"role":role,"request":doc[role],"target":"props."+active.id})
-		elif doc.size()==1 and doc.get("tasks") is Array:
-			tasks=doc.tasks
-		else:
-			return {"error":"The director did not return a task list. Edit the brief or use explicit @role lines."}
-	if tasks.is_empty(): return {"error":"Supply at least one task per team brief."}
+		var answer = await Director.request(model,model_id,text,source,active,repairs)
+		if answer.has("error"): return answer
+		tasks = answer.tasks
 	var calls = 0
-	for step in tasks:
-		if not step is Dictionary or step.size()!=3 or not step.get("role") is String or step.role=="general" or step.role not in Model.roles() or not step.get("request") is String or not step.request.strip_edges() or not step.get("target") is String:
-			return {"error":"A team task needs a non-director role, target and a request."}
-		var scope = {}
-		if step.target=="world":
-			if not explicit or step.role not in WORLD_ROLES: return {"error":"Use an explicit @role world assignment for project settings."}
-			scope={"table":"project"}
-		elif step.target=="new":
-			if step.role not in NEW_ROLES: return {"error":"Select a record for "+step.role+"."}
-		else:
-			var ref = step.target.split(".")
-			if ref.size()!=2 or not ref[0] in Graph.TABLES or not draft.get(ref[0],{}).has(ref[1]):
-				return {"error":"A handoff targets an unknown record. Check "+step.target+"."}
-			scope = {"table":ref[0],"id":ref[1]}
-			if not explicit and source.get(ref[0],{}).has(ref[1]) and scope!=active:
-				return {"error":"The director tried to edit an unselected record ("+step.target+"). Select it or name the target on an @role line."}
+	while calls<tasks.size():
+		var step = tasks[calls]
+		var scope = Director.scope_for(step,explicit,draft,source,active)
+		var result = scope
+		if not scope.has("error"):
+			var prompt = step.request
+			# Recover the author's exact quote even if the director paraphrased it.
+			if not explicit and step.role=="writing" and active.get("table")=="props":
+				var quoted = RegEx.create_from_string('"([^"]+)"').search_all(text)
+				if quoted.size()==1 and quoted[0].get_string(1) in prompt:
+					prompt = "Set the text to "+JSON.stringify(quoted[0].get_string(1))
+			_status("%d / %d   ·   %s   ·   %s"%[calls+1,tasks.size(),step.role.capitalize(),step.target])
+			result = await _worker(model,model_id,prompt,scope,step.role,explicit)
+		if result.has("error"):
+			if stopped and operations: break
+			if explicit or stopped: return result
+			var problem = Model.Feedback.problem(step,result.error)
+			var feedback = Model.Feedback.feedback(model,[problem],tasks.slice(0,calls),repairs)
+			feedback += "\nReturn every task still to do, in order. Leave out the kept tasks. Your answer replaces the failed task and these queued tasks: "+JSON.stringify(tasks.slice(calls+1))
+			if model is Node:
+				await model.get_tree().process_frame
+				if model.cancelled:
+					if not operations:return {"error":"Cancelled."}
+					repairs.append("Cancelled.")
+					break
+			var answer = await Director.request(model,model_id,text+feedback,draft,active,repairs)
+			if answer.has("error"):
+				if not operations:return answer
+				repairs.append(answer.error)
+				break
+			tasks = tasks.slice(0,calls)+answer.tasks
+			continue
 		calls+=1
-		var prompt = step.request
-		# Recover the user's exact quote. A director may otherwise paraphrase
-		# dialogue or substitute single quotes in its task description.
-		if not explicit and step.role=="writing" and active.get("table")=="props":
-			var quoted = RegEx.create_from_string('"([^"]+)"').search_all(text)
-			if quoted.size()==1 and quoted[0].get_string(1) in prompt:
-				prompt = "Set the text to "+JSON.stringify(quoted[0].get_string(1))
-		while true:
-			_status("%d / %d   ·   %s   ·   %s"%[calls,tasks.size(),step.role.capitalize(),step.target])
-			var plan = await submitter.call(prompt,draft.duplicate(true),{} if scope.get("table")=="project" else scope,step.role,model_id)
-			var issue = _check_worker(plan,scope,step.role,explicit)
-			if issue.has("error"):
-				var reason = str(issue.error)
-				if not issue.get("retry",false) or attempts>=MAX_REPAIRS:
-					return {"error":step.role.capitalize()+" could not complete "+step.target+". "+reason+" Nothing saved."}
-				attempts+=1
-				repairs.append("Retry %d · %s · %s"%[attempts,step.role,reason.left(200)])
-				prompt=step.request+"\nCorrect the failed proposal. "+reason.left(460)+" Return the entire corrected change for this task only."
-				continue
-			draft=issue.world
-			var accepted=issue.get("accepted",plan.ops)
-			operations.append_array(accepted)
-			_note(step.role,step.target+" · "+step.request,accepted.size())
-			break
+		draft=result.world
+		operations.append_array(result.accepted)
+		_note(step.role,step.target+" · "+step.request,result.accepted.size())
+		if stopped: break
 	return _proposal(Explorer.explore(draft))
+
+func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
+	var target = {} if scope.get("table")=="project" else scope
+	var follow = ""
+	var calls = 0
+	while true:
+		var review = {"assigned":_assigned.bind(scope,role,explicit)}
+		var plan = await model.request(prompt+follow,draft.duplicate(true),target.duplicate(),role,model_id,review)
+		repairs.append_array(review.get("notes",[]))
+		stopped = review.get("stopped","")
+		if stopped and plan.has("error"): repairs.append(stopped)
+		if plan.has("error"): return plan
+		calls+=review.get("calls",1)
+		if plan.get("ops")==[]: return {"world":draft,"accepted":[],"calls":calls}
+		var result = _check_worker(plan,scope,role,explicit)
+		if not result.has("error"):
+			result.calls = calls
+			return result
+		if result.has("person"):
+			stopped = result.error
+			repairs.append(stopped)
+		if stopped: return {"error":stopped}
+		var problems = [Model.Feedback.problem(plan,result.error)]
+		follow = Model.Feedback.feedback(model,problems,[],repairs)
+		if model is Node:
+			await model.get_tree().process_frame
+			if model.cancelled: return {"error":"Cancelled."}
+	return {}
+
+func _assigned(op:Dictionary,kept:Array,scope:Dictionary,role:String,explicit:bool) -> String:
+	if scope.get("table")=="project":
+		if op.op!="project" or role not in Director.WORLD_ROLES or not explicit:
+			return "Only explicit world assignments can edit project settings."
+		return ""
+	if scope.is_empty():
+		return "" if op.op=="put" else "A new-record task can only create records."
+	if role=="structures" and op.op=="put" and op.table=="props" and op.value.get("room_id")==scope.id:
+		if draft.props.has(op.id):return "Room furnishings need new IDs."
+		for prior in kept:
+			var v=prior.get("value",{})
+			if prior.op=="patch" and v.get("kind")=="level" and v.get("level") is Dictionary and v.level.get("shape")=="room" and Model.RoomModel.can_design(draft,scope):
+				return ""
+	var target = Model._target(draft,scope,role)
+	if op.op not in ["patch","remove"] or op.table!=target.get("table") or op.id!=target.get("id"):
+		return "Edit the assigned target."
+	if not explicit and source.get(op.table,{}).has(op.id) and op.table!=scope.table:
+		if source.get(scope.table,{}).get(scope.id,{}).get("dialogue")!=op.id:
+			return "A dialogue handoff cannot redirect edits to another record."
+	return ""
 
 func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
 	var denied = Model.authorize(plan,role)
-	if not denied: denied = Model.check_scope(plan,scope,draft,role)
 	if denied: return {"error":denied}
 	var own = {}
 	var accepted = []
 	var decisions = []
-	var expanding=false
 	for original in plan.ops:
 		var op=original.duplicate(true)
-		if scope.get("table")=="project":
-			if op.op!="project" or role not in WORLD_ROLES or not explicit:
-				return {"error":"Only explicit world assignments can edit project settings."}
-			# Simulation and partitioning are resolved by changed subfield below.
-		elif scope.is_empty():
-			if op.op!="put": return {"error":"A new-record task can only create records."}
-		elif expanding and op.op=="put" and op.table=="props" and op.value.get("room_id")==scope.id:
-			if draft.props.has(op.id):return {"error":"Room furnishings need new IDs."}
-		else:
-			var target = Model._target(draft,scope,role)
-			if op.op not in ["patch","remove"] or op.table!=target.table or op.id!=target.id:
-				return {"error":"Edit the assigned target."}
-			if op.op=="remove":
-				accepted.append(op)
-				continue
-			if role=="structures" and Model.RoomModel.can_design(draft,scope) and op.value.get("kind")=="level" and op.value.get("level") is Dictionary and op.value.level.get("shape")=="room":
-				expanding=true
-			if not explicit and source.get(op.table,{}).has(op.id) and op.table!=scope.table:
-				if source.get(scope.table,{}).get(scope.id,{}).get("dialogue")!=op.id:
-					return {"error":"A dialogue handoff cannot redirect edits to another record."}
+		denied=Model.check_scope({"ops":[op]},scope,draft,role)
+		if not denied: denied=_assigned(op,accepted,scope,role,explicit)
+		if denied:return {"error":denied}
+		if op.op in ["remove","put"]:
+			accepted.append(op)
+			continue
 		for field in op.value.keys():
-			if op.op=="put" or (op.op=="project" and field in ["simulation","partition","textures"]): continue
+			if op.op=="project" and field in ["simulation","partition","textures"]: continue
 			var key = field if op.op=="project" else op.table+"."+op.id+"."+field
 
 			if claims.has(key) and claims[key]!=op.value[field]:
@@ -452,7 +442,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		if op.value: accepted.append(op)
 	# Validate the full answer, even edits later excluded by a preference.
 	var result=Store.apply(draft,plan)
-	if result.has("error"): return {"error":result.error,"retry":true}
+	if result.has("error"): return result
 	var storage=_storage_changes(draft,result.world)
 	for key in storage:
 		var proposed=storage[key]
@@ -485,7 +475,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		result=Store.apply(draft,{"ops":accepted}) if accepted else {"world":draft}
 		if result.has("error"): return result
 		repairs.append_array(decisions)
-	elif not Store.compare(draft,result.world): return {"error":"No changes to the assigned target."}
+	elif not Store.compare(draft,result.world): return {"error":"No changes to the assigned target.","person":true}
 	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted

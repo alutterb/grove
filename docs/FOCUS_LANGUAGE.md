@@ -43,9 +43,9 @@ Separate instructions with newlines, periods or semicolons. The parser preserves
 - `Cache 4 world pages.` controls the game’s [runtime page cache](PAGE_CACHE.md). This belongs in the full editor.
 - `Set active radius to 2 cells.` controls [gameplay model streaming](LIVING.md). This belongs in the full editor.
 
-## Use a local model for the editor view
+## Test the editor view translator
 
-Set up a [local model](MODELS.md) and choose **Local · Editor**. Its `focus` profile in [grove.agents.json](../grove.agents.json) has the sole permission `editor_view`. The request contains your instruction and the permitted view controls. It does not include any world records. The model can suggest one search, selection, cache size, preview radius, object limit or monitor setting. It has no authority to apply an edit, change game settings, switch modes or navigate history.
+The Focused editor runs recognized view commands offline. The translator tests can also send an instruction to a [local model](MODELS.md). Its `focus` profile in [grove.agents.json](../grove.agents.json) has the sole permission `editor_view`. The request contains your instruction and the permitted view controls. It does not include any world records. The model can suggest one search, selection, cache size, preview radius, object limit or monitor setting. It has no authority to apply an edit, change game settings, switch modes or navigate history.
 
 These requests were checked individually with a local model.
 
@@ -58,7 +58,7 @@ Please locate and select props.gauge_047_00 in the editor.
 Search the object index for lanterns.
 ```
 
-Use one explicit number for a numeric control. The adapter rejects changed numbers, invalid ranges, missing names and unexpected fields. Check the selected ID and view settings, since free-form interpretation can vary. Use **English** for a repeatable batch or **Local · Object** to propose a change to a selected prop.
+Use one explicit number for a numeric control. The adapter sends changed numbers, missing names and unexpected fields back to the model for correction. If your request has an out-of-range number, uses another distance unit or does not match a view control, you see the message instead. Check the selected ID and view settings, since free-form interpretation can vary. Use the [Focused editor](FOCUSED_EDITING.md) to propose a change to a selected prop.
 
 ## Reproduce the checks
 

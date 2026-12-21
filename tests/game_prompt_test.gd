@@ -148,11 +148,11 @@ func continued(original:Dictionary):
 	check("Not built, Grove cannot express it: A party the player switches between" in shown,"The review names what the model could not build")
 	check(not screen.revision.button.visible,"A change built over several replies has no Revise")
 	screen._discard()
-	provider.queue=[first,"Sorry, I lost track."]
+	provider.queue=[first,"Sorry, I lost track.",second]
 	await screen._submit()
 	shown = screen.info.get_parsed_text()
-	check(screen.pending.has("world") and screen.pending.world.actors.has("host") and not screen.pending.world.props.has("hatch"),"A failed later reply keeps the first")
-	check("Grove stopped after reply 1. Reply 2 failed: The model replied “Sorry, I lost track.”" in shown,"Say why it stopped. "+shown.left(300))
+	check(screen.pending.has("world") and screen.pending.world.actors.has("host") and screen.pending.world.props.has("hatch"),"Correct the second reply and keep the first")
+	check("The model replied “Sorry, I lost track.”" in shown,"Say what went wrong. "+shown.left(300))
 	screen._discard()
 	provider.calls.clear()
 	provider.reply={"ops":[{"op":"project","value":{"title":"Short"}}]}
@@ -188,31 +188,42 @@ func continued(original:Dictionary):
 
 func named_question(original:Dictionary):
 	provider.calls.clear()
-	provider.reply={"command":QUESTION}
+	provider.queue=[{"command":QUESTION}]
+	provider.reply={"command":'Record fact home: Main’s name is "Main" from zones.main.name'}
 	screen.input.text="@archivist Record that the Lattices lie beneath the resort."
 	await screen._submit()
-	if not check(provider.calls.size()==1,"One archivist call"): return
+	if not check(provider.calls.size()==1,"A question ends the run"): return
 	var payload = provider.calls[0].payload
 	check("ONE Grove English sentence" in payload and "@archivist" not in payload,"A named specialist gets the request without its name")
 	var shown = screen.info.get_parsed_text()
 	check("The model asked" in shown and QUESTION in shown,"Show the model's question. "+shown.left(300))
 	check("couldn't parse" not in shown,"Never parse a question as a command")
-	check(not screen.pending and screen.db.world==original,"Nothing changes after a question")
+	check(not screen.pending and screen.db.world==original,"A question changes nothing")
 
 func prose_reply(original:Dictionary):
-	provider.reply="Do you want the island above ground too?"
+	provider.queue=["Do you want the island above ground too?"]
+	provider.reply=GAME
 	screen.input.text="Build the resort."
 	await screen._submit()
 	var shown = screen.info.get_parsed_text()
-	check("The model replied “Do you want the island above ground too?”" in shown,"Show a prose reply. "+shown.left(300))
-	check(not screen.pending and screen.db.world==original,"Nothing changes after prose")
+	check("The model asked “Do you want the island above ground too?”" in shown,"Show a prose question. "+shown.left(300))
+	check(not screen.pending and screen.db.world==original,"A prose question changes nothing")
+	provider.queue=[{"ops":[],"missing":["Falling rain"]}]
+	await screen._submit()
+	shown = screen.info.get_parsed_text()
+	check(not screen.pending and "Falling rain" in shown and "finished without changes" in shown,"Show what Grove cannot build and finish")
+	provider.queue=[{"ops":[{"op":"project","value":{"title":"Lattice"}},{"op":"move"}]},{"ops":[]}]
+	await screen._submit()
+	check(screen.pending.get("world",{}).get("title")=="Lattice" and screen.revision.button.visible,"A corrected edit keeps Revise")
+	screen._discard()
 	for broken in ['{"ops":[{"op":"project","value":{"title":"The Lattices"}}', '[{"op":"project","value":{"title":"The Lattices"}}]', '```json\n{"ops":[{"op":"project","value":{"title":"The Lattices"}}]}\n```']:
-		provider.reply=broken
+		provider.queue=[broken]
 		screen.input.text="Build the resort."
 		await screen._submit()
 		shown = screen.info.get_parsed_text()
 		check("Expected a JSON object" in shown and "The model replied" not in shown,"Broken JSON is not called prose. "+shown.left(300))
-		check(not screen.pending and screen.db.world==original,"Nothing changes after broken JSON")
+		check(screen.pending and screen.db.world==original,"Review after broken JSON")
+		screen._discard()
 
 func unknown_name(original:Dictionary):
 	provider.calls.clear()

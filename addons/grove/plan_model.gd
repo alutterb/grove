@@ -21,6 +21,13 @@ static func _key(name:String)->String:
 static func _fail(why:String)->Dictionary:
 	return {"error":why+" No changes made."}
 
+static func _person(why:String)->Dictionary:
+	return _fail(why).merged({"person":true})
+
+# The model must copy place names, so it cannot replace one from the paragraph.
+static func _taken(why:String,place:String,src:Dictionary)->Dictionary:
+	return _person(why) if src.text.findn(place)>=0 else _fail(why)
+
 static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 	if text.strip_edges().is_empty() or text.length()>2400:
 		return _fail("Use up to 2,400 characters for a local trip description.")
@@ -88,11 +95,12 @@ static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 		if pattern.search(later):return _fail("Put the return after all interactions.")
 	if _rx(r"(?i)\b(?:named|called)\s+[a-z]").search(clean):
 		return _fail("For individually named objects, use explicit placement instructions.")
+	if title and world.get("goals",{}).has(_key(title)):return _fail("Choose a different goal name.")
 	return {"text":mask,"kinds":spans,"markers":markers,"anchor":anchor,"title":title,"round_trip":returning!=null}
 
 static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionary:
-	if doc.size()!=1 or not doc.get("places") is Array:
-		return _fail("Return the places array only.")
+	if not doc.get("places") is Array:
+		return _fail("Return a places array.")
 	var places=doc.places
 	var anchor=src.anchor
 	var n=src.markers.size()
@@ -103,6 +111,7 @@ static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionar
 	var notes=[]
 	for i in n:
 		var proposal=places[i]
+		if proposal==null:return _person("Name the place for each interaction.")
 		if not proposal is String or not _rx(LOCATION).search(proposal) or _rx(r"(?i)\b(?:then|to|in|and|at|the|this|that|use|enter)\b").search(proposal):
 			return _fail("Give each interaction a place name on a single line.")
 		var mark=src.markers[i]
@@ -113,7 +122,7 @@ static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionar
 		var id=_key(label)
 		var table="actors" if mark.actor else "props"
 		if world.get(table,{}).has(id) or world.get("dialogue",{}).has(id+"_intro"):
-			return _fail("The generated name "+label+" is already in use.")
+			return _taken("The generated name "+label+" is already in use.",place,src)
 		var ref=table+"."+id
 		var kind="actor" if mark.actor else mark.kind
 		var tint=mark.color+" " if mark.color else ""
@@ -124,7 +133,7 @@ static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionar
 		steps.append(("talk to " if mark.actor else "use ")+ref)
 	if src.round_trip:steps.append("enter zones."+anchor)
 	var title=src.title if src.title else names[1]+" Tour"
-	if world.get("goals",{}).has(_key(title)):return _fail("Choose a different goal name.")
+	if world.get("goals",{}).has(_key(title)):return _taken("Choose a different goal name.",names[1],src)
 	commands.push_front("Link "+" to ".join(names))
 	commands.append("Add a goal named "+title+": "+" then ".join(steps))
 	notes.append("Local model placed %d interactions along %s. Check these destinations before applying."%[n," → ".join(names)])
@@ -138,21 +147,13 @@ static func translate(text:String,world:Dictionary,focus:Dictionary,model,model_
 	if cfg.has("error"):return cfg
 	if not model is Object or not is_instance_valid(model) or not model.has_method("_ask"):return _fail("Choose a local model for a prose trip.")
 	var question=PROMPT+"\nInteractions: "+", ".join(source.kinds)+"\nParagraph: "+source.text
-	var correction=""
-	for turn in 2:
-		if not is_instance_valid(model):return _fail("The local planner has closed.")
-		if notify.is_valid():notify.call("Checking place names with the local model…" if turn==0 else "Retrying destination extraction once…")
-		var reply=await model._ask(cfg,model_id,question+correction)
-		if not reply is Dictionary:return _fail("Invalid local model response.")
-		if reply.has("error"):return _fail(str(reply.error).left(240))
-		var raw=reply.get("raw")
-		var json=JSON.new()
-		var doc={}
-		if raw is String and json.parse(raw)==OK and json.data is Dictionary:doc=json.data
-		var result=_commands(doc,source,world)
-		if not result.has("error"):
-			if turn:result.notes.push_front("One invalid model answer was rejected. The second answer passed source checks.")
-			return result
-		if turn:return _fail(result.error.trim_suffix(" No changes made.")+" "+ADVICE)
-		correction="\nCorrection: "+result.error+" Supply only the "+str(source.markers.size())+" destination names. Never include a return stop."
-	return _fail(ADVICE)
+	if notify.is_valid():notify.call("Checking place names with the local model…")
+	var review={}
+	var result=await Model.Feedback.single(model,cfg,model_id,question,_places.bind(source,world),review)
+	if result.has("notes"):result.notes=review.notes+result.notes
+	return result
+
+static func _places(raw:String,source:Dictionary,world:Dictionary)->Dictionary:
+	var doc=Model.Store.parse(raw)
+	if doc.has("error"):return doc
+	return _commands(doc,source,world)

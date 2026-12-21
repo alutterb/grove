@@ -7,6 +7,9 @@ extends Node
 # (runtime/script_run.gd), which reaches nothing but the game state.
 signal text_delta(text:String)
 signal thinking_delta(text:String)
+signal correction(messages:Array)
+const Feedback = preload("res://addons/grove/model_feedback.gd")
+var cancelled = false
 
 var _transport = preload("res://addons/grove/model_http.gd").new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
@@ -124,8 +127,10 @@ static func authorize(plan:Dictionary, role:String) -> String:
 	if cfg.has("error"): return cfg.error
 	if not Store.valid_plan(plan):
 		return "Expected a JSON object with a nonempty ops array."
-	var allowed = cfg.permissions
-	for op in plan.ops:
+	return _permissions(plan.ops,role,cfg.permissions)
+
+static func _permissions(ops:Array,role:String,allowed:Array) -> String:
+	for op in ops:
 		if not op is Dictionary or not op.get("op") in ["put","patch","remove","project"]:
 			return "Use put, patch, remove or project."
 		var project = op.op == "project"
@@ -489,6 +494,7 @@ class LocalReply:
 		var row:Dictionary = doc.data
 		if row.has("error"):
 			_result = {"error":str(row.error).left(300)}
+			if row.has("partial"): _result.partial = row.partial if row.partial else "".join(_parts)
 			return
 		var delta
 		if _bridge:
@@ -500,9 +506,6 @@ class LocalReply:
 				return
 			delta = row.get("delta")
 		else:
-			if row.get("done_reason")=="length":
-				_result = {"error":"Model reply exceeded its token budget. Split this change."}
-				return
 			if row.get("message") is Dictionary:
 				var thinking = row.message.get("thinking")
 				if thinking is String and thinking and _on_thinking.is_valid():
@@ -515,13 +518,15 @@ class LocalReply:
 			_result = {"error":"Local provider returned an unexpected response."}
 			return
 		if delta:
-			if not _bridge: _parts.append(delta)
+			_parts.append(delta)
 			_on_delta.call(delta)
-		if not _bridge and row.get("done")==true:
+		if row.get("done_reason")=="length":
+			_result = {"error":"The model reached its output limit.","partial":"".join(_parts)}
+		elif not _bridge and row.get("done")==true:
 			_result = {"message":{"content":"".join(_parts)}}
 
 	func finish()->Dictionary:
-		if not _result: return {"error":"The model stopped before finishing."}
+		if not _result: return {"error":"The model stopped before finishing.","partial":"".join(_parts)}
 		return _result
 
 func _http(url:String,body:Dictionary={}) -> Dictionary:
@@ -535,13 +540,16 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 		timeout = 0
 		limit = -1
 	var res = await _transport.request(self,url,headers,payload,timeout,limit,reader)
-	if res[0]==HTTPRequest.RESULT_CONNECTION_ERROR and api_provider:
-		return {"error":"The connection to the Grove bridge dropped before the reply finished."}
+	if reader and reader._result and res[0]!=HTTPRequest.RESULT_SUCCESS: return reader.finish()
+	if payload and res[0]==HTTPRequest.RESULT_CONNECTION_ERROR and (res.size()<2 or res[1] in [0,200]):
+		var partial = "".join(reader._parts) if reader else ""
+		return {"error":"The connection dropped before the reply finished.","partial":partial}
 	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The model timed out. Try a shorter request."}
 	if res[0] != HTTPRequest.RESULT_SUCCESS: return failure
 	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
 	var doc = JSON.new()
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
+	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"): return doc.data
 	if res[1] != 200 or doc.data.has("error"):
 		return {"error":str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)}
 	return doc.data
@@ -578,24 +586,21 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	if effort: body.think = effort
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response
-	if response.get("done") == false: return {"error":"Local model stopped before finishing."}
-	if response.get("done_reason") == "length": return {"error":"Model reply exceeded its token budget. Split this change."}
+	if response.get("done")==false or response.get("done_reason")=="length":
+		var partial = response.message.get("content","") if response.get("message") is Dictionary else ""
+		return {"error":"Local model stopped before finishing.","partial":partial}
 	if not response.get("message") is Dictionary: return {"error":"Ollama returned no message."}
 	return {"raw":response.message.get("content")}
 
-func request_focus(query:String,model_override:String="") -> Dictionary:
-	return await _request_json(focus_config(),query,model_override)
+func _check_world(w:Dictionary) -> Dictionary:
+	return Store.verify(w)
 
-func _request_json(cfg:Dictionary,query:String,model_override:String) -> Dictionary:
-	if _busy: return {"error":"Wait for the current model request."}
+func request_focus(query:String,model_override:String,compile:Callable) -> Dictionary:
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
-	if cfg.has("error"):return cfg
-	_busy=true
-	var reply=await _ask(cfg,model_override,query)
-	_busy=false
-	return reply
+	return await Feedback.single(self,focus_config(),model_override,query,compile,{})
 
 func cancel_request():
+	cancelled=true
 	if not _busy:return
 	if plan_account.enabled:plan_account.cancel_request()
 	else:_transport.cancel_request()
@@ -618,7 +623,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	var cfg = _config(role)
 	if cfg.has("error"): return cfg
 	var focus = _target(w,scope,role)
-	if scope.get("id","") != "" and focus.is_empty(): return {"error":"Record no longer exists."}
+	if scope.get("id","") != "" and focus.is_empty() and not scope.has("game"): return {"error":"Record no longer exists."}
 	var compact = not focus.is_empty() and role in ROLES_FOCUSED and not _zone_context(scope,role)
 	if compact:
 		var ok = focus.table in cfg.permissions
@@ -650,41 +655,39 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if role=="simulation":
 		if scope.get("table","") not in ["","zones","actors","factions"]: return {"error":"Select a zone, actor or faction."}
 		query = _sim_query(text,w,focus)
-	_busy = true
 	query = Decisions.context(w,text,focus) + query
-	var reply = await _ask(cfg,model_override,revision_query(query,review))
+	_busy = true
+	cancelled = false
+	var compile = _compile.bind(scope,role,text,focus,field,compact)
+	var plan = await Feedback.edits(self,cfg,model_override,revision_query(query,review),compile,w,scope,role,review)
 	_busy = false
-	if reply.has("error"): return reply
-	var doc = JSON.new()
-	if not reply.get("raw") is String or doc.parse(reply.raw) != OK or not doc.data is Dictionary:
-		# A question or remark in prose is the model talking to the author. Show it.
-		var said = reply.raw.strip_edges() if reply.get("raw") is String else ""
-		if said and said[0] not in "{[`":
-			return {"error":"The model replied “%s” instead of JSON edits. Nothing changed." % said.left(400)}
-		return {"error":"Expected a JSON object from the selected model. Simplify the edit."}
-	# A revision needs the model's JSON before Grove compiles it into operations.
-	if review: review.proposal = reply.raw
-	var plan = doc.data
-	# A reply that continues later carries its note and any parts it cannot build.
-	if role=="general" and scope.has("game"):
-		for key in ["next","missing"]:
-			if plan.has(key): review[key] = plan[key]
-			else: review.erase(key)
-			plan.erase(key)
-	if role=="structures":return structure_plan(plan,w,scope,text)
-	if role in Campaign.ROLES:
-		plan=Campaign.compile(plan,w,scope,role)
-		if plan.has("error"): return plan
+	return plan
+
+static func _envelope(doc:Dictionary,role:String) -> Dictionary:
+	var fields = ["ops"]
+	if role=="structures": fields = ["room","item","commands","command","ops"]
+	elif role in Campaign.ROLES: fields = ["command","ops"]
+	var known = {}
+	for key in fields:
+		if doc.has(key): known[key] = doc[key]
+	for key in known.keys():
+		if known.size()>1 and not known[key]: known.erase(key)
+	return known if known else doc
+
+static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
+	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}
+	# These roles reply with changed fields, so an empty object has no edits.
+	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}
+	if role=="structures":
+		if plan.has("ops") and not RoomModel.wants(text,w,scope): return plan
+		return structure_plan(plan,w,scope,text)
+	if role in Campaign.ROLES: return Campaign.compile(plan,w,scope,role)
 	if role in Production.TARGETS:
-		if role=="sculpting" and AssemblyModel.wants(text):plan=AssemblyModel.plan(plan,w,focus)
-		else:plan=Production.plan(plan,w,focus,field,text)
-		if plan.has("error"): return plan
-	if role=="simulation": plan = _sim_plan(plan,w,focus)
+		if role=="sculpting" and AssemblyModel.wants(text): return AssemblyModel.plan(plan,w,focus)
+		return Production.plan(plan,w,focus,field,text)
+	if role=="simulation": return _sim_plan(plan,w,focus)
 	if compact and not plan.has("ops"):
-		plan = {"ops":[{"op":"patch","table":focus.table,"id":focus.id,"value":plan}]}
-	var issue = authorize(plan,role)
-	if issue.is_empty(): issue = check_scope(plan,scope,w,role)
-	if not issue.is_empty(): return {"error":issue}
+		return {"ops":[{"op":"patch","table":focus.table,"id":focus.id,"value":plan}]}
 	return plan
 
 

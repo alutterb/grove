@@ -22,7 +22,7 @@ static func path_issue(spec:Dictionary)->String:
 	if spec.has("sha256") and not _hex(spec.sha256): return "Invalid scene digest."
 	if not spec.has("source"): return ""
 	var source=spec.source
-	if not source is String or not source.begins_with("res://") or source.get_extension()!="tscn" or source.simplify_path()!=source or source.begins_with(DIRECTORY+"/"):
+	if not source is String or not source.begins_with("res://") or source.get_extension()!="tscn" or ".." in source.split("/") or source.simplify_path()!=source or source.begins_with(DIRECTORY+"/"):
 		return "Choose a .tscn scene inside this project."
 	return ""
 
