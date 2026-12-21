@@ -21,6 +21,13 @@ static func _key(name:String)->String:
 static func _fail(why:String)->Dictionary:
 	return {"error":why+" No changes made."}
 
+static func _person(why:String)->Dictionary:
+	return _fail(why).merged({"person":true})
+
+# The model must copy place names, so it cannot replace one from the paragraph.
+static func _taken(why:String,place:String,src:Dictionary)->Dictionary:
+	return _person(why) if src.text.findn(place)>=0 else _fail(why)
+
 static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 	if text.strip_edges().is_empty() or text.length()>2400:
 		return _fail("Use up to 2,400 characters for a local trip description.")
@@ -88,6 +95,7 @@ static func _read(text:String,world:Dictionary,focus:Dictionary)->Dictionary:
 		if pattern.search(later):return _fail("Put the return after all interactions.")
 	if _rx(r"(?i)\b(?:named|called)\s+[a-z]").search(clean):
 		return _fail("For individually named objects, use explicit placement instructions.")
+	if title and world.get("goals",{}).has(_key(title)):return _fail("Choose a different goal name.")
 	return {"text":mask,"kinds":spans,"markers":markers,"anchor":anchor,"title":title,"round_trip":returning!=null}
 
 static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionary:
@@ -103,6 +111,7 @@ static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionar
 	var notes=[]
 	for i in n:
 		var proposal=places[i]
+		if proposal==null:return _person("Name the place for each interaction.")
 		if not proposal is String or not _rx(LOCATION).search(proposal) or _rx(r"(?i)\b(?:then|to|in|and|at|the|this|that|use|enter)\b").search(proposal):
 			return _fail("Give each interaction a place name on a single line.")
 		var mark=src.markers[i]
@@ -113,7 +122,7 @@ static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionar
 		var id=_key(label)
 		var table="actors" if mark.actor else "props"
 		if world.get(table,{}).has(id) or world.get("dialogue",{}).has(id+"_intro"):
-			return _fail("The generated name "+label+" is already in use.")
+			return _taken("The generated name "+label+" is already in use.",place,src)
 		var ref=table+"."+id
 		var kind="actor" if mark.actor else mark.kind
 		var tint=mark.color+" " if mark.color else ""
@@ -124,7 +133,7 @@ static func _commands(doc:Dictionary,src:Dictionary,world:Dictionary)->Dictionar
 		steps.append(("talk to " if mark.actor else "use ")+ref)
 	if src.round_trip:steps.append("enter zones."+anchor)
 	var title=src.title if src.title else names[1]+" Tour"
-	if world.get("goals",{}).has(_key(title)):return _fail("Choose a different goal name.")
+	if world.get("goals",{}).has(_key(title)):return _taken("Choose a different goal name.",names[1],src)
 	commands.push_front("Link "+" to ".join(names))
 	commands.append("Add a goal named "+title+": "+" then ".join(steps))
 	notes.append("Local model placed %d interactions along %s. Check these destinations before applying."%[n," → ".join(names)])

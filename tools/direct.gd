@@ -132,6 +132,8 @@ func start():
 		var model = _model()
 		plan = await model.request(text,db.world,focus,role,opts["--local"],review)
 		model.queue_free()
+		if plan.get("ops")==[]:
+			return finish({"saved":false,"revision":db.revision,"changes":[],"warnings":review.notes,"plan":plan})
 	else:
 		var continuity=preload("res://addons/grove/continuity.gd").query(text,db.world,focus)
 		if continuity:return finish(continuity)

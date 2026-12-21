@@ -94,7 +94,7 @@ func run():
 	for invalid in [{},{"mood":"mauve"},{"mood":"happy","text":"changed"},{"mood":"angry","intensity":0.5},{"intensity":1.2},{"speaker":"ivo"},{"rig":{"style":"pilot"}}]:
 		fake.reply=invalid
 		var rejected=await fake.request("Make her look happy.",w,ACTOR,"acting")
-		check(rejected.has("ops") and (not invalid.is_empty() or "no changes" in fake.query),"Correct empty reply and keep nonempty patch "+str(invalid))
+		check(rejected.has("ops") and rejected.ops.is_empty()==invalid.is_empty(),"An empty reply finishes and a nonempty patch is kept "+str(invalid))
 	fake.reply={"intensity":0.5,"mood":"neutral"}
 	var denied=await fake.request(CASES[2][1],w,ACTOR,"acting")
 	check(denied.has("ops"),"Keep both mood and intensity")

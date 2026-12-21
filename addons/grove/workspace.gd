@@ -75,12 +75,12 @@ func open() -> String:
 # A design lock guards the generator recipe through all ordinary patch paths.
 # An explicit unlock is a separate operation. Generic placement, links and
 # material overrides remain independent of the underlying design.
-static func design_change(obj:Dictionary,patch:Dictionary,allow_unlock:=true)->String:
+static func design_change(obj:Dictionary,patch:Dictionary)->String:
 	var before=obj.get("mesh")
 	if not before is Dictionary or before.get("profile")!="atelier" or before.get("locked")!=true or not patch.has("mesh"):return ""
 	var candidate=before.duplicate(true)
 	candidate.locked=false
-	if (allow_unlock and patch.mesh==candidate) or patch.mesh==before:return ""
+	if patch.mesh==candidate or patch.mesh==before:return ""
 	return "Unlock the design of "+str(obj.get("name","this asset"))+" before changing its mesh."
 
 static func merge_record(record:Dictionary,tab:String,patch:Dictionary):
@@ -152,6 +152,21 @@ static func apply_edit(w:Dictionary,edit,number:int) -> Dictionary:
 				items[change.id].merge(change.value,true)
 		merge_record(items[id],tab,v)
 	return {}
+
+# Check one edit against a small world with only its record. Later edits cannot
+# hide unsafe content, and the rest of the project is not copied or reparsed.
+static func check_edit(w:Dictionary,edit:Dictionary,number:int) -> Dictionary:
+	var probe = blank()
+	for table in Graph.REQUIRED: probe[table] = {}
+	if edit.op=="project":
+		for key in w:
+			if key not in Graph.TABLES: probe[key] = w[key]
+	elif w.get(edit.table,{}).has(edit.id):
+		probe[edit.table] = {edit.id:w[edit.table][edit.id].duplicate(true)}
+	var result = apply_edit(probe,edit,number)
+	if result.has("error"): return result
+	var broken = Graph.errors(probe)
+	return {"error":"\n".join(broken)} if broken else {}
 
 static func verify(w:Dictionary) -> Dictionary:
 	var broken = Graph.errors(w)

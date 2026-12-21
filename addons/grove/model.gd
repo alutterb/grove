@@ -591,12 +591,8 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	if not response.get("message") is Dictionary: return {"error":"Ollama returned no message."}
 	return {"raw":response.message.get("content")}
 
-func _apply_edit(draft:Dictionary,op:Dictionary,index:int) -> Dictionary:
-	# Check each sandbox-sensitive change in isolation. Plain record edits
-	# can share the private copy, even on a reply with thousands of entries.
-	if draft.has("partition") or op.op=="project" or op.get("table")=="scripts" or op.get("value",{}).has("mesh"):
-		return Store.apply(draft,{"ops":[op]})
-	return Store.apply_edit(draft,op,index)
+func _check_world(w:Dictionary) -> Dictionary:
+	return Store.verify(w)
 
 func request_focus(query:String,model_override:String,compile:Callable) -> Dictionary:
 	if not is_inside_tree(): return {"error":"Add the model to the editor tree before requesting inference."}
@@ -667,6 +663,9 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	return plan
 
 static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
+	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}
+	# These roles reply with changed fields, so an empty object has no edits.
+	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}
 	if role=="structures":
 		if plan.has("ops") and not RoomModel.wants(text,w,scope): return plan
 		return structure_plan(plan,w,scope,text)

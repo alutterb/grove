@@ -58,7 +58,7 @@ Please locate and select props.gauge_047_00 in the editor.
 Search the object index for lanterns.
 ```
 
-Use one explicit number for a numeric control. The adapter sends changed numbers, invalid ranges, missing names and unexpected fields back to the model for correction. Check the selected ID and view settings, since free-form interpretation can vary. Use the [Focused editor](FOCUSED_EDITING.md) to propose a change to a selected prop.
+Use one explicit number for a numeric control. The adapter sends changed numbers, missing names and unexpected fields back to the model for correction. If your request has an out-of-range number, uses another distance unit or does not match a view control, you see the message instead. Check the selected ID and view settings, since free-form interpretation can vary. Use the [Focused editor](FOCUSED_EDITING.md) to propose a change to a selected prop.
 
 ## Reproduce the checks
 

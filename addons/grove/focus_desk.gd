@@ -502,8 +502,10 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			review.erase("preview")
 			host.model.text_delta.disconnect(stream)
 			host.model.thinking_delta.disconnect(live_stream.add_thinking)
-			result=Plan.propose(lens,session.selected,plan)
-			result.notes=review.get("notes",[])
+			var notes=review.get("notes",[])
+			if plan.get("ops")==[]:result={"error":"\n".join([host.Model.Feedback.FINISHED]+notes)}
+			else:result=Plan.propose(lens,session.selected,plan)
+			result.notes=notes
 		host.model.correction.disconnect(live_stream.correction)
 		locked=false
 		var stale=lens.check_revision()

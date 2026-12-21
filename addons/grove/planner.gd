@@ -115,7 +115,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 			commands.append("Connect "+op.value.zone+" → "+op.value.to)
 		steps.append({"number":count+1,"request":"Repair return travel","commands":commands,"roles":["level"],"depends":[],"diff":repair_diff})
 	var changes=Store.compare(base,result.world)
-	if changes.is_empty():return {"error":"The project already matches this plan."}
+	if changes.is_empty():return {"error":"\n".join(["The project already matches this plan."]+b.repairs)}
 	Policy.dependencies(steps,result.world)
 	var testing=rules.objectives(result.world,changes)
 	if testing.has("error"):return testing

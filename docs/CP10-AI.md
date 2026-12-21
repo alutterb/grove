@@ -59,7 +59,7 @@ Watch the live stream beside the scene. Drag the divider to give the stream more
 
 - **Sent back for correction** shows the problems Grove sent to the model. For example, if a reply adds a sign and a script that cannot run, Grove keeps the sign in the draft. The model receives the rejected script with the parser message and a list of the edits Grove kept. The script stays out of the game. The same process covers missing or malformed edits, unknown tables, invalid or duplicate IDs, missing targets, protected project fields, locked designs, component formulas, scene references and world page errors.
 
-Grove asks the same model to correct its work and continue. A cut or incomplete reply or a dropped connection also prompts another request, even if no edit finished. Grove reports the interruption and which edits it kept. There is no limit on correction rounds. Each request can count against your provider’s usage allowance. Click **Cancel** to stop. Sign-in and usage errors stop the run and appear in the editor.
+Grove asks the same model to correct its work and continue. A cut or incomplete reply or a dropped connection also prompts another request, even if no edit finished. Grove reports the interruption and which edits it kept. There is no limit on correction rounds. Each request can count against your provider’s usage allowance. The run ends when the model sends an empty list of edits or an accepted reply with no request to continue. Grove shows you anything the model says Grove cannot express. If the model asks a question, or your request needs a change only you can make (such as a trip title already in use), the run stops and Grove shows you the message. Click **Cancel** to stop. The command line tool `tools/direct.gd` has no **Cancel**. Press Ctrl-C there. Sign-in and usage errors stop the run and appear in the editor.
 
 After the model finishes, the side pane closes and **Details** opens a plain-English summary of the proposal alongside warnings (such as room overlaps). Click **Show JSON** to inspect the raw field-by-field diff and **Hide JSON** to fold it again. Below the summary, click **Let players load compatible saves** if existing player saves should carry over after the edit.
 
@@ -72,9 +72,9 @@ Model proposals in Studio (including proposals returned from **Component lab**) 
 5. As the revision runs, Grove locks **Apply**, **Discard**, and **Revise**, streams the live view, and shows **Cancel**. Grove asks for corrections before replacing the preview. If you cancel before the model completes any edits, you keep the previous preview and your note.
 6. When the revision arrives, Grove replaces the preview and keeps any save-compatibility toggle you set. Click **Apply** to save the final result as one **Undo** step, or click **Discard** to restore the original world, selection, and camera.
 
-Offline commands, sample imports, plan reviews, general-model changes kept over more than one reply, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) with **Cancel** available during generation.
+A corrected edit still offers **Revise**, which starts from the combined edits in the preview. Offline commands, sample imports, plan reviews, general-model changes the model continued over several replies, and **Project -> Draft game from prompt...** keep **Apply** and **Discard** without **Revise**. Local models also stream the live view and show **Revise** in [Focused editor](FOCUSED_EDITING.md) with **Cancel** available during generation.
 
-Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. Check the problems listed in the review for edits the model left out. Grove keeps design locks in place.
+Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. Check the problems listed in the review for edits the model left out. A locked design stays unchanged until you ask to unlock it.
 
 ## Draft a game
 

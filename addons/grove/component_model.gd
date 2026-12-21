@@ -144,7 +144,7 @@ static func accept(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
 	var previous=library.get(t.old,{})
 	var defn=_merge(proposal,previous)
 	if defn.has("error"):return defn
-	if t.old and defn==previous:return {"error":"This proposal leaves the component unchanged."}
+	if t.old and defn==previous:return {"error":"This proposal leaves the component unchanged.","person":true}
 	var compiled=Components.compile_component(defn)
 	if compiled.has("error"):return {"error":compiled.error}
 	library[id]=defn

@@ -60,7 +60,7 @@ Choose **Plan + local AI** with a [local bridge](MODELS.md) running. No model we
 1. **Interpret a tour.** A short paragraph naming two to eight places and one supported interaction in each can use the local destination extractor. The model supplies a place name for each interaction. Grove retains the quoted dialogue locally. Compare the proposed names and order with your paragraph.
 2. **Delegate named edits.** For example, use `For Dial, ask textures to Set texture to rust.` Each specialist works on its assigned record. Review the wording of generated dialogue before applying.
 
-Grove asks the model to correct invalid destinations or edits before you review the plan. The live view shows each problem. The review keeps the messages beside the plan notes. Click **Cancel** to stop.
+Grove asks the model to correct invalid destinations or edits before you review the plan. The live view shows each problem. If a trip title or a place name you wrote is already in use, or a place has no name, Grove tells you instead. The review keeps the messages beside the plan notes. Click **Cancel** to stop.
 
 Examples for separate blank projects follow.
 

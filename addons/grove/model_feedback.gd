@@ -4,6 +4,8 @@ extends RefCounted
 ## from the plan so an invalid edit can never reach Apply or Revise.
 const Store = preload("res://addons/grove/workspace.gd")
 const Live = preload("res://addons/grove/live_stream.gd")
+const FINISHED = "The model finished without changes."
+const UNBUILT = "Not built, Grove cannot express it: "
 
 static func problem(value,message:String) -> Dictionary:
 	return {"edit":value,"message":message}
@@ -16,7 +18,35 @@ static func feedback(model,problems:Array,kept:Array,notes:Array) -> String:
 	if kept: messages.append("Grove kept %d completed edits."%kept.size())
 	notes.append_array(messages)
 	if model.has_signal("correction"): model.correction.emit(messages)
-	return "\nCorrect these problems and carry on.\n"+JSON.stringify({"problems":problems,"kept":kept},"",true,true)
+	return "\nCorrect these problems and carry on.\n"+JSON.stringify({"problems":problems,"kept":kept},"",true,true)+'\nIf nothing is left to change, return {"ops":[]}.'
+
+# A result marked person ends the run. No model reply can settle it.
+static func question(text:String) -> Dictionary:
+	return {"error":"The model asked “%s” Add the answer to your request and preview again."%text,"person":true}
+
+static func _asked(raw) -> Dictionary:
+	if not raw is String or "{" in raw: return {}
+	var text = raw.strip_edges()
+	if not RegEx.create_from_string("(?s)\\w.*\\?[\"'”’)*_]*(?:\\s|$)").search(text): return {}
+	return question(text)
+
+static func missing_parts(value) -> Array:
+	var parts = []
+	if value is Array:
+		for part in value:
+			if part is String and part.strip_edges(): parts.append(part.strip_edges())
+	return parts
+
+static func _ending(raw:String) -> Dictionary:
+	var asked = _asked(raw)
+	if asked: return asked
+	var doc = Store.parse(raw)
+	var parts = missing_parts(doc.get("missing"))
+	if parts: doc.erase("missing")
+	if doc!={"ops":[]} and not (parts and doc.is_empty()): return {}
+	var lines = [FINISHED]
+	for part in parts: lines.append(UNBUILT+part)
+	return {"error":"\n".join(lines),"person":true}
 
 # Component definitions, view controls, destinations and director responses
 # each have their own compiler. None of them accepts arbitrary operations.
@@ -39,7 +69,9 @@ static func single(model,cfg:Dictionary,id:String,query:String,compile:Callable,
 			break
 		var raw = reply.get("raw",reply.get("partial",""))
 		if not raw is String: raw = ""
-		result = reply if reply.has("partial") else compile.call(raw)
+		result = reply if reply.has("partial") else _ending(raw)
+		if not result: result = compile.call(raw)
+		if result.has("person"): break
 		if not result.has("error"):
 			review.proposal = raw
 			break
@@ -77,11 +109,30 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 		json.data = {"ops":ops}
 	var doc = json.data
 	if game:
-		for key in ["next","missing"]:
-			if doc.has(key): review[key] = doc[key]
-			else: review.erase(key)
-			doc.erase(key)
+		review.next = doc.get("next")
+		doc.erase("next")
+	review.missing = missing_parts(doc.get("missing"))
+	doc.erase("missing")
+	if review.missing and doc.is_empty(): doc = {"ops":[]}
 	return {"doc":doc,"raw":raw}
+
+# The pages failed after a whole reply. Add its edits one at a time to find
+# the cause, with a frame between them for Cancel.
+static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> Dictionary:
+	var draft = w.duplicate(true)
+	for op in kept: Store.apply_edit(draft,op,1)
+	for i in fresh.size():
+		await model.get_tree().process_frame
+		if model.cancelled: break
+		var next = draft.duplicate(true)
+		var result = Store.apply_edit(next,fresh[i],i+1)
+		if not result: result = model._check_world(next)
+		if result.has("error"):
+			issues.append(problem(fresh[i],result.error))
+			continue
+		kept.append(fresh[i])
+		draft = next
+	return draft
 
 static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w:Dictionary,scope:Dictionary,role:String,review:Dictionary) -> Dictionary:
 	var game = scope.has("game")
@@ -89,19 +140,26 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	var notes = []
 	var warnings = PackedStringArray()
 	var follow = ""
+	var same = ""
+	var proposal = ""
 	var draft = w if review.has("preview") else w.duplicate(true)
 	review.calls = 0
 	while true:
-		review.calls = review.get("calls",0)+1
+		review.calls+=1
 		var reply = await model._ask(cfg,id,query+follow)
 		if model.cancelled: reply = {"error":"Cancelled."}
+		var asked = _asked(reply.get("raw"))
+		if asked: reply = asked
 		if reply.has("error") and not reply.has("partial"):
 			review.stopped = str(reply.error)
 			if not kept: return reply
 			notes.append(review.stopped)
 			break
 		var issues = []
+		var person = ""
 		var decoded = _decode(reply,game,review,issues)
+		if decoded and not game:
+			for part in review.missing: notes.append(UNBUILT+part)
 		var before = kept.size()
 		# Compile related commands together so "it" can refer to a record
 		# created earlier in the reply. On error, check each command in turn.
@@ -113,8 +171,12 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				for command in entry.doc.commands:
 					inputs.append({"doc":{"commands":[command]},"raw":command})
 				continue
+			if plan.has("person"):
+				person = plan.error
+				continue
+			if plan=={"ops":[]}: continue
 			if not Store.valid_plan(plan):
-				var message = plan.get("error","Expected a JSON object with a nonempty ops array.")
+				var message = plan.get("error","Expected a JSON object with an ops array.")
 				issues.append(problem(entry.raw,str(message)))
 				continue
 			for i in plan.ops.size():
@@ -122,32 +184,49 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				var issue = model._permissions([op],role,cfg.permissions)
 				if not issue: issue = model.check_scope({"ops":[op]},scope,w,role)
 				if not issue and review.has("assigned"): issue = review.assigned.call(op,kept)
-				if not issue and op.get("table")=="props" and op.op=="patch":
-					issue = Store.design_change(draft.props.get(op.id,{}),op.value,false)
 				if not issue and review.has("preview"):
-					issue = review.preview.call({"ops":kept+[op]}).get("error","")
+					var result = review.preview.call({"ops":kept+[op]})
+					if result.has("unchanged"):
+						if not kept:
+							same = result.error
+							continue
+					else: issue = result.get("error","")
 				elif not issue:
-					var result = model._apply_edit(draft,op,i+1)
+					var result = Store.check_edit(draft,op,i+1)
+					if not result: result = Store.apply_edit(draft,op,i+1)
 					issue = result.get("error","")
-					if not issue and result.has("world"): draft = result.world
 				if issue:
 					issues.append(problem(op,issue))
 				else:
 					kept.append(op)
 			if plan.has("room_warnings"): warnings.append_array(plan.room_warnings)
-		if not issues:
-			review.proposal = reply.raw if before==0 else JSON.stringify({"ops":kept},"",true,true)
+		# Build pages once for the whole reply.
+		if kept.size()>before and draft.has("partition") and not review.has("preview") and model._check_world(draft).has("error"):
+			var fresh = kept.slice(before)
+			kept.resize(before)
+			draft = await _isolate(model,w,kept,fresh,issues)
+		if person:
+			review.stopped = person
+			if not kept: return {"error":person}
+			for issue in issues: notes.append(issue.message)
+			notes.append(person)
 			break
-		follow = feedback(model,issues,kept,notes)
-		if game:
-			review.feedback = follow
-			break
-		await model.get_tree().process_frame
+		if issues:
+			follow = feedback(model,issues,kept,notes)
+			if game:
+				review.feedback = follow
+				break
+			await model.get_tree().process_frame
 		if model.cancelled:
 			review.stopped = "Cancelled."
 			if not kept: return {"error":review.stopped}
 			notes.append("Cancelled. Grove kept the completed edits.")
 			break
+		if not issues:
+			if before==0: proposal = reply.raw
+			break
+	if same and not kept: return {"error":same}
+	if kept: review.proposal = proposal if proposal else JSON.stringify({"ops":kept},"",true,true)
 	review.notes = notes
 	if game: review.world = draft
 	var output = {"ops":kept}

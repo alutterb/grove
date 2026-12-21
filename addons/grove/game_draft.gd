@@ -17,6 +17,7 @@ const OBJECTS = ["actors","props","enemies"]
 
 var missing = []
 var fresh = false
+var continued = false
 
 # Project -> Draft game from prompt...: a new game that replaces the current one.
 static func prepare(text:String,model,model_id:String,notify:=Callable(),cancelled:=Callable()) -> Dictionary:
@@ -25,6 +26,7 @@ static func prepare(text:String,model,model_id:String,notify:=Callable(),cancell
 	work.fresh = true
 	var replies = await work._replies(text,model,model_id,GAME+CONTINUE,{},notify,cancelled)
 	if replies is String: return {"error":replies}
+	if not work.operations: return {"plan":{"ops":[]},"notes":work._notes()}
 	return work._game(replies)
 
 # The prompt box: the general model adds to the current game. A short edit
@@ -36,9 +38,12 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 	work.active = focus
 	var replies = await work._replies(text,model,model_id,CONTINUE,request,notify,cancelled)
 	if replies is String: return {"error":replies}
-	var notes = work.repairs.duplicate()
-	for part in work.missing: notes.append("Not built, Grove cannot express it: "+part)
-	return {"plan":{"ops":work.operations},"world":work.draft,"replies":replies,"notes":notes}
+	# Revise starts from the combined edits in the preview.
+	if work.operations and not work.continued: request.proposal = JSON.stringify({"ops":work.operations},"",true,true)
+	return {"plan":{"ops":work.operations},"world":work.draft,"continued":work.continued,"notes":work._notes()}
+
+func _notes() -> Array:
+	return repairs+missing.map(func(part): return Model.Feedback.UNBUILT+part)
 
 # Ask until the model sends no note or Cancel is pressed. Returns the number
 # of replies kept, or the first reply's error. A later failure or Cancel keeps
@@ -75,11 +80,12 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			repairs.append("Grove stopped after reply %d. %s"%[replies,plan.error])
 			break
 		replies+=1
+		if note: continued = true
 		repairs.append_array(review.get("notes",[]))
 		feedback = review.get("feedback","")
-		if plan.ops:
-			_take(plan,review)
-			if replies==1 and review.has("proposal"): request.proposal=review.proposal
+		for part in review.get("missing",[]):
+			if part not in missing: missing.append(part)
+		if plan.ops: _take(plan,review)
 		if review.get("next") is String: note=review.next.strip_edges()
 		elif not feedback: note=""
 		if not note and not feedback: break
@@ -111,10 +117,6 @@ func _take(plan:Dictionary,review:Dictionary):
 		moved.append(str(record.get("name",op.id)))
 	if moved:
 		repairs.append("Grove filled in missing positions for "+", ".join(moved)+".")
-	if review.get("missing") is Array:
-		for part in review.missing:
-			if part is String and part.strip_edges() and part.strip_edges() not in missing:
-				missing.append(part.strip_edges())
 	operations.append_array(plan.ops)
 	draft = world
 	_note("general","Reply %d"%(logbook.size()+1),plan.ops.size())

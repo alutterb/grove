@@ -192,14 +192,13 @@ func named_question(original:Dictionary):
 	provider.reply={"command":'Record fact home: Main’s name is "Main" from zones.main.name'}
 	screen.input.text="@archivist Record that the Lattices lie beneath the resort."
 	await screen._submit()
-	if not check(provider.calls.size()==2 and QUESTION in provider.calls[-1].payload,"Ask the archivist again"): return
+	if not check(provider.calls.size()==1,"A question ends the run"): return
 	var payload = provider.calls[0].payload
 	check("ONE Grove English sentence" in payload and "@archivist" not in payload,"A named specialist gets the request without its name")
 	var shown = screen.info.get_parsed_text()
 	check("The model asked" in shown and QUESTION in shown,"Show the model's question. "+shown.left(300))
 	check("couldn't parse" not in shown,"Never parse a question as a command")
-	check(screen.pending and screen.db.world==original,"Review the answer to a question")
-	screen._discard()
+	check(not screen.pending and screen.db.world==original,"A question changes nothing")
 
 func prose_reply(original:Dictionary):
 	provider.queue=["Do you want the island above ground too?"]
@@ -207,8 +206,15 @@ func prose_reply(original:Dictionary):
 	screen.input.text="Build the resort."
 	await screen._submit()
 	var shown = screen.info.get_parsed_text()
-	check("The model replied “Do you want the island above ground too?”" in shown,"Show a prose reply. "+shown.left(300))
-	check(screen.pending and screen.db.world==original,"Review after prose")
+	check("The model asked “Do you want the island above ground too?”" in shown,"Show a prose question. "+shown.left(300))
+	check(not screen.pending and screen.db.world==original,"A prose question changes nothing")
+	provider.queue=[{"ops":[],"missing":["Falling rain"]}]
+	await screen._submit()
+	shown = screen.info.get_parsed_text()
+	check(not screen.pending and "Falling rain" in shown and "finished without changes" in shown,"Show what Grove cannot build and finish")
+	provider.queue=[{"ops":[{"op":"project","value":{"title":"Lattice"}},{"op":"move"}]},{"ops":[]}]
+	await screen._submit()
+	check(screen.pending.get("world",{}).get("title")=="Lattice" and screen.revision.button.visible,"A corrected edit keeps Revise")
 	screen._discard()
 	for broken in ['{"ops":[{"op":"project","value":{"title":"The Lattices"}}', '[{"op":"project","value":{"title":"The Lattices"}}]', '```json\n{"ops":[{"op":"project","value":{"title":"The Lattices"}}]}\n```']:
 		provider.queue=[broken]

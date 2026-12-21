@@ -52,8 +52,7 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
 	if plan.size()!=1 or not plan.get("ops") is Array or plan.ops.is_empty():
 		return {"error":"Use edits on a single object."}
-	var world:Dictionary = ctx.world.duplicate()
-	world.props = world.props.duplicate()
+	var world:Dictionary = ctx.world
 	var target = ""
 	var prior = null
 	var next = null
@@ -91,15 +90,14 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 			if Store.RoomGroup.children(world,target,op.value):
 				return {"error":"Switch to full editing to move a room with its contents."}
 			Store.merge_record(next,"props",op.value)
-	if next==prior: return {"error":"This object already matches the request."}
-	# Validate incoming references as well as the new record, without
-	# repacking any routing records as if they were the real payload.
-	if next==null: world.props.erase(target)
-	else: world.props[target]=next
-	var issues=Graph.errors(world)
+	if next==prior: return {"error":"This object already matches the request.","unchanged":true}
+	# Every other record was checked when the page index opened.
+	var checked=Store.blank()
+	if next!=null: checked.props[target]=next
+	var issues=Graph.errors(checked)
 	if issues: return {"error":"\n".join(issues)}
 	var before={"props":{target:prior} if prior!=null else {}}
 	var after={"props":{target:next} if next!=null else {}}
 	var diff=Store.compare(before,after)
-	if not diff: return {"error":"No fields changed."}
+	if not diff: return {"error":"No fields changed.","unchanged":true}
 	return {"edits":{target:next},"diff":diff,"selected":target if next!=null else "","revision":ctx.revision}

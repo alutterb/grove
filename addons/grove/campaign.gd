@@ -3,6 +3,7 @@ extends RefCounted
 ## Models emit small authoring requests. The local compiler stamps sources,
 ## merges records and retains all unrelated settings before the permission check.
 const English=preload("res://addons/grove/english.gd")
+const Feedback=preload("res://addons/grove/model_feedback.gd")
 const Lore=preload("res://runtime/lore.gd")
 const LOD=preload("res://runtime/lod.gd")
 const SITE_ROLES=["terrain","architecture","detail"]
@@ -202,7 +203,7 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 	# English may auto-enable simulation. A specialist cannot authorize that
 	# additional project change on behalf of the simulation specialist.
 	if plan.ops.size()>1 and role in ["diplomacy","residents"] and plan.ops[0].get("value",{}).has("simulation"):
-		return {"error":"Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first."}
+		return {"error":"Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first.","person":true}
 	var error=scope(plan,focus,role)
 	return {"error":error} if error else plan
 
@@ -211,7 +212,7 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionary:
 	for line in lines:
 		if line.strip_edges().ends_with("?"):
-			return {"error":"The model asked “%s”"%line.strip_edges()}
+			return Feedback.question(line.strip_edges())
 	var plan=English.plan("\n".join(lines),w,focus)
 	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands.\n"+plan.error}
 	return plan

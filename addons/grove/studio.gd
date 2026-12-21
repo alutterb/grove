@@ -1026,6 +1026,12 @@ func _failure(message):
 	if not db.world.is_empty(): _link("Offline commands","guide")
 	_notify(message,RED)
 
+func _model_finished(notes:Array):
+	_open_right("MODEL FINISHED")
+	_text(Model.Feedback.FINISHED,TEXT,14,2)
+	for note in notes: _text(note,AMBER,13,2)
+	_notify(Model.Feedback.FINISHED,AMBER)
+
 func _no_provider_prompt():
 	_open_right("NO AI CONNECTED")
 	showing_error=true
@@ -1116,6 +1122,9 @@ func _design(s:String):
 		return
 	if version!=db.revision or db.check_disk():
 		_failure("Project changed during planning. Reload and try again.")
+		return
+	if answer.get("plan",{}).get("ops")==[]:
+		_model_finished(answer.notes)
 		return
 	_show_plan(answer,game)
 	if pending and pending.summary.has("planning"):
@@ -1355,7 +1364,7 @@ func _model_preview(request:Dictionary):
 	var plan
 	var world = {}
 	var notes = []
-	var replies = 1
+	var continued = false
 	var target = previous.get("old_focus",focus)
 	var named = Model.named_role(request.text)
 	if request.has("component"):
@@ -1367,7 +1376,7 @@ func _model_preview(request:Dictionary):
 		plan = built.get("plan",built)
 		world = built.get("world",{})
 		notes = built.get("notes",[])
-		replies = built.get("replies",1)
+		continued = built.get("continued",false)
 	else:
 		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
 	request_clock.stop()
@@ -1379,10 +1388,14 @@ func _model_preview(request:Dictionary):
 	if version != db.revision:
 		_failure("Project changed while waiting for the model.")
 		return
-	_propose(plan,notes+request.get("notes",[]),world)
+	notes += request.get("notes",[])
+	if plan.get("ops")==[]:
+		_model_finished(notes)
+		return
+	_propose(plan,notes,world)
 	if is_same(previous,pending): return
-	# Revise rewrites one reply, so a change built over several has no Revise.
-	if replies==1 and request.has("proposal"): pending.model_request = request
+	# A change the model continued with next has no Revise. Corrections do.
+	if not continued and request.has("proposal"): pending.model_request = request
 	# Discard returns to the view before the first proposal, even after inspecting a child.
 	for key in ["old_focus","old_zone","camera"]:
 		if previous.has(key): pending[key] = previous[key]

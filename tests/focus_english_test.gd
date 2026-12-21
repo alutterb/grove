@@ -102,9 +102,13 @@ func _run():
 		var reply=await FocusEnglish.translate(mock,entry[0],"test.gguf")
 		expect(reply=={"ops":[{"kind":entry[1],"value":entry[2]}]},"control decoded "+entry[0])
 		expect("editor view" in mock.calls[-1].system and not "theme" in mock.calls[-1].prompt and entry[0] in mock.calls[-1].prompt,"scoped prompt")
-	for bad in ['{"ops":[]}','{"project":{}}','{"cache":32}','{"cache":4.5}','{"cache":"4"}','{"cache":true}','{"cache":4,"stats":true}','{"stats":1}','{"find":"nonexistent"}','{"focus":"unrelated"}','{"edit":"Delete it"}','{"mode":"full"}','{"undo":true}','{"clear_cache":true}','[4]','something','{}',null]:
+	for bad in ['{"project":{}}','{"cache":32}','{"cache":4.5}','{"cache":"4"}','{"cache":true}','{"cache":4,"stats":true}','{"stats":1}','{"find":"nonexistent"}','{"focus":"unrelated"}','{"edit":"Delete it"}','{"mode":"full"}','{"undo":true}','{"clear_cache":true}','[4]','something',null]:
 		mock.raw=bad
 		expect((await FocusEnglish.translate(mock,"I want 4 pages.","test.gguf")).get("ops")==[{"kind":"cache","value":4}] and "problems" in mock.calls[-1].prompt,"correct unexpected output "+str(bad))
+	for finished in ['{}','{"ops":[]}']:
+		mock.raw=finished
+		var calls=mock.calls.size()
+		expect((await FocusEnglish.translate(mock,"I want 4 pages.","test.gguf")).has("error") and mock.calls.size()==calls+1,"a reply with no control ends the run")
 	mock.raw='{"cache":4}'
 	expect(FocusEnglish._control(mock.raw,"Keep 4 editor pages and display 16 objects.").has("error"),"one requested number only")
 	mock.raw='{"stats":false}'

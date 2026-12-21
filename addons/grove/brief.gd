@@ -252,7 +252,7 @@ func _finish() -> Dictionary:
 	return _proposal(report)
 
 func _proposal(report:Dictionary) -> Dictionary:
-	if operations.is_empty(): return {"error":"No new changes in this brief."}
+	if operations.is_empty(): return {"error":"\n".join(["No new changes in this brief."]+repairs)}
 	var plan = {"ops":operations}
 	var output = Store.apply(source,plan)
 	if output.has("error"): return output
@@ -376,10 +376,14 @@ func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,ex
 		if stopped and plan.has("error"): repairs.append(stopped)
 		if plan.has("error"): return plan
 		calls+=review.get("calls",1)
+		if plan.get("ops")==[]: return {"world":draft,"accepted":[],"calls":calls}
 		var result = _check_worker(plan,scope,role,explicit)
 		if not result.has("error"):
 			result.calls = calls
 			return result
+		if result.has("person"):
+			stopped = result.error
+			repairs.append(stopped)
 		if stopped: return {"error":stopped}
 		var problems = [Model.Feedback.problem(plan,result.error)]
 		follow = Model.Feedback.feedback(model,problems,[],repairs)
@@ -470,7 +474,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		result=Store.apply(draft,{"ops":accepted}) if accepted else {"world":draft}
 		if result.has("error"): return result
 		repairs.append_array(decisions)
-	elif not Store.compare(draft,result.world): return {"error":"No changes to the assigned target."}
+	elif not Store.compare(draft,result.world): return {"error":"No changes to the assigned target.","person":true}
 	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted
