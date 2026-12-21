@@ -54,10 +54,11 @@ static func build_guide()->String:
 	}
 	var guide = "Grove built-ins: "+JSON.stringify(builtins)+"\n"
 	guide += """These are examples of what Grove recognizes. Other values are accepted. Unrecognized prop kinds look like boxes by default. Anything else can be built from parts.
-A custom mesh profile takes points [[radius,height],...]. An atelier mesh can have a generated kind or an assembly with design.parts. Each part has a name, shape and channel. Positions and sizes are [x,y,z], Y up. Rods can have a tip radius. Parts can use anchor (earlier part name), rotate [degrees,degrees,degrees], bevel, detail, vary, copies and step or orbit {axis,at}. Mesh inks map channels to colors and surfaces map channels or part:NAME to coatings. Mesh collision {mode:"fitted",level,exclude} fits the geometry.
-Finish mapping can be uv or triplanar. A finish can change with when {flag,value,finish}. Rig motion has clip, hand, speed, amount and source {body,height,width,leg_ratio}.
+A mesh needs a profile. Grove scales it to size [width,height,depth]. Size, sides, twist and flutes have defaults. A custom profile also needs two or more points [[radius,height],...]. An atelier mesh needs a kind. Its size, seed and palette have defaults. Kind assembly also needs design.parts. Each part needs a name, shape, channel and the fields listed for its shape. Positions and sizes are [x,y,z], Y up. Rods can have a tip radius. Parts can use anchor (earlier part name), rotate [degrees,degrees,degrees], bevel, detail, vary, copies and step or orbit {axis,at}. Mesh inks map channels to colors and surfaces map channels or part:NAME to coatings. Mesh collision {mode:"fitted",level,exclude} fits the geometry.
+Finish mapping can be uv or triplanar. A finish can change with when {flag,value,finish}. Rig motion needs a clip. Its hand, speed, amount and source {body,height,width,leg_ratio} have defaults.
 """
-	guide += "Example prop mesh: "+JSON.stringify(Assembly.example_mesh())+"\n"
+	guide += "Example prop meshes: "+JSON.stringify([Assembly.example_mesh(),Forge.recipe("vase"),
+		{"profile":"custom","size":[1,2,1],"points":[[0.5,0],[1,0.4],[0.2,1]]}])+"\n"
 	guide += """Walkable rooms are props with kind level, elevation in meters and level {shape:"room",width,depth,rise,style,doors,windows,roof,rails,floor_finish,wall_finish}. Furnishings can refer to the room by room_id. Props with kind building have a building object. Boxes can have box_size [width,height,depth]. Props can have elevation, solid for meshes and arrival_elevation for portals. Project spawn_elevation sets the starting height.
 Shops and crafting use exchange.stations with offers, recipes and till. Dialogue variants are an array of alternative lines with requires.
 Project components map IDs to definitions with numeric params and state, use and tick formulas, look shader formulas and tests. Project bindings map prop IDs to {component:ID,params}.

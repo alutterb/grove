@@ -241,21 +241,18 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 			continue
 		details.append(r)
 		used += size
-	var context = {
-		"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
-		"spawn":w.get("spawn",[]),"modules":w.get("modules","automatic"),"focus":focus,"active_zone":zone,
-		"relevant_records":details,"other_ids":nearby_ids+more_ids
-	}
+	var context = {"focus":focus,"active_zone":zone,"relevant_records":details,"other_ids":nearby_ids+more_ids}
 	if build:
-		for key in ["exchange","diplomacy","components","bindings","partition","textures","lore"]:
-			if w.has(key): context[key]=w[key]
+		context.project={"modules":"automatic"}
+		for key in w:
+			if key not in TABLES and key not in Store.MANAGED: context.project[key]=w[key]
 	else:
 		context.other_ids=context.other_ids.slice(0,80)
+		context.merge({"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
+			"spawn":w.get("spawn",[]),"modules":w.get("modules","automatic")})
+		for key in ["saves","localization","spawn_elevation","builds","simulation"]:
+			if w.has(key): context[key]=w[key]
 	if w.has("lore"): context.facts=Lore.context(w,text,scope)
-	for key in ["saves","localization","spawn_elevation"]:
-		if w.has(key): context[key]=w[key]
-	if w.has("builds"): context.builds=w.builds
-	if w.has("simulation"): context.simulation = w.simulation
 	return JSON.stringify(context,"",true,build)
 
 
