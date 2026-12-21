@@ -18,32 +18,54 @@ func _enter_tree():
 func _run():
 	while EditorInterface.get_resource_filesystem().is_scanning() or EditorInterface.get_edited_scene_root() == null:
 		await get_tree().process_frame
+	get_window().size = Vector2i(1920, 1080)
 	screen.godot_view_pressed.emit()
 	await get_tree().process_frame
 	var selection = EditorInterface.get_selection()
 	selection.clear()
 	selection.add_node(view.known["props.house"])
+	var native_tree = EditorInterface.get_base_control().find_children("*", "SceneTreeEditor", true, false).filter(func(node): return node.is_visible_in_tree())[0].find_children("*", "Tree", true, false)[0]
 	for row in [
-		{"screen": "Grove", "shift": false, "stage": true},
-		{"screen": "Grove", "shift": true, "stage": true},
-		{"screen": "3D", "shift": false, "stage": false},
+		{"name": "Stage", "screen": "Grove", "shift": false, "focus": screen.stage, "owner": "grove"},
+		{"name": "Stage", "screen": "Grove", "shift": true, "focus": screen.stage, "owner": "grove"},
+		{"name": "World tree", "screen": "Grove", "shift": false, "focus": screen.tree, "owner": "grove"},
+		{"name": "World tree", "screen": "Grove", "shift": true, "focus": screen.tree, "owner": "grove"},
+		{"name": "Text entry", "screen": "Grove", "shift": false, "focus": screen.filter, "owner": "text"},
+		{"name": "Godot scene tree beside Grove", "screen": "Grove", "shift": false, "focus": native_tree, "owner": "godot"},
+		{"name": "Godot 3D view", "screen": "3D", "shift": false, "focus": null, "owner": "godot"},
 	]:
+		var label = row.name + (" Shift+Delete" if row.shift else " Delete")
 		EditorInterface.set_main_screen_editor(row.screen)
 		await get_tree().process_frame
-		if row.stage:
+		if row.owner == "text":
+			screen.filter.text = "Ice"
+			screen.filter.edit()
+			screen.filter.caret_column = 0
+		elif row.focus:
+			row.focus.grab_focus()
+		if row.focus == screen.tree:
+			screen._select("props", "house")
+			screen.row_index["props.bucket"].select(0)
+		elif row.screen == "Grove":
 			screen.stage.picked.emit("props", "bucket")
-			screen.stage.grab_focus()
-			await get_tree().process_frame
-		var label = row.screen + (" Shift+Delete" if row.shift else " Delete")
-		check(screen.stage.has_focus() == row.stage, label + " delivers to the expected focus")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(row.focus == null or (row.focus.has_focus() and row.focus.is_visible_in_tree()), label + " delivers to the expected focus")
+		if row.screen == "Grove":
+			check(screen.focus == {"table": "props", "id": "bucket"}, label + " starts with the bucket picked in Grove")
 		await press_delete(row.shift)
 		var dialog = delete_dialog()
-		check((dialog == null) == row.stage, label + " opens confirmation only in Godot")
+		check((dialog != null) == (row.owner == "godot"), label + " opens confirmation only in Godot")
 		if dialog:
 			dialog.hide()
-		check(screen.db.world.props.has("bucket") != row.stage, label + " deletes the bucket only in Grove")
+			await get_tree().process_frame
+		check(screen.db.world.props.has("bucket") == (row.owner != "grove"), label + " deletes the bucket only from Grove's object pickers")
+		check(screen.db.world.props.has("house"), label + " keeps the house record")
 		check(view.known["props.house"].get_parent() == view.root, label + " keeps the native house")
-		if row.stage:
+		if row.owner == "text":
+			check(screen.filter.text == "ce", label + " removes the next character")
+			screen.filter.text = ""
+		if row.owner == "grove":
 			screen.history_buttons[0].pressed.emit()
 			check(screen.db.world.props.has("bucket"), label + " can be undone in Grove")
 	print("Stage Delete · %d checks, %d failures" % [checks, failures])

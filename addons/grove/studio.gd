@@ -444,9 +444,9 @@ func _saved(action:String,label:String):
 	note.tooltip_text=note.text.strip_edges()+"\nRevision "+db.revision
 
 func _input(event: InputEvent):
-	if not stage.has_focus() or not (event is InputEventKey and event.keycode == KEY_DELETE):
+	if not (stage.has_focus() or tree.has_focus()) or not (event is InputEventKey and event.keycode == KEY_DELETE):
 		return
-	# Keep Godot's scene-tree shortcuts away from the Stage's selection.
+	# Keep Godot's scene-tree shortcuts away from the Stage's and World tree's selection.
 	get_viewport().set_input_as_handled()
 	if event.pressed and not event.echo:
 		_delete_selected()
