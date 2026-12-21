@@ -52,17 +52,22 @@ def main():
                 shutil.rmtree(task.root)
             return task.report["results"][0]
 
+        def record(row):
+            records[row["test"]]=row
+            print("PASS" if row["passed"] else "FAIL",len(records),"/",len(names),row["test"],flush=True)
+            if not row["passed"]:
+                print(row["output"][-1800:],flush=True)
+            master.report["results"]=[records[n] for n in names if n in records]
+            master.write_report()
+
+        # The route check has a 400 ms deadline and is sensitive to CPU contention.
+        solo="game_draft_size_test"
+        record(run(solo))
         priority=["encounter endurance","partition_scale_test","levels_routes_test","cli","samples","graph_test"]
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            pending=[pool.submit(run,name) for name in priority+[n for n in names if n not in priority]]
+            pending=[pool.submit(run,name) for name in priority+[n for n in names if n != solo and n not in priority]]
             for done in as_completed(pending):
-                row=done.result()
-                records[row["test"]]=row
-                print("PASS" if row["passed"] else "FAIL",len(records),"/",len(names),row["test"],flush=True)
-                if not row["passed"]:
-                    print(row["output"][-1800:],flush=True)
-                master.report["results"]=[records[n] for n in names if n in records]
-                master.write_report()
+                record(done.result())
         assert set(records)==set(names)
         master.report["passed"]=all(row["passed"] for row in records.values())
         master.report["parallel_jobs"]=args.jobs
