@@ -11,6 +11,7 @@ const Residents = preload("res://runtime/residents.gd")
 const Builds = preload("res://runtime/builds.gd")
 const GameState = preload("res://runtime/state.gd")
 const Graph = preload("res://addons/grove/graph.gd")
+const ScriptParse = preload("res://runtime/script_parse.gd")
 const MAX_STATES = 10000
 const MAX_ACTIONS = 24000
 const MAX_SEARCH_USEC = 400000
@@ -239,7 +240,14 @@ static func _optional(state,kind:String,id:String) -> String:
 	if state.data.talk: state.begin("")
 	return Exchange.transact(state,ref[0],ref[1],parts[1])
 
+# A script error fails only this action. Other branches keep searching.
 func _act(action: Dictionary) -> String:
+	var stopped = _state.script_error
+	var error = _action(action)
+	_state.script_error = stopped
+	return error
+
+func _action(action: Dictionary) -> String:
 	var id = action.id
 	match action.kind:
 		"deal","wait":
@@ -286,6 +294,10 @@ func _index(w: Dictionary) -> void:
 	for actor in w.actors.values():
 		for rule in actor.get("mind",{}).get("witnesses",{}).values():
 			targets[rule.on][rule.target] = true
+	for script in w.get("scripts",{}).values():
+		for handler in ScriptParse.parse(script.source).get("events",[]):
+			if ScriptParse.TARGETS.has(handler.event):
+				targets["interact" if handler.event == "use" else handler.event][handler.target] = true
 	for pact in w.get("diplomacy",{}).get("pacts",{}).values():
 		for faction in [pact.a,pact.b]:
 			_gates.rep[faction] = 0
@@ -394,7 +406,7 @@ func _signature(d: Dictionary) -> String:
 	var key = [d.zone, d.talk, d.quests, d.taken, d.dead]
 	if d.has("goals"):
 		key.append(d.goals)
-	for feature in ["timers","markets"]:
+	for feature in ["timers","markets","scripts"]:
 		if d.has(feature): key.append(d[feature])
 	for id in d.get("memories",{}):
 		# No movement or time passage in the logic search. Recency cannot

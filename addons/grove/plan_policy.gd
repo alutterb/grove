@@ -25,6 +25,7 @@ static func resolve(label:String,w:Dictionary,focus:Dictionary)->Dictionary:
 	var c=English.Compiler.new()
 	c.draft=w.duplicate()
 	if not c.draft.has("goals"):c.draft.goals={}
+	if not c.draft.has("scripts"):c.draft.scripts={}
 	c.here=focus
 	var ref=c._find(Graph.TABLES,label)
 	return ref if ref else {"error":c.issue}

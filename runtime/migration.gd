@@ -11,6 +11,7 @@ const Terrain = preload("res://runtime/terrain.gd")
 const Altitude = preload("res://runtime/altitude.gd")
 const Levels = preload("res://runtime/levels.gd")
 const Architecture = preload("res://runtime/architecture.gd")
+const ScriptParse = preload("res://runtime/script_parse.gd")
 const MAX_LINKS = 32
 const TABLES = ["zones", "props", "actors", "items", "factions", "enemies", "quests", "dialogue", "goals"]
 const EVENT_TABLE = {"talk":"actors", "enter":"zones", "collect":"props", "interact":"props", "defeat":"enemies"}
@@ -298,6 +299,14 @@ static func _component_error(old: Dictionary, next: Dictionary) -> String:
 			return "Changing the saved variable names of component %s requires a new run." % kind
 	return ""
 
+## Saves hold each script's variables by name.
+static func _script_vars(w: Dictionary) -> Dictionary:
+	var names = {}
+	for id in w.get("scripts", {}):
+		names[id] = ScriptParse.parse(w.scripts[id].source).get("vars", []).map(func(entry): return entry.name)
+		names[id].sort()
+	return names
+
 ## Call only on two structurally valid worlds after reviewing the editor diff.
 ## Existing approvals are inherited from the source, never from the proposal.
 static func prepare(old: Dictionary, new_world: Dictionary, remaps: Dictionary = {}) -> Dictionary:
@@ -313,6 +322,8 @@ static func prepare(old: Dictionary, new_world: Dictionary, remaps: Dictionary =
 	issue = _component_error(old, new_world)
 	if issue:
 		return {"error":issue}
+	if _script_vars(old) != _script_vars(new_world):
+		return {"error":"Adding or removing a script, or changing its variable names, would reinterpret saved progress. Start a new run."}
 	# XP and the selected point allocation are saved. Perk effects are
 	# derived from the new revision, never added to the old skill counters.
 	if old.has("builds") != new_world.has("builds"):

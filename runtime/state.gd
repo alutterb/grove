@@ -18,6 +18,7 @@ const Levels = preload("res://runtime/levels.gd")
 const Migration = preload("res://runtime/migration.gd")
 const Settings = preload("res://runtime/settings.gd")
 const Components = preload("res://runtime/components.gd")
+const Scripts = preload("res://runtime/script_run.gd")
 const COMPONENT_STEP := 1.0 / 20.0
 const SAVE_VERSION = 1
 const MAX_FILE = 16 * 1024 * 1024
@@ -27,6 +28,8 @@ const GROUPS = ["items", "skills", "rep", "flags", "quests"]
 
 var components = Components.new()
 var component_error := ""
+var scripts = Scripts.new()
+var script_error := ""
 var world: Dictionary
 var data: Dictionary
 var _world_hash: String
@@ -76,6 +79,10 @@ func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 	var memories = Residents.initial(world)
 	if not memories.is_empty(): data.memories = memories
 	Residents.sync(self)
+	script_error = scripts.setup(w)
+	if not w.get("scripts", {}).is_empty():
+		data.scripts = {}
+		data.script_status = ""
 	_state_keys = data.keys()
 	# Maintain the legacy payload for every zone with only ground objects.
 	# The compact routing records hold the same physical information as pages.
@@ -93,6 +100,8 @@ func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 	Diplomacy.sync(world,data)
 	for enemy in world.enemies:
 		data.enemy_hp[enemy] = int(world.enemies[enemy].get("hp", 40))
+	if data.has("scripts") and not script_error:
+		script_error = scripts.begin(self)
 
 func _floor_at(d: Dictionary) -> float:
 	return Terrain.height(world.zones[d.zone], Vector2(d.pos[0], d.pos[1]), _extent)
@@ -282,15 +291,28 @@ func _stage_event(mutable: Array = [], force: bool = false) -> Dictionary:
 	return before
 
 func _dispatch(before: Dictionary, events: Array, position: Array = []) -> String:
-	if before.is_empty():
-		return ""
+	if not before.is_empty():
+		var error = progress(events, before.zone, before.pos, position)
+		if not error.is_empty():
+			data = before
+			return error
+	return run_scripts(events)
+
+## Goal steps and the residents who witness these events.
+func progress(events: Array, zone: String, pos: Array, position: Array = []) -> String:
 	var error = Goals.fire_many(self, events)
-	if not error.is_empty():
-		data = before
-	elif data.has("memories"):
-		Residents.observe(self,events,before.zone,before.pos,position)
+	if error.is_empty() and data.has("memories"):
+		Residents.observe(self,events,zone,pos,position)
 		Diplomacy.sync(world,data)
 	return error
+
+## Script handlers for these events. A script error stops the game, so it
+## stays in script_error for the controller to show.
+func run_scripts(events: Array, dt: float = 0.0) -> String:
+	if not data.has("scripts") or script_error:
+		return script_error
+	script_error = scripts.fire(self, events, dt)
+	return script_error
 
 func talk_to(actor_id: String) -> String:
 	var locations = data.sim.actors if data.has("sim") else world.actors
@@ -397,7 +419,7 @@ func interact(prop_id: String) -> String:
 			data.yaw = 0.0
 			events.append(["enter", prop.to])
 		_:
-			if not bound and talk.is_empty() and prop.get("text", "").is_empty() and not Goals.targets(world, "interact", prop_id) and not Exchange.has_station(world,"props",prop_id) and not Residents.targets(world,prop_id):
+			if not bound and talk.is_empty() and prop.get("text", "").is_empty() and not Goals.targets(world, "interact", prop_id) and not Exchange.has_station(world,"props",prop_id) and not Residents.targets(world,prop_id) and not scripts.used.has(prop_id):
 				return "Nothing to interact with."
 	data.talk = talk
 	return _dispatch(before, events)
@@ -448,11 +470,16 @@ func attack(id: String, damage_override: int = -1, position: Array = []) -> Stri
 	data.enemy_hp[id] = remaining
 	return ""
 
-func hurt(amount: int) -> void:
-	if amount > 0 and Modules.enabled(world, "combat"):
-		data.hp = maxi(0, data.hp - maxi(1, amount - armor_rating()))
-		if data.hp == 0:
-			data.talk = ""
+## Returns the damage dealt, before any on fall handler changes health.
+func hurt(amount: int) -> int:
+	if amount <= 0 or not Modules.enabled(world, "combat"):
+		return 0
+	var dealt = mini(data.hp, maxi(1, amount - armor_rating()))
+	data.hp -= dealt
+	if data.hp == 0:
+		data.talk = ""
+		run_scripts([["fall"]])
+	return dealt
 
 func _valid_point(point: Variant) -> bool:
 	if not point is Array or point.size() != 2:
@@ -527,6 +554,9 @@ func _valid_data(candidate: Variant) -> bool:
 		var phase = candidate.component_phase
 		if not (phase is float or phase is int) or not is_finite(phase) or phase < 0 or phase >= COMPONENT_STEP:
 			return false
+	if candidate.has("scripts"):
+		if script_error or not scripts.valid(candidate.scripts): return false
+		if not candidate.script_status is String or candidate.script_status.length() > scripts.Parse.MAX_TEXT: return false
 	if candidate.has("build") and not Builds.valid_selection(world,candidate.build):
 		return false
 	if candidate.has("ammo") and not Tactics.valid_ammo(world,candidate.ammo):

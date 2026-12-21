@@ -65,6 +65,7 @@ const Welcome=preload("res://addons/grove/welcome.gd")
 const RecoveryBoard=preload("res://addons/grove/recovery_board.gd")
 const Standalone=preload("res://addons/grove/standalone.gd")
 const LaunchTools=preload("res://addons/grove/launch_tools.gd")
+const ScriptView=preload("res://addons/grove/script_view.gd")
 var welcome=Welcome.new()
 var ai_label
 var manage_usage
@@ -97,8 +98,8 @@ const MINT = Color("87e4c2")
 const AMBER = Color("ffbf75")
 const RED = Color("ff9983")
 const FILL = Control.SIZE_EXPAND_FILL
-const ORDER = ["zones","actors","props","goals","enemies","quests","dialogue","items","factions"]
-const LABEL = {"goals":"Goals","zones":"Zones","props":"Objects","actors":"Characters","enemies":"Enemies","items":"Items","quests":"Quests","dialogue":"Dialogue","factions":"Factions"}
+const ORDER = ["zones","actors","props","goals","enemies","quests","dialogue","items","factions","scripts"]
+const LABEL = {"goals":"Goals","zones":"Zones","props":"Objects","actors":"Characters","enemies":"Enemies","items":"Items","quests":"Quests","dialogue":"Dialogue","factions":"Factions","scripts":"Scripts"}
 enum NoProviderMode { OFFLINE_FALLBACK, BLOCK_AND_PROMPT }
 # Change to NoProviderMode.BLOCK_AND_PROMPT to require AI setup before sending prompts.
 const DEFAULT_NO_PROVIDER_MODE := NoProviderMode.OFFLINE_FALLBACK
@@ -708,6 +709,8 @@ func _follow(meta):
 		_review(meta.toggle_json)
 	elif meta is Dictionary and meta.has("review_offset") and pending:
 		_review(meta.review_offset)
+	elif meta is Dictionary and meta.has("edit_script"):
+		ScriptView.edit(self,meta.edit_script)
 	elif meta is Dictionary and meta.has("table"):
 		_select(meta.table,meta.id)
 		stage.frame_selected()
@@ -845,6 +848,7 @@ func _inspect():
 				for child in members:
 					_link(w.props[child].name+"   /   "+child,{"table":"props","id":child})
 				_text("",SOFT,8)
+		if t=="scripts": ScriptView.inspect(self,obj,id)
 		for field in ["description","text"]:
 			if obj.get(field,"") != "": _text(obj[field],TEXT,14,2)
 		for field in ["role","kind","style","pos","box_size","elevation","arrival_elevation","level","texture","color","scale","yaw","hp","damage","range","value","count","patrol","requires","speed","links","drift"]:
@@ -1523,6 +1527,7 @@ func _review(offset:=0):
 	_open_right("REVIEW  /  %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
 	_text(pending.description.text,TEXT,15,2)
 	for warning in pending.warnings:_text(warning,AMBER,13)
+	ScriptView.review(self,db.world,pending.world)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
 		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)

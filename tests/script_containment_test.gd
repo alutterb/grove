@@ -1,0 +1,253 @@
+extends SceneTree
+## Grove scripts reach the game only through Grove's script functions. The
+## checker rejects code that names files, the OS, the network, the editor or
+## engine objects, and the interpreter stops scripts that run too long, nest
+## too deep or keep too much data.
+const Parse = preload("res://runtime/script_parse.gd")
+const State = preload("res://runtime/state.gd")
+const Store = preload("res://addons/grove/workspace.gd")
+const Explorer = preload("res://addons/grove/explorer.gd")
+
+# Each line runs inside "on start:".
+const ESCAPES = [
+	'OS.execute("ls", [])',
+	'OS.shell_open("https://example.com")',
+	'var f = FileAccess.open("user://secret.txt", 1)',
+	'DirAccess.remove_absolute("/tmp/x")',
+	'var web = HTTPRequest.new()',
+	'var http = HTTPClient.new()',
+	'EditorInterface.get_resource_filesystem()',
+	'ProjectSettings.set_setting("application/run/main_scene", "")',
+	'var os = Engine.get_singleton("OS")',
+	'var code = load("res://addons/grove/studio.gd")',
+	'var code = preload("res://addons/grove/studio.gd")',
+	'get_tree().quit()',
+	'get_node("/root").queue_free()',
+	'self.call("free")',
+	'call("free")',
+	'callv("free", [])',
+	'var thing = str_to_var("Object(Node)")',
+	'var thing = ClassDB.instantiate("FileAccess")',
+	'var run = Callable(OS, "execute")',
+	'JavaScriptBridge.eval("1")',
+	'var e = Expression.new()',
+	'var node = $Player',
+	'var node = %Player',
+	'set_script(null)',
+	'await get_tree().process_frame',
+	'var f = func(): return 1',
+	'say("a".to_upper())',
+	'say(names.size())',
+	'var leak = "PATH" not in OS',
+	'var leak = "x" not in OS.environment()',
+]
+const TOP_LEVEL = [
+	'@tool\non start:\n\tpass',
+	'extends Node\non start:\n\tpass',
+	'class_name Thief\non start:\n\tpass',
+	'func _init():\n\tOS.alert("x")',
+	'static func run():\n\tpass',
+	'signal stolen\non start:\n\tpass',
+	'on ready:\n\tpass',
+	'on key "w":\n\tpass',
+	'on key "e":\n\tpass',
+	'var hp = 3',
+	'func say(x):\n\tpass',
+]
+
+var checks = 0
+var failures = 0
+
+func _init(): run.call_deferred()
+
+func check(ok:bool,label:String) -> bool:
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAILED: ",label)
+	return ok
+
+func run():
+	rejects()
+	limits()
+	game_functions()
+	events()
+	values()
+	world_checks()
+	tripwire()
+	print("Script containment · %d checks, %d failures"%[checks,failures])
+	quit(int(failures>0))
+
+func rejects():
+	for line in ESCAPES:
+		var parsed = Parse.parse("var names = []\non start:\n\t" + line)
+		check(parsed.has("error") and parsed.error.begins_with("Line 3:"), "Rejected " + line + " · " + str(parsed.get("error","accepted")))
+	for source in TOP_LEVEL:
+		var parsed = Parse.parse(source)
+		check(parsed.has("error"), "Rejected " + source.get_slice("\n",0) + " · " + str(parsed.get("error","accepted")))
+	check(not Parse.parse("on start:\n\tset_hp(hp() - 1)").has("error"), "Accepted a game call")
+	check(Parse.parse("on start:\n\tset_hp()").get("error","").contains("takes 1 argument"), "Checked argument count")
+	var deep = "on start:\n\tvar x = " + "1 + ".repeat(40) + "1"
+	check(Parse.parse(deep).get("error","").contains("nests too deeply"), "Rejected a deep expression")
+	var negated = "on start:\n\tvar x = " + "-".repeat(400) + "1"
+	check(Parse.parse(negated).get("error","").contains("nests too deeply"), "Rejected a long unary chain")
+	var nested = "on start:\n"
+	for i in 10: nested += "\t".repeat(i+1) + "if true:\n"
+	nested += "\t".repeat(11) + "pass"
+	check(Parse.parse(nested).get("error","").contains("Nest blocks"), "Rejected deep blocks")
+	check(Parse.parse("on start:\n\tpass\n".repeat(400)).get("error","").contains("lines"), "Rejected a long script")
+	var big = Parse.parse("var best = 1000000000000000\nvar worst = 9999999999999999")
+	check(big.get("error","").begins_with("Line 2:") and big.error.contains("up to 1000000000000000"), "Rejected a number past the limit · " + str(big.get("error","accepted")))
+
+func play(source:String, w:=Store.blank()) -> State:
+	w.scripts = {"probe":{"name":"Probe","source":source}}
+	var state = State.new()
+	state.reset(w)
+	return state
+
+func limits():
+	var state = play("var count = 0\non key \"1\":\n\tset_hp(40)\n\tcount += 1\n\twhile true:\n\t\tpass")
+	check(state.script_error == "", "Endless loop waits for its key")
+	var error = state.run_scripts([["key","1"]])
+	check(error.contains("line 5") and error.contains("steps"), "Stopped an endless loop · " + error)
+	check(state.data.hp == 100 and state.data.scripts.probe.count == 0, "Undid the stopped event")
+	check(state.run_scripts([["key","1"]]) == error, "A stopped game stays stopped")
+	state = play("func dive(n):\n\treturn dive(n + 1)\non start:\n\tdive(0)")
+	check(state.script_error.contains("deep"), "Stopped endless recursion · " + state.script_error)
+	state = play("var hoard = []\non start:\n\twhile true:\n\t\thoard = hoard + [1]")
+	check(state.script_error.contains("at most 256"), "Stopped a growing list · " + state.script_error)
+	state = play("var box = [[]]\non start:\n\tvar i = 0\n\twhile i < 20:\n\t\tbox[0] = box\n\t\ti += 1")
+	check(state.script_error.contains("nested at most"), "Stopped a list that nests itself · " + state.script_error)
+	state = play("var box = [0]\non start:\n\tbox[0] = box\n\tbox[0][0] = 5")
+	check(state.script_error == "" and state.data.scripts.probe.box == [[5.0]], "Stored a copy, never the list itself · " + str(state.data.scripts.probe.box))
+	state = play("var text = \"ab\"\non start:\n\twhile true:\n\t\ttext = text + text")
+	check(state.script_error.contains("1000 characters"), "Stopped growing text · " + state.script_error)
+	state = play("var n = 1\non start:\n\twhile true:\n\t\tn = n * 1000")
+	check(state.script_error.contains("too large"), "Stopped a runaway number · " + state.script_error)
+	state = play("on start:\n\tset_flag(\"../../etc\", true)")
+	check(state.script_error.contains("Name flags"), "Rejected a bad flag ID · " + state.script_error)
+	state = play("on start:\n\tmove_to(\"main\", 9999, 0)")
+	check(state.script_error.contains("from -"), "Kept move_to inside the zone · " + state.script_error)
+	state = play("on start:\n\tvar x = 1 / 0")
+	check(state.script_error.contains("divides by zero"), "Stopped a division by zero")
+	state = play("var log = []\non start:\n\tvar x = [1, 2][5]")
+	check(state.script_error.contains("no entry"), "Stopped an index outside the list")
+
+# Each game function, called from a script, reads or changes the game state.
+func game_functions():
+	var w = Store.blank()
+	w.zones.camp = {"name":"Camp","style":"empty"}
+	w.items.coin = {"name":"Coin","kind":"key"}
+	w.enemies.wight = {"name":"Wight","zone":"main","pos":[6,-6]}
+	var state = play("""var seen = []
+on start:
+	set_hp(40)
+	set_flag("gate", true)
+	add_xp(15)
+	seen = [give("coin", 3), take("coin", 1), take("coin", 9), item_count("coin")]
+	seen += [flag("gate"), defeated("wight"), hp(), xp(), zone(), dt()]
+	say("Hello")
+	status("Day 1")
+	move_to("camp", 2, 3)
+	seen += [zone()]""", w)
+	var d = state.data
+	check(state.script_error == "" and d.scripts.probe.seen == [true, true, false, 2.0, true, false, 40.0, 15.0, "main", 0.0, "camp"], "Read functions report the game · " + state.script_error + str(d.get("scripts")))
+	check(d.hp == 40 and d.flags.gate == true and d.xp == 15 and d.inventory.coin == 2, "set_hp, set_flag, add_xp, give and take change the game")
+	check(state.scripts.take_messages() == ["Hello"] and d.script_status == "Day 1", "say and status reach the HUD")
+	check(d.zone == "camp" and d.pos == [2.0, 3.0] and state.scripts.moved, "move_to moves the player")
+	var covered = ["hp","xp","zone","dt","flag","item_count","defeated","set_hp","set_flag","give","take","add_xp","move_to","say","status"]
+	check(covered.size() == Parse.GAME.size() and Parse.GAME.has_all(covered), "Every game function is covered above")
+
+func events():
+	var w = Store.blank()
+	w.props.altar = {"name":"Altar","zone":"main","kind":"console","pos":[0,3]}
+	var state = play("on use altar:\n\tset_hp(55)", w)
+	var error = state.interact("altar")
+	check(error == "" and state.data.hp == 55, "Using a plain prop runs its on use handler · " + error)
+	state = play("var falls = 0\non key \"1\":\n\tset_hp(0)\non key \"2\":\n\tset_hp(0)\non fall:\n\tfalls += 1\n\tif falls == 1:\n\t\tset_hp(30)\n\telse:\n\t\tset_hp(0)")
+	state.run_scripts([["key","1"]])
+	check(state.data.hp == 30 and state.data.scripts.probe.falls == 1, "set_hp(0) runs on fall, which can bring the player back")
+	state.run_scripts([["key","2"]])
+	check(state.script_error == "" and state.data.hp == 0 and state.data.scripts.probe.falls == 2, "set_hp(0) inside on fall does not run on fall again")
+	w = Store.blank()
+	w.zones.camp = {"name":"Camp","style":"empty"}
+	w.goals = {"trip":{"name":"Trip","steps":[{"on":"enter","target":"camp","label":"Arrive"}],"effects":{"flags":{"arrived":true}}}}
+	state = play("var greeted = false\non key \"1\":\n\tmove_to(\"camp\", 0, 0)\non enter camp:\n\tgreeted = true", w)
+	state.run_scripts([["key","1"]])
+	check(state.data.zone == "camp" and state.data.goals.trip == 1 and state.data.flags.get("arrived", false) and state.data.scripts.probe.greeted, "move_to into another zone runs goal steps and on enter")
+	state = play("on key \"1\":\n\tmove_to(\"camp\", 0, 0)\non enter camp:\n\tmove_to(\"main\", 0, 0)\non enter main:\n\tmove_to(\"camp\", 0, 0)", w)
+	error = state.run_scripts([["key","1"]])
+	check(error.contains("steps") and state.data.zone == "main", "Moves that bounce between zones stop at the step limit · " + error)
+	state = play("var count = 0\non key \"1\":\n\tcount += 1")
+	var snapshot = state.data
+	state.data = snapshot.duplicate()
+	state.run_scripts([["key","1"]])
+	check(state.data.scripts.probe.count == 1 and snapshot.scripts.probe.count == 0, "A handler leaves an earlier snapshot's variables alone")
+	w = Store.blank()
+	w.actors.guard = {"name":"Guard","zone":"main","pos":[2,0]}
+	w.props.bell = {"name":"Bell","zone":"main","kind":"console","pos":[0,3]}
+	w.goals = {"talk":{"name":"Talk","steps":[{"on":"talk","target":"guard","label":"Talk"}]},
+		"ring":{"name":"Ring","steps":[{"on":"interact","target":"bell","label":"Ring"}]}}
+	w.scripts = {"probe":{"name":"Probe","source":"var names = []\non talk guard:\n\tsay(names[0])"}}
+	var report = Explorer.explore(w)
+	check(report.paths.has("goal.ring") and not report.paths.has("goal.talk"), "A script error fails only its own route · " + str(report.lines))
+
+# Values are only numbers, booleans, text, lists and dictionaries, and only
+# declared variables reach a save.
+func values():
+	var state = play("var seen = [\"a\"]\nvar found = []\non start:\n\tif \"b\" not in seen:\n\t\tfound = [\"b\" not in seen, \"a\" not in seen, \"k\" not in {\"k\": 1}, not \"a\" in seen]")
+	check(state.script_error == "" and state.data.scripts.probe.found == [true, false, false, false], "x not in y means not (x in y) · " + state.script_error + str(state.data.scripts.probe))
+	var w = Store.blank()
+	w.items.coin = {"name":"Coin","kind":"key"}
+	state = play("var counts = [0, 0, 0, 0]\nvar picks = 0\nfunc pick():\n\tgive(\"coin\", 1)\n\tpicks += 1\n\treturn picks\non start:\n\tcounts[pick()] += 5", w)
+	var probe = state.data.scripts.probe
+	check(state.script_error == "" and probe.picks == 1 and probe.counts == [0.0, 5.0, 0.0, 0.0] and state.data.inventory.coin == 1, "+= on an entry runs its key once and changes the entry it read · " + state.script_error + str(probe) + str(state.data.inventory))
+	state = play("func first():\n\tpass\non start:\n\tvar x = first()")
+	check(state.script_error.contains("line 4: first returns no value"), "Using a function without a result stops · " + state.script_error)
+	state = play("on start:\n\tvar x = say(\"hi\")")
+	check(state.script_error.contains("say returns no value"), "Using a game function without a result stops · " + state.script_error)
+	state = play("var n = 0\non start:\n\tif n > 0:\n\t\tvar msg = \"x\"\n\telse:\n\t\tmsg = \"y\"\n\t\tn = 1")
+	check(state.script_error == "" and state.data.scripts.probe == {"n":1.0} and state._valid_data(state.data), "A name set without var stays local and the game still saves · " + str(state.data.scripts))
+	var source = "var party = {\"Mara\": true, \"Ilo\": true, \"Bren\": true}\nvar order = []\non key \"1\":\n\torder = []\n\tfor name in party:\n\t\torder += [name]"
+	state = play(source)
+	var path = "user://script-order-%d.json" % Time.get_ticks_usec()
+	check(state.save_game(path) == "", "Save a dictionary")
+	var loaded = play(source)
+	check(loaded.load_game(path) == "", "Load the dictionary")
+	state.run_scripts([["key","1"]])
+	loaded.run_scripts([["key","1"]])
+	check(state.data.scripts.probe.order == ["Bren", "Ilo", "Mara"] and loaded.data.scripts.probe.order == state.data.scripts.probe.order, "A dictionary loop walks sorted keys before and after a load · " + str(loaded.data.scripts.probe.order))
+	for file in [path, path + ".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+func world_checks():
+	var w = Store.blank()
+	w.scripts = {"thief":{"name":"Thief","source":"on start:\n\tOS.execute(\"rm\", [])"}}
+	var verdict = Store.verify(w)
+	check(verdict.get("error","").contains("scripts.thief.source Line 2"), "The world check rejects an escaping script · " + str(verdict.get("error","")))
+	w.scripts = {"door":{"name":"Door","source":"on use missing_lever:\n\tsay(\"Click\")"}}
+	check(Store.verify(w).get("error","").contains("missing props.missing_lever"), "A handler must name an existing record")
+	w.scripts = {"healer":{"name":"Healer","source":"on start:\n\tgive(\"healing_potion\", 1)\n\tif defeated(\"ghost\"):\n\t\tmove_to(\"crypt\", 0, 0)"}}
+	var error = Store.verify(w).get("error","")
+	check(error.contains("missing items.healing_potion") and error.contains("missing enemies.ghost") and error.contains("missing zones.crypt"), "Record IDs written in game calls must exist · " + error)
+	var plan = {"ops":[{"op":"put","table":"scripts","id":"clock","value":{"name":"Clock","source":"on start:\n\tstatus(\"Day 1\")"}}]}
+	var applied = Store.apply(Store.blank(), plan)
+	check(applied.has("world") and applied.world.scripts.clock.name == "Clock", "A put adds the scripts table")
+	var state = State.new()
+	state.reset(applied.world)
+	check(state.data.script_status == "Day 1", "Ran on start")
+
+# The interpreter source never gains a way from a script name to the engine.
+func tripwire():
+	const FORBIDDEN = [".call(", "callv", "Expression", "load(", "str_to_var", "bytes_to_var", "GDScript.", "ClassDB",
+		"Engine", "OS.", "FileAccess", "DirAccess", "HTTP", "get_tree", "get_node", "Callable", "instantiate", "JavaScript",
+		"ResourceLoader", "set_script", ".set(", "emit_signal", "connect(", "Object", "Node"]
+	const ALLOWED = ['preload("res://runtime/script_parse.gd")', 'preload("res://runtime/settings.gd")', 'preload("res://runtime/script_helpers.gd")']
+	for path in ["res://runtime/script_parse.gd", "res://runtime/script_run.gd", "res://runtime/script_helpers.gd"]:
+		var lines = FileAccess.get_file_as_string(path).split("\n")
+		var found = []
+		for i in lines.size():
+			var code = lines[i].get_slice("#", 0)
+			for allowed in ALLOWED: code = code.replace(allowed, "")
+			for word in FORBIDDEN:
+				if code.contains(word): found.append("%d %s" % [i+1, word])
+		check(found.is_empty(), path.get_file() + " names no engine API · " + ", ".join(found))

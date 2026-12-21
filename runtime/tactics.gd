@@ -184,10 +184,9 @@ func _trace(g,shot:Dictionary,endpoint:Vector3)->bool:
 	var end:Vector3=endpoint if hit.is_empty() else hit.position
 	if shot.hostile:
 		if not hit.is_empty() and hit.collider==g.player:
-			var prev=g.state.data.hp
-			g.state.hurt(shot.power)
+			var dealt=g.state.hurt(shot.power)
 			g.fx.cue("hurt")
-			g.hud.damage(prev-g.state.data.hp)
+			g.hud.damage(dealt)
 			counters.hostile_hits+=1
 			if g.state.data.hp<=0: g.open_panel("death")
 		shot.pos=end

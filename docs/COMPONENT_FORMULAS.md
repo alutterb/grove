@@ -50,7 +50,7 @@ A divisor with magnitude below `1e-8` gives 0 for division or modulo. The same t
 
 ## How the two targets work
 
-[The compiler](../runtime/component_formula.gd) parses each expression and emits GDScript for behavior or Godot shader code for appearance. It records the variables read. Unknown names or functions, object access, strings, loops, assignments inside an expression and multiple statements are rejected. There is no generic script evaluator.
+[The compiler](../runtime/component_formula.gd) parses each expression and emits GDScript for behavior or Godot shader code for appearance. It records the variables read. Unknown names or functions, object access, strings, loops, assignments inside an expression and multiple statements are rejected. The component compiler is not a generic script evaluator. [Game scripts](SCRIPTS.md) run in a separate interpreter.
 
 Only engine code supplies symbol bindings. Each binding maps a known name to a trusted numeric expression in the target language. Never fill that map with user-supplied source. Include `helpers()` once above generated GDScript methods or `helpers(true)` once above generated shader functions. The same formula can use different engine-owned bindings in the two targets.
 

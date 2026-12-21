@@ -68,6 +68,7 @@ var facing_id := ""
 var _heading := 0.0
 var _pitch := 0.0
 var _pending_action := ""
+var _script_clock := 0.0
 var _grace := 0.0
 var _intro := 0.0
 var _last_step := 0
@@ -214,9 +215,11 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 			if step.on == "interact":
 				_triggers[step.target] = true
 	state.reset(w, fingerprint)
-	if state.component_error:
-		_world_error(state.component_error)
+	var stopped = state.component_error if state.component_error else state.script_error
+	if stopped:
+		_world_error(stopped)
 		return
+	for id in state.scripts.used: _triggers[id] = true
 	saves.reset(state,save_prefix)
 	hud.language=Locales.current(w)
 	hud.languages=Locales.available(w)
@@ -546,6 +549,10 @@ func _input(event: InputEvent) -> void:
 			tactics.start_reload(self)
 		elif key == KEY_SPACE and _enabled("combat"):
 			_pending_action = "attack"
+		elif event.physical_keycode not in [KEY_W, KEY_A, KEY_S, KEY_D] and ((key >= KEY_1 and key <= KEY_9) or (key >= KEY_A and key <= KEY_Z)) and state.scripts.keys.has(String.chr(key).to_lower()):
+			state.run_scripts([["key", String.chr(key).to_lower()]])
+			_after_scripts()
+			_update_header()
 		else:
 			return
 	elif panel == "dialogue" and key == KEY_T and not station.is_empty():
@@ -602,8 +609,35 @@ func _advance_components(dt: float) -> void:
 	state.components.sync_visuals(data, props)
 	if flags != data.flags: _update_header()
 
+# Script ticks run 20 times a second. Handlers that ran during the last
+# frame's interaction also land here before the player moves again.
+func _advance_scripts(dt: float) -> void:
+	_script_clock += dt
+	while _script_clock + 1e-9 >= State.COMPONENT_STEP and not state.script_error:
+		_script_clock = maxf(0.0, _script_clock - State.COMPONENT_STEP)
+		state.run_scripts([["tick"]], State.COMPONENT_STEP)
+	_after_scripts()
+
+# A script may stop with an error, move the player, end their health or
+# leave a message.
+func _after_scripts() -> void:
+	if state.script_error:
+		_world_error(state.script_error)
+		return
+	var lines = state.scripts.take_messages()
+	if lines: hud.tell("\n".join(lines.slice(-3)), 3.5)
+	if state.scripts.moved:
+		state.scripts.moved = false
+		rebuild_zone()
+	if state.data.hp <= 0:
+		open_panel("death")
+	hud.field.queue_redraw()
+
 func _physics_process(dt: float) -> void:
 	if not _active:
+		return
+	if state.script_error:
+		_world_error(state.script_error)
 		return
 	if _pages:
 		_pages.tick(state.data.zone, Vector2(player.position.x, player.position.z))
@@ -629,6 +663,9 @@ func _physics_process(dt: float) -> void:
 	_intro = maxf(0, _intro - dt)
 	_grace = maxf(0, _grace - dt)
 	attack_clock = maxf(0, attack_clock - dt)
+	if state.data.has("scripts"):
+		_advance_scripts(dt)
+		if not _active or panel != "": return
 	_move(dt)
 	if state.data.has("components"):
 		_advance_components(dt)
@@ -796,10 +833,9 @@ func _life(dt: float) -> void:
 				moving = true
 			elif cd <= 0 and _grace <= 0:
 				cd = 1.3
-				var previous = state.data.hp
-				state.hurt(int(def.get("damage", 10)))
+				var dealt = state.hurt(int(def.get("damage", 10)))
 				fx.cue("hurt")
-				hud.damage(previous - state.data.hp)
+				hud.damage(dealt)
 				if state.data.hp <= 0:
 					open_panel("death")
 					return
@@ -1089,7 +1125,7 @@ func interact_id(id: String, table: String = "") -> void:
 			_log_entry = note
 			open_panel("note")
 		elif state.data.talk == "":
-			var advanced = bound or before != state.data.get("goals", {}) or timers != state.data.get("timers",{}) or memories != state.data.get("memories",{})
+			var advanced = bound or state.scripts.used.has(id) or before != state.data.get("goals", {}) or timers != state.data.get("timers",{}) or memories != state.data.get("memories",{})
 			hud.tell(def.name + ("   /   Activated" if advanced else "   /   No change"), 1.6)
 			fx.cue("confirm" if advanced else "locked")
 	if is_station: station = {"table":table,"id":id}
@@ -1294,6 +1330,8 @@ func quickload(path: String = SLOT) -> String:
 	if partition_error: return partition_error
 	var err = state.load_game(path)
 	if err == "":
+		state.scripts.take_messages()
+		state.scripts.moved = false
 		_goal = ""
 		_pin = ""
 		saves.reset(state,save_prefix)
