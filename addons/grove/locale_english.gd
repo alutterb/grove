@@ -14,12 +14,7 @@ static func _find_variant(c,variants:Array,raw:String) -> int:
 	return -1
 
 static func _edit(c,ref:Dictionary,key:String,value:Variant):
-	var line:Dictionary=c._get_record(ref).duplicate()
-	if value==null: line.erase(key)
-	else: line[key]=value
-	var issue=Locales.validate_line(line)
-	if issue: c._fail(issue)
-	else: c._patch(ref,{key:value})
+	c._patch(ref,{key:value})
 
 static func _translate(c,m:RegExMatch):
 	var ref=c._find(["dialogue"],m.get_string(4))
@@ -57,9 +52,7 @@ static func parse(c,s:String) -> bool:
 		var setting={"source language":"source","dialogue audio":"audio"}.get(m.get_string(1).to_lower(),"locale")
 		var next=c.draft.get("localization",{}).duplicate()
 		next[setting]=m.get_string(2).to_lower() if setting=="audio" else _code(m.get_string(2))
-		var issue=Locales.validate(next)
-		if issue: c._fail(issue)
-		else: c._project({"localization":next})
+		c._project({"localization":next})
 		return true
 	if c._match("reset (?:the )?locali[sz]ation",s):
 		c._project({"localization":null})

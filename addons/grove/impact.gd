@@ -248,10 +248,9 @@ func build(w:Dictionary)->String:
 	_names.clear()
 	_out.clear()
 	var check=Graph.new()
-	check._scan(w,true)
-	if check._issues:
-		_issue=check._issues[0]
-		return _issue
+	var problems=Graph.errors(w)
+	if problems: return problems[0]
+	check._scan(w)
 	for group in w:
 		if group not in Graph.TABLES and group not in ["lore","memory","components","bindings"]:_nodes["project."+group]=true
 	for table in Graph.TABLES:

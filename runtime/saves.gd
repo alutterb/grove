@@ -3,44 +3,10 @@ extends RefCounted
 ## Slot paths depend on campaign lineage and index. Labels are display text.
 const Migration = preload("res://runtime/migration.gd")
 const Defaults = {"slots":[], "autosaves":0, "interval":0, "travel":false}
-const MAX_SLOTS = 6
 
 var _cfg = Defaults
 var _elapsed := 0.0
 var _prefix := ""
-
-static func _integer(n: Variant, limit: int) -> bool:
-	return (n is int or n is float) and is_finite(n) and n >= 0 and n <= limit and n == floor(n)
-
-static func validate(w: Dictionary, out) -> void:
-	if not w.has("saves"): return
-	var spec = w.saves
-	if not spec is Dictionary or not Defaults.has_all(spec.keys()):
-		out.append("saves accepts slots, autosaves, interval and travel.")
-		return
-	var labels = spec.get("slots", [])
-	if not labels is Array or labels.size() > MAX_SLOTS:
-		out.append("saves.slots accepts up to six names.")
-	else:
-		var names = {}
-		for label in labels:
-			if not label is String or label.is_empty() or label.length() > 32 or label.strip_edges() != label or label.strip_escapes() != label:
-				out.append("Use 1–32 visible characters for each save name.")
-			elif names.has(label.to_lower()):
-				out.append("Save names must be distinct.")
-			else:
-				names[label.to_lower()] = true
-	var n = spec.get("autosaves", 0)
-	var period = spec.get("interval", 0)
-	var travel = spec.get("travel", false)
-	if not _integer(n, MAX_SLOTS):
-		out.append("saves.autosaves must be a whole number from 0 to 6.")
-	elif not _integer(period, 3600) or (period > 0 and period < 5):
-		out.append("saves.interval must be zero or 5–3600 whole seconds.")
-	elif not travel is bool:
-		out.append("saves.travel must be true or false.")
-	elif n == 0 and (period > 0 or travel):
-		out.append("Choose an autosave count before enabling automatic saves.")
 
 static func config(w: Dictionary) -> Dictionary:
 	var cfg = Defaults.duplicate(true)
@@ -77,6 +43,7 @@ func next_auto(state) -> String:
 		var primary = state.inspect_save(candidate)
 		if primary.get("foreign", false): continue
 		var stamp = primary.get("stamp", 0)
+		if stamp==0: return candidate
 		if stamp < oldest:
 			oldest = stamp
 			path = candidate
@@ -87,7 +54,19 @@ func rows(state) -> Array:
 	var autos = []
 	for automatic in [false, true]:
 		var total = int(_cfg.autosaves) if automatic else _cfg.slots.size()
-		for i in total:
+		# Avoid probing millions of empty slots. For a large rotation,
+		# enumerate the files actually present, including backups.
+		var indices=[]
+		if automatic and total>1024:
+			var prefix=_prefix.get_file()+"auto"
+			var found={}
+			for file in DirAccess.get_files_at(_prefix.get_base_dir()):
+				if not file.begins_with(prefix): continue
+				var index=file.trim_prefix(prefix).get_slice(".",0).to_int()-1
+				if index>=0 and index<total: found[index]=true
+			indices=found.keys()
+		else: indices=range(total)
+		for i in indices:
 			var path = _path(i, automatic)
 			var label = "Autosave %d" % (i+1) if automatic else _cfg.slots[i]
 			var primary = state.inspect_save(path)

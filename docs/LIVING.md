@@ -53,13 +53,13 @@ A destination changes where the actor walks and what activity is recorded. “Te
 | --- | --- |
 | `Enable simulation` | Opt into the clock and actor simulation. Defaults include navigation and daylight. Older worlds retain their original behavior until opted in. |
 | `Start the clock at 06:30` | Initial game time, default 08:00. Use 00:00–23:59, `7:45 pm`, `noon` or `midnight`. The setting applies to a new run. |
-| `Set clock rate to 0.5 minutes per second` | Game minutes per real second, from 0 to 60. Default 1. |
+| `Set clock rate to 0.5 minutes per second` | Game minutes per real second. Default 1. |
 | `Freeze time` | Set the clock rate to 0. Actors can still move and react. Set a positive rate to advance time again. |
 | `Disable daylight` | Keep lighting independent of the clock. `Enable daylight` restores the cycle. |
 | `Disable navigation` | Skip ordinary prop avoidance. Portal conditions still apply. `Enable navigation` restores obstacle routing. |
-| `Set clearance to 0.6 meters` | Obstacle margin, 0.4–1.5 meters. Default 0.45. Larger margins can block narrow doors. |
-| `Update offscreen actors every 2 seconds` | Inactive update interval, 0.1–10 real seconds. Default 1. Inactive actors can travel through open portals. |
-| `Set Ada's speed to 2 m/s` | 0.1–8 meters per real second. `Reset Ada's speed` restores the default of 1.12. |
+| `Set clearance to 0.6 meters` | Obstacle margin in meters. Default 0.45. |
+| `Update offscreen actors every 2 seconds` | Time between inactive updates. Default 1 second. |
+| `Set Ada's speed to 2 m/s` | Walking speed. Default 1.12 meters per second. |
 | `Disable simulation` | Clear global simulation settings, including streaming. Actor routines and faction rules stay on their records. Re-enable and restore any custom settings to run them again. |
 
 Changing simulation controls, adding a stop or reaction, or setting actor speed opts into simulation. Use **Preview** to check global changes when working in a previously static scene. A command such as `Disable daylight` on a fresh world also creates the simulation settings. For a completely static project, omit those commands. Individual switches preserve other settings. Combine names as in `Turn off navigation, daylight and factions`.
@@ -79,7 +79,7 @@ Changing simulation controls, adding a stop or reaction, or setting actor speed 
 | `Clear Ada's reaction` | Remove the override. |
 | `Set its speed to 2 m/s` | Apply to the selected actor. `At noon send her to (4, -3) to rest` also follows the current selection. |
 
-Each actor supports up to 24 distinct daily start times. Activity labels take 1–80 characters. A matching reaction takes priority over the most recent stop, then a patrol, then the starting position. A reaction uses one Boolean flag with an ID such as `alarm` or `gate_open`. Clearing the flag resumes whichever stop is current. An actor needs time to walk and an open route through any intervening doors. Add a return portal when a trip goes both ways. Actors use X and Z coordinates. On sculpted terrain, navigation accounts for the walking slope limit and the controller follows surface elevation. See [Navigation tiles](NAV_TILES.md) for wall clearance and route limits. Test the actual journey in Play, especially after moving obstacles or changing locks. A successful logic preview alone cannot guarantee arrival at a particular minute.
+A matching reaction takes priority over the most recent stop, then a patrol, then the starting position. A reaction uses one Boolean flag with an ID such as `alarm` or `gate_open`. Clearing the flag resumes whichever stop is current. An actor needs time to walk and an open route through any intervening doors. Add a return portal when a trip goes both ways. Actors use X and Z coordinates. On sculpted terrain, navigation accounts for the walking slope limit and the controller follows surface elevation. See [Navigation tiles](NAV_TILES.md) for wall clearance and route limits. Test the actual journey in Play, especially after moving obstacles or changing locks. A successful logic preview alone cannot guarantee arrival at a particular minute.
 
 ## Stream a larger scene
 
@@ -88,11 +88,11 @@ Set the extent **before** placing anything beyond ±45 meters. Coordinates are c
 | Request | Meaning and limits |
 | --- | --- |
 | `Enable streaming` | Activate cell loading in every zone. Default off. |
-| `Set cell size to 16 meters` | Integer side length, 8–64 meters. Default 16. |
-| `Set active radius to 1 cell` | 1–4 square rings around the player’s cell. Radius 1 gives a 3 × 3 area. Default 1. |
-| `Prefetch 2 rings` | Total radius for advance preparation, 1–6. At least the active radius. Default 2. |
-| `Load 6 models per frame` | Budget for new models after initial loading, 1–128. Default 6. |
-| `Set world extent to 128 meters` | Integer distance from center on each axis, 45–1,024 meters. Default 45. At 128 the valid coordinates run from −128 to +128. |
+| `Set cell size to 16 meters` | Side length in meters. Default 16. |
+| `Set active radius to 1 cell` | Square rings around the player’s cell. Default 1. |
+| `Prefetch 2 rings` | Radius for advance preparation. Default 2. |
+| `Load 6 models per frame` | Models loaded per frame. Default 6. |
+| `Set world extent to 128 meters` | Distance from the center on each axis. Default 45 meters. |
 | `Disable streaming` | Retain the tuning and return to ±45 meters. Move outlying positions, arrivals, patrols and stops back inside the bounds first. |
 
 Editing stream settings turns on streaming unless you previously disabled it explicitly. With streaming already disabled, use `Enable streaming` to activate the saved values. Larger rings keep more models active and can increase work per frame. The load budget does not guarantee a frame rate or a memory ceiling.

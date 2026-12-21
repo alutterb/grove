@@ -92,7 +92,7 @@ func _trial():
 		var updated=edit(switch.world,"Remove test 2 from Relay.")
 		expect(updated.has("world") and updated.world.components.relay.tests.size()==2 and updated.world.components.relay.tests[1].flags.unlocked==1,"Remove a test without rewriting the others")
 	var deliberate=edit(w,"Set parameter goal of Tuner to 5.")
-	expect(deliberate.has("error") and deliberate.error.contains("flag_open"),"Failed test leaves the draft unapplied")
+	expect(deliberate.has("world"),"Failed test leaves the edit in place")
 	var repair=edit(w,"""Set parameter goal of Tuner to 5.
 Remove test 1 from Tuner.
 Test Tuner after 3 uses expect flag_open=0.

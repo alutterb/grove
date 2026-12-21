@@ -51,7 +51,7 @@ For freer phrasing, enable a local model and use **AI team** or choose the [Terr
 
 ## When a route fails
 
-Check the spawn point, door clearance and any objects blocking the entrance. A pad must cover the full footprint with room for interpolation. If its edge is too steep, widen the transition with a broader hill or reduce the rise. An abstract goal can be reachable in a logic preview even when a physical approach is blocked.
+Check the spawn point, door clearance and any objects blocking the entrance. For a level approach, extend the pad over the full footprint with room for interpolation. If its edge is too steep, widen the transition with a broader hill or reduce the rise. An abstract goal can be reachable in a logic preview even when a physical approach is blocked.
 
 Grove currently supports one elevation for each horizontal position, single-story rectangular buildings and one optional divider per building. There are no stacked floors, caves or stairs. Vegetation and distant scenery are decorative. The entire terrain surface is prepared when its zone opens. A large scene may pause there even if objects stream smoothly afterward.
 

@@ -7,7 +7,7 @@ const Store = preload("res://addons/grove/workspace.gd")
 const Bake = preload("res://addons/grove/bake.gd")
 const TextureBake=preload("res://addons/grove/texture_bake.gd")
 const SceneArt=preload("res://runtime/scene_art.gd")
-const CONTENT = ["runtime/altitude.gd","runtime/floor_routes.gd","runtime/floor_clearance.gd","runtime/levels.gd","runtime/landings.gd","runtime/component_shader.gd","runtime/component_formula.gd","runtime/components.gd","runtime/script_parse.gd","runtime/script_run.gd","runtime/script_helpers.gd","runtime/partitions.gd","runtime/page_cache.gd","main.tscn", "addons/grove/graph.gd", "runtime/game.gd", "runtime/hud.gd",
+const CONTENT = ["runtime/playable.gd","runtime/altitude.gd","runtime/floor_routes.gd","runtime/floor_clearance.gd","runtime/levels.gd","runtime/landings.gd","runtime/component_shader.gd","runtime/component_formula.gd","runtime/components.gd","runtime/script_parse.gd","runtime/script_run.gd","runtime/script_helpers.gd","runtime/partitions.gd","runtime/page_cache.gd","main.tscn", "addons/grove/graph.gd", "runtime/game.gd", "runtime/hud.gd",
 	"runtime/texture_stream.gd", "runtime/texture_tile.gd", "runtime/texture_jobs.gd", "runtime/texture_atlas.gd", "runtime/texture_atlas.gdshader",
 	"runtime/terrain.gd", "runtime/terrain.gdshader", "runtime/architecture.gd", "runtime/lod.gd",
 	"runtime/art.gd", "runtime/art_sky.gdshader", "runtime/art_soil.gdshader",
@@ -88,7 +88,8 @@ static func _add_scenes(world:Dictionary,pack:PCKPacker)->String:
 	var done={}
 	for id in world.props:
 		var mesh=world.props[id].get("mesh",{})
-		if mesh.get("profile")!="scene" or done.has(mesh.sha256): continue
+		if not mesh is Dictionary or mesh.get("profile")!="scene": continue
+		if preload("res://runtime/forge.gd").validate(mesh) or done.has(mesh.sha256): continue
 		var art=SceneArt.instance(mesh)
 		if art.has("error"): return "props.%s: %s"%[id,art.error]
 		art.node.free()

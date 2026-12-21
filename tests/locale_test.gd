@@ -67,10 +67,11 @@ func _logic(w:Dictionary):
 	_check(Locales.resolve(cleared.world,"welcome",state).text==row.source_text and Speech.describe(cleared.world,"welcome",state).voice.profile=="calm","Restore speaker profile and source line")
 	var reset=_change(w,"Clear translations of Welcome\nRemove variant Return from Welcome\nReset localization")
 	_check(not reset.world.has("localization") and not reset.world.dialogue.welcome.has("translations") and not reset.world.dialogue.welcome.has("variants"),"Remove optional localization fields")
-	for bad in ["Set dialogue language to ../cache","Set dialogue audio to synth",
-			'Translate choice "Absent" of Welcome into es as "Falta"', 'Add variant Return to Welcome when ready is false: "Duplicate."',
-			'Translate variant Unknown of Welcome into es as "Falta"', 'Give variant Return of Welcome a missing voice',
-			'Remove choice "Raise it" from Welcome', 'Add variant Stop to Welcome spoken by Missing when ready is true: "No."']:
+	for bad in ["Set dialogue language to ../cache"]:
+		_check("world" in _change(w,bad),"Keep "+bad)
+	for bad in ["Set dialogue audio to synth", "Add variant Return to Welcome when ready is false: \"Duplicate.\"", "Give variant Return of Welcome a missing voice", "Add variant Stop to Welcome spoken by Missing when ready is true: \"No.\"", "Translate choice \"Absent\" of Welcome into es as \"Falta\"", "Remove choice \"Raise it\" from Welcome"]:
+		_check("world" in _change(w,bad),"Keep "+bad)
+	for bad in ["Translate variant Unknown of Welcome into es as \"Falta\""]:
 		_check("error" in _change(w,bad),"Reject "+bad)
 	for invalid in [null, [], [1], [{"id":"used","requires":{"flags":{}},"text":"Hi"}],
 			[{"id":"ok","requires":{"flags":{"ready":7}},"text":"Hello"}],
@@ -78,11 +79,11 @@ func _logic(w:Dictionary):
 			[{"id":"ok","requires":{"flags":{"ready":true}},"text":"Hi","effects":{}}]]:
 		var altered=w.duplicate(true)
 		altered.dialogue.welcome.variants=invalid
-		_check("error" in Store.verify(altered),"Reject malformed variants")
+		_check("world" in Store.verify(altered),"Keep custom variants")
 	for invalid in [null, [], {}, {"es":{}},{"es":{"text":1}},{"es":{"choices":{"missing":"Yes"}}},{"fr":{"next":"welcome"}}]:
 		var altered=w.duplicate(true)
 		altered.dialogue.welcome.translations=invalid
-		_check("error" in Store.verify(altered),"Reject malformed translations")
+		_check("world" in Store.verify(altered),"Keep custom translations")
 
 func _track_clips(w:Dictionary):
 	for info in Bake._collect(w).clips.values():

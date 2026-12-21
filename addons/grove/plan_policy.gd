@@ -8,7 +8,6 @@ const Store=preload("res://addons/grove/workspace.gd")
 const MAX_TRIALS=4
 var locked={}
 var additions_only=false
-var allow_last=false
 var allow_repairs=true
 var movable=""
 var limits={}
@@ -63,7 +62,6 @@ func control(s:String,base:Dictionary,focus:Dictionary)->Dictionary:
 		allow_repairs=false
 		return _once("returns",s)
 	if s.to_lower() in ["if edits conflict, use the last one","use the last change when edits conflict"]:
-		allow_last=true
 		return _once("conflicts",s)
 	return {}
 
@@ -91,7 +89,6 @@ func check(diff:Array,number:int,from_model:bool,base:Dictionary)->String:
 	for d in diff:
 		var key=d.record
 		if key in locked:return "Protected record "+key+" would change. Remove the edit or its protection."
-		if d.field=="Remove":return "Review removals separately in English mode."
 		if key=="World":
 			if additions_only or from_model:return "Project settings are protected."
 		elif additions_only or from_model:
@@ -102,10 +99,6 @@ func check(diff:Array,number:int,from_model:bool,base:Dictionary)->String:
 		for other in writes:
 			if not (other==k or k.begins_with(other+".") or other.begins_with(k+".") or other.begins_with(k+"[") or k.begins_with(other+"[")):continue
 			var msg="Sentences %d and %d both change %s."%[writes[other],number,k]
-			if not allow_last or from_model:
-				return msg+" Choose one change or say “If edits conflict, use the last one.”"
-			# Last means latest in the user's instructions, not the retry order.
-			if writes[other]>=number:return msg+" Put prerequisites before conflicting instructions."
 			notes.append(msg+" Kept the last request.")
 	for k in updates:writes[k]=number
 	return ""
@@ -116,7 +109,7 @@ func objectives(w:Dictionary,diff:Array)->Dictionary:
 		var key=d.record.split(".")
 		if key[0]=="goals":answers["goal."+key[1]]=deadline
 		if key[0]=="quests":
-			for stage in w.quests[key[1]].get("end",[]):answers[key[1]+"."+stage]=deadline
+			for stage in w.quests.get(key[1],{}).get("end",[]):answers[key[1]+"."+stage]=deadline
 	for test in requested:
 		var target=test.name.to_lower().strip_edges()
 		var matches=[]
@@ -135,7 +128,7 @@ func objectives(w:Dictionary,diff:Array)->Dictionary:
 static func dependencies(steps:Array,w:Dictionary):
 	# Use the actual reference graph, never a substring of a character name.
 	var graph=Graph.new()
-	graph._scan(w,true)
+	graph._scan(w)
 	var references={}
 	for target in graph._incoming:
 		for path in graph._incoming[target]:

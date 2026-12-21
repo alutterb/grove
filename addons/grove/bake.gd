@@ -3,7 +3,6 @@ extends RefCounted
 ## Editor-only. Render offline, keep an immutable cache and export only clips
 ## referenced by the selected design. The pack never needs a local synthesizer.
 const Speech = preload("res://runtime/speech.gd")
-const Locales = preload("res://runtime/locales.gd")
 const Phones = preload("res://runtime/phonemes.gd")
 const ALIGN = "res://tools/voice/align.py"
 const MAX_TOTAL := 256 * 1024 * 1024
@@ -11,22 +10,17 @@ const MAX_TOTAL := 256 * 1024 * 1024
 static func _collect(world:Dictionary) -> Dictionary:
 	var needed := {}
 	var count := 0
-	var settings := Locales.validate(world.get("localization",{}))
-	if settings: return {"error":settings}
-	for actor in world.actors:
-		if world.actors[actor].has("voice"):
-			var issue := Speech.validate(world.actors[actor].voice)
-			if issue: return {"error": "actors." + str(actor) + " · " + issue}
+	world=world.duplicate()
+	world.dialogue=world.dialogue.duplicate(true)
 	for id in world.dialogue:
 		var node:Dictionary=world.dialogue[id]
-		var issue:=Locales.validate_line(node)
-		if issue: return {"error":"dialogue."+str(id)+" · "+issue}
+		preload("res://runtime/playable.gd").dialogue(node)
 		# Export branches even if their conditions are false at startup.
 		for index in range(-1,node.get("variants",[]).size()):
 			var info := Speech.recording(world,id,index)
 			if info.is_empty(): continue
 			count+=1
-			info.id=str(id) + ("/"+node.variants[index].id if index>=0 else "")
+			info.id=str(id) + ("/"+str(node.variants[index].get("id",index)) if index>=0 else "")
 			needed[info.key]=info
 	return {"clips":needed, "lines":count}
 

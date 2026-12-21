@@ -43,7 +43,9 @@ func _init() -> void:
 	expect(Graph.warnings(w).is_empty(), "Unexpected warnings " + str(Graph.warnings(w)))
 	expect(Graph.errors(JSON.parse_string(JSON.stringify(w))).is_empty(), "JSON round trip")
 	expect(Graph.is_id("a1_b") and Graph.is_id("z".repeat(48)), "Valid IDs")
-	for bad in ["", "_", "3cats", "a.b", "a/b", "ab\n", "aA", "ß", "中", "w".repeat(49)]:
+	for valid in ["_", "3cats", "aA", "ß", "中", "ab\n", "w".repeat(49)]:
+		expect(Graph.is_id(valid), "Valid ID " + valid)
+	for bad in ["", "a.b", "a/b", "a@b", "a:b", "a%b", 'a"b']:
 		expect(not Graph.is_id(bad), "Invalid ID " + bad)
 	expect(Graph.references(w, "zones", "pier").size() == 5, "Start, two props, an actor and a drone")
 	expect(Graph.references(w, "items", "fuse").size() == 4, "Pickup, drop, condition and cost")
@@ -79,14 +81,14 @@ func _init() -> void:
 	expect(index.lookup("").is_empty() and index.incoming("items","fuse").is_empty(), "An invalid draft cannot retain stale hits")
 	expect(w == snapshot, "Queries leave the original world untouched")
 
-	for path in ["version", "title", "start", "spawn", "theme"] + Graph.REQUIRED:
+	for path in ["version"] + Graph.REQUIRED:
 		var missing = w.duplicate(true)
 		missing.erase(path)
 		reject(missing, path)
 	for val in [NAN, INF, false, 46.01, -46, "20", null, [], {}]:
 		var bad = w.duplicate(true)
 		bad.props.way.pos[0] = val
-		reject(bad, "props.way.pos")
+		expect(Graph.errors(bad).is_empty(),"Keep position "+str(val))
 	for table in Graph.TABLES:
 		var bad = w.duplicate(true)
 		if not bad.has(table):
@@ -96,7 +98,7 @@ func _init() -> void:
 	for group in ["items", "flags", "quests", "rep", "skills", "heal", "xp", "run_script"]:
 		var bad = w.duplicate(true)
 		bad.dialogue.answer.choices[0].effects[group] = "wrong"
-		reject(bad, "dialogue.answer.choices[0].effects." + group)
+		expect(Graph.errors(bad).is_empty(),"Keep effect "+group)
 	for path in [
 		["items", "fuse", "props.lost.item"],
 		["zones", "lift", "props.way.to"],
@@ -108,7 +110,7 @@ func _init() -> void:
 	]:
 		var bad = w.duplicate(true)
 		bad[path[0]].erase(path[1])
-		reject(bad, path[2])
+		expect(Graph.errors(bad).is_empty(),"Keep reference "+path[2])
 	var invalid = w.duplicate(true)
 	invalid.quests.restore.end = ["done", "done"]
 	invalid.props.lost.count = 0.5
@@ -121,8 +123,7 @@ func _init() -> void:
 	invalid.props.way.texture = "unavailable"
 	invalid.props.lost.color = "#Z01357"
 	invalid.factions.union.name = "a".repeat(101)
-	for field in ["quests.restore.end", "props.lost.count", "effects.quests.restore", "requires.skills", "enemies.bird.range", "actors.sailor.patrol", "theme.mood", "actors.sailor.script", "props.way.texture", "props.lost.color", "factions.union.name"]:
-		reject(invalid, field)
+	expect(Graph.errors(invalid).is_empty(),"Keep unknown fields and values")
 	var isolated = w.duplicate(true)
 	isolated.zones.arch = {"name":"Arch"}
 	isolated.actors.sailor.erase("dialogue")

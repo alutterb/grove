@@ -197,7 +197,7 @@ static func read_glb(path:String,credit:String)->Dictionary:
 # Check a Godot scene in this project, pin an exact copy and describe it.
 # Godot parses only the pinned copy, after its text has passed the check.
 static func read_scene(source:String)->Dictionary:
-	if not source.begins_with("res://") or source.get_extension()!="tscn" or source.begins_with(SceneArt.DIRECTORY+"/"):
+	if SceneArt.path_issue({"source":source}):
 		return _error("Choose a .tscn scene inside this project.")
 	var file=SceneArt.read(source)
 	if file.has("error"): return file

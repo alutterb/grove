@@ -28,11 +28,11 @@ Each point is `(radius, height)` as proportions of the profile. The generator re
 | --- | --- |
 | `Shape it into a bell` | Replace the mesh with a fresh recipe. Other presets include vase, urn, bottle, bowl, beacon, column, spire, crystal, lantern and pawn. A chess piece uses the pawn preset. |
 | `Add a fluted column named North at (3, 1)` | Create a prop directly. Colors and the words `fluted` and `twisted` are optional. A plain `Add a lantern` still creates Grove’s original light. |
-| `Set the profile of it to (0.7, 0), (1, 1)` | Specify 2–24 points, radii 0.03–1, strictly increasing heights starting at 0 and ending at 1. |
-| `Set the mesh size of it to (1, 2, 1)` | Width, height and depth each range from 0.1 to 12 m before overall prop scaling. |
-| `Give it 48 sides` | Use 3–64 sides per ring. |
-| `Give it 8 flutes` | Use 0–16 flutes and at least three sides per flute. Set sides first when increasing detail. |
-| `Twist it by -120 degrees` | Set the total twist from base to top, between −360° and 360°. Setting 0 straightens the rings. |
+| `Set the profile of it to (0.7, 0), (1, 1)` | Provide radius and height pairs. |
+| `Set the mesh size of it to (1, 2, 1)` | Set width, height and depth in meters. |
+| `Give it 48 sides` | Set the side count per ring. |
+| `Give it 8 flutes` | Set the number of grooves around each ring. |
+| `Twist it by -120 degrees` | Set total rotation from base to top. |
 | `Clear the mesh of it` | Restore the underlying prop, a box for directly generated shapes. This clears imported geometry and its attribution from this instance. |
 
 The offline grammar supports solid radial meshes, including author-defined profiles. Open vessels, walkable interiors, arbitrary topology and facial or skeletal modeling use other workflows. A dark cap suggests the opening of a vessel. All forged props use a single solid box, so a player cannot walk through a hole in an ornament. Existing pickups, portals and bridges keep their specialized collision behavior and cannot receive a replacement mesh.
@@ -81,7 +81,7 @@ After Godot loads the copy, Grove checks Godot's own record of the scene and ref
 - any node other than `Node3D` or `MeshInstance3D`, including lights, physics bodies, sounds and particles;
 - scripts, instanced scenes and signal connections.
 
-Grove refuses a scene with no mesh, more than 8,192 triangles, more than 8 MiB or a side longer than 12 m. A side shorter than 0.1 m counts as 0.1 m. A scene cannot take a shader finish or distance detail, because Godot owns its materials. Grove runs the same checks when you attach a scene, each time Stage or the game loads one, and when it builds a pack. Prompts and model requests see the prop's mesh record without its source path.
+Grove refuses a scene with no mesh, more than 8,192 triangles or more than 8 MiB. Grove measures each side as at least 0.1 m so a flat scene can be resized. A scene cannot take a shader finish or distance detail, because Godot owns its materials. Grove runs the same checks when you attach a scene, each time Stage or the game loads one, and when it builds a pack. Prompts and model requests see the prop's mesh record without its source path.
 
 Run `godot --headless --fixed-fps 60 --script tests/scene_art_test.gd` to exercise the refusals, pinning, re-pinning, budgets, Stage and runtime mounting, recovery and the exported pack.
 

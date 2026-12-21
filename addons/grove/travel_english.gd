@@ -6,15 +6,16 @@ const Levels=preload("res://runtime/levels.gd")
 
 static func surface(c,label:String,point:Array=[])->Dictionary:
 	var p=c._get_record(c._find(["props"],label))
-	if p.get("kind")!="level":
+	if p.get("kind")!="level" or not p.get("level") is Dictionary or p.level.get("shape") not in Levels.SHAPES:
 		c._fail("Choose a walkable surface, such as a room, landing or ramp.")
 		return {}
-	var pos=point.duplicate() if point else p.pos.duplicate()
-	var y=Levels.height_at(p,Vector2(pos[0],pos[1]))
+	var at=p.merged({"pos":[0,0],"zone":c.draft.get("start"),"elevation":0})
+	at.level={"width":10,"depth":8,"rise":4}.merged(p.level,true)
+	var pos=point.duplicate() if point else at.pos.duplicate()
+	var y=Levels.height_at(at,Vector2(pos[0],pos[1]))
 	if not is_finite(y):
-		c._fail("Choose a position inside the target footprint.")
-		return {}
-	return {"pos":pos,"zone":p.zone,"elevation":y}
+		return {"pos":pos,"zone":at.zone,"elevation":at.elevation}
+	return {"pos":pos,"zone":at.zone,"elevation":y}
 
 static func spawn(c,s:String)->bool:
 	if not (" on " in s.to_lower() or " onto " in s.to_lower()):return false
@@ -80,13 +81,15 @@ static func destination(c,ref:Dictionary,m:RegExMatch,i:int)->Dictionary:
 		area=c._id("zones",before if before else after)
 		# "to Hall at (x,z)" can also name a point on a specific floor.
 		# Existing zone names keep their original meaning.
-		if before and not area and not prior:
-			c.issue=""
-			if m.get_string(i+3) or m.get_string(i+5):
-				c._fail("Choose a zone for an explicit elevation, or let the named surface supply it.")
-			var landing=surface(c,before,pos)
-			landing.activity=activity
-			return landing
+		if before and not c.draft.zones.has(area) and not prior:
+			var known=c._find(["props"],before)
+			c.issue=prior
+			if known:
+				var landing=surface(c,before,pos)
+				area=landing.get("zone",area)
+				if not m.get_string(i+3) and not m.get_string(i+5):
+					landing.activity=activity
+					return landing
 	var result={"zone":area,"pos":pos,"activity":activity}
 	var first=m.get_string(i+3)
 	var last=m.get_string(i+5)

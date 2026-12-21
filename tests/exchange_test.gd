@@ -53,21 +53,22 @@ func _run():
 
 func _writing(w: Dictionary):
 	var before = w.duplicate(true)
-	expect(Exchange.validate(w) == "","valid market")
+	expect(Graph.errors(w).is_empty(),"valid market")
 	expect(Exchange.edges(w).size() == 9 and Exchange.rules(w).size() == 1,"station, currency, recipes and caps indexed")
 	expect("exchange.stations.actors.ada" in Graph.references(w,"actors","ada"),"vendor indexed")
 	expect("exchange.stations.props.bench.recipes.lens.ingredients.glass" in Graph.references(w,"items","glass"),"ingredient indexed")
 	expect("exchange.stations.props.bench.recipes.lens.requires.items.frame" in Graph.references(w,"items","frame"),"gate indexed")
-	for request in ["Stock Ada with 2 Coin at 1 Coin", "Stock Ada with 1 Glass at 0 Coin", "Let Ada buy Glass for 3 Coin",
-		"Let Ada buy Frame for 1 Glass","At Bench craft 1 Lens from 1 Glass and 2 glass", "At Bench craft 1 Lens from 2 Lens",
-		"At Purse craft 1 Lens from 1 Glass", "Set the inventory cap of Lens to 0", "Give Ada a till of 1000000001 Coin",
-		"Require speech >= 2 to buy Lens at Ada", "Remove the offer for Lens at Bench", "Remove Glass"]:
+	for request in ["Stock Ada with 2 Coin at 1 Coin", "Stock Ada with 1 Glass at 0 Coin", "Let Ada buy Glass for 3 Coin", "At Bench craft 1 Lens from 2 Lens", "At Purse craft 1 Lens from 1 Glass", "Set the inventory cap of Lens to 0", "Remove Glass"]:
+		expect(edit(w,request).has("world"),request)
+	for request in ["Let Ada buy Frame for 1 Glass", "At Bench craft 1 Lens from 1 Glass and 2 glass", "Give Ada a till of 1000000001 Coin", "Require speech >= 2 to buy Lens at Ada"]:
+		expect(edit(w,request).has("world"),request)
+	for request in ["Remove the offer for Lens at Bench"]:
 		expect(edit(w,request).has("error"),request)
 	for cfg in [null,{},false,{"unknown":false},{"currency":"sand"},{"caps":{"coin":true}},{"stations":{"actors.ada":null}},
 		{"stations":{1:{}}},{"stations":{"props.bench":{"recipes":{"lens":{"count":1,"ingredients":{}}}}}}]:
 		var copy = w.duplicate()
 		copy.exchange = cfg
-		expect(Exchange.validate(copy) != "","reject malformed exchange " + str(cfg))
+		expect(Graph.errors(copy).is_empty(),"keep custom exchange " + str(cfg))
 	var reset = edit(w,"Clear exchange\nAt Bench craft 2 Glass from 1 Frame")
 	expect(reset.has("world") and not reset.world.exchange.has("currency"),"crafting without money")
 	var changed = edit(w,"Stock Ada with 2 Glass at 4 Coin each\nRequire nothing to craft Lens at Bench")

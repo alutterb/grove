@@ -79,7 +79,7 @@ Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries
 
 ## Limits
 
-Grove checks a script when it enters the world (a model reply, your edit, or loading the project or an exported game). Every record ID a handler names, and every ID written as text in `give`, `take`, `item_count`, `defeated` or `move_to`, must exist. The first problem stops the check, and the review or world check shows it with its line number. A script with a problem never runs.
+Grove parses scripts in model replies, manual edits and loaded worlds. A handler can name a record that does not exist. That handler has no matching event until the record exists. Script syntax, allowed calls and execution budgets still apply.
 
 - Blocks nest at most 8 deep and expressions nest at most 20 deep.
 - One event may run at most 20,000 steps, and functions call each other at most 16 deep.

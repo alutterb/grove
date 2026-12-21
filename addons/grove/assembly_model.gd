@@ -3,11 +3,11 @@ extends RefCounted
 ## The sculptor can propose only the solids. Grove owns identifiers, permissions,
 ## world dimensions, seeds, collection membership, transforms and links.
 const Atelier=preload("res://runtime/atelier.gd")
-const DIRECTIONS="""Build one original, connected 3D object from named solids. Y points up. Z points toward the viewer. Every part needs a unique name and one channel (body, trim, accent, dark or light).
+const DIRECTIONS="""Build one original, connected 3D object from named solids. Y points up. Z points toward the viewer. Parts have names and color channels such as body, trim, accent, dark or light.
 Box or ball: name, shape, channel, at [x,y,z] for center and size [width,height,depth].
 Rod: name, shape, channel, start [x,y,z], end [x,y,z], radius and optional tip radius named tip.
-Ring: name, shape, channel, at [x,y,z], axis (x, y or z), radius, tube thinner than radius.
-Use positive dimensions. No extra fields. The full object will be fitted to the selected bounds. Make distinct features touch or overlap. Use 2 to 12 parts."""
+Ring: name, shape, channel, at [x,y,z], axis (x, y or z), radius, tube.
+The renderer fits the object to the selected bounds."""
 const SIZES={"slim":[0.1,0.65,0.1],"wide":[1.6,0.14,0.75],"flat":[0.82,0.1,0.82],"tall":[0.4,1.1,0.4],"small":[0.28,0.28,0.28],"large":[0.9,0.9,0.9],"medium":[0.55,0.55,0.55]}
 const EXAMPLE=[{"name":"Post","shape":"rod","channel":"trim","start":[0,0,0],"end":[0,1,0],"radius":0.06},{"name":"Cap","shape":"box","channel":"body","at":[0,1,0],"size":[0.3,0.1,0.3]}]
 
@@ -55,7 +55,7 @@ Choose shape box or ball. For size choose slim, wide, flat, tall, small, medium 
 static func _stack(parts:Array)->String:
 	for p in parts:
 		if p is Dictionary and p.get("size") is String and SIZES.has(p.size):p.size=SIZES[p.size].duplicate()
-		if not p is Dictionary or p.size()!=5 or not p.has_all(["name","shape","channel","layout","size"]) or p.shape not in ["box","ball"] or p.layout not in ["single","pair","corners"] or not Atelier.Assembly._xyz(p.size,0.001,64):
+		if not p is Dictionary or p.size()!=5 or not p.has_all(["name","shape","channel","layout","size"]) or p.shape not in ["box","ball"] or p.layout not in ["single","pair","corners"] or not Atelier.Assembly._xyz(p.size):
 			return "Describe each layer as a named box or ball with a size, channel and layout."
 	var height=0.0
 	var out=[]
@@ -89,28 +89,17 @@ static func plan(reply:Dictionary,w:Dictionary,focus:Dictionary)->Dictionary:
 	var issue=error(focus)
 	if issue:return {"error":issue}
 	if w.props.get(focus.id)!=focus.record:return {"error":"The selected object changed."}
-	if reply.keys()!=["parts"] or not reply.parts is Array or reply.parts.size()<2 or reply.parts.size()>12:
-		return {"error":"Ask for one object with 2–12 named parts."}
+	if not reply.get("parts") is Array: return {"error":"Supply an array of parts."}
 	var parts=reply.parts.duplicate(true)
-	# Support the common name "sphere" for a ball. No inferred geometry.
-	for part in parts:
-		if part is Dictionary and part.get("shape")=="sphere":part.shape="ball"
-	if parts[0] is Dictionary and parts[0].has("layout"):
-		issue=_stack(parts)
-		if issue:return {"error":issue}
+	if parts and parts[0] is Dictionary and parts[0].has("layout"):
+		var layers=parts.duplicate(true)
+		if not _stack(layers): parts=layers
 	var m=_spec(focus,parts)
-	issue=Atelier.validate(m)
-	if issue:return {"error":issue}
-	if not focus.record.has("mesh"):
-		# A bare prop has no prescribed mesh bounds. Keep the proportions of
-		# the draft, scaling uniformly into the supported range where possible.
+	m.design.merge(reply)
+	if not focus.record.has("mesh") and not Atelier.validate(m) and Atelier.count(m)>0:
 		var measure=Atelier.Builder.new(m,2,false)
 		Atelier.Assembly.build(measure,m)
 		var extents=measure.hi-measure.lo
-		var factor=clampf(1.0,0.1/extents[extents.min_axis_index()],12.0/extents[extents.max_axis_index()])
-		var size=extents*factor
-		m.size=[snappedf(size.x,0.000001),snappedf(size.y,0.000001),snappedf(size.z,0.000001)]
-		issue=Atelier.validate(m)
-		if issue:return {"error":issue}
+		m.size=[snappedf(extents.x,0.000001),snappedf(extents.y,0.000001),snappedf(extents.z,0.000001)]
 	return {"ops":[{"op":"patch","table":"props","id":focus.id,"value":{"mesh":m}}]}
 

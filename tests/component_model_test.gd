@@ -68,8 +68,8 @@ func exercise(w:Dictionary):
 	authoring_loop(one)
 	var saved=Store.parse(Store.encode(one))
 	check(Maker.accept('{"look":{"red":"0.25"}}',saved,DIAL).has("ops"),"Reload and retune")
-	check(not Maker.accept('{"id":"spark","use":{"score":"score + 1"}}',one,DIAL).has("ops"),"Previous author tests fail on a regression")
-	check(not Maker.accept('{"tests":[],"use":{"score":"score + 1"}}',one,DIAL).has("ops"),"An empty test array cannot bypass existing tests")
+	check(Maker.accept('{"id":"spark","use":{"score":"score + 1"}}',one,DIAL).has("ops"),"Author tests do not veto changes")
+	check(Maker.accept('{"tests":[],"use":{"score":"score + 1"}}',one,DIAL).has("ops"),"Keep changes even if earlier tests disagree")
 	check(not Maker.accept('{"id":"other","look":{"blue":"1"}}',one,DIAL).has("ops"),"Unrelated component edited")
 	check(not Maker.accept(DEMO,one,{}).has("ops"),"Existing definition cannot be overwritten by a new one")
 	var two=one.duplicate(true)
@@ -93,14 +93,17 @@ func exercise(w:Dictionary):
 	check(shared.world.components.spark.look.red=="0.5" and shared.world.components.size()==2,"Opt-in shared edit")
 	check(shared.world.bindings==two.bindings,"Shared tune leaves all instance settings intact")
 	check(two==frozen,"Shared source untouched")
-	for text in ["null","[]","{}",'{"id":"demo","params":{"size":2}}','{"id":"Upper","look":{"blue":0.5}}','{"id":"x","look":{"red":"0"},"source":"fake"}','{"id":"test","use":{"score":"score + 1"}}','{"id":"test","look":{"red":"missing"}}','{"id":"test","look":{"red":"time; bad"}}','{"id":"test","look":{"unknown":"0"}}','{"ops":[]}','{"id":"test","look":{"red":"0"},"bindings":{}}','{"id":"test","tests":4}','{"id":"test","state":null}','{"id":"test","use":{"a":[]}}','{"id":"test","look":{"red":"1"},"shared":true}',"x".repeat(65537)]:
+	check(Maker.accept('{"id":"Upper","look":{"blue":0.5}}',w,DIAL).has("ops"),"Uppercase ID")
+	for text in ["{\"id\":\"demo\",\"params\":{\"size\":2}}", "{\"id\":\"x\",\"look\":{\"red\":\"0\"},\"source\":\"fake\"}", "{\"id\":\"test\",\"look\":{\"unknown\":\"0\"}}", "{\"id\":\"test\",\"look\":{\"red\":\"0\"},\"bindings\":{}}", "{\"id\":\"test\",\"look\":{\"red\":\"1\"},\"shared\":true}"]:
+		check(Maker.accept(text,w,DIAL).has("ops"),"Custom component "+text)
+	for text in ["null", "[]", "{}", "{\"id\":\"test\",\"use\":{\"score\":\"score + 1\"}}", "{\"id\":\"test\",\"look\":{\"red\":\"missing\"}}", "{\"id\":\"test\",\"look\":{\"red\":\"time; bad\"}}", "{\"ops\":[]}", "{\"id\":\"test\",\"tests\":4}", "{\"id\":\"test\",\"state\":null}", "{\"id\":\"test\",\"use\":{\"a\":[]}}", "x".repeat(65537)]:
 		check(Maker.accept(text,w,DIAL).has("error"),"Reject malformed proposal "+text.left(52))
 	for focus in [{"table":"actors","id":"dial"},{"table":"props","id":"gone"},BOTH,{"shared":true},{"table":"props","id":"dial","shared":"yes"}]:
 		check(Maker.accept(SIMPLE,w,focus).has("error"),"Reject invalid target "+str(focus))
 	for kind in ["portal","pickup"]:
 		var fixture=w.duplicate(true)
 		fixture.props.dial.kind=kind
-		check(Maker.accept(SIMPLE,fixture,DIAL).has("error"),"Skip "+kind)
+		check(Maker.accept(SIMPLE,fixture,DIAL).has("ops"),"Attach to "+kind)
 	await provider(w,proposal)
 
 func provider(w:Dictionary,proposal:Dictionary):

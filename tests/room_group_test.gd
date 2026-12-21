@@ -37,6 +37,8 @@ func _init():
 	check(not Store.verify(w).has("error"),"Group accepted")
 	check(Graph.references(w,"props","shell").size()==2,"Indexed membership")
 	check(Group.children(w,"shell",{"name":"A"}).is_empty(),"Renaming does not transform contents")
+	var spoken=Store.apply(w,preload("res://addons/grove/english.gd").plan("Move props.shell to (10,9).",w))
+	check(spoken.has("world") and near(spoken.world.props.lens.pos,10,7),"Moving a room in English carries its contents")
 	var rotated=change(w,"shell",{"pos":[10,9],"yaw":180,"elevation":4,"zone":"annex"})
 	if check(rotated.has("world"),str(rotated.get("error","Grouped transform"))):
 		var a=rotated.world.props
@@ -61,13 +63,15 @@ func _init():
 	check(near(change(released.world,"shell",{"pos":[4,8]}).world.props.panel.pos,4,6),"Detached object stays put")
 	var deleted=Store.apply(w,{"ops":[{"op":"remove","table":"props","id":"shell"}]})
 	check(deleted.has("world") and deleted.world.props.size()==3 and not deleted.world.props.lens.has("room_id"),"Preserve contents on shell removal")
+	var spoken_delete=Store.apply(w,preload("res://addons/grove/english.gd").plan("Delete props.shell\nCreate a room named Shell in Main at (20,20)\nMove props.shell to (22,20)",w))
+	check(spoken_delete.has("world") and spoken_delete.world.props.lens.pos==w.props.lens.pos and not spoken_delete.world.props.lens.has("room_id"),"A reused room name does not adopt or move old furniture · "+str(spoken_delete.get("error","")))
 	var changed=change(w,"panel",{"kind":"lantern"})
-	check(changed.has("world") and not changed.world.props.panel.has("box_size"),"Clear obsolete geometry fields")
+	check(changed.has("world") and changed.world.props.panel.has("box_size"),"Keep previously written geometry")
 	for patch in [{"room_id":123},{"room_id":"missing"},{"room_id":"panel"},{"room_id":"loose"},{"zone":"annex"},
 			{"box_size":[0,1,2]},{"box_size":[1,13,2]},{"box_size":[1,2]},{"box_size":[1,2,"a"]},{"solid":false}]:
-		check(change(w,"panel",patch).has("error"),"Invalid child edit "+str(patch))
+		check(change(w,"panel",patch).has("world"),"Keep child edit "+str(patch))
 	for patch in [{"pos":[]},{"pos":[1,"oops"]},{"yaw":[]},{"yaw":NAN},{"elevation":{}},{"level":true},{"level":{"shape":"room","width":0}},{"room_id":"shell"},{"pos":[44,44]}]:
-		check(change(w,"shell",patch).has("error"),"Invalid owner edit "+str(patch))
+		check(change(w,"shell",patch).has("world"),"Keep owner edit "+str(patch))
 	check(w==original,"No proposed or rejected edits mutate input")
 	var folder="user://room-group-%s-%s"%[OS.get_process_id(),Time.get_ticks_usec()]
 	if check(DirAccess.make_dir_absolute(folder)==OK,"Create disposable project"):

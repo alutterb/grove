@@ -20,18 +20,23 @@ func _init():
 	var before = current.world.duplicate(true)
 	var rev = current.revision
 	var valid = {"op":"patch","table":"props","id":"mast","value":{"scale":1.25}}
-	for invalid in [
-		null,[],{},true,"patch",{"op":"erase"},{"op":"patch","table":"scripts","id":"mast","value":{"scale":1.2}},
-		{"op":"put","table":"actors","id":"mara","value":{"name":"Duplicate"}},
+	for content in [
 		{"op":"remove","table":"actors","id":"mara"},
 		{"op":"remove","table":"zones","id":"relay"},
 		{"op":"patch","table":"dialogue","id":"hello","value":{"choices":[{"label":"Hello","next":"missing"}]}},
 		{"op":"patch","table":"props","id":"mast","value":{"script":"res://inject.gd"}},
 		{"op":"patch","table":"props","id":"mast","value":{"pos":[null,"far"]}},
-		{"op":"project","value":{"zones":{}}},
-		{"op":"remove","table":"props","id":"bloom","more":"command"},
 		{"op":"patch","table":"props","id":"mast","value":{"scale":INF}},
 		{"op":"patch","table":"props","id":"mast","value":{"scale":-1}},
+		{"op":"project","value":{"custom":{"future":"hello"}}}
+	]:
+		var kept=Store.apply(current.world,{"ops":[valid,content]})
+		check(kept.has("world") and current.world==before,"Keep content "+str(content))
+	for invalid in [
+		null,[],{},true,"patch",{"op":"erase"},{"op":"patch","table":"scripts","id":"mast","value":{"scale":1.2}},
+		{"op":"put","table":"actors","id":"mara","value":{"name":"Duplicate"}},
+		{"op":"project","value":{"zones":{}}},
+		{"op":"remove","table":"props","id":"bloom","more":"command"},
 		{"op":"project","value":{"title":"Unauthorised"},"bogus":1},
 		{"op":"put","table":"zones","id":"../../../outside","value":{"name":"Bad"}}
 	]:

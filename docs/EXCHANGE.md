@@ -72,8 +72,8 @@ Stocking an item updates its starting quantity and price while preserving any bu
 
 ## Accounting and saves
 
-- Purchases transfer one item per click. Buyback is optional, must be positive and cannot exceed the posted price. A buyback returns the item to stock. A till starts at zero unless funded and grows with purchases. Set stock to zero to start with an empty shelf.
-- Recipes work without currency. Each one consumes positive quantities and produces one item type per batch. Direct self-inputs are rejected. Authors can still design profitable routes across stores or multi-step crafting cycles. Check those ratios during balancing.
+- Purchases transfer one item per click. The buyback price is optional. A buyback returns the item to stock. A till starts at zero unless funded and grows with purchases. Set stock to zero to start with an empty shelf. A negative stock plays as unlimited.
+- Recipes work without currency. Each batch uses the listed ingredients and produces one item type.
 - Carry limits count each item separately. Capacity, funds, stock, ingredients and access are checked before any item or balance changes. Giving up the last equipped copy clears its equipment slot. Active dialogue blocks transactions. The controller checks interaction distance and the runtime checks the current zone, including moving actors.
 - The optional project field `exchange` holds the rules. Save data in `markets` tracks stock and till by station. Price, recipe and gate changes may be approved under the usual migration checks if the saved market layout remains compatible. Changing the starting stock or funds, renaming a stocked item or station ID, removing a buyback, tightening a carry limit or changing currency requires a fresh run.
 

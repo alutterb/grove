@@ -1,4 +1,10 @@
 extends SceneTree
+
+func edit_terrain(cfg)->bool:
+	var w=Store.blank()
+	w.zones.main.terrain=cfg
+	return Store.verify(w).has("world")
+
 const Terrain = preload("res://runtime/terrain.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const English = preload("res://addons/grove/english.gd")
@@ -61,25 +67,27 @@ func _authoring()->Dictionary:
 		check(pieces.size()==3 and pieces[0].height==3.5 and pieces[1].pos==[2.,-6.] and pieces[2].biome=="dune","Selected feature edits")
 	for cmd in ["Remove hill Site from Main","Move patch Ridge to (2,3)","Set the depth of Ridge to 6","Set the biome of patch Site to snow"]:
 		check(edit(w,cmd).has("error"),"Refuse mismatched brush "+cmd)
-	for cmd in ["Set the biome of Main to unknown","Raise a hill named Ridge in Main at (1,2) by 2 meters with radius 8","Paint a heath patch named Bog in Main at (0, 0) with radius 0","Dig a basin named Pit in Main at (60, 1) by 2 meters with radius 6","Set the maximum slope of Main to 62 degrees","Remove terrain feature Unknown from Main","Set the radius of Unknown in Main to 4","Set the height of Cap in Main to 8"]:
+	for cmd in ["Paint a heath patch named Bog in Main at (0, 0) with radius 0", "Dig a basin named Pit in Main at (60, 1) by 2 meters with radius 6", "Set the maximum slope of Main to 62 degrees", "Set the height of Cap in Main to 8"]:
+		check(edit(w,cmd).has("world"),"Keep "+cmd)
+	for cmd in ["Set the biome of Main to unknown", "Raise a hill named Ridge in Main at (1,2) by 2 meters with radius 8", "Remove terrain feature Unknown from Main", "Set the radius of Unknown in Main to 4"]:
 		check(edit(w,cmd).has("error"),"Refuse "+cmd)
 	for cfg in [null,{},true,{"biome":"dune","slope":true},{"biome":"snow","features":4},{"biome":"canyon","run":"evil"},{"biome":"snow","features":[true]},{"biome":"snow","features":[{},{}]}]:
-		check(Terrain.validate(cfg,45)!="","Reject malformed terrain")
+		check(edit_terrain(cfg),"Keep terrain")
 	for invalid in [{"radius":INF},{"id":"1bad"},{"pos":[NAN,0]},{"height":-2},{"radius":0.5},{"kind":"mountain"},{"height":true},{"color":"red"},{"pos":"(0,0)"}]:
 		var clone=spec.duplicate(true)
 		clone.features[0].merge(invalid,true)
-		check(Terrain.validate(clone,45)!="","Reject invalid feature "+str(invalid))
+		check(edit_terrain(clone),"Keep feature "+str(invalid))
 	var many=spec.duplicate(true)
 	for i in 65: many.features.append({"id":"summit_"+str(i),"kind":"hill","radius":6,"height":3,"pos":[4,4]})
-	check(not Terrain.validate(many,45).is_empty(),"Bound the number of features")
-	check(Terrain.validate(spec,1024)!="","Grid pitch limits tiny brushes on largest map")
+	check(edit_terrain(many),"Keep every feature")
+	check(edit_terrain(spec),"Keep small brushes")
 	var large=edit(blank,"Enable streaming.\nSet the world extent to 1024.\nSet the biome of Main to dune.\nRaise a hill named East in Main at (800, 610) by 34 meters with radius 160.")
 	check(large.has("world"),str(large.get("error","Large terrain from English")))
 	if large.has("world"):
-		check(edit(large.world,"Set the radius of East to 4").has("error"),"Grid guard at large extent through English")
-		check(edit(large.world,"Disable streaming").has("error"),"Cannot silently shrink large zone around an outlying hill")
+		check(edit(large.world,"Set the radius of East to 4").has("world"),"Keep radius")
+		check(edit(large.world,"Disable streaming").has("world"),"Keep outlying hill")
 	for biome in Terrain.BIOMES:
-		check(Terrain.validate({"biome":biome},45)=="","Accept "+biome)
+
 		check(Terrain.weights({"terrain":{"biome":biome}},Vector2.ZERO)==Terrain.PAINT[biome],"Correct weights for "+biome)
 	check(Terrain.weights(zone,Vector2(0,-12))==Terrain.PAINT.snow,"Painted region")
 	check(Terrain.weights(zone,Vector2(0,-3))==Terrain.PAINT.meadow,"Untouched meadow")

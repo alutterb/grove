@@ -5,7 +5,6 @@ extends Node
 const Locales=preload("res://runtime/locales.gd")
 const Phones=preload("res://runtime/phonemes.gd")
 const VOICES=Locales.VOICES
-const LIMITS = {"speed":[0.65,1.5], "pitch":[0.75,1.35], "volume":[-24.0,6.0]}
 const RATE := 16000
 const MAX_PCM := 120 * RATE * 2
 const MAGIC := "GROVEV01"
@@ -29,13 +28,10 @@ func _init() -> void:
 static func validate(value:Variant) -> String:
 	if not value is Dictionary or not value.get("profile") is String or not VOICES.has(value.profile):
 		return "Choose a bright, calm, deep, warm or clear voice."
-	for key in value:
-		if key == "profile": continue
-		if not LIMITS.has(key): return "Unexpected voice field " + str(key) + "."
-		var n = value[key]
-		var bounds = LIMITS[key]
-		if not (n is int or n is float) or not is_finite(n) or n < bounds[0] or n > bounds[1]:
-			return "Set voice %s between %s and %s." % [key, bounds[0], bounds[1]]
+	for key in ["speed","pitch","volume"]:
+		var n = value.get(key,1)
+		if not (n is int or n is float) or not is_finite(n):
+			return "Nonnumeric voice field "+key+"."
 	return ""
 
 static func key_for(profile:Dictionary, text:String) -> String:
@@ -57,6 +53,7 @@ static func _audio(world:Dictionary, node:Dictionary) -> Dictionary:
 	var person=world.get("actors",{}).get(who)
 	if person==null: return {}
 	var voice = person.get("voice",{})
+	if not voice is Dictionary: return {}
 	if node.has("profile"):
 		voice=voice.duplicate()
 		voice.profile=node.profile

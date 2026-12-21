@@ -17,57 +17,6 @@ static func _only(d: Variant, fields: Array) -> bool:
 			return false
 	return true
 
-static func _item(w: Dictionary, id: Variant) -> bool:
-	return (id is String or id is StringName) and w.get("items") is Dictionary and w.items.has(id)
-
-static func validate(w: Dictionary) -> String:
-	if not w.has("exchange"):
-		return ""
-	var cfg = w.exchange
-	if not _only(cfg, ["currency","caps","stations"]) or cfg.is_empty():
-		return "Supply an exchange with a currency, inventory caps or stations."
-	if cfg.has("currency") and not _item(w, cfg.currency):
-		return "Choose an existing item for the exchange currency."
-	if not cfg.get("caps", {}) is Dictionary or not cfg.get("stations", {}) is Dictionary:
-		return "Exchange caps and stations must be dictionaries."
-	for id in cfg.get("caps", {}):
-		if not _item(w, id) or not _amount(cfg.caps[id]):
-			return "Set a positive integer inventory limit for a known item."
-	for key in cfg.get("stations", {}):
-		var ref = str(key).split(".") if key is String or key is StringName else PackedStringArray()
-		if ref.size() != 2 or ref[0] not in ["actors","props"] or not w.get(ref[0]) is Dictionary or not w[ref[0]].get(ref[1]) is Dictionary:
-			return "Use an existing station such as actors.ada or props.bench."
-		if ref[0] == "props" and w.props[ref[1]].get("kind") in ["pickup","portal"]:
-			return "Use an ordinary prop or an actor for %s." % key
-		var station = cfg.stations[key]
-		if not _only(station, ["offers","recipes","till"]) or not _amount(station.get("till", 0), 0):
-			return "Invalid fields or starting funds at %s." % key
-		var offers = station.get("offers", {})
-		var recipes = station.get("recipes", {})
-		if not offers is Dictionary or not recipes is Dictionary or (offers.is_empty() and recipes.is_empty()):
-			return "Give %s at least one offer or recipe." % key
-		if not cfg.has("currency") and (not offers.is_empty() or station.has("till")):
-			return "Choose a currency before trading."
-		for item in offers:
-			var offer = offers[item]
-			if not _item(w,item) or item == cfg.currency or not _only(offer, ["stock","price","buyback","requires"]):
-				return "Each offer at %s needs an existing item other than the currency." % key
-			if not _amount(offer.get("stock"), 0) or not _amount(offer.get("price")) or not offer.get("requires", {}) is Dictionary:
-				return "Invalid stock, price or requirements at %s." % key
-			if offer.has("buyback") and (not _amount(offer.buyback) or offer.buyback > offer.price):
-				return "Buyback must be positive and no higher than the sale price at %s." % key
-		for item in recipes:
-			var recipe = recipes[item]
-			if not _item(w,item) or not _only(recipe, ["count","ingredients","requires"]) or not _amount(recipe.get("count")) or not recipe.get("requires", {}) is Dictionary:
-				return "Each recipe at %s needs a known output and positive integer quantity." % key
-			if not recipe.get("ingredients") is Dictionary or recipe.ingredients.is_empty() or recipe.ingredients.has(item):
-				return "Supply ingredients distinct from the recipe output at %s." % key
-			for input in recipe.ingredients:
-				if not _item(w,input) or not _amount(recipe.ingredients[input]):
-					return "Use positive integer quantities of existing ingredients at %s." % key
-	return ""
-
-## The graph owns condition validation and indexes every referenced record.
 static func edges(w: Dictionary) -> Array:
 	var result = []
 	var cfg = w.get("exchange", {})

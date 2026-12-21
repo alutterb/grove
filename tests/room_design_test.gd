@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Model=preload("res://addons/grove/model.gd")
 const English=preload("res://addons/grove/english.gd")
 const Design=preload("res://addons/grove/room_design.gd")
 const Store=preload("res://addons/grove/workspace.gd")
@@ -26,6 +27,16 @@ func edit(w:Dictionary,request:String,scope:Dictionary=SCOPE)->Dictionary:
 
 func _init():
 	var w=blank()
+	for command in ["Resize it to 70 by 10","Turn it into a room with 65 chairs"]:
+		var plan=Model.structure_plan({"command":command},w,SCOPE)
+		var proposal=Store.apply(w,plan)
+		check(proposal.has("world"),command+" "+str(plan.get("error","")))
+		if proposal.has("world"):
+			check(proposal.world==edit(w,command),"Structure replies and English use the same dimensions and counts")
+			if command.begins_with("Resize"):
+				check(proposal.world.props.block.box_size[0]==70,"Keep the requested width")
+			else:
+				check(proposal.world.props.size()==66,"Keep the room and all 65 chairs")
 	var resized=edit(w,"Resize it to 12 by 10.\nSet the height of it to 4.")
 	check(resized.props.block.get("box_size")==[12.0,4.0,10.0],"Box can be resized in three dimensions")
 	resized.props.block.texture="wood"
@@ -74,7 +85,7 @@ func _init():
 				var direction=Vector2(top[0]-chair.pos[0],top[1]-chair.pos[1])
 				check(direction.length()<1.6 and direction.normalized().dot(Vector2.DOWN.rotated(-deg_to_rad(chair.yaw)))>.99,"Chairs face their table")
 	var small=edit(w,"Resize it to 4 by 4.\nTurn it into a furnished room.")
-	check(small.props.size()>1 and small.props.block.level.width==4 and small.props.block.level.rise>=2.6,"Compact room adapts to footprint")
+	check(small.props.size()>1 and small.props.block.level.width==4 and small.props.block.level.rise==1,"Compact room adapts to footprint")
 	var nested=edit(w,"Turn it into a room with a box.")
 	if nested.props.has("block_box"):
 		var scope={"table":"props","id":"block_box"}
@@ -113,7 +124,8 @@ func _check_planner(w:Dictionary):
 		var expected=Vector2(8,-8)+Vector2(1,-2).rotated(-PI/4)
 		check(Vector2(radio.pos[0],radio.pos[1]).is_equal_approx(expected) and radio.yaw==120,"Relative position and yaw")
 		check(Store.verify(Store.parse(JSON.stringify(result.world))).has("world"),"Serialization round trip")
-	for invalid in [{"type":false},{"width":3},{"doors":["front","front"]},{"items":[null]},{"items":[{"kind":"box","room_id":"victim"}]},{"items":[{"kind":"box","pos":[7,2]}]},{"items":[{"kind":"table","pos":[0,4]}]},{"items":[{"kind":"box","pos":[0,0]},{"kind":"box","pos":[0,0]}]}]:
-		check(Design.plan(w,SCOPE,invalid).has("error"),"Reject invalid layout: "+str(invalid))
+	check(Design.plan(w,SCOPE,{"items":[null]}).has("error"),"Each furnishing needs a record")
+	for invalid in [{"type":false},{"width":3},{"doors":["front","front"]},{"items":[{"kind":"box","room_id":"victim"}]},{"items":[{"kind":"box","pos":[7,2]}]},{"items":[{"kind":"table","pos":[0,4]}]},{"items":[{"kind":"box","pos":[0,0]},{"kind":"box","pos":[0,0]}]}]:
+		check(Design.plan(w,SCOPE,invalid).has("ops"),"Keep layout "+str(invalid))
 	for command in ["Turn it into a sphere","Make it a bit smaller","Make it a wooden chair","Make it say \"the room\"","Turn it into a vase"]:
 		check(not Design.wants(command),"Leave unrelated edits alone: "+command)

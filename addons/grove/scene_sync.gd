@@ -68,7 +68,8 @@ static func _changed(world:Dictionary)->Dictionary:
 	var changed={}
 	for id in world.props:
 		var mesh=world.props[id].get("mesh",{})
-		if mesh.get("profile")!="scene": continue
+		if not mesh is Dictionary or mesh.get("profile")!="scene": continue
+		if Store.Graph.Forge.validate(mesh): continue
 		if not current.has(mesh.source):
 			current[mesh.source]=FileAccess.get_sha256(mesh.source) if FileAccess.file_exists(mesh.source) else ""
 		var sha=current[mesh.source]

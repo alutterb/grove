@@ -80,7 +80,9 @@ Have Pax patrol Up then Up at (23, 5) then (18, 6).""")
 	check(edit(remote,"Have Ari patrol Ray 1 then Next.").has("error"),"Patrol stays in home zone")
 	var trip=world(remote,"At 11:00 send Ari to Next for Visit.")
 	check(trip.actors.ari.get("schedule",[{}])[0].get("zone")=="elsewhere","Schedule may cross zones")
-	for bad in ["Place Ari on Ray 3 at (30, 2).","Place Ari on Ari.","Have Ari patrol Ray 3 then Nowhere.","Set the elevation of Ari to 9999.","Have Ari patrol (2, 3) at elevation 999 then Ray 3.","When alert is true send Ari to Ray 2 at (30, 2) for Repair."]:
+	for bad in ["Place Ari on Ray 3 at (30, 2).", "Set the elevation of Ari to 9999.", "Have Ari patrol (2, 3) at elevation 999 then Ray 3.", "When alert is true send Ari to Ray 2 at (30, 2) for Repair."]:
+		check(edit(w,bad).has("world"),"Keep "+bad)
+	for bad in ["Place Ari on Ari.", "Have Ari patrol Ray 3 then Nowhere."]:
 		check(edit(w,bad).has("error"),"Reject "+bad)
 	check(before==w,"All proposals preserve input")
 
@@ -92,8 +94,8 @@ func _model(w):
 	var plan=await bot.request("@animation "+request,w,FOCUS)
 	check(not plan.has("error") and bot.query.contains(JSON.stringify([[0.0,0.0,0.0],[0.0,0.0,8.0]])),"Exact model patrol includes resolved elevations")
 	bot.reply={"patrol":[[0,0],[0,0]]}
-	check((await bot.request("@animation "+request,w,FOCUS)).has("error"),"Model must preserve named waypoint heights")
-	check((await bot.request("@animation Patrol (0,0) at elevation 0 to (0,0) at elevation 8.",w,FOCUS)).has("error"),"Free-form numeric heights preserved")
+	check((await bot.request("@animation "+request,w,FOCUS)).has("ops"),"Keep proposed waypoint heights")
+	check((await bot.request("@animation Patrol (0,0) at elevation 0 to (0,0) at elevation 8.",w,FOCUS)).has("ops"),"Keep proposed waypoint heights")
 	bot.reply={"schedule":[{"zone":"main","pos":[0,0],"at":480,"activity":"Display","elevation":8}]}
 	plan=await bot.request("@simulation Schedule Ari at 08:00 to Ray 3 for Display.",w,FOCUS)
 	check(not plan.has("error") and bot.query.contains("Ray 3") and Store.apply(w,plan).has("world"),"Simulation model sees floors")

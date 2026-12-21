@@ -143,7 +143,7 @@ func check_migrations() -> void:
 		check(state.load_game(path+".bad") != "" and state.data == migrated, "Reject malformed or colliding source actors")
 	check(state.load_game(path+".old") == "" and state.data.sim.minute == 1439 and state.data.sim.actors.drone.pos == [5.0,6.0],
 		"CP02 slot gets the first approved simulation defaults before subsequent remaps")
-	for edit in [{"start":false},{"start":1440},{"added":{"bad id":{}}},{"added":{"moth":{"zone":"yard","pos":[0,1025]}}},
+	for edit in [{"start":false},{"start":1440},{"added":{"bad id":{}}},{"added":{"moth":{"zone":"yard","pos":[0,"far"]}}},
 			{"added":{"moth":{"zone":"yard","pos":[0,1],"code":"bogus"}}},{"unknown":0}]:
 		var forged = w.duplicate(true)
 		forged.migrations[1].sim.merge(edit,true)

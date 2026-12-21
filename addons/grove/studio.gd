@@ -555,7 +555,7 @@ func _populate():
 				var tag=table+"."+id
 				_row(group,table,id,list[id].get("name",id.capitalize()),tag)
 				for child in children.get(id,[]):
-					_row(row_index[tag],table,child,list[child].name,table+"."+child)
+					_row(row_index[tag],table,child,str(list[child].get("name",child)),table+"."+child)
 			group.collapsed = collapsed.get(LABEL[table],table in ["items","factions","dialogue"])
 	_sync_tree()
 	_filling = false
@@ -596,7 +596,7 @@ func _refresh(relist=false):
 			graph.build_index(w)
 		zone_pick.clear()
 		for id in w.zones:
-			zone_pick.add_item(w.zones[id].name)
+			zone_pick.add_item(str(w.zones[id].get("name",id)))
 			zone_pick.set_item_metadata(zone_pick.item_count-1,id)
 		_populate()
 	else: _sync_tree()
@@ -620,7 +620,7 @@ func _update_placeholder(w:Dictionary):
 		scope_label.text = "New game  ·  Apply replaces the current game"
 		input.placeholder_text = "Describe the game you want."
 		return
-	var label = "Zone / "+w.zones[zone].name
+	var label = "Zone / "+str(w.zones.get(zone,{}).get("name",zone))
 	if not focus.is_empty() and focus.table != "zones":
 		label = LABEL[focus.table]+" / "+w[focus.table][focus.id].get("name",focus.id.capitalize())
 	if stage.limited: label+="  ·  Streamed"
@@ -638,10 +638,10 @@ func _update_placeholder(w:Dictionary):
 		var prop=w.props[focus.id]
 		if RoomGroup.is_room(prop):
 			input.placeholder_text="Add a back door to it."
-		elif prop.kind=="box" and not prop.has("mesh"):
+		elif prop.get("kind")=="box" and not prop.has("mesh"):
 			input.placeholder_text="Turn this box into a classroom with a table and four chairs."
 		elif prop.has("room_id"):
-			input.placeholder_text="Describe a change to "+prop.name+"..."
+			input.placeholder_text="Describe a change to "+str(prop.get("name","object"))+"..."
 		else:
 			input.placeholder_text="Give it a rusty metal surface..."
 	else:
@@ -802,7 +802,7 @@ func _follow(meta):
 			n+=1
 
 func _inspect():
-	var w = _world()
+	var w = Graph.Playable.world(_world())
 	if w.is_empty(): return
 	if focus.is_empty() or focus.table == "zones":
 		_clear("ZONE")
@@ -826,7 +826,7 @@ func _inspect():
 		_link("Game systems","modules")
 		if not w.get("goals",{}).is_empty():
 			_text("\nGOALS",MINT,12)
-			for id in w.goals: _link(w.goals[id].name,{"table":"goals","id":id})
+			for id in w.goals: _link(str(w.goals[id].get("name",id)),{"table":"goals","id":id})
 		if not w.quests.is_empty():
 			_text("\nQUESTS",MINT,12)
 			for id in w.quests: _link(w.quests[id].name,{"table":"quests","id":id})
@@ -990,10 +990,10 @@ func _examples():
 			active_examples.append(["Recolor this object","Color it red."])
 			active_examples.append(["Detach from room","Detach it from its room."])
 		active_examples.append(["Weather this surface","Give it a rusty metal texture"])
-		if _world().props[selected].kind not in ["portal","pickup"]:
+		if _world().props[selected].get("kind") not in ["portal","pickup"]:
 			active_examples.append(["Change its shape","Make it a red lantern named Beacon"])
 		active_examples.append(["Scale this object","Scale it to 1.4"])
-		if _world().props[selected].kind not in ["portal","pickup","bridge"]:
+		if _world().props[selected].get("kind") not in ["portal","pickup","bridge"]:
 			active_examples.append(["Sculpt a twisted vase","Shape it into a fluted vase\nTwist it by 45 degrees\nFinish it with weathered copper"])
 		active_examples.append(["Glaze this surface","Finish it with glazed cobalt ceramic\nSet "+selected+"'s UV scale to 2"])
 	if t == "actors":
@@ -1476,7 +1476,7 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 		if old.truncated or changed.truncated:
 			pending.warnings.append("Quest search reached its limit. Some routes remain unverified.")
 	if not replace:
-		pending.warnings.append_array(Placement.warnings(w,diff))
+		pending.warnings.append_array(Placement.warnings(Graph.Playable.world(w),diff))
 		for warning in Graph.warnings(w):
 			pending.warnings.append(warning)
 		if db.world.has("lore") or w.has("lore"):
@@ -1526,9 +1526,9 @@ func _review_game():
 	if pending.summary.repairs:
 		_text("DRAFT NOTES",AMBER,12)
 		for message in pending.summary.repairs: _text(message,AMBER,13,2)
-	for id in w.zones: _link(w.zones[id].name,{"table":"zones","id":id})
+	for id in w.zones: _link(str(w.zones[id].get("name",id)),{"table":"zones","id":id})
 	_text("",SOFT,6)
-	for id in w.get("goals",{}): _link(w.goals[id].name,{"table":"goals","id":id})
+	for id in w.get("goals",{}): _link(str(w.goals[id].get("name",id)),{"table":"goals","id":id})
 	_link("Check routes","test")
 
 func _review(offset:=0):
@@ -2467,7 +2467,7 @@ func _pages():
 				active+=1
 				records+=int(part.count)
 				cells[Vector2i(part.x,part.z)]=true
-		_text("\n"+w.zones[zone].name,TEXT,20)
+		_text("\n"+str(w.zones.get(zone,{}).get("name",zone)),TEXT,20)
 		_text("%d occupied cells   ·   %d pages\n%d objects   ·   %d m cells"%[cells.size(),active,records,cfg.size],MINT,14,2)
 		_text("Select a cell on the map to see its objects.",SOFT,13,2)
 		_text("ENTIRE WORLD",MINT,12)
@@ -2506,7 +2506,7 @@ func _pick_page(cell:Vector2i):
 	_open_right("PARTITION   /   "+str(cell))
 	_link("Back to world map","pages")
 	if pending:_link("Review changes","changes")
-	_text("\n"+w.zones[zone].name,TEXT,20)
+	_text("\n"+str(w.zones.get(zone,{}).get("name",zone)),TEXT,20)
 	_text("%d objects   ·   %d pages   ·   %s"%[ids.size(),row.pages,_page_size(row.bytes)],MINT,14)
 	_text("X   %d to %d m    Z   %d to %d m"%[edge*cell.x,edge*(cell.x+1),edge*cell.y,edge*(cell.y+1)],SOFT,13,2)
 	_text("Select an object to frame and edit it.",SOFT,13,2)

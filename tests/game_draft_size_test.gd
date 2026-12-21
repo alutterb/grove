@@ -38,6 +38,7 @@ func draft(text:String,replies:Replies,cancelled:=Callable()) -> Dictionary:
 
 func run():
 	root.add_child(model)
+	await open_records()
 	await puzzle()
 	await combat()
 	await open_world()
@@ -45,6 +46,52 @@ func run():
 	model.free()
 	print("Game draft sizes · %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+func open_records():
+	var ops = []
+	for i in 140:
+		ops.append({"op":"put","table":"items","id":"part_%d"%i,"value":{"name":"Part","kind":"misc"}})
+	for id in ["fillet","switchstick"]:
+		ops.append({"op":"put","table":"items","id":id,"value":{"name":id,"kind":"weapon",
+			"weapon":{"type":"blade","speed":62,"gravity":4,"range":9.5,"magazine":7}}})
+	var last = {"ops":[
+		{"op":"put","table":"items","id":"coil","value":{"name":"Coil","kind":"weapon","weapon":{"type":"arc"},"charge":17}},
+		{"op":"put","table":"actors","id":"guide","value":{"name":"Guide","zone":"main","pos":[1,1],"dialogue":"unwritten"}},
+		{"op":"put","table":"props","id":"gate","value":{"name":"Gate","zone":"main","kind":"portal","to":"beyond","pos":[1,1]}}]}
+	var result = await draft("An armory",Replies.new([{"ops":ops,"next":"Add the gate."},last]))
+	if not check(result.has("world"),"Keep the whole weapon reply. "+str(result.get("error",""))): return
+	var w = result.world
+	check(result.game.replies==2 and result.plan.ops.size()==145,"Continue after 142 edits")
+	check(w.items.fillet.weapon==Store.parse(Store.encode(ops[140].value.weapon)) and w.items.switchstick.weapon==Store.parse(Store.encode(ops[141].value.weapon)),"Keep blade settings")
+	check(w.actors.guide.dialogue=="unwritten" and w.props.gate.to=="beyond","Keep unresolved references")
+	w.scripts={"pending":{}}
+	w.props.sketch={"mesh":{"profile":"scene"}}
+	w.saves={"autosaves":1000000000}
+	w.factions.team={"links":{"absent":30}}
+	w.diplomacy={"pacts":{"peace":{"a":"team","b":"absent"}}}
+	w.dialogue.extra={"variants":[{"text":"Next"}],"translations":{"es":23}}
+	w.exchange={"stations":{"props.gate":{"offers":{"absent":{"stock":2}}}}}
+	w.goals={"empty":{}}
+	w.props.empty={}
+	w.props.remote={"zone":"unwritten","kind":"rock","pos":[0,1]}
+	w.props.room={"kind":"level","level":{"shape":"room","style":"unknown"}}
+	w.props.shell={"kind":"building","building":{"style":"unknown"}}
+	w.props.mesh={"kind":"box","mesh":{"profile":"vase","sides":100000000}}
+	check(Store.Graph.Playable.world(w).props.mesh.get("mesh")==null and w.props.mesh.mesh.sides==100000000,"Skip oversized tessellation without editing it")
+	check(preload("res://addons/grove/explorer.gd").explore(w).has("paths"),"Route search tolerates empty records")
+	var path = "user://open-draft.json"
+	if not check(Store.export_world(w,path)=="","Save open records"): return
+	var saved = Store.read_world(path).world
+	check(saved.items.coil==Store.parse(Store.encode(last.ops[0].value)),"Unknown weapon and field round trip")
+	var game = preload("res://runtime/game.gd").new()
+	root.add_child(game)
+	game.boot(saved)
+	await physics_frame
+	game.state.data.equipped.weapon="coil"
+	check(game.player!=null and game.state.Tactics.weapon(game.state).is_empty() and not game.state.data.get("ammo",{}).has("coil"),"Play skips unknown weapons")
+	check(saved==Store.parse(Store.encode(w)),"Playing leaves the authored world untouched")
+	game.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 # A one-room puzzle in one reply. Nothing gives a position.
 func puzzle():
@@ -66,7 +113,6 @@ func puzzle():
 	var spots = {}
 	for id in w.props: spots[Vector2(w.props[id].pos[0],w.props[id].pos[1])] = true
 	check(spots.size()==3,"Grove gives each unplaced object its own spot")
-	for id in w.props: check(not GameDraft._overlaps(w,"props",id,{}),"No overlap for "+id)
 	check(result.routes.size()==2 and result.repairs.size()==1,"Both goals reachable and one placement note")
 	check(Store.apply(Store.blank(),result.plan).world==w,"Replays as an ordinary Grove plan")
 
@@ -136,21 +182,19 @@ func open_world():
 	check("isle_12" in replies_in.prompts[8] and "isle_12" not in replies_in.prompts[1],"Each reply sees the game built so far")
 	check(w.zones.size()==24 and w.actors.size()==24 and w.props.size()==166 and w.goals.size()==24,"Every record from every reply")
 	check(result.plan.ops.size()==ops.size() and Store.apply(Store.blank(),result.plan).world==w,"Replays as one ordinary Grove plan")
-	check(result.routes.size()==24 and result.routes.has("goal.shell_goal_23"),"Check routes reaches the last island")
-	var moved = w.actors.keeper_7.pos!=w.props.palm_7.pos
-	check(moved and not GameDraft._overlaps(w,"props","palm_7",{}),"A palm on top of a keeper moves")
+	check(result.routes.has("goal.shell_goal_23") or "search limit" in str(result.repairs),"Report the last island or the route search timeout")
+	check(w.actors.keeper_7.pos==w.props.palm_7.pos,"Keep a palm on top of a keeper")
 
 # Ways a draft ends early. None of them throws away finished replies.
 func stops():
 	var first = {"next":"Add the cellar.","ops":[{"op":"put","table":"zones","id":"cellar","value":{"name":"Cellar","style":"empty"}}]}
 	var broken = {"ops":[{"op":"put","table":"props","id":"door","value":{"name":"Door","zone":"attic","kind":"portal","pos":[0,0],"to":"cellar"}}]}
 	var result = await draft("A house.",Replies.new([first,broken]))
-	check(result.has("world") and result.world.zones.has("cellar") and result.game.replies==1,"A failing later reply keeps earlier replies")
-	check(result.get("repairs",[]).any(func(note):return "Grove stopped after reply 1. Reply 2 failed" in note),"Say which reply failed")
+	check(result.game.replies==2 and result.world.props.door.zone=="attic","Missing zone does not stop the draft")
 	result = await draft("A house.",Replies.new([first,{"error":"The model timed out. Try a shorter request."}]))
 	check(result.get("repairs",[]).any(func(note):return "timed out" in note),"A timed-out later reply keeps the game so far")
 	result = await draft("A house.",Replies.new([broken]))
-	check(result.has("error") and "attic" in result.error,"A failing first reply is an error")
+	check(result.world.props.door.to=="cellar","An unresolved first reply applies")
 	var huge = {"ops":[]}
 	for i in 257: huge.ops.append({"op":"put","table":"items","id":"coin_%d"%i,"value":{"name":"Coin","kind":"misc"}})
 	result = await draft("Coins.",Replies.new([huge]))

@@ -59,7 +59,7 @@ func _gate():
 	w.dialogue.ask.choices[0].effects.flags.dark=true
 	check(inspect(w).total==0,"Reachable variant")
 	w.dialogue.ask.choices[0].next="missing"
-	check(Audit.review(w).has("error"),"Structural errors take precedence")
+	check(not Audit.review(w).has("error"),"Review unresolved links")
 	check(Audit.review(Store.blank(),0).has("error"),"Invalid lower limit")
 	check(Audit.review(Store.blank(),4097).has("error"),"Invalid upper limit")
 

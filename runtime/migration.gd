@@ -12,6 +12,7 @@ const Altitude = preload("res://runtime/altitude.gd")
 const Levels = preload("res://runtime/levels.gd")
 const Architecture = preload("res://runtime/architecture.gd")
 const ScriptParse = preload("res://runtime/script_parse.gd")
+const Playable = preload("res://runtime/playable.gd")
 const MAX_LINKS = 32
 const TABLES = ["zones", "props", "actors", "items", "factions", "enemies", "quests", "dialogue", "goals"]
 const EVENT_TABLE = {"talk":"actors", "enter":"zones", "collect":"props", "interact":"props", "defeat":"enemies"}
@@ -78,40 +79,37 @@ static func _hash_pair(p) -> bool:
 			return false
 	return true
 
-static func _id(key, pattern: RegEx) -> bool:
-	return (key is String or key is StringName) and pattern.search(key) != null
-
 # Only spawn data belongs in a conversion. The actor's current schedule and
 # movement rules always come from the revised world. A start of -1 means the
 # previous revision already tracked game time and actors.
-static func _sim_defaults(sim: Variant, pattern: RegEx) -> bool:
+static func _sim_defaults(sim: Variant) -> bool:
 	if not sim is Dictionary or sim.size() != 2 + int(sim.has("promote")) or not sim.get("added") is Dictionary:
 		return false
 	if sim.has("promote"):
 		if not sim.promote is Array or sim.promote.is_empty(): return false
 		var seen = {}
 		for id in sim.promote:
-			if not _id(id, pattern) or seen.has(id) or sim.added.has(id): return false
+			if not Playable.is_id(id) or seen.has(id) or sim.added.has(id): return false
 			seen[id] = true
 	var start = sim.get("start")
 	if not (start is int or start is float) or not is_finite(start) or floor(start) != start or start < -1 or start > 1439:
 		return false
 	for key in sim.added:
 		var actor = sim.added[key]
-		if not _id(key, pattern) or not actor is Dictionary or actor.size() != 2 + int(actor.has("elevation")) or not _id(actor.get("zone"), pattern):
+		if not Playable.is_id(key) or not actor is Dictionary or actor.size() != 2 + int(actor.has("elevation")) or not Playable.is_id(actor.get("zone")):
 			return false
 		if actor.has("elevation"):
 			var y = actor.elevation
-			if not (y is float or y is int) or not is_finite(y) or y < -128 or y > 268:
+			if not (y is float or y is int) or not is_finite(y):
 				return false
 		if not actor.get("pos") is Array or actor.pos.size() != 2:
 			return false
 		for n in actor.pos:
-			if not (n is int or n is float) or not is_finite(n) or absf(n) > 1024:
+			if not (n is int or n is float) or not is_finite(n):
 				return false
 	return true
 
-static func _remap_error(remaps, pattern: RegEx) -> String:
+static func _remap_error(remaps) -> String:
 	if not remaps is Dictionary:
 		return "Use a dictionary of ID remaps grouped by table."
 	for table in remaps:
@@ -120,7 +118,7 @@ static func _remap_error(remaps, pattern: RegEx) -> String:
 		var seen = {}
 		for source in remaps[table]:
 			var target = remaps[table][source]
-			if not _id(source, pattern) or not _id(target, pattern) or source == target:
+			if not Playable.is_id(source) or not Playable.is_id(target) or source == target:
 				return "Invalid %s rename. Supply distinct stable IDs." % table
 			if seen.has(target) or remaps[table].has(target):
 				return "Overlapping or duplicate target %s.%s." % [table, target]
@@ -135,7 +133,6 @@ static func errors(w: Dictionary) -> PackedStringArray:
 	if not links is Array or links.size() > MAX_LINKS:
 		out.append("migrations must contain at most %d approved revisions." % MAX_LINKS)
 		return out
-	var pattern = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 	var previous = []
 	for index in links.size():
 		var link = links[index]
@@ -143,7 +140,7 @@ static func errors(w: Dictionary) -> PackedStringArray:
 		if not link is Dictionary or not link.has_all(LINK_FIELDS) or link.size() != LINK_FIELDS.size() + int(link.has("sim")):
 			out.append(path + "must be a complete migration record.")
 			break
-		if link.has("sim") and not _sim_defaults(link.sim, pattern):
+		if link.has("sim") and not _sim_defaults(link.sim):
 			out.append(path + "has invalid clock or actor defaults.")
 			break
 		if not _hash_pair(link.source) or not _hash_pair(link.target) or link.source == link.target:
@@ -153,7 +150,7 @@ static func errors(w: Dictionary) -> PackedStringArray:
 			out.append(path + "does not follow the preceding revision.")
 			break
 		previous = link.target
-		var issue = _remap_error(link.remaps, pattern)
+		var issue = _remap_error(link.remaps)
 		if issue != "":
 			out.append(path + issue)
 			break
@@ -162,13 +159,13 @@ static func errors(w: Dictionary) -> PackedStringArray:
 			break
 		var seen = {}
 		for key in link.add_factions:
-			if not _id(key, pattern) or seen.has(key):
+			if not Playable.is_id(key) or seen.has(key):
 				out.append(path + "has an invalid or repeated faction ID.")
 				break
 			seen[key] = true
 		for key in link.add_enemies:
 			var hp = link.add_enemies[key]
-			if not _id(key, pattern) or not (hp is float or hp is int) or not is_finite(hp) or hp < 1 or hp > 100000 or floor(hp) != hp:
+			if not Playable.is_id(key) or not Playable.whole(hp,0):
 				out.append(path + "has an invalid enemy or health value.")
 				break
 		if not out.is_empty():
@@ -303,7 +300,7 @@ static func _component_error(old: Dictionary, next: Dictionary) -> String:
 static func _script_vars(w: Dictionary) -> Dictionary:
 	var names = {}
 	for id in w.get("scripts", {}):
-		names[id] = ScriptParse.parse(w.scripts[id].source).get("vars", []).map(func(entry): return entry.name)
+		names[id] = ScriptParse.parse(w.scripts[id].get("source")).get("vars", []).map(func(entry): return entry.name)
 		names[id].sort()
 	return names
 
@@ -313,12 +310,15 @@ static func prepare(old: Dictionary, new_world: Dictionary, remaps: Dictionary =
 	var bad = errors(old)
 	if not bad.is_empty():
 		return {"error":bad[0]}
-	var issue = _remap_error(remaps, RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z"))
+	var issue = _remap_error(remaps)
 	if issue != "":
 		return {"error":issue}
 	for w in [old, new_world]:
 		if not w.get("theme") is Dictionary or not w.get("zones") is Dictionary or w.zones.is_empty():
 			return {"error":"A migration needs two valid worlds."}
+	var authored = [old, new_world]
+	old = Playable.world(old)
+	new_world = Playable.world(new_world)
 	issue = _component_error(old, new_world)
 	if issue:
 		return {"error":issue}
@@ -386,10 +386,10 @@ static func prepare(old: Dictionary, new_world: Dictionary, remaps: Dictionary =
 	issue = _site_error(old, new_world, remaps)
 	if issue != "":
 		return {"error":issue}
-	var source = _pair(old)
-	var target = _pair(new_world)
-	var history = old.get("migrations", []).duplicate(true)
-	var result = new_world.duplicate(true)
+	var source = _pair(authored[0])
+	var target = _pair(authored[1])
+	var history = authored[0].get("migrations", []).duplicate(true)
+	var result = authored[1].duplicate(true)
 	result.erase("migrations")
 	if not history.is_empty() and history.back().target != source:
 		# A prior edit was intentionally left unapproved. Do not bridge it.
@@ -401,7 +401,7 @@ static func prepare(old: Dictionary, new_world: Dictionary, remaps: Dictionary =
 			"add_enemies":{}, "add_factions":[],
 			"add_goals":old.get("goals", {}).is_empty() and not new_world.get("goals", {}).is_empty()}
 		if new_world.has("simulation"):
-			link.sim = {"start":-1 if tracked else int(Settings.resolve(new_world).start), "added":{}}
+			link.sim = {"start":-1 if tracked else posmod(int(Settings.resolve(new_world).start),1440), "added":{}}
 			if promoted: link.sim.promote = promoted
 			var actor_targets = remaps.get("actors", {}).values()
 			for id in new_world.actors:
@@ -497,6 +497,7 @@ static func _convert(d: Dictionary, link: Dictionary) -> bool:
 		if d.enemy_hp.has(key) or d.dead.has(key):
 			return false
 		d.enemy_hp[key] = link.add_enemies[key]
+		if d.enemy_hp[key] == 0: d.dead[key] = true
 	for key in link.add_factions:
 		if d.rep.has(key):
 			return false
@@ -536,6 +537,6 @@ static func upgrade(w: Dictionary, current_hash: String, from_hash: String, cand
 			return {"error":INVALID}
 		if not actor.get("pos") is Array or actor.pos.size() != 2: return {"error":INVALID}
 		for n in actor.pos:
-			if not (n is int or n is float) or not is_finite(n) or absf(n) > 1024: return {"error":INVALID}
+			if not (n is int or n is float) or not is_finite(n): return {"error":INVALID}
 		actor.elevation = Altitude.ground(w, actor.zone, Vector2(actor.pos[0], actor.pos[1]))
 	return {"data":d}

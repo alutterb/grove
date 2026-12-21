@@ -6,8 +6,8 @@ const Settings=preload("res://runtime/texture_settings.gd")
 const SERVICE="(?:the )?(?:texture streaming|texture atlas(?:es)?|streaming textures)"
 const MONITOR="(?:the )?texture (?:streaming )?(?:stats|statistics|monitor|overlay)"
 const MEMORY="(?:texture|atlas|texture atlas) (?:streaming |memory )?(?:budget|limit|cap)"
-const AMOUNT="([0-9]{1,8}(?:\\.[0-9]{1,9})?|\\.[0-9]{1,9})[ -]?(kib|mib|kb|mb|kibibytes?|mebibytes?|kilobytes?|megabytes?)"
-const INT="([0-9]{1,8})"
+const AMOUNT="(-?[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)[ -]?(kib|mib|kb|mb|kibibytes?|mebibytes?|kilobytes?|megabytes?)"
+const VALUE="(-?[0-9]+(?:[.][0-9]+)?)"
 const PER_FRAME="(?: per frame| each frame|/frame)"
 const RESOLUTION="(?:maximum |max )?(?:texture (?:streaming |atlas )?|atlas )(?:tile |layer )?(?:size|resolution)"
 const UNITS="(?:[ -]?(?:pixels?|px))?"
@@ -19,11 +19,7 @@ const CODEC="(zstd|zstandard|raw|uncompressed|lossless|off|none)"
 static func _edit(c,key:String="",value:Variant=null)->bool:
 	var cfg=c.draft.get("textures",{}).duplicate()
 	if key: cfg[key]=value
-	# Validate units and ranges immediately. The whole-graph check verifies
-	# the size/budget pair after all commands, regardless of their order.
-	var issue=Settings.validate(cfg,false)
-	if issue: c._fail(issue)
-	else: c._project({"textures":cfg})
+	c._project({"textures":cfg})
 	return true
 
 static func _budget(c,m:RegExMatch)->bool:
@@ -32,12 +28,9 @@ static func _budget(c,m:RegExMatch)->bool:
 	var kib=amount
 	match unit:
 		"mib","mebibyte","mebibytes": kib*=1024.0
-		"mb","megabyte","megabytes": kib=floor(amount*1000000.0/1024.0)
-		"kb","kilobyte","kilobytes": kib=floor(amount*1000.0/1024.0)
-	if kib!=floor(kib):
-		c._fail("Use a texture budget that converts to a whole number of KiB.")
-		return true
-	return _edit(c,"budget_kib",int(kib))
+		"mb","megabyte","megabytes": kib=amount*1000000.0/1024.0
+		"kb","kilobyte","kilobytes": kib=amount*1000.0/1024.0
+	return _edit(c,"budget_kib",int(kib) if kib==floor(kib) else kib)
 
 static func parse(c,s:String)->bool:
 	var lower=s.to_lower()
@@ -59,21 +52,21 @@ static func parse(c,s:String)->bool:
 	if not m: m=c._match("(?:use|allow|reserve|allocate) (?:up to )?"+AMOUNT+" for (?:streamed )?textures",s)
 	if not m: m=c._match("use (?:a |an )?"+AMOUNT+" "+MEMORY,s)
 	if m: return _budget(c,m)
-	m=c._match(c.SET+RESOLUTION+" to "+INT+UNITS,s)
-	if not m: m=c._match("(?:limit|cap) (?:the )?(?:textures|"+RESOLUTION+") (?:to|at) "+INT+"[ -]?(?:pixels?|px)",s)
-	if not m: m=c._match("(?:use|stream) "+INT+"[ -]?(?:pixels?|px) (?:textures|atlas layers|texture tiles)",s)
-	if m: return _edit(c,"size",int(m.get_string(1)))
-	m=c._match(c.SET+"(?:"+LAYERS+") to "+INT+"(?: layers?)?",s)
-	if not m: m=c._match("(?:use|allow|pack) (?:up to )?"+INT+" layers? (?:per |in each )(?:texture )?atlas",s)
-	if not m: m=c._match("use "+INT+"[ -]layer (?:texture )?atlases",s)
-	if m: return _edit(c,"layers",int(m.get_string(1)))
+	m=c._match(c.SET+RESOLUTION+" to "+VALUE+UNITS,s)
+	if not m: m=c._match("(?:limit|cap) (?:the )?(?:textures|"+RESOLUTION+") (?:to|at) "+VALUE+"[ -]?(?:pixels?|px)",s)
+	if not m: m=c._match("(?:use|stream) "+VALUE+"[ -]?(?:pixels?|px) (?:textures|atlas layers|texture tiles)",s)
+	if m: return _edit(c,"size",c._number(m.get_string(1)))
+	m=c._match(c.SET+"(?:"+LAYERS+") to "+VALUE+"(?: layers?)?",s)
+	if not m: m=c._match("(?:use|allow|pack) (?:up to )?"+VALUE+" layers? (?:per |in each )(?:texture )?atlas",s)
+	if not m: m=c._match("use "+VALUE+"[ -]layer (?:texture )?atlases",s)
+	if m: return _edit(c,"layers",c._number(m.get_string(1)))
 	m=c._match(c.SET+RADIUS+" to ("+c.NUMBER+")"+c.LENGTH,s)
 	if not m: m=c._match("(?:stream|load) textures (?:within |up to |in a )("+c.NUMBER+")[ -]?(?:m|met(?:er|re)s?)(?: radius| of the player| of me| away)?",s)
 	if m: return _edit(c,"radius",float(m.get_string(1)))
-	m=c._match("(?:upload|load|stream) (?:up to |at most )?"+INT+" textures?"+PER_FRAME,s)
-	if not m: m=c._match(c.SET+"texture (?:uploads?|upload limit|upload budget)(?:"+PER_FRAME+")? to "+INT+"(?: textures?)?(?:"+PER_FRAME+")?",s)
-	if not m: m=c._match("(?:limit|cap) texture uploads (?:to|at) "+INT+PER_FRAME,s)
-	if m: return _edit(c,"uploads",int(m.get_string(1)))
+	m=c._match("(?:upload|load|stream) (?:up to |at most )?"+VALUE+" textures?"+PER_FRAME,s)
+	if not m: m=c._match(c.SET+"texture (?:uploads?|upload limit|upload budget)(?:"+PER_FRAME+")? to "+VALUE+"(?: textures?)?(?:"+PER_FRAME+")?",s)
+	if not m: m=c._match("(?:limit|cap) texture uploads (?:to|at) "+VALUE+PER_FRAME,s)
+	if m: return _edit(c,"uploads",c._number(m.get_string(1)))
 	m=c._match(c.SET+STORAGE+" to "+CODEC,s)
 	if not m: m=c._match("use "+CODEC+" (?:textures|"+STORAGE+")",s)
 	if not m: m=c._match("compress textures (?:with|using) "+CODEC,s)

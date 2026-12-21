@@ -3,28 +3,15 @@ extends RefCounted
 ## Authored facts. A source is a particular field at a particular revision.
 ## A use is a template binding to another text field, never executable code.
 const END_DAY=999999
-const MAX_FACTS=30000
 const TABLES=["actors","zones","props","dialogue","items","enemies","goals","quests","factions"]
 const TEXT_FIELDS={"actors":["role"],"zones":["description"],"props":["text"],"dialogue":["text"],"items":["description"],"quests":["description"]}
 const KEYS=["subject","field","value","source","stamp","branch","from_day","to_day","exception","uses"]
-const ID="^[a-z][a-z0-9_]{0,47}\\z"
-const SHA="^[a-f0-9]{64}\\z"
 const CAP=100
 
-static func _plain(value:Variant,limit:int,empty:=false)->bool:
-	return value is String and value.length()<=limit and ((empty and value=="") or not value.strip_edges().is_empty())
-
-static func _day(value:Variant)->bool:
-	return (value is float or value is int) and is_finite(value) and value==floor(value) and value>=0 and value<=END_DAY
-
-static func _id(key:Variant,pattern:RegEx)->bool:
-	return (key is String or key is StringName) and pattern.search(key)!=null
-
-static func valid_path(path:Variant,kind:String,pattern:RegEx=null)->bool:
-	if not _plain(path,100): return false
+static func valid_path(path:Variant,kind:String)->bool:
+	if not path is String: return false
 	var parts=path.split(".")
 	if parts.size()!=(2 if kind=="subject" else 3) or parts[0] not in TABLES: return false
-	if not _id(parts[1],pattern if pattern else RegEx.create_from_string(ID)): return false
 	if kind=="subject": return true
 	if kind=="source" and parts[2]=="name": return parts[0]!="dialogue"
 	return parts[2] in TEXT_FIELDS.get(parts[0],[])
@@ -41,37 +28,20 @@ static func stamp(path:String,value:String)->String:
 	return (path+"\n"+value).sha256_text()
 
 static func validate(lore:Variant)->String:
-	if not lore is Dictionary or lore.size()!=1 or not lore.get("facts") is Dictionary or lore.facts.size()>MAX_FACTS:
-		return "Supply a facts dictionary with at most %d entries."%MAX_FACTS
-	var pattern=RegEx.create_from_string(ID)
-	var sha=RegEx.create_from_string(SHA)
-	var owners={}
-	for id in lore.facts:
-		if not _id(id,pattern): return "Use a stable fact ID of 1–48 lowercase letters, digits or underscores, starting with a letter."
-		var key="Fact "+str(id)+" "
-		var f=lore.facts[id]
-		if not f is Dictionary or not f.has_all(KEYS) or f.size()!=KEYS.size()+int(f.has("aliases")): return key+"has missing or unexpected fields."
-		if not valid_path(f.subject,"subject",pattern): return key+"needs a record such as actors.ada."
-		if not valid_path(f.source,"source",pattern): return key+"needs a source such as props.chart.text."
-		if not _id(f.branch,pattern) or not _day(f.from_day) or not _day(f.to_day) or f.from_day>f.to_day:
-			return key+"needs a branch ID and inclusive days 0–999999 in chronological order."
-		if not _plain(f.field,80) or not _plain(f.value,320) or not _plain(f.exception,240,true) or not _id(f.stamp,sha):
-			return key+"has invalid text, exception reason or source fingerprint."
-		if f.has("aliases"):
-			if not f.aliases is Array or f.aliases.size()>16: return key+"supports up to 16 aliases."
-			var seen={}
-			for a in f.aliases:
-				if not _plain(a,100) or seen.has(a.to_lower()): return key+"needs distinct aliases up to 100 characters."
-				seen[a.to_lower()]=true
-		if not f.uses is Array or f.uses.size()>32: return key+"supports up to 32 dependent fields."
+	if not lore is Dictionary or not lore.get("facts") is Dictionary: return "Missing facts table."
+	for f in lore.facts.values():
+		if not f is Dictionary or not f.has_all(KEYS): return "Incomplete fact."
+		if not valid_path(f.subject,"subject") or not valid_path(f.source,"source"): return "Unrecognized fact path."
+		for key in ["field","value","stamp","branch","exception"]:
+			if not f[key] is String: return "Unrecognized fact text."
+		for n in [f.from_day,f.to_day]:
+			if not (n is int or n is float) or not is_finite(n): return "Nonnumeric day."
+		if not f.get("aliases",[]) is Array or not f.get("aliases",[]).all(func(v):return v is String): return "Unrecognized aliases."
+		if not f.uses is Array: return "Unrecognized dependents."
 		for use in f.uses:
-			if not use is Dictionary or use.size()!=4 or not valid_path(use.get("target"),"target",pattern):
-				return key+"needs a dependent text field such as dialogue.intro.text."
-			if not _plain(use.get("template"),1000) or use.template.count("{value}")!=1 or not _plain(use.get("exception"),240,true) or not _id(use.get("stamp"),sha):
-				return key+"needs one {value} marker, a valid target fingerprint and an optional reason."
-			if use.target==f.source: return key+"cannot rewrite its own source."
-			if owners.has(use.target): return "%s is already owned by fact %s. Use a separate field for each branch."%[use.target,owners[use.target]]
-			owners[use.target]=id
+			if not use is Dictionary or not valid_path(use.get("target"),"target"): return "Unrecognized dependent."
+			for key in ["template","exception","stamp"]:
+				if not use.get(key) is String: return "Unrecognized dependent text."
 	return ""
 
 static func edges(lore:Dictionary)->Array:

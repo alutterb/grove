@@ -36,7 +36,7 @@ const EXAMPLES={
 static func site_prop_role(prop:Dictionary)->String:
 	if prop.get("kind")=="building": return "architecture"
 	var mesh=prop.get("mesh",{})
-	if mesh.get("profile")!="glb" and mesh.get("sides",0)>=LOD.MIN_SIDES: return "detail"
+	if mesh is Dictionary and mesh.get("profile") not in ["glb","scene"] and mesh.has("sides"): return "detail"
 	return ""
 
 static func target_error(focus:Dictionary,role:String)->String:
@@ -144,7 +144,7 @@ static func query(text:String,w:Dictionary,focus:Dictionary,role:String)->String
 			elif "cache" in lower or "memory" in lower or "pages" in lower: command="Cache N world pages"
 			elif "wide" in lower or "size" in lower or "meter" in lower or "metre" in lower: command="Set partition size to N meters"
 		if command:
-			return 'Return only JSON '+JSON.stringify({"command":command})+'. Replace N with the requested whole number. Keep every other word. Request: '+text
+			return 'Return only JSON '+JSON.stringify({"command":command})+'. Replace N with the requested number. Keep every other word. Request: '+text
 		if numbers.is_empty() and RegEx.create_from_string(r"\b(stats|statistics|monitor|overlay)\b").search(lower):
 			return 'Choose one answer for the visibility of the partition monitor. Copy it unchanged. Return JSON only.\n{"command":"Show partition stats"}\n{"command":"Hide partition stats"}\nRequest: '+text
 		if numbers.is_empty() and ("turn " in lower or "enable" in lower or "disable" in lower or "single file" in lower):
@@ -174,7 +174,7 @@ static func query(text:String,w:Dictionary,focus:Dictionary,role:String)->String
 		if selling.search(text) and amounts.size()==2:
 			return 'Return only JSON {"command":"Stock STATION with N ITEM at P CURRENCY each"}. N is the quantity for sale. P is the price per unit. Keep both numbers. Use the exact names in the request.\nReference data: '+JSON.stringify(_focused_context(text,w,focus,role))+"\nRequest: "+text
 	if role=="diplomacy" and "hop" in text.to_lower() and " and " not in text.to_lower():
-		return 'Return only JSON {"command":"Propagate reputation up to N hops"}. Replace N with the requested whole number. Request: '+text
+		return 'Return only JSON {"command":"Propagate reputation up to N hops"}. Replace N with the requested number. Request: '+text
 	if role in REFERENCES:
 		context=_focused_context(text,w,focus,role)
 	elif role=="archivist":
@@ -195,7 +195,7 @@ static func query(text:String,w:Dictionary,focus:Dictionary,role:String)->String
 	return 'Translate this request to ONE Grove English sentence. Respond only as {"command":"..."}. Use these patterns: '+JSON.stringify(EXAMPLES[role])+"\nReference data: "+JSON.stringify(context)+"\nRequest: "+text
 
 static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)->Dictionary:
-	if reply.size()!=1 or not reply.get("command") is String or "\n" in reply.command or reply.command.length()>4096:
+	if reply.size()!=1 or not reply.get("command") is String or "\n" in reply.command:
 		return {"error":"The specialist must supply one English command."}
 	var plan=model_commands([reply.command],w,focus)
 	if plan.has("error"): return plan
@@ -218,15 +218,15 @@ static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionar
 
 static func external(role:String)->String:
 	match role:
-		"atlas": return "One project op for textures {size:32|64|128|256, layers:1..16, budget_kib:16..65536, radius:1..8192 meters, uploads:1..16, compression:zstd|raw, monitor:boolean}. Keep unrelated settings. Null disables texture streaming."
-		"partition": return "One project op for partition {size:8..256 meters, cache:1..64 pages, prefetch:0..4 partition rings, page_kib:64..4096 KiB, monitor:boolean}. Use integers for numeric settings. Show the monitor only if requested. Preserve all other settings. Set partition to null only to disable world partitioning."
-		"terrain": return "Patch only terrain on the selected zone. Preserve all unrelated settings and ordered features. Use biome meadow|snow|canyon|heath|dune, optional slope 5..45 degrees and features [{id,kind:hill|basin|pad|paint,pos:[x,z],radius,height}]. A paint feature uses biome instead of height."
-		"architecture": return "Patch only building on the selected walkable building. Preserve unrelated fields. Use width and depth 6..30, height 3..8, style studio|gallery|lodge|workshop, doors [front|back|left|right], door_width 1.6..5, partition none|across|along, windows, roof, occlusion booleans, and trim_color, roof_color, floor_color as #RRGGBB."
-		"detail": return "Patch only lod on the selected procedural mesh with 12 or more sides. Use {near:meters, far:meters} from 1 to 2048 with far at least 0.01 above near, or null to disable."
-		"economy": return "Edit project.exchange only. Keep currency, caps and other stations. Station keys are actors.ID or props.ID. Offers by item have stock, price and optional buyback. Recipes by item have count and ingredients by item ID."
-		"diplomacy": return "Edit project.diplomacy only. Use hops 1..6 and pacts by ID with distinct faction IDs a and b, integer conflict and alliance thresholds, and an optional truce flag. Preserve existing pacts."
-		"residents": return "Patch only mind on the selected actor. Preserve unrelated radius, trust, witnesses, bond and goals."
-		"deadlines": return "Patch only timer on the selected goal. Use seconds, optional prop IDs start, pause, resume, restart and fail, and optional failure and retry effects. Preserve other controls."
-		"continuity": return "One project op for saves {slots:[names],autosaves:0..6,interval:0 or 5..3600 seconds,travel:bool}. Preserve unrelated keys."
-		"translation": return "One project op for localization {source:'en',locale:'es',audio:'original' or 'silent'}, or one patch on selected dialogue.translations, mapping language code to {text, name, choices:{source label:translated label}}. Keep existing locales."
-	return "Lore uses source digests. Prefer the English Record fact and Repair fact commands to edit it. Do not invent digests."
+		"atlas": return "Project field textures includes size, layers, budget_kib, radius in meters, uploads per frame, compression (e.g. zstd) and monitor. Null disables texture streaming."
+		"partition": return "Project field partition includes size in meters, cache in pages, prefetch in partition rings, page_kib and monitor. Null disables world partitioning."
+		"terrain": return "Zone terrain includes biome, slope in degrees and ordered features [{id,kind,pos:[x,z],radius,height,biome}]. Examples include hills, basins, pads and paint."
+		"architecture": return "Building fields include width, depth, height, style, doors (e.g. front), door_width, partition, windows, roof, occlusion, trim_color, roof_color and floor_color."
+		"detail": return "The selected mesh uses lod {near:meters, far:meters}. Null disables distance detail."
+		"economy": return "Project field exchange includes currency, caps and stations keyed by actors.ID or props.ID. Offers by item have stock, price and buyback. Recipes by item have count and ingredients by item ID."
+		"diplomacy": return "Project field diplomacy includes hops and pacts by ID with faction IDs a and b, conflict and alliance thresholds and a truce flag."
+		"residents": return "Actor mind includes radius, trust, witnesses, bond and goals."
+		"deadlines": return "Goal timer includes seconds, prop IDs start, pause, resume, restart and fail, and failure and retry effects."
+		"continuity": return "Project field saves includes slots (names), autosaves, interval in seconds and travel."
+		"translation": return "Project field localization includes source, locale and audio. Dialogue translations map language codes to {text, name, choices:{source label:translated label}}."
+	return "Lore uses source digests. The English commands Record fact and Repair fact generate them."

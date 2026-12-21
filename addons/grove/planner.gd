@@ -105,7 +105,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 	if not rules.allow_repairs:b.routes.clear()
 	var before=b.draft
 	var first=b.operations.size()
-	var result=b._finish()
+	var result=b._proposal(Brief.Explorer.explore(b.draft)) if assisted else b._finish()
 	if result.has("error"):return result
 	var repair_diff=Store.compare(before,result.world)
 	if repair_diff:
@@ -180,7 +180,7 @@ func _reposition(host,id:String,result:Dictionary,planning:Dictionary,targets:Di
 	var count=0
 	for offset in [[0,-2.6],[2.6,0],[-2.6,0],[0,2.6]]:
 		var pos=[snappedf(origin.x+offset[0],0.01),snappedf(origin.z+offset[1],0.01)]
-		if not Brief._usable(result.world,prop.zone,pos):continue
+		if not Brief.Placement.usable(result.world,prop.zone,pos):continue
 		var op={"op":"patch","table":"props","id":id,"value":{"pos":pos}}
 		var issue=Brief.Model.authorize({"ops":[op]},"level")
 		if issue:return {"error":issue}
@@ -306,9 +306,6 @@ func _delegate(job:Dictionary)->Dictionary:
 			prompt=job.prompt+"\nCorrect this proposal only. "+str(checked.error).left(300)
 			continue
 		var diff=Store.compare(b.draft,checked.world)
-		var quotes=RegEx.create_from_string('"([^"]+)"').search_all(job.prompt)
-		if role=="writing" and quotes and (quotes.size()!=1 or not diff.any(func(d):return d.field=="text" and d.after==quotes[0].get_string(1))):
-			return {"error":"The model did not preserve your exact quote. Check the writing request."}
 		var denied=rules.check(diff,job.number,false,b.source)
 		if denied:return {"error":denied}
 		b.operations.append_array(checked.accepted)

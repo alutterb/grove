@@ -54,7 +54,7 @@ For a repeatable exercise, skip the model and use these two sample replies. The 
 {"id":"prism","use":{"count":"0"}}
 ```
 
-The lab reports the failed expectation. It keeps the saved project intact and lets you replace the reply. Try this second reply against the original request.
+The lab shows the failed expectation in the preview. You can apply the edit or discard it. For this example, discard it, reopen the original request and try this second reply.
 
 ```json
 {"id":"prism","look":{"red":"0.18 + 0.17*sin(y*30-time*4)","green":"0.5+0.48*sin(y*30-time*4)","blue":"0.95","glow":"0.25 + count / goal"}}

@@ -17,7 +17,6 @@ const MAX_NESTING = 8
 const LIMIT = Parse.LIMIT
 # Runtime event names as scripts write them.
 const NAMES = {"interact":"use","talk":"talk","defeat":"defeat","enter":"enter","start":"start","tick":"tick","fall":"fall","key":"key"}
-static var _id_rule = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 
 var programs = {}
 # Free keys and props some script listens for, and every event name any
@@ -47,7 +46,8 @@ func setup(w:Dictionary) -> String:
 	var ids = w.get("scripts", {}).keys()
 	ids.sort()
 	for id in ids:
-		var program = Parse.parse(w.scripts[id].get("source"))
+		if not w.scripts[id].has("source"): continue
+		var program = Parse.parse(w.scripts[id].source)
 		if program.has("error"): return "scripts.%s %s" % [id, program.error]
 		programs[id] = program
 		for handler in program.events:
@@ -419,9 +419,9 @@ func _game(name:String, args:Array, line:int):
 		"flag":
 			if _flag(args[0], line): return data.flags.get(args[0], false)
 		"item_count":
-			if _record("items", args[0], line): return float(data.inventory.get(args[0], 0))
+			return float(data.inventory.get(args[0],0)) if world.items.has(args[0]) else 0.0
 		"defeated":
-			if _record("enemies", args[0], line): return data.dead.has(args[0])
+			return world.enemies.has(args[0]) and data.dead.has(args[0])
 		"set_hp":
 			if _whole(args[0], -LIMIT, LIMIT, line, false): data.hp = clampi(roundi(args[0]), 0, 100)
 		"set_flag":
@@ -431,7 +431,8 @@ func _game(name:String, args:Array, line:int):
 				var issue = _state.apply_effects({"flags":{args[0]:args[1]}})
 				if issue: _fail(line, issue)
 		"give", "take":
-			if _record("items", args[0], line) and _whole(args[1], 1, 1000000, line):
+			if not world.items.has(args[0]): return false
+			if _whole(args[1], 1, 1000000, line):
 				var count = int(args[1]) if name == "give" else -int(args[1])
 				return _state.apply_effects({"items":{args[0]:count}}) == ""
 		"add_xp":
@@ -440,7 +441,7 @@ func _game(name:String, args:Array, line:int):
 				if issue: _fail(line, issue)
 		"move_to":
 			var extent = Settings.extent(world)
-			if _record("zones", args[0], line) and _whole(args[1], -extent, extent, line, false) and _whole(args[2], -extent, extent, line, false):
+			if world.zones.has(args[0]) and _whole(args[1], -extent, extent, line, false) and _whole(args[2], -extent, extent, line, false):
 				var entered = args[0] != data.zone
 				data.zone = args[0]
 				data.pos = [float(args[1]), float(args[2])]
@@ -459,13 +460,8 @@ func _game(name:String, args:Array, line:int):
 	return null
 
 func _flag(id, line:int) -> bool:
-	if id is String and _id_rule.search(id): return true
-	_fail(line, "Name flags with lowercase letters, digits and _, such as \"gate_open\".")
-	return false
-
-func _record(table:String, id, line:int) -> bool:
-	if id is String and _state.world[table].has(id): return true
-	_fail(line, "The game has no %s %s." % [table.trim_suffix("s"), _shown(id)])
+	if id is String and not id.is_empty() and id.validate_node_name() == id: return true
+	_fail(line, "Name flags without . : @ / \" or %, such as \"gate_open\".")
 	return false
 
 func _whole(value, low:float, high:float, line:int, whole:=true) -> bool:

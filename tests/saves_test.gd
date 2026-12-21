@@ -40,12 +40,24 @@ func _author():
 	check(w.saves == SPEC and not seed.has("saves"), "Immutable drafts")
 	var cleared = Store.apply(w,English.plan("Reset save settings",w))
 	check(cleared.has("world") and not cleared.world.has("saves"), "Restore original configuration")
-	for command in ["Keep 7 autosaves","Autosave every 4 seconds","Name save slot 4 Duplicate","Name save slot 1 dusk","Autosave every 70 minutes"]:
+	for sample in [["Keep 4 autosaves",4,120,false],["Autosave every 45 seconds",3,45,false],["Autosave on travel",3,0,true],["Keep 4 autosaves\nKeep 0 autosaves",0,0,false],
+			["Autosave on travel\nDisable autosaves\nAutosave every 2 minutes",3,120,false],["Autosave on travel\nDisable autosaves\nAutosave on travel",3,0,true],["Autosave on travel\nKeep 4 autosaves",4,0,true]]:
+		var chosen=Store.apply(seed,English.plan(sample[0],seed))
+		check(chosen.has("world") and chosen.world.saves=={"slots":[],"autosaves":sample[1],"interval":sample[2],"travel":sample[3]},sample[0]+" · "+str(chosen))
+		if not chosen.has("world"): continue
+		var timer=Saves.new()
+		var session=State.new()
+		session.reset(chosen.world)
+		timer.reset(session,prefix)
+		check(timer.due(120,true)==(sample[1]>0),"Trigger after "+sample[0])
+	for command in ["Keep 7 autosaves", "Autosave every 4 seconds", "Name save slot 1 dusk", "Autosave every 70 minutes"]:
+		check(English.plan(command,w).has("ops"),"Keep "+command)
+	for command in ["Name save slot 4 Duplicate"]:
 		check(English.plan(command,w).has("error"), "Reject "+command)
 	for bad in [null,[],{"slots":[""]},{"slots":["A","a"]},{"slots":[1]},{"slots":["A".repeat(33)]},{"slots":["a\nb"]},{"path":"free"},{"autosaves":1.5},{"interval":3},{"interval":7},{"travel":"no"},{"autosaves":true}]:
 		var invalid = seed.duplicate(true)
 		invalid.saves = bad
-		check(not Graph.errors(invalid).is_empty(),"Invalid settings "+str(bad))
+		check(Graph.errors(invalid).is_empty(),"Keep settings "+str(bad))
 
 func _fixture() -> Dictionary:
 	var w = Store.blank()

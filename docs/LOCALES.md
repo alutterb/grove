@@ -61,10 +61,10 @@ Set dialogue language to es
 
 ## Resolution rules
 
-- Each node accepts up to 32 ordered variants with unique IDs. The first matching condition wins. Omit `spoken by Sol` to keep the node's speaker. Conditions use the existing flag, item, quest, skill and reputation checks. Remove and re-add a variant to change its conditions or speaker.
-- Each base line and each variant can have up to 64 translation bundles. Grove accepts two- or three-letter language codes with an optional script and region. For `zh-Hant-TW` it tries `zh-Hant-TW`, `zh-Hant`, `zh` and then the original. The source locale always uses the source script.
+- Each node accepts ordered variants. The first matching condition wins. Omit `spoken by Sol` to keep the node's speaker. Conditions use the existing flag, item, quest, skill and reputation checks. Remove and re-add a variant to change its conditions or speaker.
+- Each base line and each variant can have its own translation bundles. Grove accepts two- or three-letter language codes with an optional script and region. For `zh-Hant-TW` it tries `zh-Hant-TW`, `zh-Hant`, `zh` and then the original. The source locale always uses the source script.
 - Missing translations fall back per field. An untranslated alternate uses its own original text. It can inherit a translated speaker name when the speaker is unchanged. A variant's choice labels override the node's labels. Use an exact, unique source choice label to identify each translation. Clear the relevant translations before deleting or renaming a translated choice.
-- Translated dialogue and alternate lines allow up to 4,000 characters each, speaker names 100 and choice labels 300. Choice order and hidden-choice indices stay intact. Use separate dialogue nodes for different actions or destinations.
+- Choice order and hidden-choice indices stay intact. Use separate dialogue nodes for different actions or destinations.
 
 ## Scope and verification
 

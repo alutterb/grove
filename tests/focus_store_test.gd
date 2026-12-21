@@ -117,7 +117,7 @@ func exercise():
 	entry.text="The last crystal · 冬天"
 	var edits={"snow":entry}
 	expect(db.commit(edits,"stale")!="" and db.history.is_empty(),"Reject stale proposal before publication")
-	expect(db.commit({"snow":{"name":"Lost fields"}},first)!="" and read(current)==original,"Refuse incomplete records")
+	expect(preload("res://addons/grove/page_writer.gd").compile(current,first,{"snow":{"name":"Lost fields"}}).has("raw") and read(current)==original,"Preview sparse record")
 	put(remote,remote_data.replace("Waiting","Sitting"))
 	expect(db.commit(edits,first)!="" and read(current)==original and read(current+".bak")==flat,"A damaged unselected page blocks publication")
 	expect(Focus.copy_world(current,exported)!="" and not FileAccess.file_exists(exported),"A damaged remote page blocks a copy")

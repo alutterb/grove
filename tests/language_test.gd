@@ -156,7 +156,9 @@ Set reputation drift for Guild to -2 points per game hour""")
 	if cleared: expect(cleared.factions.guild=={"name":"Guild"}, "clear drift and last link")
 	var solo = build(Store.blank(),"Add faction Sky\nSet Sky’s drift to -1 per hour")
 	if solo: expect(solo.simulation.factions,"first drift opts into faction dynamics")
-	for bad in ["Share reputation from Guild to Guild by 20%", "Share reputation from Guild to Lost by 15%", "Share reputation from Guild to Port by -101%", "Set Market's drift to 120 per hour", "Clear link from Market to Port"]:
+	for bad in ["Share reputation from Guild to Lost by 15%", "Share reputation from Guild to Port by -101%", "Set Market's drift to 120 per hour"]:
+		expect(Store.apply(social,English.plan(bad,social)).has("world"),"Keep "+bad)
+	for bad in ["Share reputation from Guild to Guild by 20%", "Clear link from Market to Port"]:
 		reject(social,bad)
 
 func review_brief(w:Dictionary):
@@ -193,12 +195,14 @@ When Signal is complete set alarm true and give 4 rep with Guild""")
 	expect(ada.zone=="loft" and Vector2(ada.pos[0],ada.pos[1]).distance_to(Vector2(4,2))<0.1,"inactive actor reaches the reaction target through a real portal")
 
 func invalid_inputs(w:Dictionary):
-	for bad in ["Start the clock at 24:00", "Start the clock at 8:60", "Start the day at 0 pm", "At -3 send Ada to (0, 0) to run", "Set clock rate to -1", "Set clearance to 0.3 meters", "Set the cell size to 4 m", "Set active radius to 3", "Prefetch 7 rings", "Load 0 models per frame", "Update offscreen actors every 0.01 seconds", "Disable streaming", "Set world extent to 100", "Set Ada's speed to 0", "At 1 send Ada to Loft at (2, 130) to work", "At noon send Ada to Missing at (2,4) to work", "At 10 send Bell to (1, 2) to sit", "Remove Ada's schedule at noon", "When alarm is true send Ada to Loft at (3, 4) to " + "a".repeat(81), "Turn on daylight and arbitrary", "Freeze time\nSet Ada's speed to 9 m/s"]:
+	for bad in ["At 1 send Ada to Loft at (2, 130) to work", "Set clock rate to -1", "Set clearance to 0.3 meters", "Set the cell size to 4 m", "Set active radius to 3", "Prefetch 7 rings", "Load 0 models per frame", "Update offscreen actors every 0.01 seconds", "Disable streaming", "Set world extent to 100", "Set Ada's speed to 0", "At noon send Ada to Missing at (2,4) to work", "When alarm is true send Ada to Loft at (3, 4) to aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Freeze time\nSet Ada's speed to 9 m/s"]:
+		expect(Store.apply(w,English.plan(bad,w)).has("world"),"Keep "+bad)
+	for bad in ["Turn on daylight and arbitrary", "Start the clock at 24:00", "Start the clock at 8:60", "Start the day at 0 pm", "At -3 send Ada to (0, 0) to run", "At 10 send Bell to (1, 2) to sit", "Remove Ada's schedule at noon"]:
 		reject(w,bad)
 	var too_many = PackedStringArray()
 	for i in 25:
 		too_many.append("At 00:%02d send Ada to (3, -2) to inspect" % i)
-	reject(w,"\n".join(too_many))
+	expect(English.plan("\n".join(too_many),w).has("ops"),"Keep long schedule")
 
 func run_guide():
 	var blocks = FileAccess.get_file_as_string("res://docs/LIVING.md").split("```grove\n")

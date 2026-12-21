@@ -11,7 +11,6 @@ const BUILTINS={
 	"u":"UV.x","v":"UV.y","time":"TIME",
 	"x":"grove_xyz.x","y":"grove_xyz.y","z":"grove_xyz.z"
 }
-const MAX_INPUTS=64
 const CACHE_LIMIT=64
 const KEY=&"grove_component_material"
 const SLOT_HEADER="// Grove inputs "
@@ -23,7 +22,7 @@ static func build(defn:Dictionary)->Dictionary:
 	if not look is Dictionary:return {"error":"The component look must be a set of shader channels."}
 	if look.is_empty():return {"source":""}
 	for channel in look:
-		if not DEFAULTS.has(channel):return {"error":"Unknown shader channel. Choose red, green, blue, glow, lift, roughness or metallic."}
+		if not DEFAULTS.has(channel):continue
 		if not look[channel] is String:return {"error":"Write the shader formula for "+channel+" as text."}
 
 	# Only numbered uniforms enter the shader grammar. The comment maps those
@@ -32,8 +31,8 @@ static func build(defn:Dictionary)->Dictionary:
 	var valid=RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 	for group in ["params","state"]:
 		var entries=defn.get(group,{})
-		if not entries is Dictionary or fields.size()+entries.size()>MAX_INPUTS:
-			return {"error":"Use at most 64 parameter and state inputs for a component shader."}
+		if not entries is Dictionary:
+			return {"error":"Use a dictionary of "+group+" inputs for a component shader."}
 		for key in entries:
 			if not (key is String or key is StringName) or not valid.search(str(key)):
 				return {"error":"A shader input must be a valid component ID."}
@@ -49,6 +48,7 @@ static func build(defn:Dictionary)->Dictionary:
 	var code=DEFAULTS.duplicate()
 	var used={}
 	for channel in look:
+		if not DEFAULTS.has(channel):continue
 		var compiled=Formula.compile_formula(look[channel],symbols,true)
 		if compiled.has("error"):return {"error":"Shader "+channel+". "+compiled.error}
 		code[channel]=compiled.code

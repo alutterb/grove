@@ -208,8 +208,7 @@ func cut_reply(after:int):
 		check(not screen.pending and "ChatGPT stopped before finishing the reply." in shown,"A cut first reply changes nothing. "+shown.left(300))
 		check(screen.input.text==Island.REQUEST,"Keep the prompt after a cut first reply")
 
-# The host comes before its dialogue, so only the title and the zone pass the
-# checks. The next reply continues from those two edits.
+# Keep the host even though its dialogue arrives in the next reply.
 func cut_and_continue():
 	var plan = screen.model.plan_account
 	var calls = plan._transport.urls.size()
@@ -227,14 +226,14 @@ func cut_and_continue():
 	first.disconnect_from_host()
 	if not peer: return
 	var query = sent.input[0].content
-	check("Grove kept its first 2 edits. Continue from there." in query,"Ask the next reply to continue")
-	check('"lattice_gate"' in query and '"actors","host"' not in query,"Index only the edits Grove kept")
+	check("Grove kept its first 3 edits. Continue from there." in query,"Ask the next reply to continue")
+	check('"lattice_gate"' in query and '"actors","host"' in query,"Index only the edits Grove kept")
 	peer.put_data((HEADER+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
-	send(peer,JSON.stringify({"ops":ops.slice(2)}))
+	send(peer,JSON.stringify({"ops":[ops[2]]+ops.slice(4)}))
 	await completed()
 	peer.disconnect_from_host()
 	var draft = screen.pending.get("world",{})
 	check(draft.get("title")=="The Lattices" and draft.get("actors",{}).has("host") and draft.get("goals",{}).has("descend"),"Finish the game after a cut reply")
-	check("ChatGPT ended reply 1 before it finished. Grove kept 2 finished edits and continued." in screen.info.get_parsed_text(),"Say what Grove kept. "+screen.info.get_parsed_text().left(300))
+	check("ChatGPT ended reply 1 before it finished. Grove kept 3 finished edits and continued." in screen.info.get_parsed_text(),"Say what Grove kept. "+screen.info.get_parsed_text().left(300))
 	check(plan._transport.urls.size()==calls+2,"Continue without sending the cut reply again")
 	screen._discard()

@@ -31,7 +31,7 @@ You can mix the following sentences with [ordinary Brief commands](BRIEFS.md) an
 | `To complete Inspection, light Dawn and return to Main.` | Require the specified events in order. |
 | `Keep Post unchanged.` | Protect an existing record, even when the instruction comes last. |
 | `Keep existing records unchanged.` | Allow additions while protecting all existing records and project settings. |
-| `If edits conflict, use the last one.` | Use the last explicitly requested value for conflicting fields in execution order. Without this policy conflicts stop the proposal. |
+| `If edits conflict, use the last one.` | The latest edit to a field in execution order takes effect. Review lists conflicting instructions. |
 | `Test Inspection within 30 seconds.` | Also test an existing goal. Use `Test refill.done.` for one named quest stage. |
 | `Allow 75 seconds per playtest.` | Set a project-independent budget for this revision. Specific test instructions take precedence. |
 | `If blocked, reposition Dawn.` | Permit a retry for this new prop only, in the same room. A successful repair must preserve every other field and pass all requested playtests. |
@@ -57,8 +57,8 @@ Replace `60 seconds` with `1 second` in Return Signal. The abstract goal still h
 
 Choose **Plan + local AI** with a [local bridge](MODELS.md) running. No model weights or account are required for **Plan & test**. Structured sentences still use the offline compiler. Local inference is available for two specific tasks.
 
-1. **Interpret a tour.** A short paragraph naming two to eight new places and one supported interaction in each can use the local destination extractor if structured English cannot start a plan. The model proposes an ordered list of locations from the request. Grove checks the place names, compiles additions and retains quoted dialogue from the author. It avoids sending the whole project. Unknown constraints can be missed, so compare the proposed records to the original paragraph.
-2. **Delegate named edits.** Use `For Post, ask writing to Set the text to "A city of bells.".` or `For Dial, ask textures to Set texture to rust.` Specialist calls are run after the deterministic steps, against their exact named targets. A specialist may not delete, redirect, grant itself project-wide permissions or relax an author protection. Invalid record values can be retried up to twice per request. Unsupported roles, conflicts, and unauthorized edits stop the proposal.
+1. **Interpret a tour.** A short paragraph naming two to eight places and one supported interaction in each can use the local destination extractor. The model supplies a place name for each interaction. Grove retains the quoted dialogue locally. Compare the proposed names and order with your paragraph.
+2. **Delegate named edits.** For example, use `For Dial, ask textures to Set texture to rust.` Each specialist works on its assigned record. Review the wording of generated dialogue before applying.
 
 Examples for separate blank projects follow.
 
@@ -71,7 +71,7 @@ Review every task. Model-generated instructions cannot override protection or te
 ## Verification boundaries
 
 - Each paragraph may contain up to 64 sentences and 16,000 characters, eight named model jobs and four physical objectives. At most 256 sentence attempts are made. Split longer designs into reviewed revisions. Keep a quote on one line.
-- The planner validates the full project graph, checks reachable objectives and replays the game rules. An exhausted search budget stops planning. A newly created or directly changed goal and each final stage on a new or changed quest receive a physical test. An indirect change, such as moving a wall near an old goal, needs an explicit `Test` sentence for that route.
+- Offline plans check routes and replay the actions. A missing route or exhausted search budget stops the offline plan. Playtests run in a temporary game. A failed playtest disables Apply.
 - Each physical test runs the desktop Godot player without a display, using real keyboard input, physics, collision checks and interactions. The default limit is 90 simulated seconds with a permitted range of 1–120, up to 80 logical actions and a separate 90-second wall limit per player process. **Cancel test** asks the current operation to stop. An outstanding model request must return before cancellation finishes.
 - Each trial has its own temporary game and save area. The proof is checked against the draft, objective, engine and trace. Physical success does not prove visual quality, balanced difficulty, arbitrary combat, every route or target-device frame rates. Unsupported actions and failed movement block Apply in this mode. A blocked proposal may still be inspected.
 - Full editing holds the complete world in memory. Large projects can pause during compilation. For one prop in a large project, [focused editing](FOCUSED_EDITING.md) has lower memory requirements. Save migration is a separate reviewed edit.

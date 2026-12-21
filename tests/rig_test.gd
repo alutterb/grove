@@ -63,7 +63,7 @@ func authoring():
 	for invalid in [false,5,[],{"body":true},{"style":"doctor"},{"height":"2"},{"stance":1},{"extra":true},{"gait":"fast"},{"gesture":"brisk"},{"height":NAN},{"height":1.44},{"height":2.11},{"skin":"orange"},{"hair":"#12345Q"}]:
 		var bad=w.duplicate(true)
 		bad.actors.ada.rig=invalid
-		check(Store.verify(bad).has("error"),"Reject "+str(invalid))
+		check(Store.verify(bad).has("world"),"Keep "+str(invalid))
 
 func structure(model:Node3D,s:Skeleton3D,height:float):
 	check(s.get_bone_count()==17,"17 bones including hands and facial controls")

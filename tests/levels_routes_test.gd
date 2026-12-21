@@ -66,10 +66,10 @@ func _run():
 			w.spawn_elevation=-3
 			check("below" in str(Landings.warnings(w)),"Underground spawn")
 			w.spawn_elevation=INF
-			check(not Graph.errors(w).is_empty(),"Non-finite spawn")
+			check(Graph.errors(w).is_empty(),"Non-finite spawn")
 			w.erase("spawn_elevation")
 			w.props.crossing.pos=[44,0]
-			check(not Graph.errors(w).is_empty(),"Rotated bounds")
+			check(Graph.errors(w).is_empty(),"Rotated bounds")
 		else:
 			w.props.forge.arrival_elevation=50
 			check("Forge" in str(Landings.warnings(w)),"Portal arrival needs a surface")

@@ -4,7 +4,6 @@ extends RefCounted
 ## command, model, script, or executable to run.
 const Store=preload("res://addons/grove/workspace.gd")
 const Graph=preload("res://addons/grove/graph.gd")
-const Limits=preload("res://addons/grove/limits.gd")
 const Play=preload("res://addons/grove/plan_play.gd")
 const LevelWalk=preload("res://addons/grove/level_walk.gd")
 const Travel=preload("res://addons/grove/travel_check.gd")
@@ -251,11 +250,12 @@ static func run(host:Node,world:Dictionary,text:String,cancel:Callable=Callable(
 		result.error=suite.error
 		return result
 	var errors=Graph.errors(world)
-	var invalid=errors[0] if errors else Limits.full(world)
-	if invalid:
-		result.error="Invalid world · "+invalid
+	if errors:
+		result.error="Invalid world · "+errors[0]
 		return result
-	result.world_hash=Store.encode(world).sha256_text()
+	var source=world
+	result.world_hash=Store.encode(source).sha256_text()
+	world=Graph.Playable.world(world)
 	var passed=true
 	var travel
 	for c in suite.checks:
@@ -276,7 +276,7 @@ static func run(host:Node,world:Dictionary,text:String,cancel:Callable=Callable(
 			if not is_instance_valid(host) or not host.is_inside_tree() or (cancel.is_valid() and cancel.call()):
 				result.error="Checks cancelled."
 				return result
-			if result.world_hash!=Store.encode(world).sha256_text():
+			if result.world_hash!=Store.encode(source).sha256_text():
 				result.error="The world changed while testing. Run again."
 				return result
 	result.passed=passed

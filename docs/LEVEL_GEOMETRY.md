@@ -67,9 +67,9 @@ The reference run in Godot 4.8 reached all ten stops and returned to Quay in 50.
 | Stairs | Separate visible treads, each at most 18 cm high, over a continuous sloping collider. |
 | Ramp | A continuous incline. The direction it faces is uphill. |
 
-Local front is +Z, back is −Z and right is +X. Yaw 0 climbs north and yaw 90 climbs west. The low edge of a slope is its front. The horizontal run is the depth. The rise can be at most 65% of that run, so a four-meter climb needs at least 6.154 meters of depth. All pieces are centered on their horizontal position.
+Local front is +Z, back is −Z and right is +X. Yaw 0 climbs north and yaw 90 climbs west. The low edge of a slope is its front. The horizontal run is the depth. All pieces are centered on their horizontal position.
 
-Widths and depths range from 2 to 64 meters. Rooms and tunnels need at least 4 meters in each direction. Rise ranges from 2.6 to 12 meters. It sets the enclosure height or vertical climb. Changing rise on a flat span leaves its elevation unchanged.
+Rise sets the enclosure height or vertical climb. Changing rise on a flat span leaves its elevation unchanged.
 
 ## Compare the four styles
 

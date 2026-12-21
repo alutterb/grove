@@ -3,7 +3,6 @@ extends RefCounted
 ## An editable, origin-aligned triangular heightfield. Geometry, object placement,
 ## and slope checks use the same NW–SE diagonal in every cell.
 const BIOMES = ["meadow","snow","canyon","heath","dune"]
-const MAX_FEATURES = 64
 const TILE = 32
 const MAX_HALF_CELLS = 128
 
@@ -19,44 +18,6 @@ static func half_cells(extent:float)->int:
 static func influence_radius(feature:Dictionary)->float:
 	var radius:float=feature.radius
 	return radius+maxf(2.0,radius*.55) if feature.kind=="pad" else radius
-
-static func _number(v:Variant,low:float,high:float)->bool:
-	return (v is float or v is int) and is_finite(v) and v>=low and v<=high
-
-static func _id(value:Variant)->bool:
-	if not (value is String or value is StringName): return false
-	var id = str(value)
-	return id.length()<=48 and id.is_valid_ascii_identifier() and id==id.to_lower() and not id.begins_with("_")
-
-static func validate(cfg:Variant,extent:float)->String:
-	if not cfg is Dictionary or not cfg.get("biome") in BIOMES:
-		return "Choose meadow, snow, canyon, heath or dune as the biome."
-	for field in cfg:
-		if field not in ["biome","features","slope"]: return "Unknown terrain option %s."%str(field)
-	if not _number(cfg.get("slope",40),5,45): return "Choose a walking slope between 5 and 45 degrees."
-	var features = cfg.get("features",[])
-	if not features is Array or features.size()>MAX_FEATURES:
-		return "Use up to %d named terrain features per zone."%MAX_FEATURES
-	var seen = {}
-	var pitch = spacing({},extent)
-	for feature in features:
-		if not feature is Dictionary or not _id(feature.get("id")) or seen.has(feature.id):
-			return "Give each terrain feature a unique ID beginning with a lowercase letter."
-		seen[feature.id]=true
-		var where = "Terrain feature %s · "%feature.id
-		if feature.get("kind") not in ["hill","basin","pad","paint"]:
-			return where+"Choose a hill, basin, pad or biome patch."
-		var point = feature.get("pos")
-		if not point is Array or point.size()!=2 or not _number(point[0],-extent,extent) or not _number(point[1],-extent,extent):
-			return where+"Put its center inside the zone."
-		if not _number(feature.get("radius"),pitch,extent*2.0):
-			return where+"Radius must be between %d and %d meters." % [pitch,extent*2.0]
-		if feature.kind=="paint":
-			if feature.get("biome") not in BIOMES: return where+"Choose a supported biome."
-		elif not _number(feature.get("height"),-64 if feature.kind=="pad" else 0,64):
-			return where+"Use a height or depth up to 64 meters. Only pads can have negative height."
-		if feature.size()!=5: return where+"Unexpected fields."
-	return ""
 
 static func vertex(zone:Dictionary,p:Vector2)->float:
 	if not zone.has("terrain"): return 0.0

@@ -35,7 +35,7 @@ The most specific assignment wins, in this order.
 3. A whole object covers any remaining parts.
 4. Unassigned areas keep their ordinary palette colors.
 
-Custom designs accept up to 16 assignments per object. Applying one shared coating over a whole multicolored object hides those palette colors. A material uses its own pigment and receives no additional vertex tint. Clearing the assignment reveals the next applicable material or the original color. Choose **one** material assignment per target. A second assignment replaces the first.
+Applying one shared coating over a whole multicolored object hides those palette colors. A material uses its own pigment and receives no additional vertex tint. Clearing the assignment reveals the next applicable material or the original color. Choose **one** material assignment per target. A second assignment replaces the first.
 
 A generated cabinet, radio or plant accepts a whole-object material. Part and channel targeting require a custom design. To try a batch in a fresh project, run the following lines together.
 
@@ -45,7 +45,7 @@ Lock the design of Echo 2.
 Apply brushed steel material to the Echo collection with resolution 128.
 ```
 
-The locked radio keeps its original colors. A collection edit requires full editing. Use `all generated assets` to address every eligible generated object. A legacy [finish](FINISH.md) must be cleared before adding these materials.
+The locked radio keeps its original colors. A collection edit requires full editing. Use `all generated assets` to address every eligible generated object.
 
 ## Material vocabulary
 
@@ -59,13 +59,13 @@ The locked radio keeps its original colors. A collection edit requires full edit
 
 Choose an optional quality and tint before the pattern, as in `Apply satin coral enamel material to Voyage.` These words set normal recipe parameters. For example, `satin` sets roughness to 0.43, replacing the procedural variation in that channel. A tint changes the pigment while preserving patterned wear. Use `#227466` or one of the [color names](FINISH.md).
 
-| Setting | Allowed values | Example |
+| Setting | Values | Example |
 | --- | --- | --- |
-| Seed | Whole number from 0 to 65535, default 41 | `Set the material seed of Voyage to 8.` |
+| Seed | Whole number, default 41 | `Set the material seed of Voyage to 8.` |
 | Resolution | 64, 128, 256 or 512 pixels per side, default 128 | `Set the material resolution of Voyage to 512 pixels.` |
-| Tiles | 0.1 to 16, default 1 | `Set the material tiles of part Handle of Voyage to 6.` |
-| Rotation | −360 to 360 degrees, default 0 | `Set the material rotation of part Handle of Voyage to 45 degrees.` |
-| Relief | 0 to 2, default 1 | `Set the material relief of part Stand of Voyage to 0.5.` |
+| Tiles | Repeats per meter, default 1 | `Set the material tiles of part Handle of Voyage to 6.` |
+| Rotation | Degrees, default 0 | `Set the material rotation of part Handle of Voyage to 45 degrees.` |
+| Relief | Strength of the surface shading, default 1 | `Set the material relief of part Stand of Voyage to 0.5.` |
 | Tint | Color name or six-digit hex | `Set the material tint of Voyage to #b83d31.` |
 | Roughness | 0 to 1, from smooth to rough | `Set the material roughness of Voyage to 0.28.` |
 | Metallic | 0 to 1, from nonmetal to metal | `Set the material metallic of the trim of Voyage to 0.9.` |
@@ -82,11 +82,11 @@ Each generated material repeats across both image axes. Grove samples a continuo
 | Normal | Tangent-space RGB, positive Y, linear data |
 | ORM | Red stores ambient occlusion, green stores roughness and blue stores metallic, all as linear data |
 
-Use matching square images for a custom material, in the same sizes as the recipes. Include a 1–160 character source and usage credit. Only tiles, rotation and relief can be adjusted after import. To change the actual image data, replace the source maps. The credit is a record supplied by the creator and cannot establish ownership.
+Use matching square images for a custom material, in the same sizes as the recipes. Include a source and usage credit. Only tiles, rotation and relief can be adjusted after import. To change the actual image data, replace the source maps. The credit is a record supplied by the creator and cannot establish ownership.
 
 The saved representation holds three base64 PNGs. The decoder expects 8-bit RGB or RGBA with standard filtering and no interlacing. It accepts an optional sRGB intent, checks dimensions and chunk integrity, rejects embedded profiles and comments, and discards alpha. Imported maps may have seams if their edges do not already match. Three embedded images per assignment can grow the project quickly, especially when copied across objects. Prefer procedural recipes for large batches.
 
-The three generated maps occupy nine bytes per pixel before mipmaps. A set at 512 pixels uses 2.25 MiB of raw image data, sixteen times as much as one at 128. The shared cache retains at most 1,048,576 pixels across all map sets. Live materials can retain more data. CPU synthesis is synchronous on a cache miss. Use small maps for iteration and reserve 512 for close-ups. The previous whole-object finish controls still stop at 256.
+The three generated maps occupy nine bytes per pixel before mipmaps. A set at 512 pixels uses 2.25 MiB of raw image data, sixteen times as much as one at 128. The shared cache retains at most 1,048,576 pixels across all map sets. Live materials can retain more data. CPU synthesis is synchronous on a cache miss. Use small maps for iteration and reserve 512 for close-ups.
 
 ## Reproduce the checks
 

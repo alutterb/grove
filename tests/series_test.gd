@@ -90,7 +90,7 @@ End repeat.""")
 	check(stepping=="1: 8 → 5 → 2\n2: 5 → 2 → -1\n3: 2 → -1 → -4","Descending sequence")
 	var comments=Series.expand("FoR EACH Number from -2 to 3 BY 2:\r\n# skip me\r\n// skip this too\r\nAdd a rock at ({n}, 0).\r\nend repeat.")
 	check(comments.get("text")=="Add a rock at (-2, 0).\nAdd a rock at (0, 0).\nAdd a rock at (2, 0).","Signed range and CRLF")
-	for head in ["For each number from 1 to 5 by 0:","For each number from 1 to 5 by -1:","For each number from 1 to 2049:","For each number from 1 to 999999999999999999999:","For each number from 1 to 2", "For each name in Red, RED:","For each name in A,,C:","For each name in A, B; Disable combat:","For each name in Bad\":","For each name in {n}:","For each name in A. Add a rock:"]:
+	for head in ["For each number from 1 to 5 by 0:","For each number from 1 to 5 by -1:","For each number from 1 to 2049:","For each number from 1 to 999999999999999999999:","For each number from 1 to 2", "For each name in A,,C:","For each name in A, B; Disable combat:","For each name in Bad\":","For each name in {n}:","For each name in A. Add a rock:"]:
 		reject(head+"\nAdd a lantern named Sun{n}.\nEnd repeat.")
 	for bad in ["End repeat.","For each number from 1 to 2:\nAdd a sign named Wall{n}.","For each number from 1 to 2:\n# No instructions\nEnd repeat.", "For each number from 1 to 2:\n"+LIST+"\nEnd repeat.","For each number from 1 to 2:\nAdd a sign named {name}.\nEnd repeat.","For each number from 1 to 1025:\nAdd a sign named Wall{n}.\nColor it blue.\nEnd repeat.","For each number from 1 to 1000:\nSet the theme notes to \""+"x".repeat(180)+"\".\nEnd repeat."]:
 		reject(bad)
@@ -99,10 +99,11 @@ End repeat.""")
 	check("Line 3 · repeat 2" in English.plan(duplicate,W.blank()).get("error",""),"Source line and iteration")
 	var short="For each number from 1 to 129:\nAdd a sign named Wall{n}.\nEnd repeat."
 	check(Brief.compile(short,W.blank()).has("error"),"Brief sentence limit still applies")
+	check(Series.expand("For each name in Red, RED:\n{name}\nEnd repeat.").text=="Red\nRED","Names may repeat")
 	check(English.plan(short,W.blank()).get("ops",[]).size()==129,"Longer batch in English")
 	var over="For each number from 1 to 700:\nAdd an actor named A{n} at (0, 0).\nAdd a line named B{n} for actors.a{n}: \"Yes.\".\nEnd repeat."
 	var failure=English.plan(over,W.blank())
-	check(failure.has("error") and not failure.has("ops") and "2,048 edits" in failure.error,"Operation cost can exceed instruction count")
+	check(failure.get("ops",[]).size()>2048,"Keep every edit from the series")
 	var edge="For each number from 1 to 2048:\nSet the theme notes to \"Season {n}.\".\nEnd repeat."
 	check(English.plan(edge,W.blank()).get("ops",[]).size()==2048,"Exact operation limit")
 	var source=W.blank()

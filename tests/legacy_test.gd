@@ -62,7 +62,10 @@ func _init() -> void:
 		expect(Legacy.convert(source) == converted, "Repeatable preview and IDs")
 	for invalid in [{}, {"scenes":[]}, {"name":"Old","scenes":[null]}, {"name":"Old","scenes":[{"id":"n","name":"N","nodes":[1]}]}]:
 		expect(Legacy.convert(invalid).has("error"), "Invalid root or node")
-	for entry in [{"z":NAN},{"x":"0"},{"color":"unsafe"},{"kind":"script"},{"script":"res://test.gd"},{"pos":[]},{"texture":"glossy"},{"target":"unknown"}]:
+	var custom = source.duplicate(true)
+	custom.scenes[1].nodes[1].color = "unsafe"
+	expect(Legacy.convert(custom).has("world"), "Keep custom color data")
+	for entry in [{"z":NAN},{"x":"0"},{"kind":"script"},{"script":"res://test.gd"},{"pos":[]},{"texture":"glossy"},{"target":"unknown"}]:
 		var bad = source.duplicate(true)
 		bad.scenes[1].nodes[1].merge(entry, true)
 		expect(Legacy.convert(bad).has("error"), "Invalid node field " + str(entry))

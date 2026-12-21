@@ -228,10 +228,12 @@ func world_checks():
 	var verdict = Store.verify(w)
 	check(verdict.get("error","").contains("scripts.thief.source Line 2"), "The world check rejects an escaping script · " + str(verdict.get("error","")))
 	w.scripts = {"door":{"name":"Door","source":"on use missing_lever:\n\tsay(\"Click\")"}}
-	check(Store.verify(w).get("error","").contains("missing props.missing_lever"), "A handler must name an existing record")
+	check(Store.verify(w).has("world"),"Keep handler with missing target")
 	w.scripts = {"healer":{"name":"Healer","source":"on start:\n\tgive(\"healing_potion\", 1)\n\tif defeated(\"ghost\"):\n\t\tmove_to(\"crypt\", 0, 0)"}}
 	var error = Store.verify(w).get("error","")
-	check(error.contains("missing items.healing_potion") and error.contains("missing enemies.ghost") and error.contains("missing zones.crypt"), "Record IDs written in game calls must exist · " + error)
+	check(error.is_empty(),"Keep missing references in contained scripts")
+	var partial=play(w.scripts.healer.source+"\n\tmove_to(\"crypt\",0,0)\n\tstatus(\"continued\")")
+	check(not partial.script_error and partial.data.script_status=="continued","Missing references do not stop the handler")
 	var plan = {"ops":[{"op":"put","table":"scripts","id":"clock","value":{"name":"Clock","source":"on start:\n\tstatus(\"Day 1\")"}}]}
 	var applied = Store.apply(Store.blank(), plan)
 	check(applied.has("world") and applied.world.scripts.clock.name == "Clock", "A put adds the scripts table")

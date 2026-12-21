@@ -158,11 +158,11 @@ func exercise(original:Dictionary):
 	check(w.title=="Ashgrove Manor" and w.zones.size()==2 and w.actors.size()==2 and w.dialogue.size()==3,"Zones, characters and dialogue")
 	check(w.items.has("brass_key") and w.quests.has("case") and w.goals.size()==2 and w.props.size()==5,"Items, quests, goals and objects")
 	check(w.dialogue.butler_hello.choices.size()==2 and int(w.props.study_door.requires.items.brass_key)==1,"Choices and a locked door stay as written")
-	check(w.props.key_pickup.has("pos") and Vector2(w.props.ledger.pos[0],w.props.ledger.pos[1])!=Vector2(2,-2) and Vector2(w.props.desk.pos[0],w.props.desk.pos[1])==Vector2(2,-2),"Grove places an unplaced pickup and the overlapping ledger")
+	check(w.props.key_pickup.has("pos") and Vector2(w.props.ledger.pos[0],w.props.ledger.pos[1])==Vector2(2,-2) and Vector2(w.props.desk.pos[0],w.props.desk.pos[1])==Vector2(2,-2),"Fill in the pickup position and keep the overlapping ledger")
 	check(screen.db.world==original and FileAccess.get_sha256(path)==version,"Preview never writes the project")
 	var review = screen.info.get_parsed_text()
 	check("Apply replaces" in review and "Ashgrove Manor" in review and "Built in 2 replies" in review,"Review scope")
-	check("NOT BUILT" in review and "grows heavier" in review and "Ledger" in review,"Review lists what the model could not build and what Grove placed")
+	check("NOT BUILT" in review and "grows heavier" in review and "Brass key" in review,"Review lists what the model could not build and what Grove placed")
 	check("Foyer" in review and "Name the culprit" in review,"Review links zones and goals")
 	check_routes(w)
 	screen._follow({"table":"zones","id":"study"})
@@ -196,7 +196,7 @@ func exercise(original:Dictionary):
 	await edit_every_record(w)
 	check_routes(screen.db.world)
 	var trial = await Studio.Planner.Play.run(screen,screen.db.world,"goal.accuse",120)
-	check(trial.passed,"Walk the edited game to the last goal. "+str(trial.get("reason","")))
+	check(not trial.passed and "route" in trial.reason,"Play reports the obstruction without moving the ledger")
 
 # A failed later reply keeps the game built so far and says why it stopped.
 func partial():

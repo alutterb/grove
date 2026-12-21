@@ -182,6 +182,13 @@ func test_handles():
 	drag(handle("Scale"),delta)
 	check(edits.size()==1 and is_equal_approx(edits[0].patch.scale,1.64),"Uniform scale on an ordinary prop")
 	edits.clear()
+	world.props.seed.scale=0
+	show_object("seed")
+	check(stage.handles["props.seed"].node.scale.is_equal_approx(Vector3.ONE),"Preview shows a zero scale at full size")
+	drag(handle("Scale"),Vector2(-64,0))
+	check(edits.size()==1 and is_equal_approx(edits[0].patch.scale,0.15),"A drag keeps scale at or above the minimum")
+	edits.clear()
+	world.props.seed.erase("scale")
 
 func room_bounds()->Rect2:
 	var entry=stage.handles["props.seed"]

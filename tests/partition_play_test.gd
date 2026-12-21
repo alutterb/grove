@@ -195,8 +195,13 @@ func _invalid_payloads(w: Dictionary):
 		g.partition_error = ""
 		g._active = true
 		var returned = g._pin_record("vessel",compact)
-		check(returned.is_empty() and not g._active and "props.vessel" in g.partition_error, "Reject invalid content before instancing " + str(bad))
-		check(g.state.world.props.vessel == compact and not g._compact.has("vessel"), "Invalid record never replaces its index")
+		if bad.has("mesh") or bad.has("pos"):
+			check(returned.is_empty() and not g._active,"Reject index mismatch")
+		else:
+			check(not returned.is_empty() and g._active,"Load custom presentation fields")
+			g.state.world.props.vessel=compact
+			g._compact.erase("vessel")
+
 	g.free()
 
 func _walk(w: Dictionary, fault: bool):

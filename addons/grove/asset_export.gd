@@ -303,13 +303,13 @@ static func _inspect_maps(material,encoded:Dictionary,doc:Dictionary,payload:Pac
 static func _physical_faces(record:Variant)->PackedVector3Array:
 	var empty=PackedVector3Array()
 	if not record is Dictionary or record.get("version")!=1 or record.get("winding")!="CCW" or record.get("mode")!="fitted":return empty
-	if not Atelier._number(record.get("level"),0,2,true) or not record.get("positions") is Array or not record.get("indices") is Array:return empty
+	if not Atelier.fitted_level(record.get("level")) or not record.get("positions") is Array or not record.get("indices") is Array:return empty
 	var points=record.positions
 	var ids=record.indices
 	if points.is_empty() or points.size()%3 or points.size()>73728:return empty
 	if ids.is_empty() or ids.size()%3 or ids.size()>24576:return empty
 	for n in points:
-		if not (n is float or n is int) or not is_finite(n) or absf(n)>12.001:return empty
+		if not (n is float or n is int) or not is_finite(n):return empty
 	var out=PackedVector3Array()
 	out.resize(ids.size())
 	for i in ids.size():

@@ -7,17 +7,10 @@ static func _edit(c, name: String, key: String, value: Variant) -> void:
 	if ref.is_empty():
 		return
 	var clock = c._get_record(ref).get("timer", {}).duplicate(true)
-	if key != "seconds" and clock.is_empty():
-		c._fail("Give this objective a deadline first.")
-		return
 	if value == null:
 		clock.erase(key)
 	else:
 		clock[key] = value
-	var error = Deadlines.validate(clock)
-	if not error.is_empty():
-		c._fail(error)
-		return
 	c._patch(ref, {"timer":clock})
 
 static func parse(c, s: String) -> bool:

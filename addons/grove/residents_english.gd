@@ -8,11 +8,8 @@ static func _apply(c, ref:Dictionary, mind:Dictionary) -> bool:
 	if mind.is_empty():
 		c._patch(ref,{"mind":null})
 		return true
-	var error = Residents.validate(mind, Settings.extent(c.draft))
-	if error: c._fail(error)
-	else:
-		c._enable_sim()
-		c._patch(ref,{"mind":mind})
+	c._enable_sim()
+	c._patch(ref,{"mind":mind})
 	return true
 
 static func _read(c, ref:Dictionary) -> Dictionary:
@@ -27,7 +24,7 @@ static func parse(c, s:String) -> bool:
 		if not radius and m.get_string(4): c._fail("Trust has no distance unit.")
 		mind["radius" if radius else "trust"] = m.get_string(3).to_float()
 		return _apply(c,ref,mind)
-	m = c._match("when (.+?) (?:sees|witnesses) me (.+?),? remember ("+c.ID+")(?: and (add|gain|lose|subtract) ([0-9]+) trust)?",s)
+	m = c._match("when (.+?) (?:sees|witnesses) me (.+?),? remember ("+c.ID+")(?: and (add|gain|lose|subtract) ("+c.NUMBER+") trust)?",s)
 	if m:
 		var ref = c._find(["actors"],m.get_string(1))
 		var mind = _read(c,ref)
@@ -36,7 +33,7 @@ static func parse(c, s:String) -> bool:
 			c._fail("Describe one event per memory.")
 			return true
 		var id = m.get_string(3).to_lower()
-		var change = int(m.get_string(5)) if m.get_string(5) else 0
+		var change = c._number(m.get_string(5)) if m.get_string(5) else 0
 		if m.get_string(4).to_lower() in ["lose","subtract"]: change = -change
 		if not mind.has("witnesses"): mind.witnesses = {}
 		var rule = mind.witnesses.get(id,{})
@@ -48,30 +45,29 @@ static func parse(c, s:String) -> bool:
 		var ref = c._find(["actors"],m.get_string(1))
 		var mind = _read(c,ref)
 		var id = m.get_string(2).to_lower()
-		if not mind.get("witnesses",{}).has(id): c._fail("Create the memory first.")
-		else: mind.witnesses[id].flag = m.get_string(3).to_lower()
+		mind.get_or_add("witnesses",{}).get_or_add(id,{}).flag = m.get_string(3).to_lower()
 		return _apply(c,ref,mind)
 	m = c._match("when (.+?) trusts me at least (-?[0-9]+),? set (?:flag )?("+c.ID+") true",s)
 	if m:
 		var ref = c._find(["actors"],m.get_string(1))
 		var mind = _read(c,ref)
-		mind.bond = {"minimum":int(m.get_string(2)),"flag":m.get_string(3).to_lower()}
+		mind.bond = {"minimum":c._number(m.get_string(2)),"flag":m.get_string(3).to_lower()}
 		return _apply(c,ref,mind)
-	m = c._match("give (.+?) (?:a )?goal "+c.NAMED+"("+c.ID+") with priority ([0-9]+) when (.+?) "+c.DEST,s)
+	m = c._match("give (.+?) (?:a )?goal "+c.NAMED+"("+c.ID+") with priority ("+c.NUMBER+") when (.+?) "+c.DEST,s)
 	if m:
 		var ref = c._find(["actors"],m.get_string(1))
 		var mind = _read(c,ref)
 		var goal = c._destination(ref,m,5)
-		goal.priority = int(m.get_string(3))
+		goal.priority = c._number(m.get_string(3))
 		for condition in m.get_string(4).to_lower().split(" and "):
-			var memory = c._match("remembering ("+c.ID+")(?: for ([0-9]+) (?:game )?minutes?)?",condition)
+			var memory = c._match("remembering ("+c.ID+")(?: for ("+c.NUMBER+") (?:game )?minutes?)?",condition)
 			var trust = c._match("trust is at (least|most) (-?[0-9]+)",condition)
 			var flag = c._match("(?:flag )?("+c.ID+") is (true|false)",condition)
 			if memory and not goal.has("memory"):
 				goal.memory = memory.get_string(1)
-				if memory.get_string(2): goal.minutes = int(memory.get_string(2))
+				if memory.get_string(2): goal.minutes = c._number(memory.get_string(2))
 			elif trust and not goal.has("minimum" if trust.get_string(1)=="least" else "maximum"):
-				goal["minimum" if trust.get_string(1)=="least" else "maximum"] = int(trust.get_string(2))
+				goal["minimum" if trust.get_string(1)=="least" else "maximum"] = c._number(trust.get_string(2))
 			elif flag and not goal.has("flag"):
 				goal.flag = flag.get_string(1)
 				goal.value = flag.get_string(2)=="true"

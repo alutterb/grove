@@ -45,7 +45,7 @@ static func initial_ammo(w:Dictionary)->Dictionary:
 		var item=w.items[id]
 		if not item is Dictionary or item.get("kind")!="weapon" or not item.get("weapon") is Dictionary: continue
 		var spec = item.weapon
-		if validate_weapon(spec)!="" or spec.type=="blade": continue
+		if spec.get("type") not in ["bolt","pulse"]: continue
 		ammo[id]={"loaded":int(spec.get("magazine",6)),"reserve":int(spec.get("reserve",24))}
 	return ammo
 
@@ -60,7 +60,10 @@ static func valid_ammo(w:Dictionary,value:Variant)->bool:
 	return true
 
 static func weapon(state)->Dictionary:
-	return state.world.items.get(state.data.equipped.weapon,{}).get("weapon",{})
+	var item=state.world.items.get(state.data.equipped.weapon,{})
+	var spec=item.get("weapon")
+	if item.get("kind")!="weapon" or not spec is Dictionary or spec.get("type") not in TYPES: return {}
+	return spec
 
 static func reach(spec:Dictionary)->float:
 	return float(spec.get("range",2.8 if spec.get("type")=="blade" else 18.0))
@@ -229,7 +232,7 @@ func _bolt(g,shot:Dictionary):
 
 func fire(g) -> void:
 	var spec=weapon(g.state)
-	if loading!="": return
+	if not spec or loading!="": return
 	if spec.type=="bolt" and shots.size()>=MAX_SHOTS: return
 	if spec.type!="blade":
 		var slot=g.state.data.ammo[g.state.data.equipped.weapon]
@@ -371,6 +374,7 @@ func enemy(g,id:String,dt:float,cd:float)->bool:
 	var unit=g.enemies[id]
 	var def=g.state.world.enemies[id]
 	var cfg=def.tactics
+	if not cfg is Dictionary or cfg.get("style") not in STYLES: return false
 	if not tactics.has(id):
 		tactics[id]={"last":Vector2.ZERO,"seen":-INF,"hiding":false,"covered":false,
 			"path":[],"replan":0.0,"retry":0.0,"side":1 if hash(id)%2==0 else -1,"action":"patrol"}

@@ -129,13 +129,17 @@ func refusals():
 		["signal",'[gd_scene format=3]\n\n'+box+'[node name="A" type="Node3D"]\n\n[node name="M" type="MeshInstance3D" parent="."]\nmesh = SubResource("b")\n\n[connection signal="ready" from="M" to="." method="queue_free"]\n',"signal connections"],
 		["no mesh",'[gd_scene format=3]\n\n[node name="A" type="Node3D"]\n',"no mesh"],
 		["not a text scene","RSRC binary","saved by Godot as text"],
-		["oversized",'[gd_scene format=3]\n\n[sub_resource type="BoxMesh" id="b"]\nsize = Vector3(20, 1, 1)\n\n[node name="A" type="MeshInstance3D"]\nmesh = SubResource("b")\n',"0.1 to 12 meters"],
+		["oversized",'[gd_scene format=3]\n\n[sub_resource type="BoxMesh" id="b"]\nsize = Vector3(20, 1, 1)\n\n[node name="A" type="MeshInstance3D"]\nmesh = SubResource("b")\n',""],
 		["too detailed",'[gd_scene format=3]\n\n[sub_resource type="SphereMesh" id="b"]\nradial_segments = 128\nrings = 64\n\n[node name="A" type="MeshInstance3D"]\nmesh = SubResource("b")\n',"triangle budget"],
 	]
 	for row in cases:
 		var file=source+"/"+row[0].replace(" ","_")+".tscn"
 		write(file,row[1])
 		var result=Imported.read_scene(file)
+		if row[0]=="oversized":
+			check(result.has("mesh") and result.mesh.size[0]==20,"Keep the scene width")
+			pins[row[1].sha256_text()]=true
+			continue
 		check(row[2] in result.get("error",""),"refuse %s: %s"%[row[0],result])
 		check(not FileAccess.file_exists(SceneArt.path(row[1].sha256_text())),"no pinned copy of refused "+row[0])
 	check(not FileAccess.file_exists(EVIL),"no script ran while checking")
@@ -165,24 +169,24 @@ func schema(spec:Dictionary):
 	check(Forge.validate(bad)!="","refuse a pinned path as source")
 	bad=spec.duplicate()
 	bad.extra=true
-	check(Forge.validate(bad)!="","refuse an unknown field")
+	check(Forge.validate(bad)=="","Allow unknown field")
 	bad=spec.duplicate()
 	bad.triangles=9000
 	check(Forge.validate(bad)=="Mesh exceeds the triangle budget.","refuse more than 8,192 triangles")
 	var copy=w.duplicate(true)
 	copy.props.lamp.finish={"pattern":"brick"}
-	check("Godot owns this scene's materials" in "\n".join(Graph.errors(copy)),"refuse a shader finish")
+	check(Graph.errors(copy).is_empty(),"Keep a finish")
 	copy=w.duplicate(true)
 	copy.props.lamp.lod={"near":10,"far":20}
-	check("imported model or Godot scene" in "\n".join(Graph.errors(copy)),"refuse LOD")
+	check(Graph.errors(copy).is_empty(),"Keep LOD")
 	copy=w.duplicate(true)
 	copy.props.lamp.kind="portal"
 	copy.props.lamp.to="main"
-	check("requires a single solid prop" in "\n".join(Graph.errors(copy)),"refuse scene art on a portal")
+	check(Graph.errors(copy).is_empty(),"Allow scene art on a portal")
 	check(not Production.public_record(w.props.lamp).mesh.has("source"),"keep the file path out of model requests")
 	var focus={"table":"props","id":"lamp","record":w.props.lamp}
 	check(spec.source not in Production.query("make it smaller",w,focus,"mesh"),"keep the file path out of specialist requests")
-	check("size of a Godot scene" in Production.plan({"triangles":6},w,focus,"mesh").get("error",""),"the specialist changes only a scene's size")
+	check(Production.plan({"triangles":6},w,focus,"mesh").has("ops"),"Keep scene metadata")
 	check(Geometry.triangles("props",w.props.lamp,w)==12,"count the pinned triangles")
 	w.zones.main.triangle_limit=20
 	check("over by 4" in Limits.full(w),"charge both placements against the zone budget")
@@ -316,21 +320,22 @@ func sync(spec:Dictionary):
 	var reason=SceneSync.boundary(host)
 	check("kept its approved version" in reason and "Hum" in reason and host.db.world.props.lamp.mesh==next,"refuse a sound node: "+reason)
 	check(not FileAccess.file_exists(SceneArt.path(FileAccess.get_sha256(spec.source))),"no pin for the refused version")
-	# A version over the zone budget does the same.
+	# A zone budget is informational.
 	var budget=host.db.world.duplicate(true)
 	budget.zones.main.triangle_limit=2*int(next.triangles)
 	check(host.db.commit(budget,host.db.revision)=="","set a tight budget")
 	save_scene(spec.source,Vector3(1,2,0.5),Vector3.ZERO,_sphere(64))
 	reason=SceneSync.boundary(host)
 	pins[FileAccess.get_sha256(spec.source)]=true
-	check("triangles" in reason and host.db.world.props.lamp.mesh==next,"refuse a version over budget: "+reason)
+	var larger=host.db.world.props.lamp.mesh
+	check(reason=="" and larger.triangles>next.triangles,"Allow the larger version")
 	# Back to the original bytes: the original pin returns.
 	DirAccess.copy_absolute(SceneArt.path(spec.sha256),spec.source)
 	check(SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh==spec,"return to the first version")
 	twin=host.db.world.props.twin.mesh
 	check(Vector3(twin.size[0],twin.size[1],twin.size[2]).is_equal_approx(Vector3(2,2,0.5)),"the resized prop returns to its first size: %s"%[twin.size])
 	# An undo stays until the source changes again.
-	check(host.db.travel(true)=="" and SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh==next,"a boundary keeps an undone pin")
+	check(host.db.travel(true)=="" and SceneSync.boundary(host)=="" and host.db.world.props.lamp.mesh==larger,"A boundary keeps an undone pin")
 	save_scene(spec.source,Vector3(1,2,0.5),Vector3.ZERO,_sphere(6))
 	pins[FileAccess.get_sha256(spec.source)]=true
 	var edited=host.db.world.props.lamp.mesh

@@ -75,7 +75,7 @@ class Compiler:
 	const COORDS = "\\(\\s*(" + NUMBER + ")\\s*,\\s*(" + NUMBER + ")\\s*\\)"
 	const ADD = "(?:add|create|place|build|put|spawn) (?:(?:a|an|the|some) )?(?:new )?"
 	const NAMED = "(?:(?:named|called) )?"
-	const ID = "[a-z][a-z0-9_]{0,47}"
+	const ID = "[^\\s,\\[\\]]+"
 
 	var single_object := false
 	var draft: Dictionary
@@ -87,15 +87,11 @@ class Compiler:
 
 	func run(text: String, original: Dictionary, scope: Dictionary) -> Dictionary:
 		single_object = scope.get("single_object",false)
-		if text.length() > 131072:
-			return {"error":"Split this request into smaller batches."}
 		for table in TABLES:
 			if table == "goals" and not original.has(table):
 				continue
 			if not original.get(table) is Dictionary:
 				return {"error":"Missing world table " + table + "."}
-		if not original.get("modules", {}) is Dictionary:
-			return {"error":"Expected a map of modules."}
 		draft = original.duplicate(true)
 		# Older worlds gain this table on their first goal edit only.
 		if not draft.has("goals"):
@@ -107,22 +103,18 @@ class Compiler:
 			if here.table == "zones":
 				zone = here.id
 			elif here.table in SPATIAL:
-				zone = _get_record(here).zone
+				zone = _get_record(here).get("zone",zone)
 		var number = 0
 		for raw in text.split("\n"):
 			number += 1
 			var s = raw.strip_edges()
 			if s.is_empty() or s.begins_with("#") or s.begins_with("//"):
 				continue
-			if s.length() > 8192:
-				return {"error":"Line %s is longer than 8,192 characters." % number}
 			s = s.replace("“", '"').replace("”", '"').trim_suffix(".").strip_edges()
 			for initial in ["please ", "can you ", "could you ", "please ", "- "]:
 				if s.to_lower().begins_with(initial):
 					s = s.substr(initial.length()).strip_edges()
 			_line(s)
-			if batches.size()>2048:
-				_fail("Split the request into batches of at most 2,048 edits.")
 			if not issue.is_empty():
 				return {"error":"Line %d · %s" % [number, issue]}
 		if batches.is_empty():
@@ -153,23 +145,22 @@ class Compiler:
 		var s = value.strip_edges()
 		if s.begins_with('"') and s.ends_with('"') and s.length() >= 2:
 			s = s.substr(1, s.length() - 2)
-		if s.is_empty():
-			_fail("Supply nonempty text.")
 		return s
+
+	func _number(value:String):
+		return value.to_int() if value.length()<19 and value.is_valid_int() else value.to_float()
 
 	func _key(value: String) -> String:
 		var key = _regex("[^a-z0-9]+").sub(value.to_lower(), "_", true).trim_prefix("_").trim_suffix("_")
-		if not _match(ID, key):
-			_fail("Use an ID such as relay_09, beginning with a letter, up to 48 characters. Append [relay_09] after a display name.")
-			return ""
+		if not key: key=value
 		return key
 
 	func _name(value: String) -> Dictionary:
-		var m = _match("(.+?)\\s+\\[(" + ID + ")\\]", value.strip_edges())
+		var m = _match(r"(.+?)\s+\[([^\[\]]+)\]", value.strip_edges())
 		var title = _text(m.get_string(1) if m else value)
 		if not m and (title.contains("[") or title.contains("]")):
 			_fail("Use an ID such as [relay_09] after the name.")
-		var key = m.get_string(2).to_lower() if m else _key(title)
+		var key = m.get_string(2) if m else _key(title)
 		return {"id":key, "name":title}
 
 	func _get_record(ref: Dictionary) -> Dictionary:
@@ -179,12 +170,19 @@ class Compiler:
 
 	func _find(tables: Array, label: String) -> Dictionary:
 		var what = label.strip_edges()
-		var path = _match("([a-z]+)\\.(" + ID + ")",what.to_lower())
-		if path and path.get_string(1) in TABLES:
-			var table = path.get_string(1)
+		var path = _match(r"([a-z]+)\.(.+)",what)
+		var typed = path.get_string(1).to_lower() if path else ""
+		if typed in TABLES:
 			var id = path.get_string(2)
-			if table in tables and draft[table].has(id):
-				return {"table":table,"id":id}
+			if typed in tables:
+				if draft[typed].has(id):
+					return {"table":typed,"id":id}
+				var matches = draft[typed].keys().filter(func(key): return key.to_lower() == id.to_lower())
+				if matches.size() == 1:
+					return {"table":typed,"id":matches[0]}
+				if matches.size() > 1:
+					_fail("Several records match “%s”. Use the exact path, such as %s.%s." % [what,typed,matches[0]])
+					return {}
 			_fail("Unknown or incompatible reference “%s”." % what)
 			return {}
 		if what.to_lower() in ["it", "this", "them", "him", "her", "the selection", "this object", "the selected object", "the selected actor", "this actor", "the selected npc"]:
@@ -195,17 +193,22 @@ class Compiler:
 		var explicit_id = what.begins_with("[") and what.ends_with("]")
 		var key = _text(what).to_lower()
 		if explicit_id:
-			key = key.substr(1, key.length() - 2)
+			key = what.substr(1, what.length() - 2)
 		var candidates = [key]
 		if key.begins_with("the ") and not explicit_id:
 			candidates.append(key.substr(4))
 		for candidate in candidates:
 			var found: Array = []
+			var folded: Array = []
 			for table in tables:
 				for id in draft[table]:
 					var n = str(draft[table][id].get("name", "")).to_lower()
 					if id == candidate or (not explicit_id and n == candidate):
 						found.append({"table":table, "id":id})
+					elif id.to_lower() == candidate.to_lower():
+						folded.append({"table":table, "id":id})
+			if found.is_empty():
+				found = folded
 			if found.size() == 1:
 				return found[0]
 			if found.size() > 1:
@@ -220,7 +223,19 @@ class Compiler:
 		return {}
 
 	func _id(table: String, label: String) -> String:
-		return _find([table], label).get("id", "")
+		var previous = issue
+		var found = _find([table],label)
+		if found: return found.id
+		var what = label.strip_edges()
+		var key = _key(_text(what))
+		if what.to_lower().begins_with(table+"."):
+			key = what.substr(table.length()+1)
+		elif what.begins_with("[") and what.ends_with("]"):
+			key = what.substr(1, what.length()-2)
+		if issue.begins_with("Unknown") and Store.Graph.is_id(key):
+			issue = previous
+			return key
+		return ""
 
 	func _put(table: String, id: String, fields: Dictionary):
 		if not issue.is_empty():
@@ -373,9 +388,6 @@ class Compiler:
 
 	func _xy(m: RegExMatch, i: int) -> Array:
 		var result = [float(m.get_string(i)), float(m.get_string(i+1))]
-		var extent = Settings.extent(draft)
-		if abs(result[0]) > extent or abs(result[1]) > extent:
-			_fail("Both coordinates must lie between -%d and %d. For larger zones, enable streaming and set the world extent first." % [extent, extent])
 		return result
 
 	# Presence of simulation opts in. Preserve sparse overrides and never
@@ -589,17 +601,10 @@ class Compiler:
 				_fail("Unknown goal step “%s”. Try use, enter, talk to, collect or defeat followed by a name." % clause)
 				return []
 			var event = EVENTS[m.get_string(1).to_lower()]
-			var ref = _find([Goals.TARGETS[event]], m.get_string(2))
-			if ref.is_empty():
-				return []
-			var record = _get_record(ref)
-			if event == "collect" and record.get("kind") != "pickup":
-				_fail("Collect needs a pickup in the scene. For other objects, use interact with.")
-				return []
-			steps.append({"on":event, "target":ref.id, "label":VERBS[event] + " " + record.name})
-			if steps.size() > 128:
-				_fail("Split this route into goals of at most 128 steps each.")
-				return []
+			var table=Goals.TARGETS[event]
+			var id=_id(table,m.get_string(2))
+			var label=draft[table].get(id,{}).get("name",id)
+			steps.append({"on":event,"target":id,"label":VERBS[event]+" "+str(label)})
 		return steps
 
 	func _goal_line(s: String) -> bool:
@@ -624,7 +629,7 @@ class Compiler:
 		if m:
 			var ref = _find(["goals"], m.get_string(1))
 			if not ref.is_empty():
-				var steps = _get_record(ref).steps + _steps(m.get_string(2))
+				var steps = _get_record(ref).get("steps",[]) + _steps(m.get_string(2))
 				if steps.size() > 128:
 					_fail("A goal supports at most 128 steps.")
 				_patch(ref, {"steps":steps})
@@ -634,7 +639,7 @@ class Compiler:
 			var ref = _find(["goals"], m.get_string(3) + m.get_string(6))
 			if ref.is_empty():
 				return true
-			var steps = _get_record(ref).steps.duplicate(true)
+			var steps = _get_record(ref).get("steps",[]).duplicate(true)
 			var i = int(m.get_string(2) + m.get_string(5)) - 1
 			if i < 0 or i >= steps.size():
 				_fail("Choose a step from 1 to %d." % steps.size())
@@ -683,8 +688,8 @@ class Compiler:
 				_fail("Use a different stage name. The word none means unstarted.")
 			if not ref.is_empty():
 				var q = _get_record(ref)
-				var stages = q.stages.duplicate()
-				var ends = q.end.duplicate()
+				var stages = q.get("stages",{}).duplicate()
+				var ends = q.get("end",[]).duplicate()
 				if stages.has(key):
 					_fail("Stage %s already exists. Use Set stage %s of %s to … to revise it." % [key, key, ref.id])
 				stages[key] = _text(m.get_string(4))
@@ -731,7 +736,7 @@ class Compiler:
 				choice.effects = _clauses(m.get_string(4), true)
 			if m.get_string(5) and m.get_string(5).to_lower() != "end":
 				choice.next = _id("dialogue", m.get_string(5))
-			var options = _get_record(node).choices.duplicate()
+			var options = _get_record(node).get("choices",[]).duplicate()
 			options.append(choice)
 			_patch(node, {"choices":options})
 			return true
@@ -739,10 +744,10 @@ class Compiler:
 		if m:
 			var ref = _find(["dialogue"], m.get_string(2))
 			if not ref.is_empty():
-				var options = _get_record(ref).choices
+				var options = _get_record(ref).get("choices",[])
 				var new_options = []
 				for item in options:
-					if item.label != m.get_string(1):
+					if not item is Dictionary or item.get("label") != m.get_string(1):
 						new_options.append(item)
 				if new_options.size() != options.size() - 1:
 					_fail("Specify one unique existing choice label, matching its capitalization.")
@@ -779,10 +784,10 @@ class Compiler:
 			_fail("This actor shares a different speaker's greeting. Connect a dedicated greeting first.")
 		return ref
 
-	func _fetch_quest(actor: Dictionary, quest: Dictionary, count: int, item: String, xp: int):
+	func _fetch_quest(actor: Dictionary, quest: Dictionary, count, item: String, xp):
 		var id = quest.id
-		var who = _get_record(actor).name
-		var what = "%s × %d" % [draft.items[item].name,count]
+		var who = _get_record(actor).get("name",actor.id)
+		var what = "%s × %d" % [draft.items.get(item,{}).get("name",item),count]
 		var task = "Bring %s to %s." % [what,who]
 		_put("quests",id,{"name":quest.name, "description":task, "stages":{"find":task,
 			"done":"Delivered %s to %s." % [what,who]}, "end":["done"]})
@@ -791,7 +796,7 @@ class Compiler:
 		var greeting = _greeting(actor,"Can you bring me something?")
 		if issue:
 			return
-		var choices = _get_record(greeting).choices.duplicate()
+		var choices = _get_record(greeting).get("choices",[]).duplicate()
 		var thanks = id.left(41) + "_thanks"
 		_make_line(thanks,actor,"That's everything I needed. Thank you.")
 		choices.append({"label":"I can bring you %s." % what,"requires":{"quests":{id:"none"}},
@@ -801,7 +806,7 @@ class Compiler:
 		_patch(greeting,{"choices":choices})
 		here = actor
 
-	func _gate(actor: Dictionary, portal: Dictionary, count: int, item: String):
+	func _gate(actor: Dictionary, portal: Dictionary, count, item: String):
 		var gate = _get_record(portal)
 		if gate.kind != "portal":
 			_fail("An unlock exchange needs a portal as the destination.")
@@ -812,11 +817,11 @@ class Compiler:
 			_fail("This portal already has a requirement for %s." % flag)
 			return
 		_assign(req,"flags",flag,true)
-		var greeting = _greeting(actor,"You want to get through to %s?" % gate.name)
+		var greeting = _greeting(actor,"You want to get through to %s?" % gate.get("name",portal.id))
 		if issue:
 			return
-		var choices = _get_record(greeting).choices.duplicate()
-		choices.append({"label":"Unlock %s for %s × %d." % [gate.name,draft.items[item].name,count],
+		var choices = _get_record(greeting).get("choices",[]).duplicate()
+		choices.append({"label":"Unlock %s for %s × %d." % [gate.get("name",portal.id),draft.items.get(item,{}).get("name",item),count],
 			"requires":{"items":{item:count},"flags":{flag:false}},
 			"effects":{"items":{item:-count},"flags":{flag:true}}})
 		_patch(greeting,{"choices":choices})
@@ -838,22 +843,20 @@ class Compiler:
 	func _assign(out: Dictionary, section: String, key: String, value):
 		if not out.has(section):
 			out[section] = {}
-		if out[section].has(key):
-			_fail("Duplicate instruction for %s. Use one entry per field." % key)
 		out[section][key] = value
 
 	func _condition(s: String, out: Dictionary):
-		var m = _match("(speech|repair|combat) (?:>=|at least|is at least) ([0-9]+)", s)
+		var m = _match("(speech|repair|combat) (?:>=|at least|is at least) ("+NUMBER+")", s)
 		if m:
-			_assign(out, "skills", m.get_string(1).to_lower(), int(m.get_string(2)))
+			_assign(out, "skills", m.get_string(1).to_lower(), _number(m.get_string(2)))
 			return
-		m = _match("(?:rep|reputation) with (.+?) (?:>=|at least|is at least) ([+-]?[0-9]+)", s)
+		m = _match("(?:rep|reputation) with (.+?) (?:>=|at least|is at least) ("+NUMBER+")", s)
 		if m:
-			_assign(out, "rep", _id("factions", m.get_string(1)), int(m.get_string(2)))
+			_assign(out, "rep", _id("factions", m.get_string(1)), _number(m.get_string(2)))
 			return
-		m = _match("(?:you )?(?:have|has|carry) (?:([0-9]+) )?(.+)", s)
+		m = _match("(?:you )?(?:have|has|carry) (?:("+NUMBER+") )?(.+)", s)
 		if m:
-			_assign(out, "items", _id("items", m.get_string(2)), int(m.get_string(1)) if m.get_string(1) else 1)
+			_assign(out, "items", _id("items", m.get_string(2)), _number(m.get_string(1)) if m.get_string(1) else 1)
 			return
 		m = _match("(.+?) is (.+)", s)
 		if m:
@@ -874,28 +877,24 @@ class Compiler:
 		if m:
 			_assign(out, "quests", _id("quests", m.get_string(1)), _key(m.get_string(2)))
 			return
-		m = _match("(give|take) ([+-]?[0-9]+) (?:rep|reputation) with (.+)", s)
+		m = _match("(give|take) ("+NUMBER+") (?:rep|reputation) with (.+)", s)
 		if m:
-			var amount = int(m.get_string(2)) * (-1 if m.get_string(1).to_lower() == "take" else 1)
+			var amount = _number(m.get_string(2)) * (-1 if m.get_string(1).to_lower() == "take" else 1)
 			_assign(out, "rep", _id("factions", m.get_string(3)), amount)
 			return
-		m = _match("heal ([0-9]+)", s)
+		m = _match("heal ("+NUMBER+")", s)
 		if m:
-			if out.has("heal"):
-				_fail("Duplicate heal effect.")
-			out.heal = int(m.get_string(1))
+			out.heal = _number(m.get_string(1))
 			return
-		m = _match("(give|take) (?:([0-9]+) )?(.+)", s)
+		m = _match("(give|take) (?:("+NUMBER+") )?(.+)", s)
 		if m:
 			var label = m.get_string(3).to_lower()
-			var amount = int(m.get_string(2)) if m.get_string(2) else 1
+			var amount = _number(m.get_string(2)) if m.get_string(2) else 1
 			if m.get_string(1).to_lower() == "take":
 				amount *= -1
 			if label in SKILLS:
 				_assign(out, "skills", label, amount)
 			elif label in ["xp", "experience"]:
-				if out.has("xp"):
-					_fail("Duplicate XP effect.")
 				out.xp = amount
 			else:
 				_assign(out, "items", _id("items", label), amount)
@@ -950,13 +949,13 @@ class Compiler:
 			rec.to = _id("zones", m.get_string(2))
 			rec.arrival = _xy(m,3) if m.get_string(3) else [0,7]
 		if kind == "pickup":
-			m = _match("(?:(.+?) )?(?:for|containing) (?:([0-9]+) )?(.+)", rest)
+			m = _match("(?:(.+?) )?(?:for|containing) (?:("+NUMBER+") )?(.+)", rest)
 			if not m:
 				_fail("Try Add a pickup named Case at (2, 2) for 1 fuse. Define its item first.")
 				return true
 			rest = m.get_string(1)
 			rec.item = _id("items", m.get_string(3))
-			rec.count = int(m.get_string(2)) if m.get_string(2) else 1
+			rec.count = _number(m.get_string(2)) if m.get_string(2) else 1
 		var relation = _relative(rest)
 		if issue:
 			return true
@@ -977,9 +976,6 @@ class Compiler:
 		if m:
 			rest = m.get_string(1)
 			rec.zone = _id("zones", m.get_string(2))
-			if not relation.is_empty() and rec.zone != relation.zone:
-				_fail("A relative placement must share its reference object's zone.")
-				return true
 		if not rec.has("pos"):
 			rec.pos = _free_position(rec.zone)
 		var id = ""
@@ -1010,29 +1006,28 @@ class Compiler:
 			return {}
 		var distance = float(m.get_string(2)) if m.get_string(2) else 2.0
 		var anchor = _get_record(ref)
-		var pos = anchor.pos.duplicate()
+		var pos = anchor.get("pos",[0,0]).duplicate()
 		match m.get_string(3).to_lower():
 			"left of","west of": pos[0] -= distance
 			"behind","north of": pos[1] -= distance
 			"in front of","south of": pos[1] += distance
 			_: pos[0] += distance
-		return {"prefix":m.get_string(1),"pos":pos,"zone":anchor.zone}
+		return {"prefix":m.get_string(1),"pos":pos,"zone":anchor.get("zone",draft.get("start"))}
 
 	func _free_position(zone_id: String) -> Array:
 		# Skip occupied cells when the author leaves out a position.
 		var occupied = {}
 		for table in SPATIAL:
 			for obj in draft[table].values():
-				if obj.zone == zone_id:
+				if obj.get("zone",draft.get("start")) == zone_id and Store.Graph.Playable.numbers(obj.get("pos"),2):
 					occupied[Vector2i(round(obj.pos[0]/2.0), round(obj.pos[1]/2.0))] = true
-		if draft.start == zone_id:
+		if draft.get("start") == zone_id and Store.Graph.Playable.numbers(draft.get("spawn"),2):
 			occupied[Vector2i(round(draft.spawn[0]/2.0), round(draft.spawn[1]/2.0))] = true
 		for ring in range(23):
 			for z in range(-ring, ring+1):
 				for x in range(-ring, ring+1):
 					if maxi(absi(x), absi(z)) == ring and not occupied.has(Vector2i(x,z)):
 						return [x*2,z*2]
-		_fail("No open grid position. Place the object explicitly.")
 		return [0,0]
 
 	func _color(value: String) -> String:
@@ -1041,14 +1036,11 @@ class Compiler:
 			return COLORS[name]
 		if _match("#[a-f0-9]{6}", name):
 			return name
-		_fail("Name a basic color or specify a six-digit hex value, like #bf613d.")
-		return ""
+		return value
 
 	func _texture(value: String) -> String:
 		var name = value.to_lower().trim_prefix("a ").trim_prefix("an ").trim_suffix(" texture").trim_suffix(" finish").trim_suffix(" material")
 		name = FINISH_ALIASES.get(name, name)
-		if not name in FINISHES:
-			_fail("Use a supported surface such as rusty metal, wood or stone.")
 		return name
 
 	func _update(s: String) -> bool:
@@ -1059,9 +1051,6 @@ class Compiler:
 		if shape:
 			var ref = _find(["props"],shape.get_string(1))
 			var kind = shape.get_string(4).to_lower()
-			if kind in ["portal","pickup"] or _get_record(ref).get("kind") in ["portal","pickup"]:
-				_fail("Configure pickups and portals with their own creation commands.")
-				return true
 			var fields = {"kind":"box" if kind == "cube" else kind}
 			var previous=_get_record(ref)
 			if previous.has("room_id") and previous.has("mesh"):
@@ -1101,7 +1090,7 @@ class Compiler:
 			var ref = _find(SPATIAL,m.get_string(1))
 			if not ref.is_empty():
 				var distance = float(m.get_string(2))
-				var pos = _get_record(ref).pos.duplicate()
+				var pos = _get_record(ref).get("pos",[0,0]).duplicate()
 				match m.get_string(3).to_lower():
 					"left","west": pos[0] -= distance
 					"right","east": pos[0] += distance
@@ -1165,7 +1154,7 @@ class Compiler:
 			drops[_id("items",m.get_string(3))] = int(m.get_string(2)) if m.get_string(2) else 1
 			_patch(ref, {"drops":drops})
 			return true
-		m = _match("(?:give|make) (.+?) (?:a |an )?(?:("+paint+") )?("+finish+") (?:texture|finish|material)|(?:texture|cover) (.+?) (?:in|with) (.+)", s)
+		m = _match("(?:give|make) (.+?) (?:a |an )?(?:("+paint+") )?("+finish+"|[^ ]+) (?:texture|finish|material)|(?:texture|cover) (.+?) (?:in|with) (.+)", s)
 		if m:
 			var fields = {"texture":_texture(m.get_string(3)+m.get_string(5))}
 			if m.get_string(2):

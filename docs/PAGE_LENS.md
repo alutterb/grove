@@ -24,7 +24,7 @@ The full records currently rendered or held by a pending proposal can outlive a 
 
 ## Integrity and recovery
 
-The editor checks the manifest and validates the compact graph on open. A missing distant page can stay undiscovered until it is requested or the project is checked for publication. Each newly loaded page must pass its length, checksum, count, record schema and index checks, including neighboring records. The batch reader groups up to 1,024 requested IDs by page, verifies the revision before and after the batch and preserves the original result order. The editor returns a detached copy so that preview changes cannot mutate an indexed or cached record.
+The editor checks the manifest and validates the compact graph on open. A missing distant page can stay undiscovered until it is requested or the project is checked for publication. Each newly loaded page must pass its length, checksum, count, record format and index checks, including neighboring records. The batch reader groups up to 1,024 requested IDs by page, verifies the revision before and after the batch and preserves the original result order. The editor returns a detached copy so that preview changes cannot mutate an indexed or cached record.
 
 Pages belong to immutable revisions. The editor checks timestamps and lengths when reusing a cached page. Filesystem timestamps can have coarse resolution. A same-length external rewrite during the same timestamp interval can remain invisible to a cache hit. Reload a project after restoring its files. Publishing independently checks the referenced page files. A changed root invalidates cached pages and blocks an old selection from reading a different revision.
 

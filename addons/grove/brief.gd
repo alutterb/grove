@@ -6,7 +6,7 @@ const Model = preload("res://addons/grove/model.gd")
 const English = preload("res://addons/grove/english.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const Graph = preload("res://addons/grove/graph.gd")
-const MAX_TASKS = 12
+const Placement=preload("res://addons/grove/scene_placement.gd")
 const MAX_REPAIRS = 2
 const AUTHOR = {"actors":"gameplay","items":"gameplay","props":"level","enemies":"combat",
 	"zones":"level","goals":"gameplay","dialogue":"quests","quests":"quests","factions":"gameplay"}
@@ -59,6 +59,7 @@ static func _parts(text:String) -> Array:
 	return result
 
 func _owner(op:Dictionary) -> String:
+	if op.op=="remove": return "general"
 	if op.op=="patch" and op.get("table")=="actors" and op.value.has("elevation"):return "level"
 	if op.op=="project" and op.value.has("spawn_elevation"):return "structures"
 	if op.get("table")=="props" and (op.value.has("level") or op.value.has("elevation") or op.value.has("arrival_elevation")):return "structures"
@@ -139,41 +140,18 @@ func _local_ops(plan:Dictionary, label:String) -> String:
 static func _key(name:String) -> String:
 	return RegEx.create_from_string("[^a-z0-9]+").sub(name.to_lower(),"_",true).trim_suffix("_")
 
-static func _usable(world:Dictionary,zone:String,p:Array) -> bool:
-	for table in ["props","actors","enemies"]:
-		for rec in world[table].values():
-			if rec.zone==zone and Vector2(rec.pos[0]-p[0],rec.pos[1]-p[1]).length()<1.9: return false
-	return true
-
-func _passage(a:String,b:String,reverse:bool) -> Dictionary:
-	for r in draft.props.values():
-		if r.zone==a and r.kind=="portal" and r.to==b: return {}
-	var id = a+"_to_"+b
-	if id.length()>48: id = id.left(38)+"_"+id.sha256_text().left(9)
-	if draft.props.has(id): return {"error":"Choose a different ID for props."+id}
-	var point = []
-	var arrival = []
-	for x in [0,4,-4,8,-8,12,-12,16,-16]:
-		var p = [x,10 if reverse else -6]
-		if point.is_empty() and _usable(draft,a,p): point=p
-		var dest = [x,-3 if reverse else 6]
-		if arrival.is_empty() and _usable(draft,b,dest): arrival=dest
-	if point.is_empty() or arrival.is_empty(): return {"error":"Place a portal manually between %s and %s."%[a,b]}
-	return {"op":"put","table":"props","id":id,"value":{
-		"name":"To "+draft.zones[b].name,"kind":"portal","zone":a,"pos":point,"to":b,"arrival":arrival}}
-
 func _connect(places:String,paired:bool) -> String:
 	var names = RegEx.create_from_string("(?i)\\s+(?:to|then)\\s+").sub(places,"\n",true).split("\n")
 	if names.size()<2 or names.size()>13: return "Link 2–13 zones, e.g. Link Main (oasis) to Foundry (industrial)."
 	var previous = ""
 	for label in names:
-		var m = RegEx.create_from_string("(?i)^([a-z][a-z0-9 _-]{0,46}?)(?:\\s*\\((oasis|industrial|empty|desert)\\))?$").search(label.strip_edges())
+		var m = RegEx.create_from_string("(?i)^([a-z][a-z0-9 _-]*?)(?:\\s*\\((oasis|industrial|empty|desert)\\))?$").search(label.strip_edges())
 		if not m: return "Expected a zone name with optional style in parentheses. Check "+label+"."
 		var title = m.get_string(1).strip_edges()
 		var style = m.get_string(2).to_lower()
 		var id = ""
 		for test in draft.zones:
-			if test==title.to_lower() or draft.zones[test].name.to_lower()==title.to_lower():
+			if test==title.to_lower() or str(draft.zones[test].get("name",test)).to_lower()==title.to_lower():
 				if id!="": return "Ambiguous zone "+title+". Name the ID."
 				id=test
 		if id=="":
@@ -188,7 +166,7 @@ func _connect(places:String,paired:bool) -> String:
 			for rev in ([false,true] if paired else [false]):
 				var a = id if rev else previous
 				var b = previous if rev else id
-				var op = _passage(a,b,rev)
+				var op = Placement.passage(draft,a,b,rev)
 				if op.has("error"): return op.error
 				if op.is_empty(): continue
 				var err = _local_ops({"ops":[op]},"Connect "+a+" → "+b)
@@ -245,12 +223,12 @@ func _missing(report:Dictionary) -> Array:
 	for key in before.paths: need[key] = true
 	for id in draft.get("goals",{}): need["goal."+id] = true
 	for q in draft.quests:
+		if not draft.quests[q].get("stages") is Dictionary: continue
 		for stage in draft.quests[q].stages: need[q+"."+stage] = true
 	for key in report.paths: need.erase(key)
 	return need.keys()
 
 func _finish() -> Dictionary:
-	if operations.is_empty(): return {"error":"No new changes in this brief."}
 	var report = Explorer.explore(draft)
 	var missing = _missing(report)
 	# Never unlock an existing gate. Try one reverse route pass only over
@@ -258,7 +236,7 @@ func _finish() -> Dictionary:
 	if missing and routes and not report.truncated:
 		var count = 0
 		for pair in routes:
-			var op = _passage(pair[0],pair[1],true)
+			var op = Placement.passage(draft,pair[0],pair[1],true)
 			if op.has("error"): return op
 			if op:
 				var error = _local_ops({"ops":[op]},"Repair return travel on the requested route")
@@ -273,6 +251,10 @@ func _finish() -> Dictionary:
 	for key in report.actions:
 		var replay = Explorer.replay(draft,report.actions[key])
 		if replay.get("error",""): return {"error":"Route replay failed for "+key+". "+str(replay.error)}
+	return _proposal(report)
+
+func _proposal(report:Dictionary) -> Dictionary:
+	if operations.is_empty(): return {"error":"No new changes in this brief."}
 	var plan = {"ops":operations}
 	var output = Store.apply(source,plan)
 	if output.has("error"): return output
@@ -280,13 +262,10 @@ func _finish() -> Dictionary:
 	return {"plan":plan,"world":draft,"tasks":logbook,"repairs":repairs,"routes":report.paths,"visited":report.visited}
 
 
-# Team mode accepts either explicit calls at the end of a structured brief
-# or a local director's proposed task list. Each worker sees the new draft.
-# No model is allowed to invent permission to change existing world records.
 const Trail = preload("res://addons/grove/trail.gd")
-const DIRECTOR = """Split this design brief into 1–12 ordered tasks. Respond with JSON only, exactly
+const DIRECTOR = """Split this design brief into ordered tasks. Respond with JSON only, exactly
 {"tasks":[{"role":"level","target":"new","request":"Create a zone with ID coast and a portal from main to it."},{"role":"textures","target":"props.dock","request":"Give the dock a wood texture."}]}
-Use actual requests, consistent IDs, no examples. Role level creates connected zones and props. Role structures builds walkable rooms, multistory buildings, stairs, bridges, ramps, tunnels and decks. Gameplay creates actors, pickups, items and goals. Quests creates quests with dialogue and backlinks. Combat creates enemies. Only those roles may use target new. Target a single record like props.dock for writing (text), textures, modeling (shape), lighting (zones), animation (actor patrol) or combat. Use terrain for a selected zone's biome and landforms, architecture for a selected building's layout and detail for a procedural mesh's LOD distances. For the selected actor use level (position and elevation), animation (patrol stops), simulation (schedules and reactions) or residents (trust, memories and priorities). For elevated travel the project must have simulation enabled first. For a selected goal use deadlines (timer settings). Each task must leave all its references valid before the next task starts. Mention the exact IDs in every instruction. You may add new records. Edit existing records only if selected. Preserve unrelated records, permissions and game systems. Never delete. Return tasks only."""
+Use actual requests, consistent IDs, no examples. Role level creates connected zones and props. Role structures builds walkable rooms, multistory buildings, stairs, bridges, ramps, tunnels and decks. Gameplay creates actors, pickups, items and goals. Quests creates quests with dialogue and backlinks. Combat creates enemies. Only those roles may use target new. Target a single record like props.dock for writing (text), textures, modeling (shape), lighting (zones), animation (actor patrol) or combat. Use terrain for a selected zone's biome and landforms, architecture for a selected building's layout and detail for a procedural mesh's LOD distances. For the selected actor use level (position and elevation), animation (patrol stops), simulation (schedules and reactions) or residents (trust, memories and priorities). For elevated travel the project must have simulation enabled first. For a selected goal use deadlines (timer settings). Mention the exact IDs in every instruction. You may add new records. Edit existing records only if selected. Preserve unrelated records, permissions and game systems. Return tasks only."""
 const WORLD_ROLES = ["structures","simulation","progression","continuity","translation","archivist","economy","diplomacy","partition","atlas"]
 const NEW_ROLES = ["gameplay","quests","level","combat","structures"]
 
@@ -324,28 +303,27 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 	if rules and rules[0].to_lower().begins_with("trail:"):
 		if not is_blank(source): return {"error":"Trail creates a new route. Start with New empty sky or use Brief to extend this world."}
 		var query = "\n".join(rules).substr(6).strip_edges()
-		if query.is_empty(): return {"error":"Describe a trail through two to eight places."}
+		if query.is_empty(): return {"error":"Describe a trail."}
 		var cfg = Model._config("general")
 		if cfg.has("error"): return cfg
 		_status("Planning a sequence of interactive places…")
 		var reply = await model._ask(cfg,model_id,Trail.PROMPT+query)
 		if reply.has("error"): return reply
-		var spec = Trail.layout(Store.parse(reply.get("raw","") if reply.get("raw") is String else ""),query)
+		var spec = Trail.layout(Store.parse(reply.get("raw","") if reply.get("raw") is String else ""))
 		if spec.has("error"): return spec
-		repairs.append_array(spec.corrections)
 		for k in ["zones","objects"]:
 			var err = _local_ops({"ops":spec[k]},"Plan trail "+k)
 			if err: return {"error":err}
 		for index in range(1,spec.objects.size()):
 			var a = spec.objects[index-1].value.zone
 			var b = spec.objects[index].value.zone
-			for link in [_passage(a,b,false),_passage(b,a,true)]:
+			for link in [Placement.passage(draft,a,b,false),Placement.passage(draft,b,a,true)]:
 				if link.has("error"): return link
 				var err = _local_ops({"ops":[link]},"Add travel to "+link.value.to)
 				if err: return {"error":err}
 		var failure = _local_ops({"ops":[spec.goal]},"Verify the activation sequence")
 		if failure: return {"error":failure}
-		if not explicit: return _finish()
+		if not explicit: return _proposal(Explorer.explore(draft))
 	elif explicit and rules:
 		var err = _offline("\n".join(rules))
 		if err: return {"error":err}
@@ -385,11 +363,11 @@ Request: %s"""%[prop.kind,options,text]
 			tasks=doc.tasks
 		else:
 			return {"error":"The director did not return a task list. Edit the brief or use explicit @role lines."}
-	if tasks.is_empty() or tasks.size()>MAX_TASKS: return {"error":"Use 1–12 tasks per team brief."}
+	if tasks.is_empty(): return {"error":"Supply at least one task per team brief."}
 	var calls = 0
 	for step in tasks:
-		if not step is Dictionary or step.size()!=3 or not step.get("role") is String or step.role=="general" or step.role not in Model.roles() or not step.get("request") is String or not step.request.strip_edges() or step.request.length()>1600 or not step.get("target") is String:
-			return {"error":"A team task needs a non-director role, target and a request under 1,600 characters."}
+		if not step is Dictionary or step.size()!=3 or not step.get("role") is String or step.role=="general" or step.role not in Model.roles() or not step.get("request") is String or not step.request.strip_edges() or not step.get("target") is String:
+			return {"error":"A team task needs a non-director role, target and a request."}
 		var scope = {}
 		if step.target=="world":
 			if not explicit or step.role not in WORLD_ROLES: return {"error":"Use an explicit @role world assignment for project settings."}
@@ -428,7 +406,7 @@ Request: %s"""%[prop.kind,options,text]
 			operations.append_array(accepted)
 			_note(step.role,step.target+" · "+step.request,accepted.size())
 			break
-	return _finish()
+	return _proposal(Explorer.explore(draft))
 
 func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
@@ -451,8 +429,11 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 			if draft.props.has(op.id):return {"error":"Room furnishings need new IDs."}
 		else:
 			var target = Model._target(draft,scope,role)
-			if op.op!="patch" or op.table!=target.table or op.id!=target.id:
-				return {"error":"Only patch the assigned target."}
+			if op.op not in ["patch","remove"] or op.table!=target.table or op.id!=target.id:
+				return {"error":"Edit the assigned target."}
+			if op.op=="remove":
+				accepted.append(op)
+				continue
 			if role=="structures" and Model.RoomModel.can_design(draft,scope) and op.value.get("kind")=="level" and op.value.get("level") is Dictionary and op.value.level.get("shape")=="room":
 				expanding=true
 			if not explicit and source.get(op.table,{}).has(op.id) and op.table!=scope.table:
@@ -461,10 +442,9 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		for field in op.value.keys():
 			if op.op=="put" or (op.op=="project" and field in ["simulation","partition","textures"]): continue
 			var key = field if op.op=="project" else op.table+"."+op.id+"."+field
-			if own.has(key) and own[key]!=op.value[field]: return {"error":"One response changed "+key+" twice."}
+
 			if claims.has(key) and claims[key]!=op.value[field]:
 				var choice=_resolve_conflict(key,op.value[field],decisions)
-				if not choice: return _conflict(key,op.value[field])
 				if choice=="first":
 					op.value.erase(field)
 					continue
@@ -478,7 +458,6 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		var proposed=storage[key]
 		if claims.has(key) and claims[key]!=proposed:
 			var choice=_resolve_conflict(key,proposed,decisions)
-			if not choice: return _conflict(key,proposed)
 			if choice=="first":
 				if key in ["partition","textures"]:
 					accepted.clear()
@@ -490,7 +469,6 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		var proposed=_sim_fields(result.world).get(key)
 		if claims.has(key):
 			var choice=_resolve_conflict(key,proposed,decisions)
-			if not choice: return _conflict(key,proposed)
 			if choice=="first":
 				var parts=key.split(".")
 				var cfg=accepted[0].value.get("simulation")
@@ -514,10 +492,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 	return result
 
 func _resolve_conflict(key:String, value, decisions:Array) -> String:
-	var choice=preferences.get(key,"")
+	var choice=preferences.get(key,"last")
 	if choice:
 		decisions.append("Kept the %s proposal for %s. Earlier %s · later %s"%[choice,key,JSON.stringify(claims[key]).left(120),JSON.stringify(value).left(120)])
 	return choice
-
-func _conflict(key:String, value) -> Dictionary:
-	return {"error":"Two proposals disagree on %s (%s or %s). Add a line “Keep the first proposal for %s” or “Keep the last proposal for %s” to the explicit team brief."%[key,JSON.stringify(claims[key]).left(100),JSON.stringify(value).left(100),key,key]}

@@ -24,11 +24,11 @@ Full editing accepts one command per line in **English**. **Brief** also accepts
 | --- | --- | --- |
 | Opt in | `Enable texture streaming.` | Creates project settings with the defaults below. |
 | Inspect the project | `Show texture atlas.` | Opens the Studio meter without modifying the project. Use this on its own, or choose **Project → Texture atlas**. |
-| Budget the atlas | `Set the texture budget to 2 MiB.` | Default 2,048 KiB. Range 16–65,536 whole KiB. |
-| Limit resolution | `Set texture resolution to 128 pixels.` | Default 128. Other limits are 32, 64 and 256. A smaller source keeps its original size. |
-| Set page width in layers | `Use 4 layers per atlas.` | Default 4. Range 1–16. Pages can be smaller when demand is lower. |
-| Control distance | `Stream textures within 40 meters.` | Default 40 m. Range 1–8,192 m in the horizontal plane. |
-| Limit new layers | `Upload 2 textures per frame.` | Default 2. Range 1–16. One upload here publishes the pair of images for one material. |
+| Budget the atlas | `Set the texture budget to 2 MiB.` | Default 2,048 KiB. |
+| Limit resolution | `Set texture resolution to 128 pixels.` | Default 128. The tile reader also supports 32, 64 and 256. A smaller source keeps its original size. |
+| Set page width in layers | `Use 4 layers per atlas.` | Default 4. Pages can be smaller when demand is lower. |
+| Control distance | `Stream textures within 40 meters.` | Default 40 m in the horizontal plane. |
+| Limit new layers | `Upload 2 textures per frame.` | Default 2. One upload here publishes the pair of images for one material. |
 | Compress the pack | `Set texture compression to Zstd.` | Default Zstd. `Use raw textures.` saves uncompressed tiles. |
 | Monitor the game | `Show texture stats.` | Displays allocated and allowed KiB, layers, bound props, waiting, uploads, evictions and over-budget count on supported window sizes. `Hide texture stats.` restores the default. |
 | Opt out | `Disable texture streaming.` | Removes these settings. Individual finishes still work using the original renderer. |

@@ -81,7 +81,7 @@ func trial():
 	for bad in [null, [], {"k":[]},{"a":{"text":"","watch":{}}},{"b":{"text":"x","watch":{"props.anchor":"bad"}}},{"c":{"text":"x","watch":{"../../tmp":"b".repeat(64)}}}]:
 		var world=w.duplicate()
 		world.memory=bad
-		expect(W.verify(world).has("error"),"Check malformed memory")
+		expect(W.verify(world).has("world"),"Keep unfamiliar memory data")
 	var draft=edit(w,"Color Anchor gold.")
 	if not expect(draft.has("world"),str(draft.get("error"))):return
 	var x=draft.world

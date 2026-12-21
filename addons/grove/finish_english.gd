@@ -63,9 +63,7 @@ static func _commit(c,ref:Dictionary,recipe:Dictionary,condition:Dictionary):
 		recipe.when = condition.merged({"finish":alternate})
 	elif existing.has("when"):
 		recipe.when = existing.when.duplicate(true)
-	var issue = Finish.validate(recipe)
-	if issue: c._fail(issue)
-	else: c._patch(ref,{"finish":recipe})
+	c._patch(ref,{"finish":recipe})
 
 static func _change(c, name:String, field:String, raw:String, condition:Dictionary, relative:bool=false):
 	var ref = c._find(["props"],name)

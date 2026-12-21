@@ -47,13 +47,14 @@ func run():
 func build()->String:
 	for val in [{},{"look":{}},{"state":{"c":0},"use":{"c":"c+1"}}]:
 		check(Style.build(val)=={"source":""},"No appearance is a no-op")
-	for value in [null,1,"",[],{"glow":true},{"red":1},{"red":""},{"color":"1"},{"shade":"2"},{"blue":"secret"},{"blue":"1.0; discard;"},{"lift":"x.x"},{"glow":"texture(image,u)"},{"red":"slot_0"},{"green":"ALBEDO.r"},{"red":"0 #include test"}]:
+	check(Style.build({"look":{"shade":"2","red":"1"}}).has("source"),"Ignore unknown channels")
+	for value in [null,1,"",[],{"glow":true},{"red":1},{"red":""},{"blue":"secret"},{"blue":"1.0; discard;"},{"lift":"x.x"},{"glow":"texture(image,u)"},{"red":"slot_0"},{"green":"ALBEDO.r"},{"red":"0 #include test"}]:
 		check(Style.build({"look":value}).has("error"),"Reject malformed channel "+str(value))
 	for key in ["x","v","time","a\nB","h;{}","a//","_time","abc\n","π",1,"field".repeat(15)]:
 		check(Style.build({"look":{"lift":"1"},"params":{key:1}}).has("error"),"Reject invalid name")
 	var too_many={}
 	for i in 65:too_many["var"+str(i)]=0
-	check(Style.build({"look":{"lift":"1"},"state":too_many}).has("error"),"Uniform limit")
+	check(Style.build({"look":{"lift":"1"},"state":too_many}).has("source"),"Keep more than 64 inputs")
 	check(Style.build({"look":{"blue":"amount"},"params":{"amount":2},"state":{"amount":1}}).has("error"),"Ambiguous input")
 	check(Style.build({"look":{"blue":"1"},"params":[]}).has("error"),"Invalid params")
 	var out=Style.build(BEACON)

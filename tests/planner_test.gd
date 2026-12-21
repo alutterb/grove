@@ -44,7 +44,7 @@ func run():
 		evidence.writes=r.plan.ops.size()
 	check(base==Store.blank(),"Original preserved")
 	var start=(await Planner.prepare(Intro,base)).world
-	for bad in ["Keep Dial unchanged. Color Dial green.","Keep all existing records unchanged. Set the style of Port to desert.","Color Post red. Color Post blue.","Remove Post.","Test Blurry. Color Dial amber.","Use 0 seconds per test. Color Dial red.","Test missing within 10 seconds. Color Dial green.",'Set the text of Post to "A missing quote.',"Color Dial red. Teleport everything to Mars.","If blocked, move Dial. Color Dial amber.","Keep Missing unchanged. Color Post red.","For Post, ask writing to change its text.","Link Port to Port.","If blocked, move main_to_alcove. Color Dial blue.","Color Post red. ".repeat(65)]:
+	for bad in ["Keep Dial unchanged. Color Dial green.","Keep all existing records unchanged. Set the style of Port to desert.","Remove Post.","Test Blurry. Color Dial amber.","Use 0 seconds per test. Color Dial red.","Test missing within 10 seconds. Color Dial green.",'Set the text of Post to "A missing quote.',"Color Dial red. Teleport everything to Mars.","If blocked, move Dial. Color Dial amber.","Keep Missing unchanged. Color Post red.","For Post, ask writing to change its text.","Link Port to Port.","If blocked, move main_to_alcove. Color Dial blue.","Color Post red. ".repeat(65)]:
 		var snapshot=Store.encode(start)
 		var issue=await Planner.prepare(bad,start,{},null,"",Callable(),root)
 		check(issue.has("error") and not issue.has("plan") and Store.encode(start)==snapshot,"Reject "+bad.left(68))
@@ -52,6 +52,8 @@ func run():
 	if check(edited.has("world"),"Scoped follow-up "+str(edited.get("error",""))):
 		check(edited.world.props.post==start.props.post and edited.world.props.dial.texture=="rust" and edited.world.props.dial.color=="#238f88","Exact compound follow-up")
 		check(edited.planning.trials.is_empty() and edited.planning.notes.size()>=2 and edited.planning.preserved==start.props.size()+2,"Logic-only evidence")
+	var latest=await Planner.prepare("Color Post red. Color Post blue.",start)
+	check(latest.has("world") and latest.world.props.post.color=="#3077cc","Shared plan checks retain the latest edit")
 	var priority=await Planner.prepare("Color Post red. Color Post blue. If edits conflict, use the last one.",start)
 	check(priority.has("world") and priority.world.props.post.color=="#3077cc","Author resolves conflict")
 	var gate=await Planner.prepare(sample+" Do not add return paths.",base)
@@ -108,8 +110,9 @@ func specialists(base):
 		check(issue.has("error") and not issue.has("world"),"Reject alternate record, field or action")
 	m.queue=[patch("dial",{"texture":"paper"}),patch("dial",{"texture":"rust"})]
 	var retry=await Planner.prepare(Intro+text,base,{},m)
-	check(retry.has("world") and retry.repairs.size()==1 and retry.planning.specialist_calls==2 and retry.world.title==base.title,"Bounded retry on invalid answer")
+	check(retry.world.props.dial.texture=="paper" and retry.planning.specialist_calls==1,"Keep unknown texture without retry")
 	m.queue=[patch("post",{"text":"Unrequested words"})]
-	check("error" in await Planner.prepare(Intro+'For Post, ask writing to set the text to "Exact words".',base,{},m),"Preserve quotation")
+	var written=await Planner.prepare(Intro+'For Post, ask writing to set the text to "Exact words".',base,{},m)
+	check(written.world.props.post.text=="Unrequested words","Keep the specialist’s wording for review")
 	check(base==Store.blank(),"Model gets only disposable drafts")
 

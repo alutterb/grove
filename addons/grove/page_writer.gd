@@ -6,8 +6,6 @@ extends RefCounted
 const Parts=preload("res://runtime/partitions.gd")
 const Graph=preload("res://addons/grove/graph.gd")
 
-const Limits=preload("res://addons/grove/limits.gd")
-var _meter
 var _replaced:Dictionary
 var _scratch:FileAccess
 var _offsets={}
@@ -63,10 +61,7 @@ func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
 		if errors:return Parts._bad("\n".join(errors))
 		for id in edits:
 			if edits[id]!=null:dirty[_key(edits[id])]=true
-	_meter=Limits.new(candidate)
 	_replaced=edits
-	for id in edits:
-		if edits[id]!=null:_meter.count(id,edits[id])
 	_metrics.affected_cells=dirty.size()
 	# Physical order is by location, but old saves use alphabetical ID order.
 	# Reorder via a disposable file, avoiding repeated reads for interleaved IDs.
@@ -79,8 +74,6 @@ func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
 	for entry in head.payloads:
 		issue=_scan_page(path,entry,source)
 		if issue:return Parts._bad(issue)
-	issue=_meter.issue()
-	if issue:return Parts._bad(issue)
 	_scratch.flush()
 	if _scratch.get_error()!=OK:return Parts._bad("Cannot finish temporary verification data.")
 	_metrics.scratch_bytes=_scratch.get_length()
@@ -93,7 +86,8 @@ func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
 	return _assemble(head,source.pages,candidate,edits,dirty,digest)
 
 func _key(p:Dictionary)->Array:
-	return [p.zone,Parts.cell_of(p,_edge)]
+	var outline=Parts.project_prop(p)
+	return [outline.zone,Parts.cell_of(outline,_edge)]
 
 func _scan_page(path:String,entry:Dictionary,source:Dictionary)->String:
 	var page=Parts.load_page(path,entry)
@@ -109,7 +103,6 @@ func _scan_page(path:String,entry:Dictionary,source:Dictionary)->String:
 		var errors=Graph.prop_errors(source.world,id,p)
 		if errors:return "\n".join(errors)
 		if Parts.project_prop(p)!=source.world.props[id]:return "Index mismatch for "+id+"."
-		if _meter.totals and not _replaced.has(id): _meter.count(id,p)
 		var data=Parts._canonical(p).to_utf8_buffer()
 		_offsets[id]=[_scratch.get_position(),data.size()]
 		if not _scratch.store_buffer(data):return "Cannot write temporary verification data."
@@ -169,7 +162,7 @@ func _assemble(head:Dictionary,pages:Dictionary,world:Dictionary,edits:Dictionar
 	for id in world.props:
 		var p:Dictionary=world.props[id]
 		var cell=_key(p)
-		locations.get_or_add(p.zone,{}).get_or_add(cell[1],[]).append(id)
+		locations.get_or_add(cell[0],{}).get_or_add(cell[1],[]).append(id)
 		if not dirty.has(cell):out.lookup[id]=pages[id].sha
 	var zones=PackedStringArray(locations.keys())
 	zones.sort()

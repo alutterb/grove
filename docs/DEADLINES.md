@@ -70,7 +70,7 @@ When Beacon is complete set Exposure to aligned and give 8 xp.
 
 ## Rules and limits
 
-- The duration range is 0.01 to 86,400 seconds. Time comes from live play. Changing the day cycle has no effect. Saving preserves remaining time, step count and phase. Changing a timer definition or its goal ID requires a new run.
+- Time comes from live play. Changing the day cycle has no effect. Saving preserves remaining time, step count and phase. Changing a timer definition or its goal ID requires a new run.
 - Without a start control a single-step goal starts at spawn. Longer chains start when the first eligible step succeeds. With a start control the player must meet the goal requirements and activate that object before step one. An active control takes precedence over a step on the same goal in the same interaction. Use a different object for each control.
 - Pausing blocks time and step progress. A resume control is needed to continue a paused run. Manual failure works during play or suspension. Expiry and manual failure both clear partial steps. Only failed runs accept restart. Completed runs are final.
 - Restart restores the clock and clears goal progress. Other world changes survive. Use repeatable objects or portals for retry routes. Already collected pickups and defeated enemies stay consumed. Place the restart object where a player can reach it even after failing early.

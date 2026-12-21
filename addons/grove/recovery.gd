@@ -333,7 +333,7 @@ static func _finish(path:String)->String:
 static func _pins(world:Dictionary,pins:Dictionary):
 	for prop in world.get("props",{}).values():
 		var mesh=prop.get("mesh") if prop is Dictionary else null
-		if mesh is Dictionary and mesh.get("profile")=="scene":pins[mesh.sha256]=true
+		if mesh is Dictionary and mesh.get("profile")=="scene" and mesh.has("sha256"): pins[mesh.sha256]=true
 
 # Write a scene to its pinned path, named by its SHA-256. A verified pinned
 # copy is never rewritten. Godot's editor does not list the folder.

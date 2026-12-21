@@ -52,6 +52,8 @@ Add a pickup named Armory at (0, 4) for Arc
 
 ## Tune the defaults
 
+The ranges below describe the English commands. Grove stores model-supplied weapon and enemy fields even when they fall outside these ranges.
+
 | Control | Allowed range | Default |
 | --- | --- | --- |
 | Drone detection range | 1–30 m | 10 m |
@@ -68,11 +70,11 @@ Add a pickup named Armory at (0, 4) for Arc
 | Stun duration | 0–5 s | 0 s |
 | Critical multiplier | 1–5 | 1.5 |
 
-Enemy profiles live in `enemies.<id>.tactics`, with a required `style` and optional `squad`, `speed`, `memory`, `interval`, `fov` and `reach`. The existing enemy `range` controls detection. Perception requires line of sight, range and facing. Squad members in the zone can investigate a shared position until its timestamp expires. A hit alerts the victim. Attackers still need their own sighting to shoot. Movement uses the planar scene navigator and its authored clearance. Keep navigation on for obstacle detours. Units can overlap one another.
+Enemy profiles live in `enemies.<id>.tactics`, with fields such as `style`, `squad`, `speed`, `memory`, `interval`, `fov` and `reach`. The existing enemy `range` controls detection. Perception requires line of sight, range and facing. Squad members in the zone can investigate a shared position until its timestamp expires. A hit alerts the victim. Attackers still need their own sighting to shoot. Movement uses the planar scene navigator and its authored clearance. Keep navigation on for obstacle detours. Units can overlap one another.
 
-Weapon profiles live in `items.<id>.weapon` on weapon items with a required `type` and optional `magazine`, `reserve`, `reload`, `range`, `cooldown`, `speed`, `gravity`, `stun` and `critical`. The front lens is a critical region, the hull takes normal damage and rotors take 75% rounded damage with double stun. The model uses approximate spherical hit regions. A stun suspends movement and firing. Ammunition is per item ID. A shot consumes a round even if it misses. Configured ranged weapons have a finite supply, and another copy of the same item shares that supply.
+Weapon profiles live in `items.<id>.weapon` on weapon items with fields such as `type`, `magazine`, `reserve`, `reload`, `range`, `cooldown`, `speed`, `gravity`, `stun` and `critical`. The front lens is a critical region, the hull takes normal damage and rotors take 75% rounded damage with double stun. The model uses approximate spherical hit regions. A stun suspends movement and firing. Ammunition is per item ID. A shot consumes a round even if it misses. Configured ranged weapons have a finite supply, and another copy of the same item shares that supply.
 
-Player saves include loaded and reserve rounds, health, defeated enemies and encounter rewards. An approved migration requires compatible ammunition capacities. Menus pause combat. Changing zone or loading a save clears projectiles, awareness, stun and unfinished reloads. Offscreen enemies outside the streaming window stop fighting. There is a simultaneous limit of 96 projectiles and at most 16 new navigation or cover searches in each tick.
+Player saves include loaded and reserve rounds, health, defeated enemies and encounter rewards. An approved migration requires compatible ammunition capacities. A negative magazine or reserve in project data plays as unlimited. Menus pause combat. Changing zone or loading a save clears projectiles, awareness, stun and unfinished reloads. Offscreen enemies outside the streaming window stop fighting. There is a simultaneous limit of 96 projectiles and at most 16 new navigation or cover searches in each tick.
 
 ## Compare your builds
 

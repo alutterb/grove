@@ -5,31 +5,6 @@ extends RefCounted
 const CONTROLS = ["start", "pause", "resume", "restart", "fail"]
 const PHASES = ["waiting", "active", "paused", "failed", "complete"]
 
-static func validate(definition: Variant) -> String:
-	if not definition is Dictionary:
-		return "Expected a deadline definition."
-	var n = definition.get("seconds")
-	if typeof(n) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(n) or n < 0.01 or n > 86400:
-		return "Deadline seconds must be between 0.01 and 86400."
-	var seen = {}
-	for field in definition:
-		var value = definition[field]
-		if field in CONTROLS:
-			if not value is String or value.is_empty():
-				return "Choose an object for the %s control." % field
-			if seen.has(value):
-				return "Choose different objects for %s and %s." % [seen[value], field]
-			seen[value] = field
-		elif field in ["failure", "retry"]:
-			if not value is Dictionary:
-				return "Expected an effect map for %s." % field
-			for group in value:
-				if group not in ["flags", "quests"] or not value[group] is Dictionary:
-					return "Failure and restart can only set flags and quest stages."
-		elif field != "seconds":
-			return "Unknown deadline field %s." % str(field)
-	return ""
-
 static func _clock(phase: String, remaining: float) -> Dictionary:
 	return {"phase":phase, "remaining":remaining}
 

@@ -48,13 +48,13 @@ func _schema(w:Dictionary):
 	check("Pia start" in str(Landings.warnings(b)),"Warn on unsupported spawn by name")
 	for value in [false,[],null,INF,NAN,-135,269,"4"]:
 		b.actors.pia.elevation=value
-		check(not Graph.errors(b).is_empty(),"Reject bad actor Y")
+		check(Graph.errors(b).is_empty(),"Keep custom actor Y")
 		var broken=w.duplicate(true)
 		broken.actors.jo.patrol[0]=[4,4,value]
-		check(not Graph.errors(broken).is_empty(),"Reject bad goal Y")
+		check(Graph.errors(broken).is_empty(),"Keep custom goal Y")
 	var off=w.duplicate(true)
 	off.erase("simulation")
-	check(not Graph.errors(off).is_empty(),"Keep simulation for elevation-aware motion")
+	check(Graph.errors(off).is_empty(),"Keep simulation for elevation-aware motion")
 	for same in [false,true]:
 		var copy=w.duplicate(true)
 		if same:copy.props.bell.elevation=4

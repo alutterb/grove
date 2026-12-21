@@ -1,4 +1,11 @@
 extends SceneTree
+const Store=preload("res://addons/grove/workspace.gd")
+
+func accepted(value)->bool:
+	var w=Store.blank()
+	w.actors.sample={"rig":value}
+	return Store.verify(w).has("world")
+
 ## CP05F. Inspect actual indexed geometry, skin weights, joint poses and
 ## BoneAttachment3D transforms rather than replaying the fitting equations.
 const Rig=preload("res://runtime/rig.gd")
@@ -28,16 +35,16 @@ func options():
 			{"accessory":{"item":"pack","socket":"back","color":"#bad"}},
 			{"accessory":{"item":"pack","socket":"back","color":"#ffffff","extra":true}},
 			{"accessory":{"item":"file","socket":"back","color":"#ffffff"}},{"accessory":{"item":[],"socket":false,"color":null}}]:
-		check(Rig.validate(bad)!="","Reject invalid "+str(bad))
+		check(accepted(bad),"Keep "+str(bad))
 	for item in ["hat","pack","lantern","baton"]:
 		for socket in JOINTS:
 			var spec={"accessory":{"item":item,"socket":socket,"color":"#FA9824"}}
-			check(Rig.validate(spec).is_empty()==PAIRS.has([item,socket]),item+" on "+socket)
+			check(accepted(spec),item+" on "+socket)
 	for hand in ["left","right"]:
 		var spec={"accessory":{"item":"baton","socket":hand+" hand","color":"#1855fd"},"reach":{"hand":hand,"prop":"beacon","height":1.14}}
-		check(Rig.validate(spec)!="","A hand cannot reach while occupied")
+		check(accepted(spec),"Keep reach on an occupied hand")
 		spec.reach.hand="left" if hand=="right" else "right"
-		check(Rig.validate(spec)=="","The opposite hand may reach")
+		check(accepted(spec),"The opposite hand may reach")
 
 func counts():
 	for style in Rig.ENUM.style:
@@ -120,7 +127,7 @@ func matrix()->Array:
 					"accessory":{"socket":pair[1],"item":pair[0],"color":"#c13642"}}
 				for detail in ["full","simple"]:
 					var fit=spec.merged({"detail":detail})
-					check(Rig.validate(fit)=="","Legal extreme proportions")
+					check(accepted(fit),"Legal extreme proportions")
 					var actor=Rig.make({"rig":fit})
 					actor.rotation.y=(shape-2)*0.36
 					actor.scale=Vector3.ONE*(0.9+0.08*accessory)

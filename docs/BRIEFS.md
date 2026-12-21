@@ -1,6 +1,6 @@
 # From an idea to a playable district
 
-A brief is a group of edits reviewed as one revision. The **Brief** mode uses a structured English grammar and role permissions offline. **AI team** can delegate work to your own local models. Both paths build a temporary copy, validate references, search goal and quest routes, replay the discovered actions and return a preview. You decide whether to apply it.
+A brief groups edits into one revision. **Brief** reads structured English offline. **AI team** assigns work to configured models. Offline briefs check routes and replay the steps before preview. AI team shows the proposed edits even when a route is incomplete.
 
 ## Make a two-room interaction
 
@@ -51,7 +51,7 @@ For an example with optional progression and combat, choose **Project → Combat
 
 ### What is verified
 
-Grove checks missing references and incompatible event targets. A goal contributes at most one step per action. Each qualifying completion pays its effects once. Simultaneous rewards use the same eligibility snapshot and roll back together if any fails. Entering a location means arriving through a portal. A collect target identifies the placed pickup.
+A goal contributes at most one step per action. Each qualifying completion pays its effects once. Simultaneous rewards use the same eligibility snapshot and roll back together if any fails. Entering a location means arriving through a portal. A collect target identifies the placed pickup.
 
 **Check routes** shows a separate path for every reachable goal or quest stage. A path to one ending may exclude another. The route planner can trade, craft and wait for the next deadline to expire. Other actions take no time in the logic search. The world clock and actors stay at their initial values. Scheduled solutions can be missed and a theoretical route may take too long in play. Use English for that case and test it in Play. The solver has a finite search budget and assumes free movement in a zone, successful combat and valid geometry. A brief with a missing or unverified route is rejected. Every accepted path is replayed from the beginning using the runtime rules. When builds are active, each route starts from one authored preset. Different goals can require different presets. The search skips custom point distributions and assumes victory without checking ammunition, cover or projectile trajectories. Keyboard-driven playtests exercise known layouts. Test new layouts and encounter difficulty in **Play**.
 
@@ -61,13 +61,13 @@ In **Salt Line**, the initial route cannot bring salt back to Ada. The planner a
 
 Configure [Ollama or a GGUF bridge](MODELS.md) and select **AI team**. The optional model field overrides all roles for that request. Keep it blank to use the model configured for each role. Use the following entry points depending on the task.
 
-**Design a trail from prose.** Start on an empty sky and include the `Trail:` prefix. This optional pattern asks the local director to propose two to eight places, one marker per location and an overall goal. The engine constructs two-way passages and a sequence of marker interactions. Each marker is a normal object. This example ran on a local Qwen model.
+**Design a trail from prose.** Start on an empty sky and include the `Trail:` prefix. This optional pattern asks the local director to propose places in travel order, one marker per location and an overall goal. The engine constructs two-way passages and a sequence of marker interactions. Each marker is a normal object. This example ran on a local Qwen model.
 
 > Trail: Build me an exploration puzzle called The Empty Hours. I want to walk from a green orchard to an industrial dock and into a desert. Light a blue lantern in the first area, activate a red console in the second, then touch a gold sphere.
 
-If the brief contains one supported color and shape pair per stop, Grove uses that order to check the model’s suggestions. Explicit corrections appear in the preview. This simple check cannot interpret all negative or ambiguous descriptions. Check names, layout, order and materials yourself.
+Review the proposed marker names, colors, shapes and order in the preview. Grove keeps the director’s choices.
 
-**Delegate a mixed change.** Select a sign and enter `Rewrite the selected sign so it says "A city of bells." and give it a rust texture.` The director assigns writing and surface edits to the selected prop. Other objects stay untouched. For broader automatic planning, select a zone or begin without a selection. An open-ended director can propose up to 12 ordered assignments. This path is experimental, especially with small models.
+**Delegate a mixed change.** Select a sign and enter `Rewrite the selected sign so it says "A city of bells." and give it a rust texture.` The director assigns writing and surface edits to the selected prop. Other objects stay untouched. For broader automatic planning, select a zone or begin without a selection. An open-ended director can propose several ordered assignments. This path is experimental, especially with small models.
 
 **Specify who edits what.** Keep the supported English instructions at the top, then put each specialist request on a separate line. This works with records generated in the same draft. Start from an empty project for the following example.
 
@@ -77,7 +77,7 @@ Link Main (oasis) to Dock (industrial). Add a sign named Notice in Main at (-2, 
 @textures props.notice: Give it a rusty metal texture.
 ```
 
-Only Level, Gameplay, Quests and Combat can use `new` to create records. Other record assignments patch an existing target. The director cannot grant permission to edit unselected existing records. Writing to an actor with an opening line updates the linked dialogue. Textures cannot author game logic. Model calls see prior validated edits, are limited to their role, and cannot save directly. Conflicting patches stop the proposal unless you include an explicit priority for the disputed field. See [priority rules](CAMPAIGN.md). Invalid graph proposals can receive at most two corrective retries across the entire request. Permission errors, unknown targets, invalid task lists and unresolved routes stop the batch.
+Specialists work on assigned targets and see the previous edits. A specialist with permission to remove a record can propose deleting its assigned target. Review the removal before applying it. Later patches to a field take effect unless you specify a [priority](CAMPAIGN.md). Only the editor can commit the preview.
 
 ### Assign a production specialist
 

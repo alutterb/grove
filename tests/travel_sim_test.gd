@@ -312,7 +312,10 @@ func _seed():
 	state.reset(seed.world)
 	if check(state.load_game(slot)=="","Load old world into newly simulated game"):
 		_at(state.data.sim.actors.ari,18,-2,"Absent height follows terrain even below datum")
-	for invalid in [INF,"-2.0",null,NAN,1e6]:
+	var high = seed.world.duplicate(true)
+	high.migrations[0].sim.added.ari.elevation = 1e6
+	check(Migration.errors(high).is_empty(),"Keep high actor elevation in migration")
+	for invalid in [INF,"-2.0",null,NAN]:
 		var malformed = seed.world.duplicate(true)
 		malformed.migrations[0].sim.added.ari.elevation = invalid
 		check(not Migration.errors(malformed).is_empty(),"Reject invalid added actor height")

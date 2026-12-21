@@ -31,8 +31,10 @@ func _initialize():
 	check_edit()
 	check_quest()
 	check_failures()
+	check_references()
 	check_guide()
 	check_relative()
+	check_partial()
 	print("English checks %d, failures %d" % [checks,failures])
 	quit(1 if failures > 0 else 0)
 
@@ -150,13 +152,11 @@ Add a key named Fuse""")
 	if w.is_empty():
 		return
 	var source = w.duplicate(true)
-	for prompt in [
-		"Color Red blue", "Paint one #123456", "Move it to (0, 0)", "Move two to (50, 0)",
-		"Add a crate named Duplicate [one]", "Add a portal named Door at (0, 1) to nowhere",
-		"Add a pickup named Bag for unknown", "Add an actor named %%", "Add a barrel at (0, 0) and fly it away",
-		"Add choice \"Yes.\" to yes then take 3 fuse and take 1 fuse", "Add choice \"Yes.\" to yes if sun rises",
-		"Set the theme to mystery", "Give two a uranium texture", "Delete missing", "Add a crate\nDo something else"
-	]:
+	for prompt in ["Move two to (50, 0)", "Add a portal named Door at (0, 1) to nowhere", "Add a pickup named Bag for unknown", "Add an actor named %%"]:
+		expect(English.plan(prompt,w).has("ops"),"Keep "+prompt)
+	for prompt in ["Add choice \"Yes.\" to yes then take 3 fuse and take 1 fuse", "Give two a uranium texture"]:
+		expect(English.plan(prompt,w).has("ops"),"Keep "+prompt)
+	for prompt in ["Set the theme to mystery", "Color Red blue", "Paint one #123456", "Move it to (0, 0)", "Add a crate named Duplicate [one]", "Add a barrel at (0, 0) and fly it away", "Add choice \"Yes.\" to yes if sun rises", "Delete missing", "Add a crate\nDo something else"]:
 		var result = English.plan(prompt, w)
 		expect(result.has("error") and not result.has("ops"), "reject unsupported or ambiguous input “%s”" % prompt)
 	expect(w == source, "invalid previews never edit the game")
@@ -164,7 +164,37 @@ Add a key named Fuse""")
 	if not by_path.is_empty():
 		expect(by_path.props.one.has("color") and not by_path.actors.one.has("color"),"disambiguate exact paths")
 	var bad = Store.apply(w, English.plan("Remove kiosk", w))
-	expect(bad.has("error"),"cannot leave a dangling link")
+	expect(bad.has("world"),"Keep dangling link")
+
+func check_references():
+	var w = compile_text(blank(),"""Add a key named Fuse
+Add a box named Large Shell [shell] at (3, 3)
+Add a box named Other [Gull_2] at (6, 3)""")
+	if w.is_empty():
+		return
+	var next = compile_text(w,"""Paint [Shell] red
+Move props.Shell to (1, 1)
+Paint Props.gull_2 blue
+Move [GULL_2] to (5, 5)
+Add a pickup named First for [Fuse]
+Add a pickup named Second for items.Fuse
+Add a pickup named Third for Items.fuse
+Add a pickup named Later for Items.Coil_2
+Add a pickup named Last for [Valve]""")
+	if not next.is_empty():
+		var props = next.props
+		expect(props.shell.has("color") and props.shell.pos == [1.0,1.0] and props.Gull_2.has("color") and props.Gull_2.pos == [5.0,5.0],"typed references ignore case")
+		expect([props.first.item,props.second.item,props.third.item] == ["fuse","fuse","fuse"],"item references use the stored ID")
+		expect(props.later.item == "Coil_2" and props.last.item == "Valve","forward references keep their spelling")
+		expect(props.has("Gull_2") and not props.has("gull_2"),"stored IDs keep their spelling")
+	var twins = w.duplicate(true)
+	twins.items.FUSE = {"name":"Spare","kind":"key"}
+	twins.props.SHELL = twins.props.shell.duplicate(true)
+	var exact = compile_text(twins,"Move props.SHELL to (0, 1)\nMove [shell] to (0, 2)\nAdd a pickup named First for [FUSE]")
+	if not exact.is_empty():
+		expect(exact.props.SHELL.pos == [0.0,1.0] and exact.props.shell.pos == [0.0,2.0] and exact.props.first.item == "FUSE","an exact ID wins")
+	for prompt in ["Paint [Shell] red","Move props.Shell to (1, 1)","Add a pickup named First for [Fuse]","Add a pickup named First for items.Fuse"]:
+		expect(English.plan(prompt,twins).get("error","").contains("Several records match"),"ask which record “%s” means" % prompt)
 
 func check_guide():
 	var w = blank()
@@ -198,3 +228,30 @@ Add a console next to it""")
 	expect(w.props.crate.pos == [2.5,-8.0] and w.props.crate.zone == "marsh", "relative move")
 	expect(w.props.console.pos == [4.5,-8.0], "relative pronoun")
 
+func check_partial():
+	var w = blank()
+	w.actors["ada"] = {"name":"Ada","dialogue":"hi"}
+	w.dialogue["hi"] = {"speaker":"ada","text":"Hello."}
+	w.goals = {"route":{"name":"Route"}}
+	w.props["hall"] = {"name":"Hall","kind":"level","level":{"shape":"room"}}
+	w.items["fuse"] = {"name":"Fuse","kind":"key"}
+	var asked = compile_text(w, 'Add choice "Ask" to hi')
+	expect(asked.get("dialogue",{}).get("hi",{}).get("choices",[]).size() == 1, "add a choice to a line written without choices")
+	var fetched = compile_text(w, "Give Ada a fetch quest named Errand for 2 fuse")
+	expect(fetched.get("dialogue",{}).get("hi",{}).get("choices",[]).size() == 2, "a fetch quest extends a greeting written without choices")
+	var stepped = compile_text(w, "Add steps to Route: talk to Ada")
+	expect(stepped.get("goals",{}).get("route",{}).get("steps",[]).size() == 1, "add a step to a goal written without steps")
+	var near = compile_text(w, "Add a crate 2 meters south of Ada\nMove Ada 3 meters east")
+	var crate = near.get("props",{}).get("crate",{}).get("pos",[])
+	var ada = near.get("actors",{}).get("ada",{}).get("pos",[])
+	expect(crate.size() == 2 and Vector2(crate[0],crate[1]) == Vector2(0,2) and ada.size() == 2 and Vector2(ada[0],ada[1]) == Vector2(3,0), "place and move from a record written without a position")
+	var stacked = compile_text(w, "Stack a room named Loft above Hall")
+	expect(stacked.get("props",{}).get("loft",{}).get("zone") == "main" and stacked.get("props",{}).get("loft",{}).get("elevation") == 4.0, "stack above a room written with only its shape")
+	var labelled = w.duplicate(true)
+	labelled.dialogue.hi.choices = [{"next":"hi"},{"label":"Ask"}]
+	var removed = compile_text(labelled, 'Remove choice "Ask" from hi')
+	expect(removed.get("dialogue",{}).get("hi",{}).get("choices",[]) == [{"next":"hi"}], "remove a choice beside one written without a label")
+	var forward = compile_text(blank(), "Add a pickup named Case at (2, 2) for 1 Fuse Cell\nAdd a key named Fuse Cell")
+	expect(forward.get("props",{}).get("case",{}).get("item") == "fuse_cell" and forward.get("items",{}).has("fuse_cell"), "a display name used before creation resolves to the ID creation gives it")
+	var explicit = compile_text(blank(), "Add a pickup named Case at (2, 2) for 1 [Fuse_X]\nAdd a key named Fuse [Fuse_X]")
+	expect(explicit.get("props",{}).get("case",{}).get("item") == "Fuse_X", "an explicit ID used before creation keeps its spelling")

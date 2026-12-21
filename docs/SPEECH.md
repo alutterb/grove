@@ -44,9 +44,9 @@ The [performance guide](PERFORMANCE.md) covers close-up review and editing. The 
 | Request | Result |
 | --- | --- |
 | `Give Ada a warm voice` | Choose `bright`, `calm`, `deep`, `warm` or `clear`. These use Flite's `slt`, `awb`, `rms`, `kal16` and `kal` voices respectively. |
-| `Set Ada's speaking speed to 1.1` | Multiplier from 0.65 to 1.5, default 1. |
-| `Set Ada's voice pitch to 0.95` | Multiplier from 0.75 to 1.35, default 1. Speed is adjusted separately. |
-| `Set Ada's voice volume to -3 dB` | Gain from −24 to +6 dB, default 0. Positive gain can clip. |
+| `Set Ada's speaking speed to 1.1` | Multiplier, default 1. |
+| `Set Ada's voice pitch to 0.95` | Multiplier, default 1. Speed is adjusted separately. |
+| `Set Ada's voice volume to -3 dB` | Gain in dB, default 0. Positive gain can clip. |
 | `Assign the speaker of Reply to Ada` | Reassign an existing dialogue line. The conversation entry points and choices stay the same. |
 | `Remove Ada's voice` | Return Ada to subtitles only. |
 

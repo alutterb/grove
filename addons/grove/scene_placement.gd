@@ -49,8 +49,8 @@ static func free_spot(world:Dictionary,zone:String,origin:Vector2,extent:float)-
 	var occupied=[]
 	for table in ["props","actors","enemies"]:
 		for obj in world[table].values():
-			if obj.zone!=zone:continue
-			occupied.append(_bounds(obj if table=="props" else {"kind":"box","pos":obj.pos}))
+			if obj.get("zone")!=zone or not preload("res://runtime/playable.gd").numbers(obj.get("pos"),2):continue
+			occupied.append(_bounds(preload("res://runtime/playable.gd").prop(world,"",obj) if table=="props" else {"kind":"box","pos":obj.pos}))
 	var cube=_bounds({"kind":"box","pos":[0,0]})
 	cube.half+=Vector2.ONE*0.25
 	var edge=Vector2.ONE*(extent-1)
@@ -70,13 +70,16 @@ static func warnings(world:Dictionary,diff:Array)->Array:
 		if change.record.begins_with("props.") and change.field in SPATIAL:
 			changed[change.record.get_slice(".",1)]=true
 	if changed.is_empty():return []
+	world=preload("res://runtime/playable.gd").world(world)
 	var rooms={}
 	for id in world.props:
 		if Rooms.is_room(world.props[id]):rooms[id]=_bounds(world.props[id])
 	if rooms.is_empty():return []
 	var alerts=[]
 	for id in changed:
+		if not world.props.has(id): continue
 		var obj=world.props[id]
+		if not world.zones.has(obj.zone): continue
 		var box=_bounds(obj)
 		if not obj.has("elevation"):
 			box.low=Altitude.ground(world,obj.zone,box.center)
@@ -96,3 +99,26 @@ static func warnings(world:Dictionary,diff:Array)->Array:
 				continue
 			alerts.append("%s overlaps room %s."%[obj.name,room.name])
 	return alerts
+
+static func usable(world:Dictionary,zone:String,p:Array) -> bool:
+	for table in ["props","actors","enemies"]:
+		for rec in world[table].values():
+			if rec.get("zone")==zone and preload("res://runtime/playable.gd").numbers(rec.get("pos"),2) and Vector2(rec.pos[0]-p[0],rec.pos[1]-p[1]).length()<1.9: return false
+	return true
+
+static func passage(draft:Dictionary,a:String,b:String,reverse:bool) -> Dictionary:
+	for r in draft.props.values():
+		if r.get("zone")==a and r.get("kind")=="portal" and r.get("to")==b: return {}
+	var id = a+"_to_"+b
+	if id.length()>48: id = id.left(38)+"_"+id.sha256_text().left(9)
+	if draft.props.has(id): return {"error":"Choose a different ID for props."+id}
+	var point = []
+	var arrival = []
+	for x in [0,4,-4,8,-8,12,-12,16,-16]:
+		var p = [x,10 if reverse else -6]
+		if point.is_empty() and usable(draft,a,p): point=p
+		var dest = [x,-3 if reverse else 6]
+		if arrival.is_empty() and usable(draft,b,dest): arrival=dest
+	if point.is_empty() or arrival.is_empty(): return {"error":"Place a portal manually between %s and %s."%[a,b]}
+	return {"op":"put","table":"props","id":id,"value":{
+		"name":"To "+str(draft.zones[b].get("name",b)),"kind":"portal","zone":a,"pos":point,"to":b,"arrival":arrival}}

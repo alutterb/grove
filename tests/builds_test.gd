@@ -53,17 +53,21 @@ Remove build Warden""")
 		expect(not _edit(revisions.world,"Clear builds").world.has("builds"),"clear builds")
 	expect(_edit(w,"Remove perk Shield from Warden").world.builds.profiles.warden.get("perks",[]).is_empty(),"remove perk")
 	expect(_edit(w,"Reset builds\nAdd a build named Scout with 4 speech").world.builds.profiles.keys()==["scout"],"reset mid-request")
-	for bad in ["Set each level to 0 XP","Set the build budget to 31","Set the build budget to 3","Add a build named Guide with 1 repair","Add a build named Muse with 3 speech and 3 repair","Add a build named Muse with 1 speech and 2 speech","Add a build named Muse with -2 combat","Allocate 2 damage to build Guide","At level 2 give Guide a perk named Twin for 0 combat","At level 101 give Guide a perk named Twin for 1 armor","At level 3 give Unknown a perk named Talk for 1 speech","Remove perk Fast from Guide","Remove build Ace"]:
+	for bad in ["Set each level to 0 XP", "Set the build budget to 31", "Set the build budget to 3", "Add a build named Muse with 3 speech and 3 repair", "At level 2 give Guide a perk named Twin for 0 combat", "At level 101 give Guide a perk named Twin for 1 armor"]:
+		expect(_edit(w,bad).has("world"),bad)
+	for bad in ["Add a build named Muse with 1 speech and 2 speech", "Add a build named Muse with -2 combat"]:
+		expect(_edit(w,bad).has("error"),bad)
+	for bad in ["Add a build named Guide with 1 repair", "Allocate 2 damage to build Guide", "At level 3 give Unknown a perk named Talk for 1 speech", "Remove perk Fast from Guide", "Remove build Ace"]:
 		expect(_edit(w,bad).has("error"),bad)
 	for invalid in [null,{},{"step":true},{"budget":3.5},{"profiles":[]},{"profiles":{"Bad":{"name":"Name","skills":{}}}},{"profiles":{"a":{"name":"Name","skills":{"speech":true}}}},{"profiles":{"a":{"name":"Name","skills":{},"perks":[{}]}}},{"unknown":1}]:
 		var spec=w.builds.duplicate(true)
 		if invalid==null or invalid=={}:spec=invalid if invalid!=null else {}
 		else:spec.merge(invalid,true)
-		expect(Builds.validate(spec)!="","reject malformed build "+str(invalid))
-	expect(Builds.validate(null)!="","no null spec")
+		expect(Store.verify(w.merged({"builds":spec},true)).has("world"),"Store build "+str(invalid))
+	expect(Store.verify(w.merged({"builds":null},true)).has("world"),"Null build data")
 	var original=w.builds.profiles.guide.duplicate(true)
 	original.perks.append(original.perks.front())
-	expect(Builds.validate({"step":1,"budget":4,"profiles":{"x":original}})!="","repeated perk")
+	expect(Store.verify(w.merged({"builds":{"step":1,"budget":4,"profiles":{"x":original}}},true)).has("world"),"Repeated perk")
 	expect(w==snapshot,"editing is immutable")
 
 func _play(w:Dictionary):

@@ -28,7 +28,7 @@ For contrast, preview this edit to the shared definition.
 For Daydream set tick bloom = 0.
 ```
 
-It prevents all seven flowers from opening. The first saved test expects the flower to reach full bloom after 40 ticks at a distance of two meters. Grove reports the actual value of zero and leaves the accepted design intact.
+It prevents all seven flowers from opening. The first saved test expects the flower to reach full bloom after 40 ticks at a distance of two meters. The component lab reports the actual value of zero. Discard the edit to keep the accepted design.
 
 ## What the behavior stores
 

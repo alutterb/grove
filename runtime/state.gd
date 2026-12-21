@@ -19,11 +19,12 @@ const Migration = preload("res://runtime/migration.gd")
 const Settings = preload("res://runtime/settings.gd")
 const Components = preload("res://runtime/components.gd")
 const Scripts = preload("res://runtime/script_run.gd")
+const Playable = preload("res://runtime/playable.gd")
 const COMPONENT_STEP := 1.0 / 20.0
 const SAVE_VERSION = 1
 const MAX_FILE = 16 * 1024 * 1024
-const LIMIT = 1_000_000_000
-const INITIAL_SKILLS = {"speech": 1, "combat": 1, "repair": 1}
+const LIMIT = Playable.LIMIT
+const INITIAL_SKILLS = Playable.SKILLS
 const GROUPS = ["items", "skills", "rep", "flags", "quests"]
 
 var components = Components.new()
@@ -39,7 +40,6 @@ var _raised := {}
 var _supports := {}
 var _extent: float
 var _factions: bool
-var _flag_id = RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}\\z")
 
 func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 	world = w
@@ -133,24 +133,10 @@ func _valid_elevation(d: Dictionary) -> bool:
 	return true
 
 func _amount(n: Variant, low: int = -LIMIT, high: int = LIMIT) -> bool:
-	return (n is int or n is float) and is_finite(n) and n >= low and n <= high and floor(n) == n
+	return Playable.whole(n, low, high)
 
 func _valid_entry(group: String, id: Variant, value: Variant) -> bool:
-	# Dot access on a new Dictionary key in GDScript creates a StringName.
-	if not (id is String or id is StringName):
-		return false
-	match group:
-		"items":
-			return world.items.has(id) and _amount(value)
-		"skills":
-			return INITIAL_SKILLS.has(id) and _amount(value)
-		"rep":
-			return world.factions.has(id) and _amount(value)
-		"flags":
-			return _flag_id.search(id) != null and value is bool
-		"quests":
-			return world.quests.has(id) and value is String and (value == "none" or world.quests[id].stages.has(value))
-	return false
+	return Playable.entry(world, group, id, value)
 
 func select_build(id:String, allocation:Dictionary={}) -> String:
 	return Builds.select(self,id,allocation)
@@ -381,8 +367,6 @@ func interact(prop_id: String) -> String:
 	var events = [["interact", prop_id]]
 	var bound = world.get("bindings", {}).has(prop_id)
 	if bound and component_error: return component_error
-	if bound and prop.kind in ["portal", "pickup"]:
-		return "Choose a prop other than a portal or pickup for this component."
 	var before = _stage_event(["taken"] if prop.kind == "pickup" else [], bound)
 	if bound:
 		# Other props are read-only. Share those records until a write. The
@@ -532,10 +516,13 @@ func _valid_sim(snapshot: Variant) -> bool:
 		var vertical = Altitude.vertical(world.actors[id])
 		if not actor is Dictionary or actor.size() != 7 + int(vertical) or not actor.get("reacting") is bool or actor.has("elevation") != vertical:
 			return false
-		if not actor.get("zone") is String or not world.zones.has(actor.zone) or not _valid_point(actor.get("pos")):
+		if not actor.get("zone") is String or not Playable.numbers(actor.get("pos"), 2):
 			return false
-		if vertical and not _resident_supported(actor): return false
-		if not actor.get("activity") is String or actor.activity.length() > 80:
+		var home = Migration.actor_state(world.actors[id], world)
+		if actor.zone != home.zone or Vector2(actor.pos[0], actor.pos[1]) != Vector2(home.pos[0], home.pos[1]) or not is_same(actor.get("elevation"), home.get("elevation")):
+			if not world.zones.has(actor.zone) or not _valid_point(actor.pos): return false
+			if vertical and not _resident_supported(actor): return false
+		if not actor.get("activity") is String:
 			return false
 		var last = maxi(0, world.actors[id].get("patrol", []).size() - 1)
 		if not _amount(actor.get("patrol"), 0, last):

@@ -77,8 +77,8 @@ func run_example():
 	expect(Impact.trace(edit,"props.marker").get("rows",[])==[],"Unambiguous leaf")
 	var invalid=edit.duplicate(true)
 	invalid.props.lift.to="unknown"
-	expect(index.build(invalid)!="" and index.follow("Ledger").has("error"),"Old index does not survive failed rebuild")
-	expect(Impact.changes(w,invalid).has("error") and Impact.changes(invalid,w).has("error"),"Reject a broken reference on either side")
+	expect(index.build(invalid)=="","Index unresolved links")
+	expect(not Impact.changes(w,invalid).has("error") and not Impact.changes(invalid,w).has("error"),"Compare both directions with a broken reference")
 	expect(original==w,"Trace never rewrites data")
 
 func run_relations():
@@ -151,7 +151,7 @@ func run_memory():
 	expect(Impact.trace(after,"memory.free").get("total")==0,"Standalone decision")
 	var bad=after.duplicate(true)
 	bad.memory.free.watch={"props.box":"bad"}
-	expect(Impact.trace(bad,"memory.free").has("error"),"Bad fingerprints do not enter the index")
+	expect(not Impact.trace(bad,"memory.free").has("error"),"Index memory despite unknown fingerprints")
 
 func run_scale():
 	var w=Store.blank()

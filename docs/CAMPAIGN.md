@@ -41,7 +41,7 @@ Check that the area description changed and that unrelated records stayed intact
 
 ## Resolve competing suggestions
 
-In **AI team**, a proposal that tries to overwrite a different value for the same field stops for review. When you already know which edit takes precedence, add one priority line. The following example works with a locally configured model on Signal Atlas.
+In **AI team**, assignments run in order. You can choose which proposal to keep for a particular field.
 
 ```text
 Keep the first proposal for props.log.texture.
@@ -49,7 +49,7 @@ Keep the first proposal for props.log.texture.
 @modeling props.log: Set the scale to 1.4 and change the texture to wood.
 ```
 
-If both specialists propose different textures, the earlier texture wins and the later scale remains. Switch `first` to `last` to reverse that decision. The review identifies both values. Conflicts on other fields still require a decision. Only explicit specialist assignments accept priorities. Nested material or build objects count as one whole field. Simulation settings use individual paths such as `simulation.rate`. Permissions, world validity and route checks still apply. Each new request can produce different model output, so review the final values before applying. Deterministic tests inject the conflicting proposals and verify exact replay. The live model test changes the autosave timer alone.
+If both specialists propose different textures, Grove keeps the later edit unless you specify a priority.
 
 ## Choose the check that fits the question
 

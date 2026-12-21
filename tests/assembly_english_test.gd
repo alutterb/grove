@@ -134,28 +134,16 @@ Create a copy of Orbit named Solo at (-2, 4).""")
 	reject(changed,"Copy the design of Orbit to Moons 1",FOCUS)
 
 func safeguards(w):
-	reject(W.blank(),START)
+	accept(W.blank(),START)
 	reject(w,COPY,FOCUS)
-	for command in [
-		"Remove part Stem from Orbit","Set the anchor of part Stem of Orbit to Rim",
-		"Rename part Stem of Orbit to BASE","Move part Missing of Orbit by (0, 1, 1)",
-		"Set the channel of part Rim of Orbit to ultraviolet","Move part Stem of Orbit to (0, 2, 1)",
-		"Set the end of part Stem of Orbit to (0, 0, 0)","Rotate part Stem of Orbit to (0, 15, 0)",
-		"Resize part Stand of Orbit to (0,1,1)","Set the axis of part Rim of Orbit to q",
-		"Set the variation of part Dots of Orbit to 46 percent","Set the radius of part Rim of Orbit to 0.01",
-		"Repeat part Keys of Orbit 2 times by (0,0,0)","Repeat part Dots of Orbit 33 times around y at (0,0,0)",
-		"Repeat part Rim of Orbit 32 times by (0, 1, 0)","Add a dark box named Stand to Orbit at (1,1,1) sized (1,1,1)",
-		"Add a body box named Spur to Orbit at (0,0,0) sized (1,1,1) with bevel 0.01 and bevel 0.02",
-		"Add an accent ball named Hull to Orbit at (0,0,0) sized (1,1,1) with bevel 0.02",
-		"Create 3 copies of Orbit named TooClose spaced 0.5 meters","Create 2 copies of Orbit named TooHigh with seed 65535",
-		"Create 65 copies of Orbit named TooMany","Create copies of Orbit named Unknown",
-		"Add a cabinet named Cedar\nRemove part Stand from Cedar","Lock the design of Orbit\nRemove part Keys from Orbit"
-	]:
+	for command in ["Rename part Stem of Orbit to BASE", "Set the channel of part Rim of Orbit to ultraviolet", "Set the end of part Stem of Orbit to (0, 0, 0)", "Rotate part Stem of Orbit to (0, 15, 0)", "Resize part Stand of Orbit to (0,1,1)", "Set the axis of part Rim of Orbit to q", "Set the variation of part Dots of Orbit to 46 percent", "Set the radius of part Rim of Orbit to 0.01", "Repeat part Keys of Orbit 2 times by (0,0,0)", "Repeat part Dots of Orbit 33 times around y at (0,0,0)", "Repeat part Rim of Orbit 32 times by (0, 1, 0)", "Add an accent ball named Hull to Orbit at (0,0,0) sized (1,1,1) with bevel 0.02", "Create 3 copies of Orbit named TooClose spaced 0.5 meters", "Create 2 copies of Orbit named TooHigh with seed 65535", "Create 65 copies of Orbit named TooMany", "Remove part Stem from Orbit", "Set the anchor of part Stem of Orbit to Rim", "Move part Stem of Orbit to (0, 2, 1)", "Add a body box named Spur to Orbit at (0,0,0) sized (1,1,1) with bevel 0.01 and bevel 0.02"]:
+		accept(w,command)
+	for command in ["Lock the design of Orbit\nRemove part Keys from Orbit", "Move part Missing of Orbit by (0, 1, 1)", "Add a dark box named Stand to Orbit at (1,1,1) sized (1,1,1)", "Create copies of Orbit named Unknown", "Add a cabinet named Cedar\nRemove part Stand from Cedar"]:
 		reject(w,command)
 	var single=accept(W.blank(),START+"\n"+STAND)
 	if single:
-		reject(single,"Remove part Stand from Orbit")
-		reject(single,"Set the detail of part Stand of Orbit to near only")
+		accept(single,"Remove part Stand from Orbit")
+		accept(single,"Set the detail of part Stand of Orbit to near only")
 
 func _initialize():
 	var before=FileAccess.get_sha256(W.WORLD)

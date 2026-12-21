@@ -102,7 +102,7 @@ func exercise():
 		check(DirAccess.remove_absolute(path+blocker)==OK,"Release fixture blocker")
 	var broken=second.duplicate(true)
 	broken.props.gate.to="missing"
-	check(db.commit(broken,db.revision)!="" and read(path)==second_root,"Cross-zone integrity before writes")
+	check(Store.verify(broken).has("world") and read(path)==second_root,"Review unresolved cross-zone link")
 	var copy=folder.path_join("Copy.json")
 	write(copy,second_root)
 	check(Store.read_world(copy).has("error"),"Orphan manifest refused")

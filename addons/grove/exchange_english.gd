@@ -18,28 +18,17 @@ static func _station(c, cfg: Dictionary, label: String) -> Dictionary:
 
 static func _currency(c, cfg: Dictionary, label: String):
 	var coin = c._id("items",label)
-	if cfg.get("currency",coin) != coin:
-		c._fail("Prices and the station till must use the project's currency.")
 	cfg.currency = coin
-
-static func _count(c, raw: String) -> int:
-	if raw.length() > 10 or int(raw) > 1_000_000_000:
-		c._fail("The maximum quantity or price is 1,000,000,000.")
-		return 0
-	return int(raw)
 
 static func _ingredients(c, text: String) -> Dictionary:
 	var ingredients = {}
 	for cost in c._regex("\\s*(?:,\\s*(?:and\\s+)?|\\s+and\\s+)").sub(text,"\n",true).split("\n"):
-		var m = c._match("([0-9]+) (.+)",cost)
+		var m = c._match("("+c.NUMBER+") (.+)",cost)
 		if not m:
 			c._fail("List each ingredient with its quantity, such as 2 Ore and 1 Glass.")
 			return {}
 		var id = c._id("items",m.get_string(2))
-		if ingredients.has(id):
-			c._fail("Combine duplicate ingredients into one quantity per item.")
-			return {}
-		ingredients[id] = _count(c,m.get_string(1))
+		ingredients[id] = c._number(m.get_string(1))
 	return ingredients
 
 static func _apply(c, cfg: Dictionary, s: String) -> bool:
@@ -47,51 +36,48 @@ static func _apply(c, cfg: Dictionary, s: String) -> bool:
 	if m:
 		cfg.currency = c._id("items",m.get_string(1))
 		return true
-	m = c._match("set (?:the )?inventory (?:cap|limit) (?:of|for) (.+?) to ([0-9]+)",s)
+	m = c._match("set (?:the )?inventory (?:cap|limit) (?:of|for) (.+?) to ("+c.NUMBER+")",s)
 	if m:
 		if not cfg.has("caps"):
 			cfg.caps = {}
-		cfg.caps[c._id("items",m.get_string(1))] = _count(c,m.get_string(2))
+		cfg.caps[c._id("items",m.get_string(1))] = c._number(m.get_string(2))
 		return true
 	m = c._match("remove (?:the )?inventory (?:cap|limit) (?:of|for) (.+)",s)
 	if m:
 		if not cfg.get("caps",{}).erase(c._id("items",m.get_string(1))):
 			c._fail("No inventory limit is set for that item.")
 		return true
-	m = c._match("stock (.+?) with ([0-9]+) (.+?) (?:at|for) ([0-9]+) (.+?)(?: each)?",s)
+	m = c._match("stock (.+?) with ("+c.NUMBER+") (.+?) (?:at|for) ("+c.NUMBER+") (.+?)(?: each)?",s)
 	if m:
 		var station = _station(c,cfg,m.get_string(1))
 		var item = c._id("items",m.get_string(3))
 		_currency(c,cfg,m.get_string(5))
 		if not station.is_empty():
 			var offer = station.offers.get(item,{})
-			offer.stock = _count(c,m.get_string(2))
-			offer.price = _count(c,m.get_string(4))
+			offer.stock = c._number(m.get_string(2))
+			offer.price = c._number(m.get_string(4))
 			station.offers[item] = offer
 		return true
-	m = c._match("give (.+?) a till of ([0-9]+) (.+)",s)
+	m = c._match("give (.+?) a till of ("+c.NUMBER+") (.+)",s)
 	if m:
 		var station = _station(c,cfg,m.get_string(1))
 		_currency(c,cfg,m.get_string(3))
-		station.till = _count(c,m.get_string(2))
+		station.till = c._number(m.get_string(2))
 		return true
-	m = c._match("let (.+?) buy (?:back )?(.+?) for ([0-9]+) (.+?)(?: each)?",s)
+	m = c._match("let (.+?) buy (?:back )?(.+?) for ("+c.NUMBER+") (.+?)(?: each)?",s)
 	if m:
 		var station = _station(c,cfg,m.get_string(1))
 		var item = c._id("items",m.get_string(2))
 		_currency(c,cfg,m.get_string(4))
-		if station.get("offers",{}).has(item):
-			station.offers[item].buyback = _count(c,m.get_string(3))
-		else:
-			c._fail("Stock that item first, using zero stock if needed.")
+		if station: station.offers.get_or_add(item,{}).buyback = c._number(m.get_string(3))
 		return true
-	m = c._match("at (.+?)[,]? (?:craft|make) ([0-9]+) (.+?) from (.+)",s)
+	m = c._match("at (.+?)[,]? (?:craft|make) ("+c.NUMBER+") (.+?) from (.+)",s)
 	if m:
 		var station = _station(c,cfg,m.get_string(1))
 		var item = c._id("items",m.get_string(3))
 		if not station.is_empty():
 			var recipe = station.recipes.get(item,{})
-			recipe.count = _count(c,m.get_string(2))
+			recipe.count = c._number(m.get_string(2))
 			recipe.ingredients = _ingredients(c,m.get_string(4))
 			station.recipes[item] = recipe
 		return true
@@ -100,9 +86,9 @@ static func _apply(c, cfg: Dictionary, s: String) -> bool:
 		var station = _station(c,cfg,m.get_string(4))
 		var group = "recipes" if m.get_string(2).to_lower() == "craft" else "offers"
 		var item = c._id("items",m.get_string(3))
-		if not station.get(group,{}).has(item):
-			c._fail("Create the offer or recipe before setting its requirements.")
-		elif m.get_string(1).to_lower() == "nothing":
+		if not station: return true
+		station[group].get_or_add(item,{})
+		if m.get_string(1).to_lower() == "nothing":
 			station[group][item].erase("requires")
 		else:
 			station[group][item].requires = c._clauses(m.get_string(1),false)

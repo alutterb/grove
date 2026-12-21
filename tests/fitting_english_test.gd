@@ -64,8 +64,9 @@ func undo(world:Dictionary,next:Dictionary):
 
 func rejected(world:Dictionary):
 	var before=world.duplicate(true)
-	for bad in ["Set Ada's body width to 126%", "Set Ada's leg length to 89%", "Set Ada's motion speed to 3.1x",
-			"Set Ada's motion amount to 24%", "Set Ivo's motion hand to left", "Give Ada translucent detail",
+	for command in ["Set Ada's motion speed to 3.1x", "Set Ada's motion amount to 24%"]:
+		check(Store.apply(world,English.plan(command,world)).has("world"),"Keep "+command)
+	for bad in ["Set Ada's body width to 126%", "Set Ada's leg length to 89%", "Set Ivo's motion hand to left", "Give Ada translucent detail",
 			"Retarget Ivo's motion to Ada", "Retarget Ada's motion to Dial", "Copy Nobody's motion to Ada",
 			"Have Dial wave", "Have Ada wave with a third hand", "Attach a red baton to Ivo's back",
 			"Attach a red hat to Ada's right hand", "Attach a #123 lantern to Ada's left hand",

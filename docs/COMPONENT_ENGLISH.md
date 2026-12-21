@@ -56,7 +56,7 @@ Select Dial in the full editor. Preview `Tune goal on it to 7.`, apply and then 
 
 ### Change the default and keep the tests useful
 
-Starting with the original counter, try `Set parameter goal of Tuner to 5.` alone. The saved expectation for the third use will fail. The accepted version stays intact. If the different threshold is intentional, change the definition and its expectations in the same proposal.
+Starting with the original counter, try `Set parameter goal of Tuner to 5.` alone. The saved expectation for the third use will fail. The [component lab](COMPONENT_STUDIO.md) reports the failure, and you can still apply the edit. If the different threshold is intentional, change the definition and its expectations in the same proposal.
 
 ```text
 Set parameter goal of Tuner to 5.

@@ -78,13 +78,8 @@ func _authoring(w:Dictionary):
 	check(Residents.interactions(w).size()==2 and Residents.targets(w,"bell"),"witness-only prop interactions")
 	check("actors.pia.mind.witnesses.alarm.target" in Graph.references(w,"props","bell"),"graph tracks event target")
 	check("actors.pia.mind.goals.watch.zone" in Graph.references(w,"zones","main"),"graph tracks goal destination")
-	for bad in ["Set Pia's witness radius to -2 meters","Set Pia's trust to 3.4","Remove Pia's memory alarm",
-		"When Pia sees me collect Bell remember noise","When Pia sees me use Missing remember noise",
-		"Give Pia a goal named Go with priority 1 when remembering lost in Main at (0, 0) to leave",
-		"Give Pia a goal named Go with priority 1 when remembering alarm for 0 minutes in Main at (0, 0) to leave",
-		"Give Pia a goal named Go with priority 20 when trust is at most 500 in Main at (0, 0) to leave",
-		"Give Pia a goal named Go with priority 0 when flag open is true in Main at (0, 0) to leave"]:
-		check(English.plan(bad,w).has("error"),"reject "+bad)
+	for bad in ["Set Pia's witness radius to -2 meters", "Set Pia's trust to 3.4", "Remove Pia's memory alarm", "When Pia sees me collect Bell remember noise", "When Pia sees me use Missing remember noise", "Give Pia a goal named Go with priority 1 when remembering lost in Main at (0, 0) to leave", "Give Pia a goal named Go with priority 1 when remembering alarm for 0 minutes in Main at (0, 0) to leave", "Give Pia a goal named Go with priority 20 when trust is at most 500 in Main at (0, 0) to leave", "Give Pia a goal named Go with priority 0 when flag open is true in Main at (0, 0) to leave"]:
+		check(English.plan(bad,w).has("ops"),"Keep "+bad)
 	var revised = compile_text(w,"Remove Pia's goal Watch\nRemove Pia's memory alarm")
 	check(revised and not revised.actors.pia.mind.witnesses.has("alarm"),"remove rule after dependent goal")
 	var private_mind = compile_text(w,"Clear Pia's memory flag for alarm")

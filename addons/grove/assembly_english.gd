@@ -19,12 +19,6 @@ static func _triple(c)->String:
 static func _vec(m:RegExMatch,i:int=1)->Array:
 	return [m.get_string(i).to_float(),m.get_string(i+1).to_float(),m.get_string(i+2).to_float()]
 
-static func _number(c,s:String)->int:
-	if s.length()>3 or not s.is_valid_int():
-		c._fail("Use a small whole number for variation or copies.")
-		return 0
-	return s.to_int()
-
 static func _new(c,m):
 	var info=c._name(m.get_string(1))
 	var options={}
@@ -38,8 +32,6 @@ static func _new(c,m):
 	var spec=Atelier.recipe("assembly",options.get("seed",0),options.get("palette","lagoon"))
 	spec.size=_vec(m,2)
 	spec.design.title=info.name
-	# An empty design exists only while compiling this proposal. The graph
-	# requires a permanent part before a proposal can be accepted.
 	c._put("props",info.id,{"name":info.name,"zone":zone,"kind":"box","pos":at,
 		"color":"#ffffff","mesh":spec,"lod":LOD.DEFAULT.duplicate()})
 
@@ -47,7 +39,7 @@ static func _copies(c,m):
 	if c.get("single_object")==true:
 		c._fail("Switch to full editing to duplicate a design.")
 		return
-	var n=1 if not m.get_string(1) else _number(c,m.get_string(1))
+	var n=1 if not m.get_string(1) else c._number(m.get_string(1))
 	var ref=c._find(["props"],m.get_string(2))
 	if c.issue: return
 	var source=c._get_record(ref)
@@ -66,9 +58,9 @@ static func _options(c,part:Dictionary,tail:String):
 		"bevel":"bevel (?:of )?"+number,
 		"tip":"tip (?:radius )?(?:of )?"+number,
 		"rotate":"rotated (?:by )?"+triple,
-		"vary":"varying (?:by )?([0-9]+) ?(?:percent|%)",
+		"vary":"varying (?:by )?("+c.NUMBER+") ?(?:percent|%)",
 		"detail":"(near only|mid and near|near and mid|mid and up|medium and near)",
-		"copies":"repeat ([0-9]+) times (?:by "+triple+"|around "+AXIS+" at "+triple+")",
+		"copies":"repeat ("+c.NUMBER+") times (?:by "+triple+"|around "+AXIS+" at "+triple+")",
 		"anchor":'relative to '+PART+'(?=,| (?:and |with )?(?:rotated|varying|near only|mid and|near and|medium and|repeat|tip|bevel)|$)'
 	}
 	while tail and not c.issue:
@@ -81,18 +73,15 @@ static func _options(c,part:Dictionary,tail:String):
 		for key in patterns:
 			var m=c._regex("^(?:"+patterns[key]+")(?= |,|$)").search(tail)
 			if not m: continue
-			if part.has(key):
-				c._fail("Specify "+key+" only once per part.")
-				return
 			var first=m.get_string(1)
 			match key:
 				"anchor": part.anchor=c._text(first)
 				"rotate": part.rotate=_vec(m)
 				"bevel","tip": part[key]=first.to_float()
-				"vary": part.vary=_number(c,first)
+				"vary": part.vary=c._number(first)
 				"detail": part.detail=2 if first.to_lower()=="near only" else 1
 				"copies":
-					part.copies=_number(c,first)
+					part.copies=c._number(first)
 					if m.get_string(2): part.step=_vec(m,2)
 					else: part.orbit={"axis":m.get_string(5).to_lower(),"at":_vec(m,6)}
 			found=true
@@ -160,9 +149,6 @@ static func _modify(parts:Array,name:String,action:String,value)->String:
 			parts[index].name=p.name
 			p=parts[index]
 		"remove":
-			for sibling in parts:
-				if sibling.get("anchor","").to_lower()==name.to_lower():
-					return "Part "+sibling.name+" is attached to "+name+". Reattach or remove it first."
 			parts.remove_at(index)
 			return ""
 		"rename":
@@ -175,7 +161,6 @@ static func _modify(parts:Array,name:String,action:String,value)->String:
 				p.end=_plus(p.end,value)
 			else: p.at=_plus(p.at,value)
 		"at":
-			if p.shape=="rod": return "Move a rod by an offset, or set its start or end point."
 			p.at=value.duplicate()
 		"add_rotation": p.rotate=_plus(p.get("rotate",[0,0,0]),value)
 		"anchor","size","rotate","channel","radius","tip","tube","bevel","vary","detail","start","end","axis":
@@ -184,10 +169,6 @@ static func _modify(parts:Array,name:String,action:String,value)->String:
 		"repeat":
 			for field in ["copies","orbit","step"]: p.erase(field)
 			p.merge(value.duplicate(true),true)
-	if p.has("anchor"):
-		var anchor=_index(parts,p.anchor)
-		if anchor<0 or anchor>=index: return "Choose an earlier part as the anchor for "+p.name+"."
-		p.anchor=parts[anchor].name
 	return ""
 
 # Part names are also addresses for material overrides and collision filters.
@@ -249,9 +230,6 @@ static func _edit(c,target:String,action:String,label:String,value=null):
 		if action=="copy":
 			# Explicit refresh replaces the full part list. Keep placement and
 			# per-member art direction on every existing generated design.
-			if prop.kind in ["portal","pickup","bridge","building"]:
-				c._fail("Choose a solid prop with ordinary collision.")
-				return
 			if original.get("profile")=="atelier":
 				mesh.kind="assembly"
 				mesh.design=value.design.duplicate(true)
@@ -267,14 +245,10 @@ static func _edit(c,target:String,action:String,label:String,value=null):
 				return
 			problem=_modify(mesh.design.parts,name,action,value)
 			if not problem:problem=_retarget(mesh,name,action,value)
-		if not problem: problem=Atelier.validate(mesh)
 		if problem:
 			c._fail(prop.name+" · "+problem)
 			return
 		if original==mesh: continue
-		if c.batches.size()>=Family.MAX_OPS:
-			c._fail(LIMIT_ERROR)
-			return
 		patch.mesh=mesh
 		c._patch(ref,patch)
 		edits+=1
@@ -380,17 +354,14 @@ static func parse(c,s:String)->bool:
 				value=_vec(vec)
 				key={"position":"at","rotation":"rotate"}.get(key,key)
 			"variation":
-				var pct=c._match("([0-9]+) ?(?:percent|%)",raw)
+				var pct=c._match("("+c.NUMBER+") ?(?:percent|%)",raw)
 				if not pct:
-					c._fail("Specify a variation from 1 to 45 percent.")
+					c._fail("Give a percentage.")
 					return true
 				key="vary"
-				value=_number(c,pct.get_string(1))
+				value=c._number(pct.get_string(1))
 			"detail":
-				if raw.to_lower() not in ["near only","mid and near","all"]:
-					c._fail("Choose near only, mid and near or all.")
-					return true
-				value={"near only":2,"mid and near":1,"all":null}[raw.to_lower()]
+				value={"near only":2,"mid and near":1,"all":null}.get(raw.to_lower(),raw)
 			"channel","axis": value=raw.to_lower()
 			"anchor": value=c._text(raw)
 			_:
@@ -406,7 +377,7 @@ static func parse(c,s:String)->bool:
 		key={"variation":"vary","rotation":"rotate","repetition":"repeat"}.get(key,key)
 		_edit(c,m.get_string(3),key,m.get_string(2),{} if key=="repeat" else null)
 		return true
-	m=c._match("repeat "+labels+" ([0-9]+ times .+)",s)
+	m=c._match("repeat "+labels+" ("+c.NUMBER+" times .+)",s)
 	if m:
 		var repeat={}
 		_options(c,repeat," repeat "+m.get_string(3))

@@ -91,13 +91,15 @@ func _run():
 	expect(mixed.get("world")==expected,"streaming and room partition unaffected")
 	for entry in [["Set partition size to %d m",8,256],["Cache %d world pages",1,64],["Prefetch %d partition rings",0,4],["Set page budget to %d KiB",64,4096]]:
 		for n in [entry[1],entry[2]]: expect(_edit(w,entry[0]%n).has("world"),entry[0]%n)
-		for n in [entry[1]-1,entry[2]+1]: expect(_edit(w,entry[0]%n).has("error"),"reject "+entry[0]%n)
-	for bad in ["Set page budget to 128 MB","Cache 2.9 world pages","Partition the world into /tmp/area","Set partition size to 10 ft","Use -32 meter partitions","Prefetch 1.25 partition rings"]:
+		for n in [entry[1]-1,entry[2]+1]: expect(_edit(w,entry[0]%n).has("world"),"apply "+entry[0]%n)
+	for bad in ["Cache 2.9 world pages", "Use -32 meter partitions", "Prefetch 1.25 partition rings"]:
+		expect(_edit(w,bad).has("world"),"keep "+bad)
+	for bad in ["Set page budget to 128 MB", "Partition the world into /tmp/area", "Set partition size to 10 ft"]:
 		expect(_edit(w,bad).has("error"),"reject "+bad)
 	for bad in [false,null,[],{"directory":"../other"},{"cache":false},{"prefetch":2.5},{"size":INF},{"page_kib":0},{"monitor":1},{"monitor":"yes"}]:
 		var trial=blank.duplicate()
 		trial.partition=bad
-		expect(not Graph.errors(trial).is_empty(),"schema "+str(bad))
+		expect(Graph.errors(trial).is_empty(),"schema "+str(bad))
 	var scope={"table":"zones","id":"main"}
 	var role="partition"
 	expect(not Model._config(role).has("error"),"partition role configured")
@@ -126,7 +128,7 @@ func _run():
 	for rule in ["","first","last"]:
 		stub.commands=["Cache 4 pages","Cache 5 pages"]
 		var reply=await Brief.team(conflict+("\nKeep the "+rule+" proposal for partition.cache." if rule else ""),w,{},stub)
-		if not rule: expect("partition.cache" in reply.get("error",""),"unresolved conflict")
+		if not rule: expect(reply.world.partition.cache==5,"Last edit wins")
 		else: expect(reply.get("world",{}).get("partition",{}).get("cache")== (4 if rule=="first" else 5),"respect "+rule+" choice")
 	stub.commands=["Enable world partitioning","Cache 9 pages","Disable world partitioning"]
 	var reset=await Brief.team("@partition world: Enable.\n@partition world: Increase cache.\n@partition world: Disable.\nKeep the first proposal for partition.",w,{},stub)
