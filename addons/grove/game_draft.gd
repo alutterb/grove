@@ -10,7 +10,7 @@ const GAME = """Build the whole game the request describes with these records. I
 Build it over several replies of about 100 ops each, and continue with next until the game is complete. The game can be as large as the request needs.
 """
 const CONTINUE = """Use as many replies as you need. To continue, add "next" beside ops with a note about what is still to build. The next reply sees the project with your changes so far and that note. Leave out next when the request is complete.
-If the request asks for behavior these records cannot express, write a script for it when your permissions include scripts. Add "missing" beside ops with a list naming each part you still cannot build and what Grove lacks for it.
+When your permissions include scripts, you can choose any game behavior and write a script for it. Add "missing" beside ops with a list naming each part you still cannot build and what Grove lacks for it.
 You may leave out pos on new actors, props and enemies. Grove then places them in a free spot.
 """
 const OBJECTS = ["actors","props","enemies"]
