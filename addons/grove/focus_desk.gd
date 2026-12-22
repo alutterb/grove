@@ -148,7 +148,7 @@ func _ready():
 		section.hide()
 	atlas.chosen.connect(_zone)
 	grid.chosen.connect(_cell)
-	stage.picked.connect(func(t,id):if t=="props":_choose(id))
+	stage.picked.connect(func(t,id):if t in Plan.PLACED:_choose(Plan.ref_key(t,id)))
 	var control=host._box(host._card(center,PANEL,9),true,true,false,6)
 	var label=host._box(control)
 	host._label(label,"",MINT,13,true,scope)
@@ -285,7 +285,9 @@ func _details():
 		ai_label.text = "Offline commands" if host.no_provider_mode == host.NoProviderMode.OFFLINE_FALLBACK else "No local AI"
 	hint.text="Ctrl / Cmd + Enter" if not hold else ""
 	nameplate.text="REVIEW IMPORT" if importing else ("REVIEW CHANGE" if is_draft else "FOCUSED EDITOR")
-	scope.text="Import editable copy" if importing else ("Object / "+id if id else "Zone / "+lens.world.zones[session.zone].name)
+	var sel=Plan.split_ref(id)
+	var label_kind={"props":"Object","actors":"Character","enemies":"Enemy"}.get(sel.get("table",""),"Record")
+	scope.text="Import editable copy" if importing else (label_kind+" / "+sel.id if sel.get("id","") else "Zone / "+lens.world.zones[session.zone].name)
 	input.placeholder_text="Try \"Color it amber\" or \"Make it a blue lantern\"" if id else "Find an object by name, then describe your edit."
 	var popup=samples.get_popup()
 	popup.clear()
@@ -307,15 +309,20 @@ func _details():
 			if change.after!=null:_text("+ "+host._short_value(change.after),WHITE,13)
 		_text("\nApply checks pages one at a time. Switch to Full editor for save migration.",AMBER,13)
 	elif session.selected:
-		var obj=session.mounted.get(session.selected,lens.world.props[session.selected])
-		_text(obj.name,WHITE,19)
-		_text("props."+session.selected,SOFT,12)
-		_text(obj.kind.capitalize()+"   ·   "+lens.world.zones[obj.zone].name,WHITE,14)
-		_text("X %s    Z %s"%[obj.pos[0],obj.pos[1]],SOFT,13)
+		var cur=Plan.split_ref(session.selected)
+		var obj=session.mounted.get(cur.id,lens.world.props[cur.id]) if cur.table=="props" else lens.world.get(cur.table,{}).get(cur.id,{})
+		_text(str(obj.get("name",cur.id)),WHITE,19)
+		_text(cur.table+"."+cur.id,SOFT,12)
+		var subtitle=str(obj.get("kind",obj.get("role",cur.table))).capitalize()
+		var zname=lens.world.zones.get(obj.get("zone",""),{}).get("name",str(obj.get("zone","")))
+		_text(subtitle+"   ·   "+zname,WHITE,14)
+		var pos=obj.get("pos",[0,0])
+		_text("X %s    Z %s"%[pos[0],pos[1]],SOFT,13)
 		if obj.has("color"):_text("Color   "+str(obj.color),WHITE,14)
+		if obj.has("hp"):_text("HP %s   ·   Damage %s"%[obj.hp,obj.get("damage",0)],WHITE,14)
 		if obj.has("finish"):_text("Finish   "+obj.finish.pattern,MINT,14)
 		if obj.has("text"):_text("\n"+str(obj.text).left(164)+("…" if obj.text.length()>164 else ""),SOFT,13)
-		_link("Frame object","frame")
+		_link("Frame selection","frame")
 	else:
 		_text("World index",WHITE,19)
 		_text("%d zones    ·    %d objects"%[lens.world.zones.size(),stats.objects],WHITE,14)
@@ -369,17 +376,20 @@ func _page(delta:int):
 func _list():
 	filling=true
 	var filter_zone="" if session.query or tab==0 else session.zone
-	var found=lens.search(session.query,filter_zone,SIZE,offset)
+	var found=session.search_placed(session.query,filter_zone,SIZE,offset)
 	if not found.ids and offset:
 		offset=0
-		found=lens.search(session.query,filter_zone,SIZE)
+		found=session.search_placed(session.query,filter_zone,SIZE)
 	tree.clear()
 	var base=tree.create_item()
 	for id in found.ids:
-		var obj=lens.world.props[id]
+		var ref=Plan.split_ref(id)
+		var obj=lens.world[ref.table][ref.id]
 		var item=tree.create_item(base)
-		item.set_text(0,obj.name)
-		item.set_tooltip_text(0,"props."+id+"\n"+lens.world.zones[obj.zone].name+"   /   "+obj.kind)
+		var tag="" if ref.table=="props" else (" [Character]" if ref.table=="actors" else " [Enemy]")
+		item.set_text(0,str(obj.get("name",ref.id))+tag)
+		var kind_text=str(obj.get("kind",obj.get("role",ref.table)))
+		item.set_tooltip_text(0,ref.table+"."+ref.id+"\n"+lens.world.zones.get(obj.get("zone",""),{}).get("name","")+"   /   "+kind_text)
 		item.set_metadata(0,id)
 		if session.selected==id:item.select(0)
 	if tree.get_selected():tree.ensure_cursor_is_visible()
@@ -398,7 +408,9 @@ func _choose(id:String):
 	var issue=session.choose(id)
 	if issue:_fail(issue);return
 	_view(2,true)
-	if error=="":_report("Showing props."+id+" and nearby objects.")
+	if error=="":
+		var sel_ref=Plan.split_ref(id)
+		_report("Showing "+sel_ref.table+"."+sel_ref.id+" and nearby records.")
 
 func _zone(id:String):
 	if locked or session.pending:return

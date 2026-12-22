@@ -6,6 +6,7 @@ const Store = preload("res://addons/grove/workspace.gd")
 const Live = preload("res://addons/grove/live_stream.gd")
 const Playable = preload("res://runtime/playable.gd")
 const State = preload("res://runtime/state.gd")
+const Lookup = preload("res://addons/grove/world_lookup.gd")
 const FINISHED = "The model finished without changes."
 const UNBUILT = "Not built, Grove cannot express it: "
 
@@ -191,8 +192,15 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 	var doc = json.data
 	var full = doc.duplicate()
 	var pictured = review.has("visual_prompt")
+	if doc.has("find"):
+		review.find = doc.get("find")
+		doc.erase("find")
+	if doc.has("read"):
+		review.read = doc.get("read")
+		doc.erase("read")
+	var has_lookup = review.has("find") or review.has("read")
 	if game:
-		review.unfinished = (pictured and doc.is_empty()) or doc.get("look")
+		review.unfinished = (pictured and doc.is_empty()) or doc.get("look") or has_lookup
 		review.next = doc.get("next")
 		doc.erase("next")
 	if doc.has("look"):
@@ -200,7 +208,7 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 		doc.erase("look")
 	review.missing = missing_parts(doc.get("missing"))
 	doc.erase("missing")
-	if (pictured or review.missing or review.has("look")) and doc.is_empty(): doc = {"ops":[]}
+	if (pictured or review.missing or review.has("look") or has_lookup) and doc.is_empty(): doc = {"ops":[]}
 	return {"doc":doc,"full":full,"raw":raw}
 
 # The pages failed after a whole reply. Add its edits one at a time to find
@@ -243,10 +251,12 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	var notes = []
 	var warnings = PackedStringArray()
 	var follow = ""
+	var lookup_follow = ("\n" + str(review.lookup_prompt)) if review.get("lookup_prompt") is String and not review.lookup_prompt.is_empty() else ""
 	var same = ""
 	var proposal = ""
 	var streak = int(review.get("streak",0))
-	for stale_key in ["proposal","stopped","feedback","next","missing","notes","world","streak","look","visual_error"]:
+	var lookup_state:Dictionary = review.get("lookup_state") if review.get("lookup_state") is Dictionary else Lookup.new_state()
+	for stale_key in ["proposal","stopped","feedback","next","missing","notes","world","streak","look","visual_error","find","read","lookup_prompt"]:
 		review.erase(stale_key)
 	var images:Array = review.get("images",[]) if review.get("images") is Array else []
 	var draft = w if review.has("preview") else w.duplicate(true)
@@ -258,7 +268,10 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	review.calls = 0
 	while true:
 		review.calls+=1
-		var reply = await model._ask_images(cfg,id,query+follow,images) if not images.is_empty() else await model._ask(cfg,id,query+follow)
+		review.erase("find")
+		review.erase("read")
+		var turn_query = query + lookup_follow + follow
+		var reply = await model._ask_images(cfg,id,turn_query,images) if not images.is_empty() else await model._ask(cfg,id,turn_query)
 		if model.cancelled: reply = {"error":"Cancelled."}
 		var asked = _asked(reply.get("raw"))
 		if asked: reply = asked
@@ -355,11 +368,12 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			for issue in issues: notes.append(issue.message)
 			notes.append(person)
 			break
+		var has_lookup = review.has("find") or review.has("read")
 		if issues:
 			follow = feedback(model,issues,kept,notes)
 			if kept.size()>before:
 				streak = 0
-			else:
+			elif not has_lookup:
 				streak += 1
 				var empty_drop = reply.has("partial") and str(reply.partial).strip_edges().is_empty() and Store.is_retryable(reply)
 				var wait_s = retry_delay(streak if empty_drop else streak - 1)
@@ -373,16 +387,38 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				review.feedback = follow
 				review.streak = streak
 				break
-			if kept.size()>before:
+			if kept.size()>before and not has_lookup:
 				await model.get_tree().process_frame
+		else:
+			follow = ""
 		if model.cancelled:
 			review.stopped = "Cancelled."
 			if not kept: return _with_notes({"error":review.stopped},notes,review)
 			notes.append("Cancelled. Grove kept the completed edits.")
 			break
+		if has_lookup and not game:
+			var ans = Lookup.apply_turn(lookup_state,draft,review.get("find"),review.get("read"),kept.size()>before)
+			review.lookup_state = lookup_state
+			if review.has("look") and issues.is_empty():
+				review.lookup_prompt = ans.prompt
+				break
+			lookup_follow = "\n" + ans.prompt
+			if kept.size()>before and issues.is_empty():
+				follow = "\nGrove kept %d completed edits so far. Carry on with remaining edits, or return {} if nothing else needs changing." % kept.size()
+			if ans.repeated:
+				streak += 1
+				if not await wait_retry(model,retry_delay(streak - 1),"Repeated the same lookup with no changes."):
+					review.stopped = "Cancelled."
+					if not kept: return _with_notes({"error":review.stopped},notes,review)
+					notes.append("Cancelled. Grove kept the completed edits.")
+					break
+			else:
+				streak = 0
+				await model.get_tree().process_frame
+			continue
 		if not issues:
 			if kept.size()>before: streak = 0
-			elif game and not review.get("look") and review.get("next") is String and review.next.strip_edges():
+			elif game and not review.get("look") and not has_lookup and review.get("next") is String and review.next.strip_edges():
 				streak += 1
 				if not await wait_retry(model,retry_delay(streak - 1),"%d replies in a row brought no usable edits." % streak):
 					review.stopped = "Cancelled."

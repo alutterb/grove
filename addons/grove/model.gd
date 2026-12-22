@@ -41,6 +41,7 @@ const Lore = preload("res://runtime/lore.gd")
 const Decisions = preload("res://addons/grove/memory_english.gd")
 const Campaign = preload("res://addons/grove/campaign.gd")
 const ScriptParse = preload("res://runtime/script_parse.gd")
+const Lookup = preload("res://addons/grove/world_lookup.gd")
 const CEILING = {
 	"partition":["partition"], "atlas":["atlas"],
 	"terrain":["terrain"], "architecture":["building"], "detail":["lod"],
@@ -218,61 +219,7 @@ static func _grants(cfg:Dictionary) -> String:
 const OMITTED = "other_ids lists the remaining records by table, ID and name, and a reply with next, even with no edits, is followed by every record in full."
 
 static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
-	var focus = _target(w,scope,"general")
-	var zone = w.get("start","")
-	if not focus.is_empty():
-		zone = focus.id if focus.table=="zones" else focus.record.get("zone",zone)
-	var build = scope.has("game")
-	var full_records = build and (focus.is_empty() or scope.get("game_reply",0)>0)
-	var details = []
-	var short = text.to_lower()
-	var explicit = []
-	var local = []
-	var nearby_ids = []
-	var more_ids = []
-	if focus.has("record"): focus.record=Production.public_record(focus.record)
-	var focus_json = JSON.stringify(focus)
-	for t in TABLES:
-		for key in w.get(t,{}):
-			var r = w[t][key]
-			var row = [t,key,Production.public_record(r)]
-			if full_records:
-				details.append(row)
-				continue
-			var label = str(r.get("name",""))
-			var named = short.contains(str(key).replace("_"," ")) or short.contains(str(key)) or (not label.is_empty() and short.contains(label.to_lower()))
-			if named or focus_json.contains('"' + str(key) + '"'):
-				if explicit.size() < 40: explicit.append(row)
-				else: more_ids.append([t,key])
-			elif r.get("zone","") == zone or (t == "zones" and key == zone):
-				if local.size() < 40: local.append(row)
-				else: nearby_ids.append([t,key])
-			else: more_ids.append([t,key])
-	var used = 0
-	for r in explicit + local:
-		var size = JSON.stringify(r).length()
-		if size + used > 8200:
-			nearby_ids.append([r[0],r[1]])
-			continue
-		details.append(r)
-		used += size
-	var context = {"focus":focus,"active_zone":zone,"relevant_records":details,"other_ids":nearby_ids+more_ids}
-	if build:
-		context.project={"modules":"automatic"}
-		for key in w:
-			if key not in TABLES and key not in Store.MANAGED: context.project[key]=w[key]
-		for row in context.other_ids:
-			row.append(w[row[0]][row[1]].get("name",""))
-	else:
-		context.other_ids=context.other_ids.slice(0,80)
-		context.merge({"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
-			"spawn":w.get("spawn",[]),"modules":w.get("modules","automatic")})
-		for key in ["saves","localization","spawn_elevation","builds","simulation"]:
-			if w.has(key): context[key]=w[key]
-	if w.has("lore"): context.facts=Lore.context(w,text,scope)
-	var data = JSON.stringify(context,"",true,build)
-	if build and context.other_ids: data+="\n"+OMITTED
-	return data
+	return Lookup.context(text,w,scope,_target(w,scope,"general"),OMITTED)
 
 
 # Both local and pasted plans use the same command compiler. Return ordinary
@@ -376,7 +323,7 @@ Permissions: %s.
 		task+="Optional fields on actors: rig, voice. Actors, enemies and dialogue: expression. Props and enemies: mesh, finish. Enemies: rig, tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
 		task+=Production.build_guide()
 		if scope.get("single_object",false)==true:
-			task+=("Change only %s/%s, or create one new prop.\n" % [focus.table,focus.id]) if focus else "Create one new prop.\n"
+			task+=("Change only %s/%s, or create one new prop, actor or enemy.\n" % [focus.table,focus.id]) if focus else "Create one new prop, actor or enemy.\n"
 		if "scripts" in cfg.permissions and not scope.get("single_object",false): task+=ScriptParse.GUIDE
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
@@ -753,7 +700,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if role=="simulation":
 		if scope.get("table","") not in ["","zones","actors","factions"]: return {"error":"Select a zone, actor or faction."}
 		query = _sim_query(text,w,focus)
-	query = Decisions.context(w,text,focus) + query
+	query = Decisions.context(w,text,focus) + Lookup.GUIDE + "\n" + query
 	_busy = true
 	cancelled = false
 	var compile = _compile.bind(scope,role,text,focus,field,compact,review.has("proposal"))

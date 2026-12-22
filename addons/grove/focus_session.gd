@@ -42,26 +42,72 @@ func _vec(pos:Array)->Vector2:
 
 func _target(name:String)->Dictionary:
 	var raw=name.strip_edges()
-	var typed=raw.to_lower().begins_with("props.")
-	var key=raw.substr(6) if typed else raw
-	var hit=Graph.match_id(lens.world.props,key,not typed)
-	if hit.has("id"): return {"id":hit.id}
-	if hit.has("ambiguous"): return {"error":"Several objects match. Choose an object from the list or use its full ID.","find":key.to_lower()}
-	if not typed:
-		var results=lens.search(key.to_lower(),"",2)
-		if results.total==1:return {"id":results.ids[0]}
-		if results.total>1:return {"error":"Several objects match. Choose an object from the list or use its full ID.","find":key.to_lower()}
-	return {"error":"No object matches “"+name+"”.","find":key.to_lower()}
+	var lower=raw.to_lower()
+	for table in Plan.PLACED:
+		var prefix=table+"."
+		if lower.begins_with(prefix):
+			var key=raw.substr(prefix.length())
+			var hit=Graph.match_id(lens.world.get(table,{}),key,false)
+			if hit.has("id"):return {"id":Plan.ref_key(table,hit.id)}
+			if hit.has("ambiguous"):return {"error":"Several records match. Choose one from the list or use its full ID.","find":key.to_lower()}
+			return {"error":"No record matches “"+name+"”.","find":key.to_lower()}
+	var matches=[]
+	for table in Plan.PLACED:
+		var hit=Graph.match_id(lens.world.get(table,{}),raw,true)
+		if hit.has("ambiguous"):return {"error":"Several records match. Choose one from the list or use its full ID.","find":lower}
+		if hit.has("id"):matches.append(Plan.ref_key(table,hit.id))
+	if matches.size()==1:return {"id":matches[0]}
+	if matches.size()>1:return {"error":"Several records match. Choose one from the list or use its full ID.","find":lower}
+	var results=search_placed(lower,"",2)
+	if results.total==1:return {"id":results.ids[0]}
+	if results.total>1:return {"error":"Several records match. Choose one from the list or use its full ID.","find":lower}
+	return {"error":"No record matches “"+name+"”.","find":lower}
+
+func search_placed(q:String,filter_zone:String="",limit:int=60,offset:int=0)->Dictionary:
+	var needle=q.strip_edges().to_lower()
+	var extra=[]
+	for table in ["actors","enemies"]:
+		var tbl=lens.world.get(table,{})
+		var ids=tbl.keys()
+		ids.sort()
+		for raw_id in ids:
+			var id=str(raw_id)
+			var rec=tbl[raw_id]
+			if not rec is Dictionary:continue
+			if filter_zone!="" and str(rec.get("zone",""))!=filter_zone:continue
+			var label=str(rec.get("name",id)).to_lower()
+			var full=table+"."+id
+			if needle.is_empty() or needle in full or needle in label or needle in str(rec.get("role","")).to_lower():
+				extra.append(full)
+	var props_found=lens.search(q,filter_zone,0,0)
+	var total=extra.size()+int(props_found.total)
+	var out=[]
+	var skip=maxi(0,offset)
+	if skip<extra.size():
+		out.append_array(extra.slice(skip,mini(extra.size(),skip+limit)))
+		skip=0
+	else:
+		skip-=extra.size()
+	var need=limit-out.size()
+	if need>0:
+		out.append_array(lens.search(q,filter_zone,need,skip).ids)
+	return {"ids":out,"total":total}
 
 func choose(id:String)->String:
 	if pending:return "Apply or discard the current proposal first."
-	var item=lens.world.props.get(id)
-	if item==null:return "Choose an indexed object."
-	var fetched=lens.fetch(id)
-	if fetched.has("error"):return fetched.error
-	zone=item.zone
-	origin=_vec(item.pos)
-	selected=id
+	var ref=Plan.split_ref(id)
+	if ref.has("error") or ref.id.is_empty():return ref.get("error","Choose an indexed record.")
+	var item=lens.world.get(ref.table,{}).get(ref.id)
+	if item==null:return "Choose an indexed record."
+	if ref.table=="props":
+		var fetched=lens.fetch(ref.id)
+		if fetched.has("error"):return fetched.error
+	else:
+		var issue=lens.check_revision()
+		if issue:return issue
+	zone=str(item.get("zone",zone))
+	origin=_vec(item.get("pos",[0,0]))
+	selected=Plan.ref_key(ref.table,ref.id)
 	return ""
 
 func browse(place:String,at:Vector2)->void:
@@ -134,13 +180,15 @@ func preview()->Dictionary:
 	var anchor=origin
 	var place=zone
 	var id=preview_id()
+	var sel=Plan.split_ref(id)
 	var changes=pending.get("edits",{})
 	if id!="" and changes.has(id) and changes[id]!=null:
-		anchor=_vec(changes[id].pos)
-		place=changes[id].zone
+		anchor=_vec(changes[id].get("pos",[0,0]))
+		place=str(changes[id].get("zone",place))
 	var ids=lens.nearby(place,anchor,float(options.radius),int(options.limit))
-	ids.erase(id)
-	if id!="":ids.push_front(id)
+	if sel.get("table")=="props" and sel.get("id","")!="":
+		ids.erase(sel.id)
+		ids.push_front(sel.id)
 	var keys=[]
 	var local={}
 	for key in ids:
@@ -157,10 +205,23 @@ func preview()->Dictionary:
 	var w=lens.world.duplicate()
 	w.erase("partition")
 	w.props=local
-	w.actors={}
-	w.enemies={}
+	var r2=float(options.radius)*float(options.radius)
+	for table in ["actors","enemies"]:
+		var near={}
+		var tbl=lens.world.get(table,{})
+		for rid in tbl:
+			var full=table+"."+str(rid)
+			var rec=changes[full] if changes.has(full) else tbl[rid]
+			if rec==null or str(rec.get("zone",""))!=place:continue
+			if full==id or anchor.distance_squared_to(_vec(rec.get("pos",[0,0])))<=r2:
+				near[rid]=rec
+		for full in changes:
+			if str(full).begins_with(table+".") and changes[full]!=null:
+				var rid=str(full).substr(table.length()+1)
+				if str(changes[full].get("zone",""))==place:near[rid]=changes[full]
+		w[table]=near
 	mounted=local
-	return {"world":w,"zone":place,"anchor":anchor,"focus":{"table":"props","id":id} if id else {}}
+	return {"world":w,"zone":place,"anchor":anchor,"focus":{"table":sel.table,"id":sel.id} if sel.get("id","") else {}}
 
 func add_box()->String:
 	if pending:return "Finish the current proposal."
@@ -200,10 +261,11 @@ func travel(back:bool)->String:
 	return ""
 
 func _sync():
-	if selected and lens.world.props.has(selected):
-		var p=lens.world.props[selected]
-		zone=p.zone
-		origin=_vec(p.pos)
+	var sel=Plan.split_ref(selected)
+	if not sel.has("error") and sel.id and lens.world.get(sel.table,{}).has(sel.id):
+		var p=lens.world[sel.table][sel.id]
+		zone=str(p.get("zone",zone))
+		origin=_vec(p.get("pos",[0,0]))
 	else:
 		selected=""
 		if zone not in lens.world.zones:

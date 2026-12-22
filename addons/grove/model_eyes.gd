@@ -770,6 +770,8 @@ static func run_specialist(model, request:Dictionary, base:Dictionary, target:Di
 	var eyes = new(model, base, model_id, live_preview, notify, cancelled)
 	eyes.revision_note = str(request.get("note", ""))
 	eyes.record_ops(base, draft, plan.ops)
+	var lookup_prompt := str(review.get("lookup_prompt", ""))
+	var lookup_state:Dictionary = review.get("lookup_state", {}) if review.get("lookup_state") is Dictionary else {}
 	var step:Dictionary = await eyes.after_reply(cfg, draft, true, "", "", review.get("look"))
 	while step.action == "continue":
 		await model.get_tree().process_frame
@@ -777,9 +779,13 @@ static func run_specialist(model, request:Dictionary, base:Dictionary, target:Di
 			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
 			break
 		var next_review := {}
+		if not lookup_prompt.is_empty(): next_review.lookup_prompt = lookup_prompt
+		if not lookup_state.is_empty(): next_review.lookup_state = lookup_state
 		eyes.attach_to_review(next_review)
 		var before_reply := draft
 		var follow:Dictionary = await model.request(request.text, draft, target, "auto", model_id, next_review)
+		lookup_prompt = str(next_review.get("lookup_prompt", ""))
+		if next_review.get("lookup_state") is Dictionary: lookup_state = next_review.lookup_state
 		var stopped_cancel:bool = cancelled.is_valid() and cancelled.call()
 		if next_review.has("visual_error") or (not stopped_cancel and follow.has("error")):
 			eyes.handle_visual_error(str(next_review.get("visual_error", follow.get("error", ""))))

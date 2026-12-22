@@ -298,7 +298,7 @@ static func _publish_locked(target:String,compiled:Dictionary,expected:String,re
 
 static func _valid_destination(target:String) -> bool:
 	var canonical=ProjectSettings.globalize_path(target).simplify_path().replace("\\","/").to_lower()
-	return not (target.is_empty() or canonical.ends_with(".bak") or canonical.ends_with(".parts") or ".parts/" in canonical or ".grove-backups/" in canonical or ".grove-write/" in canonical or canonical.ends_with(".grove-backups") or canonical.ends_with(".grove-write") or canonical.get_file()=="checks.txt")
+	return not (target.is_empty() or canonical.ends_with(".bak") or canonical.ends_with(".parts") or ".parts/" in canonical or ".grove-backups/" in canonical or ".grove-write/" in canonical or canonical.ends_with(".grove-backups") or canonical.ends_with(".grove-write") or canonical.ends_with(".grove-draft.json") or canonical.ends_with(".grove-draft.tmp") or canonical.get_file()=="checks.txt")
 
 static func _publish(target:String,compiled:Dictionary,expected:String="") -> String:
 	if not _valid_destination(target):

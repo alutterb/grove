@@ -45,23 +45,45 @@ func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
 	_budget=int(cfg.page_kib)*1024
 	var candidate=original.duplicate()
 	candidate.props=original.props.duplicate()
+	var prop_edits={}
 	var dirty={}
-	for id in edits:
-		if not id is String or not Graph.is_id(id):return Parts._bad("Invalid object ID.")
-		var record=edits[id]
-		if original.props.has(id):dirty[_key(original.props[id])]=true
-		if record==null:
-			if not candidate.props.has(id):return Parts._bad("Unknown object "+id+".")
-			candidate.props.erase(id)
-		elif record is Dictionary:
-			candidate.props[id]=record
-		else:return Parts._bad("Expected a complete replacement or removal for "+id+".")
+	var dirty_tables={}
+	for raw_key in edits:
+		if not raw_key is String:return Parts._bad("Invalid record ID.")
+		var table="props"
+		var id:String=raw_key
+		if "." in raw_key:
+			if raw_key.count(".")!=1:return Parts._bad("Invalid record ID.")
+			table=raw_key.get_slice(".",0)
+			id=raw_key.get_slice(".",1)
+			if table not in ["props","actors","enemies"]:return Parts._bad("Unsupported focused table "+table+".")
+		if not Graph.is_id(id):return Parts._bad("Invalid record ID.")
+		var record=edits[raw_key]
+		if table=="props":
+			prop_edits[id]=record
+			if original.props.has(id):dirty[_key(original.props[id])]=true
+			if record==null:
+				if not candidate.props.has(id):return Parts._bad("Unknown object "+id+".")
+				candidate.props.erase(id)
+			elif record is Dictionary:
+				candidate.props[id]=record
+			else:return Parts._bad("Expected a complete replacement or removal for "+id+".")
+		else:
+			if not dirty_tables.has(table):
+				candidate[table]=original.get(table,{}).duplicate()
+				dirty_tables[table]=true
+			if record==null:
+				if not candidate[table].has(id):return Parts._bad("Unknown record "+table+"."+id+".")
+				candidate[table].erase(id)
+			elif record is Dictionary:
+				candidate[table][id]=record
+			else:return Parts._bad("Expected a complete replacement or removal for "+table+"."+id+".")
 	if not edits.is_empty():
 		errors=Graph.errors(candidate)
 		if errors:return Parts._bad("\n".join(errors))
-		for id in edits:
-			if edits[id]!=null:dirty[_key(edits[id])]=true
-	_replaced=edits
+		for id in prop_edits:
+			if prop_edits[id]!=null:dirty[_key(prop_edits[id])]=true
+	_replaced=prop_edits
 	_metrics.affected_cells=dirty.size()
 	# Physical order is by location, but old saves use alphabetical ID order.
 	# Reorder via a disposable file, avoiding repeated reads for interleaved IDs.
@@ -81,9 +103,9 @@ func _compile(path:String,raw:String,edits:Dictionary)->Dictionary:
 	if edits.is_empty():
 		_metrics.reused_payload_pages=head.payloads.size()
 		return {"raw":raw,"blobs":{},"total":total,"catalog":head.catalog,"payloads":head.payloads,"stats":_metrics}
-	var digest=_fingerprint(candidate,edits)
+	var digest=_fingerprint(candidate,prop_edits)
 	if digest=="":return Parts._bad("Cannot read temporary verification data.")
-	return _assemble(head,source.pages,candidate,edits,dirty,digest)
+	return _assemble(head,source.pages,candidate,prop_edits,dirty,dirty_tables,digest)
 
 func _key(p:Dictionary)->Array:
 	var outline=Parts.project_prop(p)
@@ -144,14 +166,23 @@ func _fingerprint(world:Dictionary,edits:Dictionary)->String:
 	digest.update("}".to_utf8_buffer())
 	return digest.finish().hex_encode()
 
-func _assemble(head:Dictionary,pages:Dictionary,world:Dictionary,edits:Dictionary,dirty:Dictionary,digest:String)->Dictionary:
-	# Shared tables are immutable in this editing scope. The index alone
-	# receives a new layout when an object's page address changes.
+func _assemble(head:Dictionary,pages:Dictionary,world:Dictionary,edits:Dictionary,dirty:Dictionary,dirty_tables:Dictionary,digest:String)->Dictionary:
+	# Reuse untouched catalog tables and spatial pages; rebuild only changed ones.
 	var out={"keep":true,"total":0,"catalog":[],"payloads":[],"lookup":{},"blobs":{}}
+	var tables_out:Array = head.tables.duplicate()
+	for table in dirty_tables:
+		if table not in tables_out: tables_out.append(table)
+	var old_by_table={}
 	for entry in head.catalog:
-		if entry.table=="index":continue
-		out.catalog.append(_descriptor(entry))
-		out.total+=int(entry.bytes)
+		old_by_table.get_or_add(entry.table,[]).append(_descriptor(entry))
+	for table in tables_out + ["world"]:
+		if dirty_tables.has(table):
+			var err=Parts._split(out,world[table],{"table":table},_budget)
+			if err:return Parts._bad(err)
+		else:
+			for entry in old_by_table.get(table,[]):
+				out.catalog.append(entry)
+				out.total+=entry.bytes
 	var retained={}
 	for entry in head.payloads:
 		var cell=[entry.zone,Vector2i(int(entry.x),int(entry.z))]
@@ -178,18 +209,23 @@ func _assemble(head:Dictionary,pages:Dictionary,world:Dictionary,edits:Dictionar
 			else:
 				var issue=_rebuild_cell(out,locations[zone][key],{"zone":zone,"x":key.x,"z":key.y},edits)
 				if issue:return Parts._bad(issue)
-	for id in world.props:
-		index[id]=[out.lookup[id],Parts.project_prop(world.props[id]) if edits.has(id) else world.props[id]]
-	var reason=Parts._split(out,index,{"table":"index"},_budget)
-	if reason:return Parts._bad(reason)
+	if edits.is_empty():
+		for entry in old_by_table.get("index",[]):
+			out.catalog.append(entry)
+			out.total+=entry.bytes
+	else:
+		for id in world.props:
+			index[id]=[out.lookup[id],Parts.project_prop(world.props[id]) if edits.has(id) else world.props[id]]
+		var reason=Parts._split(out,index,{"table":"index"},_budget)
+		if reason:return Parts._bad(reason)
 	for key in out.blobs.keys():
 		if _prior.has(key):out.blobs.erase(key)
-	var result={"format":Parts.FORMAT,"catalog":out.catalog,"payloads":out.payloads,"tables":head.tables,"fingerprint":digest}
+	var result={"format":Parts.FORMAT,"catalog":out.catalog,"payloads":out.payloads,"tables":tables_out,"fingerprint":digest}
 	result.seal=Parts._canonical(result).sha256_text()
 	var raw=JSON.stringify(result,"",true,true)+"\n"
 	var size_bytes=raw.to_utf8_buffer().size()
-	reason=Parts._header(result)
-	if reason:return Parts._bad(reason)
+	var header_err=Parts._header(result)
+	if header_err:return Parts._bad(header_err)
 	return {"raw":raw,"blobs":out.blobs,"total":out.total+size_bytes,"payloads":out.payloads,"catalog":out.catalog,"stats":_metrics}
 
 func _descriptor(entry:Dictionary)->Dictionary:
