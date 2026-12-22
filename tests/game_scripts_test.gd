@@ -149,7 +149,7 @@ func run():
 		play(screen.db.world)
 		await live(screen.db.world)
 	await stops()
-	check("runtime/script_parse.gd" in Pack.CONTENT and "runtime/script_run.gd" in Pack.CONTENT,"Exported games carry the interpreter")
+	check("runtime/script_parse.gd" in Pack.CONTENT and "runtime/script_build.gd" in Pack.CONTENT and "runtime/script_run.gd" in Pack.CONTENT,"Exported games carry the script engine")
 	screen.free()
 	for file in [path,path+".bak",path+".grove-tmp",slot,slot+".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("Game scripts · %d checks, %d failures"%[checks,failures])
