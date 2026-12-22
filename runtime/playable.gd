@@ -93,12 +93,28 @@ static func _effects(w:Dictionary,o:Dictionary):
 			for id in entries.keys():
 				if not entry(w,group,id,entries[id]): entries.erase(id)
 
-static func _mesh(mesh)->bool:
-	if not mesh is Dictionary: return false
+# Copies for readers of an authored mesh or rig. Fields left out take defaults.
+static func mesh_defaults(mesh:Dictionary)->Dictionary:
+	mesh=mesh.duplicate(true)
 	var profile=mesh.get("profile")
 	if profile=="custom" or Forge.PROFILES.has(profile): mesh.merge(Forge.recipe(profile))
+	if profile=="atelier" and mesh.get("kind") is String:
+		var defaults=Forge.Atelier.recipe(mesh.kind,int(mesh.seed) if _number(mesh.get("seed")) else 0,"lagoon")
+		mesh.merge(defaults)
+		if defaults.has("design") and mesh.design is Dictionary: mesh.design.merge(defaults.design)
+	return mesh
+
+static func rig_defaults(rig:Dictionary)->Dictionary:
+	rig=rig.duplicate(true)
+	if rig.get("motion") is Dictionary:
+		rig.motion.merge(Rig.Retarget.create(rig,""))
+		if rig.motion.source is Dictionary: rig.motion.source.merge(Rig.Retarget.create(rig.motion.source,"").source)
+	return rig
+
+static func _mesh(mesh)->bool:
+	if not mesh is Dictionary: return false
 	if Forge.validate(mesh): return false
-	if profile=="atelier" and mesh.kind=="assembly" and Forge.triangles(mesh)==0: return false
+	if mesh.profile=="atelier" and mesh.kind=="assembly" and Forge.triangles(mesh)==0: return false
 	return true
 
 static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
@@ -123,6 +139,7 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 		p.erase("arrival")
 		p.erase("arrival_elevation")
 	if p.kind=="pickup" and not w.items.has(p.get("item")): p.kind=""
+	if p.get("mesh") is Dictionary: p.mesh=mesh_defaults(p.mesh)
 	if not _mesh(p.get("mesh")):
 		p.erase("mesh")
 		p.erase("lod")
@@ -275,6 +292,8 @@ static func _actor(w:Dictionary,a:Dictionary):
 	if not reach is Dictionary or not w.props.has(reach.get("prop")) or not reach.has_all(["hand","height"]): rig.erase("reach")
 	var accessory=rig.get("accessory")
 	if not accessory is Dictionary or not Rig.SOCKETS.has(accessory.get("socket")) or not Rig.SLOTS.has(accessory.get("item")) or not accessory.get("color") is String or not Color.html_is_valid(accessory.color): rig.erase("accessory")
+	rig=rig_defaults(rig)
+	a.rig=rig
 	if rig.has("motion") and Rig.Retarget.validate(rig.motion): rig.erase("motion")
 
 static func _expression(o:Dictionary):

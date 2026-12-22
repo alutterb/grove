@@ -7,6 +7,7 @@ const Locales=preload("res://runtime/locales.gd")
 const English=preload("res://addons/grove/english.gd")
 const Bake=preload("res://addons/grove/bake.gd")
 const Strip=preload("res://addons/grove/voice_strip.gd")
+const Playable=preload("res://runtime/playable.gd")
 const GOLD=Color("ffc787")
 const VIEWS=["Front","Three-quarter","Profile"]
 var host
@@ -181,7 +182,7 @@ func select_take(i:int):
 	_caption()
 	if is_instance_valid(actor): actor.free()
 	var person=world.actors[row.who]
-	actor=Rig.make(person)
+	actor=Rig.make(person.merged({"rig":Playable.rig_defaults(person.rig)},true))
 	stage.add_child(actor)
 	headline.text=person.name
 	var node=Locales.present(world,row.id,row.index)

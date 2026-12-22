@@ -110,6 +110,7 @@ func puzzle():
 	if not check(result.has("world"),"Puzzle game. "+str(result.get("error",""))): return
 	var w = result.world
 	check(replies_in.prompts.size()==1 and result.game.replies==1,"A reply without next finishes the game")
+	options(replies_in.prompts[0])
 	check(replies_in.prompts[0].ends_with("Request: A small clockwork puzzle in an attic."),"The request ends the prompt")
 	var spots = {}
 	for id in w.props: spots[Vector2(w.props[id].pos[0],w.props[id].pos[1])] = true
@@ -148,6 +149,105 @@ func combat():
 	check(w.modules.combat and w.quests.yard_job.end==["done"],"Combat systems and a quest")
 	check(result.game.missing==["A party of four the player switches between: Grove has one player character."],"The model names what Grove cannot express")
 	check(result.repairs.is_empty() and result.routes.has("goal.clear") and result.routes.has("yard_job.done"),"Every goal and quest stage reachable")
+
+	await continue_game(w)
+
+# Exercise the provider-facing build prompt, including a whole earlier game
+# and a new script too long for the focused specialist context.
+func continue_game(w:Dictionary):
+	var source = "var count = 0\non start:\n"+"    count += 1\n".repeat(600)
+	var ops = [
+		{"op":"put","table":"scripts","id":"counter","value":{"name":"Counter","source":source}},
+		{"op":"put","table":"props","id":"hall","value":{"kind":"level","zone":"main","pos":[0,0],"level":{"shape":"room"}}},
+		{"op":"put","table":"props","id":"dial","value":{"kind":"astrolabe","texture":"pearl","zone":"yard","pos":[2,3]}},
+		{"op":"project","value":{"exchange":{"currency":"stim","stations":{"props.dial":{"offers":{"pipe_gun":{"stock":1,"price":2}}}}}}},
+		{"op":"project","value":{"party":["Mara","Ilo"],"weather":{"kind":"storm"},"focus":"stealth","memory":{"tone":{"text":"Keep it bleak.","watch":{}}}}}
+	]
+	w.migrations=[]
+	var replies = Replies.new([{"ops":ops,"next":"Continue."},{"ops":[]}])
+	model._transport = replies
+	var result = await GameDraft.extend("Expand the game.",w,{},model,"sizes.gguf",{})
+	if not check(result.has("world") and replies.prompts.size()==2,"Build continues with unlisted prop values"): return
+	var game = result.world
+	check(game.props.dial.kind=="astrolabe" and game.props.dial.texture=="pearl","Keep the unlisted kind and texture")
+	check("Walkable centers" in replies.prompts[1] and game.props.hall.level=={"shape":"room"},"Use defaults for room centers without editing the room")
+	var data = replies.prompts[1].get_slice("Project data (relevant_records are [table,id,value]): ",1)
+	var context = Store.parse(data.get_slice("\nRequest: ",0))
+	check(context.other_ids.is_empty() and context.focus=={},"No ID-only records or focus replaced by a project field")
+	var settings = game.duplicate()
+	for key in Store.Graph.TABLES+["version","migrations"]: settings.erase(key)
+	check(settings.has_all(["exchange","party","weather","focus","memory"]) and context.project==Store.parse(Store.encode(settings)),"Next request carries every project field, known or not")
+	var records = {}
+	for row in context.relevant_records:
+		records.get_or_add(row[0],{})[row[1]]=row[2]
+	for table in Store.Graph.TABLES:
+		check(records.get(table)==game[table],"Next request carries every value in "+table)
+
+func options(prompt:String):
+	const Graph = Store.Graph
+	const Rig = preload("res://runtime/rig.gd")
+	const Atelier = preload("res://runtime/atelier.gd")
+	const Tactics = preload("res://runtime/tactics.gd")
+	const Levels = preload("res://runtime/levels.gd")
+	var fields = {
+		"theme.mood":Model.English.MOODS,"theme.graphics":Model.English.GRAPHICS,"theme.voice":Model.English.VOICES,
+		"zones.style":Model.English.ZONE_STYLES,"perk.stat":preload("res://runtime/builds.gd").STATS,
+		"props.kind":Graph.KINDS,"props.texture":Graph.TEXTURES,"items.kind":Graph.ITEM_KINDS,
+		"finish.pattern":preload("res://runtime/finish.gd").PALETTE.keys(),
+		"mesh.profile":Graph.Forge.PROFILES.keys()+["custom","atelier"],
+		"mesh.kind":Atelier.FAMILIES.keys()+["assembly"],"mesh.palette":Atelier.PALETTES.keys(),
+		"mesh.surfaces patterns":Atelier.Coating.PALETTE.keys(),
+		"part fields by shape":Atelier.Assembly.FORMS,"part.channel":Atelier.CHANNELS,
+		"part.axis":Atelier.Assembly.AXES.keys(),"color names":Graph.Playable.COLORS.keys(),
+		"level.shape":Levels.SHAPES,"level.doors":Levels.SIDES,"level finishes":Levels.FINISHES,
+		"level and building styles":Levels.Architecture.STYLES,
+		"terrain.biome":Graph.Playable.Terrain.BIOMES,
+		"rig":Rig.ENUM,"rig.accessory sockets by item":Rig.SLOTS,"rig.motion.clip":Rig.Retarget.CLIPS,
+		"expression.mood":preload("res://runtime/expressions.gd").MOODS,
+		"voice.profile":preload("res://runtime/locales.gd").VOICES.keys(),
+		"tactics.style":Tactics.STYLES,"weapon.type":Tactics.TYPES,
+		"goal targets by event":Graph.Goals.TARGETS,"skills":Graph.Playable.SKILLS.keys()
+	}
+	var builtins = Store.parse(prompt.get_slice("Grove built-ins: ",1).get_slice("\n",0))
+	for field in fields:
+		check(builtins.get(field)==fields[field],"Built-ins for "+field)
+	for field in Model.Campaign.ROLES.values()+["components","bindings","variants","stations","recipes","room_id"]:
+		check(field in prompt,"Build guide includes "+field)
+	var examples = Store.parse('{"meshes":'+prompt.get_slice("Example prop meshes: ",1).get_slice("\n",0)+"}").meshes
+	check(examples.map(func(m):return m.profile)==["atelier","vase","custom"],"Examples of an assembly, a profile and a custom shape")
+	for mesh in examples: drawn(mesh)
+	drawn({"profile":"urn"})
+	drawn({"profile":"custom","points":[[1,0],[0.5,1]]})
+	drawn({"profile":"atelier","kind":"radios"})
+	drawn({"profile":"atelier","kind":"assembly","design":{"parts":examples[0].design.parts}})
+	short_motion()
+	check("party" not in prompt and "records cannot express" not in prompt,"Neutral script guide")
+
+# Draw a stored mesh the way the game does and compare it with the plain cube.
+func drawn(mesh:Dictionary):
+	var w = Store.blank()
+	w.props.shape = {"kind":"unlisted","mesh":mesh}
+	var authored = w.duplicate(true)
+	var art = preload("res://runtime/art.gd").new()
+	var prop = Store.Graph.Playable.world(w).props.shape
+	var model = art.prop(prop)
+	var solid = model.get_node_or_null("Solid")
+	var label = JSON.stringify(mesh)
+	if check(prop.has("mesh") and solid!=null,"Keep and draw "+label):
+		var size = Store.Graph.Forge.size_of(prop.mesh)
+		check(solid.mesh.get_aabb().size.is_equal_approx(size) and solid.mesh.get_faces().size()==Store.Graph.Forge.triangles(prop.mesh)*3 and solid.mesh.get_faces().size()>36,"Its own shape, not a cube: "+label)
+	check(w==authored,"Drawing leaves the record as written")
+	model.free()
+
+func short_motion():
+	const Retarget = preload("res://runtime/retarget.gd")
+	var w = Store.blank()
+	var rig = {"body":"tall"}
+	w.actors.greeter = {"rig":rig.merged({"motion":{"clip":"wave"}})}
+	w.actors.copycat = {"rig":rig.merged({"motion":{"clip":"bow","source":{"body":"compact"}}})}
+	var actors = Store.Graph.Playable.world(w).actors
+	check(actors.greeter.rig.get("motion")==Retarget.create(rig,"wave"),"A motion with only a clip still plays")
+	check(actors.copycat.rig.get("motion")==Retarget.create({"body":"compact"},"bow"),"A partial motion source keeps its own body")
 
 # A game beyond one reply's old limit: 24 chained zones and 263 operations
 # over 11 replies of up to 25 operations.

@@ -56,7 +56,7 @@ Each request above stands alone. A watch list stores a fingerprint of each whole
 
 If a watched record is missing, update the watch list or restore that record before confirming. Taking back the exact change clears a stale comparison. Replacing the list explicitly refreshes all its references.
 
-The editor stores decisions in the world’s optional `memory` field. They survive save, reopen and undo. They are absent from playable packs and player compatibility fingerprints. Keep confidential information out of notes. They travel with editable project files and relevant excerpts can be sent to the configured model.
+The editor stores decisions in the world’s optional `memory` field. They survive save, reopen and undo. They are absent from playable packs and player compatibility fingerprints. Keep confidential information out of notes. They travel with editable project files. General game builds and edits send every decision to the configured model. Specialist requests can send relevant excerpts.
 
 A model request ranks decisions by the selected record, its scene, explicit record names and words in the request. Project-wide notes receive a smaller baseline weight. Up to eight notes fit within 2,400 characters of serialized reference data. Each excerpt includes up to 480 characters of text, its status and up to four references. A project can store up to 4,096 decisions, each up to 1,200 characters and 32 watched records. The current request takes priority. Retrieval does not guarantee the model will interpret a note as intended.
 

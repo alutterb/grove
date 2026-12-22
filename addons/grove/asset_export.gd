@@ -4,6 +4,7 @@ extends RefCounted
 ## game record. The host chooses the ZIP destination independently of English.
 const Atelier=preload("res://runtime/atelier.gd")
 const Graph=preload("res://addons/grove/graph.gd")
+const Playable=preload("res://runtime/playable.gd")
 const MAX_INSTANCES=256
 const MAX_GLB=16*1024*1024
 const MAX_ARCHIVE=512*1024*1024
@@ -17,6 +18,9 @@ static func _error(reason:String)->Dictionary:
 
 static func _atelier(prop:Variant)->bool:
 	return prop is Dictionary and prop.get("mesh") is Dictionary and prop.mesh.get("profile")=="atelier"
+
+static func _complete(prop:Dictionary)->Dictionary:
+	return prop.merged({"mesh":Playable.mesh_defaults(prop.mesh)},true)
 
 static func _unquote(label:String)->String:
 	if label.length()>=2 and label.begins_with('"') and label.ends_with('"'):
@@ -73,6 +77,7 @@ static func _validate(world:Dictionary,request:Dictionary)->String:
 		seen[id]=true
 		var p=world.get("props",{}).get(id)
 		if not _atelier(p):return "Choose a generated cabinet, radio or plant. Check props."+id+"."
+		p=_complete(p)
 		var why=Atelier.validate(p.mesh)
 		if why:return "props."+id+" · "+why
 		if p.has("finish"):return "GLB cannot preserve the Grove finish shader on props."+id+". Export a copy with its finish cleared."
@@ -381,7 +386,7 @@ static func _build(pack:ZIPPacker,world:Dictionary,request:Dictionary,manifest:D
 	var content={}
 	var total=0
 	for id in request.ids:
-		var prop=world.props[id]
+		var prop=_complete(world.props[id])
 		var spec=prop.mesh
 		var tint=Color.from_string(prop.get("color",""),Color.WHITE)
 		var recipe=spec.duplicate(true)

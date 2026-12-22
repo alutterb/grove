@@ -9,6 +9,7 @@ const Recovery=preload("res://addons/grove/recovery.gd")
 const WORLD = "res://world/game.json"
 const MAX_BYTES = 16777216
 const LIMIT = 24
+const MANAGED = ["version","format","migrations"]
 const REMOVABLE = {"dialogue":["translations","variants","expression"],"actors":["speed","elevation","schedule","reaction","rig","voice","mind","expression"],"goals":["timer"],"factions":["links","drift"],
 	"zones":["terrain","triangle_limit"],"props":["box_size","room_id","texture","solid","mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics"],"items":["weapon"]}
 var path: String
@@ -119,7 +120,7 @@ static func apply_edit(w:Dictionary,edit,number:int) -> Dictionary:
 		if edit.size() != 2:
 			return {"error":at + "Project takes a value only."}
 		for key in v:
-			if key in Graph.TABLES or key in ["version","format","migrations"]:
+			if key in Graph.TABLES or key in MANAGED:
 				return {"error":at + "Use record operations for tables. Grove manages the file version and migrations."}
 		w.merge(v.duplicate(true),true)
 		for key in ["simulation","builds","localization","lore","memory","components","bindings","saves","exchange","diplomacy","partition","textures","spawn_elevation"]:

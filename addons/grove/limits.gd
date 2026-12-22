@@ -3,6 +3,7 @@ extends RefCounted
 ## Author-time limits. A compact routing record has *no* reliable polygon
 ## count. Always account for the complete record or a validated replacement.
 const Geometry=preload("res://addons/grove/geometry.gd")
+const Playable=preload("res://runtime/playable.gd")
 var totals={}
 var high={}
 var names={}
@@ -19,6 +20,7 @@ func _init(w:Dictionary,only:=""):
 			for id in w[table]: count(id,w[table][id],table)
 
 func count(id:String,p:Dictionary,table:="props"):
+	if table=="props": p=Playable.prop(world,id,p)
 	if not totals.has(p.zone): return
 	var cost=Geometry.triangles(table,p,world)
 	totals[p.zone]+=cost

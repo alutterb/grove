@@ -161,6 +161,7 @@ static func build(view:Dictionary,w:Dictionary,zone:String,art)->void:
 		if DisplayServer.get_name()!="headless":
 			Stage._finish_sky_upload(ground.get_node("Landscape/Atmosphere").environment.sky)
 	var known={}
+	var drawn=Store.Graph.Playable.world(w)
 	for t in TABLES:
 		for id in w[t]:
 			var obj=w[t][id]
@@ -179,10 +180,11 @@ static func build(view:Dictionary,w:Dictionary,zone:String,art)->void:
 			var model=_model(node)
 			if model==null or _look(view.base.get(t,{}).get(id))!=_look(obj):
 				if model: model.free()
+				var look=drawn[t][id]
 				match t:
-					"props": model=art.prop(obj,w.items.get(obj.get("item",""),{}),true)
-					"actors": model=art.actor(obj)
-					"enemies": model=art.drone(obj)
+					"props": model=art.prop(look,drawn.items.get(look.get("item",""),{}),true)
+					"actors": model=art.actor(look)
+					"enemies": model=art.drone(look)
 				model.set_meta(ART,true)
 				node.add_child(model)
 				_own_visuals(model,node)

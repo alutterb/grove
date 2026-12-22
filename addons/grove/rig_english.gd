@@ -3,6 +3,7 @@ extends RefCounted
 ## Optional actor appearance and movement. Keep placement and story fields intact.
 const Rig = preload("res://runtime/rig.gd")
 const Retarget = preload("res://runtime/retarget.gd")
+const Playable = preload("res://runtime/playable.gd")
 const OWNER = "(?:(.+?)['’]s|its|her|his|their)"
 const FIT = {"body width":"width","rig width":"width","leg length":"leg_ratio","leg ratio":"leg_ratio",
 	"detail":"detail","rig detail":"detail","motion":"motion","accessory":"accessory"}
@@ -20,7 +21,7 @@ static func _change(c, name:String, fields:Dictionary, clear:=false) -> bool:
 	spec.merge(fields,true)
 	for key in fields:
 		if fields[key]==null: spec.erase(key)
-	var issue = Rig.validate(spec)
+	var issue = Rig.validate(Playable.rig_defaults(spec))
 	if issue: c._fail(issue)
 	else: c._patch(ref,{"rig":spec})
 	return true
@@ -68,7 +69,7 @@ static func _fitting(c,s:String)->bool:
 		# must leave the recipient independent and preserve its own wardrobe.
 		var ref=c._find(["actors"],_owner(m.get_string(1)))
 		if ref.is_empty(): return true
-		var src=c._get_record(ref).get("rig",{})
+		var src=Playable.rig_defaults(c._get_record(ref).get("rig",{}))
 		if not src.has("motion"):
 			c._fail("Give the source a motion first, such as Have Ada wave.")
 			return true

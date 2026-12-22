@@ -1,6 +1,11 @@
 @tool
 extends RefCounted
 
+const MOODS = ["desert", "horror", "cozy", "noir", "dreamlike", "neutral"]
+const GRAPHICS = ["standard", "ps2", "pixel"]
+const VOICES = ["philosophical", "minimal", "folklore", "wry", "poetic", "plain"]
+const ZONE_STYLES = ["empty", "desert", "industrial", "oasis"]
+
 ## Offline, deterministic authoring for Grove. The calling editor still applies its
 ## permission, scope and whole-graph checks before committing any transaction.
 const Graph = preload("res://addons/grove/graph.gd")
@@ -348,25 +353,25 @@ class Compiler:
 					var parts = value.split(",")
 					for p in parts:
 						var word = p.to_lower().strip_edges().trim_suffix(" graphics").trim_suffix(" voice")
-						if word in ["desert", "horror", "cozy", "noir", "dreamlike", "neutral"]:
+						if word in MOODS:
 							theme.mood = word
-						elif word in ["standard", "ps2", "pixel"]:
+						elif word in GRAPHICS:
 							theme.graphics = word
-						elif word in ["philosophical", "minimal", "folklore", "wry", "poetic", "plain"]:
+						elif word in VOICES:
 							theme.voice = word
 						else:
 							_fail("Unknown style “%s”. Use Set the theme notes to … for free text." % word)
 				_: theme[field] = value.to_lower().trim_suffix(" graphics")
 			_project({"theme":theme})
 			return true
-		m = _match(ADD + "(?:(empty|desert|industrial|oasis) )?(?:zone|scene) " + NAMED + "(.+)", s)
+		m = _match(ADD + "(?:(" + "|".join(ZONE_STYLES) + ") )?(?:zone|scene) " + NAMED + "(.+)", s)
 		if m:
 			var info = _name(m.get_string(2))
 			var style = m.get_string(1).to_lower()
 			_put("zones", info.id, {"name":info.name, "style":style if style else "empty", "description":""})
 			zone = info.id
 			return true
-		m = _match("(?:set|change) (?:the )?style of (.+?) to (empty|desert|industrial|oasis)", s)
+		m = _match("(?:set|change) (?:the )?style of (.+?) to (" + "|".join(ZONE_STYLES) + ")", s)
 		if m:
 			_patch(_find(["zones"], m.get_string(1)), {"style":m.get_string(2).to_lower()})
 			return true
