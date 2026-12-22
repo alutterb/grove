@@ -53,9 +53,9 @@ func _fail_with_notes(message:String) -> String:
 		if line not in lines: lines.append(line)
 	return "\n".join(lines)
 
-# Ask until the model sends no note or Cancel is pressed. Returns the number
-# of replies kept, or the first reply's error. A later failure or Cancel keeps
-# the replies before it.
+# Ask until the model sends no note and the picture review ends, or Cancel is
+# pressed. Returns the number of replies kept, or the first reply's error. A
+# later failure or Cancel keeps the replies before it.
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable(),live_preview:=Callable()):
 	var note = ""
 	var replies = 0
