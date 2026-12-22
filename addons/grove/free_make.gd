@@ -243,12 +243,15 @@ static func _format_transcript(rows: Array) -> String:
 		lines.append("[%s%s]\n%s" % [who, tag, str(row.get("text", ""))])
 	return "\n\n".join(lines)
 
+static func _is_cancelled(cb: Callable) -> bool:
+	return cb.is_valid() and bool(cb.call())
+
 # When the conversation exceeds max_chars, ask the model itself to write its own
 # working summary of older entries while keeping the newest entries verbatim.
 # Nothing is ever silently dropped.
-static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars: int, notify: Callable = Callable()) -> Array:
+static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars: int, notify: Callable = Callable(), cancelled: Callable = Callable()) -> Array:
 	var rows := load_chat(project_dir)
-	if rows.size() <= KEEP_RECENT_TURNS + 1:
+	if _is_cancelled(cancelled) or rows.size() <= KEEP_RECENT_TURNS + 1:
 		return rows
 	var full := _format_transcript(rows)
 	if full.length() <= max_chars:
@@ -261,7 +264,7 @@ static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars
 		full.length(), KEEP_RECENT_TURNS, _format_transcript(older)
 	]
 	var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, sum_prompt, [])
-	if reply.has("error") or str(reply.get("raw", "")).strip_edges().is_empty():
+	if _is_cancelled(cancelled) or reply.has("error") or str(reply.get("raw", "")).strip_edges().is_empty():
 		return rows
 	var carried_refs := []
 	for row in older:
@@ -495,6 +498,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		else:
 			internet_note = "No network (user-mode networking tools pasta/nftables are not installed; box stays offline)"
 	var tools_summary := str(opts.get("tools_summary", ""))
+	if _is_cancelled(cancelled):
+		return _finish_early(project_dir, dirs, overlay, selected_item, [], [], {}, "", 0, on_chat, true, "Stopped by user.")
 	if tools_summary.is_empty():
 		if want_internet and not opts.get("skip_default_python", false):
 			if notify.is_valid(): notify.call("Checking Python scientific tools (numpy, scipy)...")
@@ -504,7 +509,11 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			fopts.nft_bin = nft_bin
 			fopts.cancelled = cancelled
 			await Fetch.ensure_python_packages(host, Fetch.DEFAULT_PYTHON_PACKAGES, dirs.tools_py, dirs.downloads, fopts)
-		var probed := await Sandbox.probe_tools(host, dirs.tools_py, want_internet, pasta_bin, nft_bin)
+			if _is_cancelled(cancelled):
+				return _finish_early(project_dir, dirs, overlay, selected_item, [], [], {}, "", 0, on_chat, true, "Stopped by user.")
+		var probed := await Sandbox.probe_tools(host, dirs.tools_py, want_internet, pasta_bin, nft_bin, cancelled)
+		if probed.get("cancelled", false) or _is_cancelled(cancelled):
+			return _finish_early(project_dir, dirs, overlay, selected_item, [], [], {}, "", 0, on_chat, true, "Stopped by user.")
 		tools_summary = str(probed.get("summary", "godot, python3"))
 
 	var initial_img_refs := []
@@ -553,10 +562,16 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var disp_box := {"active": {}}
 
 	var ensure_display := func() -> String:
+		if _is_cancelled(cancelled):
+			return ""
 		var cur: Dictionary = disp_box["active"]
 		if not cur.is_empty() and cur.get("ok", false):
 			return str(cur.wayland_socket)
-		var started := await Sandbox.start_private_display(host)
+		var started := await Sandbox.start_private_display(host, 0, cancelled)
+		if _is_cancelled(cancelled):
+			if not started.is_empty():
+				Sandbox.stop_private_display(started)
+			return ""
 		disp_box["active"] = started
 		return str(started.wayland_socket) if started.get("ok", false) else ""
 
@@ -567,17 +582,23 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			disp_box["active"] = {}
 
 	while true:
-		if cancelled.is_valid() and cancelled.call():
+		if _is_cancelled(cancelled):
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 		step_count += 1
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
-		var chat_rows := await _maybe_compact_chat(project_dir, ask_fn, max_ctx, notify)
+		var chat_rows := await _maybe_compact_chat(project_dir, ask_fn, max_ctx, notify, cancelled)
+		if _is_cancelled(cancelled):
+			stop_display.call()
+			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 		var cur_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": str(opts.get("bwrap_bin", Sandbox.BWRAP))})
+		if cur_idx.get("cancelled", false) or _is_cancelled(cancelled):
+			stop_display.call()
+			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 		var prompt := build_prompt(project_dir, overlay, tools_summary, user_text, selected_item, "", "", cur_idx, chat_rows, internet_note)
 		var call_images := _collect_chat_images(chat_rows, initial_extra_images)
 		var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, prompt, call_images)
-		if cancelled.is_valid() and cancelled.call():
+		if _is_cancelled(cancelled):
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 		if reply.has("error"):
@@ -672,6 +693,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		# 2) Handle explicit deletes.
 		if act.get("delete") is Array:
 			for rel in act.delete:
+				if _is_cancelled(cancelled):
+					stop_display.call()
+					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 				var sc := BoxIO.safe_rel_path(overlay.upper, str(rel))
 				if sc.ok:
 					var rm_res := await Sandbox.run_command(host, {
@@ -679,6 +703,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 						"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
 						"logs_ro_dir": logs_dir, "use_cgroup": false, "cancelled": cancelled
 					})
+					if rm_res.get("cancelled", false) or _is_cancelled(cancelled):
+						stop_display.call()
+						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 					if rm_res.ok:
 						auto_checked = false
 						fb_lines.append("Deleted %s." % sc.rel)
@@ -693,6 +720,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		var did_action := false
 		if act.get("run") is Array:
 			for raw_cmd in act.run:
+				if _is_cancelled(cancelled):
+					stop_display.call()
+					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 				if not raw_cmd is Array or raw_cmd.is_empty(): continue
 				did_action = true
 				cmd_seq += 1
@@ -702,6 +732,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				var wsock := ""
 				if not is_headless_godot and not is_pure_read:
 					wsock = await ensure_display.call()
+					if _is_cancelled(cancelled):
+						stop_display.call()
+						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 				var log_name := "cmd_%03d.log" % cmd_seq
 				var log_rel := ".grove_logs/" + log_name
 				var log_abs := logs_dir.path_join(log_name)
@@ -724,7 +757,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 					"cancelled": cancelled,
 					"bwrap_bin": str(opts.get("bwrap_bin", Sandbox.BWRAP))
 				})
-				if rr.get("cancelled", false):
+				if rr.get("cancelled", false) or _is_cancelled(cancelled):
 					stop_display.call()
 					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 				Fetch.record_command_if_download(dirs.downloads, raw_cmd, int(rr.exit_code))
@@ -734,10 +767,16 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 		# 6) Handle shot (private GPU 3D playtest + optional scripted input & frame sequence).
 		if act.get("shot") is Dictionary:
+			if _is_cancelled(cancelled):
+				stop_display.call()
+				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 			did_action = true
 			var sh: Dictionary = act.shot
 			if notify.is_valid(): notify.call("Rendering game preview...")
 			var shot_ws := await ensure_display.call()
+			if _is_cancelled(cancelled):
+				stop_display.call()
+				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 			var shot_out: String = str(overlay.out).path_join("shot_%03d" % step_count)
 			var vr := await Index.render_view(host, {
 				"base_dir": dirs.game,
@@ -758,6 +797,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				"inputs": sh.get("inputs", []),
 				"cancelled": cancelled
 			})
+			if vr.get("cancelled", false) or _is_cancelled(cancelled):
+				stop_display.call()
+				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 			if vr.ok and vr.get("runtime_items") is Array and not vr.runtime_items.is_empty():
 				var sh_sc := str(sh.get("scene", "")).trim_prefix("res://")
 				var main_sc := str(cur_idx.get("main_scene", "")).trim_prefix("res://")
@@ -803,8 +845,14 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		var ov_diff := diff_overlay(project_dir, overlay, selected_item)
 		var has_changes: bool = not ov_diff.selected_changed.is_empty() or not ov_diff.other_changed.is_empty() or not ov_diff.deleted.is_empty()
 		if has_changes and not auto_checked and not opts.get("skip_auto_check", false):
+			if _is_cancelled(cancelled):
+				stop_display.call()
+				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 			auto_checked = true
 			var chk := await verify_project(host, project_dir, overlay, cancelled)
+			if chk.get("cancelled", false) or _is_cancelled(cancelled):
+				stop_display.call()
+				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 			if chk.get("runtime_items") is Array and not chk.runtime_items.is_empty():
 				runtime_items = chk.runtime_items.duplicate()
 			if not chk.ok:
@@ -817,10 +865,16 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			if not replayed_sent_view and opts.has("sent_view") and opts.sent_view is Dictionary and not opts.get("skip_sent_view_replay", false):
 				var sv: Dictionary = opts.sent_view
 				if sv.get("png_bytes") is PackedByteArray and not sv.png_bytes.is_empty():
+					if _is_cancelled(cancelled):
+						stop_display.call()
+						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 					replayed_sent_view = true
 					var cam: Dictionary = sv.get("camera", {})
 					if notify.is_valid(): notify.call("Replaying user's camera and moment (before vs after)...")
 					var ba_ws := await ensure_display.call()
+					if _is_cancelled(cancelled):
+						stop_display.call()
+						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 					var ba_out: String = str(overlay.out).path_join("sent_view_after")
 					var after_vr := await Index.render_view(host, {
 						"base_dir": dirs.game,
@@ -839,6 +893,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 						"frames": maxi(4, int(sv.get("frame", 10))),
 						"cancelled": cancelled
 					})
+					if after_vr.get("cancelled", false) or _is_cancelled(cancelled):
+						stop_display.call()
+						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 					if after_vr.ok:
 						var before_wr := BoxIO.write_regular_bytes(str(overlay.out), "sent_view_before.png", sv.png_bytes)
 						var before_path: String = str(before_wr.abs) if before_wr.ok else ""
@@ -857,7 +914,11 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		break
 
 	stop_display.call()
+	if _is_cancelled(cancelled):
+		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 	var final_index := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": str(opts.get("bwrap_bin", Sandbox.BWRAP))})
+	if final_index.get("cancelled", false) or _is_cancelled(cancelled):
+		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 	var final_diff := diff_overlay(project_dir, overlay, selected_item, final_index)
 	return {
 		"ok": true,
@@ -874,6 +935,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 # so read-only Play and Editor View load imported textures/models cleanly without
 # ever putting .godot/ into diffs, clash checks, Apply, or Undo.
 static func sync_game_imports(host: Node, project_dir: String, cancelled: Callable = Callable()) -> Dictionary:
+	if _is_cancelled(cancelled):
+		return {"ok": false, "cancelled": true, "error": "Stopped by user."}
 	var dirs := layout(project_dir)
 	if not FileAccess.file_exists(str(dirs.game).path_join("project.godot")):
 		return {"ok": true}
@@ -893,6 +956,8 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var dirs := layout(project_dir)
 	var idx := Index.index_project(dirs.game, overlay.upper)
 	var errors := []
+	if _is_cancelled(cancelled):
+		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	if not FileAccess.file_exists(str(overlay.upper).path_join("project.godot")) and not FileAccess.file_exists(str(dirs.game).path_join("project.godot")):
 		return {"ok": false, "errors": ["Missing project.godot."], "missing": idx.missing, "runtime_items": []}
 	var logs_dir: String = str(overlay.get("logs", str(overlay.dir).path_join("logs")))
@@ -901,6 +966,8 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
 		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "cancelled": cancelled
 	})
+	if imp.get("cancelled", false) or _is_cancelled(cancelled):
+		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	if not imp.ok:
 		errors.append("Godot import failed (exit %d):\n%s" % [imp.exit_code, imp.output.right(4000)])
 	var boot := await Sandbox.run_command(host, {
@@ -908,6 +975,8 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
 		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "cancelled": cancelled
 	})
+	if boot.get("cancelled", false) or _is_cancelled(cancelled):
+		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	var rt := []
 	var check_re := RegEx.create_from_string("SCRIPT ERROR|(?:^|\\n)ERROR:")
 	for line in boot.output.split("\n"):
@@ -1204,11 +1273,31 @@ static func export_game(project_dir: String, dest_dir: String, confirmed: bool =
 	BoxIO.write_host_file_safe(out.path_join("ASSET_CREDITS.txt"), Fetch.credits_text(dirs.downloads).to_utf8_buffer())
 	var notice := warning + "\n\nScripts included:\n" + ("\n".join(scripts) if not scripts.is_empty() else "(none)") + "\n"
 	BoxIO.write_host_file_safe(out.path_join("PLAY_NOTICE.txt"), notice.to_utf8_buffer())
+	var wf := BoxIO.read_regular_bytes(Sandbox.helpers_dir(), "wayland_filter.txt")
+	if not wf.ok:
+		Sandbox.remove_tree(out)
+		return {"ok": false, "error": "Could not bundle Wayland clipboard filter: " + str(wf.error)}
+	BoxIO.write_host_file_safe(out.path_join("wayland_filter.txt"), wf.bytes)
+	BoxIO.write_host_file_safe(out.path_join("empty.txt"), PackedByteArray())
 	var sh_path := out.path_join("Play-Sandboxed.sh")
 	var sh := """#!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-GODOT="${GODOT:-$(command -v godot)}"
+GODOT="${GODOT:-$(command -v godot || true)}"
+BWRAP_BIN="$(command -v bwrap || true)"
+PY_BIN="$(command -v python3 || true)"
+if [ -z "$GODOT" ] || [ ! -x "$GODOT" ]; then
+  echo "Godot binary not found (set GODOT=/path/to/godot)." >&2
+  exit 1
+fi
+if [ -z "$BWRAP_BIN" ] || [ ! -x "$BWRAP_BIN" ]; then
+  echo "bubblewrap (bwrap) is required for sandboxed play." >&2
+  exit 1
+fi
+if [ -z "$PY_BIN" ] || [ ! -x "$PY_BIN" ] || [ ! -f "$HERE/wayland_filter.txt" ]; then
+  echo "python3 and bundled wayland_filter.txt are required for sandboxed play." >&2
+  exit 1
+fi
 SAVE="$HERE/saves"
 mkdir -p "$SAVE"
 if [ -z "${WAYLAND_DISPLAY:-}" ] || [ -z "${XDG_RUNTIME_DIR:-}" ]; then
@@ -1216,24 +1305,68 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] || [ -z "${XDG_RUNTIME_DIR:-}" ]; then
   exit 1
 fi
 WSOCK="$WAYLAND_DISPLAY"; [[ "$WSOCK" == /* ]] || WSOCK="$XDG_RUNTIME_DIR/$WSOCK"
-GPU_ARGS=()
-if [ -e /dev/dri/renderD128 ] && [ -r /sys/class/drm/renderD128/dev ]; then
-  MAJMIN="$(cat /sys/class/drm/renderD128/dev)"
-  LINK_TGT="$(readlink "/sys/dev/char/$MAJMIN")"
-  PCI_DEV="$(realpath /sys/class/drm/renderD128/device)"
-  GPU_ARGS+=(--dir /dev/dri --dev-bind /dev/dri/renderD128 /dev/dri/renderD128 --dir /sys/dev/char --symlink "$LINK_TGT" "/sys/dev/char/$MAJMIN" --ro-bind "$PCI_DEV" "$PCI_DEV")
+if [ ! -S "$WSOCK" ]; then
+  echo "Wayland socket not found: $WSOCK" >&2
+  exit 1
 fi
-# Runs offline (--unshare-all) because standalone export does not bundle Grove's Wayland clipboard filter.
-exec bwrap --unshare-all --unshare-user --disable-userns --die-with-parent --new-session --clearenv \\
+SOCK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/grove-play-XXXXXX")"
+chmod 700 "$SOCK_DIR"
+WL_PID=""
+cleanup() {
+  if [ -n "$WL_PID" ] && kill -0 "$WL_PID" 2>/dev/null; then
+    kill -TERM "$WL_PID" 2>/dev/null || true
+    wait "$WL_PID" 2>/dev/null || true
+  fi
+  rm -rf "$SOCK_DIR"
+}
+trap cleanup EXIT INT TERM
+env -i PATH=/usr/bin:/bin "$PY_BIN" -I "$HERE/wayland_filter.txt" "$SOCK_DIR/wl.sock" "$WSOCK" &
+WL_PID=$!
+for _ in $(seq 1 300); do
+  [ -S "$SOCK_DIR/wl.sock" ] && break
+  kill -0 "$WL_PID" 2>/dev/null || break
+  sleep 0.01
+done
+if [ ! -S "$SOCK_DIR/wl.sock" ]; then
+  echo "Wayland clipboard filter failed to start." >&2
+  exit 1
+fi
+GPU_ARGS=()
+RNODE=""
+for cand in /dev/dri/renderD128 /dev/dri/renderD*; do
+  if [ -e "$cand" ] && [ -r "/sys/class/drm/$(basename "$cand")/dev" ]; then
+    RNODE="$cand"
+    break
+  fi
+done
+if [ -n "$RNODE" ]; then
+  RNAME="$(basename "$RNODE")"
+  MAJMIN="$(cat "/sys/class/drm/$RNAME/dev")"
+  LINK_TGT="$(readlink "/sys/dev/char/$MAJMIN")"
+  PCI_DEV="$(realpath "/sys/class/drm/$RNAME/device")"
+  GPU_ARGS+=(--dir /dev/dri --dev-bind "$RNODE" "$RNODE" --dir /sys/dev/char --symlink "$LINK_TGT" "/sys/dev/char/$MAJMIN" --ro-bind "$PCI_DEV" "$PCI_DEV")
+  for cdir in "$PCI_DEV"/drm/card*; do
+    [ -d "$cdir" ] && GPU_ARGS+=(--tmpfs "$cdir")
+  done
+fi
+EMPTY_ARGS=()
+[ -f "$HERE/empty.txt" ] && EMPTY_ARGS=(--ro-bind "$HERE/empty.txt" /proc/cmdline)
+# Runs offline (--unshare-all) with Grove's bundled default-deny Wayland clipboard filter.
+rc=0
+env -i PATH=/usr/bin:/bin "$BWRAP_BIN" --unshare-all --unshare-user --disable-userns \\
+  --hostname grove --die-with-parent --new-session --clearenv \\
   --proc /proc --dev /dev --tmpfs /tmp \\
+  "${EMPTY_ARGS[@]}" \\
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\
-  --ro-bind-try /etc/alternatives /etc/alternatives --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /etc/glvnd /etc/glvnd \\
+  --ro-bind-try /etc/alternatives /etc/alternatives --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \\
+  --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /etc/glvnd /etc/glvnd --ro-bind-try /etc/vulkan /etc/vulkan \\
   "${GPU_ARGS[@]}" \\
   --ro-bind "$GODOT" /opt/grove/godot --ro-bind "$HERE/game" /game --bind "$SAVE" /home/player \\
-  --dir /run/user/1000 --ro-bind "$WSOCK" /run/user/1000/wayland-0 \\
+  --dir /run/user/1000 --ro-bind "$SOCK_DIR/wl.sock" /run/user/1000/wayland-0 \\
   --chdir /game --setenv PATH /opt/grove:/usr/bin:/bin --setenv HOME /home/player \\
   --setenv XDG_RUNTIME_DIR /run/user/1000 --setenv WAYLAND_DISPLAY wayland-0 \\
-  -- /opt/grove/godot --path /game --display-driver wayland --audio-driver Dummy
+  -- /opt/grove/godot --path /game --display-driver wayland --accessibility-driver dummy --audio-driver Dummy "$@" || rc=$?
+exit "$rc"
 """
 	BoxIO.write_host_file_safe(sh_path, sh.to_utf8_buffer())
 	OS.execute("/usr/bin/chmod", ["+x", sh_path])

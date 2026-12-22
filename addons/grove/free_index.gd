@@ -258,6 +258,9 @@ static func _unique_id(taken: Dictionary, base: String) -> String:
 	taken[final] = true
 	return final
 
+static func _is_cancelled(cb: Callable) -> bool:
+	return cb.is_valid() and bool(cb.call())
+
 # Run-first item discovery inside bwrap:
 # 1) Boots main_scene with check_project.gd to capture runtime-built items
 #    (e.g. procedural rooms/floors/subtitles and their creator script:line).
@@ -265,18 +268,24 @@ static func _unique_id(taken: Dictionary, base: String) -> String:
 #    defined in scene files (including compressed binary .scn like Hana.scn).
 # Host receives only plain JSON — never calls ResourceLoader.load.
 static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: String = "", runtime_items: Array = [], opts: Dictionary = {}) -> Dictionary:
+	var cancelled: Callable = opts.get("cancelled", Callable())
+	if _is_cancelled(cancelled):
+		var stopped := index_project(base_dir, upper_dir, runtime_items, {})
+		stopped.cancelled = true
+		return stopped
 	var entries := effective_files(base_dir, upper_dir)
 	var has_scenes := entries.any(func(e): return str(e.rel).ends_with(".tscn") or str(e.rel).ends_with(".scn"))
 	var has_proj := entries.any(func(e): return str(e.rel) == "project.godot")
 	var sandbox_scenes := {}
 	var boot_items := []
+	var was_cancelled := false
 	if has_scenes and Sandbox.available(str(opts.get("bwrap_bin", Sandbox.BWRAP))).ok:
 		var out_dir := OS.get_temp_dir().path_join("grove-idx-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 		DirAccess.make_dir_recursive_absolute(out_dir)
 		var base_run := {
 			"home_dir": out_dir,
 			"use_cgroup": true,
-			"cancelled": opts.get("cancelled", Callable()),
+			"cancelled": cancelled,
 			"bwrap_bin": str(opts.get("bwrap_bin", Sandbox.BWRAP))
 		}
 		if not upper_dir.is_empty() and opts.has("overlay_work"):
@@ -288,23 +297,32 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 			if not str(opts.get("godot_cache_dir", "")).is_empty():
 				base_run.godot_cache_dir = str(opts.godot_cache_dir)
 		# 1) Boot-first probe (captures nodes created dynamically in _ready()).
-		if has_proj and not opts.get("skip_boot_probe", false):
+		if has_proj and not opts.get("skip_boot_probe", false) and not _is_cancelled(cancelled):
 			var boot_run := base_run.duplicate()
 			boot_run.argv = ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/check_project.gd", "--", "--frames", "4", "--out", "/home/sandbox/boot_items.json"]
-			await Sandbox.run_command(host, boot_run)
-			var br := BoxIO.read_plain_json(out_dir, "boot_items.json")
-			if br.ok and br.data is Dictionary and br.data.get("runtime_items") is Array:
-				boot_items = br.data.runtime_items
+			var boot_res := await Sandbox.run_command(host, boot_run)
+			if boot_res.get("cancelled", false) or _is_cancelled(cancelled):
+				was_cancelled = true
+			else:
+				var br := BoxIO.read_plain_json(out_dir, "boot_items.json")
+				if br.ok and br.data is Dictionary and br.data.get("runtime_items") is Array:
+					boot_items = br.data.runtime_items
 		# 2) Scene-file inspection (adds all .tscn and binary .scn scenes).
-		var idx_run := base_run.duplicate()
-		idx_run.argv = ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/index_scenes.gd", "--", "--out", "/home/sandbox/scene_index.json"]
-		await Sandbox.run_command(host, idx_run)
-		var ir := BoxIO.read_plain_json(out_dir, "scene_index.json")
-		if ir.ok and ir.data is Dictionary and ir.data.get("scenes") is Dictionary:
-			sandbox_scenes = ir.data.scenes
+		if not was_cancelled and not _is_cancelled(cancelled):
+			var idx_run := base_run.duplicate()
+			idx_run.argv = ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/index_scenes.gd", "--", "--out", "/home/sandbox/scene_index.json"]
+			var idx_res := await Sandbox.run_command(host, idx_run)
+			if idx_res.get("cancelled", false) or _is_cancelled(cancelled):
+				was_cancelled = true
+			else:
+				var ir := BoxIO.read_plain_json(out_dir, "scene_index.json")
+				if ir.ok and ir.data is Dictionary and ir.data.get("scenes") is Dictionary:
+					sandbox_scenes = ir.data.scenes
 		Sandbox.remove_tree(out_dir)
 	var merged_rt := merge_runtime_snapshots(boot_items, runtime_items)
-	return index_project(base_dir, upper_dir, merged_rt, sandbox_scenes)
+	var idx_out := index_project(base_dir, upper_dir, merged_rt, sandbox_scenes)
+	idx_out.cancelled = was_cancelled or _is_cancelled(cancelled)
+	return idx_out
 
 # Combine an authoritative single-run boot snapshot with optional extra runtime
 # observations (e.g. Play-only spawns) without double-counting the same items
@@ -682,6 +700,9 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 # Render a safe editor view inside bwrap (private headless Wayland + renderD128).
 # Host receives only plain PNG bytes + JSON/var_to_bytes(false) picking table.
 static func render_view(host: Node, opts: Dictionary) -> Dictionary:
+	var cancelled: Callable = opts.get("cancelled", Callable())
+	if _is_cancelled(cancelled):
+		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "output": "", "png_path": "", "png_bytes": PackedByteArray(), "meta": {}, "items": [], "runtime_items": [], "sequence": [], "sequence_images": []}
 	var out_dir := str(opts.get("out_dir", ""))
 	if out_dir.is_empty():
 		out_dir = OS.get_temp_dir().path_join("grove-view-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
@@ -741,6 +762,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		if argv[i].begins_with("/opt/grove_out/"):
 			argv[i] = "/home/sandbox/" + argv[i].trim_prefix("/opt/grove_out/")
 	var res := await Sandbox.run_command(host, run_opts)
+	if res.get("cancelled", false) or _is_cancelled(cancelled):
+		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "output": str(res.get("output", "")), "png_path": "", "png_bytes": PackedByteArray(), "meta": {}, "items": [], "runtime_items": [], "sequence": [], "sequence_images": []}
 	# Read ALL outputs AFTER the box exits strictly through BoxIO: never follow
 	# symlinks, never read non-regular files, and verify every picture decodes!
 	var img_r := BoxIO.read_verified_image(out_dir, "view.png")
@@ -769,6 +792,7 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 					seq_images.append(vr_img)
 	return {
 		"ok": res.ok and not png_bytes.is_empty(),
+		"cancelled": false,
 		"error": res.error if not res.ok else ("" if not png_bytes.is_empty() else "Editor view produced no valid image."),
 		"output": res.output,
 		"png_path": str(img_r.abs) if img_r.ok else "",

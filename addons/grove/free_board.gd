@@ -29,6 +29,7 @@ var showing_before := false
 var pending_attachments := [] # Array[String] host image paths
 var attach_view_next := false
 var busy := false
+var _view_busy := false
 var cancel_requested := false
 var _active_call := {}
 var ask_override: Callable # Optional test hook replacing host.model.ask_free
@@ -179,7 +180,7 @@ func _process(_dt: float) -> void:
 		_finish_play()
 
 func close_board() -> void:
-	if busy:
+	if busy or _view_busy:
 		_on_stop()
 	if not _play_handle.is_empty():
 		_finish_play()
@@ -196,7 +197,7 @@ func _set_status(msg: String, color: Color = Color.TRANSPARENT) -> void:
 	host._font(_status_lbl, 12, host.SOFT if color == Color.TRANSPARENT else color)
 
 func _choose_project_dir() -> void:
-	if busy: return
+	if busy or _view_busy: return
 	var d := FileDialog.new()
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.file_mode = FileDialog.FILE_MODE_OPEN_DIR
@@ -342,29 +343,36 @@ func _render_details() -> void:
 func _update_controls() -> void:
 	var has_ov := not overlay.is_empty()
 	var playing := not _play_handle.is_empty()
-	_send_btn.disabled = busy
-	_stop_btn.visible = busy
-	_apply_btn.disabled = busy or playing or not has_ov
-	_discard_btn.disabled = busy or not has_ov
-	_undo_btn.disabled = busy or playing or has_ov
-	_redo_btn.disabled = busy or playing or has_ov
-	_export_btn.disabled = busy or playing
+	var active := busy or _view_busy
+	_send_btn.disabled = active
+	_stop_btn.visible = active
+	_apply_btn.disabled = active or playing or not has_ov
+	_discard_btn.disabled = active or not has_ov
+	_undo_btn.disabled = active or playing or has_ov
+	_redo_btn.disabled = active or playing or has_ov
+	_export_btn.disabled = active or playing
 	if _inspect_play_btn: _inspect_play_btn.disabled = playing
 	_play_btn.text = "■ Stop Play" if playing else "▶ Play"
 
 func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
+	if busy or _view_busy: return
 	view_yaw = fmod(view_yaw + dyaw + 360.0, 360.0)
 	view_pitch = clampf(view_pitch + dpitch, -55.0, 80.0)
 	if ddist != 0.0: view_dist = maxf(0.0, view_dist + ddist)
 	_refresh_view()
 
-func _refresh_view() -> void:
-	if busy: return
+func _refresh_view(reset_cancel: bool = true) -> void:
+	if busy or _view_busy: return
+	if not reset_cancel and cancel_requested: return
 	var dirs := FreeMake.layout(project_dir)
 	var upper := str(overlay.get("upper", ""))
 	if not FileAccess.file_exists(dirs.game.path_join("project.godot")) and (upper.is_empty() or not FileAccess.file_exists(upper.path_join("project.godot"))):
 		_view_hint.text = "No Godot project yet. Send a prompt below to build one."
 		return
+	_view_busy = true
+	if reset_cancel:
+		cancel_requested = false
+	_update_controls()
 	_set_status("Rendering safe 3D view inside bwrap...")
 	var ropts := {
 		"out_dir": dirs.root.path_join("views/latest"),
@@ -373,7 +381,8 @@ func _refresh_view() -> void:
 		"pitch": view_pitch,
 		"dist": view_dist,
 		"frames": 10,
-		"godot_cache_dir": dirs.godot_cache
+		"godot_cache_dir": dirs.godot_cache,
+		"cancelled": func(): return cancel_requested
 	}
 	if not overlay.is_empty():
 		ropts.base_dir = dirs.game
@@ -382,6 +391,12 @@ func _refresh_view() -> void:
 	else:
 		ropts.game_dir = dirs.game
 	var res := await Index.render_view(self, ropts)
+	_view_busy = false
+	_update_controls()
+	if res.get("cancelled", false) or cancel_requested:
+		_view_hint.text = "3D view stopped."
+		_set_status("Stopped.", host.AMBER)
+		return
 	last_view = res
 	if res.ok and not res.png_bytes.is_empty():
 		var img := Image.new()
@@ -425,7 +440,7 @@ func _internet_enabled() -> bool:
 	return bool(host.model.internet_access) if (host and host.get("model")) else Sandbox.load_internet_enabled()
 
 func _on_send() -> void:
-	if busy: return
+	if busy or _view_busy: return
 	var text := _prompt_edit.text.strip_edges()
 	if text.is_empty(): return
 	if overlay.is_empty():
@@ -469,17 +484,19 @@ func _on_send() -> void:
 	last_before_after = res.get("before_after", {}) if res.get("before_after") is Dictionary else {}
 	showing_before = false
 	_before_after_btn.visible = not last_before_after.is_empty()
-	if res.get("cancelled", false):
+	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
+	if stopped:
 		_set_status("Stopped.", host.AMBER)
 	elif not res.get("ok", false):
 		_set_status(str(res.get("error", "Model turn failed.")), host.RED)
 	else:
 		_set_status("Model replied (%d step(s)). Review changes on the right, keep chatting, or click Apply." % int(res.get("steps", 1)), host.MINT)
 	_refresh_all(res.get("index", {}))
-	if not last_before_after.is_empty():
-		_show_before_after_frame(false)
-	elif res.get("ok", false):
-		_refresh_view()
+	if not stopped:
+		if not last_before_after.is_empty():
+			_show_before_after_frame(false)
+		elif res.get("ok", false):
+			await _refresh_view(false)
 
 func _toggle_before_after() -> void:
 	if last_before_after.is_empty(): return
@@ -505,7 +522,7 @@ func _on_stop() -> void:
 		host.model.cancel_request()
 
 func _on_apply(allow_large: bool = false) -> void:
-	if busy or overlay.is_empty(): return
+	if busy or _view_busy or overlay.is_empty(): return
 	var res := FreeMake.apply_overlay(project_dir, overlay, "Edit " + (selected_item if selected_item else "game"), {"allow_large_files": allow_large})
 	if res.get("needs_confirm_large", false):
 		var dlg := ConfirmationDialog.new()
@@ -525,16 +542,26 @@ func _on_apply(allow_large: bool = false) -> void:
 		_set_status(str(res.error), host.RED)
 		return
 	overlay = {}
+	_view_busy = true
+	cancel_requested = false
+	_update_controls()
 	_set_status("Applied revision %d. Updating read-only import cache..." % int(res.rev), host.MINT)
-	await FreeMake.sync_game_imports(self, project_dir)
+	var cancel_cb := func(): return cancel_requested
+	await FreeMake.sync_game_imports(self, project_dir, cancel_cb)
 	var dirs := FreeMake.layout(project_dir)
-	var idx := await Index.index_project_sandboxed(self, dirs.game, "", FreeMake.inspect_play_outputs(project_dir).runtime_items, {"godot_cache_dir": dirs.godot_cache})
+	var idx := {}
+	if not cancel_requested:
+		idx = await Index.index_project_sandboxed(self, dirs.game, "", FreeMake.inspect_play_outputs(project_dir).runtime_items, {"godot_cache_dir": dirs.godot_cache, "cancelled": cancel_cb})
+	_view_busy = false
 	_refresh_all(idx)
-	_refresh_view()
-	_set_status("Saved revision %d." % int(res.rev), host.MINT)
+	if not cancel_requested:
+		await _refresh_view(false)
+		_set_status("Saved revision %d." % int(res.rev), host.MINT)
+	else:
+		_set_status("Saved revision %d (preview stopped)." % int(res.rev), host.AMBER)
 
 func _on_discard() -> void:
-	if busy or overlay.is_empty(): return
+	if busy or _view_busy or overlay.is_empty(): return
 	FreeMake.discard_overlay(overlay)
 	overlay = {}
 	_refresh_all()
@@ -542,23 +569,35 @@ func _on_discard() -> void:
 	_set_status("Discarded unapplied overlay changes.")
 
 func _on_undo() -> void:
+	if busy or _view_busy: return
 	var res := FreeMake.undo(project_dir)
 	if not res.ok:
 		_set_status(str(res.error), host.AMBER)
 		return
-	await FreeMake.sync_game_imports(self, project_dir)
+	_view_busy = true
+	cancel_requested = false
+	_update_controls()
+	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	_view_busy = false
 	_refresh_all()
-	_refresh_view()
+	if not cancel_requested:
+		await _refresh_view(false)
 	_set_status("Undid revision %d." % int(res.rev), host.MINT)
 
 func _on_redo() -> void:
+	if busy or _view_busy: return
 	var res := FreeMake.redo(project_dir)
 	if not res.ok:
 		_set_status(str(res.error), host.AMBER)
 		return
-	await FreeMake.sync_game_imports(self, project_dir)
+	_view_busy = true
+	cancel_requested = false
+	_update_controls()
+	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	_view_busy = false
 	_refresh_all()
-	_refresh_view()
+	if not cancel_requested:
+		await _refresh_view(false)
 	_set_status("Redid revision %d." % int(res.rev), host.MINT)
 
 func _toggle_play() -> void:

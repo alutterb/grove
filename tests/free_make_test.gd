@@ -85,6 +85,9 @@ func _run() -> void:
 	await test_model_memory_summary_scripts_and_play(host, tmp)
 	await test_dropped_reply_recovery_and_fatal_stops(host, tmp)
 	await test_item_list_no_duplicates_and_files_linked(host, tmp)
+	await test_stop_cancellation_races_and_preview(host, tmp)
+	await test_public_lan_prefixes_blocked(host, tmp)
+	await test_exported_play_sandboxed_clipboard_filter(host, tmp)
 	await test_model_and_studio_ui(tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -857,6 +860,7 @@ try:
         https_status = r.status
 except Exception:
     pass
+p1_env = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
 print(json.dumps({
     'addrs': addrs,
     'lan_leaked': (lan_ip != '' and lan_ip in addrs),
@@ -876,7 +880,7 @@ print(json.dumps({
     'abstract_unix': can_abs(abs_name),
     'can_flush_nft': (subprocess.run(['/usr/bin/nft', 'flush', 'ruleset'], capture_output=True).returncode == 0),
     'own_lo': own_lo,
-    'p1_clean': ('GROVE_HOST_SECRET_ENV' not in open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace') and 'HOME=' not in open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')),
+    'p1_clean': ('GROVE_HOST_SECRET_ENV' not in p1_env and 'HOME=' not in p1_env and 'USER=' not in p1_env and 'PWD=' not in p1_env and 'SHLVL=' not in p1_env),
     'dns_pypi': dns_ok,
     'https_pypi': https_status
 }))
@@ -899,7 +903,7 @@ print(json.dumps({
 			_check(not d_on.abstract_unix, "pasta + nft blocks host abstract Unix sockets")
 			_check(not d_on.can_flush_nft, "sandboxed code cannot flush or modify nft firewall after bwrap drops caps")
 			_check(d_on.own_lo, "sandbox retains its own isolated loopback inside the box")
-			_check(bool(d_on.get("p1_clean", false)), "015.msg: pasta + bwrap /proc/1/environ has no host env vars or HOME")
+			_check(bool(d_on.get("p1_clean", false)), "015+017.msg: pasta + bwrap /proc/1/environ has no host env vars, HOME, USER, PWD, or SHLVL")
 			_check(not str(d_on.dns_pypi).is_empty() and int(d_on.https_pypi) == 200, "public internet works inside pasta + nft box (DNS + HTTPS pypi.org = 200)")
 
 		# Position 2: Internet OFF (--unshare-all, zero network)
@@ -1513,6 +1517,241 @@ transform = Transform3D(1,0,0,0,1,0,0,0,1, 3,0,0)
 		if items[id].files.is_empty(): empty_files_ids.append(id)
 	_check(empty_files_ids.is_empty(), "014 #2: EVERY item links to at least one source file (empty=%s)" % str(empty_files_ids))
 	FreeMake.discard_overlay(ov)
+
+# 016.msg #1: Stop must cancel cleanly after initial indexing (never calling ask_fn),
+# after final indexing (never starting preview), and while FreeBoard._refresh_view runs.
+func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("stop_races_proj")
+	FreeMake.init_project(proj)
+	var dirs := FreeMake.layout(proj)
+	BoxIO.write_regular_text(dirs.game, "project.godot", "config_version=5\n[application]\nconfig/name=\"StopRace\"\nrun/main_scene=\"res://scenes/main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(dirs.game, "scenes/main.tscn", "[gd_scene format=3]\n[node name=\"Main\" type=\"Node3D\"]\n")
+
+	# 1a) Stop triggered while initial index_project_sandboxed is running -> ask_fn called 0 times!
+	var ov1 := FreeMake.open_overlay(proj, "stop_init_idx")
+	var st1 := {"in_step": false, "checks": 0, "asked": 0}
+	var r1 := await FreeMake.run_turn(host, proj, ov1, "Edit scene.", {
+		"ask": func(_s: String, _p: String, _i: Array) -> Dictionary:
+			st1.asked += 1
+			return {"raw": "Should never be reached."},
+		"notify": func(msg: String):
+			if msg.begins_with("Model step 1"):
+				st1.in_step = true,
+		"cancelled": func() -> bool:
+			if not st1.in_step: return false
+			st1.checks += 1
+			return st1.checks >= 6,
+		"internet": false,
+		"skip_default_python": true,
+		"tools_summary": "godot (4.8)"
+	})
+	_check(not r1.ok and r1.get("cancelled", false), "016 #1a: Stop during initial index_project_sandboxed cancels cleanly")
+	_check(st1.asked == 0, "016 #1a: Stop during initial indexing never invokes model ask_fn (asked=%d)" % st1.asked)
+	FreeMake.discard_overlay(ov1)
+
+	# 1b) Stop triggered during final index_project_sandboxed -> FreeBoard returns Stopped and NEVER starts preview!
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	_check(fb != null and is_instance_valid(fb), "016 #1b: FreeBoard opened for Stop race test")
+	if fb != null:
+		var st2 := {"asked": false}
+		fb.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
+			st2.asked = true
+			return {"raw": "All set, no edits needed."}
+		fb._prompt_edit.text = "Check scene."
+		fb._on_send()
+		var wait_dl := Time.get_ticks_msec() + 15000
+		while not st2.asked and fb.busy and Time.get_ticks_msec() < wait_dl:
+			OS.delay_msec(10)
+			await process_frame
+		# Let run_turn enter final index_project_sandboxed, then click Stop while busy!
+		await process_frame
+		await process_frame
+		_check(fb._stop_btn.visible, "016 #1b: Stop button stays visible during final indexing")
+		fb._on_stop()
+		var end_dl := Time.get_ticks_msec() + 15000
+		while (fb.busy or fb._view_busy) and Time.get_ticks_msec() < end_dl:
+			OS.delay_msec(10)
+			await process_frame
+		_check(not fb.busy and not fb._view_busy, "016 #1b: FreeBoard finishes idle after Stop in final indexing")
+		_check(fb.last_view.is_empty() and not FileAccess.file_exists(dirs.root.path_join("views/latest/view.png")), "016 #1b: Stop during final indexing never starts preview")
+		_check("Stopped" in fb._status_lbl.text, "016 #1b: status reports Stopped after final-index cancel (got: %s)" % fb._status_lbl.text)
+		_check(not fb._stop_btn.visible, "016 #1b: Stop button hides once cancelled turn finishes")
+
+		# 1c) FreeBoard._refresh_view keeps Stop visible and cancels preview cleanly when clicked!
+		fb._refresh_view()
+		await process_frame
+		await process_frame
+		_check(fb._view_busy and fb._stop_btn.visible, "016 #1c: Stop button stays visible while 3D preview renders")
+		fb._on_stop()
+		var v_dl := Time.get_ticks_msec() + 15000
+		while fb._view_busy and Time.get_ticks_msec() < v_dl:
+			OS.delay_msec(10)
+			await process_frame
+		_check(not fb._view_busy and not fb._stop_btn.visible, "016 #1c: Stop cancels preview and hides Stop button")
+		_check("stopped" in fb._view_hint.text.to_lower() and fb.last_view.is_empty(), "016 #1c: cancelled preview does not overwrite view (hint: %s)" % fb._view_hint.text)
+		fb.close_board()
+	studio.queue_free()
+	await process_frame
+
+# 016.msg #2: Globally addressed on-link LAN prefixes (IPv6 and IPv4) are parsed
+# fresh from host routes/addresses and blocked inside pasta + nft while keeping
+# default routes open for public internet.
+func test_public_lan_prefixes_blocked(host: Node, tmp: String) -> void:
+	var fake_v4_routes := "default via 192.168.1.1 dev wlp166s0 proto dhcp\n" + \
+		"0.0.0.0/1 via 10.8.0.1 dev tun0\n" + \
+		"192.0.4.0/24 dev eth0 proto kernel scope link src 192.0.4.12\n"
+	var fake_v6_routes := "default via fe80::1 dev wlp166s0 proto ra\n" + \
+		"2000::/3 dev wg0\n" + \
+		"2606:4700:1234::/64 dev wlp166s0 proto ra metric 600\n"
+	var fake_addrs := "2: eth0 inet 192.0.4.12/24 brd 192.0.4.255 scope global eth0\n" + \
+		"3: wlp166s0 inet6 2001:db9:abcd:1::a1b2/64 scope global dynamic noprefixroute\n"
+	var parsed := Sandbox.parse_local_prefixes(fake_v4_routes, fake_v6_routes, fake_addrs)
+	_check("192.0.4.0/24" in parsed.v4, "016 #2: parses public on-link IPv4 LAN prefix")
+	_check(not ("0.0.0.0/1" in parsed.v4) and not ("default" in parsed.v4), "016 #2: never blocks default or routed via IPv4 prefixes")
+	_check("2606:4700:1234::/64" in parsed.v6, "016 #2: parses public on-link IPv6 RA prefix")
+	_check("2001:db9:abcd:1::a1b2/64" in parsed.v6 and "2001:db9:abcd:1::a1b2/128" in parsed.v6, "016 #2: parses global IPv6 interface prefix and host /128")
+	_check(not ("2000::/3" in parsed.v6), "016 #2: never blocks overly broad /3 IPv6 internet range")
+
+	if Sandbox.public_internet_available().ok:
+		var net_dir := tmp.path_join("pub_lan_net")
+		var st := Sandbox._stage_pasta_net(net_dir, parsed)
+		_check(st.ok, "016 #2: staged pasta nft rules with globally addressed LAN prefixes")
+		if st.ok:
+			var py_probe := """
+import json, socket, subprocess, time
+rs = subprocess.check_output(['/usr/bin/nft', 'list', 'ruleset'], text=True)
+def try_conn(af, addr, port):
+    t0 = time.monotonic()
+    s = socket.socket(af, socket.SOCK_STREAM)
+    s.settimeout(2.5)
+    try:
+        s.connect((addr, port))
+        s.close()
+        return {'connected': True, 'ms': int((time.monotonic() - t0) * 1000), 'err': ''}
+    except OSError as e:
+        s.close()
+        return {'connected': False, 'ms': int((time.monotonic() - t0) * 1000), 'err': type(e).__name__ + ':' + str(e.errno)}
+print(json.dumps({
+    'has_v6_ra': '2606:4700:1234::/64' in rs,
+    'has_v6_if': '2001:db9:abcd:1::/64' in rs,
+    'has_v4_lan': '192.0.4.0/24' in rs,
+    'v6_ra': try_conn(socket.AF_INET6, '2606:4700:1234::99', 80),
+    'v6_if': try_conn(socket.AF_INET6, '2001:db9:abcd:1::55', 443),
+    'v4_lan': try_conn(socket.AF_INET, '192.0.4.42', 80),
+}))
+"""
+			var p_args := Sandbox._pasta_prefix_args(Sandbox.NFT, st.nft)
+			p_args.append_array([Sandbox.PYTHON, "-c", py_probe])
+			var r := BoxIO.exec_capture(Sandbox.PASTA, p_args, 16384)
+			_check(r.ok, "016 #2: live pasta + nft loaded globally addressed LAN prefix rules (rc=%d)" % int(r.exit_code))
+			var doc = JSON.parse_string(str(r.output).strip_edges()) if r.ok else null
+			_check(doc is Dictionary and doc.get("has_v6_ra", false) and doc.get("has_v6_if", false) and doc.get("has_v4_lan", false), "016 #2: nft ruleset actively blocks both public IPv6 LAN /64s and public IPv4 LAN /24")
+			if doc is Dictionary:
+				_check(not doc.v6_ra.connected and "PermissionError:13" in str(doc.v6_ra.err), "016 #2: public IPv6 RA neighbor rejected by nft admin-prohibited (%s)" % str(doc.v6_ra))
+				_check(not doc.v6_if.connected and "PermissionError:13" in str(doc.v6_if.err), "016 #2: public IPv6 interface neighbor rejected by nft admin-prohibited (%s)" % str(doc.v6_if))
+				_check(not doc.v4_lan.connected and not ("TimeoutError" in str(doc.v4_lan.err)) and int(doc.v4_lan.ms) < 2000, "016 #2: public IPv4 LAN neighbor rejected by nft (%s)" % str(doc.v4_lan))
+		Sandbox.remove_tree(net_dir)
+
+# 016.msg #3: Standalone exported Play-Sandboxed.sh bundles and runs wayland_filter.txt,
+# scrubs host env with env -i, hides /proc/cmdline & clipboard globals, and cleans up its filter.
+func test_exported_play_sandboxed_clipboard_filter(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("exp_filter_proj")
+	FreeMake.init_project(proj)
+	var dirs := FreeMake.layout(proj)
+	BoxIO.write_regular_text(dirs.game, "project.godot", "config_version=5\n[application]\nconfig/name=\"ExportFilterTest\"\nrun/main_scene=\"res://scenes/main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(dirs.game, "scenes/main.gd", "extends Node3D\nfunc _ready():\n\tprint(\"EXPORT_GODOT_OK\")\n")
+	BoxIO.write_regular_text(dirs.game, "scenes/main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://scenes/main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+
+	var exp_dir := tmp.path_join("exported_filter_game")
+	var exp := FreeMake.export_game(proj, exp_dir, true)
+	_check(exp.ok, "016 #3: export_game succeeded: " + str(exp.get("error", "")))
+	var sh_path := exp_dir.path_join("Play-Sandboxed.sh")
+	var wf_path := exp_dir.path_join("wayland_filter.txt")
+	_check(FileAccess.file_exists(sh_path) and FileAccess.file_exists(wf_path) and FileAccess.file_exists(exp_dir.path_join("empty.txt")), "016 #3: export bundles Play-Sandboxed.sh, wayland_filter.txt, and empty.txt")
+	var sh_text := FileAccess.get_file_as_string(sh_path)
+	_check("wayland_filter.txt" in sh_text and "env -i" in sh_text and not ("--ro-bind \"$WSOCK\" /run/user/1000/wayland-0" in sh_text), "016 #3: Play-Sandboxed.sh runs bundled wayland_filter.txt + env -i and never binds raw WSOCK")
+	var syn := BoxIO.exec_capture("/usr/bin/bash", PackedStringArray(["-n", sh_path]), 4096)
+	_check(syn.ok, "016 #3: Play-Sandboxed.sh passes bash -n syntax check")
+
+	var disp := await Sandbox.start_private_display(host)
+	_check(disp.ok, "016 #3: private mutter display started for standalone Play-Sandboxed.sh test")
+	if disp.ok:
+		var raw_sock := str(disp.raw_wayland_socket)
+		# Probe 1: pass a tiny Python probe as GODOT to inspect Play-Sandboxed.sh's EXACT bwrap + wayland_filter.txt!
+		var probe_bin := tmp.path_join("fake_godot_probe.py")
+		var probe_src := """#!/usr/bin/env python3
+import json, os, socket, struct
+sock_path = os.path.join(os.environ['XDG_RUNTIME_DIR'], os.environ['WAYLAND_DISPLAY'])
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sock_path)
+s.settimeout(0.8)
+s.sendall(struct.pack('<III', 1, (12 << 16) | 1, 2))
+s.sendall(struct.pack('<III', 1, (12 << 16) | 0, 3))
+buf = bytearray()
+globals_seen = []
+done = False
+while not done:
+    try:
+        chunk = s.recv(65536)
+        if not chunk: break
+        buf.extend(chunk)
+    except socket.timeout:
+        break
+    off = 0
+    while off + 8 <= len(buf):
+        oid, sop = struct.unpack_from('<II', buf, off)
+        op, sz = sop & 0xFFFF, sop >> 16
+        if sz < 8 or off + sz > len(buf): break
+        msg = buf[off:off+sz]; off += sz
+        if oid == 2 and op == 0 and sz >= 20:
+            slen = struct.unpack_from('<I', msg, 12)[0]
+            globals_seen.append(bytes(msg[16:16+slen-1]).decode('utf-8', 'replace'))
+        elif oid == 3 and op == 0:
+            done = True
+    del buf[:off]
+s.close()
+p1 = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
+cmdl = open('/proc/cmdline', 'r').read()
+print(json.dumps({
+    'hostname': socket.gethostname(),
+    'cmdline_empty': (cmdl == ''),
+    'p1_has_secret': ('GROVE_EXPORT_SECRET' in p1 or 'leaked' in p1),
+    'has_compositor': ('wl_compositor' in globals_seen),
+    'has_clipboard': ('wl_data_device_manager' in globals_seen),
+    'has_primary_sel': ('zwp_primary_selection_device_manager_v1' in globals_seen)
+}))
+"""
+		BoxIO.write_host_file_safe(probe_bin, probe_src.to_utf8_buffer())
+		OS.execute("/usr/bin/chmod", ["+x", probe_bin])
+		var pr := BoxIO.exec_capture("/usr/bin/env", PackedStringArray([
+			"GODOT=" + probe_bin,
+			"WAYLAND_DISPLAY=" + raw_sock.get_file(),
+			"XDG_RUNTIME_DIR=" + raw_sock.get_base_dir(),
+			"GROVE_EXPORT_SECRET=leaked",
+			sh_path
+		]), 16384)
+		_check(pr.ok, "016 #3: standalone Play-Sandboxed.sh executed Wayland filter probe cleanly (rc=%d)" % int(pr.exit_code))
+		var pdoc = JSON.parse_string(str(pr.output).strip_edges()) if pr.ok else null
+		_check(pdoc is Dictionary and pdoc.get("has_compositor", false), "016 #3: Play-Sandboxed.sh exposes wl_compositor through bundled filter")
+		_check(pdoc is Dictionary and not pdoc.get("has_clipboard", true) and not pdoc.get("has_primary_sel", true), "016 #3: Play-Sandboxed.sh strips wl_data_device_manager and zwp_primary_selection_device_manager_v1")
+		_check(pdoc is Dictionary and pdoc.get("hostname", "") == "grove" and pdoc.get("cmdline_empty", false) and not pdoc.get("p1_has_secret", true), "016 #3: Play-Sandboxed.sh sets hostname=grove, empty /proc/cmdline, and scrubbed /proc/1/environ")
+		_check(not _proc_exists_with_tag(wf_path), "016 #3: Play-Sandboxed.sh cleans up its wayland_filter.txt process on exit")
+
+		# Probe 2: launch real Godot via Play-Sandboxed.sh on the private display!
+		var gr := BoxIO.exec_capture("/usr/bin/env", PackedStringArray([
+			"GODOT=" + Sandbox.godot_binary(),
+			"WAYLAND_DISPLAY=" + raw_sock.get_file(),
+			"XDG_RUNTIME_DIR=" + raw_sock.get_base_dir(),
+			sh_path, "--quit-after", "6"
+		]), 16384)
+		_check(gr.ok and "EXPORT_GODOT_OK" in str(gr.output), "016 #3: real Godot game boots cleanly inside standalone Play-Sandboxed.sh (rc=%d)" % int(gr.exit_code))
+		_check(not _proc_exists_with_tag(wf_path), "016 #3: no wayland_filter.txt process left after real Godot exits Play-Sandboxed.sh")
+		Sandbox.stop_private_display(disp)
 
 func test_model_and_studio_ui(tmp: String) -> void:
 	var mm := MockModel.new()

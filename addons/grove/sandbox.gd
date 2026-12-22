@@ -167,34 +167,81 @@ static func _probe_public_internet(pasta_bin: String, nft_bin: String) -> Dictio
 		return {"ok": false, "error": "User-mode sandbox networking self-test failed (%s); staying offline." % msg}
 	return {"ok": true, "pasta": pasta_bin, "nft": nft_bin}
 
-# Collect host global IPv4/IPv6 addresses so even on a host with a public IP,
-# the sandbox firewall blocks the host's own services.
-static func _host_global_ips() -> Dictionary:
+static func _parse_cidr_token(raw: String, is_v6: bool) -> String:
+	var clean := raw.strip_edges()
+	if clean.is_empty(): return ""
+	var ip_part := clean.get_slice("/", 0).get_slice("%", 0)
+	if not ip_part.is_valid_ip_address(): return ""
+	if is_v6 != (":" in ip_part): return ""
+	var max_plen := 128 if is_v6 else 32
+	var min_plen := 16 if is_v6 else 8
+	if "/" in clean:
+		var plen_s := clean.get_slice("/", 1)
+		if not plen_s.is_valid_int(): return ""
+		var plen := int(plen_s)
+		if plen < min_plen or plen > max_plen: return ""
+		return "%s/%d" % [ip_part, plen]
+	return "%s/%d" % [ip_part, max_plen]
+
+# Extract every on-link LAN prefix (including globally addressed IPv6/IPv4 home
+# or office prefixes) plus host global IPs from `ip -4/-6 -o route show` and
+# `ip -o addr show scope global`. Ignores `default` and routed `via` entries so
+# public internet access stays open while local network neighbors stay blocked.
+static func parse_local_prefixes(v4_routes: String, v6_routes: String, global_addrs: String) -> Dictionary:
 	var v4 := []
 	var v6 := []
-	if not FileAccess.file_exists("/usr/bin/ip"):
-		return {"v4": v4, "v6": v6}
-	var r := BoxIO.exec_capture("/usr/bin/ip", PackedStringArray(["-o", "addr", "show", "scope", "global"]), 16384)
-	if not r.ok:
-		return {"v4": v4, "v6": v6}
-	for line in str(r.output).split("\n", false):
+	var skip_kw := ["default", "local", "broadcast", "anycast", "multicast", "unreachable", "blackhole", "prohibit", "throw", "nat"]
+	for pair in [[v4_routes, false], [v6_routes, true]]:
+		var is_v6: bool = pair[1]
+		var dst_arr: Array = v6 if is_v6 else v4
+		for line in str(pair[0]).split("\n", false):
+			var toks := line.strip_edges().split(" ", false)
+			if toks.is_empty(): continue
+			if toks[0] in skip_kw or "via" in toks: continue
+			var cidr := _parse_cidr_token(toks[0], is_v6)
+			if not cidr.is_empty() and not (cidr in dst_arr):
+				dst_arr.append(cidr)
+	for line in global_addrs.split("\n", false):
 		var toks := line.strip_edges().split(" ", false)
 		for i in range(toks.size() - 1):
 			if toks[i] == "inet":
-				var ip4 := toks[i + 1].get_slice("/", 0)
-				if ip4.is_valid_ip_address() and not (":" in ip4) and not (ip4 in v4):
-					v4.append(ip4)
+				var raw4 := toks[i + 1]
+				var cidr4 := _parse_cidr_token(raw4, false)
+				if not cidr4.is_empty() and not (cidr4 in v4):
+					v4.append(cidr4)
+				var host4 := _parse_cidr_token(raw4.get_slice("/", 0), false)
+				if not host4.is_empty() and not (host4 in v4):
+					v4.append(host4)
 			elif toks[i] == "inet6":
-				var ip6 := toks[i + 1].get_slice("/", 0).get_slice("%", 0)
-				if ip6.is_valid_ip_address() and (":" in ip6) and not (ip6 in v6):
-					v6.append(ip6)
+				var raw6 := toks[i + 1]
+				var cidr6 := _parse_cidr_token(raw6, true)
+				if not cidr6.is_empty() and not (cidr6 in v6):
+					v6.append(cidr6)
+				var host6 := _parse_cidr_token(raw6.get_slice("/", 0), true)
+				if not host6.is_empty() and not (host6 in v6):
+					v6.append(host6)
 	return {"v4": v4, "v6": v6}
+
+# Query current host on-link LAN prefixes and global IPs fresh (uncached so
+# Wi-Fi / Ethernet / IPv6 prefix changes are picked up immediately on next run).
+static func _host_local_prefixes() -> Dictionary:
+	if not FileAccess.file_exists("/usr/bin/ip"):
+		return {"v4": [], "v6": []}
+	var r4 := BoxIO.exec_capture("/usr/bin/ip", PackedStringArray(["-4", "-o", "route", "show"]), 16384)
+	var r6 := BoxIO.exec_capture("/usr/bin/ip", PackedStringArray(["-6", "-o", "route", "show"]), 16384)
+	var ra := BoxIO.exec_capture("/usr/bin/ip", PackedStringArray(["-o", "addr", "show", "scope", "global"]), 16384)
+	return parse_local_prefixes(
+		str(r4.output) if r4.ok else "",
+		str(r6.output) if r6.ok else "",
+		str(ra.output) if ra.ok else ""
+	)
 
 # Stage resolv.conf, hosts, and nftables rules for a pasta network namespace.
 # Allows ONLY sandbox-local lo, pasta's DNS forwarder (169.254.254.53:53), and
-# public internet addresses; instantly rejects loopback, LAN, CGNAT/Tailscale,
-# link-local, metadata, gateway, ULA, NAT64, multicast, reserved, and host IPs.
-static func _stage_pasta_net(tmp_dir: String) -> Dictionary:
+# public internet addresses; instantly rejects loopback, private & globally
+# addressed on-link LAN prefixes, CGNAT/Tailscale, link-local, metadata,
+# gateway, ULA, NAT64, multicast, reserved, and host IPs.
+static func _stage_pasta_net(tmp_dir: String, local_prefixes: Dictionary = {}) -> Dictionary:
 	if DirAccess.make_dir_recursive_absolute(tmp_dir) != OK:
 		return {"ok": false, "error": "Could not create pasta network staging directory."}
 	var resolv := tmp_dir.path_join("resolv.conf")
@@ -210,11 +257,13 @@ static func _stage_pasta_net(tmp_dir: String) -> Dictionary:
 		"::/128", "::1/128", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48",
 		"100::/64", "2001:db8::/32", "fc00::/7", "fe80::/10", "ff00::/8"
 	]
-	var host_ips := _host_global_ips()
-	for ip4 in host_ips.v4:
-		v4_blocks.append(str(ip4) + "/32")
-	for ip6 in host_ips.v6:
-		v6_blocks.append(str(ip6) + "/128")
+	var lp: Dictionary = local_prefixes if not local_prefixes.is_empty() else _host_local_prefixes()
+	for c4 in lp.get("v4", []):
+		if not (str(c4) in v4_blocks):
+			v4_blocks.append(str(c4))
+	for c6 in lp.get("v6", []):
+		if not (str(c6) in v6_blocks):
+			v6_blocks.append(str(c6))
 	var nft_rules := "flush ruleset\n" + \
 		"table inet grove_net {\n" + \
 		"  chain input {\n" + \
@@ -254,7 +303,7 @@ static func _pasta_prefix_args(nft_bin: String, nft_path: String) -> PackedStrin
 		"--no-map-gw", "--map-host-loopback", "none", "--no-splice",
 		"--dns-forward", "169.254.254.53",
 		"-t", "none", "-u", "none", "-T", "none", "-U", "none",
-		"--", "/bin/sh", "-c", "\"$1\" -f \"$2\" && shift 2 && exec \"$@\"", "_", nft_bin, nft_path
+		"--", "/bin/sh", "-c", "\"$1\" -f \"$2\" && shift 2 && cd / && exec /usr/bin/env -i PATH=/usr/bin:/bin \"$@\"", "_", nft_bin, nft_path
 	])
 
 # Configure ONE shared systemd user slice (grove-sandbox.slice) with the 50%-RAM
@@ -607,7 +656,9 @@ static func _prepare_private_display(tmp_dir: String) -> Dictionary:
 # Start a reusable private headless Wayland display inside its own systemd scope
 # in grove-sandbox.slice (and bound to Grove's PID via `tail --pid=<PID>` so a
 # sudden death of Grove exits mutter and dbus-daemon automatically).
-static func start_private_display(host: Node = null, watch_pid: int = 0) -> Dictionary:
+static func start_private_display(host: Node = null, watch_pid: int = 0, cancelled: Callable = Callable()) -> Dictionary:
+	if cancelled.is_valid() and cancelled.call():
+		return {"ok": false, "cancelled": true, "error": "Stopped by user."}
 	if not FileAccess.file_exists(MUTTER) or not FileAccess.file_exists(DBUS_RUN):
 		return {"ok": false, "error": "Private headless display requires mutter and dbus-run-session."}
 	var tmp_disp := "/tmp/gd-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
@@ -645,6 +696,9 @@ static func start_private_display(host: Node = null, watch_pid: int = 0) -> Dict
 	var pid := int(proc.pid)
 	var deadline := Time.get_ticks_msec() + 5000
 	while Time.get_ticks_msec() < deadline:
+		if cancelled.is_valid() and cancelled.call():
+			stop_private_display({"pid": pid, "scope_unit": scope_unit, "stdio": proc.stdio, "stderr": proc.stderr, "tmp_dir": tmp_disp})
+			return {"ok": false, "cancelled": true, "error": "Stopped by user."}
 		if OS.execute("/usr/bin/test", ["-S", disp.wayland_socket]) == 0:
 			break
 		if not OS.is_process_running(pid):
@@ -723,6 +777,9 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 				if log_path == root_s or log_path.begins_with(root_s + "/"):
 					return {"ok": false, "exit_code": -1, "error": "Refused writing host log inside sandbox-writable folder.", "output": "", "truncated": false, "log_path": ""}
 
+	var cancelled_cb: Callable = opts.get("cancelled", Callable())
+	if cancelled_cb.is_valid() and cancelled_cb.call():
+		return {"ok": false, "exit_code": -1, "cancelled": true, "error": "Stopped by user.", "output": "", "truncated": false, "log_path": ""}
 	var own_disp := {}
 	var run_opts := opts.duplicate()
 	var tmp_net_dir := ""
@@ -742,7 +799,11 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 				tmp_net_dir = ""
 	var has_display := not str(opts.get("wayland_socket", "")).is_empty()
 	if bool(opts.get("private_display", false)) and not has_display:
-		own_disp = await start_private_display(host)
+		own_disp = await start_private_display(host, 0, cancelled_cb)
+		if cancelled_cb.is_valid() and cancelled_cb.call():
+			if not own_disp.is_empty(): stop_private_display(own_disp)
+			if not tmp_net_dir.is_empty(): remove_tree(tmp_net_dir)
+			return {"ok": false, "exit_code": -1, "cancelled": true, "error": "Stopped by user.", "output": "", "truncated": false, "log_path": ""}
 		if not own_disp.ok:
 			if not tmp_net_dir.is_empty(): remove_tree(tmp_net_dir)
 			return {"ok": false, "exit_code": -1, "error": own_disp.error, "output": "", "truncated": false, "log_path": ""}
@@ -948,10 +1009,12 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	}
 
 # Probe what tools and Python packages actually work inside the closed box.
-static func probe_tools(host: Node, tools_py_dir: String = "", internet_enabled: bool = true, pasta_bin: String = PASTA, nft_bin: String = NFT) -> Dictionary:
+static func probe_tools(host: Node, tools_py_dir: String = "", internet_enabled: bool = true, pasta_bin: String = PASTA, nft_bin: String = NFT, cancelled: Callable = Callable()) -> Dictionary:
 	var av := available()
 	if not av.ok:
 		return {"ok": false, "error": av.error, "summary": av.error}
+	if cancelled.is_valid() and cancelled.call():
+		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "summary": ""}
 	var tmp := OS.get_temp_dir().path_join("grove-probe-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(tmp)
 	var py_code := "import importlib.util, json, shutil, sys\n" + \
@@ -963,15 +1026,22 @@ static func probe_tools(host: Node, tools_py_dir: String = "", internet_enabled:
 		"work_dir": tmp,
 		"tools_py_dir": tools_py_dir,
 		"use_cgroup": false,
-		"timeout_ms": 15000
+		"timeout_ms": 15000,
+		"cancelled": cancelled
 	})
+	if py_res.get("cancelled", false) or (cancelled.is_valid() and cancelled.call()):
+		remove_tree(tmp)
+		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "summary": ""}
 	var gd_res := await run_command(host, {
 		"argv": ["godot", "--headless", "--version"],
 		"work_dir": tmp,
 		"use_cgroup": false,
-		"timeout_ms": 15000
+		"timeout_ms": 15000,
+		"cancelled": cancelled
 	})
 	remove_tree(tmp)
+	if gd_res.get("cancelled", false) or (cancelled.is_valid() and cancelled.call()):
+		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "summary": ""}
 	var py_out := str(py_res.get("output", "")).strip_edges()
 	var parsed = JSON.parse_string(py_out) if not py_out.is_empty() else null
 	var py_info: Dictionary = parsed if parsed is Dictionary else {}
