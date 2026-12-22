@@ -201,7 +201,7 @@ func test_unknown_and_rules(scene_mesh:Dictionary):
 	check(Playable.enemy_body(play.enemies.bad_rig_type)=="enemies" and not play.enemies.bad_rig_type.has("rig") and not play.enemies.bad_rig_type.has("kind"),"non-dict rig and non-string kind fall back to drone")
 	check("enemies.priest.rig.reach.prop" in Graph.references(w,"props","altar"),"graph tracks enemy rig reach reference")
 	var blocked=Store.apply(w,{"ops":[{"op":"patch","table":"enemies","id":"locked_boss","value":{"mesh":scene_mesh}}]})
-	check(blocked.has("error") and blocked.get("person",false),"locked design on enemy cannot be overwritten")
+	check(blocked.has("error") and Store.is_person(blocked),"locked design on enemy cannot be overwritten")
 	var cleared=Store.apply(w,{"ops":[{"op":"patch","table":"enemies","id":"priest","value":{"rig":null,"expression":null}}]})
 	check(cleared.has("world") and not cleared.world.enemies.priest.has("rig") and not cleared.world.enemies.priest.has("expression"),"enemy look fields are removable")
 
