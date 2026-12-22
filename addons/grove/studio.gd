@@ -1667,7 +1667,7 @@ func _model_preview(request:Dictionary):
 		await _component_preview(request)
 		return
 	var revising:bool = request.has("proposal") and not pending.is_empty()
-	if not revising and input.text.strip_edges() == str(request.text).strip_edges(): input.clear()
+	if not revising: input.clear()
 	var target:Dictionary = jobs.find(_active_job_id).get("target",pending.get("old_focus",focus)).duplicate() if revising else focus.duplicate()
 	var named = Model.named_role(request.text)
 	request_started = Time.get_ticks_msec()
@@ -1682,7 +1682,6 @@ func _model_preview(request:Dictionary):
 		"base_world": db.world,
 		"revising": revising,
 		"revises": _active_job_id if revising else 0,
-		"input_before": input.text,
 		"previous_pending": pending if revising else {}
 	}, live_reply)
 	_waiting()
@@ -1811,17 +1810,20 @@ func _run_job(job:Dictionary):
 		_notify("Request cancelled. Nothing changed." if was_sole or was_rev else "Stopped · " + job.label)
 		job.done.finished.emit(job)
 		return
+	var restore_failed:bool = was_sole and not job.revising and input.text.strip_edges().is_empty()
 	var disk_err := db.check_disk()
 	if not disk_err.is_empty():
 		job.error = "Project changed on disk. Reload and try again."
-		if was_sole and not job.revising:
+		if restore_failed:
 			jobs.remove(int(job.id), live_reply)
+			input.text = str(job.prompt)
 			_refresh(false)
 			_failure(job.error)
 		else:
 			job.status = "failed"
 			job.detail = job.error
 			_sync_jobs()
+			_notify("Job failed · " + job.label, RED)
 		job.done.finished.emit(job)
 		return
 	if plan.has("error"):
@@ -1830,10 +1832,9 @@ func _run_job(job:Dictionary):
 			jobs.remove(int(job.id), live_reply)
 			_controls()
 			_failure(job.error)
-		elif was_sole:
-			var restore_prompt := str(job.prompt)
+		elif restore_failed:
 			jobs.remove(int(job.id), live_reply)
-			if input.text.strip_edges().is_empty(): input.text = restore_prompt
+			input.text = str(job.prompt)
 			_refresh(false)
 			_failure(job.error)
 		else:
@@ -1881,7 +1882,7 @@ func _run_job(job:Dictionary):
 	_sync_jobs()
 	if job.revising and is_same(job.previous_pending, pending):
 		_open_job_review(job)
-	elif jobs.jobs.size() == 1 and pending.is_empty() and not _exclusive_busy and (input.text.strip_edges().is_empty() or input.text == str(job.get("input_before", ""))):
+	elif jobs.jobs.size() == 1 and pending.is_empty() and not _exclusive_busy and input.text.strip_edges().is_empty():
 		_open_job_review(job)
 	else:
 		_notify("Ready to review · " + job.label, MINT)

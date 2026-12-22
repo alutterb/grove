@@ -349,7 +349,6 @@ func enqueue(spec:Dictionary, live_reply:RichTextLabel=null) -> Dictionary:
 		"empty_finish": false,
 		"revising": bool(spec.get("revising", false)),
 		"revises": int(spec.get("revises", 0)),
-		"input_before": str(spec.get("input_before", "")),
 		"previous_pending": spec.get("previous_pending", {}),
 		"live": live,
 		"call_ctx": {},

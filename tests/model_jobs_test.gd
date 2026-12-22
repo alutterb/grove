@@ -157,6 +157,7 @@ func run():
 	await test_strip_clicks_survive_updates()
 	await test_review_shows_while_jobs_run()
 	await test_focused_refusal_returns()
+	await test_sole_failure_keeps_prompt()
 	cleanup(folder)
 	print("Model jobs · %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -1155,3 +1156,54 @@ func test_focused_refusal_returns():
 	check("no specialist named @lorekeeper" in desk.status.text, "The refusal stays on screen (got: %s)" % desk.status.text)
 	screen.free()
 	await process_frame
+
+# A failed sole job goes back to an empty prompt box, or stays in the strip with
+# Retry when the person is already typing the next prompt.
+func test_sole_failure_keeps_prompt():
+	for focused in [false, true]:
+		for stale in [false, true]:
+			var tag := "%s, %s" % ["Focused editor" if focused else "Studio", "disk changed" if stale else "provider error"]
+			var w := make_world()
+			if focused: w.partition = {"size": 16, "cache": 4, "page_kib": 64, "prefetch": 0}
+			var opened:Array = await open_screen("sole_%s_%s" % [focused, stale], w)
+			var screen = opened[0]
+			var transport:ConcurrentTransport = opened[1]
+			var host = screen
+			if focused:
+				screen._file_command(33)
+				await process_frame
+				host = screen.focused
+				host._choose("props.lantern")
+			else: screen._select("props", "lantern")
+			var saved := FileAccess.get_file_as_string(screen.db.path)
+			for typing in ["Typing my next prompt", ""]:
+				transport.entries.clear()
+				var id := submit(host, "Paint lantern gold.")
+				check(await wait_entries(transport, 1), "Sole job in flight (%s)" % tag)
+				host.input.text = typing
+				if stale:
+					var file := FileAccess.open(screen.db.path, FileAccess.WRITE)
+					file.store_string(saved + "\n")
+					file.close()
+				else:
+					transport.entries[0].error = "Login expired."
+					transport.entries[0].status = 401
+				answer(transport.entries[0], "props", "lantern", {"color": "#ddaa22"})
+				check(await wait_job_status(host.jobs, id, ["failed", "removed"]), "Sole job ends (%s)" % tag)
+				if typing.is_empty():
+					check(host.jobs.jobs.is_empty() and host.input.text == "Paint lantern gold.", "Failed prompt returns to the empty box (%s)" % tag)
+					continue
+				check(host.input.text == typing and host.jobs.find(id).get("prompt", "") == "Paint lantern gold.", "Both prompts survive (%s)" % tag)
+				if stale:
+					var file := FileAccess.open(screen.db.path, FileAccess.WRITE)
+					file.store_string(saved)
+					file.close()
+				var retry := strip_button(host, id, "Retry") if not host.jobs.find(id).is_empty() else null
+				if not check(retry != null, "Strip offers Retry (%s)" % tag): continue
+				retry.pressed.emit()
+				check(await wait_entries(transport, 2), "Retry sends the prompt again (%s)" % tag)
+				answer(transport.entries[1], "props", "lantern", {"color": "#ddaa22"})
+				check(await wait_job_status(host.jobs, id, ["ready"]), "Retried job is Ready (%s)" % tag)
+				host._discard_job(id)
+			screen.free()
+			await process_frame

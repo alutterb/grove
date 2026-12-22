@@ -742,16 +742,19 @@ func _run_job(job:Dictionary):
 		_report("Cancelled." if was_sole or was_rev else "Stopped · " + job.label)
 		job.done.finished.emit(job)
 		return
+	var restore_failed:bool = was_sole and not job.revising and input.text.strip_edges().is_empty()
 	var stale:String = str(lens.check_revision())
 	if stale:
 		job.error = stale
-		if was_sole and not job.revising:
+		if restore_failed:
 			jobs.remove(int(job.id), live_reply)
+			input.text = str(job.prompt)
 			_fail(stale)
 		else:
 			job.status = "failed"
 			job.detail = stale
 			_sync_jobs()
+			_report("Job failed · " + job.label, RED)
 		job.done.finished.emit(job)
 		return
 	if result.has("error"):
@@ -766,10 +769,9 @@ func _run_job(job:Dictionary):
 		if job.revising:
 			jobs.remove(int(job.id), live_reply)
 			_fail(job.error)
-		elif was_sole:
-			var restore_prompt := str(job.prompt)
+		elif restore_failed:
 			jobs.remove(int(job.id), live_reply)
-			if input.text.strip_edges().is_empty(): input.text = restore_prompt
+			input.text = str(job.prompt)
 			_fail(job.error)
 		else:
 			job.status = "failed"
