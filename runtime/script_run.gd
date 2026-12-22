@@ -1,19 +1,19 @@
 @tool
 extends RefCounted
-## Runs Grove scripts that script_parse.gd has checked. A script's values are
-## numbers, booleans, text, lists and dictionaries that this file and
-## script_helpers.gd build. The only ways from a script to the game are
-## script_game.gd and script_objects.gd, which change plain game state after
-## checking every value. Nothing here looks up a method, class, file or node by
-## a name taken from a script.
+## Runs Grove scripts that script_parse.gd has checked and script_build.gd has
+## compiled. A script's values are numbers, booleans, text, lists and
+## dictionaries. The only ways from a script to the game are script_game.gd and
+## script_objects.gd, which change plain game state after checking every value.
+## Nothing here looks up a method, class, file or node by a name taken from a
+## script.
 
 const Parse = preload("res://runtime/script_parse.gd")
-const Helpers = preload("res://runtime/script_helpers.gd")
+const Build = preload("res://runtime/script_build.gd")
 const Game = preload("res://runtime/script_game.gd")
 const Things = preload("res://runtime/script_objects.gd")
 const STEPS = 20000
-const MAX_CALLS = 16
-const MAX_VALUES = 256
+const MAX_CALLS = Parse.MAX_CALLS
+const MAX_VALUES = Parse.MAX_VALUES
 const MAX_NESTING = 8
 const LIMIT = Parse.LIMIT
 # Runtime event names as scripts write them.
@@ -37,11 +37,13 @@ var _messages = []
 var _queue = []
 var _state
 var _id = ""
-var _steps = 0
-var _calls = 0
+# The compiled script that is running, and all it can call.
+var _code
+var _game = Game.new()
 var _dt = 0.0
 var _error = ""
-var _returned = null
+# A raised floor changed since the floors were last indexed.
+var _floors = false
 
 func setup(w:Dictionary) -> String:
 	programs = {}
@@ -60,6 +62,8 @@ func setup(w:Dictionary) -> String:
 		if not w.scripts[id].has("source"): continue
 		var program = Parse.parse(w.scripts[id].source)
 		if program.has("error"): return "scripts.%s %s" % [id, program.error]
+		program.code = Build.build(program, _game)
+		if not program.code: return "scripts.%s Godot could not compile this script." % id
 		programs[id] = program
 		for handler in program.events:
 			listened[handler.event] = true
@@ -75,20 +79,20 @@ func begin(state) -> String:
 	var first = ""
 	for id in programs:
 		_id = id
-		_steps = 0
+		_code = programs[id].code
+		_code.n = STEPS
+		_code.start()
+		if _error:
+			failed[id] = _error
+			if not first: first = _error
+			_error = ""
+		Things.settle(self)
 		var values = {}
+		_code.write(values)
+		for name in values:
+			if values[name] == null: values[name] = 0.0
 		state.data.scripts[id] = values
-		for entry in programs[id].vars:
-			var value = _eval(entry.value, {})
-			if _error:
-				failed[id] = _error
-				if not first: first = _error
-				_error = ""
-				break
-			values[entry.name] = _stored(value)
-		if failed.has(id):
-			for entry in programs[id].vars:
-				if not values.has(entry.name): values[entry.name] = 0.0
+	_close()
 	var started = fire(state, [["start"]])
 	return first if first else started
 
@@ -106,6 +110,7 @@ func fire(state, events:Array, dt:=0.0) -> String:
 		var event = _queue.pop_front()
 		var err = _run(NAMES[event[0]], event[1] if event.size() > 1 else null, event[2] if event.size() > 2 else "", budget)
 		if err and not first: first = err
+	_close()
 	return first
 
 # Run every live script that listens for one event. A script's own enter, defeat
@@ -118,7 +123,6 @@ func _run(event:String, target, skip:String, budget:Dictionary) -> String:
 		if id == skip or failed.has(id): continue
 		if not programs[id].events.any(func(h): return h.event == event and h.get("target") == target): continue
 		var before = _state.data.duplicate()
-		_state.data.scripts = before.scripts.duplicate(true)
 		for table in ["equipped", "objects", "dead", "enemy_hp"]: _state.data[table] = before[table].duplicate()
 		if before.has("goals"): _state.data.goals = before.goals.duplicate()
 		if before.has("sim"):
@@ -133,8 +137,9 @@ func _run(event:String, target, skip:String, budget:Dictionary) -> String:
 		var emitted = []
 		_queue = local
 		_id = id
-		_steps = int(budget.get(id, 0))
-		_error = ""
+		_code = programs[id].code
+		_code.n = STEPS - budget.get(id, 0)
+		_code.read(before.scripts[id])
 		var idx = 0
 		while idx < local.size() and not _error:
 			var step = local[idx]
@@ -142,16 +147,18 @@ func _run(event:String, target, skip:String, budget:Dictionary) -> String:
 			var tgt = step[1] if step.size() > 1 else null
 			if idx > 0: emitted.append(step)
 			idx += 1
-			for handler in programs[id].events:
+			for i in programs[id].events.size():
+				var handler = programs[id].events[i]
 				if handler.event != ev or handler.get("target") != tgt: continue
 				var alive = _state.data.hp > 0
-				_calls = 0
-				_block(handler.body, {})
+				_code.on(i)
 				if _error: break
 				if alive and _state.data.hp <= 0 and ev != "fall": local.append(["fall", null])
 		_queue = prev_queue
-		budget[id] = _steps
+		budget[id] = STEPS - _code.n
+		if not _error: Things.settle(self)
 		if _error:
+			_floors = false
 			_state.data = before
 			_state.live = prev_live
 			touched = prev_touched
@@ -161,6 +168,9 @@ func _run(event:String, target, skip:String, budget:Dictionary) -> String:
 			if not first: first = _error
 			_error = ""
 		else:
+			_state.data.scripts = before.scripts.duplicate()
+			_state.data.scripts[id] = {}
+			_code.write(_state.data.scripts[id])
 			for step in emitted:
 				if step[0] != "fall" or _state.data.hp <= 0: _queue.append([step[0], step[1] if step.size() > 1 else null, id])
 	return first
@@ -204,10 +214,14 @@ static func _plain(value, nesting:int) -> bool:
 
 func _open(state) -> void:
 	_state = state
-	_steps = 0
-	_calls = 0
+	_game._r = self
 	_error = ""
-	_returned = null
+	_floors = false
+
+# Outside an event nothing leads from a script to the game.
+func _close() -> void:
+	_state = null
+	_game._r = null
 
 func _report(line:int, reason:String) -> String:
 	var text = "scripts.%s line %d: %s" % [_id, line, reason]
@@ -217,151 +231,10 @@ func _report(line:int, reason:String) -> String:
 		_errors.append(text)
 	return text
 
+# A failure takes the steps the script has left, so its next line stops it.
 func _fail(line:int, reason:String) -> void:
 	if not _error: _error = _report(line, reason)
-
-func _spend(line:int) -> bool:
-	_steps += 1
-	if _steps > STEPS: _fail(line, "ran more than %d steps in one event. Grove stopped this script." % STEPS)
-	return not _error
-
-# Returns "", "break", "continue", "return" or "error".
-func _block(body:Array, locals:Dictionary) -> String:
-	for statement in body:
-		var flow = _statement(statement, locals)
-		if flow: return flow
-	return ""
-
-func _statement(s:Dictionary, locals:Dictionary) -> String:
-	if not _spend(s.line): return "error"
-	match s.do:
-		"var":
-			var value = _eval(s.value, locals)
-			if not _error: locals[s.name] = _stored(value)
-		"set":
-			_assign(s, locals)
-		"call":
-			if _spend(s.line): _call(s.call, locals)
-		"return":
-			_returned = null if s.value == null else _eval(s.value, locals)
-			if not _error: return "return"
-		"break", "continue":
-			return s.do
-		"if":
-			for branch in s.branches:
-				var test = _truth(_eval(branch[0], locals), s.line)
-				if _error: return "error"
-				if test: return _block(branch[1], locals)
-			return _block(s.else, locals)
-		"for":
-			var over = _eval(s.over, locals)
-			if _error: return "error"
-			if not (over is Array or over is Dictionary):
-				_fail(s.line, "for needs a list, a dictionary or range(n).")
-				return "error"
-			var items = over.duplicate() if over is Array else over.keys()
-			if over is Dictionary: items.sort()
-			for item in items:
-				locals[s.name] = _stored(item)
-				var flow = _block(s.body, locals)
-				if flow == "break": break
-				if flow in ["return", "error"]: return flow
-		"while":
-			while _spend(s.line):
-				var test = _truth(_eval(s.test, locals), s.line)
-				if _error or not test: break
-				var flow = _block(s.body, locals)
-				if flow == "break": break
-				if flow in ["return", "error"]: return flow
-	return "error" if _error else ""
-
-func _assign(s:Dictionary, locals:Dictionary) -> void:
-	var value = _eval(s.value, locals)
-	var target = s.target
-	var container = null
-	var key = null
-	if target.is == "index":
-		container = _eval(target.target, locals)
-		key = _eval(target.key, locals)
-	if _error: return
-	if s.op != "=":
-		var current = _eval(target, locals) if target.is == "name" else _entry(container, key, s.line)
-		if _error: return
-		value = Helpers.binary(self, s.op.left(1), current, value, s.line)
-		if _error: return
-	value = _stored(value)
-	if target.is == "name":
-		var values = _state.data.scripts[_id]
-		if values.has(target.name): values[target.name] = value
-		else: locals[target.name] = value
-		return
-	if container is Array and _index(container, key, s.line): container[int(key)] = value
-	elif container is Dictionary and key is String: container[key] = value
-	elif not _error: _fail(s.line, "Set entries only in a list by number or in a dictionary by text.")
-	var root = target
-	while root.is == "index": root = root.target
-	if not _error: _check_size(_name(root.name, s.line, locals), s.line)
-
-func _eval(node:Dictionary, locals:Dictionary):
-	if not _spend(node.line): return null
-	match node.is:
-		"value":
-			return node.value
-		"name":
-			return _name(node.name, node.line, locals)
-		"list":
-			var items = []
-			for item in node.items:
-				items.append(_eval(item, locals))
-				if _error: return null
-			_check_size(items, node.line)
-			return items
-		"dict":
-			var entries = {}
-			for pair in node.pairs:
-				var key = _eval(pair[0], locals)
-				var value = _eval(pair[1], locals)
-				if _error: return null
-				if not key is String:
-					_fail(node.line, "Dictionary keys must be text.")
-					return null
-				entries[key] = value
-			_check_size(entries, node.line)
-			return entries
-		"index":
-			var container = _eval(node.target, locals)
-			var key = _eval(node.key, locals)
-			if _error: return null
-			return _entry(container, key, node.line)
-		"not":
-			var value = _truth(_eval(node.value, locals), node.line)
-			return null if _error else not value
-		"op":
-			if node.op in ["and", "or"]:
-				var left = _truth(_eval(node.left, locals), node.line)
-				if _error: return null
-				if left == (node.op == "or"): return left
-				var right = _truth(_eval(node.right, locals), node.line)
-				return null if _error else right
-			var a = _eval(node.left, locals)
-			var b = _eval(node.right, locals)
-			if _error: return null
-			return Helpers.binary(self, node.op, a, b, node.line)
-		"call":
-			var result = _call(node, locals)
-			if result == null and not _error: _fail(node.line, "%s returns no value." % node.name)
-			return result
-	return null
-
-func _call(node:Dictionary, locals:Dictionary):
-	var args = []
-	for arg in node.args:
-		args.append(_eval(arg, locals))
-		if _error: return null
-	if programs[_id].funcs.has(node.name): return _user(programs[_id].funcs[node.name], args, node.line)
-	if Parse.HELPERS.has(node.name): return Helpers.run(self, node.name, args, node.line)
-	if Parse.OBJECTS.has(node.name): return Things.run(self, node.name, args, node.line)
-	return Game.run(self, node.name, args, node.line)
+	_code.n = -1
 
 func _entry(container, key, line:int):
 	if container is Array and _index(container, key, line): return container[int(key)]
@@ -369,32 +242,21 @@ func _entry(container, key, line:int):
 	_fail(line, "That list or dictionary has no entry %s." % _shown(key))
 	return null
 
-func _name(name:String, line:int, locals:Dictionary):
-	if locals.has(name): return locals[name]
-	var values = _state.data.scripts[_id]
-	if values.has(name): return values[name]
-	_fail(line, "%s has no value yet." % name)
-	return null
+func _put(container, key, value, root, line:int) -> void:
+	if container is Array and _index(container, key, line): container[int(key)] = value
+	elif container is Dictionary and key is String: container[key] = value
+	elif not _error: _fail(line, "Set entries only in a list by number or in a dictionary by text.")
+	if not _error: _check_size(root, line)
 
-func _user(function:Dictionary, args:Array, line:int):
-	_calls += 1
-	if _calls > MAX_CALLS:
-		_fail(line, "Functions call each other more than %d deep." % MAX_CALLS)
+# What a for loop runs over: a list as it is now, or a dictionary's keys in order.
+func _items(over, line:int):
+	if over is Array: return over.duplicate()
+	if not over is Dictionary:
+		_fail(line, "for needs a list, a dictionary or range(n).")
 		return null
-	var locals = {}
-	for i in args.size(): locals[function.params[i]] = _stored(args[i])
-	_returned = null
-	_block(function.body, locals)
-	_calls -= 1
-	var result = _returned
-	_returned = null
-	return result
-
-# Lists and dictionaries copy when stored, so no two variables share one
-# and none can contain itself.
-static func _stored(value):
-	if value is Array or value is Dictionary: return value.duplicate(true)
-	return value
+	var keys = over.keys()
+	keys.sort()
+	return keys
 
 # Values inside a list or dictionary, counted through nested ones. Stops
 # counting once past the limit.

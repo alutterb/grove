@@ -2,7 +2,7 @@
 
 A game script defines game behavior, such as a party of four the player switches between, where a hero who falls stays dead, or a companion who follows the player. The general model can write scripts when its permissions include them. You can read and edit every script in Studio, and the game runs it.
 
-Grove runs scripts in its own interpreter ([`runtime/script_run.gd`](../runtime/script_run.gd)). A script can reach only the game state: health, flags, items, XP, the player's position, two kinds of HUD text, and the objects, characters and enemies in the game, by their IDs. It has no way to name a file, the operating system, the network, the editor, a scene node or any other engine object. Godot never compiles script text.
+Grove checks a script, then writes its own GDScript for it ([`runtime/script_build.gd`](../runtime/script_build.gd)), which Godot compiles and runs. None of the script's text is in that code. Grove replaces every name, writes every number itself and hands texts over as data. A script can reach only the game state: health, flags, items, XP, the player's position, two kinds of HUD text, and the objects, characters and enemies in the game, by their IDs. It has no way to name a file, the operating system, the network, the editor, a scene node or any other engine object.
 
 ## Read and approve a script
 
@@ -124,6 +124,7 @@ When no object, character or enemy has the ID, or no zone does, nothing happens 
 Grove parses scripts in model replies, manual edits and loaded worlds. A handler can name a record that does not exist. That handler has no matching event until the record exists. Script syntax, allowed calls and execution budgets still apply.
 
 - Blocks nest at most 8 deep and expressions nest at most 20 deep.
+- One function or event has at most 1,000 variables, its parameters included.
 - One event may run at most 20,000 steps, and functions call each other at most 16 deep.
 - A list or dictionary holds at most 256 values, counted through nested ones, and nests at most 8 deep. Text holds at most 1,000 characters. Numbers, written or computed, stay between -1,000,000,000,000,000 and 1,000,000,000,000,000.
 
@@ -133,6 +134,6 @@ A script that breaks a limit while running, or makes an error such as reading pa
 
 Each save keeps every script's variables, the HUD status line, and what scripts did to objects, characters and enemies, with every copy. Loading checks that the variable names match the scripts and that each value fits the limits. Changing a script changes the world, so Grove treats saves made before the change the way it treats saves after any other world edit. See [named saves](SAVES.md). Saves cannot carry over an edit that adds or removes a script or changes its variable names. Start a new run after such an edit.
 
-Exported games carry their scripts like every other record, and the interpreter ships with the game. The exported game checks each script again when it loads.
+Exported games carry their scripts like every other record, and the files that check, build and run them ship with the game. The exported game checks each script again when it loads.
 
-Run `godot --headless --script tests/script_containment_test.gd` from the project folder for the checks that reject file, OS, network, editor and engine access and stop runaway scripts, and `godot --headless --fixed-fps 60 --script tests/game_scripts_test.gd` for the party game. `tests/script_objects_test.gd` covers the functions for objects, characters and enemies, and `tests/script_objects_scene_test.gd` plays them.
+Run `godot --headless --script tests/script_containment_test.gd` from the project folder for the checks that reject file, OS, network, editor and engine access and stop runaway scripts, and `godot --headless --fixed-fps 60 --script tests/game_scripts_test.gd` for the party game. `tests/script_build_test.gd` checks that the code Grove writes, for hostile and random scripts too, holds only lines from a fixed list. `tests/script_objects_test.gd` covers the functions for objects, characters and enemies, and `tests/script_objects_scene_test.gd` plays them.

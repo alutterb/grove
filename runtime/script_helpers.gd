@@ -8,7 +8,6 @@ const Parse = preload("res://runtime/script_parse.gd")
 
 static func run(r, name:String, args:Array, line:int):
 	var x = args[0] if args else null
-	var numbers = args.all(func(v): return v is float or v is int)
 	match name:
 		"len":
 			if x is Array or x is Dictionary or x is String: return float(x.size() if not x is String else x.length())
@@ -23,7 +22,7 @@ static func run(r, name:String, args:Array, line:int):
 			if x is float or x is int: return r._number(float(int(x)), line)
 			r._fail(line, "int needs a number or text with a number.")
 			return null
-	if not numbers:
+	if not args.all(func(v): return v is float or v is int):
 		r._fail(line, "%s needs numbers." % name)
 		return null
 	match name:

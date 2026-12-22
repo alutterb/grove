@@ -3,8 +3,8 @@ extends Node
 
 # The editor calls this adapter only after a model is explicitly requested.
 # This script never writes to the world. A general model reply may add game
-# scripts; Grove checks them and runs them only in its own interpreter
-# (runtime/script_run.gd), which reaches nothing but the game state.
+# scripts; Grove checks them and runs only code it writes for them itself
+# (runtime/script_build.gd), which reaches nothing but the game state.
 signal text_delta(text:String)
 signal thinking_delta(text:String)
 signal correction(messages:Array)
