@@ -59,7 +59,14 @@ func open(editor,w:Dictionary,ids:Array,direction:="Front"):
 	var close=host._button(top,"Done",dismiss,true)
 	var strip=host._box(body,false,true,true,12)
 	for i in ids.size():
-		var p:Dictionary=w.actors[ids[i]]
+		var ref:String=ids[i]
+		var table="actors"
+		var record_id=ref
+		if "." in ref:
+			table=ref.get_slice(".",0)
+			record_id=ref.get_slice(".",1)
+		var p:Dictionary=w[table][record_id].duplicate(true)
+		if table=="enemies": preload("res://runtime/playable.gd").enemy_art(w,p)
 		var r:Dictionary=p.rig
 		var accent=ACCENTS[i]
 		var n=Rig.triangles(p)

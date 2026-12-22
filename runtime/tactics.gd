@@ -137,7 +137,21 @@ static func _fraction(start:Vector3,step:Vector3,center:Vector3,radius:float)->f
 	var t=(-b-sqrt(disc))/a
 	return t if t<=1 else INF
 
+static func target_point(model:Node3D)->Vector3:
+	if model.has_meta("hit_box"):
+		return model.to_global(model.get_meta("hit_box").get_center())
+	return model.get_node("Rotorcraft").global_position
+
 static func hit_region(model:Node3D,start:Vector3,end:Vector3)->Dictionary:
+	if model.has_meta("hit_box"):
+		var box:AABB=model.get_meta("hit_box")
+		var origin=model.to_local(start)
+		var finish=model.to_local(end)
+		if box.has_point(origin): return {"at":0.0,"region":"body"}
+		var point=box.intersects_segment(origin,finish)
+		if point==null: return {"at":INF,"region":"body"}
+		var span=origin.distance_to(finish)
+		return {"at":0.0 if span==0.0 else origin.distance_to(point)/span,"region":"body"}
 	var hull=model.get_node("Rotorcraft")
 	var a:Vector3=hull.to_local(start)
 	var d:Vector3=hull.to_local(end)-a
@@ -164,7 +178,7 @@ func _damage(g,id:String,shot:Dictionary,region:String)->void:
 		return
 	counters.hits+=1
 	g.hud.strike(true)
-	if region!="hull": counters[region]+=1
+	if region in ["rotor","core"]: counters[region]+=1
 	if g.enemies.has(id):
 		var unit=g.enemies[id]
 		var effect=shot.stun*(2 if region=="rotor" else 1)
@@ -257,7 +271,7 @@ func fire(g) -> void:
 		if g.target_table=="enemies" and g.enemies.has(g.target_id):
 			var target=g.enemies[g.target_id]
 			if hit_region(target,origin,origin+direction*shot.remaining).at==INF:
-				direction=origin.direction_to(target.get_node("Rotorcraft").global_position)
+				direction=origin.direction_to(target_point(target))
 		_trace(g,shot,origin+direction*shot.remaining)
 	else:
 		_trace(g,shot,origin+direction*shot.remaining)
@@ -299,7 +313,7 @@ func _detect(g,id:String,cfg:Dictionary,unit:Node3D,mind:Dictionary,gap:Vector2)
 	var forward=_xz(unit.basis.z).normalized()
 	var facing=gap.is_zero_approx() or forward.dot(gap.normalized())>=cos(deg_to_rad(cfg.get("fov",180))*0.5)
 	var within=unit.position.distance_to(g.player.position)<=g.state.world.enemies[id].get("range",10)
-	var visible=within and facing and g._sight(unit.get_node("Rotorcraft").global_position,g.camera.global_position)
+	var visible=within and facing and g._sight(target_point(unit),g.camera.global_position)
 	var squad=cfg.get("squad","")
 	var memory=cfg.get("memory",4)
 	var asleep=clock-mind.seen>memory
@@ -396,7 +410,7 @@ func enemy(g,id:String,dt:float,cd:float)->bool:
 	var distance=unit.position.distance_to(g.player.position)
 	var can_fire=visible and distance<=reach_m and cd<=0 and g._grace<=0 and shots.size()<MAX_SHOTS
 	if can_fire:
-		var eye=unit.get_node("Rotorcraft").global_position
+		var eye=target_point(unit)
 		_bolt(g,{"hostile":true,"power":int(def.get("damage",10)),"remaining":float(reach_m)+0.8,
 			"pos":eye,"velocity":eye.direction_to(g.camera.global_position)*14.0,"gravity":0.0})
 		counters.hostile_shots+=1
@@ -411,7 +425,7 @@ func enemy(g,id:String,dt:float,cd:float)->bool:
 	if cfg.style=="cover" and mind.hiding:
 		if at.distance_to(mind.shelter)<0.08 and not mind.covered and not visible:
 			# Being beyond detection range or facing away is not cover.
-			if not g._sight(unit.get_node("Rotorcraft").global_position,g.camera.global_position):
+			if not g._sight(target_point(unit),g.camera.global_position):
 				counters.cover+=1
 				mind.covered=true
 		if mind.covered and cd<=0.4*interval or cd<=0:

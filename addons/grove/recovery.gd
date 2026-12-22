@@ -221,9 +221,10 @@ static func capture(path:String,expected:String,reason="World edit")->String:
 		var data=source.get_buffer(int(entry.bytes))
 		source.close()
 		ok=Parts._sha(data)==entry.sha and fp.store_buffer(data)
-		if entry.has("zone"):
+		var table=entry.get("table","props")
+		if table in SceneArt.TABLES:
 			var page=data.get_string_from_utf8()
-			if "\"profile\":\"scene\"" in page:_pins({"props":Parts._decode(page).get("data",{})},pins)
+			if "\"profile\":\"scene\"" in page:_pins({table:Parts._decode(page).get("data",{})},pins)
 	var total=0
 	for sha in pins:
 		# A lost or altered copy cannot be backed up, and copies stop at the
@@ -329,11 +330,9 @@ static func _finish(path:String)->String:
 	if DirAccess.remove_absolute(file)!=OK:return "Cannot close the restore journal."
 	return ""
 
-# Collect the pinned scenes used by a table of props.
 static func _pins(world:Dictionary,pins:Dictionary):
-	for prop in world.get("props",{}).values():
-		var mesh=prop.get("mesh") if prop is Dictionary else null
-		if mesh is Dictionary and mesh.get("profile")=="scene" and mesh.has("sha256"): pins[mesh.sha256]=true
+	for ref in SceneArt.references(world):
+		if ref.mesh.has("sha256"): pins[ref.mesh.sha256]=true
 
 # Write a scene to its pinned path, named by its SHA-256. A verified pinned
 # copy is never rewritten. Godot's editor does not list the folder.

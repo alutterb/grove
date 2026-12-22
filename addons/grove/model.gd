@@ -334,7 +334,7 @@ zones: name, style, description.
 actors, props and enemies: name, zone ID, pos [x,z], color "#rrggbb". +x right, -z forward.
 actors: role, patrol (ordered [x,z] terrain or [x,z,y] absolute elevation points), elevation in meters, faction ID, dialogue opening ID, speed, schedule [{at:minute,zone:id,pos:[x,z],activity:string}], reaction {flag:id,value:bool,zone:id,pos:[x,z],activity:string}. Simulation handles elevated travel.
 props: kind (e.g. sign), texture (e.g. stone), scale, yaw in degrees, text, requires, dialogue ID. Portals use to (destination zone ID) and arrival [x,z]. Pickups use item ID and count.
-enemies: hp, damage, range and drops {item_id:count}.
+enemies: hp, damage, range and drops {item_id:count}. Optional look fields match actors and props: kind "actor" with optional rig and expression, prop kind, texture, box_size, finish, or mesh (profiles, custom parts, or an attached Godot scene), plus scale and yaw. Without a look an enemy is a drone.
 items: name, kind (e.g. weapon), value, description.
 factions: name, links {other_id:percentage}, drift per hour.
 goals: name, steps [{on:event,target:ID,label:string}], requires, effects paid once at completion. Examples include interact with a prop, enter a zone, collect a pickup, talk to an actor and defeat an enemy.
