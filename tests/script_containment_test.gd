@@ -1,8 +1,8 @@
 extends SceneTree
 ## Grove scripts reach the game only through Grove's script functions. The
 ## checker rejects code that names files, the OS, the network, the editor or
-## engine objects, and the interpreter stops scripts that run too long, nest
-## too deep or keep too much data.
+## engine objects, and the running code stops scripts that run too long, nest
+## too deep or keep too much data. script_build_test.gd checks that code itself.
 const Parse = preload("res://runtime/script_parse.gd")
 const State = preload("res://runtime/state.gd")
 const Store = preload("res://addons/grove/workspace.gd")
@@ -342,16 +342,23 @@ func world_checks():
 	state.reset(applied.world)
 	check(state.data.script_status == "Day 1", "Ran on start")
 
-# The interpreter source never gains a way from a script name to the engine.
+# The source of the script engine never gains a way from a script name to
+# Godot's own classes. One place in it compiles, and only what Grove wrote.
 func tripwire():
 	const FORBIDDEN = [".call(", "callv", "Expression", "load(", "str_to_var", "bytes_to_var", "GDScript.", "ClassDB",
 		"Engine", "OS.", "FileAccess", "DirAccess", "HTTP", "get_tree", "get_node", "Callable", "instantiate", "JavaScript",
-		"ResourceLoader", "set_script", ".set(", "emit_signal", "connect(", "Object", "Node"]
-	const FILES = ["res://runtime/script_parse.gd", "res://runtime/script_scan.gd", "res://runtime/script_run.gd",
+		"ResourceLoader", "set_script", ".set(", "emit_signal", "connect(", "Object", "Node", "source_code"]
+	const COMPILE = ["var code = GDScript.new()", "code.source_code = writer.write(program)", "if code.reload() != OK: return null"]
+	const FILES = ["res://runtime/script_parse.gd", "res://runtime/script_scan.gd", "res://runtime/script_build.gd", "res://runtime/script_run.gd",
 		"res://runtime/script_helpers.gd", "res://runtime/script_game.gd", "res://runtime/script_objects.gd"]
 	const ALLOWED = ["res://runtime/settings.gd"] + FILES
 	for path in FILES:
-		var lines = FileAccess.get_file_as_string(path).split("\n")
+		var source = FileAccess.get_file_as_string(path)
+		if path == "res://runtime/script_build.gd":
+			for line in COMPILE:
+				check(source.count(line) == 1, "Compiles in one place · " + line)
+				source = source.replace(line, "")
+		var lines = source.split("\n")
 		var found = []
 		for i in lines.size():
 			var code = lines[i].get_slice("#", 0)

@@ -2,18 +2,23 @@
 extends RefCounted
 ## Grove scripts: game behavior the records cannot express, written by the
 ## model or the author in a small language shaped like GDScript. This file
-## turns the text into plain data and checks every name in it. script_run.gd
-## runs that data. Godot never compiles script text, and a script can name
-## only its own variables and functions, the HELPERS, and the GAME and OBJECTS
-## functions.
+## turns the text into plain data and checks every name in it. script_build.gd
+## writes GDScript from that data and script_run.gd runs it. Godot never
+## compiles script text, and a script can name only its own variables and
+## functions, the HELPERS, and the GAME and OBJECTS functions.
 
 const Scan = preload("res://runtime/script_scan.gd")
 
-# Grove runs scripts by recursion inside GDScript's own 1,024-call stack,
-# so blocks, expressions and calls stay shallow.
+# Godot keeps the variables of every function that is running on one stack of
+# fixed size, so blocks, expressions and calls stay shallow and a function
+# holds only so many variables.
 const MAX_BLOCKS = 8
 const MAX_EXPR = 20
 const MAX_NEST = 96
+const MAX_CALLS = 16
+const MAX_VARS = 1000
+# Values in a list or dictionary, and characters in a text.
+const MAX_VALUES = 256
 const MAX_TEXT = 1000
 const LIMIT = 1e15
 # Keys Grove leaves free during play: WASD move, E interacts, R reloads,
@@ -38,7 +43,7 @@ const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"ite
 	"move":"where things are","turn":"which way things face","show":"what is visible","hide":"what is visible","set_color":"colors",
 	"damage":"health of characters, enemies and objects","heal":"health of characters, enemies and objects","spawn":"new copies"}
 
-const GUIDE = """scripts: name, source. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
+const GUIDE = """scripts: name, source. Grove runs the source itself, in a language shaped like GDScript with tab or space indentation:
 var count = 0  (top-level vars keep their values and go into saves)
 func name(a, b):  on start:  on tick:  on fall:  on key "1":  on use PROP_ID:  on talk ACTOR_ID:  on defeat ENEMY_ID:  on enter ZONE_ID:
 Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list, range(n) or a dictionary (its keys in sorted order), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not, in and not in. List + list joins lists; text + text joins text, use str(n) for numbers.
@@ -339,6 +344,7 @@ func _check(program:Dictionary) -> void:
 func _declare(name:String, globals:Dictionary, scope:Dictionary, program:Dictionary, line:int) -> void:
 	if HELPERS.has(name) or GAME.has(name) or program.funcs.has(name) or globals.has(name) or scope.has(name):
 		_fail("The name %s is already taken." % name, line)
+	if scope.size() == MAX_VARS: _fail("Use at most %d variables in one function or event." % MAX_VARS, line)
 
 func _check_block(body:Array, globals:Dictionary, scope:Dictionary, program:Dictionary) -> void:
 	for statement in body:

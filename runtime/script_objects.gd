@@ -6,59 +6,85 @@ extends RefCounted
 ## "table.id", and state.world shows each authored record with its changes, so
 ## the rest of the game reads one record. The authored world never changes.
 
-const Game = preload("res://runtime/script_game.gd")
-const Settings = preload("res://runtime/settings.gd")
 const TABLES = ["actors", "enemies", "props"]
 # A copy of a character stands where it is put. The routine, memories and
 # floor of the original stay with the original.
 const ROUTINE = ["patrol", "schedule", "reaction", "mind", "elevation"]
 
-# One function called by the running script r (script_run.gd).
-static func run(r, name:String, args:Array, line:int):
+# The functions a script calls, for the running script r (script_run.gd).
+static func where(r, name, line:int):
 	var state = r._state
-	if name == "where" and args[0] is String and args[0] == "player":
-		return [state.data.zone, float(state.data.pos[0]), float(state.data.pos[1])]
-	var nothing = {"where":["", 0.0, 0.0], "health":0.0, "spawn":""}.get(name)
-	var found = _find(r, args[0], line)
-	if found.is_empty(): return nothing
+	if name is String and name == "player": return [state.data.zone, float(state.data.pos[0]), float(state.data.pos[1])]
+	var found = _find(r, name, line)
+	return place(state, found[0], found[1]) if found else ["", 0.0, 0.0]
+
+static func health(r, name, line:int):
+	var found = _find(r, name, line)
+	return float(_health(r._state, found[0], found[1])) if found else 0.0
+
+static func move(r, name, zone, x, z, line:int) -> void:
+	var found = _find(r, name, line)
+	var spot = _spot(r, zone, x, z, line) if found else {}
+	if spot: _put(r, found[0], found[1], spot)
+
+static func spawn(r, name, zone, x, z, line:int):
+	var found = _find(r, name, line)
+	var spot = _spot(r, zone, x, z, line) if found else {}
+	return _spawn(r, found[0], found[1], spot) if spot else ""
+
+static func turn(r, name, degrees, line:int) -> void:
+	var found = _find(r, name, line)
+	if found and whole(r, degrees, -r.LIMIT, r.LIMIT, line, false): _change(r, found[0], found[1], {"yaw":float(degrees)})
+
+static func hide(r, name, hidden:bool, line:int) -> void:
+	var found = _find(r, name, line)
+	if found and edit(r._state, found[0], found[1]).get("hidden", false) != hidden: _change(r, found[0], found[1], {"hidden":hidden})
+
+static func set_color(r, name, value, line:int) -> void:
+	var state = r._state
+	var found = _find(r, name, line)
+	if not found: return
+	var color = state.Playable.COLORS.get(value, value)
+	if not state.Playable.is_color(color):
+		r._fail(line, "Use a color such as \"#c0392b\", not %s." % r._shown(value))
+		return
+	color = "#" + Color.from_string(color, Color.WHITE).to_html(false)
+	if state.world[found[0]][found[1]].get("color") != color: _change(r, found[0], found[1], {"color":color})
+
+# Damage is healing with the sign -1.
+static func heal(r, name, n, sign:int, line:int) -> void:
+	var state = r._state
+	var found = _find(r, name, line)
+	if not found or not whole(r, n, 0, r.LIMIT, line, false): return
 	var table = found[0]
 	var id = found[1]
-	match name:
-		"where": return place(state, table, id)
-		"health": return float(_health(state, table, id))
-		"move", "spawn":
-			if not state.world.zones.has(args[1]):
-				r._report(line, "No zone has the ID %s." % r._shown(args[1]))
-				return nothing
-			if Game.whole(r, args[2], -r.LIMIT, r.LIMIT, line, false) and Game.whole(r, args[3], -r.LIMIT, r.LIMIT, line, false):
-				var edge = Settings.extent(state.world)
-				var spot = {"zone":args[1], "pos":[clampf(args[2], -edge, edge), clampf(args[3], -edge, edge)]}
-				if name == "spawn": return _spawn(r, table, id, spot)
-				_put(r, table, id, spot)
-		"turn":
-			if Game.whole(r, args[1], -r.LIMIT, r.LIMIT, line, false): _change(r, table, id, {"yaw":float(args[1])})
-		"show", "hide":
-			if edit(state, table, id).get("hidden", false) != (name == "hide"): _change(r, table, id, {"hidden":name == "hide"})
-		"set_color":
-			var color = state.Playable.COLORS.get(args[1], args[1])
-			if not state.Playable.is_color(color):
-				r._fail(line, "Use a color such as \"#c0392b\", not %s." % r._shown(args[1]))
-				return null
-			color = "#" + Color.from_string(color, Color.WHITE).to_html(false)
-			if state.world[table][id].get("color") != color: _change(r, table, id, {"color":color})
-		"damage", "heal":
-			if Game.whole(r, args[1], 0, r.LIMIT, line, false):
-				var n = roundi(args[1]) if name == "heal" else -roundi(args[1])
-				var left = clampi(_health(state, table, id) + n, 0, _full(state, table, state.world[table][id]))
-				if table == "enemies": _wound(r, id, left, line)
-				else: _change(r, table, id, {"health":left})
-	return null
+	var left = clampi(_health(state, table, id) + sign * roundi(n), 0, _full(state, table, state.world[table][id]))
+	if table == "enemies": _wound(r, id, left, line)
+	else: _change(r, table, id, {"health":left})
+
+static func whole(r, value, low:float, high:float, line:int, whole_number:=true) -> bool:
+	if (value is float or value is int) and value >= low and value <= high and (not whole_number or value == floorf(value)): return true
+	r._fail(line, "Use a %s from %s to %s, not %s." % ["whole number" if whole_number else "number", r._text_of(low), r._text_of(high), r._shown(value)])
+	return false
+
+# A place inside a zone, or nothing after a report.
+static func _spot(r, zone, x, z, line:int) -> Dictionary:
+	if not r._state.world.zones.has(zone):
+		r._report(line, "No zone has the ID %s." % r._shown(zone))
+		return {}
+	if not whole(r, x, -r.LIMIT, r.LIMIT, line, false) or not whole(r, z, -r.LIMIT, r.LIMIT, line, false): return {}
+	var edge = r._state._extent
+	return {"zone":zone, "pos":[clampf(x, -edge, edge), clampf(z, -edge, edge)]}
 
 # The table and ID a script names. An ID in two tables needs its table.
 static func _find(r, name, line:int) -> Array:
+	var world = r._state.world
 	var found = []
-	for table in TABLES:
-		if name is String and r._state.world[table].has(name.trim_prefix(table + ".")): found.append([table, name.trim_prefix(table + ".")])
+	if name is String:
+		var plain = not "." in name
+		for table in TABLES:
+			var id = name if plain else name.trim_prefix(table + ".")
+			if world[table].has(id): found.append([table, id])
 	if found.size() == 1: return found[0]
 	if found.is_empty(): r._report(line, "No object, character or enemy has the ID %s." % r._shown(name))
 	else: r._report(line, "%s is the ID of more than one thing. Write %s." % [r._shown(name), " or ".join(found.map(func(ref): return ".".join(ref)))])
@@ -97,7 +123,7 @@ static func _health(state, table:String, id:String) -> int:
 	return mini(edit(state, table, id).get("health", full), full)
 
 # The runner has copied every table written here, so a script that fails leaves
-# the session as it was. Each entry is replaced, never edited.
+# the session as it was. Each entry in them is replaced, never edited.
 static func _change(r, table:String, id:String, fields:Dictionary) -> void:
 	var key = table + "." + id
 	var state = r._state
@@ -107,10 +133,21 @@ static func _change(r, table:String, id:String, fields:Dictionary) -> void:
 		if old.get(field) != fields[field]: changed[field] = true
 	r.touched[key] = changed
 	var objects = state.data.objects
-	objects[key] = objects.get(key, {}).merged(fields, true)
-	if not refresh(state, key): return
+	var made = objects.get(key, {})
+	objects[key] = made.merged(fields, true)
+	# Something in view that only moves, turns or loses health keeps its record in
+	# state.world, which became the session's own with the first change.
+	if made and not made.get("hidden", false) and not fields.has("hidden") and not fields.has("color") and not old.has("elevation"):
+		old.merge(fields, true)
+	elif refresh(state, key): r._floors = true
+
+# Index the raised floors again after a script changed them. The player gets a
+# height when their zone gains its first one, and loses it with the last one.
+static func settle(r) -> void:
+	if not r._floors: return
+	r._floors = false
+	var state = r._state
 	state._index_levels()
-	# The player's zone gained its first raised floor or lost its last one.
 	if state._raised.has(state.data.zone) != state.data.has("elevation"): state._arrive(state.data, null)
 
 static func _put(r, table:String, id:String, spot:Dictionary) -> void:
@@ -178,7 +215,8 @@ static func played(authored:Dictionary, objects:Dictionary) -> Dictionary:
 	for key in objects: w[key.get_slice(".", 0)][key.get_slice(".", 1)] = _record(authored, objects, key)
 	return w
 
-# Show one thing as the session has it. True if a raised floor may have changed.
+# Show one thing as the session has it. True if a raised floor changed, or the
+# zones that have one.
 static func refresh(state, key:String) -> bool:
 	var records = state.world[key.get_slice(".", 0)]
 	var id = key.get_slice(".", 1)
@@ -187,7 +225,8 @@ static func refresh(state, key:String) -> bool:
 	if record.is_empty(): records.erase(id)
 	else: records[id] = record
 	if state.scripts.used.has(record.get("copy")): state.scripts.used[id] = true
-	return key.begins_with("props.") and (old.has("elevation") or record.has("elevation"))
+	if not key.begins_with("props.") or not (old.has("elevation") or record.has("elevation")): return false
+	return old.get("zone") != record.get("zone") or record.get("kind") == "level"
 
 # Undo, loading and the route explorer put another session in place.
 static func show(state, before:Dictionary) -> void:
