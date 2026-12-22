@@ -199,7 +199,16 @@ static func format_clash_prompt(previous_ops:Array, clashes:Array, _current_worl
 	for c in clashes:
 		var fields:Array = c.get("fields", [])
 		var changed := (" (%s changed)" % ", ".join(fields)) if not fields.is_empty() else " (added or removed)"
-		lines.append("- %s%s. Current saved state: %s" % [c.key, changed, JSON.stringify(_public_value(c.saved), "", true, true) if c.saved != null else "removed"])
+		var summary := "removed"
+		if c.saved is Dictionary and not fields.is_empty():
+			var pub:Dictionary = _public_value(c.saved)
+			var delta := {}
+			for f in fields:
+				delta[f] = pub.get(f, null)
+			summary = JSON.stringify(delta, "", true, true)
+		elif c.saved != null:
+			summary = JSON.stringify(_public_value(c.saved), "", true, true)
+		lines.append("- %s%s. Current saved values: %s" % [c.key, changed, summary])
 	if not replay_error.is_empty():
 		lines.append("Replaying your earlier edits against the current project failed: " + replay_error)
 	lines.append("Your previous proposed edits were: " + JSON.stringify({"ops": previous_ops}, "", true, true))
