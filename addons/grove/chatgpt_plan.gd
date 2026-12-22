@@ -17,7 +17,16 @@ var _refresh=""
 var _until=0
 var _scope=""
 var _identity_key=""
-var _working=false
+var _account_busy=false
+var _active_asks=0
+var _renewing=false
+var _renew_call := {}
+var _renew_waiters := []
+signal _renew_done(result:Dictionary)
+var _next_call := {}
+var _working:bool:
+	get: return _account_busy or _active_asks > 0
+	set(v): _account_busy = bool(v)
 var cancel=false
 var registration_path=REG
 
@@ -78,9 +87,11 @@ static func problem(status:int)->Dictionary:
 static func _rate_limit(body:String="")->Dictionary:
 	var used_up=RegEx.create_from_string("(?i)insufficient_quota|usage_not_included|usage[ _]limit|plan[ _]limit|per[ _-]?day|daily")
 	if used_up.search(body):return problem(429)
-	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429})
+	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429,"rate_limited":true})
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
+	var call_ctx := _next_call
+	_next_call = {}
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
 	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return {"error":"Grove blocked an unknown ChatGPT address."}
 	if api!=bool(bearer.length()) or "\n" in bearer or "\r" in bearer:return problem(401)
@@ -90,7 +101,12 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var reader
 	if url.ends_with("/responses"):
 		headers.append("Accept: text/event-stream")
-		reader=P.Completion.new(node.text_delta.emit,node.thinking_delta.emit)
+		var on_delta:Callable = call_ctx.get("on_delta",Callable())
+		var on_thinking:Callable = call_ctx.get("on_thinking",Callable())
+		reader=P.Completion.new(on_delta if on_delta.is_valid() else node.text_delta.emit, on_thinking if on_thinking.is_valid() else node.thinking_delta.emit)
+	var http_handle:Dictionary = call_ctx.get("http_handle",{})
+	if not http_handle.is_empty() and _transport.get("_next_handle") != null:
+		_transport._next_handle = http_handle
 	var reply=await _transport.request(node,url,headers,payload,0,-1,reader)
 	if reply[0]!=HTTPRequest.RESULT_SUCCESS:
 		var status=reply[1] if reply.size()>1 else 0
@@ -214,14 +230,27 @@ func _tokens(doc:Dictionary,validate_only=false)->bool:
 	_until=int(Time.get_unix_time_from_system())+int(lifetime)
 	return true
 
-func _renew(node)->Dictionary:
+func _renew(node,call_ctx:Dictionary={})->Dictionary:
 	if not allowed():return problem(403)
 	if _until>int(Time.get_unix_time_from_system())+30:return {}
 	if not _refresh:return problem(401)
+	if not call_ctx.is_empty(): _renew_waiters.append(call_ctx)
+	if _renewing:
+		var shared = await _renew_done
+		_renew_waiters.erase(call_ctx)
+		return shared
+	_renewing=true
+	_renew_call={"http_handle":{"cancelled":false,"buffered":null}}
+	_next_call=_renew_call
 	var doc=await _send(node,P.TOKEN,P.form({"grant_type":"refresh_token","refresh_token":_refresh,"client_id":_client,"resource":P.RESOURCE}))
-	if doc.has("error"):return doc
-	if not _tokens(doc) or not allowed():return problem(401)
-	return {}
+	var out := {}
+	if doc.has("error"): out = doc
+	elif not _tokens(doc) or not allowed(): out = problem(401)
+	_renew_call={}
+	_renew_waiters.clear()
+	_renewing=false
+	_renew_done.emit(out)
+	return out
 
 func _models(node)->Dictionary:
 	var fresh=await _renew(node)
@@ -245,16 +274,33 @@ func test_connection(node)->Dictionary:
 func cancel_request():
 	if _working:_transport.cancel_request()
 
+func cancel_call(call_ctx:Dictionary):
+	var handle:Dictionary = call_ctx.get("http_handle",{})
+	if not handle.is_empty() and _transport.has_method("cancel_handle"):
+		_transport.cancel_handle(handle)
+	if _renewing and _renew_waiters.has(call_ctx):
+		_renew_waiters.erase(call_ctx)
+		if _renew_waiters.is_empty() and not _renew_call.is_empty():
+			var rh:Dictionary = _renew_call.get("http_handle",{})
+			if not rh.is_empty() and _transport.has_method("cancel_handle"):
+				_transport.cancel_handle(rh)
+
 func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary:
+	var call_ctx := _next_call
+	_next_call = {}
 	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}
-	if _working:return {"error":"Wait for the active model request."}
+	if _account_busy:return {"error":"Wait for the active account operation."}
 	if not selected or not catalog.any(func(r):return r.slug==selected):return {"error":"Choose an available ChatGPT model in AI setup."}
-	_working=true
-	var result=await _renew(node)
+	_active_asks += 1
+	var result=await _renew(node,call_ctx)
+	if call_ctx.get("cancelled",false):
+		_active_asks = maxi(0, _active_asks - 1)
+		return {"error":"Cancelled."}
 	if not result.has("error"):
 		var body=P.request(selected,system,query,effort,images)
+		_next_call = call_ctx
 		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
-	_working=false
+	_active_asks = maxi(0, _active_asks - 1)
 	return result
 
 func probe(node,slug:String)->Dictionary:

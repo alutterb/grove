@@ -189,6 +189,7 @@ test('hosted bridge marks only transient errors as retryable', {timeout:5000}, a
   t.after(() => { bridge.close(); bridge.closeAllConnections() })
   const base = 'http://127.0.0.1:' + bridge.address().port
   const headers = {'x-grove-client':'editor', 'content-type':'application/json'}
+  const rateLimitedKinds = new Set(['rate-limit', 'gemini-per-minute', 'stream-rate-limit'])
   for (const [kind, err, retryable] of cases) {
     const res = await fetch(base + '/api/claude/plan', {
       method:'POST', headers, body:JSON.stringify({model:'claude-opus-5-5', prompt:kind, system:'Writing'})
@@ -197,8 +198,51 @@ test('hosted bridge marks only transient errors as retryable', {timeout:5000}, a
     const body = await res.json()
     assert.equal(body.error, err.message, kind)
     assert.equal(Boolean(body.retryable), retryable, kind)
+    assert.equal(Boolean(body.rate_limited), rateLimitedKinds.has(kind), kind)
     assert.equal(Boolean(body.refused), kind === 'refusal', kind)
   }
+})
+
+test('hosted bridge serves concurrent plans in parallel and finishes out of order', {timeout:5000}, async t => {
+  const gates = {a: Promise.withResolvers(), b: Promise.withResolvers(), c: Promise.withResolvers()}
+  let active = 0
+  let peak = 0
+  const finished = []
+  const claude = {
+    async plan(_model, prompt) {
+      active++
+      peak = Math.max(peak, active)
+      try {
+        await gates[prompt].promise
+        finished.push(prompt)
+        return JSON.stringify({done: prompt})
+      } finally {
+        active--
+      }
+    }
+  }
+  const server = serve([], {claude})
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + server.address().port
+  const headers = {'x-grove-client':'editor', 'content-type':'application/json'}
+  const send = prompt => fetch(base + '/api/claude/plan', {
+    method:'POST', headers, body:JSON.stringify({model:'claude-opus-5-5', prompt, system:'Writing'})
+  }).then(r => r.json())
+  const pa = send('a')
+  const pb = send('b')
+  const pc = send('c')
+  while (active < 3) await new Promise(r => setTimeout(r, 5))
+  assert.equal(peak, 3)
+  gates.c.resolve()
+  gates.a.resolve()
+  gates.b.resolve()
+  const [ra, rb, rc] = await Promise.all([pa, pb, pc])
+  assert.deepEqual(ra, {raw: '{"done":"a"}'})
+  assert.deepEqual(rb, {raw: '{"done":"b"}'})
+  assert.deepEqual(rc, {raw: '{"done":"c"}'})
+  assert.deepEqual(finished, ['c', 'a', 'b'])
 })
 
 test('closing the editor request cancels a silent hosted plan', {timeout:5000}, async t => {

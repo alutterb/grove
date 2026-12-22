@@ -28,6 +28,13 @@ export function isRetryable(error) {
   return /gateway[_ ]timeout|service[_ ]unavailable|temporarily unavailable|overloaded|api_error|internal_error|timeout_error|internal server error|fetch failed|socket hang up/i.test(info)
 }
 
+export function isRateLimit(error) {
+  if (!error || !isRetryable(error)) return false
+  const status = Number(error.status ?? error.statusCode ?? error.error?.code ?? 0)
+  const info = [error.type, error.code, String(error.message || ''), JSON.stringify(error.error || '')].join(' ')
+  return status === 429 || /rate_limit|resource_exhausted/i.test(info)
+}
+
 const validImageMime = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const validBase64 = /^[A-Za-z0-9+/]+={0,2}$/
 
@@ -124,6 +131,7 @@ function serve(models, providers = {}) {
       if (provider) {
         const payload = {error: provider.problem(e)}
         if (isRetryable(e)) payload.retryable = true
+        if (isRateLimit(e)) payload.rate_limited = true
         if (e.refused) payload.refused = true
         return send(502, payload)
       }

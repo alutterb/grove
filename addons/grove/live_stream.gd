@@ -38,6 +38,13 @@ func attach(label:RichTextLabel):
 	_label.scroll_following = true
 	_label.hide()
 
+func bind_label(label:RichTextLabel):
+	_label = label
+	_render()
+
+func detach_label():
+	_label = null
+
 func clear():
 	_problems.clear()
 	_visual.clear()

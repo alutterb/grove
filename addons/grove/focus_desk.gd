@@ -6,6 +6,7 @@ const Plan=preload("res://addons/grove/focus_plan.gd")
 const Words=preload("res://addons/grove/focus_english.gd")
 const FocusStore=preload("res://addons/grove/focus_store.gd")
 const ModelEyes=preload("res://addons/grove/model_eyes.gd")
+const ModelJobs=preload("res://addons/grove/model_jobs.gd")
 const Stage=preload("res://addons/grove/stage.gd")
 const Atlas=preload("res://addons/grove/focus_atlas.gd")
 const PageMap=preload("res://addons/grove/partition_map.gd")
@@ -35,6 +36,12 @@ var search=LineEdit.new()
 var input=TextEdit.new()
 var revision=preload("res://addons/grove/revision.gd").new()
 var live_stream=preload("res://addons/grove/live_stream.gd").new()
+var jobs=ModelJobs.new()
+var jobs_card:PanelContainer
+var jobs_box:VBoxContainer
+var job_clock=Timer.new()
+var _active_job_id := 0
+var _exclusive_locked := false
 var live_reply:RichTextLabel
 var ai_label=Label.new()
 var place=OptionButton.new()
@@ -87,6 +94,10 @@ static func save_options(path:String,opts:Dictionary,mode:String)->String:
 	data.mode=mode
 	config.set_value("windows",ProjectSettings.globalize_path(path).sha256_text(),data)
 	return "" if config.save(file)==OK else "Editor preferences could not be saved."
+
+func _notification(what:int):
+	if what == NOTIFICATION_PREDELETE and jobs:
+		jobs.dispose()
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -153,6 +164,9 @@ func _ready():
 	grid.chosen.connect(_cell)
 	stage.picked.connect(func(t,id):if t in Plan.PLACED:_choose(Plan.ref_key(t,id)))
 	var control=host._box(host._card(center,PANEL,9),true,true,false,6)
+	jobs_card=host._card(control,INK,6,true)
+	jobs_box=host._box(jobs_card,true,true,false,4)
+	jobs_card.hide()
 	var label=host._box(control)
 	host._label(label,"",MINT,13,true,scope)
 	samples=host._add(label,MenuButton.new())
@@ -175,6 +189,14 @@ func _ready():
 	revision.setup(host,bar,func(request):_run(request.text,1,request))
 	discard=host._button(bar,"Discard",_discard)
 	commit=host._button(bar,"Apply",_accept,true)
+	add_child(job_clock)
+	job_clock.timeout.connect(_tick_jobs)
+	jobs.setup(_run_job,func():return [host._configured_provider(),host.ai_model],host.jobs.prefs_path)
+	jobs.max_concurrent=host.jobs.max_concurrent
+	jobs.active_limit=host.jobs.active_limit
+	jobs.changed.connect(_sync_jobs)
+	host.model.text_delta.connect(_on_model_delta)
+	host.model.thinking_delta.connect(_on_model_thinking)
 	right=host._card(row,PANEL,12,false,true)
 	var review=host._box(right,true,true,true)
 	host._label(review,"",MINT,12,true,nameplate)
@@ -256,35 +278,85 @@ func _meta(action):
 func _units(n:float)->String:
 	return "%.2f MiB"%(n/1048576.0) if n>=1048576 else "%.1f KiB"%(n/1024.0)
 
+func _exit_tree():
+	if host and is_instance_valid(host.model):
+		if host.model.text_delta.is_connected(_on_model_delta): host.model.text_delta.disconnect(_on_model_delta)
+		if host.model.thinking_delta.is_connected(_on_model_thinking): host.model.thinking_delta.disconnect(_on_model_thinking)
+
+func _on_model_delta(delta:String):
+	if _exclusive_locked: return
+	var wj := jobs.watched_job()
+	if not wj.is_empty() and wj.status == "running" and not wj.call_ctx.get("cancelled",false):
+		var ctx:Array = wj.get("stream_ctx",[{},{}])
+		wj.live.add_text(delta,ctx[0],ctx[1])
+
+func _on_model_thinking(delta:String):
+	if _exclusive_locked: return
+	var wj := jobs.watched_job()
+	if not wj.is_empty() and wj.status == "running" and not wj.call_ctx.get("cancelled",false):
+		wj.live.add_thinking(delta)
+
+func _revising_job() -> bool:
+	return not session.pending.is_empty() and jobs.jobs.any(func(j): return j.revising and j.status in ["queued","running"])
+
+func _tick_jobs():
+	if not jobs.has_active():
+		job_clock.stop()
+		return
+	_sync_jobs()
+
+func _sync_jobs():
+	locked = _exclusive_locked or jobs.has_active()
+	if jobs.has_active():
+		if job_clock.is_stopped(): job_clock.start(1.0)
+	elif not job_clock.is_stopped():
+		job_clock.stop()
+	ModelJobs.render_strip(host, jobs_box, jobs, _active_job_id, {
+		"watch": func(id:int): jobs.watch(id, live_reply),
+		"stop": _stop_job,
+		"review": func(id:int): _open_job_review(jobs.find(id)),
+		"discard": _discard_job,
+		"retry": _retry_job,
+		"dismiss": func(id:int): jobs.remove(id, live_reply)
+	})
+	_details()
+
 func _details():
 	var stats=lens.stats()
 	var is_draft=not session.pending.is_empty()
 	var importing=not source.is_empty()
-	var hold=locked or is_draft or importing
+	var has_jobs=jobs.has_active()
+	var revising=_exclusive_locked or _revising_job()
+	var hold=_exclusive_locked or is_draft or importing
+	var project_hold=hold or has_jobs
 	var id=session.preview_id()
 	var o=session.options
 	usage.text="%d / %d cached    ·    %d reads    ·    %d evictions  "%[stats.resident,stats.capacity,stats.reads,stats.evictions]
 	usage.visible=o.stats and size.x>=840
-	menu.disabled=hold
-	undo.disabled=hold or session.store.history.is_empty()
-	redo.disabled=hold or session.store.future.is_empty()
-	play_btn.disabled=hold
-	add_btn.disabled=hold
+	menu.disabled=project_hold
+	undo.disabled=project_hold or session.store.history.is_empty()
+	redo.disabled=project_hold or session.store.future.is_empty()
+	play_btn.disabled=project_hold
+	add_btn.disabled=project_hold
 	commit.visible=is_draft or importing
-	discard.visible=commit.visible or locked
+	discard.visible=commit.visible or _exclusive_locked or has_jobs
 	commit.text="Use copy" if importing else "Apply"
-	discard.text="Cancel" if importing or locked else "Discard"
-	commit.disabled=locked
-	discard.disabled=locked and not host.model.correction.is_connected(live_stream.correction)
-	revision.sync(session.pending,locked)
-	if not locked:live_stream.clear()
+	discard.text="Cancel" if importing or (_exclusive_locked or (has_jobs and not is_draft)) else "Discard"
+	commit.disabled=revising
+	discard.disabled=revising and not has_jobs and not host.model.correction.is_connected(live_stream.correction)
+	revision.sync(session.pending,revising)
+	if not locked:
+		live_stream.clear()
+		if is_instance_valid(live_reply) and live_reply.visible:
+			live_reply.text=""
+			live_reply.hide()
 	send.visible=not commit.visible
-	send.disabled=locked
+	send.disabled=_exclusive_locked
 	input.editable=not hold
-	place.disabled=locked or is_draft
-	search.editable=not locked and not is_draft
+	place.disabled=_exclusive_locked or is_draft
+	search.editable=not _exclusive_locked and not is_draft
 	samples.disabled=hold
-	ai_btn.disabled=hold
+	ai_btn.disabled=project_hold
 	var active_ai = host._configured_provider() if host else ""
 	if active_ai != "":
 		ai_label.text = host.ai_label.text
@@ -395,7 +467,7 @@ func _find(text:String):
 	_list()
 
 func _page(delta:int):
-	if locked or session.pending:return
+	if _exclusive_locked or session.pending:return
 	offset=maxi(0,offset+delta*SIZE)
 	_list()
 
@@ -425,11 +497,11 @@ func _list():
 	filling=false
 
 func _picked():
-	if filling or locked or session.pending:return
+	if filling or _exclusive_locked or session.pending:return
 	if tree.get_selected():_choose.call_deferred(tree.get_selected().get_metadata(0))
 
 func _choose(id:String):
-	if locked or session.pending:return
+	if _exclusive_locked or session.pending:return
 	error=""
 	var issue=session.choose(id)
 	if issue:_fail(issue);return
@@ -439,7 +511,7 @@ func _choose(id:String):
 		_report("Showing "+sel_ref.table+"."+sel_ref.id+" and nearby records.")
 
 func _zone(id:String):
-	if locked or session.pending:return
+	if _exclusive_locked or session.pending:return
 	session.browse(id,session._vec(lens.world.spawn) if id==lens.world.start else Vector2.ZERO)
 	error=""
 	search.clear()
@@ -448,7 +520,7 @@ func _zone(id:String):
 	_report("Click an occupied cell, or choose an object from the list.")
 
 func _cell(pos:Vector2i):
-	if locked or session.pending:return
+	if _exclusive_locked or session.pending:return
 	var edge=Parts.config(lens.world).size
 	var point=(Vector2(pos)+Vector2(.5,.5))*float(edge)
 	var nearest=lens.nearby(session.zone,point,float(edge),256)
@@ -462,7 +534,7 @@ func _cell(pos:Vector2i):
 			return
 
 func _view(i:int,frame=false):
-	if locked or (session.pending and i!=2):return
+	if _exclusive_locked or (session.pending and i!=2):return
 	tab=i
 	for j in 3:
 		var ctl=[atlas,grid,stage][j]
@@ -517,13 +589,31 @@ func _live_preview(draft:Dictionary,view_zone:String,view_focus:Dictionary):
 	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
 		stage.frame_selected()
 
+func _snapshot_record(selected_ref:String):
+	if selected_ref.is_empty(): return null
+	var ref := Plan.split_ref(selected_ref)
+	if ref.has("error") or ref.id.is_empty(): return null
+	if ref.table == "props":
+		if not lens.world.props.has(ref.id): return null
+		var fetched:Dictionary = lens.fetch(ref.id)
+		return null if fetched.has("error") else fetched.record
+	var rec = lens.world.get(ref.table, {}).get(ref.id)
+	return rec.duplicate(true) if rec is Dictionary else null
+
+func _record_label(selected_ref:String) -> String:
+	var ref := Plan.split_ref(selected_ref)
+	if not ref.has("error") and not ref.id.is_empty():
+		var rec = lens.world.get(ref.table, {}).get(ref.id, {})
+		return str(rec.get("name", ref.id))
+	return str(lens.world.zones.get(session.zone, {}).get("name", session.zone))
+
 func _submit():
-	if locked or source or session.pending:return
+	if _exclusive_locked or source or session.pending:return
 	var channel = 1 if host._configured_provider() != "" else 0
 	await _run(input.text.strip_edges(),channel)
 
 func _run(text:String,channel=0,review:Dictionary={}):
-	if locked or source or (session.pending and not review):return
+	if _exclusive_locked or source or (session.pending and not review):return
 	error=""
 	var result={}
 	if not text:_report("Pick an example or enter a command.");return
@@ -535,43 +625,42 @@ func _run(text:String,channel=0,review:Dictionary={}):
 		var offline_cmd=Words.parse(text)
 		if not offline_cmd.has("error") and offline_cmd.ops.all(func(op):return op.kind!="edit"):
 			channel=0
-	if channel:
+	if channel == 1:
+		var revising:bool = not review.is_empty() and not session.pending.is_empty()
+		var target_ref:String = session.selected
+		if not review: review = {"text": text}
+		if not revising: input.clear()
+		var job := jobs.enqueue({
+			"prompt": text,
+			"label": ModelJobs.make_label(text, _record_label(target_ref)),
+			"selected_ref": target_ref,
+			"request": review,
+			"base_revision": lens.revision,
+			"base_record": _snapshot_record(target_ref),
+			"revising": revising,
+			"previous_pending": session.pending if revising else {}
+		}, live_reply)
+		_report(_waiting_label(), AMBER)
+		await job.done.finished
+		return
+	if channel == 2:
+		_exclusive_locked=true
 		locked=true
 		_report(_waiting_label(),AMBER)
+		live_stream.bind_label(live_reply)
 		host.model.correction.connect(live_stream.correction)
 		host.model.waiting.connect(_model_waiting)
-		host.model.visual_review_event.connect(live_stream.visual_event)
 		_details()
-		if channel==2:
-			parsed=await Words.translate(host.model,text,host.ai_model)
-		else:
-			if not review:review={"text":text}
-			var stream_ctx=[{},{}]
-			var stream=func(delta):live_stream.add_text(delta,stream_ctx[0],stream_ctx[1])
-			host.model.text_delta.connect(stream)
-			host.model.thinking_delta.connect(live_stream.add_thinking)
-			var built=await ModelEyes.run_focused(host.model,session,session.selected,review,host.ai_model,_live_preview,func(msg):_report(msg,AMBER),func():return host.model.cancelled,func(w,f):stream_ctx[0]=w;stream_ctx[1]=f)
-			host.model.text_delta.disconnect(stream)
-			host.model.thinking_delta.disconnect(live_stream.add_thinking)
-			result=built.proposal
-			if not result.has("error"):
-				result.notes=built.notes
-				if built.visual_review:result.visual_review=built.visual_review
+		parsed=await Words.translate(host.model,text,host.ai_model)
 		host.model.correction.disconnect(live_stream.correction)
 		host.model.waiting.disconnect(_model_waiting)
-		host.model.visual_review_event.disconnect(live_stream.visual_event)
-		locked=false
+		_exclusive_locked=false
+		locked=jobs.has_active()
 		var stale=lens.check_revision()
 		if stale:_fail(stale);return
 	else:parsed=Words.parse(text)
-	if channel==1:
-		if result.has("error"):_fail(result.error);return
-		session.pending=result
-		if review.has("proposal"):session.pending.model_request=review
-		result={"frame":true,"scene":true}
-	else:
-		if parsed.has("error"):_fail(parsed.error);return
-		result=session.commands(parsed.ops)
+	if parsed.has("error"):_fail(parsed.error);return
+	result=session.commands(parsed.ops)
 	if result.has("error"):
 		if result.has("find"):
 			search.text=result.find
@@ -601,13 +690,192 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	elif result.get("find",false):_report("Select a match to load it.")
 	else:_report("View updated.",MINT)
 
+func _run_job(job:Dictionary):
+	var stream_ctx := [{}, {}]
+	job.stream_ctx = stream_ctx
+	var call_ctx := ModelJobs.make_call(
+		func(delta:String): job.live.add_text(delta, stream_ctx[0], stream_ctx[1]),
+		func(delta:String): job.live.add_thinking(delta),
+		func(msgs:Array): job.live.correction(msgs),
+		func(msg:String, _s:int):
+			job.live.set_wait(msg)
+			job.detail = msg if msg else "Working"
+			_sync_jobs(),
+		func(ev:Dictionary): job.live.visual_event(ev),
+		func(reason:String): jobs.note_rate_limit(reason)
+	)
+	job.call_ctx = call_ctx
+	if int(job.id) == jobs.watched_id:
+		job.live.bind_label(live_reply)
+	var req:Dictionary = job.request.duplicate()
+	if not str(job.clash_prompt).is_empty():
+		req.clash_prompt = job.clash_prompt
+	var is_cancelled := func(): return bool(call_ctx.get("cancelled", false))
+	var built:Dictionary = await ModelEyes.run_focused(
+		host.model, session, str(job.selected_ref), req, host.ai_model,
+		func(draft:Dictionary, view_zone:String, view_focus:Dictionary):
+			if int(job.id) == jobs.watched_id and session.pending.is_empty() and not is_cancelled.call():
+				_live_preview(draft, view_zone, view_focus),
+		func(msg:String):
+			job.detail = msg
+			if int(job.id) == jobs.watched_id: _report(msg, AMBER)
+			_sync_jobs(),
+		is_cancelled,
+		func(w:Dictionary, f:Dictionary):
+			stream_ctx[0] = w
+			stream_ctx[1] = f,
+		{"_call": call_ctx}
+	)
+	var was_cancelled:bool = bool(call_ctx.get("cancelled", false))
+	ModelJobs.clear_call(job)
+	if req.has("proposal"): job.request.proposal = req.proposal
+	var result:Dictionary = built.proposal
+	var was_sole:bool = jobs.jobs.size() == 1 and session.pending.is_empty()
+	if was_cancelled and result.has("error"):
+		var restore_prompt := str(job.prompt)
+		var was_rev:bool = job.revising
+		jobs.remove(int(job.id), live_reply)
+		if was_sole and not was_rev and input.text.strip_edges().is_empty():
+			input.text = restore_prompt
+		_details()
+		_report("Cancelled." if was_sole or was_rev else "Stopped · " + job.label)
+		job.done.finished.emit(job)
+		return
+	var stale:String = str(lens.check_revision())
+	if stale:
+		job.error = stale
+		if was_sole and not job.revising:
+			jobs.remove(int(job.id), live_reply)
+			_fail(stale)
+		else:
+			job.status = "failed"
+			job.detail = stale
+			_sync_jobs()
+		job.done.finished.emit(job)
+		return
+	if result.has("error"):
+		var post_ops:Array = Array(built.get("ops", []))
+		if not post_ops.is_empty() and lens.revision != job.base_revision:
+			var clashes := ModelJobs.find_focused_clash(post_ops, job.base_record, lens)
+			job.ops = post_ops
+			if jobs.requeue_clash(job, clashes, {}, lens.revision, _snapshot_record(str(job.selected_ref)), str(result.error)):
+				_report("Clash on %s · redoing on current state." % (", ".join(ModelJobs.clash_keys(clashes)) if not clashes.is_empty() else job.label), AMBER)
+				return
+		job.error = str(result.error)
+		if job.revising:
+			jobs.remove(int(job.id), live_reply)
+			_fail(job.error)
+		elif was_sole:
+			var restore_prompt := str(job.prompt)
+			jobs.remove(int(job.id), live_reply)
+			if input.text.strip_edges().is_empty(): input.text = restore_prompt
+			_fail(job.error)
+		else:
+			job.status = "failed"
+			job.detail = job.error.get_slice("\n", 0)
+			_sync_jobs()
+			_report("Job failed · " + job.label, RED)
+		job.done.finished.emit(job)
+		return
+	job.ops = built.ops
+	job.proposal = result
+	job.notes = job.clash_notes + Array(built.notes)
+	job.visual_review = built.visual_review
+	if lens.revision != job.base_revision:
+		var clashes := ModelJobs.find_focused_clash(job.ops, job.base_record, lens)
+		if not clashes.is_empty():
+			if jobs.requeue_clash(job, clashes, {}, lens.revision, _snapshot_record(str(job.selected_ref))):
+				_report("Clash on %s · redoing on current state." % ", ".join(ModelJobs.clash_keys(clashes)), AMBER)
+				return
+	job.status = "ready"
+	if job.clash_versions.is_empty(): job.detail = "Ready"
+	job.live.detach_label()
+	if int(job.id) == jobs.watched_id:
+		jobs.watched_id = 0
+		var next_active := jobs.watched_job()
+		if not next_active.is_empty(): jobs.watch(int(next_active.id), live_reply)
+		elif is_instance_valid(live_reply):
+			live_reply.text = ""
+			live_reply.hide()
+	_sync_jobs()
+	if job.revising and is_same(job.previous_pending, session.pending):
+		_open_job_review(job)
+	elif jobs.jobs.size() == 1 and session.pending.is_empty() and input.text.strip_edges().is_empty():
+		_open_job_review(job)
+	else:
+		_report("Ready to review · " + job.label, MINT)
+	job.done.finished.emit(job)
+
+func _open_job_review(job:Dictionary):
+	if job.is_empty() or job.status != "ready": return
+	var prop:Dictionary = job.proposal
+	if lens.revision != job.base_revision:
+		var clashes := ModelJobs.find_focused_clash(job.ops, job.base_record, lens)
+		if not clashes.is_empty() and job.clash_versions.is_empty():
+			if jobs.requeue_clash(job, clashes, {}, lens.revision, _snapshot_record(str(job.selected_ref))):
+				_report("Clash on %s · redoing on current state." % ", ".join(ModelJobs.clash_keys(clashes)), AMBER)
+				return
+		var rebased:Dictionary = Plan.propose(lens, str(job.selected_ref), {"ops": job.ops})
+		if rebased.has("error"):
+			if job.clash_versions.is_empty():
+				if jobs.requeue_clash(job, clashes, {}, lens.revision, _snapshot_record(str(job.selected_ref)), str(rebased.error)):
+					_report("Clash replaying %s · redoing on current state." % job.label, AMBER)
+					return
+			_fail("\n".join(job.clash_versions if not job.clash_versions.is_empty() else [str(rebased.error)]))
+			return
+		prop = rebased
+		job.proposal = prop
+		job.base_revision = lens.revision
+		job.base_record = _snapshot_record(str(job.selected_ref))
+	prop = prop.duplicate(true)
+	prop.notes = job.clash_versions + job.notes
+	if not job.visual_review.is_empty(): prop.visual_review = job.visual_review
+	if job.request.has("proposal"): prop.model_request = job.request
+	prop.prompt = job.prompt
+	if job.revising and _active_job_id != 0 and _active_job_id != int(job.id):
+		jobs.remove(_active_job_id, live_reply)
+	session.pending = prop
+	_active_job_id = int(job.id)
+	_view(2, true)
+	_sync_jobs()
+	if not error: _report("Click Apply to save this preview.", AMBER)
+
+func _stop_job(id:int):
+	jobs.cancel(id, host.model, live_reply)
+	_sync_jobs()
+
+func _discard_job(id:int):
+	if _active_job_id == id:
+		_discard()
+		return
+	var job := jobs.find(id)
+	jobs.remove(id, live_reply)
+	_report("Discarded · " + str(job.get("label", "job")))
+
+func _retry_job(id:int):
+	var job := jobs.find(id)
+	if job.is_empty(): return
+	jobs.retry_failed(id, {}, lens.revision, _snapshot_record(str(job.selected_ref)), live_reply)
+	_report(_waiting_label(), AMBER)
+
+func _recheck_ready_clashes():
+	for job in jobs.jobs.duplicate():
+		if job.status != "ready": continue
+		if job.base_revision == lens.revision: continue
+		var clashes := ModelJobs.find_focused_clash(job.ops, job.base_record, lens)
+		if not clashes.is_empty():
+			if jobs.requeue_clash(job, clashes, {}, lens.revision, _snapshot_record(str(job.selected_ref))):
+				_report("Clash on %s · redoing on current state." % ", ".join(ModelJobs.clash_keys(clashes)), AMBER)
+			else:
+				_report("Clashed twice on %s · open Review to decide." % job.label, AMBER)
+
 func _model_waiting(message:String,_seconds:int):
 	live_stream.set_wait(message)
 	if message:_report(message,AMBER)
 	elif locked:_report(_waiting_label(),AMBER)
 
 func _create():
-	if source or locked or session.pending:return
+	if source or _exclusive_locked or jobs.has_active() or session.pending:return
 	error=""
 	var issue=session.add_box()
 	if issue:_fail(issue);return
@@ -615,20 +883,37 @@ func _create():
 	_report("Apply to create the box, then describe changes.",AMBER)
 
 func _discard():
-	if locked:
+	if _exclusive_locked:
 		host.model.cancel_request()
 		return
+	if session.pending.is_empty() and jobs.has_active():
+		var wj := jobs.watched_job()
+		if not wj.is_empty(): _stop_job(int(wj.id))
+		return
+	if _revising_job():
+		for j in jobs.jobs:
+			if j.revising and j.status in ["queued","running"]:
+				_stop_job(int(j.id))
+				return
 	if source:
 		host._exit_focus(true)
 		return
+	var restore_prompt := str(session.pending.get("prompt",""))
+	var finished_id := _active_job_id
+	_active_job_id = 0
 	session.pending={}
+	if finished_id != 0: jobs.remove(finished_id, live_reply)
+	if not restore_prompt.is_empty() and input.text.strip_edges().is_empty():
+		input.text = restore_prompt
 	error=""
 	_view(2,true)
+	_sync_jobs()
 	if not error:_report("Preview discarded.")
 
 func _accept():
-	if locked or (not source and not session.pending):return
+	if _exclusive_locked or _revising_job() or (not source and not session.pending):return
 	error=""
+	_exclusive_locked=true
 	locked=true
 	_report("Verifying pages and saving...",AMBER)
 	_details()
@@ -643,6 +928,7 @@ func _accept():
 			issue=session.open(host.db.path,session.options)
 			if not issue:
 				source=""
+				_exclusive_locked=false
 				locked=false
 				host._release_full()
 				save_options(host.db.path,session.options,"focused")
@@ -652,13 +938,19 @@ func _accept():
 				return
 	else:
 		issue=session.publish()
-	locked=false
+	_exclusive_locked=false
+	locked=jobs.has_active()
 	if issue:_fail(issue);return
-	input.clear()
+	var finished_id := _active_job_id
+	_active_job_id = 0
+	if finished_id != 0: jobs.remove(finished_id, live_reply)
+	if finished_id == 0: input.clear()
 	search.clear()
 	offset=0
 	atlas.set_world(lens)
 	_view(2,true)
+	_sync_jobs()
+	_recheck_ready_clashes()
 	if not error:_report("Saved this revision. Undo restores the previous manifest.",MINT)
 
 func _travel(back:bool):
@@ -717,5 +1009,5 @@ func check_disk():
 
 
 func dispose_unattached():
-	for view in [atlas,grid,stage,info,tree,search,input,revision,ai_label,place,hint,status,title,results,scope,usage,nameplate]:view.free()
+	for view in [atlas,grid,stage,info,tree,search,input,revision,ai_label,place,hint,status,title,results,scope,usage,nameplate,job_clock]:view.free()
 	free()

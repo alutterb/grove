@@ -17,6 +17,7 @@ const Graph = preload("res://addons/grove/graph.gd")
 const English = preload("res://addons/grove/english.gd")
 const Model = preload("res://addons/grove/model.gd")
 const ModelEyes = preload("res://addons/grove/model_eyes.gd")
+const ModelJobs = preload("res://addons/grove/model_jobs.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const FocusDesk=preload("res://addons/grove/focus_desk.gd")
 const FocusWords=preload("res://addons/grove/focus_english.gd")
@@ -115,6 +116,11 @@ var db = Store.new()
 var graph = Graph.new()
 var index_world = {}
 var model = Model.new()
+var jobs = ModelJobs.new()
+var jobs_card:PanelContainer
+var jobs_box:VBoxContainer
+var _active_job_id := 0
+var _exclusive_busy := false
 var stage = Stage.new()
 var tree = Tree.new()
 var filter = LineEdit.new()
@@ -229,6 +235,10 @@ func _entry(node):
 	node.add_theme_stylebox_override("normal",_skin(INK,6,9,7,LINE))
 	node.add_theme_stylebox_override("focus",_skin(Color.TRANSPARENT,6,9,7,MINT))
 
+func _notification(what:int):
+	if what == NOTIFICATION_PREDELETE and jobs:
+		jobs.dispose()
+
 func _ready():
 	if file_menu != null: return
 	add_child(model)
@@ -338,6 +348,9 @@ func _ready():
 	page_map.chosen.connect(_pick_page)
 	page_map.hide()
 	bar = _box(_card(main,PANEL,10),true,true,false,7)
+	jobs_card = _card(bar,INK,6,true)
+	jobs_box = _box(jobs_card,true,true,false,4)
+	jobs_card.hide()
 	var editline = _box(bar)
 	_label(editline,"",MINT,13,true,scope_label)
 	_add(bar,input,true)
@@ -357,7 +370,9 @@ func _ready():
 	model.correction.connect(live_stream.correction)
 	model.waiting.connect(_model_waiting)
 	model.thinking_delta.connect(_stream_thinking)
-	model.visual_review_event.connect(live_stream.visual_event)
+	model.visual_review_event.connect(_on_visual_event)
+	jobs.setup(_run_job, func(): return [_configured_provider(), ai_model])
+	jobs.changed.connect(_sync_jobs)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
 	ai_button=_button(tools,"AI setup",_ai_setup)
@@ -483,7 +498,7 @@ func _world():
 	return db.world if pending.is_empty() else pending.world
 
 func _select(table:String,id:String):
-	if busy or not request_context.is_empty(): return
+	if _exclusive_busy or not request_context.is_empty(): return
 	var w = _world()
 	if not w.has(table) or not w[table].has(id): return
 	if _input_mode=="game" and not pending: _input_mode=""
@@ -542,7 +557,7 @@ func _tree_pick():
 		_select_tree_row.call_deferred(key.table,key.id)
 
 func _select_tree_row(table:String,id:String):
-	if busy or request_context:return
+	if _exclusive_busy or request_context:return
 	_select(table,id)
 	if stage.handles.has(table+"."+id):stage.frame_selected()
 
@@ -679,41 +694,81 @@ func _update_placeholder(w:Dictionary):
 		input.placeholder_text = "Describe what to add or change..."
 
 func _stream_text(delta:String):
-	if not busy or cancel_requested: return
-	var target = {} if _input_mode=="game" else pending.get("old_focus",focus)
-	live_stream.add_text(delta,db.world,target)
+	if _exclusive_busy:
+		if cancel_requested: return
+		var target = {} if _input_mode=="game" else pending.get("old_focus",focus)
+		live_stream.add_text(delta,db.world,target)
+		return
+	var wj := jobs.watched_job()
+	if not wj.is_empty() and wj.status == "running" and not wj.call_ctx.get("cancelled",false):
+		wj.live.add_text(delta,wj.base_world,wj.target)
 
 func _stream_thinking(delta:String):
-	if not busy or cancel_requested: return
-	live_stream.add_thinking(delta)
+	if _exclusive_busy:
+		if cancel_requested: return
+		live_stream.add_thinking(delta)
+		return
+	var wj := jobs.watched_job()
+	if not wj.is_empty() and wj.status == "running" and not wj.call_ctx.get("cancelled",false):
+		wj.live.add_thinking(delta)
+
+func _on_visual_event(event:Dictionary):
+	if _exclusive_busy:
+		live_stream.visual_event(event)
+
+func _revising_job() -> bool:
+	return not pending.is_empty() and jobs.jobs.any(func(j): return j.revising and j.status in ["queued","running"])
+
+func _sync_jobs():
+	busy = _exclusive_busy or jobs.has_active()
+	if jobs.has_active() or _exclusive_busy:
+		if request_clock.is_stopped(): request_clock.start(1.0)
+	elif not request_clock.is_stopped():
+		request_clock.stop()
+	ModelJobs.render_strip(self, jobs_box, jobs, _active_job_id, {
+		"watch": func(id:int): jobs.watch(id, live_reply),
+		"stop": _stop_job,
+		"review": func(id:int): _open_job_review(jobs.find(id)),
+		"discard": _discard_job,
+		"retry": _retry_job,
+		"dismiss": func(id:int): jobs.remove(id, live_reply)
+	})
+	_controls()
 
 func _controls():
+	var has_jobs := jobs.has_active()
 	if not busy:
 		live_stream.clear()
+		if is_instance_valid(live_reply) and live_reply.visible:
+			live_reply.text = ""
+			live_reply.hide()
 	var review = not pending.is_empty()
 	var waiting = not request_context.is_empty()
-	var lock = busy or review or waiting
-	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
-	for b in blocked: b.disabled = lock
+	var revising = _exclusive_busy or _revising_job()
+	var lock = _exclusive_busy or review or waiting
+	var project_lock = lock or has_jobs
+	stage.editing_enabled = not project_lock and not focused and not db.failure and not db.world.is_empty()
+	for b in blocked: b.disabled = project_lock
 	if godot_btn: godot_btn.disabled = focused != null or db.failure != ""
-	history_buttons[0].disabled = lock or db.history.is_empty()
-	history_buttons[1].disabled = lock or db.future.is_empty()
-	zone_pick.disabled = busy or waiting
-	floors_button.disabled=busy or waiting
-	route_button.disabled=busy or waiting
+	history_buttons[0].disabled = project_lock or db.history.is_empty()
+	history_buttons[1].disabled = project_lock or db.future.is_empty()
+	zone_pick.disabled = _exclusive_busy or waiting
+	floors_button.disabled = _exclusive_busy or waiting
+	route_button.disabled = _exclusive_busy or waiting
 	input.editable = not lock
-	submit_btn.disabled = busy
-	submit_btn.visible = not review and not waiting and (not busy or planning_active)
-	cancel_plan.visible=busy
-	revision.sync(pending,busy)
-	apply_btn.disabled=busy or (review and pending.summary.get("planning",{}).get("blocked",false))
+	submit_btn.disabled = _exclusive_busy
+	submit_btn.visible = not review and not waiting and (not _exclusive_busy or planning_active)
+	cancel_plan.visible = _exclusive_busy or has_jobs
+	if not _exclusive_busy: cancel_plan.disabled = not has_jobs
+	revision.sync(pending, revising)
+	apply_btn.disabled = revising or (review and pending.summary.get("planning",{}).get("blocked",false))
 	apply_btn.visible = review
-	dismiss_btn.disabled = busy
-	var drafting = _input_mode=="game" and not review and not busy
+	dismiss_btn.disabled = revising
+	var drafting = _input_mode=="game" and not review and not _exclusive_busy
 	dismiss_btn.visible = review or waiting or drafting
 	dismiss_btn.text = "Cancel" if drafting else "Discard"
 	apply_btn.text = "Apply"
-	submit_btn.text = "Working..." if busy else ("Plan & test" if _input_mode == "plan" else "Preview")
+	submit_btn.text = "Working..." if _exclusive_busy else ("Plan & test" if _input_mode == "plan" else "Preview")
 	if review: submit_btn.hide()
 
 func _clear(head:String):
@@ -1099,14 +1154,29 @@ func _plan_example():
 	_notify("Sample loaded. Edit it if needed, then click Plan & test.")
 
 func _waiting():
-	if retry_notice:
-		_notify(retry_notice,AMBER)
+	if _exclusive_busy:
+		if retry_notice:
+			_notify(retry_notice,AMBER)
+			return
+		var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
+		var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+		_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
 		return
-	var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
-	var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
-	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
+	if jobs.has_active():
+		_sync_jobs()
+		var wj := jobs.watched_job()
+		if not wj.is_empty():
+			var started := mini(request_started, int(wj.started_msec)) if request_started > 0 else int(wj.started_msec)
+			var elapsed := maxi(0, floori((Time.get_ticks_msec() - started) / 1000.0))
+			var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+			var count := jobs.active_count()
+			var prefix:String = "Waiting for "+str(names.get(_configured_provider(),"local model"))
+			if count > 1: prefix = "%d jobs active · %s" % [count, wj.label]
+			var extra := (" · " + str(wj.detail)) if str(wj.detail) not in ["", "Working", "Queued"] else ""
+			_notify("%s · %d s%s" % [prefix, elapsed, extra], AMBER)
 
 func _model_waiting(message:String,_seconds:int):
+	if not _exclusive_busy: return
 	retry_notice = message
 	live_stream.set_wait(message)
 	if busy: _waiting()
@@ -1121,11 +1191,16 @@ func _draft_reply_started(message:String):
 func _cancel_work():
 	# The pressed button hides when the request ends. Delete must still reach the highlighted row.
 	tree.grab_focus()
-	cancel_requested=true
-	retry_notice=""
-	cancel_plan.disabled=true
-	request_clock.stop()
-	model.cancel_request()
+	if _exclusive_busy:
+		cancel_requested=true
+		retry_notice=""
+		cancel_plan.disabled=true
+		request_clock.stop()
+		model.cancel_request()
+		return
+	var wj := jobs.watched_job()
+	if not wj.is_empty():
+		_stop_job(int(wj.id))
 
 func _review_plan():
 	if plan_board or not pending or not pending.summary.has("planning"):return
@@ -1208,7 +1283,9 @@ func _continue_saved_draft():
 	retry_notice = ""
 	cancel_plan.disabled = false
 	request_started = Time.get_ticks_msec()
+	_exclusive_busy = true
 	busy = true
+	live_stream.bind_label(live_reply)
 	_controls()
 	_waiting()
 	request_clock.start(1.0)
@@ -1218,7 +1295,8 @@ func _continue_saved_draft():
 	draft_progress = ""
 	planning_active = false
 	retry_notice = ""
-	busy = false
+	_exclusive_busy = false
+	busy = jobs.has_active()
 	_controls()
 	if cancel_requested and answer.has("error"):
 		_refresh(false)
@@ -1272,12 +1350,17 @@ func _design(s:String):
 		_show_saved_draft()
 		_notify("Continue or discard the saved draft before building a new game.",AMBER)
 		return
+	if game and jobs.has_active():
+		_notify("Wait for or stop active jobs before building a new game.",AMBER)
+		return
 	var version=db.revision
 	planning_active=true
 	cancel_requested=false
 	retry_notice=""
 	cancel_plan.disabled=false
+	_exclusive_busy=true
 	busy=true
+	live_stream.bind_label(live_reply)
 	_controls()
 	var answer:Dictionary
 	if game:
@@ -1290,7 +1373,8 @@ func _design(s:String):
 		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
 	planning_active=false
 	retry_notice=""
-	busy=false
+	_exclusive_busy=false
+	busy=jobs.has_active()
 	_controls()
 	if cancel_requested and answer.has("error"):
 		_refresh(false)
@@ -1399,7 +1483,7 @@ func _game_checks():
 
 func _submit():
 	if checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
-	if not pending.is_empty() or busy or input.text.strip_edges().is_empty():
+	if not pending.is_empty() or _exclusive_busy or input.text.strip_edges().is_empty():
 		if input.text.strip_edges().is_empty() and _input_mode=="game":
 			input.grab_focus()
 			_notify("Describe the game first.",AMBER)
@@ -1519,6 +1603,7 @@ func _submit():
 		_show_plan(Brief.compile(s,db.world,focus),false)
 		return
 	if active != "":
+		input.clear()
 		await _model_preview({"text":s})
 		return
 	var plan = English.plan(s,db.world,focus)
@@ -1534,47 +1619,54 @@ func _live_preview(draft:Dictionary,view_zone:String,view_focus:Dictionary):
 	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
 		stage.frame_selected()
 
+func _target_label(target:Dictionary) -> String:
+	var t := str(target.get("table",""))
+	var id := str(target.get("id",""))
+	if t and id and db.world.get(t,{}).has(id):
+		return str(db.world[t][id].get("name",id))
+	return str(db.world.get("zones",{}).get(zone,{}).get("name",zone))
+
 func _model_preview(request:Dictionary):
+	if request.has("component"):
+		await _component_preview(request)
+		return
+	var revising:bool = request.has("proposal") and not pending.is_empty()
+	if not revising and input.text.strip_edges() == str(request.text).strip_edges(): input.clear()
+	var target:Dictionary = pending.get("old_focus",focus).duplicate() if revising else focus.duplicate()
+	var named = Model.named_role(request.text)
+	request_started = Time.get_ticks_msec()
+	var job := jobs.enqueue({
+		"prompt": str(request.text),
+		"label": ModelJobs.make_label(str(request.text), _target_label(target)),
+		"target": target,
+		"role": named.role,
+		"request": request,
+		"base_revision": pending.get("revision", db.revision) if revising else db.revision,
+		"base_world": db.world,
+		"revising": revising,
+		"previous_pending": pending if revising else {}
+	}, live_reply)
+	_waiting()
+	await job.done.finished
+
+func _component_preview(request:Dictionary):
 	var previous = pending
 	var version = previous.get("revision",db.revision)
+	_exclusive_busy = true
 	busy = true
 	cancel_requested=false
 	retry_notice=""
 	cancel_plan.disabled=false
 	request_started=Time.get_ticks_msec()
+	live_stream.bind_label(live_reply)
 	_controls()
 	_waiting()
 	request_clock.start(1.0)
-	var plan
-	var world = {}
-	var notes = []
-	var visual_review = {}
-	var continued = false
-	var draft_id = ""
-	var target = previous.get("old_focus",focus)
-	var named = Model.named_role(request.text)
-	if request.has("component"):
-		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
-	elif named.role=="general":
-		# The general model may take several replies.
-		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested,_draft_reply_started,_live_preview,db.path,db.revision)
-		draft_progress=""
-		plan = built.get("plan",built)
-		world = built.get("world",{})
-		notes = built.get("notes",[])
-		visual_review = built.get("visual_review",{})
-		continued = built.get("continued",false)
-		draft_id = built.get("draft_id","")
-	else:
-		var spec = await ModelEyes.run_specialist(model,request,db.world,target,named.role,ai_model,_live_preview,_draft_reply_started,func():return cancel_requested)
-		draft_progress=""
-		plan = spec.get("plan",spec)
-		world = spec.get("world",{})
-		notes = spec.get("notes",[])
-		visual_review = spec.get("visual_review",{})
+	var plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
 	request_clock.stop()
 	retry_notice=""
-	busy = false
+	_exclusive_busy = false
+	busy = jobs.has_active()
 	_controls()
 	if cancel_requested and plan.has("error"):
 		_refresh(false)
@@ -1584,20 +1676,241 @@ func _model_preview(request:Dictionary):
 		_refresh(false)
 		_failure("Project changed while waiting for the model.")
 		return
-	notes += request.get("notes",[])
+	var notes = Array(request.get("notes",[]))
 	if plan.get("ops")==[]:
 		_refresh(false)
 		_model_finished(notes)
 		return
-	_propose(plan,notes,world,visual_review,draft_id)
+	_propose(plan,notes)
 	if is_same(previous,pending): return
-	# A change the model continued with next has no Revise. Corrections do.
-	if not continued and request.has("proposal"): pending.model_request = request
-	# Discard returns to the view before the first proposal, even after inspecting a child.
+	if request.has("proposal"): pending.model_request = request
 	for key in ["old_focus","old_zone","camera"]:
 		if previous.has(key): pending[key] = previous[key]
 	if previous.has("uncarried"): _carry()
 	_controls()
+
+func _job_notify(message:String, job:Dictionary):
+	job.live.next_reply()
+	job.detail = message
+	job.started_msec = Time.get_ticks_msec()
+	if int(job.id) == jobs.watched_id:
+		request_started = job.started_msec
+	_waiting()
+
+func _job_live_preview(draft:Dictionary, view_zone:String, view_focus:Dictionary, job:Dictionary):
+	if int(job.id) != jobs.watched_id or job.call_ctx.get("cancelled",false) or not pending.is_empty(): return
+	var target_zone = view_zone if draft.get("zones",{}).has(view_zone) else str(draft.get("start",zone))
+	stage.render(draft,target_zone,view_focus)
+	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
+		stage.frame_selected()
+
+func _run_job(job:Dictionary):
+	var want_stream:bool = model.text_delta.has_connections()
+	var call_ctx := ModelJobs.make_call(
+		(func(delta:String): job.live.add_text(delta, job.base_world, job.target)) if want_stream else Callable(),
+		func(delta:String): job.live.add_thinking(delta),
+		func(msgs:Array): job.live.correction(msgs),
+		func(msg:String, _s:int):
+			job.live.set_wait(msg)
+			job.detail = msg if msg else "Working"
+			_waiting(),
+		func(ev:Dictionary): job.live.visual_event(ev),
+		func(reason:String): jobs.note_rate_limit(reason)
+	)
+	job.call_ctx = call_ctx
+	if int(job.id) == jobs.watched_id:
+		job.live.bind_label(live_reply)
+	var req:Dictionary = job.request.duplicate()
+	req._call = call_ctx
+	if not str(job.clash_prompt).is_empty():
+		req.clash_prompt = job.clash_prompt
+	var named = Model.named_role(str(job.prompt))
+	var plan
+	var world := {}
+	var notes := []
+	var visual_review := {}
+	var continued := false
+	var draft_id := ""
+	var is_cancelled := func(): return bool(call_ctx.get("cancelled", false))
+	if named.role == "general":
+		var save_path:String = db.path if (jobs.jobs.size() == 1 or job.revising) else ""
+		var built = await GameDraft.extend(named.text, job.base_world, job.target, model, ai_model, req, is_cancelled, _job_notify.bind(job), _job_live_preview.bind(job), save_path, job.base_revision)
+		plan = built.get("plan", built)
+		world = built.get("world", {})
+		notes = built.get("notes", [])
+		visual_review = built.get("visual_review", {})
+		continued = built.get("continued", false)
+		draft_id = built.get("draft_id", "")
+	else:
+		var spec = await ModelEyes.run_specialist(model, req, job.base_world, job.target, named.role, ai_model, _job_live_preview.bind(job), _job_notify.bind(job), is_cancelled)
+		plan = spec.get("plan", spec)
+		world = spec.get("world", {})
+		notes = spec.get("notes", [])
+		visual_review = spec.get("visual_review", {})
+	var was_cancelled:bool = bool(call_ctx.get("cancelled", false))
+	ModelJobs.clear_call(job)
+	if req.has("proposal"): job.request.proposal = req.proposal
+	if req.has("draft_id"): job.request.draft_id = req.draft_id
+	var req_notes := Array(req.get("notes", []))
+	var was_sole:bool = jobs.jobs.size() == 1 and pending.is_empty()
+	if was_cancelled and plan.has("error"):
+		var restore_prompt := str(job.prompt)
+		var was_rev:bool = job.revising
+		jobs.remove(int(job.id), live_reply)
+		if was_sole and not was_rev and input.text.strip_edges().is_empty():
+			input.text = restore_prompt
+		if not was_rev: _refresh(false)
+		else: _controls()
+		_notify("Request cancelled. Nothing changed." if was_sole or was_rev else "Stopped · " + job.label)
+		job.done.finished.emit(job)
+		return
+	var disk_err := db.check_disk()
+	if not disk_err.is_empty():
+		job.error = "Project changed on disk. Reload and try again."
+		if was_sole and not job.revising:
+			jobs.remove(int(job.id), live_reply)
+			_refresh(false)
+			_failure(job.error)
+		else:
+			job.status = "failed"
+			job.detail = job.error
+			_sync_jobs()
+		job.done.finished.emit(job)
+		return
+	if plan.has("error"):
+		job.error = str(plan.error)
+		if job.revising:
+			jobs.remove(int(job.id), live_reply)
+			_controls()
+			_failure(job.error)
+		elif was_sole:
+			var restore_prompt := str(job.prompt)
+			jobs.remove(int(job.id), live_reply)
+			if input.text.strip_edges().is_empty(): input.text = restore_prompt
+			_refresh(false)
+			_failure(job.error)
+		else:
+			job.status = "failed"
+			job.detail = job.error.get_slice("\n", 0)
+			_sync_jobs()
+			_notify("Job failed · " + job.label, RED)
+		job.done.finished.emit(job)
+		return
+	var all_notes:Array = job.clash_notes + notes + req_notes
+	if plan.get("ops") == []:
+		jobs.remove(int(job.id), live_reply)
+		if was_sole and not job.revising:
+			_refresh(false)
+			_model_finished(all_notes)
+		else:
+			_notify("Finished without changes · " + job.label, AMBER)
+		job.done.finished.emit(job)
+		return
+	job.ops = plan.ops
+	job.world = world
+	job.notes = all_notes
+	job.visual_review = visual_review
+	job.continued = continued
+	job.draft_id = draft_id
+	job.room_warnings = Array(plan.get("room_warnings", []))
+	# Fast O(k) clash check when another edit committed while this job ran.
+	if db.revision != job.base_revision:
+		var clashes := ModelJobs.find_clashes(job.ops, job.base_world, db.world)
+		if not clashes.is_empty():
+			if jobs.requeue_clash(job, clashes, db.world, db.revision):
+				_notify("Clash on %s · redoing %s on current state." % [", ".join(ModelJobs.clash_keys(clashes)), job.label], AMBER)
+				return
+	job.status = "ready"
+	if job.clash_versions.is_empty(): job.detail = "Ready"
+	job.live.detach_label()
+	if int(job.id) == jobs.watched_id:
+		jobs.watched_id = 0
+		var next_active := jobs.watched_job()
+		if not next_active.is_empty(): jobs.watch(int(next_active.id), live_reply)
+		elif is_instance_valid(live_reply):
+			live_reply.text = ""
+			live_reply.hide()
+	_sync_jobs()
+	if job.revising and is_same(job.previous_pending, pending):
+		_open_job_review(job)
+	elif jobs.jobs.size() == 1 and pending.is_empty() and input.text.strip_edges().is_empty():
+		_open_job_review(job)
+	else:
+		_notify("Ready to review · " + job.label, MINT)
+	job.done.finished.emit(job)
+
+func _open_job_review(job:Dictionary):
+	if job.is_empty() or job.status != "ready": return
+	var world:Dictionary = job.world
+	if db.revision != job.base_revision:
+		var clashes := ModelJobs.find_clashes(job.ops, job.base_world, db.world)
+		if not clashes.is_empty() and job.clash_versions.is_empty():
+			if jobs.requeue_clash(job, clashes, db.world, db.revision):
+				_notify("Clash on %s · redoing %s on current state." % [", ".join(ModelJobs.clash_keys(clashes)), job.label], AMBER)
+				return
+		# Replay once against the current world when the person opens Review.
+		var replayed := Store.apply(db.world, {"ops": job.ops})
+		if replayed.has("error"):
+			if job.clash_versions.is_empty():
+				if jobs.requeue_clash(job, clashes, db.world, db.revision, null, str(replayed.error)):
+					_notify("Clash replaying %s · redoing on current state." % job.label, AMBER)
+					return
+			_failure("\n".join(job.clash_versions if not job.clash_versions.is_empty() else [str(replayed.error)]))
+			return
+		world = replayed.world
+		job.world = world
+		job.base_world = db.world
+		job.base_revision = db.revision
+	var previous = job.previous_pending if job.revising else {}
+	var warnings:Array = job.room_warnings + job.clash_versions + job.notes
+	_propose({"ops": job.ops}, warnings, world, job.visual_review, job.draft_id)
+	if job.revising and is_same(previous, pending):
+		jobs.remove(int(job.id), live_reply)
+		return
+	if not pending.is_empty():
+		pending.prompt = job.prompt
+		if job.revising and _active_job_id != 0 and _active_job_id != int(job.id):
+			jobs.remove(_active_job_id, live_reply)
+		_active_job_id = int(job.id)
+		if not job.continued and job.request.has("proposal"):
+			pending.model_request = job.request
+		if job.revising:
+			for key in ["old_focus","old_zone","camera"]:
+				if previous.has(key): pending[key] = previous[key]
+			if previous.has("uncarried"): _carry()
+			if not previous.has("prompt"):
+				jobs.remove(int(job.id), live_reply)
+				_active_job_id = 0
+	_sync_jobs()
+
+func _stop_job(id:int):
+	jobs.cancel(id, model, live_reply)
+	_sync_jobs()
+
+func _discard_job(id:int):
+	if _active_job_id == id:
+		_discard()
+		return
+	var job := jobs.find(id)
+	if not job.is_empty() and not str(job.draft_id).is_empty():
+		DraftStore.finish(db.path, str(job.draft_id))
+	jobs.remove(id, live_reply)
+	_notify("Discarded · " + str(job.get("label", "job")))
+
+func _retry_job(id:int):
+	jobs.retry_failed(id, db.world, db.revision, null, live_reply)
+	_waiting()
+
+func _recheck_ready_clashes():
+	for job in jobs.jobs.duplicate():
+		if job.status != "ready": continue
+		if job.base_revision == db.revision: continue
+		var clashes := ModelJobs.find_clashes(job.ops, job.base_world, db.world)
+		if not clashes.is_empty():
+			if jobs.requeue_clash(job, clashes, db.world, db.revision):
+				_notify("Clash on %s · redoing %s on current state." % [", ".join(ModelJobs.clash_keys(clashes)), job.label], AMBER)
+			else:
+				_notify("Clashed twice on %s · open Review to decide." % job.label, AMBER)
 
 func _prepare_external(s:String,role:String):
 	if role == "auto":
@@ -1908,7 +2221,7 @@ func _review(offset:=0):
 	info.scroll_to_line(0)
 
 func _accept():
-	if pending.is_empty() or busy: return
+	if pending.is_empty() or _exclusive_busy or _revising_job(): return
 	if pending.summary.has("planning"):
 		var proposal=pending.summary.planning
 		if proposal.blocked:
@@ -1926,17 +2239,21 @@ func _accept():
 		return
 	DraftStore.finish(db.path,pending.summary.get("draft_id",""))
 	if pending.summary.has("game"): _input_mode=""
+	var finished_id := _active_job_id
+	_active_job_id = 0
 	pending = {}
-	input.clear()
+	if finished_id != 0: jobs.remove(finished_id, live_reply)
+	if finished_id == 0: input.clear()
 	if enter_after_apply:
 		enter_after_apply=false
 		if _enter_focus():return
 	_refresh(true)
+	_recheck_ready_clashes()
 	if recovered: _notify("Backup restored. Undo history cleared.",MINT)
 	else: _saved("Saved",description)
 
 func _discard():
-	if busy: return
+	if _exclusive_busy or _revising_job(): return
 	if not pending and _input_mode=="game":
 		_input_mode=""
 		_refresh()
@@ -1947,11 +2264,17 @@ func _discard():
 	if request_context:
 		_close_external()
 	var camera=pending.get("camera",[])
+	var restore_prompt := str(pending.get("prompt",""))
+	var finished_id := _active_job_id
+	_active_job_id = 0
 	if pending:
 		DraftStore.finish(db.path,pending.summary.get("draft_id",""))
 		focus = pending.old_focus
 		zone = pending.old_zone
 		pending = {}
+	if finished_id != 0: jobs.remove(finished_id, live_reply)
+	if not restore_prompt.is_empty() and input.text.strip_edges().is_empty():
+		input.text = restore_prompt
 	_refresh(true)
 	if camera:
 		stage.pivot=camera[0]
@@ -3007,7 +3330,7 @@ func _release_full():
 	zone=""
 
 func _enter_focus(source:String="")->bool:
-	if focused or pending or busy or request_context:return false
+	if focused or pending or busy or jobs.has_active() or request_context:return false
 	var candidate=FocusDesk.new()
 	candidate.host=self
 	var err=candidate.session.open(source if source else db.path,FocusDesk.preferences(db.path))

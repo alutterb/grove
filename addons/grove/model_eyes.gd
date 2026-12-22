@@ -576,10 +576,11 @@ var passes := 0
 var changes_after_pictures := PackedStringArray()
 var requested_views := []
 var on_event:Callable
+var call_ctx := {}
 var target_index := {}
 var world_for_shot:Callable
 
-func _init(p_model=null, initial_world:Dictionary={}, p_model_id:String="", p_live_preview:=Callable(), p_notify:=Callable(), p_cancelled:=Callable(), p_on_event:=Callable()):
+func _init(p_model=null, initial_world:Dictionary={}, p_model_id:String="", p_live_preview:=Callable(), p_notify:=Callable(), p_cancelled:=Callable(), p_on_event:=Callable(), p_call_ctx:Dictionary={}):
 	model = p_model
 	unreviewed_before = initial_world.duplicate(true)
 	model_id = p_model_id
@@ -587,10 +588,11 @@ func _init(p_model=null, initial_world:Dictionary={}, p_model_id:String="", p_li
 	notify = p_notify
 	cancelled = p_cancelled
 	on_event = p_on_event
+	call_ctx = p_call_ctx
 
 func _emit(event:Dictionary) -> void:
 	if on_event.is_valid(): on_event.call(event)
-	elif model and model.has_signal("visual_review_event"): model.visual_review_event.emit(event)
+	if model and model.has_signal("visual_review_event"): model.visual_review_event.emit(event)
 
 func _reset_unreviewed(draft:Dictionary) -> void:
 	unreviewed_before = draft.duplicate(true)
@@ -613,7 +615,7 @@ func _return_look_errors(errors:Array, prev_flight:Dictionary) -> Dictionary:
 	if problem not in notes: notes.append(problem)
 	_pending = prev_flight.merged({"prompt": "Grove sent no pictures for your view request: %s\n%s\nAsk for a corrected view, carry on with your edits, or return {} if nothing needs another look." % [problem, LOOK_GUIDE]}, true)
 	look_misses += 1
-	await model.Feedback.wait_retry(model, model.Feedback.retry_delay(look_misses - 1), "%d view requests in a row brought no pictures." % look_misses)
+	await model.Feedback.wait_retry(model, model.Feedback.retry_delay(look_misses - 1), "%d view requests in a row brought no pictures." % look_misses, call_ctx)
 	return {"action": "continue"}
 
 func attach_to_review(review:Dictionary) -> void:
@@ -796,6 +798,36 @@ func after_reply(cfg:Dictionary, draft:Dictionary, had_ops:bool, next_note:Strin
 func summary() -> Dictionary:
 	return {"pictures": total_pictures, "passes": passes, "inspected": inspected, "changes": Array(changes_after_pictures), "requested_views": requested_views.duplicate(), "note": note, "notes": notes.duplicate()}
 
+static func _visual_loop(model, cfg:Dictionary, eyes, initial_review:Dictionary, all_notes:Array, cancelled:Callable, call_opts:Dictionary, state:Dictionary, ask_next:Callable, apply_follow:Callable) -> void:
+	var lookup_prompt := str(initial_review.get("lookup_prompt", ""))
+	var lookup_state:Dictionary = initial_review.get("lookup_state", {}) if initial_review.get("lookup_state") is Dictionary else {}
+	var step:Dictionary = await eyes.after_reply(cfg, state.draft, true, "", "", initial_review.get("look"))
+	while step.action == "continue":
+		await model.get_tree().process_frame
+		if cancelled.is_valid() and cancelled.call():
+			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
+			break
+		var next_review := call_opts.duplicate()
+		if not lookup_prompt.is_empty(): next_review.lookup_prompt = lookup_prompt
+		if not lookup_state.is_empty(): next_review.lookup_state = lookup_state
+		eyes.attach_to_review(next_review)
+		var follow:Dictionary = await ask_next.call(next_review)
+		lookup_prompt = str(next_review.get("lookup_prompt", ""))
+		if next_review.get("lookup_state") is Dictionary: lookup_state = next_review.lookup_state
+		var stopped_cancel:bool = cancelled.is_valid() and cancelled.call()
+		if next_review.has("visual_error") or (not stopped_cancel and follow.has("error")):
+			eyes.handle_visual_error(str(next_review.get("visual_error", follow.get("error", ""))))
+			break
+		var had_ops:bool = not follow.get("ops", []).is_empty()
+		if had_ops and not apply_follow.call(follow, stopped_cancel):
+			break
+		if stopped_cancel:
+			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
+			break
+		all_notes.append_array(next_review.get("notes", []))
+		if next_review.get("stopped"): break
+		step = await eyes.after_reply(cfg, state.draft, had_ops, "", "", next_review.get("look"))
+
 static func run_specialist(model, request:Dictionary, base:Dictionary, target:Dictionary, role:String, model_id:String, live_preview:=Callable(), notify:=Callable(), cancelled:=Callable()) -> Dictionary:
 	var cfg = model._config(role)
 	if cfg.has("error"): return {"plan": cfg, "world": {}, "notes": [], "visual_review": {}}
@@ -808,52 +840,29 @@ static func run_specialist(model, request:Dictionary, base:Dictionary, target:Di
 	if applied.is_empty() or applied.has("error"):
 		return {"plan": applied if applied.has("error") else plan, "world": {}, "notes": all_notes, "visual_review": {}}
 
-	var all_ops:Array = plan.ops.duplicate()
-	var room_warnings:Array = Array(plan.get("room_warnings", []))
-	var draft:Dictionary = applied.world
-	var eyes = new(model, base, model_id, live_preview, notify, cancelled)
+	var state := {"all_ops": plan.ops.duplicate(), "room_warnings": Array(plan.get("room_warnings", [])), "draft": applied.world}
+	var call_opts := {"_call": request._call} if request.has("_call") else {}
+	var eyes = new(model, base, model_id, live_preview, notify, cancelled, call_opts.get("_call", {}).get("on_visual", Callable()), call_opts.get("_call", {}))
 	eyes.revision_note = str(request.get("note", ""))
-	eyes.record_ops(base, draft, plan.ops)
-	var lookup_prompt := str(review.get("lookup_prompt", ""))
-	var lookup_state:Dictionary = review.get("lookup_state", {}) if review.get("lookup_state") is Dictionary else {}
-	var step:Dictionary = await eyes.after_reply(cfg, draft, true, "", "", review.get("look"))
-	while step.action == "continue":
-		await model.get_tree().process_frame
-		if cancelled.is_valid() and cancelled.call():
-			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
-			break
-		var next_review := {}
-		if not lookup_prompt.is_empty(): next_review.lookup_prompt = lookup_prompt
-		if not lookup_state.is_empty(): next_review.lookup_state = lookup_state
-		eyes.attach_to_review(next_review)
-		var before_reply := draft
-		var follow:Dictionary = await model.request(request.text, draft, target, "auto", model_id, next_review)
-		lookup_prompt = str(next_review.get("lookup_prompt", ""))
-		if next_review.get("lookup_state") is Dictionary: lookup_state = next_review.lookup_state
-		var stopped_cancel:bool = cancelled.is_valid() and cancelled.call()
-		if next_review.has("visual_error") or (not stopped_cancel and follow.has("error")):
-			eyes.handle_visual_error(str(next_review.get("visual_error", follow.get("error", ""))))
-			break
-		var had_ops:bool = not follow.get("ops", []).is_empty()
-		if had_ops:
-			var next_applied = Store.apply(draft, follow)
-			if next_applied.has("error"):
-				if not stopped_cancel: eyes.handle_visual_error(str(next_applied.error))
-				break
-			all_ops.append_array(follow.ops)
-			room_warnings.append_array(follow.get("room_warnings", []))
-			draft = next_applied.world
-			eyes.record_ops(before_reply, draft, follow.ops)
-			request.proposal = JSON.stringify({"ops": all_ops}, "", true, true)
-		if stopped_cancel:
-			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
-			break
-		all_notes.append_array(next_review.get("notes", []))
-		if next_review.get("stopped"): break
-		step = await eyes.after_reply(cfg, draft, had_ops, "", "", next_review.get("look"))
-	var out_plan := {"ops": all_ops}
-	if not room_warnings.is_empty(): out_plan.room_warnings = room_warnings
-	return {"plan": out_plan, "world": draft, "notes": all_notes, "visual_review": eyes.summary()}
+	eyes.record_ops(base, state.draft, plan.ops)
+	var ask_next := func(next_review:Dictionary) -> Dictionary:
+		return await model.request(request.text, state.draft, target, "auto", model_id, next_review)
+	var apply_follow := func(follow:Dictionary, stopped_cancel:bool) -> bool:
+		var before_reply:Dictionary = state.draft
+		var next_applied = Store.apply(before_reply, follow)
+		if next_applied.has("error"):
+			if not stopped_cancel: eyes.handle_visual_error(str(next_applied.error))
+			return false
+		state.all_ops.append_array(follow.ops)
+		state.room_warnings.append_array(follow.get("room_warnings", []))
+		state.draft = next_applied.world
+		eyes.record_ops(before_reply, state.draft, follow.ops)
+		request.proposal = JSON.stringify({"ops": state.all_ops}, "", true, true)
+		return true
+	await _visual_loop(model, cfg, eyes, review, all_notes, cancelled, call_opts, state, ask_next, apply_follow)
+	var out_plan := {"ops": state.all_ops}
+	if not state.room_warnings.is_empty(): out_plan.room_warnings = state.room_warnings
+	return {"plan": out_plan, "world": state.draft, "notes": all_notes, "visual_review": eyes.summary()}
 
 static func _focused_ctx(lens, base_ctx:Dictionary, edits:Dictionary, selected_ref:String) -> Dictionary:
 	var FocusPlan = preload("res://addons/grove/focus_plan.gd")
@@ -872,8 +881,7 @@ static func _focused_ctx(lens, base_ctx:Dictionary, edits:Dictionary, selected_r
 
 static func run_focused(model, session, selected:String, request:Dictionary, model_id:String, live_preview:=Callable(), notify:=Callable(), cancelled:=Callable(), on_ctx:=Callable(), call_opts:Dictionary={}) -> Dictionary:
 	var FocusPlan = preload("res://addons/grove/focus_plan.gd")
-	var lens = session.lens
-	var ctx:Dictionary = FocusPlan.context(lens, selected)
+	var ctx:Dictionary = FocusPlan.context(session.lens, selected)
 	if ctx.has("error"): return {"proposal": ctx, "ops": [], "notes": [], "visual_review": {}}
 	var named:Dictionary = model.named_role(str(request.get("text", "")))
 	var cfg:Dictionary = model._config(named.role)
@@ -883,7 +891,9 @@ static func run_focused(model, session, selected:String, request:Dictionary, mod
 	review.merge(call_opts, true)
 	request.erase("notes")
 	review.preview = func(plan): return FocusPlan._preview(ctx, plan)
-	review.fetch = func(table, record, kept): return FocusPlan.full_record(table, record, kept, ctx)
+	review.fetch = func(table, record, kept):
+		var live := {"world": ctx.world, "focus": ctx.focus, "revision": session.lens.revision, "lens": session.lens}
+		return FocusPlan.full_record(table, record, kept, live)
 	var plan:Dictionary = await model.request(str(request.text), ctx.world, ctx.focus.merged({"single_object": true}), "auto", model_id, review)
 	review.erase("preview")
 	review.erase("fetch")
@@ -893,10 +903,10 @@ static func run_focused(model, session, selected:String, request:Dictionary, mod
 		return {"proposal": plan, "ops": [], "notes": all_notes, "visual_review": {}}
 	if plan.get("ops") == []:
 		return {"proposal": {"error": "\n".join([model.Feedback.FINISHED] + all_notes), "empty": true}, "ops": [], "notes": all_notes, "visual_review": {}}
-	var proposal:Dictionary = FocusPlan.propose(lens, selected, plan)
-	if proposal.has("error"):
-		return {"proposal": proposal, "ops": [], "notes": all_notes, "visual_review": {}}
 	var all_ops:Array = plan.ops.duplicate()
+	var proposal:Dictionary = FocusPlan.propose(session.lens, selected, plan)
+	if proposal.has("error"):
+		return {"proposal": proposal, "ops": all_ops, "notes": all_notes, "visual_review": {}}
 	var can_picture:bool = bool(model and model.get("visual_review")) and ((model.get("eyes_capture") is Callable and model.eyes_capture.is_valid()) or DisplayServer.get_name() != "headless")
 	if not can_picture:
 		return {"proposal": proposal, "ops": all_ops, "notes": all_notes, "visual_review": {}}
@@ -905,66 +915,46 @@ static func run_focused(model, session, selected:String, request:Dictionary, mod
 	var after_view:Dictionary = session.preview_for(proposal.edits, proposal.selected)
 	if before_view.has("error") or after_view.has("error"):
 		return {"proposal": proposal, "ops": all_ops, "notes": all_notes, "visual_review": {}}
-	var eyes := new(model, before_view.world, model_id, live_preview, notify, cancelled, call_opts.get("on_visual", Callable()))
+	var state := {"all_ops": all_ops, "proposal": proposal, "draft": after_view.world}
+	var eyes := new(model, before_view.world, model_id, live_preview, notify, cancelled, call_opts.get("_call", {}).get("on_visual", Callable()), call_opts.get("_call", {}))
 	eyes.revision_note = str(request.get("note", ""))
-	eyes.target_index = lens.world
-	var active_edits:Array = [proposal.edits, proposal.selected]
+	eyes.target_index = session.lens.world
 	eyes.world_for_shot = func(shot:Dictionary) -> Dictionary:
-		var view:Dictionary = session.preview_for(active_edits[0], active_edits[1], str(shot.target))
+		var view:Dictionary = session.preview_for(state.proposal.edits, state.proposal.selected, str(shot.target))
 		return {} if view.has("error") else view.world
-	var draft_world:Dictionary = after_view.world
-	eyes.record_ops(before_view.world, draft_world, plan.ops)
-	var lookup_prompt := str(review.get("lookup_prompt", ""))
-	var lookup_state:Dictionary = review.get("lookup_state", {}) if review.get("lookup_state") is Dictionary else {}
-	var step:Dictionary = await eyes.after_reply(cfg, draft_world, true, "", "", review.get("look"))
-	while step.action == "continue":
-		await model.get_tree().process_frame
-		if cancelled.is_valid() and cancelled.call():
-			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
-			break
-		var next_ctx := _focused_ctx(lens, ctx, proposal.edits, proposal.selected)
+	eyes.record_ops(before_view.world, state.draft, plan.ops)
+	var ask_next := func(next_review:Dictionary) -> Dictionary:
+		var fresh_ctx:Dictionary = FocusPlan.context(session.lens, selected)
+		var base_ctx:Dictionary = ctx if fresh_ctx.has("error") else fresh_ctx
+		var next_ctx := _focused_ctx(session.lens, base_ctx, state.proposal.edits, state.proposal.selected)
 		if on_ctx.is_valid(): on_ctx.call(next_ctx.world, next_ctx.focus)
-		var next_review := call_opts.duplicate()
-		if not lookup_prompt.is_empty(): next_review.lookup_prompt = lookup_prompt
-		if not lookup_state.is_empty(): next_review.lookup_state = lookup_state
-		eyes.attach_to_review(next_review)
 		next_review.preview = func(next_plan):
-			return FocusPlan._preview(ctx, {"ops": all_ops + next_plan.get("ops", [])})
+			return FocusPlan._preview(base_ctx, {"ops": state.all_ops + next_plan.get("ops", [])})
 		next_review.fetch = func(table, record, kept):
-			return FocusPlan.full_record(table, record, all_ops + kept, ctx)
-		var before_reply := draft_world
+			var live := {"world": base_ctx.world, "focus": base_ctx.focus, "revision": session.lens.revision, "lens": session.lens}
+			return FocusPlan.full_record(table, record, state.all_ops + kept, live)
 		var follow:Dictionary = await model.request(str(request.text), next_ctx.world, next_ctx.focus.merged({"single_object": true}), "auto", model_id, next_review)
 		next_review.erase("preview")
 		next_review.erase("fetch")
-		lookup_prompt = str(next_review.get("lookup_prompt", ""))
-		if next_review.get("lookup_state") is Dictionary: lookup_state = next_review.lookup_state
-		var stopped_cancel:bool = cancelled.is_valid() and cancelled.call()
-		if next_review.has("visual_error") or (not stopped_cancel and follow.has("error")):
-			eyes.handle_visual_error(str(next_review.get("visual_error", follow.get("error", ""))))
-			break
-		var had_ops:bool = not follow.get("ops", []).is_empty()
-		if had_ops:
-			var combined:Array = all_ops + follow.ops
-			var next_prop:Dictionary = FocusPlan.propose(lens, selected, {"ops": combined})
-			if next_prop.has("error"):
-				if not stopped_cancel and not next_prop.get("unchanged", false):
-					eyes.handle_visual_error(str(next_prop.error))
-				break
-			var next_view:Dictionary = session.preview_for(next_prop.edits, next_prop.selected)
-			if next_view.has("error"):
-				if not stopped_cancel: eyes.handle_visual_error(str(next_view.error))
-				break
-			all_ops = combined
-			proposal = next_prop
-			active_edits[0] = proposal.edits
-			active_edits[1] = proposal.selected
-			draft_world = next_view.world
-			eyes.record_ops(before_reply, draft_world, follow.ops)
-			request.proposal = JSON.stringify({"ops": all_ops}, "", true, true)
-		if stopped_cancel:
-			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
-			break
-		all_notes.append_array(next_review.get("notes", []))
-		if next_review.get("stopped"): break
-		step = await eyes.after_reply(cfg, draft_world, had_ops, "", "", next_review.get("look"))
-	return {"proposal": proposal, "ops": all_ops, "notes": all_notes, "visual_review": eyes.summary()}
+		return follow
+	var apply_follow := func(follow:Dictionary, stopped_cancel:bool) -> bool:
+		var before_reply:Dictionary = state.draft
+		var combined:Array = state.all_ops + follow.ops
+		var next_prop:Dictionary = FocusPlan.propose(session.lens, selected, {"ops": combined})
+		if next_prop.has("error"):
+			if not stopped_cancel and not next_prop.get("unchanged", false):
+				eyes.handle_visual_error(str(next_prop.error))
+			return false
+		var next_view:Dictionary = session.preview_for(next_prop.edits, next_prop.selected)
+		if next_view.has("error"):
+			if not stopped_cancel: eyes.handle_visual_error(str(next_view.error))
+			return false
+		state.all_ops = combined
+		state.proposal = next_prop
+		state.draft = next_view.world
+		eyes.target_index = session.lens.world
+		eyes.record_ops(before_reply, state.draft, follow.ops)
+		request.proposal = JSON.stringify({"ops": state.all_ops}, "", true, true)
+		return true
+	await _visual_loop(model, cfg, eyes, review, all_notes, cancelled, call_opts, state, ask_next, apply_follow)
+	return {"proposal": state.proposal, "ops": state.all_ops, "notes": all_notes, "visual_review": eyes.summary()}
