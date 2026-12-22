@@ -591,8 +591,7 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if res[1] != 200 or doc.data.has("error"):
 		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
 		var transient = (doc.data.get("retryable")==true) if url.begins_with(BRIDGE) else Feedback.is_transient_error(res[1])
-		var extra = {"refused":true} if doc.data.get("refused")==true else {}
-		return Store.retry_issue(err,extra) if transient else {"error":err}.merged(extra)
+		return Store.retry_issue(err) if transient else {"error":err}
 	return doc.data
 
 static func _installed(catalog:Dictionary,model:String) -> String:
@@ -644,9 +643,6 @@ func vision_capability(cfg:Dictionary,model_override:String) -> Dictionary:
 	model = _installed(catalog,model)
 	if model.is_empty():
 		return {"supported":false,"reason":"Select an installed local Ollama model."}
-	if vision_known and model_override.strip_edges() and (model == model_override.strip_edges() or model == model_override.strip_edges() + ":latest"):
-		if vision_supported: return {"supported":true,"reason":""}
-		return {"supported":false,"reason":"Ollama model %s does not report vision support." % model}
 	if not _ollama_vision_cache.has(model):
 		var show = await _http(OLLAMA+"/api/show",{"model":model})
 		var caps = show.get("capabilities")
@@ -789,6 +785,7 @@ static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,t
 		if plan.has("ops") and not RoomModel.wants(text,w,scope):
 			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		return structure_plan(plan,w,scope,text)
+	if plan.size()==1 and plan.get("ops") is Array: return plan
 	if role in Campaign.ROLES: return Campaign.compile(plan,w,scope,role)
 	if role in Production.TARGETS:
 		if role=="sculpting" and AssemblyModel.wants(text): return AssemblyModel.plan(plan,w,focus)
@@ -796,7 +793,6 @@ static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,t
 	if role=="simulation": return _sim_plan(plan,w,focus)
 	if compact and not plan.has("ops"):
 		return {"ops":[{"op":"patch","table":focus.table,"id":focus.id,"value":plan}]}
-	if plan.get("ops") is Array: return {"ops":plan.ops}
 	return {"error":"Expected a JSON object with an ops array."}
 
 

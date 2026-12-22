@@ -22,6 +22,7 @@ const MAX_AUTO_SHOTS := 6
 const MAX_LOOK_SHOTS := 4
 const EYE_HEIGHT := 1.64
 const POSE_TIME := 0.22
+const FINISH_WAIT_MS := 10000
 const VISUAL_TABLES := ["props", "actors", "enemies", "zones"]
 const VISUAL_WORLD_KEYS := ["theme", "spawn", "spawn_elevation", "textures", "simulation"]
 const ROOM_NORMALS := {"front": Vector3.BACK, "back": Vector3.FORWARD, "left": Vector3.LEFT, "right": Vector3.RIGHT}
@@ -200,7 +201,7 @@ static func parse_look_request(raw_look, world:Dictionary) -> Dictionary:
 			continue
 		var is_zone := target.begins_with("zones.")
 		var angle = entry.get("angle", "arrival" if is_zone else "three_quarter")
-		var lighting := "scene" if is_zone or str(entry.get("lighting", "")) == "scene" else "neutral"
+		var lighting := "scene" if is_zone else "neutral"
 		var valid := false
 		if angle is Array and angle.size() == 2 and (angle[0] is int or angle[0] is float) and (angle[1] is int or angle[1] is float):
 			angle = [float(angle[0]), clampf(float(angle[1]), -60.0, 85.0)]
@@ -217,7 +218,7 @@ static func parse_look_request(raw_look, world:Dictionary) -> Dictionary:
 	if items.size() > MAX_LOOK_SHOTS: errors.append("Grove took the first %d requested views." % MAX_LOOK_SHOTS)
 	return {"shots": shots, "errors": errors}
 
-static func format_visual_prompt(shots:Array, role:String, omitted:Array=[], look_errors:Array=[], is_checkpoint:bool=false, revision_note:String="") -> String:
+static func format_visual_prompt(shots:Array, omitted:Array=[], look_errors:Array=[], is_checkpoint:bool=false, revision_note:String="") -> String:
 	var lines := PackedStringArray([
 		"Visual checkpoint: pictures of your completed area(s) are attached." if is_checkpoint else "Visual review: pictures of your current preview are attached."
 	])
@@ -229,7 +230,7 @@ static func format_visual_prompt(shots:Array, role:String, omitted:Array=[], loo
 	if not look_errors.is_empty(): lines.append("View request note: " + " ".join(look_errors))
 	lines.append(LOOK_GUIDE)
 	lines.append("Include any fixes for what you see alongside your next build edits, or leave out fixes if the pictured area looks right." if is_checkpoint \
-		else "Return edits in the same JSON format if something related to the request needs fixing, request another view with look, or return %s if the preview looks right." % ('{"ops":[]}' if role == "general" else "{}"))
+		else "Return edits in the same JSON format if something related to the request needs fixing, request another view with look, or return {} if the preview looks right.")
 	return "\n".join(lines)
 
 static func _label_images(shots:Array, raw_images:Array) -> Array:
@@ -286,14 +287,11 @@ static func capture_shots(host:Node, world:Dictionary, shots:Array, cancelled:=C
 		var z := str(shot.zone) if playable.zones.has(str(shot.zone)) else str(playable.start)
 		if rendered_zone != z or stream_enabled:
 			capture_stage.render(world, z, {"table": shot.table, "id": shot.id} if shot.table != "zones" else {})
-			if ResourceLoader.exists("res://runtime/sculpt.gd"):
-				var sculpt = load("res://runtime/sculpt.gd")
-				if sculpt and sculpt.has_method("settle"): sculpt.settle()
 			capture_stage.ring.visible = false
 			capture_stage.gizmo.visible = false
 			rendered_zone = z
 			first_frame = true
-		var res := await _capture_one(host, capture_stage, vp, studio_rig, playable, shot, first_frame, start_objects)
+		var res := await _capture_one(host, capture_stage, vp, studio_rig, playable, shot, first_frame, start_objects, cancelled)
 		first_frame = false
 		if res.has("error"): errors.append(str(res.error))
 		else:
@@ -426,7 +424,7 @@ static func _arrival_point(playable:Dictionary, zone_id:String, extent:float) ->
 	var ground_y := float(elev) if elev != null else Terrain.height(playable.zones.get(zone_id, {}), xz, extent)
 	return Vector3(xz.x, ground_y + EYE_HEIGHT, xz.y)
 
-static func _capture_one(host:Node, capture_stage, vp:SubViewport, studio_rig:Dictionary, playable:Dictionary, shot:Dictionary, warmup:bool, start_objects:Dictionary) -> Dictionary:
+static func _capture_one(host:Node, capture_stage, vp:SubViewport, studio_rig:Dictionary, playable:Dictionary, shot:Dictionary, warmup:bool, start_objects:Dictionary, cancelled:Callable) -> Dictionary:
 	var cam:Camera3D = capture_stage.camera
 	var land:Node3D = capture_stage.land
 	if not is_instance_valid(land): return {"error": "Preview scene did not build for %s." % shot.target}
@@ -517,8 +515,13 @@ static func _capture_one(host:Node, capture_stage, vp:SubViewport, studio_rig:Di
 			var dirs := [(-b.z * 0.72 + b.x * 0.48 - b.y * 0.50).normalized(), (-b.z * 0.65 - b.x * 0.68 - b.y * 0.34).normalized(), (b.z * 0.78 - b.x * 0.32 - b.y * 0.54).normalized()]
 			for i in 3: studio_rig.lights[i].basis = Basis.looking_at(dirs[i], Vector3.UP)
 
+	var finish_deadline := Time.get_ticks_msec() + FINISH_WAIT_MS
+	while capture_stage.textures:
+		capture_stage.textures.tick(cam.position, {})
+		if capture_stage.textures.stats().pending == 0 or Time.get_ticks_msec() >= finish_deadline: break
+		if cancelled.is_valid() and cancelled.call(): break
+		await host.get_tree().process_frame
 	for _pass in (2 if warmup else 1):
-		if capture_stage.textures: capture_stage.textures.tick(cam.position, {})
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await host.get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -537,7 +540,6 @@ static func _capture_one(host:Node, capture_stage, vp:SubViewport, studio_rig:Di
 # Session state for one edit or whole-game build run.
 var model
 var model_id:String
-var role:String
 var revision_note := ""
 var live_preview:Callable
 var notify:Callable
@@ -549,6 +551,7 @@ var last_reply_zones := []
 var last_reply_visual := false
 var seen_states := {}
 var seen_looks := {}
+var look_misses := 0
 var pending_images := []
 var _pending := {}
 var _in_flight := {}
@@ -561,11 +564,10 @@ var passes := 0
 var changes_after_pictures := PackedStringArray()
 var requested_views := []
 
-func _init(p_model=null, initial_world:Dictionary={}, p_model_id:String="", p_role:String="general", p_live_preview:=Callable(), p_notify:=Callable(), p_cancelled:=Callable()):
+func _init(p_model=null, initial_world:Dictionary={}, p_model_id:String="", p_live_preview:=Callable(), p_notify:=Callable(), p_cancelled:=Callable()):
 	model = p_model
 	unreviewed_before = initial_world.duplicate(true)
 	model_id = p_model_id
-	role = p_role
 	live_preview = p_live_preview
 	notify = p_notify
 	cancelled = p_cancelled
@@ -573,20 +575,36 @@ func _init(p_model=null, initial_world:Dictionary={}, p_model_id:String="", p_ro
 func _emit(event:Dictionary) -> void:
 	if model and model.has_signal("visual_review_event"): model.visual_review_event.emit(event)
 
-func _reset_unreviewed(draft:Dictionary, clear_zones:bool=true) -> void:
+func _reset_unreviewed(draft:Dictionary) -> void:
 	unreviewed_before = draft.duplicate(true)
 	unreviewed_ops.clear()
-	if clear_zones: unreviewed_zones.clear()
+
+func _keep_omitted(zones:Array, omitted:Array) -> void:
+	for z in zones:
+		if "zones." + z not in omitted: unreviewed_zones.erase(z)
+
+func _mark_look_pictured(draft:Dictionary) -> void:
+	for img in pending_images:
+		if str(img.target).begins_with("zones."): unreviewed_zones.erase(str(img.target).get_slice(".", 1))
+		for z in unreviewed_zones.keys():
+			unreviewed_zones[z].erase(img.target)
+			if unreviewed_zones[z].is_empty(): unreviewed_zones.erase(z)
+	if unreviewed_zones.is_empty(): _reset_unreviewed(draft)
+
+func _return_look_errors(errors:Array, prev_flight:Dictionary) -> Dictionary:
+	var problem := " ".join(errors)
+	if problem not in notes: notes.append(problem)
+	_pending = prev_flight.merged({"prompt": "Grove sent no pictures for your view request: %s\n%s\nAsk for a corrected view, carry on with your edits, or return {} if nothing needs another look." % [problem, LOOK_GUIDE]}, true)
+	look_misses += 1
+	await model.Feedback.wait_retry(model, model.Feedback.retry_delay(look_misses - 1), "%d view requests in a row brought no pictures." % look_misses)
+	return {"action": "continue"}
 
 func attach_to_review(review:Dictionary) -> void:
-	if not pending_images.is_empty():
-		review.images = pending_images
-		review.visual_prompt = _pending.prompt
-		_in_flight = _pending
-	else:
-		review.erase("images")
-		review.erase("visual_prompt")
-		_in_flight = {}
+	review.erase("images")
+	review.erase("visual_prompt")
+	if not pending_images.is_empty(): review.images = pending_images
+	if not _pending.is_empty(): review.visual_prompt = _pending.prompt
+	_in_flight = _pending
 	pending_images = []
 	_pending = {}
 
@@ -595,8 +613,11 @@ func record_ops(before_reply:Dictionary, after_reply:Dictionary, ops:Array) -> v
 	last_reply_visual = reply_changes.has_visual
 	last_reply_zones = reply_changes.touched_zones.duplicate()
 	unreviewed_ops.append_array(ops)
-	for z in reply_changes.touched_zones: unreviewed_zones[z] = true
-	if _in_flight.is_empty() or ops.is_empty(): return
+	for t in VISUAL_TABLES:
+		for id in reply_changes[t]:
+			var z := str(id) if t == "zones" else str(after_reply[t][id].get("zone", after_reply.get("start", "main")))
+			if z in reply_changes.touched_zones: unreviewed_zones.get_or_add(z, {})[t + "." + id] = true
+	if not _in_flight.has("zones") or ops.is_empty(): return
 	var attributed := ops
 	if _in_flight.get("checkpoint", false):
 		var pzones:Dictionary = _in_flight.get("zones", {})
@@ -649,11 +670,12 @@ func _capture_and_queue(cfg:Dictionary, draft:Dictionary, shots:Array, omitted:A
 		return false
 	var active_shots:Array = captured.shots
 	passes += 1
+	look_misses = 0
 	total_pictures += captured.images.size()
 	pending_images = captured.images
 	var pzones := {}
 	for s in active_shots: pzones[str(s.zone)] = true
-	_pending = {"prompt": format_visual_prompt(active_shots, role, omitted, look_errors, is_checkpoint, revision_note), "checkpoint": is_checkpoint, "zones": pzones}
+	_pending = {"prompt": format_visual_prompt(active_shots, omitted, look_errors + captured.errors, is_checkpoint, revision_note), "checkpoint": is_checkpoint, "zones": pzones}
 	_emit({"kind": "sent", "count": captured.images.size(), "total": total_pictures, "passes": passes, "views": active_shots.map(func(s): return "%s (%s)" % [s.target, s.angle_desc]), "requested": requested_desc})
 	return true
 
@@ -665,23 +687,25 @@ func after_reply(cfg:Dictionary, draft:Dictionary, had_ops:bool, next_note:Strin
 	var prev_flight := _in_flight
 	_in_flight = {}
 
+	if had_visual: look_misses = 0
+
+	var look_errors := []
 	if raw_look != null:
-		var parsed := parse_look_request(raw_look, draft)
 		var fallback := "done" if next_note.is_empty() else "continue"
-		if parsed.shots.is_empty():
-			if not parsed.errors.is_empty(): notes.append(" ".join(parsed.errors))
-			return {"action": fallback}
+		if not await _check_ready(cfg): return {"action": fallback}
+		var parsed := parse_look_request(raw_look, draft)
+		look_errors = parsed.errors
 		var sig := visual_fingerprint(draft) + "|" + JSON.stringify(parsed.shots.map(func(s): return [s.target, s.angle, s.lighting]), "", true, true)
-		if not had_visual and seen_looks.has(sig):
-			notes.append("Visual review stopped: the model asked for the same view again without changes.")
-			return {"action": fallback}
-		seen_looks[sig] = true
 		var desc := ", ".join(parsed.shots.map(func(s): return "%s (%s)" % [s.target, s.angle_desc]))
-		requested_views.append(desc)
-		if not await _capture_and_queue(cfg, draft, parsed.shots, [], parsed.errors, not next_note.is_empty(), desc):
-			return {"action": fallback}
-		if had_visual: _reset_unreviewed(draft)
-		return {"action": "continue"}
+		if not parsed.shots.is_empty() and (had_visual or not seen_looks.has(sig)):
+			seen_looks[sig] = true
+			requested_views.append(desc)
+			if not await _capture_and_queue(cfg, draft, parsed.shots, [], look_errors, not next_note.is_empty(), desc):
+				return {"action": fallback}
+			_mark_look_pictured(draft)
+			return {"action": "continue"}
+		if not parsed.shots.is_empty(): look_errors.append("You already saw %s and nothing visible has changed since." % desc)
+		if not look_errors.is_empty() and not had_visual: return await _return_look_errors(look_errors, prev_flight)
 
 	if not next_note.is_empty():
 		if unreviewed_zones.size() >= 2 and not last_reply_zones.is_empty():
@@ -689,21 +713,23 @@ func after_reply(cfg:Dictionary, draft:Dictionary, had_ops:bool, next_note:Strin
 			finished.sort()
 			if not finished.is_empty():
 				var planned := _plan_zones(draft, finished)
-				if await _capture_and_queue(cfg, draft, planned.shots, planned.omitted, [], true):
-					for z in finished: unreviewed_zones.erase(z)
-					_reset_unreviewed(draft, false)
+				if await _capture_and_queue(cfg, draft, planned.shots, planned.omitted, look_errors, true):
+					_keep_omitted(finished, planned.omitted)
+					_reset_unreviewed(draft)
+		if not look_errors.is_empty() and pending_images.is_empty() and vision_ok: return await _return_look_errors(look_errors, prev_flight)
 		return {"action": "continue"}
 
 	var extra_zones := unreviewed_zones.keys().filter(func(z): return draft.get("zones", {}).has(z))
 	extra_zones.sort()
 	var pending_changes := analyze_changes(unreviewed_before, draft, unreviewed_ops)
-	var unpictured := extra_zones.filter(func(z): return z not in pending_changes.zones and z not in pending_changes.touched_zones)
+	var unpictured := extra_zones.filter(func(z): return z not in pending_changes.zones and unreviewed_zones[z].keys().any(func(tag): return tag.get_slice(".", 1) not in pending_changes[tag.get_slice(".", 0)]))
 	var done_without_edits:bool = not prev_flight.is_empty() and not prev_flight.get("checkpoint", false) and not had_visual and extra_zones.is_empty()
 	if done_without_edits or (not pending_changes.has_visual and unpictured.is_empty()):
+		if not look_errors.is_empty(): return await _return_look_errors(look_errors, prev_flight)
 		if not prev_flight.is_empty() and total_pictures > 0 and changes_after_pictures.is_empty():
 			_emit({"kind": "done", "total": total_pictures, "passes": passes, "changed": false})
 		return {"action": "done"}
-	var state_hash := visual_fingerprint(draft)
+	var state_hash := visual_fingerprint(draft) + "|" + ",".join(extra_zones)
 	if seen_states.has(state_hash):
 		var repeat_msg := "Visual review stopped: the preview returned to an earlier state."
 		notes.append(repeat_msg)
@@ -712,7 +738,8 @@ func after_reply(cfg:Dictionary, draft:Dictionary, had_ops:bool, next_note:Strin
 	seen_states[state_hash] = true
 	if pending_changes.has_visual and not unpictured.is_empty(): pending_changes.zones.append_array(unpictured)
 	var planned:Dictionary = _plan_zones(draft, unpictured) if not pending_changes.has_visual else plan_shots(draft, pending_changes)
-	if await _capture_and_queue(cfg, draft, planned.shots, planned.omitted, [], false):
+	if await _capture_and_queue(cfg, draft, planned.shots, planned.omitted, look_errors, false):
+		_keep_omitted(unreviewed_zones.keys(), planned.omitted)
 		_reset_unreviewed(draft)
 		return {"action": "continue"}
 	return {"action": "done"}
@@ -735,7 +762,7 @@ static func run_specialist(model, request:Dictionary, base:Dictionary, target:Di
 	var all_ops:Array = plan.ops.duplicate()
 	var room_warnings:Array = Array(plan.get("room_warnings", []))
 	var draft:Dictionary = applied.world
-	var eyes = new(model, base, model_id, role, live_preview, notify, cancelled)
+	var eyes = new(model, base, model_id, live_preview, notify, cancelled)
 	eyes.revision_note = str(request.get("note", ""))
 	eyes.record_ops(base, draft, plan.ops)
 	var step:Dictionary = await eyes.after_reply(cfg, draft, true, "", "", review.get("look"))
@@ -762,7 +789,7 @@ static func run_specialist(model, request:Dictionary, base:Dictionary, target:Di
 			room_warnings.append_array(follow.get("room_warnings", []))
 			draft = next_applied.world
 			eyes.record_ops(before_reply, draft, follow.ops)
-			if next_review.has("proposal"): request.proposal = next_review.proposal
+			request.proposal = JSON.stringify({"ops": all_ops}, "", true, true)
 		if stopped_cancel:
 			all_notes.append("Cancelled during visual review. Grove kept the last good preview.")
 			break

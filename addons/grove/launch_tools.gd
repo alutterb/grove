@@ -286,12 +286,7 @@ func _test():
 				if kind==4 and item is String and item.to_lower().ends_with(".gguf"):id=item
 				if not id:continue
 				var row={"slug":id,"label":id}
-				if kind==3:
-					var show=await host.model._http(host.Model.OLLAMA+"/api/show",{"model":id})
-					row.merge(_ollama_efforts(show))
-					row.vision=_ollama_vision(show)
-				elif kind==4:
-					row.vision=false
+				if kind==3:row.merge(_ollama_efforts(await host.model._http(host.Model.OLLAMA+"/api/show",{"model":id})))
 				models.append(row)
 	if not is_inside_tree():return
 	_working(false)
@@ -314,12 +309,6 @@ static func _ollama_efforts(show:Dictionary)->Dictionary:
 	var levels=thinking.values.filter(func(value):return value is String)
 	if not thinking.get("default") in levels:return {}
 	return {"efforts":levels,"effort":thinking.default}
-
-# Ollama's /api/show lists "vision" in capabilities for multimodal models
-# (https://docs.ollama.com/api/show).
-static func _ollama_vision(show:Dictionary)->bool:
-	var caps=show.get("capabilities")
-	return caps is Array and "vision" in caps
 
 func _try_model():
 	if pending or not account.allowed() or not sample_btn or sample_btn.disabled:return

@@ -63,7 +63,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var streak = 0
 	var reported = {}
 	var cfg = Model._config("general")
-	var eyes = Eyes.new(model,draft,model_id,"general",live_preview,notify,cancelled)
+	var eyes = Eyes.new(model,draft,model_id,live_preview,notify,cancelled)
 	eyes.revision_note = str(request.get("note",""))
 	var play = Graph.Playable.world(draft)
 	for item in Graph.Playable.ignored(draft,play) + Model.Feedback._script_issues(play): reported[item.key + "\n" + item.message] = true
@@ -127,7 +127,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			streak = int(review.get("streak",streak))
 		if review.get("stopped"): break
 		if review.get("next") is String: note=review.next.strip_edges()
-		elif not feedback: note=""
+		elif not feedback and not review.get("unfinished"): note=""
 		var step = await eyes.after_reply(cfg,draft,had_ops,note,feedback,review.get("look"))
 		if cancelled.is_valid() and cancelled.call():
 			if operations: repairs.append("Cancelled during visual review. Grove kept the last good preview.")

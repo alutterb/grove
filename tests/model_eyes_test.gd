@@ -338,6 +338,23 @@ func test_model_look_request():
 	check(screen.pending.world.props.lamp.yaw == 180, "Model fix after requested view kept in preview")
 	screen._discard()
 
+	# A mistyped target goes back to the model, with pictures of any fix beside it.
+	transport.calls.clear()
+	captured_batches.clear()
+	transport.play([
+		{"ops": [{"op": "patch", "table": "props", "id": "lamp", "value": {"yaw": 90}}]},
+		{"ops": [{"op": "patch", "table": "props", "id": "lamp", "value": {"yaw": 45}}], "look": {"target": "props.lampp"}},
+		{"look": {"target": "props.lampp"}},
+		{}
+	])
+	screen._select("props", "lamp")
+	screen.input.text = "Turn the lamp around."
+	await screen._submit()
+	check(transport.calls.size() == 4 and captured_batches.size() == 2, "A bad look request neither ends the review nor skips the changed preview")
+	check("props.lampp" in transport.calls[2].body.prompt and transport.calls[2].body.get("images", []).size() == 4, "Look error accompanies pictures of the fix")
+	check("props.lampp" in transport.calls[3].body.prompt and not transport.calls[3].body.has("images"), "Look error alone goes back to the model")
+	screen._discard()
+
 
 func test_repeat_state_and_non_visual():
 	screen._set_ai("claude", "claude-opus-5-5", "medium", true, true)
@@ -379,6 +396,18 @@ func test_specialist_and_acting():
 	await screen._submit()
 	check(transport.calls.size() == 3 and captured_batches.size() == 2, "Visual specialist runs look-fix-done loop")
 	check(screen.pending.world.props.lamp.texture == "rust" and screen.pending.world.props.lamp.color == "#b4653c", "Specialist visual fix merged into preview")
+	var proposal := Store.parse(screen.pending.model_request.proposal)
+	check(Store.apply(screen.db.world, proposal).world.props.lamp == screen.pending.world.props.lamp, "Revise starts from every edit in the preview")
+	screen._discard()
+
+	# An empty object ends the picture review for a role that otherwise needs ops.
+	transport.calls.clear()
+	captured_batches.clear()
+	transport.play([{"ops": [{"op": "patch", "table": "props", "id": "lamp", "value": {"scale": 1.4}}]}, {}])
+	screen._select("props", "lamp")
+	screen.input.text = "@level Make it bigger."
+	await screen._submit()
+	check(transport.calls.size() == 2 and not "Expected a JSON object" in screen.info.get_parsed_text(), "{} means the preview looks right for @level")
 	screen._discard()
 
 	# Non-visual specialist (@writing) skips pictures.
@@ -424,6 +453,29 @@ func test_whole_game_checkpoints():
 	check(transport.calls[3].body.get("images", []).size() == 2 and "zones.main" in transport.calls[3].body.images[0].label, "Zone handoff sends main arrival + overview checkpoint")
 	check(transport.calls[4].body.get("images", []).size() == 2 and "zones.harbor" in transport.calls[4].body.images[0].label, "End of build sends remaining unreviewed harbor arrival + overview")
 	check("VISUAL REVIEW" in screen.info.get_parsed_text() and "Sent 4 pictures across 2 passes" in screen.info.get_parsed_text(), "Whole-game review reports checkpoint pictures")
+	screen._discard()
+
+	# A view of one object leaves the unpictured zone pending, and {} at a checkpoint keeps building.
+	transport.calls.clear()
+	captured_batches.clear()
+	transport.play([
+		{"next": "Build harbor.", "ops": [
+			{"op": "put", "table": "props", "id": "pier_lamp", "value": {"name": "Pier Lamp", "zone": "main", "kind": "lantern", "pos": [0, -3]}}
+		]},
+		{"next": "Finish harbor.", "ops": [
+			{"op": "put", "table": "zones", "id": "harbor", "value": {"name": "Harbor", "style": "industrial"}}
+		]},
+		{"next": "Finish harbor.", "look": {"target": "props.pier_lamp"}, "ops": [
+			{"op": "put", "table": "props", "id": "crane", "value": {"name": "Crane", "zone": "harbor", "kind": "tower", "pos": [0, -6]}}
+		]},
+		{},
+		{"ops": []},
+		{}
+	])
+	screen.input.text = "A small harbor town."
+	await screen._submit()
+	check(transport.calls.size() == 6 and "Finish harbor." in str(transport.calls[4].body.get("prompt", "")), "{} at a checkpoint keeps the note on what is left")
+	check(transport.calls.size() == 6 and transport.calls[5].body.get("images", []).size() == 2 and "zones.harbor" in transport.calls[5].body.images[0].label, "End of build still pictures harbor after a view of main")
 	screen._discard()
 	screen._reset_input_mode()
 
