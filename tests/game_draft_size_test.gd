@@ -174,6 +174,7 @@ func continue_game(w:Dictionary):
 		"First reply sees the complete selection and nearby records")
 	check(["enemies","scrap_king","Scrap king"] in first.other_ids and ["enemies","scrap_king",w.enemies.scrap_king] not in first.relevant_records,
 		"First reply indexes a distant record by name and ID")
+	check(Model.OMITTED in replies.prompts[0] and Model.OMITTED not in replies.prompts[1],"Only a prompt with omitted records explains how to see them")
 	check("Grove built-ins:" in replies.prompts[0] and "Grove built-ins:" in replies.prompts[1],"Both replies retain the build guide")
 	var game = result.world
 	check(game.props.dial.kind=="astrolabe" and game.props.dial.texture=="pearl","Keep the unlisted kind and texture")
@@ -194,10 +195,18 @@ func continue_game(w:Dictionary):
 	var unselected = project_context(replies.prompts[0])
 	check(unselected.focus=={} and unselected.other_ids.is_empty() and unselected.relevant_records==context.relevant_records,
 		"A first prompt without a selection carries all full records")
+	check(Model.OMITTED not in replies.prompts[0],"A prompt with complete records has no omission note")
+	replies = Replies.new([{"ops":[],"next":"Read every enemy first."},{"ops":[]}])
+	model._transport = replies
+	await GameDraft.extend("Double every health value.",game,focus,model,"sizes.gguf",{})
+	if not check(replies.prompts.size()==2,"An empty reply with next continues"): return
+	check(Model.OMITTED in replies.prompts[0] and Model.OMITTED not in replies.prompts[1],"The omission note ends once records are complete")
+	var full = project_context(replies.prompts[1])
+	check(full.other_ids.is_empty() and full.relevant_records==context.relevant_records,"An empty reply with next is followed by every full record")
 
 func project_context(prompt:String) -> Dictionary:
 	var data = prompt.get_slice("Project data (relevant_records are [table,id,value]): ",1)
-	return Store.parse(data.get_slice("\nRequest: ",0))
+	return Store.parse(data.get_slice("\n",0))
 
 func options(prompt:String):
 	const Graph = Store.Graph

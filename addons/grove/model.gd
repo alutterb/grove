@@ -203,6 +203,8 @@ static func _grants(cfg:Dictionary) -> String:
 		else: labels.append("patch " + JSON.stringify(FIELDS[p]))
 	return ", ".join(labels)
 
+const OMITTED = "other_ids lists the remaining records by table, ID and name, and a reply with next, even with no edits, is followed by every record in full."
+
 static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 	var focus = _target(w,scope,"general")
 	var zone = w.get("start","")
@@ -256,7 +258,9 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 		for key in ["saves","localization","spawn_elevation","builds","simulation"]:
 			if w.has(key): context[key]=w[key]
 	if w.has("lore"): context.facts=Lore.context(w,text,scope)
-	return JSON.stringify(context,"",true,build)
+	var data = JSON.stringify(context,"",true,build)
+	if build and context.other_ids: data+="\n"+OMITTED
+	return data
 
 
 # Both local and pasted plans use the same command compiler. Return ordinary
