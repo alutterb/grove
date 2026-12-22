@@ -37,6 +37,7 @@ static func _diff(a,b,path:String,record:String,colors:Dictionary,out:Array):
 			if k=="color" and a[k] is String and colors.has(a[k]) and _same_val(b.get(k),colors[a[k]]): continue
 			var p="%s.%s"%[path,k] if path else str(k)
 			if not b.has(k):
+				if k=="texture" and _same_val(a[k],""): continue
 				var msg="%s mesh (%s) is ignored, so the game draws it as a plain cube."%[record,_brief(a[k])] if k=="mesh" and record.begins_with("props.") else "%s (%s) is ignored in play."%[p,_brief(a[k])]
 				out.append({"key":p,"record":record,"message":msg})
 			elif not _same_val(a[k],b[k]):

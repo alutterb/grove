@@ -89,7 +89,8 @@ func mixed():
 	check(report.kept==[ITEM,TITLE] and report.problems.size()==bad.size(),"Only completed edits count")
 	for i in bad.size():
 		var issue=report.problems[i]
-		check(issue.edit==Store.parse(JSON.stringify({"edit":bad[i]})).edit and issue.message!="" and issue.message in str(live) and issue.message in str(result.notes),"Report original edit and message "+str(i))
+		check(issue.edit==Store.parse(JSON.stringify({"edit":bad[i]})).edit and issue.message!="","Model receives rejected edit and message "+str(i))
+		check(live[i]==issue.message and result.notes[i]==issue.message,"Review and live feedback show the message alone "+str(i))
 	check(Store.apply(w,result.plan).world==result.world,"Proposal replays")
 	var unlock={"op":"patch","table":"props","id":"sign","value":{"mesh":{"profile":"atelier","locked":false}}}
 	bot.answers=[{"ops":[unlock]}]
@@ -380,3 +381,9 @@ func ignored_feedback():
 	check(built.has("world") and built.game.replies==2 and not bot.answers and built.world.props.shelf.kind=="box","Model can fix reported items in its follow-up")
 	bot.answers=[{"ops":[ITEM],"next":"More"},{"ops":[FIX]}]
 	check((await Draft.extend("Plant",w,{},bot,"",{})).continued,"A continued change has no Revise")
+	w.props.sign.texture="plasma"
+	var clear = {"op":"patch","table":"props","id":"sign","value":{"texture":""}}
+	bot.answers=[{"ops":[clear]}]
+	var cleared = await Draft.extend("Clear the sign texture.",w,SIGN,bot,"",{})
+	check(cleared.get("world",{}).get("props",{}).get("sign",{}).get("texture") == "" and cleared.get("notes")==[],
+		"Clearing an ignored texture previews without a warning or correction")
