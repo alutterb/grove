@@ -408,6 +408,7 @@ func test_specialist_and_acting():
 	screen.input.text = "@level Make it bigger."
 	await screen._submit()
 	check(transport.calls.size() == 2 and not "Expected a JSON object" in screen.info.get_parsed_text(), "{} means the preview looks right for @level")
+	check("No further changes needed" in screen.info.get_parsed_text(), "Side pane reports a finished review without changes")
 	screen._discard()
 
 	# Revise after a picture fix accepts the room's saved ops proposal.
@@ -577,6 +578,7 @@ func test_providers_and_graceful_fallback():
 	await screen._submit()
 	check(screen.pending and screen.pending.world.props.lamp.scale == 1.7, "Refused image review never fails run and keeps built preview")
 	check("Visual review skipped" in screen.info.get_parsed_text(), "Refused image review explained cleanly")
+	check(not "No further changes needed" in screen.info.get_parsed_text(), "Refused pictures are not reported as inspected")
 	screen._discard()
 
 
@@ -597,4 +599,5 @@ func test_cancel_keeps_last_good_preview():
 	await screen._submit()
 	screen.model.visual_review_event.disconnect(cancel_on_pic)
 	check(screen.pending and screen.pending.world.props.lamp.scale == 1.9, "Cancel during visual review keeps the last good preview")
+	check(not "No further changes needed" in screen.info.get_parsed_text(), "A cancelled review is not reported as inspected")
 	screen._discard()

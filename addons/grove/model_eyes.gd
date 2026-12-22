@@ -560,6 +560,7 @@ var vision_ok := true
 var note := ""
 var notes := []
 var total_pictures := 0
+var inspected := false
 var passes := 0
 var changes_after_pictures := PackedStringArray()
 var requested_views := []
@@ -672,6 +673,7 @@ func _capture_and_queue(cfg:Dictionary, draft:Dictionary, shots:Array, omitted:A
 	passes += 1
 	look_misses = 0
 	total_pictures += captured.images.size()
+	inspected = false
 	pending_images = captured.images
 	var pzones := {}
 	for s in active_shots: pzones[str(s.zone)] = true
@@ -726,6 +728,7 @@ func after_reply(cfg:Dictionary, draft:Dictionary, had_ops:bool, next_note:Strin
 	var done_without_edits:bool = not prev_flight.is_empty() and not prev_flight.get("checkpoint", false) and not had_visual and extra_zones.is_empty()
 	if done_without_edits or (not pending_changes.has_visual and unpictured.is_empty()):
 		if not look_errors.is_empty(): return await _return_look_errors(look_errors, prev_flight)
+		inspected = vision_ok
 		if not prev_flight.is_empty() and total_pictures > 0 and changes_after_pictures.is_empty():
 			_emit({"kind": "done", "total": total_pictures, "passes": passes, "changed": false})
 		return {"action": "done"}
@@ -745,7 +748,7 @@ func after_reply(cfg:Dictionary, draft:Dictionary, had_ops:bool, next_note:Strin
 	return {"action": "done"}
 
 func summary() -> Dictionary:
-	return {"pictures": total_pictures, "passes": passes, "changes": Array(changes_after_pictures), "requested_views": requested_views.duplicate(), "note": note, "notes": notes.duplicate()}
+	return {"pictures": total_pictures, "passes": passes, "inspected": inspected, "changes": Array(changes_after_pictures), "requested_views": requested_views.duplicate(), "note": note, "notes": notes.duplicate()}
 
 static func run_specialist(model, request:Dictionary, base:Dictionary, target:Dictionary, role:String, model_id:String, live_preview:=Callable(), notify:=Callable(), cancelled:=Callable()) -> Dictionary:
 	var cfg = model._config(role)

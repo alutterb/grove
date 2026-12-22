@@ -1629,7 +1629,7 @@ func _review_visual(vr:Dictionary):
 		if not changes.is_empty():
 			_text("Changed after seeing pictures:",SOFT,13)
 			for line in changes: _text("• "+str(line),TEXT,13)
-		else:
+		elif vr.get("inspected",false):
 			_text("No further changes needed after inspecting the preview.",SOFT,13)
 	for msg in vr_notes:
 		if str(msg): _text(str(msg),AMBER,13)
