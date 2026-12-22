@@ -795,7 +795,9 @@ func test_review_keeps_other_work():
 	var a2 := int(screen.jobs.jobs[-1].id)
 	check(a2 != b and await wait_entries(transport, 3), "Revision A2 in flight")
 	check(screen.jobs.find(a2).target == {"table": "props", "id": "lantern"}, "Revision keeps the record its source job edited")
+	check(screen.apply_btn.disabled and screen.dismiss_btn.disabled, "A stays locked while its own revision runs")
 	screen._open_job_review(screen.jobs.find(b))
+	check(not screen.apply_btn.disabled and not screen.dismiss_btn.disabled, "B can be applied or discarded while A's revision runs")
 	answer(transport.entries[2], "props", "lantern", {"color": "#880000"})
 	check(await wait_job_status(screen.jobs, a2, ["ready"]), "A2 waits while B is under review")
 	screen._open_job_review(screen.jobs.find(a2))
@@ -917,8 +919,29 @@ func test_focused_review_create_and_preview():
 	check(await wait_job_status(f.jobs, a2, ["ready"]), "Focused revision waits")
 	f._open_job_review(f.jobs.find(a2))
 	check(f.jobs.find(a).is_empty() and f.jobs.find(b).get("status", "") == "ready", "Focused revision replaces only the job it revised")
-	f._discard()
+
+	# Discard stops only the revision of the preview on screen.
+	request = f.session.pending.model_request.merged({"note": "Darker still."}, true)
+	f._run(request.text, 1, request)
+	var a3 := int(f.jobs.jobs[-1].id)
+	check(await wait_entries(transport, 4) and f.commit.disabled, "Focused preview locks while its own revision runs")
+	f._open_job_review(f.jobs.find(b))
+	check(not f.commit.disabled, "Focused B can be applied while another revision runs")
 	f._discard_job(b)
+	check(f.session.pending.is_empty() and f.jobs.find(b).is_empty(), "Discard removes the preview on screen")
+	check(f.jobs.find(a3).get("status", "") == "running" and not transport.entries[3].handle.cancelled, "Discarding B leaves A's revision running")
+	f.input.text = "Typing"
+	answer(transport.entries[3], "props", "lantern", {"color": "#440000"})
+	check(await wait_job_status(f.jobs, a3, ["ready"]), "A's revision finishes after B is discarded")
+	f._open_job_review(f.jobs.find(a3))
+	request = f.session.pending.model_request.merged({"note": "Lighter."}, true)
+	f._run(request.text, 1, request)
+	var a4 := int(f.jobs.jobs[-1].id)
+	check(await wait_entries(transport, 5), "Second focused revision in flight")
+	var shown = f.session.pending
+	f._discard()
+	check(await wait_job_status(f.jobs, a4, ["removed"]) and is_same(f.session.pending, shown), "Discard stops the preview's own revision and keeps the preview")
+	f._discard()
 
 	# Live previews stay off other views and leave the stage when the job ends.
 	screen._set_ai("claude", "claude-opus-5-5", "medium", true, true)

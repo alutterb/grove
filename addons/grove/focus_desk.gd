@@ -296,7 +296,7 @@ func _on_model_thinking(delta:String):
 		wj.live.add_thinking(delta)
 
 func _revising_job() -> bool:
-	return not session.pending.is_empty() and jobs.jobs.any(func(j): return j.revising and j.status in ["queued","running"])
+	return not jobs.revising_for(session.pending).is_empty()
 
 func _tick_jobs():
 	if not jobs.has_active():
@@ -894,11 +894,10 @@ func _discard():
 		var wj := jobs.watched_job()
 		if not wj.is_empty(): _stop_job(int(wj.id))
 		return
-	if _revising_job():
-		for j in jobs.jobs:
-			if j.revising and j.status in ["queued","running"]:
-				_stop_job(int(j.id))
-				return
+	var own_revision := jobs.revising_for(session.pending)
+	if not own_revision.is_empty():
+		_stop_job(int(own_revision.id))
+		return
 	if source:
 		host._exit_focus(true)
 		return

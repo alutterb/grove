@@ -719,7 +719,7 @@ func _on_visual_event(event:Dictionary):
 		live_stream.visual_event(event)
 
 func _revising_job() -> bool:
-	return not pending.is_empty() and jobs.jobs.any(func(j): return j.revising and j.status in ["queued","running"])
+	return not jobs.revising_for(pending).is_empty()
 
 func _sync_jobs():
 	busy = _exclusive_busy or jobs.has_active()

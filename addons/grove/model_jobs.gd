@@ -281,6 +281,12 @@ func ready_count() -> int:
 func has_active() -> bool:
 	return active_count() > 0
 
+func revising_for(current_pending:Dictionary) -> Dictionary:
+	if current_pending.is_empty(): return {}
+	for job in jobs:
+		if job.status in ["queued", "running"] and is_same(job.previous_pending, current_pending): return job
+	return {}
+
 func watched_job() -> Dictionary:
 	var job := find(watched_id)
 	if not job.is_empty(): return job
