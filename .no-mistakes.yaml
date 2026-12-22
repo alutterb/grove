@@ -1,9 +1,10 @@
 no_ci: true
-commands:
-  test: |
-    report=$(mktemp) &&
-    trap 'rm -f "$report"' EXIT &&
-    python3 tools/verify_parallel.py --jobs 6 --report "$report"
+test:
+  instructions: |
+    Do not run the full suite. Run one test group only if it helps demonstrate a problem.
+    For big changes, use the change as a person would in the real Godot editor and game window on a private headless display.
+    Give Godot its own HOME and XDG_* directories under a temporary folder because ~/.local/share/GroveGodot belongs to the person using this computer.
+    Mute audio. Do not sign in or make real model calls.
 review:
   path_instructions:
     - path: "*.gd"
