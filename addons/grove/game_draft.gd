@@ -52,6 +52,8 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var note = ""
 	var replies = 0
 	var feedback = ""
+	var reported = {}
+	for item in Graph.Playable.ignored(draft): reported[item.key + "\n" + item.message] = true
 	while true:
 		# The prompt box keeps its plain waiting label until a reply asks to continue.
 		if notify.is_valid() and (fresh or replies>0):
@@ -70,6 +72,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			if operations and request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
 			progress+=feedback+"\n"
 		var review = request.duplicate() if not operations else {}
+		review.reported = reported
 		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
 		if cancelled.is_valid() and cancelled.call():
 			if not operations: return "Cancelled."

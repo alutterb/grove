@@ -15,7 +15,7 @@ class Replies extends "res://addons/grove/model_http.gd":
 		queue = replies
 	func request(_node:Node,_url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,_reader=null) -> Array:
 		prompts.append(Store.parse(payload).prompt)
-		var reply = queue[prompts.size()-1]
+		var reply = queue[prompts.size()-1] if prompts.size()<=queue.size() else {"error":"Unexpected request"}
 		var body = reply if reply.has("error") else {"raw":JSON.stringify(reply)}
 		return [HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),JSON.stringify(body).to_utf8_buffer()]
 
@@ -58,10 +58,11 @@ func open_records():
 		{"op":"put","table":"items","id":"coil","value":{"name":"Coil","kind":"weapon","weapon":{"type":"arc"},"charge":17}},
 		{"op":"put","table":"actors","id":"guide","value":{"name":"Guide","zone":"main","pos":[1,1],"dialogue":"unwritten"}},
 		{"op":"put","table":"props","id":"gate","value":{"name":"Gate","zone":"main","kind":"portal","to":"beyond","pos":[1,1]}}]}
-	var result = await draft("An armory",Replies.new([{"ops":ops,"next":"Add the gate."},last]))
+	var replies_in = Replies.new([{"ops":ops,"next":"Add the gate."},last,{"ops":[]}])
+	var result = await draft("An armory",replies_in)
 	if not check(result.has("world"),"Keep the whole weapon reply. "+str(result.get("error",""))): return
 	var w = result.world
-	check(result.game.replies==2 and result.plan.ops.size()==145,"Continue after 142 edits")
+	check(result.game.replies==3 and result.plan.ops.size()==145 and "beyond" in replies_in.prompts[-1],"Continue after 142 edits and report ignored links once")
 	check(w.items.fillet.weapon==Store.parse(Store.encode(ops[140].value.weapon)) and w.items.switchstick.weapon==Store.parse(Store.encode(ops[141].value.weapon)),"Keep blade settings")
 	check(w.actors.guide.dialogue=="unwritten" and w.props.gate.to=="beyond","Keep unresolved references")
 	w.scripts={"pending":{}}
@@ -189,11 +190,11 @@ func open_world():
 func stops():
 	var first = {"next":"Add the cellar.","ops":[{"op":"put","table":"zones","id":"cellar","value":{"name":"Cellar","style":"empty"}}]}
 	var broken = {"ops":[{"op":"put","table":"props","id":"door","value":{"name":"Door","zone":"attic","kind":"portal","pos":[0,0],"to":"cellar"}}]}
-	var result = await draft("A house.",Replies.new([first,broken]))
-	check(result.game.replies==2 and result.world.props.door.zone=="attic","Missing zone does not stop the draft")
+	var result = await draft("A house.",Replies.new([first,broken,{"ops":[]}]))
+	check(result.game.replies==3 and result.world.props.door.zone=="attic","Missing zone reports once and does not stop the draft")
 	result = await draft("A house.",Replies.new([first,{"error":"The model timed out. Try a shorter request."}]))
 	check(result.get("repairs",[]).any(func(note):return "timed out" in note),"A timed-out later reply keeps the game so far")
-	result = await draft("A house.",Replies.new([broken]))
+	result = await draft("A house.",Replies.new([broken,{"ops":[]}]))
 	check(result.world.props.door.to=="cellar","An unresolved first reply applies")
 	var huge = {"ops":[]}
 	for i in 257: huge.ops.append({"op":"put","table":"items","id":"coin_%d"%i,"value":{"name":"Coin","kind":"misc"}})

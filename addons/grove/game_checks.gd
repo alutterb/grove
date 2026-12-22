@@ -33,12 +33,12 @@ static func _parse_one(s:String)->Dictionary:
 	if clean.to_lower()=="expect no continuity findings":
 		return {"kind":"continuity"}
 	var custom=_line(r"check component ([a-z][a-z0-9_]{0,47})",clean)
-	if custom:return {"kind":"component","id":custom.get_string(1).to_lower()}
+	if custom:return {"kind":"component","id":custom.get_string(1)}
 	var impact=_line(r"expect a link from ([a-z0-9_.]+) to ([a-z0-9_.]+) within ([0-9]+) steps?",clean)
 	if impact:
 		var hops=impact.get_string(3).to_int()
 		if hops<1 or hops>256:return {"error":"Choose 1 to 256 steps."}
-		return {"kind":"link","source":impact.get_string(1).to_lower(),"target":impact.get_string(2).to_lower(),"depth":hops}
+		return {"kind":"link","source":impact.get_string(1),"target":impact.get_string(2),"depth":hops}
 	if clean.to_lower() in ["check the world","validate the world"]:
 		return {"kind":"world"}
 	var m=_line("(?:complete|test|play through) (.+?) within ([0-9]{1,3}) seconds?",clean)
@@ -116,33 +116,38 @@ static func parse(text:String)->Dictionary:
 	return {"checks":checks}
 
 static func _zone(w:Dictionary,label:String)->Dictionary:
-	var name=label.to_lower()
-	if name.begins_with("zones."):
-		var key=name.trim_prefix("zones.")
-		if w.zones.has(key):return {"id":key}
-	else:
-		var found=[]
-		for id in w.zones:
-			if name==w.zones[id].name.to_lower():found.append(id)
-		if found.size()==1:return {"id":found[0]}
-		if found.size()>1:return {"error":"Several zones match “%s”. Use zones.%s."%[label,found[0]]}
+	var typed=label.to_lower().begins_with("zones.")
+	var hit=Graph.match_id(w.zones,label.substr(6) if typed else label,not typed)
+	if hit.has("id"):return {"id":hit.id}
+	if hit.has("ambiguous"):return {"error":"Several zones match “%s”. Use zones.%s."%[label,hit.ambiguous[0]]}
 	return {"error":"No zone named “%s”. Check the name or use zones.id."%label}
 
 static func _objective(w:Dictionary,label:String)->Dictionary:
-	var target=label.to_lower()
-	var parts=target.split(".")
+	var raw=label.strip_edges()
+	var parts=raw.split(".")
 	var goals=w.get("goals",{})
 	if parts.size()==2:
-		if parts[0]=="goal" and goals.has(parts[1]):return {"id":target}
-		if w.quests.has(parts[0]) and w.quests[parts[0]].stages.has(parts[1]):return {"id":target}
+		if parts[0].to_lower()=="goal":
+			var ghit=Graph.match_id(goals,parts[1])
+			if ghit.has("id"):return {"id":"goal."+ghit.id}
+			if ghit.has("ambiguous"):return {"error":"Several objectives match “%s”. Use goal.%s or another exact objective ID."%[label,ghit.ambiguous[0]]}
+		else:
+			var qhit=Graph.match_id(w.quests,parts[0])
+			if qhit.has("id"):
+				var shit=Graph.match_id(w.quests[qhit.id].stages,parts[1])
+				if shit.has("id"):return {"id":qhit.id+"."+shit.id}
 	var found=[]
-	for id in goals:
-		if target==id or target==goals[id].name.to_lower():found.append("goal."+id)
-	for id in w.quests:
-		var q=w.quests[id]
-		if target!=id and target!=q.name.to_lower():continue
-		if q.end.size()!=1:return {"error":"Choose one stage of “%s”, for example %s.%s."%[label,id,q.stages.keys()[0]]}
-		found.append(id+"."+q.end[0])
+	var ghit=Graph.match_id(goals,raw,true)
+	if ghit.has("id"):found.append("goal."+ghit.id)
+	elif ghit.has("ambiguous"):
+		for id in ghit.ambiguous: found.append("goal."+id)
+	var qhit=Graph.match_id(w.quests,raw,true)
+	if qhit.has("id"):
+		var q=w.quests[qhit.id]
+		if q.end.size()!=1:return {"error":"Choose one stage of “%s”, for example %s.%s."%[label,qhit.id,q.stages.keys()[0]]}
+		found.append(qhit.id+"."+q.end[0])
+	elif qhit.has("ambiguous"):
+		for id in qhit.ambiguous: found.append(id+"."+w.quests[id].end[0] if w.quests[id].end else id)
 	if found.size()==1:return {"id":found[0]}
 	if found.size()>1:return {"error":"Several objectives match “%s”. Use %s or another exact objective ID."%[label,found[0]]}
 	return {"error":"No objective named “%s”. Use a goal name, goal.id or quest_id.stage_id."%label}
@@ -154,6 +159,10 @@ static func _objects(w:Dictionary,c:Dictionary,row:Dictionary)->String:
 		if match_zone.has("error"):return match_zone.error
 		zone=match_zone.id
 	var table=w.get(c.table,{})
+	var typed=c.kind=="presence" and c.target.to_lower().begins_with(c.table+".")
+	var target_hit=Graph.match_id(table,c.target.substr(c.table.length()+1)) if typed else {}
+	if typed and target_hit.has("ambiguous"):
+		return "%d matches in %s. Use a record ID such as %s.%s."%[target_hit.ambiguous.size(),c.zone,c.table,target_hit.ambiguous[0]]
 	var amount=0
 	var found=""
 	for id in table:
@@ -161,10 +170,9 @@ static func _objects(w:Dictionary,c:Dictionary,row:Dictionary)->String:
 		if zone and obj.zone!=zone:continue
 		if c.kind=="presence":
 			if c.object_kind in Graph.KINDS and c.object_kind!=obj.kind:continue
-			var key=c.target.to_lower()
-			if key.begins_with(c.table+"."):
-				if key!=c.table+"."+id:continue
-			elif key!=obj.name.to_lower():continue
+			if typed:
+				if id!=target_hit.get("id",""):continue
+			elif c.target.to_lower()!=obj.name.to_lower():continue
 			if not found:found=c.table+"."+id
 		amount+=1
 	row.actual=amount
@@ -198,11 +206,14 @@ static func _check(host:Node,w:Dictionary,c:Dictionary,row:Dictionary,cancel:Cal
 		row.detail="%.2f of %d s · %.2f m across %d stops · %.2f m elevation"%[trip.ticks/60.0,c.limit,trip.meters,trip.legs,trip.events[-1].end.y]
 		return ""
 	if c.kind=="component":
-		if not w.get("components",{}).has(c.id):return "Missing component "+c.id+"."
-		var test=Graph.Components.test_component(w.components[c.id])
+		var hit=Graph.match_id(w.get("components",{}),c.id)
+		if hit.has("ambiguous"):return "Several components match “%s”. Use the exact ID."%c.id
+		if not hit.has("id"):return "Missing component "+c.id+"."
+		var cid=hit.id
+		var test=Graph.Components.test_component(w.components[cid])
 		if not test.passed:return test.error
-		if not test.checks:return "Add an expectation to "+c.id+" first."
-		row.detail="%s · %d component expectations passed"%[c.id,test.checks]
+		if not test.checks:return "Add an expectation to "+cid+" first."
+		row.detail="%s · %d component expectations passed"%[cid,test.checks]
 		return ""
 	if c.kind=="continuity":
 		var report=preload("res://addons/grove/continuity.gd").query("Review continuity.",w)
@@ -214,10 +225,14 @@ static func _check(host:Node,w:Dictionary,c:Dictionary,row:Dictionary,cancel:Cal
 	if c.kind=="link":
 		var result=preload("res://addons/grove/impact.gd").trace(w,c.source,c.depth,4096)
 		if result.has("error"):return result.error
-		for match_row in result.rows:
-			if match_row.key==c.target:
-				row.detail="%s → %s · %d %s"%[result.key,c.target,match_row.depth,"step" if match_row.depth==1 else "steps"]
-				return ""
+		var found={}
+		for match_row in result.rows: found[match_row.key]=match_row
+		var thit=Graph.match_id(found,c.target)
+		if thit.has("ambiguous"):return "Several linked records match “%s”. Use the exact ID."%c.target
+		if thit.has("id"):
+			var match_row=found[thit.id]
+			row.detail="%s → %s · %d %s"%[result.key,thit.id,match_row.depth,"step" if match_row.depth==1 else "steps"]
+			return ""
 		if result.total>result.rows.size():return "More than 4,096 linked records. Narrow this check."
 		return "No link found within %d steps from %s to %s."%[c.depth,result.key,c.target]
 	if c.kind=="rehearsal":

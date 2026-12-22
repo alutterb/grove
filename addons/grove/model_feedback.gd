@@ -4,6 +4,8 @@ extends RefCounted
 ## from the plan so an invalid edit can never reach Apply or Revise.
 const Store = preload("res://addons/grove/workspace.gd")
 const Live = preload("res://addons/grove/live_stream.gd")
+const Playable = preload("res://runtime/playable.gd")
+const State = preload("res://runtime/state.gd")
 const FINISHED = "The model finished without changes."
 const UNBUILT = "Not built, Grove cannot express it: "
 
@@ -138,6 +140,18 @@ static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> 
 		draft = next
 	return {"draft":draft,"person":person}
 
+static func _script_issues(play:Dictionary) -> Array:
+	if play.get("scripts",{}).is_empty(): return []
+	var sim = State.new()
+	sim.reset(play)
+	if sim.scripts.listened.has("tick"):
+		sim.run_scripts([["tick"]], State.COMPONENT_STEP)
+	var out = []
+	for id in sim.scripts.reports:
+		for err in sim.scripts.reports[id]:
+			out.append({"key":"script\n"+err,"record":"scripts."+id,"message":err})
+	return out
+
 static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w:Dictionary,scope:Dictionary,role:String,review:Dictionary) -> Dictionary:
 	var game = scope.has("game")
 	var kept = []
@@ -147,6 +161,11 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	var same = ""
 	var proposal = ""
 	var draft = w if review.has("preview") else w.duplicate(true)
+	var reported = review.get("reported") if review.get("reported") is Dictionary else {}
+	if not review.has("reported") and not review.has("preview"):
+		var base_play = Playable.world(draft)
+		for item in Playable.ignored(draft,base_play) + _script_issues(base_play):
+			reported[item.key + "\n" + item.message] = true
 	review.calls = 0
 	while true:
 		review.calls+=1
@@ -216,6 +235,15 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			var checked = await _isolate(model,w,kept,fresh,issues)
 			draft = checked.draft
 			if checked.person: person = checked.person
+		# Report anything the play copy ignores, changes or draws as a cube once,
+		# plus any script runtime error on start or first tick.
+		if kept.size()>before and not review.has("preview") and not person and not model.cancelled:
+			var play = Playable.world(draft)
+			for item in Playable.ignored(draft,play) + _script_issues(play):
+				var sig = item.key + "\n" + item.message
+				if reported.has(sig): continue
+				reported[sig] = true
+				issues.append(problem(item.record,item.message))
 		if person:
 			review.stopped = person
 			if not kept: return {"error":person}

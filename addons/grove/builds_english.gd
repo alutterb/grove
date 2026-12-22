@@ -2,14 +2,14 @@
 extends RefCounted
 ## One project field carries all build rules. Never mutate earlier operations.
 const ATTR = "(speech|repair|combat|damage|armor|armour)"
+const Graph = preload("res://addons/grove/graph.gd")
 
 static func _lookup(c,cfg:Dictionary,raw:String)->String:
-	var v=c._text(raw).to_lower()
-	var matches=[]
-	for id in cfg.profiles:
-		if "["+id+"]"==v: return id
-		if id==v or cfg.profiles[id].name.to_lower()==v: matches.append(id)
-	if matches.size()==1:return matches[0]
+	var v=c._text(raw).strip_edges()
+	var bracketed=v.begins_with("[") and v.ends_with("]")
+	var key=v.substr(1,v.length()-2) if bracketed else v
+	var hit=Graph.match_id(cfg.profiles,key,not bracketed)
+	if hit.has("id"): return hit.id
 	c._fail("Choose one existing build by name or [id].")
 	return ""
 

@@ -288,23 +288,56 @@ func live(w:Dictionary):
 	g.free()
 	for file in [game_path,game_path+".slot",game_path+".slot.bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
-# A script error stops the game with the script, line and reason, even behind
-# the death panel, and a world file holding an escaping script never boots.
+# A script error stops only that script, shows why in play and in Studio (with
+# Fix with AI), and lets the rest of the game keep running. An escaping script
+# still refuses to boot.
 func stops():
 	var w = Store.blank()
 	w.enemies.wight = {"name":"Wight","zone":"main","pos":[20,-20]}
-	w.scripts = {"probe":{"name":"Probe","source":"var names = []\non fall:\n\tsay(names[0])"}}
+	w.scripts = {
+		"probe":{"name":"Probe","source":"var names = []\non fall:\n\tsay(names[0])"},
+		"pulse":{"name":"Pulse","source":"var ticks = 0\non tick:\n\tticks += 1"}
+	}
 	var game_path = "user://game-scripts-stop-%s.json"%Time.get_ticks_usec()
+	var err_log = "user://game-scripts-errors-%s.json"%Time.get_ticks_usec()
 	check(Store.export_world(w,game_path)=="","Publish a game whose on fall fails")
 	var g = Probe.new()
 	g._world_path = game_path
+	g.script_error_log = err_log
 	root.add_child(g)
 	for i in 4: await physics_frame
 	g.state.hurt(500)
 	g.open_panel("death")
 	for i in 2: await physics_frame
-	check(g.state.data.hp == 0 and "scripts.probe line 3" in g.message,"A failing on fall stops the game behind the death panel · "+g.message)
+	var death_text = "\n".join(g.hud.pop.find_children("*","Label",true,false).map(func(l): return l.text))
+	check(g._active and g.message == "" and g.state.data.hp == 0 and "scripts.probe line 3" in g.hud.message and "scripts.probe line 3" in death_text,"A failing on fall keeps the game running and shows the error · "+g.hud.message)
+	# Restart, verify sibling script still ticks and pause screen shows script errors too.
+	g.state.data.hp = 100
+	g.open_panel("")
+	var before_ticks = g.state.data.scripts.pulse.ticks
+	for i in 6: await physics_frame
+	check(g.state.data.scripts.pulse.ticks > before_ticks,"Other scripts keep running after probe fails")
+	g.open_panel("pause")
+	var pause_text = "\n".join(g.hud.pop.find_children("*","Label",true,false).map(func(l): return l.text))
+	check("SCRIPT ERRORS" in pause_text and "scripts.probe line 3" in pause_text,"Pause menu shows script errors")
 	g.free()
+	# Studio surfaces the logged play error and routes Fix with AI to the model.
+	var editor = Studio.new()
+	editor.db = Store.new(game_path)
+	editor.model._transport = provider
+	editor.script_error_log = err_log
+	root.add_child(editor)
+	await process_frame
+	editor._set_ai("gguf","party.gguf")
+	editor.check_disk()
+	check("SCRIPT ERRORS FROM LAST PLAY" in editor.info.get_parsed_text() and "scripts.probe line 3" in editor.info.get_parsed_text(),"Zone details show script errors from last play")
+	editor._select("scripts","probe")
+	check("LAST PLAY ERROR" in editor.info.get_parsed_text() and "Fix with AI" in editor.info.get_parsed_text(),"Script details offer Fix with AI")
+	provider.play([{"ops":[{"op":"patch","table":"scripts","id":"probe","value":{"source":"var names = [\"Hero\"]\non fall:\n\tsay(names[0])"}}]}])
+	editor._follow({"fix_script":"probe"})
+	while editor.busy: await process_frame
+	check(editor.pending.has("world") and "scripts.probe line 3" in provider.calls[-1].body.prompt,"Fix with AI sends the play error to the model and previews the fix")
+	editor.free()
 	w.scripts = {"thief":{"name":"Thief","source":"on start:\n\tOS.execute(\"rm\", [])"}}
 	var file = FileAccess.open(game_path,FileAccess.WRITE)
 	file.store_string(JSON.stringify(w))
@@ -312,11 +345,12 @@ func stops():
 	check("scripts.thief.source Line 2" in Store.read_world(game_path).get("error",""),"Loading a world file with an escaping script fails its check")
 	g = Probe.new()
 	g._world_path = game_path
+	g.script_error_log = err_log
 	root.add_child(g)
 	await physics_frame
 	check(not g._active and "scripts.thief.source Line 2" in g.message,"An exported game refuses that world at load · "+g.message)
 	g.free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
+	for f in [game_path, err_log]: DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
 func _key(code:int,physical:=0):
 	for pressed in [true,false]:

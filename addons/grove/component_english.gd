@@ -4,6 +4,14 @@ extends RefCounted
 ## Only the final draft needs to compile. This lets a single proposal replace a
 ## parameter, all its formulas and its tests together.
 const ID="([a-z][a-z0-9_]{0,47})"
+const Graph=preload("res://addons/grove/graph.gd")
+
+static func _cid(c,raw:String)->String:
+	var hit=Graph.match_id(c.draft.get("components",{}),raw)
+	if hit.has("ambiguous"):
+		c._fail("Several components match “%s”. Use the exact ID, such as %s."%[raw,hit.ambiguous[0]])
+		return ""
+	return hit.get("id",raw.to_lower())
 const NAME="(?:(?:the )?component )?"+ID
 const NUMBER="([+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:e[+-]?[0-9]{1,2})?)"
 const FIELDS="(parameters?|params|state|shader|look|use|tick|tests)"
@@ -181,13 +189,16 @@ static func parse(c,s:String)->bool:
 		return true
 	m=c._match("(?:copy|duplicate) (?:the )?component "+ID+" as "+ID,s)
 	if m:
+		var src=_cid(c,m.get_string(1))
+		if c.issue:return true
 		var id=m.get_string(2).to_lower()
 		if c.draft.get("components",{}).has(id):c._fail("Component "+id+" already exists.")
-		else:_replace(c,id,_definition(c,m.get_string(1).to_lower()))
+		else:_replace(c,id,_definition(c,src))
 		return true
 	m=c._match("(?:delete|remove) (?:the )?component "+ID,s)
 	if m:
-		var id=m.get_string(1).to_lower()
+		var id=_cid(c,m.get_string(1))
+		if c.issue:return true
 		var definitions=c.draft.get("components",{}).duplicate()
 		if not definitions.erase(id):c._fail("No component called "+id+".")
 		for prop in c.draft.get("bindings",{}):
@@ -198,19 +209,23 @@ static func parse(c,s:String)->bool:
 		return true
 	m=c._match("give "+NAME+" (?:a |the )?(parameter|state) "+ID+" (?:of |starting at |= *)?"+NUMBER,s)
 	if m:
-		_assign(c,m.get_string(1).to_lower(),_section(m.get_string(2)),m.get_string(3)+"="+m.get_string(4))
+		var id=_cid(c,m.get_string(1))
+		if not c.issue:_assign(c,id,_section(m.get_string(2)),m.get_string(3)+"="+m.get_string(4))
 		return true
 	m=c._match("set (?:the )?(parameter|state) "+ID+" (?:of|on|for) "+NAME+" to "+NUMBER,s)
 	if m:
-		_assign(c,m.get_string(3).to_lower(),_section(m.get_string(1)),m.get_string(2)+"="+m.get_string(4))
+		var id=_cid(c,m.get_string(3))
+		if not c.issue:_assign(c,id,_section(m.get_string(1)),m.get_string(2)+"="+m.get_string(4))
 		return true
 	m=c._match("for "+NAME+",? set (?:the )?(parameters?|params|state|shader|look|use|tick) (.+)",s)
 	if m:
-		_assign(c,m.get_string(1).to_lower(),_section(m.get_string(2)),m.get_string(3))
+		var id=_cid(c,m.get_string(1))
+		if not c.issue:_assign(c,id,_section(m.get_string(2)),m.get_string(3))
 		return true
 	m=c._match("on (use|tick) of "+NAME+",? set (.+)",s)
 	if m:
-		_assign(c,m.get_string(2).to_lower(),m.get_string(1).to_lower(),m.get_string(3))
+		var id=_cid(c,m.get_string(2))
+		if not c.issue:_assign(c,id,m.get_string(1).to_lower(),m.get_string(3))
 		return true
 	m=c._match("when "+NAME+" is used,? (set|increase|decrease|toggle) (.+)",s)
 	if m:
@@ -224,15 +239,18 @@ static func parse(c,s:String)->bool:
 				return true
 			var k=delta.get_string(1)
 			instruction=k+" = "+k+(" + (" if verb=="increase" else " - (")+delta.get_string(2)+")"
-		_assign(c,m.get_string(1).to_lower(),"use",instruction)
+		var id=_cid(c,m.get_string(1))
+		if not c.issue:_assign(c,id,"use",instruction)
 		return true
 	m=c._match("clear (?:the )?"+FIELDS+" (?:for|of|on) "+NAME,s)
 	if m:
-		_remove(c,m.get_string(2).to_lower(),_section(m.get_string(1)))
+		var id=_cid(c,m.get_string(2))
+		if not c.issue:_remove(c,id,_section(m.get_string(1)))
 		return true
 	m=c._match("remove test ([0-9]{1,8}) from "+NAME,s)
 	if m:
-		var id=m.get_string(2).to_lower()
+		var id=_cid(c,m.get_string(2))
+		if c.issue:return true
 		var i=m.get_string(1).to_int()-1
 		var d=_definition(c,id)
 		if i<0 or i>=d.get("tests",[]).size():
@@ -244,17 +262,20 @@ static func parse(c,s:String)->bool:
 		return true
 	m=c._match("remove (parameter|state|shader|use|tick) (?:output )?"+ID+" from "+NAME,s)
 	if m:
-		_remove(c,m.get_string(3).to_lower(),_section(m.get_string(1)),m.get_string(2).to_lower())
+		var id=_cid(c,m.get_string(3))
+		if not c.issue:_remove(c,id,_section(m.get_string(1)),m.get_string(2).to_lower())
 		return true
 	m=c._match("test "+NAME+"(?: after (?=[0-9])(?:([0-9]{1,8}) uses?(?: and (?=[0-9])|(?![0-9])))?(?:([0-9]{1,8}) ticks?(?: of "+NUMBER+"(?: seconds?)?)?)?)?(?: at distance "+NUMBER+")?(?: with (.+?))?[,]? expect (.+)",s)
 	if m:
-		_test(c,m.get_string(1).to_lower(),m)
+		var id=_cid(c,m.get_string(1))
+		if not c.issue:_test(c,id,m)
 		return true
 	m=c._match('(?:attach|bind) '+NAME+' to ("[^"]+"|.+?)(?: with (.+))?',s)
 	if m:
 		# Preserve the existing mesh import shortcut.
 		if s.to_lower().begins_with("attach armillary to "):return false
-		_bind(c,m.get_string(1).to_lower(),m.get_string(2),m.get_string(3))
+		var id=_cid(c,m.get_string(1))
+		if not c.issue:_bind(c,id,m.get_string(2),m.get_string(3))
 		return true
 	m=c._match("(?:detach|unbind) (?:the )?component from (.+)",s)
 	if m:
@@ -262,7 +283,8 @@ static func parse(c,s:String)->bool:
 		return true
 	m=c._match("(?:detach|unbind) "+NAME+" from (.+)",s)
 	if m:
-		_instance(c,m.get_string(2),"detach",m.get_string(1).to_lower())
+		var id=_cid(c,m.get_string(1))
+		if not c.issue:_instance(c,m.get_string(2),"detach",id)
 		return true
 	m=c._match("tune (?:parameter )?"+ID+" (?:on|for) (.+?) to "+NUMBER,s)
 	if m:

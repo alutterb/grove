@@ -109,12 +109,35 @@ func play(source:String, w:=Store.blank()) -> State:
 	return state
 
 func limits():
-	var state = play("var count = 0\non key \"1\":\n\tset_hp(40)\n\tcount += 1\n\twhile true:\n\t\tpass")
+	var w = Store.blank()
+	w.scripts = {
+		"probe":{"name":"Probe","source":"var count = 0\non key \"1\":\n\tset_hp(40)\n\tcount += 1\n\twhile true:\n\t\tpass"},
+		"other":{"name":"Other","source":"var ticks = 0\non key \"1\":\n\tticks += 1"}
+	}
+	var state = State.new()
+	state.reset(w)
 	check(state.script_error == "", "Endless loop waits for its key")
 	var error = state.run_scripts([["key","1"]])
 	check(error.contains("line 5") and error.contains("steps"), "Stopped an endless loop · " + error)
-	check(state.data.hp == 100 and state.data.scripts.probe.count == 0, "Undid the stopped event")
-	check(state.run_scripts([["key","1"]]) == error, "A stopped game stays stopped")
+	check(state.data.hp == 100 and state.data.scripts.probe.count == 0, "Undid the stopped script")
+	check(state.data.scripts.other.ticks == 1, "Sibling script still ran after probe stopped")
+	check(state.run_scripts([["key","1"]]) == "" and state.data.scripts.probe.count == 0 and state.data.scripts.other.ticks == 2, "Stopped script stays stopped while sibling keeps running")
+	var path = "user://script-limit-save-%d.json" % Time.get_ticks_usec()
+	check(state.save_game(path) == "" and state.load_game(path) == "", "Game still saves and loads after one script fails")
+	for file in [path, path + ".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	var w2 = Store.blank()
+	w2.scripts = {
+		"bad_init":{"name":"BadInit","source":"var broken = 1 / 0\non start:\n\tset_hp(10)"},
+		"good":{"name":"Good","source":"on start:\n\tset_flag(\"started\", true)"}
+	}
+	var st2 = State.new()
+	st2.reset(w2)
+	check(st2.scripts.failed.has("bad_init") and st2.data.flags.get("started", false) and st2.data.hp == 100, "Var init error stops only its own script")
+	st2.scripts.take_errors()
+	st2.scripts._id = "good"
+	st2.scripts._report(2, "Unknown object")
+	st2.scripts._report(2, "Unknown object")
+	check(st2.scripts.reports.get("good", []).size() == 1 and st2.scripts.take_errors().size() == 1, "_report records each line issue once without stopping the script")
 	state = play("func dive(n):\n\treturn dive(n + 1)\non start:\n\tdive(0)")
 	check(state.script_error.contains("deep"), "Stopped endless recursion · " + state.script_error)
 	state = play("var hoard = []\non start:\n\twhile true:\n\t\thoard = hoard + [1]")

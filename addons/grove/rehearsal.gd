@@ -67,9 +67,10 @@ static func run(text:String,w:Dictionary,limit:int=100)->Dictionary:
 	if not steps:return {"error":HELP}
 	var issues=Graph.errors(w)
 	if issues:return {"error":"World validation · "+issues[0]}
+	var play=Graph.Playable.world(w)
 	var job=new()
-	job.w=w
-	job.sim.reset(w)
+	job.w=play
+	job.sim.reset(play)
 	return job._play(title,steps,limit)
 
 func _play(title:String,steps:Array,limit:int)->Dictionary:
@@ -97,23 +98,17 @@ func _play(title:String,steps:Array,limit:int)->Dictionary:
 
 # Explicit paths have priority. A bare ID or label must match a single record.
 func _resolve(table:String,label:String)->String:
-	var target=label.strip_edges().trim_prefix('"').trim_suffix('"').strip_edges().to_lower()
+	var target=label.strip_edges().trim_prefix('"').trim_suffix('"').strip_edges()
 	var records=w.get(table,{})
-	if target.begins_with(table+"."):
-		var id=target.substr(table.length()+1)
-		if records.has(id):return id
-		return ""
-	if not names.has(table):
-		var by_name={}
-		for id in records:
-			for value in [id,records[id].get("name","").to_lower()]:
-				if value:by_name[value]=id if by_name.get(value,id)==id else ""
-		names[table]=by_name
-	return names[table].get(target,"")
+	if target.to_lower().begins_with(table+"."):
+		return Graph.match_id(records,target.substr(table.length()+1)).get("id","")
+	return Graph.match_id(records,target,true).get("id","")
 
 func _step(op:String,args:PackedStringArray)->String:
 	var data=sim.data
-	if op=="build":return sim.select_build(args[1].to_lower())
+	if op=="build":
+		var hit=Graph.match_id(w.get("builds",{}).get("profiles",{}),args[1])
+		return sim.select_build(hit.get("id",args[1].to_lower()))
 	if State.Builds.enabled(w) and not data.build.id:return "Choose a starting build first."
 	var id=""
 	if TABLES.has(op):
@@ -145,10 +140,15 @@ func _step(op:String,args:PackedStringArray)->String:
 				# A consumed item or decoration is not an available interaction.
 				var previous=sim.data
 				var stopped=sim.script_error
+				var failed=sim.scripts.failed.duplicate()
+				var reports=sim.scripts.reports.duplicate(true)
 				sim.data=previous.duplicate(true)
 				var blocked=sim.interact(id)
 				sim.data=previous
 				sim.script_error=stopped
+				sim.scripts.failed=failed
+				sim.scripts.reports=reports
+				sim.scripts.take_errors()
 				if blocked:return blocked
 				detail="Available"
 		"choose","leave","dialogue","variant","text":
@@ -163,7 +163,11 @@ func _step(op:String,args:PackedStringArray)->String:
 			var line=Locales.resolve(w,data.talk,sim)
 			if op=="variant":
 				var active=line.get("variant_id","")
-				return "" if active==args[1].to_lower() else "Current variant is "+(active if active else "the base line")+"."
+				var variants={}
+				for v in w.dialogue[data.talk].get("variants",[]):
+					if v.get("id","") is String and v.id: variants[v.id]=v
+				var want=Graph.match_id(variants,args[1]).get("id",args[1])
+				return "" if active==want else "Current variant is "+(active if active else "the base line")+"."
 			if op=="text":return "" if line.text==args[1] else "Heard “"+line.text.left(240)+"”."
 			var index=-1
 			if args[1]:index=int(args[1])-1
@@ -193,7 +197,9 @@ func _step(op:String,args:PackedStringArray)->String:
 				if issue:return issue
 			detail="Advanced %.2f seconds of component time."%(int(args[1])*State.COMPONENT_STEP)
 		"flag":
-			id=args[1]
+			var hit=Graph.match_id(data.flags,args[1])
+			if hit.has("ambiguous"):return "Several flags match “%s”. Use the exact ID."%args[1]
+			id=hit.get("id",args[1])
 			key="flags."+id
 			var actual=str(data.flags[id]) if data.flags.has(id) else "unset"
 			if actual!=args[2].to_lower():return "Flag "+id+" is "+actual+"."
@@ -202,7 +208,11 @@ func _step(op:String,args:PackedStringArray)->String:
 			if complete!=(args[2].to_lower()=="complete"):return "Goal is "+("complete." if complete else "incomplete.")
 		"quest":
 			var stage=data.quests.get(id,"none")
-			if stage!=args[2].to_lower():return "Current stage is "+stage+"."
+			var stages=w.quests[id].stages.duplicate()
+			stages["none"]=""
+			var want=Graph.match_id(stages,args[2])
+			if want.has("ambiguous"):return "Several stages match “%s”. Use the exact stage ID."%args[2]
+			if stage!=want.get("id",args[2].to_lower()):return "Current stage is "+stage+"."
 		"item":
 			var amount=data.inventory.get(id,0)
 			if amount!=int(args[2]):return "Current quantity is %d."%amount

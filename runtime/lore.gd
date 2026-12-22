@@ -119,7 +119,7 @@ static func warnings(w:Dictionary)->PackedStringArray:
 			var text=read(w,use.target)
 			var expected=use.template.replace("{value}",f.value)
 			if text!=expected:
-				var message="Manual edit" if stamp(use.target,text)!=use.stamp else "Stale dependent"
+				var message="Manual edit" if stamp(use.target,text)!=use.get("stamp","") else "Stale dependent"
 				out.append("%s · %s [%s] expects %s to say “%s”."%[message,id,f.branch,use.target,expected])
 	for ids in groups.values():
 		if out.size()>=CAP: break
@@ -221,6 +221,7 @@ var _world={}
 var _concepts={}
 var _tokenizer=RegEx.create_from_string("[\\p{L}\\p{N}]+")
 var _names={}
+var _ids={}
 
 func _tokens(value:String)->Dictionary:
 	var unique={}
@@ -236,9 +237,12 @@ func rebuild(w:Dictionary):
 	_postings.clear()
 	_content.clear()
 	_names.clear()
+	_ids.clear()
 	for i in CONCEPTS.size():
 		for word in CONCEPTS[i].split(" "): _concepts[word]="@"+str(i)
 	for id in _facts:
+		var k=str(id).to_lower()
+		_ids[k]=id if _ids.get(k,id)==id else ""
 		var f=_facts[id]
 		var subject=f.subject.split(".")
 		var label=w.get(subject[0],{}).get(subject[1],{}).get("name",subject[1].capitalize())
@@ -275,9 +279,11 @@ func _project(tokens:Dictionary,scores:Dictionary,evidence:Dictionary):
 func find(query:String,limit:int=8,branch:String="",day:int=-1,focus:Dictionary={},semantic:bool=true)->Array:
 	if limit<=0 or day>END_DAY: return []
 	var scores={}
-	var requested=query.left(4096).strip_edges().to_lower()
+	var raw=query.left(4096).strip_edges()
+	var requested=raw.to_lower()
 	var tokens=_tokens(requested)
-	if _facts.has(requested): scores[requested]=100.0
+	if _facts.has(raw): scores[raw]=100.0
+	elif _ids.get(requested,""): scores[_ids[requested]]=100.0
 	var concepts={}
 	for term in tokens:
 		if _concepts.has(term): concepts[_concepts[term]]=true

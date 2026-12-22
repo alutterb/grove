@@ -3,6 +3,7 @@ extends RefCounted
 ## Export an explicit selection of Atelier props. This never follows paths in a
 ## game record. The host chooses the ZIP destination independently of English.
 const Atelier=preload("res://runtime/atelier.gd")
+const Graph=preload("res://addons/grove/graph.gd")
 const MAX_INSTANCES=256
 const MAX_GLB=16*1024*1024
 const MAX_ARCHIVE=512*1024*1024
@@ -47,8 +48,9 @@ static func parse(text:String,world:Dictionary,focus:Dictionary={}) -> Dictionar
 			return _error("Select a generated cabinet, radio or plant first.")
 		ids.append(focus.id)
 	elif label.to_lower().begins_with("props."):
-		var key=label.substr(6)
-		if props.has(key):ids.append(key)
+		var hit=Graph.match_id(props,label.substr(6))
+		if hit.has("ambiguous"):return _error("Several props match this ID. Use the exact props.id.")
+		if hit.has("id"):ids.append(hit.id)
 	else:
 		var name=_unquote(label).to_lower()
 		for id in props:

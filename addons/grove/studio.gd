@@ -85,6 +85,7 @@ const Settings = preload("res://runtime/settings.gd")
 const State = preload("res://runtime/state.gd")
 const Simulation = preload("res://runtime/simulation.gd")
 var rehearsal
+var _sim_source
 var timeline
 var seconds_shown := 0
 const Migration = preload("res://runtime/migration.gd")
@@ -136,6 +137,8 @@ var active_examples = []
 var history_buttons = []
 var blocked = []
 var row_index = {}
+var script_error_log := ScriptView.ERROR_LOG
+var _last_script_errors := {}
 var outline
 var details
 var upper
@@ -720,6 +723,8 @@ func _follow(meta):
 		_review(meta.review_offset)
 	elif meta is Dictionary and meta.has("edit_script"):
 		ScriptView.edit(self,meta.edit_script)
+	elif meta is Dictionary and meta.has("fix_script"):
+		ScriptView.fix_with_ai(self,meta.fix_script)
 	elif meta is Dictionary and meta.has("table"):
 		_select(meta.table,meta.id)
 		stage.frame_selected()
@@ -825,6 +830,7 @@ func _inspect():
 		if w.has("saves") or w.has("localization") or w.has("lore"): _link("Campaign tools","campaign")
 		if w.has("simulation"): _link("Simulation preview","time")
 		_link("Game systems","modules")
+		ScriptView.show_play_errors(self)
 		if not w.get("goals",{}).is_empty():
 			_text("\nGOALS",MINT,12)
 			for id in w.goals: _link(str(w.goals[id].get("name",id)),{"table":"goals","id":id})
@@ -1487,11 +1493,23 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 			pending.warnings.append("Quest search reached its limit. Some routes remain unverified.")
 	if not replace:
 		pending.warnings.append_array(Placement.warnings(Graph.Playable.world(w),diff))
+		var prior_warnings = {}
+		var prior_ignored = {}
+		if not db.world.is_empty():
+			for warning in Graph.warnings(db.world): prior_warnings[warning] = true
+			for item in Graph.Playable.ignored(db.world): prior_ignored[item.key + "\n" + item.message] = true
 		for warning in Graph.warnings(w):
-			pending.warnings.append(warning)
+			if not prior_warnings.has(warning): pending.warnings.append(warning)
+		for item in Graph.Playable.ignored(w):
+			if not prior_ignored.has(item.key + "\n" + item.message) and not pending.warnings.any(func(line): return line.begins_with(item.message)):
+				pending.warnings.append(item.message)
 		if db.world.has("lore") or w.has("lore"):
 			for warning in Lore.impact(db.world,w):
 				pending.warnings.append(warning)
+	else:
+		for item in Graph.Playable.ignored(w):
+			if not pending.warnings.any(func(line): return line.begins_with(item.message)):
+				pending.warnings.append(item.message)
 	if replace:
 		focus = {}
 		zone = w.start
@@ -1771,6 +1789,12 @@ func check_disk():
 		return
 	if db.revision!="" and FileAccess.get_file_as_string(db.path).sha256_text() != db.revision:
 		_notify("File changed on disk. Open Project -> Reload from disk.",AMBER)
+	var errs = ScriptView.play_errors(db.world, script_error_log)
+	if errs != _last_script_errors:
+		_last_script_errors = errs.duplicate()
+		if not errs.is_empty():
+			_notify("Script error in last play. Select the script or open Zone details to fix.", RED)
+			if pending.is_empty() and not busy and not is_instance_valid(external): _inspect()
 
 func _play():
 	if not pending.is_empty() or not db.failure.is_empty(): return
@@ -2073,20 +2097,22 @@ func _carry():
 ## Rehearse a draft without playing, touching a save or changing the editor revision.
 func _simulate(skip:=0):
 	if busy or request_context: return
-	var w = _world()
+	var raw = _world()
 	_open_right("SIMULATION")
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
-	if not w.has("simulation"):
+	if not raw.has("simulation") or not raw.simulation is Dictionary:
 		_text("\nClock stopped",TEXT,19,2)
 		_text("Commands to start simulation:",SOFT,13)
 		_text("Start the clock at 17:30.\nSet clock rate to 4 minutes per second.\nEnable daylight, navigation and streaming.",TEXT,14,2)
 		return
-	if skip<=0 or not rehearsal or not is_same(w,rehearsal.world):
+	if skip<=0 or not rehearsal or not is_same(raw,_sim_source):
+		_sim_source=raw
 		rehearsal=State.new()
-		rehearsal.reset(w)
+		rehearsal.reset(Graph.Playable.world(raw))
 		timeline=Simulation.new()
 		timeline.setup(rehearsal)
 		seconds_shown=0
+	var w = rehearsal.world
 	var cfg = Settings.resolve(w)
 	var st = cfg.streaming
 	var data = rehearsal.data.sim
@@ -2647,7 +2673,7 @@ func _campaign():
 	_text("Try \"Name save slot 1 Dawn\" and \"Autosave every 3 minutes\" on separate lines.",SOFT,13,2)
 
 func _facts(query:String="",branch:String="",day:int=-1):
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_open_right("WORLD FACTS")
 	_link("Campaign tools","campaign")
 	var hits=Lore.search(w,query,32,branch,day)

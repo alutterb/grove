@@ -243,8 +243,18 @@ static func _optional(state,kind:String,id:String) -> String:
 # A script error fails only this action. Other branches keep searching.
 func _act(action: Dictionary) -> String:
 	var stopped = _state.script_error
+	var failed = _state.scripts.failed.duplicate()
+	var reports = _state.scripts.reports.duplicate(true)
 	var error = _action(action)
+	if not error and _state.scripts.failed.size() > failed.size():
+		for id in _state.scripts.failed:
+			if not failed.has(id):
+				error = _state.scripts.failed[id]
+				break
 	_state.script_error = stopped
+	_state.scripts.failed = failed
+	_state.scripts.reports = reports
+	_state.scripts.take_errors()
 	return error
 
 func _action(action: Dictionary) -> String:
@@ -332,6 +342,7 @@ func _index(w: Dictionary) -> void:
 		for key in w.exchange.get("stations",{}):
 			var ref = key.split(".")
 			var station = w[ref[0]][ref[1]]
+			if not _zone_actions.has(station.zone): continue
 			for row in Exchange.rows(session,ref[0],ref[1]):
 				var parts = row.action.split(":")
 				var label = "%s %s at %s" % [parts[0].capitalize(),w.items[parts[1]].name,station.name]

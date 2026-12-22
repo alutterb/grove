@@ -136,6 +136,21 @@ func _init() -> void:
 	loop.props.way.to = "pier"
 	loop.zones.erase("lift")
 	expect(Graph.warnings(loop).is_empty(), "Cyclic reachability should terminate")
+	# Scripts that set flags or give items (static or dynamic) stop false alarms.
+	var sw = w.duplicate(true)
+	sw.dialogue.answer.choices[0].effects.erase("flags")
+	sw.props.erase("lost")
+	sw.enemies.bird.drops.clear()
+	expect("power" in "\n".join(Graph.warnings(sw)) and "fuse" in "\n".join(Graph.warnings(sw)), "Unset flag and missing item warn without scripts")
+	var sw_false = sw.duplicate(true)
+	sw_false.scripts = {"s":{"name":"S","source":"on start:\n\tset_flag(\"power\", false)"}}
+	expect("power" in "\n".join(Graph.warnings(sw_false)), "Setting flag only to false still warns")
+	var sw_static = sw.duplicate(true)
+	sw_static.scripts = {"s":{"name":"S","source":"on start:\n\tset_flag(\"power\", true)\n\tgive(\"fuse\", 1)"}}
+	expect(Graph.warnings(sw_static).is_empty(), "Static script set_flag and give clear warnings · " + str(Graph.warnings(sw_static)))
+	var sw_dyn = sw.duplicate(true)
+	sw_dyn.scripts = {"s":{"name":"S","source":"on start:\n\tvar k = \"pow\" + \"er\"\n\tset_flag(k, true)\n\tvar it = \"fu\" + \"se\"\n\tgive(it, 1)"}}
+	expect(Graph.warnings(sw_dyn).is_empty(), "Dynamic script set_flag and give clear warnings · " + str(Graph.warnings(sw_dyn)))
 	if "--large" in OS.get_cmdline_user_args():
 		_large_catalog()
 	print("Grove graph: ", _checks, " checks, ", _failed, " failed")
