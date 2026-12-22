@@ -142,6 +142,17 @@ static func target_point(model:Node3D)->Vector3:
 		return model.to_global(model.get_meta("hit_box").get_center())
 	return model.get_node("Rotorcraft").global_position
 
+# The height on a body nearest the gaze. Bodies under 1.22 m count as that tall,
+# so looking straight ahead still reaches a short enemy at melee range.
+static func aim_point(model:Node3D,eye:Vector3,forward:Vector3)->Vector3:
+	if not model.has_meta("hit_box"): return target_point(model)
+	var box:AABB=model.get_meta("hit_box")
+	var middle=box.get_center()
+	var foot=model.to_global(Vector3(middle.x,box.position.y,middle.z))
+	var top=model.to_global(Vector3(middle.x,box.end.y,middle.z))
+	top.y=maxf(top.y,model.global_position.y+1.22)
+	return Geometry3D.get_closest_points_between_segments(eye,eye+forward*100.0,foot,top)[1]
+
 static func hit_region(model:Node3D,start:Vector3,end:Vector3)->Dictionary:
 	if model.has_meta("hit_box"):
 		var box:AABB=model.get_meta("hit_box")

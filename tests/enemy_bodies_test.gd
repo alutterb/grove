@@ -116,6 +116,7 @@ func run():
 	test_color_names()
 	test_scene_tables(scene_mesh,scene_file)
 	await test_gameplay(scene_mesh)
+	await test_level_gaze()
 	await test_stage_and_studio(scene_mesh,scene_file)
 	test_zone_view(scene_mesh)
 	test_prompt()
@@ -370,6 +371,37 @@ func test_gameplay(scene_mesh:Dictionary):
 	check(not is_nan(edge.at),"zero-length hit_region does not return NaN")
 	dummy.free()
 	g.free()
+
+func test_level_gaze():
+	# Enemies stop about 1.84 m away. Looking straight ahead must still reach
+	# every body, and looking down at its middle must keep working.
+	var looks={"drone":{},"compact":{"rig":{"body":"compact"}},"tall":{"rig":{"body":"tall"}},"crate":{"kind":"crate"},"unknown":{"kind":"ghoul"},"small":{"kind":"crate","scale":0.5}}
+	for look in looks:
+		var w=Store.blank()
+		w.modules={"combat":true,"inventory":false,"progression":false,"journal":false}
+		w.spawn=[0,8]
+		var foe={"name":"Foe","zone":"main","pos":[0,6.16],"hp":100,"damage":0,"range":12}
+		foe.merge(looks[look])
+		w.enemies.foe=foe
+		var g=Game.new()
+		root.add_child(g)
+		g.boot(w)
+		await _wait_ticks(4)
+		for gaze in ["level","down"]:
+			_aim(g,"foe")
+			if gaze=="level":
+				g._pitch=0.0
+				g._apply_look()
+			g.attack_clock=0
+			var before:int=g.state.data.enemy_hp.get("foe",100)
+			var press=InputEventKey.new()
+			press.keycode=KEY_SPACE
+			press.physical_keycode=KEY_SPACE
+			press.pressed=true
+			root.push_input(press)
+			await _wait_ticks(3)
+			check(g.state.data.enemy_hp.get("foe",100)<before,"Space hits %s enemy, %s gaze"%[look,gaze])
+		g.free()
 
 func test_stage_and_studio(scene_mesh:Dictionary,scene_file:String):
 	var w=Store.blank()

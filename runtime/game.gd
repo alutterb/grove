@@ -890,7 +890,8 @@ func _target() -> void:
 				bearings.append([bearing, "enemy" if enemy else ("actor" if table == "actors" else kind)])
 			if dist > (maxf(19.0, _attack_range()) if enemy else 9.0):
 				continue
-			var alignment := forward.dot(line.normalized())
+			var aim = Tactics.aim_point(model, cam, forward) - cam if enemy else line
+			var alignment := forward.dot(aim.normalized())
 			var threshold = 0.68 if dist < 1.8 else 0.925
 			if enemy and dist > 3:
 				threshold = 0.982
