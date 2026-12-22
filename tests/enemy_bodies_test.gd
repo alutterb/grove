@@ -113,6 +113,7 @@ func run():
 	var scene_mesh:Dictionary=attached.mesh
 	test_look_table(scene_mesh)
 	test_unknown_and_rules(scene_mesh)
+	test_color_names()
 	test_scene_tables(scene_mesh,scene_file)
 	await test_gameplay(scene_mesh)
 	await test_stage_and_studio(scene_mesh,scene_file)
@@ -202,6 +203,28 @@ func test_unknown_and_rules(scene_mesh:Dictionary):
 	check(blocked.has("error") and blocked.get("person",false),"locked design on enemy cannot be overwritten")
 	var cleared=Store.apply(w,{"ops":[{"op":"patch","table":"enemies","id":"priest","value":{"rig":null,"expression":null}}]})
 	check(cleared.has("world") and not cleared.world.enemies.priest.has("rig") and not cleared.world.enemies.priest.has("expression"),"enemy look fields are removable")
+
+func test_color_names():
+	var w=Store.blank()
+	var rig={"skin":"brown","hair":"black","accessory":{"item":"baton","socket":"right hand","color":"crimson"}}
+	w.enemies.drone={"name":"Drone","zone":"main","pos":[0,0],"color":"black"}
+	w.enemies.crate={"name":"Crate","zone":"main","pos":[2,0],"kind":"crate","color":"gray"}
+	w.enemies.guard={"name":"Guard","zone":"main","pos":[4,0],"color":"crimson","rig":rig.duplicate(true)}
+	w.enemies.palette={"name":"Palette","zone":"main","pos":[6,0],"color":"red"}
+	w.enemies.stray={"name":"Stray","zone":"main","pos":[8,0],"color":"not_a_color","rig":{"skin":"pale","hair":7}}
+	w.actors.guard={"name":"Guard","zone":"main","pos":[-4,0],"color":"crimson","rig":rig.duplicate(true)}
+	w.props.crate={"name":"Crate","zone":"main","pos":[-2,0],"kind":"crate","color":"gray"}
+	var play=Playable.world(w)
+	check(play.enemies.drone.get("color")=="black","drone keeps a standard color name")
+	check(play.enemies.crate.get("color")=="gray" and play.props.crate.get("color")=="gray","prop looks keep a standard color name")
+	check(play.enemies.palette.get("color")==Playable.COLORS.red,"Grove color names keep their palette value")
+	check(not play.enemies.stray.has("color") and not play.enemies.stray.rig.has("skin") and not play.enemies.stray.rig.has("hair"),"unreadable colors are dropped")
+	var art=Art.new()
+	for model in [art.enemy(play.enemies.guard,play.items),art.actor(play.actors.guard)]:
+		var body=model.get_meta("grove_rig")
+		check(body.coat==Color("crimson") and body.skin==Color("brown") and body.hair==Color("black"),"character body draws standard color names")
+		check(body.spec.get("accessory",{}).get("color")=="crimson","accessory keeps a standard color name")
+		model.free()
 
 func test_scene_tables(scene_mesh:Dictionary,scene_file:String):
 	# Table test across every member of SceneArt.TABLES ("props" and "enemies").

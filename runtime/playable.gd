@@ -25,6 +25,9 @@ static func is_id(s)->bool:
 	# Godot replaces these characters in node names. A dot also separates table and ID.
 	return (s is String or s is StringName) and not String(s).is_empty() and String(s).validate_node_name()==String(s)
 
+static func is_color(v)->bool:
+	return v is String and Color.from_string(v,Color(-1,0,0)).r>=0
+
 static func whole(n, low:float=-LIMIT, high:float=LIMIT)->bool:
 	return _number(n) and n>=low and n<=high and floor(n)==n
 
@@ -133,7 +136,7 @@ static func _prop_art(p:Dictionary):
 	if not lod is Dictionary or not _number(lod.get("near")) or not _number(lod.get("far")) or p.get("mesh",{}).get("profile") in ["glb","scene"]:
 		p.erase("lod")
 	if p.get("color") is String and COLORS.has(p.color): p.color=COLORS[p.color]
-	if p.has("color") and (not p.color is String or not Color.html_is_valid(p.color)): p.erase("color")
+	if p.has("color") and not is_color(p.color): p.erase("color")
 	var kind=p.get("kind","")
 	if kind=="level":
 		if not p.get("level") is Dictionary or p.level.get("shape") not in Levels.SHAPES:
@@ -277,11 +280,11 @@ static func _rig(w:Dictionary,a:Dictionary):
 	for k in Rig.ENUM:
 		if rig.has(k) and rig[k] not in Rig.ENUM[k]: rig.erase(k)
 	for field in ["skin","hair"]:
-		if rig.has(field) and (not rig[field] is String or not Color.html_is_valid(rig[field])): rig.erase(field)
+		if rig.has(field) and not is_color(rig[field]): rig.erase(field)
 	var reach=rig.get("reach")
 	if not reach is Dictionary or not w.get("props",{}).has(reach.get("prop")) or not reach.has("hand") or not _number(reach.get("height")): rig.erase("reach")
 	var accessory=rig.get("accessory")
-	if not accessory is Dictionary or not Rig.SOCKETS.has(accessory.get("socket")) or not Rig.SLOTS.has(accessory.get("item")) or not accessory.get("color") is String or not Color.html_is_valid(accessory.color): rig.erase("accessory")
+	if not accessory is Dictionary or not Rig.SOCKETS.has(accessory.get("socket")) or not Rig.SLOTS.has(accessory.get("item")) or not is_color(accessory.get("color")): rig.erase("accessory")
 	rig=rig_defaults(rig)
 	a.rig=rig
 	if rig.has("motion") and Rig.Retarget.validate(rig.motion): rig.erase("motion")
@@ -304,7 +307,7 @@ static func enemy_art(w:Dictionary,o:Dictionary):
 	if o.has("kind") or o.has("mesh") or o.has("box_size") or o.has("finish") or o.has("lod") or o.has("level") or o.has("building"):
 		_prop_art(o)
 	if o.get("color") is String and COLORS.has(o.color): o.color=COLORS[o.color]
-	if o.has("color") and (not o.color is String or not Color.html_is_valid(o.color)): o.erase("color")
+	if o.has("color") and not is_color(o.color): o.erase("color")
 	var body=enemy_body(o)
 	if body!="props":
 		for field in ["finish","lod","box_size","solid","building","level"]: o.erase(field)
