@@ -4,7 +4,8 @@ extends RefCounted
 ## model or the author in a small language shaped like GDScript. This file
 ## turns the text into plain data and checks every name in it. script_run.gd
 ## runs that data. Godot never compiles script text, and a script can name
-## only its own variables and functions, the HELPERS and the GAME functions.
+## only its own variables and functions, the HELPERS, and the GAME and OBJECTS
+## functions.
 
 const Scan = preload("res://runtime/script_scan.gd")
 
