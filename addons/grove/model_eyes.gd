@@ -524,7 +524,9 @@ static func _capture_one(host:Node, capture_stage, vp:SubViewport, studio_rig:Di
 	for _pass in (2 if warmup else 1):
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await host.get_tree().process_frame
-		await RenderingServer.frame_post_draw
+		# A minimized window never draws, so frame_post_draw would not arrive.
+		if DisplayServer.window_can_draw(): await RenderingServer.frame_post_draw
+		else: RenderingServer.force_draw(false)
 	var img:Image = vp.get_texture().get_image() if vp.get_texture() else null
 
 	for child in hidden_nodes:
