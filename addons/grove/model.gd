@@ -606,11 +606,17 @@ func _ask_images(cfg:Dictionary,model_override:String,query:String,images:Array)
 	if images.is_empty(): return await _ask(cfg,model_override,query)
 	return await _ask_provider(cfg,model_override,query,images)
 
-func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Array) -> Dictionary:
+func ask_free(system:String,query:String,images:Array=[],model_override:String="",cfg_override:Dictionary={}) -> Dictionary:
+	var cfg: Dictionary = cfg_override if not cfg_override.is_empty() else _config("general")
+	if cfg.has("error"):
+		cfg = {"provider":"ollama","model":"","system":""}
+	return await _ask_provider(cfg,model_override,query,images,system,true)
+
+func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Array,system_override:String="",free_text:bool=false) -> Dictionary:
 	var model = model_override.strip_edges()
 	var bridge = cfg.provider == "gguf" if model.is_empty() else model.to_lower().ends_with(".gguf")
 	if model.is_empty(): model = cfg.model.strip_edges()
-	var system = cfg.system + "\n" + SYSTEM
+	var system = system_override if not system_override.is_empty() else (cfg.system + "\n" + SYSTEM)
 	if plan_account.enabled:
 		return await plan_account.ask(self,system,query,effort,images)
 	if api_provider:
@@ -627,8 +633,9 @@ func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Arra
 	if catalog.has("error"): return catalog
 	model = _installed(catalog,model)
 	if model.is_empty(): return {"error":"Select an installed local Ollama model. Cloud models are excluded."}
-	var body = {"model":model,"stream":text_delta.has_connections(),"format":"json","options":{"temperature":0.15},
+	var body = {"model":model,"stream":text_delta.has_connections(),"options":{"temperature":0.25 if free_text else 0.15},
 		"messages":[{"role":"system","content":system},_ollama_user_message(query,images)]}
+	if not free_text: body.format = "json"
 	if effort: body.think = effort
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response

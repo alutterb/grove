@@ -57,6 +57,8 @@ const AtelierBoard=preload("res://addons/grove/atelier_board.gd")
 var atelier_board
 const ContinuityBoard=preload("res://addons/grove/continuity_board.gd")
 var continuity_board
+const FreeBoard=preload("res://addons/grove/free_board.gd")
+var free_board
 const ComponentBoard=preload("res://addons/grove/component_board.gd")
 var component_board
 const TravelBoard=preload("res://addons/grove/travel_board.gd")
@@ -249,6 +251,7 @@ func _ready():
 	var m = file_menu.get_popup()
 	m.add_item("New empty scene",0)
 	m.add_item("Draft game from prompt...",61)
+	m.add_item("Free-made game...",63)
 	m.add_item("Open sample (Last Relay)",1)
 	m.add_item("Import JSON...",2)
 	m.add_item("Export JSON...",3)
@@ -2107,11 +2110,12 @@ func _ai_changed():
 	if component_board: component_board._mode()
 
 func _file_command(i):
-	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
+	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board: return
 	if _input_mode=="game" and i!=61: _reset_input_mode()
 	match i:
 		0: _preview(Store.blank(),{},[],true)
 		61: _draft_game()
+		63: _free_make()
 		1: _load_file("res://examples/last_relay.json")
 		2,3,10:
 			var d = FileDialog.new()
@@ -2398,7 +2402,7 @@ func _short_value(value:Variant)->String:
 	return JSON.stringify(value)
 
 func _performance(ref:Dictionary):
-	if busy or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or request_context:return
+	if busy or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board or request_context:return
 	if ref.has("error"):
 		_failure(ref.error)
 		return
@@ -2415,6 +2419,14 @@ func _performance(ref:Dictionary):
 	add_child(performance)
 	performance.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	performance.open(self,_world(),rows,start)
+
+func _free_make(dir_path:String=""):
+	if busy or free_board: return
+	preview_voice.stop_line()
+	free_board = FreeBoard.new()
+	add_child(free_board)
+	free_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	free_board.open(self, dir_path)
 
 func _compare(options:Dictionary):
 	if lineup or busy or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
