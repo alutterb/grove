@@ -235,12 +235,13 @@ class Completion:
 				_issue="ChatGPT stopped the reply."
 				var response=data.get("response",data)
 				if response is Dictionary:
-					var detail=response.get("incomplete_details",response.get("error",response))
-					if detail is Dictionary:
-						var code=detail.get("reason",detail.get("code"))
-						if code is String and code.is_valid_identifier():
-							_code=code.left(100)
-							_issue+=" ("+_code+")"
+					var detail=response.get("incomplete_details")
+					if not detail is Dictionary:detail=response.get("error")
+					if not detail is Dictionary:detail=response
+					var code=detail.get("reason",detail.get("code"))
+					if code is String and code.is_valid_identifier():
+						_code=code.left(100)
+						_issue+=" ("+_code+")"
 				return false
 			"response.reasoning_summary_part.added":
 				if _done:return false

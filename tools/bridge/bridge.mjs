@@ -98,7 +98,7 @@ function serve(models, providers = {}) {
       // The SDKs wrap the socket error more than one cause deep.
       for (let cause = e; cause; cause = cause.cause) {
         if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(cause.code))
-          return send(200, {error:'The provider connection dropped.', partial:''})
+          return send(200, {error:'The provider connection dropped.', partial:'', retryable:true})
       }
       if (provider) {
         const payload = {error: provider.problem(e)}

@@ -55,6 +55,11 @@ class TimeoutTransport extends "res://addons/grove/model_http.gd":
 			reader.line('{"done":true}')
 		return [HTTPRequest.RESULT_SUCCESS,200,[],PackedByteArray()]
 
+class StatusTransport extends "res://addons/grove/model_http.gd":
+	var reply := []
+	func request(_node:Node,_url:String,_headers:PackedStringArray,_payload:String,_timeout:int,_limit:int,_reader=null) -> Array:
+		return reply
+
 class HostedStreamTransport extends "res://addons/grove/model_http.gd":
 	var first_rows := []
 	var second_raw := ""
@@ -100,7 +105,16 @@ func run():
 
 func reply_failure_table():
 	var w = _world()
+	var ew = _world()
+	ew.enemies["wolf"] = {"name":"Wolf","zone":"main","pos":[3,3],"hp":10}
 	var rows = [
+		{
+			"name":"combat-json-question-is-not-an-edit",
+			"world":ew, "scope":{"table":"enemies","id":"wolf"}, "role":"combat",
+			"answers":[{"question":"How much HP?"},{"hp":20}],
+			"model_told":"", "model_not_told":"", "person_sees":"How much HP?",
+			"kept":[], "continues":false, "leftover":1
+		},
 		{
 			"name":"spoofed-person-dict",
 			"world":w, "scope":{}, "role":"general",
@@ -310,6 +324,29 @@ func direct_transient_classification():
 	check(sse_refusal.has("error") and not Store.is_retryable(sse_refusal),"ChatGPT SSE refusal is terminal")
 	var sse_server = Protocol.completion('data: {"type":"response.failed","response":{"error":{"code":"server_error"}}}\n\n')
 	check(sse_server.has("error") and Store.is_retryable(sse_server),"ChatGPT SSE server_error is retryable")
+	for details in ['"error":{"code":"server_error"},"incomplete_details":null','"error":null,"code":"server_error","incomplete_details":null']:
+		var sse_null = Protocol.completion('data: {"type":"response.failed","response":{"status":"failed",'+details+'}}\n\n')
+		check(Store.is_retryable(sse_null) and "server_error" in sse_null.error,"ChatGPT null failure details keep the error code")
+	var plan = ChatGPT.new()
+	var transport = StatusTransport.new()
+	plan._transport = transport
+	for c in [
+		["",true],
+		["<html>Too Many Requests</html>",true],
+		['{"detail":"Too many requests"}',true],
+		['{"error":{"code":"rate_limit_exceeded","message":"Requests per min"}}',true],
+		['{"error":{"type":"usage_not_included"}}',false],
+		['{"error":{"type":"usage_limit_reached"}}',false],
+		['{"error":{"code":"insufficient_quota"}}',false],
+		['{"error":{"code":"rate_limit_exceeded","message":"Requests per day"}}',false],
+		['{"detail":"Daily quota used up"}',false],
+	]:
+		transport.reply = [HTTPRequest.RESULT_SUCCESS,429,PackedStringArray(),c[0].to_utf8_buffer()]
+		var limited = await plan._send(bot,Protocol.RESOURCE+"/responses","{}","fixture")
+		check(limited.get("http_status")==429 and Store.is_retryable(limited)==c[1],"ChatGPT 429 classification "+str(c))
+		if not c[1]: check("Manage usage" in limited.error,"Used-up plan explains where to look")
+	transport.reply = [HTTPRequest.RESULT_CONNECTION_ERROR,429]
+	check(Store.is_retryable(await plan._send(bot,Protocol.RESOURCE+"/responses","{}","fixture")),"ChatGPT 429 with a cut body is retryable")
 
 func local_timeout_and_hosted_stream_recovery():
 	var real_model = Model.new()

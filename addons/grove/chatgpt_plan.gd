@@ -75,6 +75,11 @@ static func problem(status:int)->Dictionary:
 	if status>=500 and status<600:return Store.retry_issue(full,{"http_status":status})
 	return {"error":full,"http_status":status}
 
+static func _rate_limit(body:String="")->Dictionary:
+	var used_up=RegEx.create_from_string("(?i)insufficient_quota|usage_not_included|usage[ _]limit|plan[ _]limit|per[ _-]?day|daily")
+	if used_up.search(body):return problem(429)
+	return Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
+
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
 	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return {"error":"Grove blocked an unknown ChatGPT address."}
@@ -94,23 +99,19 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 			HTTPRequest.RESULT_CANT_RESOLVE:msg="Grove could not resolve the ChatGPT server address."
 			HTTPRequest.RESULT_CANT_CONNECT:msg="Grove could not connect to the ChatGPT server."
 			HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:msg="Grove could not establish a secure connection to ChatGPT."
-		if status and status!=200:msg=problem(status).error+" "+msg
+		if status and status!=200:msg=(_rate_limit() if status==429 else problem(status)).error+" "+msg
 		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
 			return Store.retry_issue(msg,{"partial":ended.partial})
-		if Feedback.is_transient_error(status,reply[0]):
+		if status==429 or Feedback.is_transient_error(status,reply[0]):
 			return Store.retry_issue(msg,{"http_status":status})
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
-		var details=P.parse(reply[3].get_string_from_utf8()).get("error",{})
+		var body=reply[3].get_string_from_utf8()
+		var details=P.parse(body).get("error",{})
 		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
-		var err_type=details.type.left(100) if details is Dictionary and details.get("type") is String and P.safe(details.type) else ""
-		var issue:Dictionary
-		if reply[1]==429 and (code or err_type) and not code.to_lower() in ["usage_limit_reached","insufficient_quota"] and not err_type.to_lower() in ["usage_limit_reached","insufficient_quota"]:
-			issue=Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
-		else:
-			issue=problem(reply[1])
+		var issue=_rate_limit(body) if reply[1]==429 else problem(reply[1])
 		for h in reply[2]:
 			if h.to_lower().begins_with("x-request-id:"):issue.request_id=h.substr(13).strip_edges().left(100)
 		if code:issue.code=code

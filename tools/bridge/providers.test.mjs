@@ -121,7 +121,7 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
   const reason = async model => claude.problem(await claude.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
   assert.match(await reason('refuses'), /declined/)
   assert.match(await reason('long'), /output limit/)
-  const dropped = {error:'The provider connection dropped.', partial:''}
+  const dropped = {error:'The provider connection dropped.', partial:'', retryable:true}
   for (const [how, last] of [['reset', dropped], ['close', dropped], ['end', {error:'Claude left the reply incomplete.', partial:''}]])
     assert.deepEqual(await streamed(t, '/api/claude/plan', how), [{delta:'{"text":'}, last])
   assert.match(await reason('no-credits'), /no API credits/)
@@ -184,7 +184,7 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   const reason = async model => gemini.problem(await gemini.plan(model, 'Write a sign.', undefined, 'Writing').catch(e => e))
   assert.match(await reason('long'), /incomplete/)
   assert.equal((await streamed(t, '/api/gemini/plan', 'long')).at(-1).partial, '{"text":"Open"}')
-  const dropped = {error:'The provider connection dropped.', partial:''}
+  const dropped = {error:'The provider connection dropped.', partial:'', retryable:true}
   for (const [how, last] of [['reset', dropped], ['close', dropped], ['end', {error:'Gemini left the reply incomplete.', partial:'{"text":'}]])
     assert.deepEqual(await streamed(t, '/api/gemini/plan', how), [{delta:'{"text":'}, last])
   assert.match(await reason('broken'), /Gateway timeout/)

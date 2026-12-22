@@ -172,11 +172,6 @@ static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,overrid
 	return await preload("res://addons/grove/model_feedback.gd").single(model,cfg,override_name,query,_checked.bind(w,selected),review)
 
 static func _checked(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
-	var parsed=Store.parse_object(raw)
-	if not parsed.has("error"):
-		var feedback=preload("res://addons/grove/model_feedback.gd")
-		var asked=feedback._json_question(parsed.doc)
-		if asked:return feedback.question(asked)
 	var plan=accept(raw,w,focus)
 	if plan.has("error"):return plan
 	var checked=Store.apply(w,plan)

@@ -106,6 +106,8 @@ static func _ending(raw:String) -> Dictionary:
 	if asked: return asked
 	var parsed = Store.parse_object(raw)
 	if parsed.has("error"): return {}
+	var asked_json = _json_question(parsed.doc)
+	if asked_json: return question(asked_json)
 	var doc:Dictionary = parsed.doc.duplicate()
 	var parts = missing_parts(doc.get("missing"))
 	if parts: doc.erase("missing")
@@ -151,13 +153,6 @@ static func single(model,cfg:Dictionary,id:String,query:String,compile:Callable,
 		if not result.has("error"):
 			review.proposal = raw
 			break
-		if not reply.has("partial"):
-			var parsed = Store.parse_object(raw)
-			if not parsed.has("error"):
-				var asked_json = _json_question(parsed.doc)
-				if asked_json:
-					result = question(asked_json)
-					break
 		if Store.is_person(result): break
 		follow = feedback(model,[problem(raw,str(result.error))],[],notes)
 		streak += 1
@@ -284,9 +279,11 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 		if decoded and not game:
 			for part in review.missing: notes.append(UNBUILT+part)
 		var before = kept.size()
+		var asked_json = _json_question(decoded.full) if decoded else ""
+		if asked_json: person = str(question(asked_json).error)
 		# Compile related commands together so "it" can refer to a record
 		# created earlier in the reply. On error, check each command in turn.
-		var inputs = [decoded] if decoded else []
+		var inputs = [decoded] if decoded and not asked_json else []
 		while inputs:
 			var entry = inputs.pop_front()
 			var plan = compile.call(entry.doc,draft)
@@ -343,11 +340,6 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				if reported.has(sig): continue
 				reported[sig] = true
 				issues.append(problem(item.record,item.message))
-		if not person and kept.size()==before and decoded and not reply.has("partial") and not (game and review.get("next") is String and review.next.strip_edges()) and not review.get("missing",[]):
-			var asked_json = _json_question(decoded.full)
-			if asked_json:
-				person = str(question(asked_json).error)
-				issues.clear()
 		if person:
 			review.stopped = person
 			if not kept: return _with_notes(Store.person_issue(person),notes,review)

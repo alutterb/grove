@@ -387,6 +387,9 @@ func exercise_drop_after_completion():
 
 func exercise_transport_errors():
 	configure("ChatGPT")
+	var fake_now = [1000]
+	screen.model.clock = func(): return fake_now[0]
+	screen.model.advance_wait = func(ms): fake_now[0] += ms
 	for failure in ["drop","status"]:
 		screen._submit()
 		var peer = await connection(true)
@@ -397,6 +400,12 @@ func exercise_transport_errors():
 			chunk(peer,"private".to_ascii_buffer())
 			for frame in 10: await process_frame
 			peer.disconnect_from_host()
+			peer = await connection(true)
+			if not peer: return
+			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
+			chunk(peer,terminal("ChatGPT").to_utf8_buffer())
+			peer.put_data("0\r\n\r\n".to_ascii_buffer())
 		else:
 			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
@@ -413,9 +422,11 @@ func exercise_transport_errors():
 		match failure:
 			"drop": check("dropped" in message,"Explain the lost connection")
 			"status": check("HTTP 429" in message and "dropped" in message and "private" not in message,"Keep the status when the error body cuts off")
-		check(screen.pending.is_empty()==(failure=="status"),"Only a corrected reply reaches preview")
+		check(not screen.pending.is_empty(),"A retry after "+failure+" reaches preview")
 		if screen.pending: screen._discard()
 		peer.disconnect_from_host()
+	screen.model.clock = Time.get_ticks_msec
+	screen.model.advance_wait = Callable()
 
 func start_provider(world:Dictionary,path:String):
 	if not check(server.listen(0,"127.0.0.1")==OK and not Store.export_world(world,path),"Loopback fixture"):

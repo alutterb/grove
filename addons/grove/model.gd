@@ -503,8 +503,7 @@ class LocalReply:
 		var row:Dictionary = doc.data
 		if row.has("error"):
 			var err = str(row.error).left(300)
-			var transient = row.get("retryable")==true or (row.has("partial") and err=="The provider connection dropped.")
-			_result = Store.retry_issue(err) if transient else {"error":err}
+			_result = Store.retry_issue(err) if row.get("retryable")==true else {"error":err}
 			if row.has("partial") or (_parts and row.get("refused")!=true):
 				_result.partial = row.partial if row.get("partial") else "".join(_parts)
 			return
@@ -570,7 +569,7 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
 	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"):
 		var err = str(doc.data.error).left(300)
-		var out = Store.retry_issue(err) if (doc.data.get("retryable")==true or err=="The provider connection dropped.") else {"error":err}
+		var out = Store.retry_issue(err) if doc.data.get("retryable")==true else {"error":err}
 		out.partial = doc.data.partial
 		return out
 	if res[1] != 200 or doc.data.has("error"):
