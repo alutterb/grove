@@ -19,6 +19,7 @@ const Migration = preload("res://runtime/migration.gd")
 const Settings = preload("res://runtime/settings.gd")
 const Components = preload("res://runtime/components.gd")
 const Scripts = preload("res://runtime/script_run.gd")
+const Objects = preload("res://runtime/script_objects.gd")
 const Playable = preload("res://runtime/playable.gd")
 const COMPONENT_STEP := 1.0 / 20.0
 const SAVE_VERSION = 1
@@ -31,8 +32,17 @@ var components = Components.new()
 var component_error := ""
 var scripts = Scripts.new()
 var script_error := ""
+# The world as given, and this session's view of it with what scripts changed.
+var authored: Dictionary
 var world: Dictionary
-var data: Dictionary
+var data: Dictionary:
+	set(value):
+		var before = data.get("objects", {})
+		data = value
+		# A new game has no list yet. It starts from the authored world.
+		if data.has("objects"): Objects.show(self, before)
+# Where the game's own movement took enemies and patrols, "table.id" to [x, z].
+var live := {}
 var _world_hash: String
 var _save_stamp := 0
 var _state_keys: Array
@@ -42,7 +52,9 @@ var _extent: float
 var _factions: bool
 
 func reset(w: Dictionary, fingerprint_override: String = "") -> void:
-	world = w
+	authored = w
+	world = Objects.played(w, {})
+	live.clear()
 	# A disk-backed world has compact prop records for unloaded areas.
 	# Its save identity must include the original full authored content.
 	_world_hash = fingerprint_override if fingerprint_override else Migration.fingerprint(world)
@@ -54,7 +66,7 @@ func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 		"rep": {}, "flags": {}, "quests": {}, "taken": {}, "dead": {},
 		"equipped": {"weapon": "", "armor": ""}, "talk": "", "enemy_hp": {}
 	}
-	component_error = components.setup(w)
+	component_error = components.setup(world)
 	if component_error.is_empty() and not w.get("bindings", {}).is_empty():
 		data.components = Components.initial(w)
 		# Save the substep too, so a reload never advances or skips a beat.
@@ -83,17 +95,9 @@ func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 	if not w.get("scripts", {}).is_empty():
 		data.scripts = {}
 		data.script_status = ""
+		data.objects = {}
 	_state_keys = data.keys()
-	# Maintain the legacy payload for every zone with only ground objects.
-	# The compact routing records hold the same physical information as pages.
-	_raised.clear()
-	_supports.clear()
-	if w.has("spawn_elevation"): _raised[w.start] = []
-	for prop in w.props.values():
-		if prop.has("arrival_elevation"): _raised.get_or_add(prop.to, [])
-		if prop.has("elevation"):
-			var shapes = _raised.get_or_add(prop.zone, [])
-			if prop.kind == "level": shapes.append(prop)
+	_index_levels()
 	_arrive(data, w.get("spawn_elevation"))
 	for faction in world.factions:
 		data.rep[faction] = 0
@@ -102,6 +106,18 @@ func reset(w: Dictionary, fingerprint_override: String = "") -> void:
 		data.enemy_hp[enemy] = int(world.enemies[enemy].get("hp", 40))
 	if data.has("scripts") and not script_error:
 		script_error = scripts.begin(self)
+
+func _index_levels() -> void:
+	# Maintain the legacy payload for every zone with only ground objects.
+	# The compact routing records hold the same physical information as pages.
+	_raised.clear()
+	_supports.clear()
+	if world.has("spawn_elevation"): _raised[world.start] = []
+	for prop in world.props.values():
+		if prop.has("arrival_elevation"): _raised.get_or_add(prop.to, [])
+		if prop.has("elevation"):
+			var shapes = _raised.get_or_add(prop.zone, [])
+			if prop.kind == "level": shapes.append(prop)
 
 func _floor_at(d: Dictionary) -> float:
 	return Terrain.height(world.zones[d.zone], Vector2(d.pos[0], d.pos[1]), _extent)
@@ -301,8 +317,7 @@ func run_scripts(events: Array, dt: float = 0.0) -> String:
 	return script_error
 
 func talk_to(actor_id: String) -> String:
-	var locations = data.sim.actors if data.has("sim") else world.actors
-	if not locations.has(actor_id) or locations[actor_id].zone != data.zone:
+	if not world.actors.has(actor_id) or Objects.zone_of(self, "actors", actor_id) != data.zone:
 		return "That person is somewhere else."
 	if data.hp <= 0:
 		return "You have fallen."
@@ -506,7 +521,7 @@ func _resident_supported(actor: Dictionary) -> bool:
 			elif _intersects_slab(y, top): return false
 	return ok
 
-func _valid_sim(snapshot: Variant) -> bool:
+func _valid_sim(snapshot: Variant, changed: bool) -> bool:
 	if not snapshot is Dictionary or snapshot.size() != 2 or not _elapsed(snapshot.get("minute"), LIMIT):
 		return false
 	if not snapshot.get("actors") is Dictionary or snapshot.actors.size() != world.actors.size():
@@ -521,7 +536,8 @@ func _valid_sim(snapshot: Variant) -> bool:
 		var home = Migration.actor_state(world.actors[id], world)
 		if actor.zone != home.zone or Vector2(actor.pos[0], actor.pos[1]) != Vector2(home.pos[0], home.pos[1]) or not is_same(actor.get("elevation"), home.get("elevation")):
 			if not world.zones.has(actor.zone) or not _valid_point(actor.pos): return false
-			if vertical and not _resident_supported(actor): return false
+			# Scripts may have moved this person, or the floor under them.
+			if vertical and not changed and not _resident_supported(actor): return false
 		if not actor.get("activity") is String:
 			return false
 		var last = maxi(0, world.actors[id].get("patrol", []).size() - 1)
@@ -535,6 +551,19 @@ func _valid_data(candidate: Variant) -> bool:
 	if not candidate is Dictionary or candidate.size() != _state_keys.size() + int(candidate.has("elevation")) or not candidate.has_all(_state_keys):
 		return false
 	if component_error: return false
+	if not candidate.has("objects"): return _valid_fields(candidate)
+	if not Objects.valid(self, candidate.objects): return false
+	# Check the rest against the world as that session left it, where a copy
+	# is a record like any other.
+	var current = world
+	world = Objects.played(authored, candidate.objects)
+	_index_levels()
+	var sound = _valid_fields(candidate)
+	world = current
+	_index_levels()
+	return sound
+
+func _valid_fields(candidate: Dictionary) -> bool:
 	if candidate.has("components"):
 		if not candidate.components is Dictionary or not Components.valid(world, candidate.components):
 			return false
@@ -548,7 +577,7 @@ func _valid_data(candidate: Variant) -> bool:
 		return false
 	if candidate.has("ammo") and not Tactics.valid_ammo(world,candidate.ammo):
 		return false
-	if candidate.has("sim") and not _valid_sim(candidate.sim):
+	if candidate.has("sim") and not _valid_sim(candidate.sim, not candidate.get("objects", {}).is_empty()):
 		return false
 	if candidate.has("goals"):
 		if not candidate.goals is Dictionary:
@@ -581,12 +610,9 @@ func _valid_data(candidate: Variant) -> bool:
 		return false
 	if Exchange.capacity_error(world,candidate.inventory) or not Diplomacy.valid(world,candidate): return false
 	if candidate.has("memories"):
-		var snapshot = data
-		data = candidate.duplicate()
-		Residents.sync(self)
-		var consistent = data.flags == candidate.flags
-		data = snapshot
-		if not consistent: return false
+		var trial = {"world": world, "data": candidate.duplicate()}
+		Residents.sync(trial)
+		if trial.data.flags != candidate.flags: return false
 	if not candidate.equipped is Dictionary or candidate.equipped.size() != 2:
 		return false
 	for slot in ["weapon", "armor"]:
@@ -650,6 +676,8 @@ func _read_slot(path: String) -> Dictionary:
 			elif not _raised.has(candidate.zone) and (candidate.get("elevation") is float or candidate.get("elevation") is int):
 				if absf(candidate.elevation - _floor_at(candidate)) <= 0.31:
 					candidate.erase("elevation")
+	# Saves from before scripts could change objects have no list of changes.
+	if candidate is Dictionary and _state_keys.has("objects") and not candidate.has("objects"): candidate.objects = {}
 	if not _valid_data(candidate):
 		return {"error": "The save contains invalid game data."}
 	# Godot JSON.parse_string yields floats. Preserve the integer counter API.
@@ -662,6 +690,8 @@ func _read_slot(path: String) -> Dictionary:
 	if candidate.has("build"):
 		for key in candidate.build.points:
 			candidate.build.points[key] = int(candidate.build.points[key])
+	for made in candidate.get("objects",{}).values():
+		if made.has("health"): made.health = int(made.health)
 	for market in candidate.get("markets",{}).values():
 		market.till = int(market.till)
 		for id in market.stock: market.stock[id] = int(market.stock[id])

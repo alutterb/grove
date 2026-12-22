@@ -2,14 +2,15 @@
 extends RefCounted
 ## Runs Grove scripts that script_parse.gd has checked. A script's values are
 ## numbers, booleans, text, lists and dictionaries that this file and
-## script_helpers.gd build. The only way from a script to the game is
-## script_game.gd, which changes the game state through the checks dialogue
-## effects already use. Nothing here looks up a method, class, file or node by
+## script_helpers.gd build. The only ways from a script to the game are
+## script_game.gd and script_objects.gd, which change plain game state after
+## checking every value. Nothing here looks up a method, class, file or node by
 ## a name taken from a script.
 
 const Parse = preload("res://runtime/script_parse.gd")
 const Helpers = preload("res://runtime/script_helpers.gd")
 const Game = preload("res://runtime/script_game.gd")
+const Things = preload("res://runtime/script_objects.gd")
 const STEPS = 20000
 const MAX_CALLS = 16
 const MAX_VALUES = 256
@@ -26,6 +27,11 @@ var used = {}
 var listened = {}
 # move_to ran: the game rebuilds the zone around the new position.
 var moved = false
+# What scripts changed since the game last drew it, as "table.id" to the
+# changed fields.
+var touched = {}
+# Every problem found, by script.
+var reports = {}
 var _messages = []
 var _queue = []
 var _state
@@ -43,6 +49,8 @@ func setup(w:Dictionary) -> String:
 	listened = {}
 	_messages = []
 	moved = false
+	touched = {}
+	reports = {}
 	var ids = w.get("scripts", {}).keys()
 	ids.sort()
 	for id in ids:
@@ -78,7 +86,10 @@ func fire(state, events:Array, dt:=0.0) -> String:
 	if _queue.is_empty(): return ""
 	var before = state.data.duplicate()
 	state.data.scripts = before.scripts.duplicate(true)
-	state.data.equipped = before.equipped.duplicate()
+	for table in ["equipped", "objects", "dead", "enemy_hp"]: state.data[table] = before[table].duplicate()
+	if before.has("sim"):
+		state.data.sim = before.sim.duplicate()
+		state.data.sim.actors = before.sim.actors.duplicate()
 	_open(state)
 	_dt = dt
 	while _queue and not _error:
@@ -90,6 +101,8 @@ func fire(state, events:Array, dt:=0.0) -> String:
 # Every handler for one event. A handler that takes health to 0 runs the
 # on fall handlers when it finishes, unless it is one of them.
 func _run(event:String, target) -> void:
+	# Handlers name the original. They run for its copies too.
+	if Parse.TARGETS.has(event): target = Things.source(_state, Parse.TARGETS[event], target)
 	for id in programs:
 		for handler in programs[id].events:
 			if handler.event != event or handler.get("target") != target: continue
@@ -134,7 +147,14 @@ func _open(state) -> void:
 	_returned = null
 
 func _fail(line:int, reason:String) -> void:
-	if not _error: _error = "scripts.%s line %d: %s" % [_id, line, reason]
+	if not _error: _error = _report(line, reason)
+
+# A problem with its line, kept once. The handler goes on.
+func _report(line:int, reason:String) -> String:
+	var problem = "scripts.%s line %d: %s" % [_id, line, reason]
+	var known = reports.get_or_add(_id, [])
+	if problem not in known: known.append(problem)
+	return problem
 
 func _spend(line:int) -> bool:
 	_steps += 1
@@ -276,6 +296,7 @@ func _call(node:Dictionary, locals:Dictionary):
 		if _error: return null
 	if programs[_id].funcs.has(node.name): return _user(programs[_id].funcs[node.name], args, node.line)
 	if Parse.HELPERS.has(node.name): return Helpers.run(self, node.name, args, node.line)
+	if Parse.OBJECTS.has(node.name): return Things.run(self, node.name, args, node.line)
 	return Game.run(self, node.name, args, node.line)
 
 func _entry(container, key, line:int):

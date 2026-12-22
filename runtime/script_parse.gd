@@ -24,12 +24,18 @@ const EVENTS = ["start","tick","fall","key","use","talk","defeat","enter"]
 const HELPERS = {"len":1,"range":1,"min":2,"max":2,"abs":1,"floor":1,"ceil":1,"round":1,"clamp":3,"str":1,"int":1}
 const GAME = {"hp":0,"xp":0,"zone":0,"dt":0,"flag":1,"item_count":1,"defeated":1,
 	"set_hp":1,"set_flag":2,"give":2,"take":2,"add_xp":1,"move_to":3,"say":1,"status":1}
+# Game functions that act on one object, character or enemy by its ID. A
+# script's own function or variable with the same name comes first, so scripts
+# written before these existed still run.
+const OBJECTS = {"where":1,"health":1,"move":4,"turn":2,"show":1,"hide":1,"set_color":2,"damage":2,"heal":2,"spawn":4}
 const KEYWORDS = ["var","func","on","if","elif","else","for","in","while","break","continue","return","pass","and","or","not","true","false"]
 const COMPARE = ["==","!=","<","<=",">",">=","in"]
 # Game functions whose first argument names a record, checked like any reference.
 const RECORDS = {"item_count":"items","defeated":"enemies","give":"items","take":"items","move_to":"zones"}
 # What the review shows a game function changes.
-const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"items","add_xp":"XP","move_to":"player position","say":"HUD messages","status":"HUD status"}
+const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"items","add_xp":"XP","move_to":"player position","say":"HUD messages","status":"HUD status",
+	"move":"where things are","turn":"which way things face","show":"what is visible","hide":"what is visible","set_color":"colors",
+	"damage":"health of characters, enemies and objects","heal":"health of characters, enemies and objects","spawn":"new copies"}
 
 const GUIDE = """scripts: name, source. Write a script only for behavior these records cannot express, such as a party the player switches between. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
 var party = ["Mara", "Ilo"]  (top-level vars keep their values and go into saves)
@@ -67,7 +73,7 @@ static func summary(program:Dictionary) -> Dictionary:
 		if label not in listens: listens.append(label)
 	var changes = []
 	for name in program.calls:
-		if CHANGES.has(name) and CHANGES[name] not in changes: changes.append(CHANGES[name])
+		if CHANGES.has(name) and not program.funcs.has(name) and CHANGES[name] not in changes: changes.append(CHANGES[name])
 	return {"listens":listens,"changes":changes}
 
 func _fail(reason:String, line:int) -> void:
@@ -366,13 +372,17 @@ func _check_block(body:Array, globals:Dictionary, scope:Dictionary, program:Dict
 				_check_expression(statement.test, globals, scope, program)
 				_check_block(statement.body, globals, scope, program)
 
+func _refer(program:Dictionary, table:String, args:Array, at:int) -> void:
+	if at < args.size() and args[at].get("is") == "value" and args[at].value is String:
+		program.refs.append([table, args[at].value.trim_prefix(table + ".")])
+
 func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, program:Dictionary) -> void:
 	match node.get("is"):
 		"name":
 			if not scope.has(node.name) and not globals.has(node.name):
 				_fail("Unknown name %s. A script can use only its own variables, its functions, the helpers and the game functions." % node.name, node.line)
 		"call":
-			var arity = program.funcs[node.name].params.size() if program.funcs.has(node.name) else HELPERS.get(node.name, GAME.get(node.name, -1))
+			var arity = program.funcs[node.name].params.size() if program.funcs.has(node.name) else HELPERS.get(node.name, GAME.get(node.name, OBJECTS.get(node.name, -1)))
 			if arity < 0:
 				_fail("Unknown function %s. A script can call only its own functions, the helpers and the game functions." % node.name, node.line)
 			elif node.args.size() != arity:
@@ -380,6 +390,10 @@ func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, pr
 			program.calls[node.name] = true
 			if RECORDS.has(node.name) and node.args and node.args[0].get("is") == "value" and node.args[0].value is String:
 				program.refs.append([RECORDS[node.name], node.args[0].value])
+			if OBJECTS.has(node.name) and not program.funcs.has(node.name):
+				# The ID can be in any of three tables. move and spawn name a zone next.
+				for table in ["actors","enemies","props"]: _refer(program, table, node.args, 0)
+				if node.name in ["move","spawn"]: _refer(program, "zones", node.args, 1)
 			for arg in node.args: _check_expression(arg, globals, scope, program)
 		"op":
 			_check_expression(node.left, globals, scope, program)

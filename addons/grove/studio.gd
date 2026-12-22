@@ -2081,7 +2081,7 @@ func _simulate(skip:=0):
 		_text("Commands to start simulation:",SOFT,13)
 		_text("Start the clock at 17:30.\nSet clock rate to 4 minutes per second.\nEnable daylight, navigation and streaming.",TEXT,14,2)
 		return
-	if skip<=0 or not rehearsal or not is_same(w,rehearsal.world):
+	if skip<=0 or not rehearsal or not is_same(w,rehearsal.authored):
 		rehearsal=State.new()
 		rehearsal.reset(w)
 		timeline=Simulation.new()
