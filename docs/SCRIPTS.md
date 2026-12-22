@@ -113,7 +113,7 @@ on tick:
 		move("ilo", you[0], me[1] + x / far * 4 * dt(), me[2] + z / far * 4 * dt())
 ```
 
-An enemy keeps fighting from its new place. Other enemies and simulated characters walk around an object a script puts in their way, and through a doorway it opens. A character or an enemy a script moves stands on the ground, not on a raised floor. An object keeps its height. Models imported with their own colors keep them when a script recolors the object.
+An enemy keeps fighting from its new place. Other enemies and simulated characters walk around an object a script puts in their way, and through a doorway it opens. A character or an enemy a script moves stands on the ground, not on a raised floor. An object keeps its height. A Godot scene, or a model imported with its own colors, keeps them when a script recolors it.
 
 All of this belongs to one play session. The records in your project never change. Leaving a zone and coming back keeps every change, a save stores them, and a new game starts without them.
 

@@ -5,6 +5,7 @@ extends SceneTree
 ## the game being edited, and they go into saves.
 const Parse = preload("res://runtime/script_parse.gd")
 const State = preload("res://runtime/state.gd")
+const Objects = preload("res://runtime/script_objects.gd")
 const Simulation = preload("res://runtime/simulation.gd")
 const Migration = preload("res://runtime/migration.gd")
 const Store = preload("res://addons/grove/workspace.gd")
@@ -115,6 +116,11 @@ func looks():
 	var state = play("on key \"1\":\n\thide(\"door\")\n\thide(\"ilo\")\n\thide(\"wolf\")\non key \"2\":\n\tshow(\"door\")\n\tshow(\"ilo\")\n\tshow(\"wolf\")\non start:\n\tset_color(\"door\", \"#112233\")\n\tset_color(\"ilo\", \"red\")\n\tset_color(\"urn\", \"#445566\")", w)
 	check(state.world.props.door.color == "#112233" and state.world.actors.ilo.color == "#ff4943", "set_color takes a hex colour or a colour name · " + state.script_error)
 	check(state.world.props.urn.finish == {"pattern":"copper","seed":4,"tint":"#445566"} and w.props.urn.finish.size() == 2, "A finish takes the new colour as its tint")
+	for name in ["gray", "Dark Red"]:
+		var named = play("on start:\n\tfor id in [\"door\", \"ilo\", \"wolf\", \"urn\"]:\n\t\tset_color(id, \"%s\")" % name, w)
+		var hex = "#" + Color(name).to_html(false)
+		var found = [named.world.props.door.get("color"), named.world.actors.ilo.color, named.world.enemies.wolf.get("color"), named.world.props.urn.finish.get("tint")]
+		check(found == [hex, hex, hex, hex] and Objects.valid(named, named.data.objects), "set_color takes %s, as a record does · %s %s" % [name, found, named.script_error])
 	check(state.interact("door") == "" and state.talk_to("ilo") == "" and state.attack("wolf",1) == "", "Shown things answer")
 	state.run_scripts([["key","1"]])
 	check(state.interact("door") == "That object is somewhere else." and state.talk_to("ilo") == "That person is somewhere else." and state.attack("wolf",1) == "No target.", "Hidden things cannot be used, talked to or attacked")

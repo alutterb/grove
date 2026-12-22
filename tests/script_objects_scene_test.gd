@@ -7,7 +7,9 @@ const Exchange = preload("res://runtime/exchange.gd")
 const Residents = preload("res://runtime/residents.gd")
 const State = preload("res://runtime/state.gd")
 const Objects = preload("res://runtime/script_objects.gd")
+const SceneArt = preload("res://runtime/scene_art.gd")
 const Store = preload("res://addons/grove/workspace.gd")
+const Imported = preload("res://addons/grove/import_mesh.gd")
 
 var checks = 0
 var failures = 0
@@ -27,6 +29,7 @@ func run():
 	await returns()
 	await walks()
 	await fights()
+	await looks()
 	await loot()
 	await whereabouts()
 	await streams()
@@ -108,7 +111,7 @@ func colors(node:Node) -> Array:
 	for part in node.find_children("*","MeshInstance3D",true,false):
 		for i in part.mesh.get_surface_count():
 			var paint = part.mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]
-			if paint: found.append(paint[0].to_html())
+			if paint: found.append(hash(paint))
 			var material = part.get_active_material(i)
 			if material is BaseMaterial3D: found.append(material.albedo_color.to_html())
 	return found
@@ -240,6 +243,43 @@ func fights():
 	for i in 3: await physics_frame
 	check(g.enemies.is_empty() and "One less" in g.hud.message and g.state.data.inventory == {"pelt":1}, "The player defeats it like any other · " + g.hud.message)
 	g.free()
+
+# An enemy can look like a character, an object, a custom shape or a Godot
+# scene, which keeps its own colors. Scripts treat them and their copies alike.
+func looks():
+	var store = DirAccess.dir_exists_absolute(SceneArt.DIRECTORY)
+	var file = "res://world/script_objects_%d.tscn" % OS.get_process_id()
+	FileAccess.open(file, FileAccess.WRITE).store_string("[gd_scene format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\n[node name=\"Idol\" type=\"MeshInstance3D\"]\nmesh = SubResource(\"1\")\n")
+	var scene = Imported.read_scene(file).mesh
+	var forms = {"drone":{},"person":{"kind":"actor"},"pilot":{"rig":{"body":"tall","style":"pilot"}},"crate":{"kind":"crate"},"slab":{"box_size":[1,2,1],"finish":{"pattern":"copper"}},"vase":{"mesh":{"profile":"vase"}},"idol":{"mesh":scene}}
+	var w = valley()
+	w.enemies = {}
+	for id in forms: w.enemies[id] = {"name":id,"zone":"main","pos":[3 * w.enemies.size() - 9,-8],"hp":30,"range":0}.merged(forms[id])
+	var g = await boot(w, "var made = []\non key \"1\":\n\tfor id in %s:\n\t\tmade += [spawn(id, \"main\", 3 * len(made) - 9, -12)]\non key \"2\":\n\tfor id in made:\n\t\tmove(id, \"main\", where(id)[1], -16)\n\t\tturn(id, 90)\n\t\tset_color(id, \"gray\")\non key \"3\":\n\tfor id in made:\n\t\thide(id)\n\t\tdamage(id, 10)\n\t\tshow(id)\non key \"4\":\n\tfor id in made:\n\t\tdamage(id, 20)" % JSON.stringify(forms.keys()))
+	var shape = func(node): return [node.has_node("Rotorcraft"), node.get_meta("hit_box", false), node.find_children("*","MeshInstance3D",true,false).map(func(part): return part.mesh.get_aabb())]
+	var paint = func(node): return node.get_meta("grove_finish_spec").get("tint") if node.has_meta("grove_finish_spec") else colors(node)
+	var before = {}
+	for id in forms: before[id] = paint.call(g.enemies[id])
+	await press(g, KEY_1)
+	var made = g.state.data.scripts.probe.made
+	check(wrong(g).is_empty() and made.size() == 7 and g.enemies.size() == 14, "Every look can be copied · " + str(wrong(g)))
+	for i in made.size(): check(shape.call(g.enemies[made[i]]) == shape.call(g.enemies[forms.keys()[i]]), made[i] + " looks like its original")
+	await press(g, KEY_2)
+	check(wrong(g).is_empty(), "And moved and turned · " + str(wrong(g)))
+	for i in made.size():
+		var id = forms.keys()[i]
+		check((paint.call(g.enemies[made[i]]) != before[id]) == (id != "idol") and paint.call(g.enemies[id]) == before[id], made[i] + " alone changes color")
+	await press(g, KEY_3)
+	check(wrong(g).is_empty() and made.all(func(id): return g.enemies.has(id) and g.state.data.enemy_hp[id] == 20), "Hidden, hurt and shown again · " + str(wrong(g)))
+	await press(g, KEY_4)
+	check(wrong(g).is_empty() and g.enemies.size() == 7 and g.enemies.has_all(forms.keys()) and g.state.script_error == "", "Defeated by a script · " + g.state.script_error + str(wrong(g)))
+	for id in forms: g._land_attack(id, 30)
+	check(wrong(g).is_empty() and g.enemies.is_empty(), "The originals still fall to the player · " + str(wrong(g)))
+	g.free()
+	for used in [file, SceneArt.path(scene.sha256)]: DirAccess.remove_absolute(used)
+	if not store:
+		DirAccess.remove_absolute(SceneArt.DIRECTORY + "/.gdignore")
+		DirAccess.remove_absolute(SceneArt.DIRECTORY)
 
 # Loot: a hidden pickup is the pattern for one that appears where an enemy fell.
 func loot():

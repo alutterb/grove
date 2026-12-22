@@ -41,9 +41,11 @@ static func run(r, name:String, args:Array, line:int):
 			if edit(state, table, id).get("hidden", false) != (name == "hide"): _change(r, table, id, {"hidden":name == "hide"})
 		"set_color":
 			var color = state.Playable.COLORS.get(args[1], args[1])
-			if not color is String or not Color.html_is_valid(color):
+			if not state.Playable.is_color(color):
 				r._fail(line, "Use a color such as \"#c0392b\", not %s." % r._shown(args[1]))
-			elif state.world[table][id].get("color") != color: _change(r, table, id, {"color":color})
+				return null
+			color = "#" + Color.from_string(color, Color.WHITE).to_html(false)
+			if state.world[table][id].get("color") != color: _change(r, table, id, {"color":color})
 		"damage", "heal":
 			if Game.whole(r, args[1], 0, r.LIMIT, line, false):
 				var n = roundi(args[1]) if name == "heal" else -roundi(args[1])
