@@ -333,8 +333,3 @@ static func show_plain_text(label: RichTextLabel, text: String) -> void:
 	label.bbcode_enabled = false
 	label.clear()
 	label.add_text(text)
-
-static func append_plain_text(label: RichTextLabel, text: String) -> void:
-	if label == null: return
-	label.bbcode_enabled = false
-	label.add_text(text)

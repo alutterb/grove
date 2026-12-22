@@ -375,16 +375,6 @@ static func _gpu_sysfs_info() -> Dictionary:
 	}
 	return _gpu_sysfs
 
-# Delegate strict host path/file helpers to the single BoxIO boundary.
-static func safe_rel_path(root_abs: String, rel: String) -> Dictionary:
-	return BoxIO.safe_rel_path(root_abs, rel)
-
-static func write_text_safe(root_abs: String, rel: String, content: String) -> Dictionary:
-	return BoxIO.write_regular_text(root_abs, rel, content)
-
-static func read_bytes_safe(root_abs: String, rel: String) -> Dictionary:
-	return BoxIO.read_regular_bytes(root_abs, rel)
-
 static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	var pasta_net: Dictionary = opts.get("pasta_net", {}) if opts.get("pasta_net") is Dictionary else {}
 	var args := PackedStringArray()
@@ -426,9 +416,6 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	var tools_py := str(opts.get("tools_py_dir", ""))
 	if not tools_py.is_empty() and DirAccess.dir_exists_absolute(tools_py):
 		args.append_array(["--ro-bind", tools_py, "/opt/grove/py"])
-	for pair in opts.get("extra_ro_binds", []):
-		if pair is Array and pair.size() == 2:
-			args.append_array(["--ro-bind", str(pair[0]), str(pair[1])])
 	for pair in opts.get("extra_rw_binds", []):
 		if pair is Array and pair.size() == 2:
 			args.append_array(["--bind", str(pair[0]), str(pair[1])])
@@ -1290,7 +1277,7 @@ static func poll_play_audio(handle: Dictionary, playback: AudioStreamGeneratorPl
 				if p > 0 and OS.is_process_running(p):
 					var su := str(handle.get("scope_unit", ""))
 					if not su.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", su])
-					OS.kill(p)
+					_kill_proc_tree(p)
 				return 0
 	var uds: UDSServer = handle.get("audio_server")
 	if uds == null: return 0
@@ -1363,7 +1350,7 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 	if not save_dir.is_empty():
 		_active_play_pids.erase(save_dir)
 	if handle.has("log_state"):
-		var raw_bytes: PackedByteArray = handle.log_state.get("tail", handle.log_state.get("chunks", PackedByteArray()))
+		var raw_bytes: PackedByteArray = handle.log_state.get("tail", PackedByteArray())
 		text = raw_bytes.get_string_from_utf8()
 		# Never write to a log_path inside save_dir or through any symlink!
 		var unsafe_lp := lp.is_empty() or BoxIO.is_symlink(lp) or (not save_dir.is_empty() and (lp == save_dir or lp.begins_with(save_dir + "/")))
@@ -1386,7 +1373,7 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 # - Flags any symlink or non-regular special file (FIFO/socket/device) as refused.
 static func overlay_changes(base_dir: String, upper_dir: String) -> Dictionary:
 	if not DirAccess.dir_exists_absolute(upper_dir):
-		return {"ok": true, "added": [], "modified": [], "deleted": [], "symlinks": [], "unsafe_names": [], "oversized": [], "total_bytes": 0, "disk_bytes": 0}
+		return {"ok": true, "added": [], "modified": [], "deleted": [], "symlinks": [], "unsafe_names": [], "oversized": [], "total_bytes": 0}
 	var py := """
 import json, os, stat, sys
 base, upper = sys.argv[1], sys.argv[2]
@@ -1395,7 +1382,6 @@ ignored = {'.godot', '.grove_logs', '.grove_ref'}
 added, modified, deleted_set, symlinks, unsafe_names, oversized = [], [], set(), [], [], []
 upper_files = set()
 total_bytes = 0
-disk_bytes = 0
 
 def bad_name(rel_p):
     if '\\\\' in rel_p:
@@ -1475,7 +1461,6 @@ for root, dirs, files in os.walk(upper):
         elif stat.S_ISREG(st.st_mode):
             upper_files.add(rel_posix)
             total_bytes += st.st_size
-            disk_bytes += getattr(st, 'st_blocks', 0) * 512
             if st.st_size > max_file:
                 oversized.append({'rel': rel_posix, 'bytes': st.st_size})
             bp = os.path.join(base, rel)
@@ -1507,8 +1492,7 @@ print(json.dumps({
     'symlinks': sorted(symlinks),
     'unsafe_names': sorted(set(unsafe_names)),
     'oversized': oversized,
-    'total_bytes': total_bytes,
-    'disk_bytes': disk_bytes
+    'total_bytes': total_bytes
 }))
 """
 	var r := BoxIO.exec_capture(PYTHON, PackedStringArray(["-c", py, base_dir, upper_dir, str(BoxIO.DEFAULT_MAX_READ_BYTES)]), 8 * 1024 * 1024)

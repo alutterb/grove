@@ -58,14 +58,22 @@ static func ensure_python_packages(host_node: Node, packages: Array, tools_py_di
 	var check_code := "import importlib.util, json, sys\nprint(json.dumps([m for m in sys.argv[1:] if not importlib.util.find_spec(m)]))\n"
 	var argv := [Sandbox.PYTHON, "-c", check_code]
 	for p in packages: argv.append(str(p))
+	var cancelled: Callable = opts.get("cancelled", Callable())
+	if cancelled.is_valid() and cancelled.call():
+		Sandbox.remove_tree(tmp)
+		return {"ok": false, "cancelled": true, "installed": [], "missing_before": packages, "errors": ["Stopped by user."]}
 	var chk := await Sandbox.run_command(host_node, {
 		"argv": argv,
 		"work_dir": tmp,
 		"tools_py_dir": tools_py_dir,
 		"internet": false,
+		"cancelled": cancelled,
 		"use_cgroup": false,
 		"timeout_ms": 15000
 	})
+	if chk.get("cancelled", false) or (cancelled.is_valid() and cancelled.call()):
+		Sandbox.remove_tree(tmp)
+		return {"ok": false, "cancelled": true, "installed": [], "missing_before": packages, "errors": ["Stopped by user."]}
 	var out_s := str(chk.get("output", "")).strip_edges()
 	var parsed = JSON.parse_string(out_s) if not out_s.is_empty() else null
 	var missing: Array = parsed if parsed is Array else packages
@@ -123,7 +131,7 @@ static func credits_text(ledger_path: String) -> String:
 	for r in rows:
 		if not r is Dictionary: continue
 		var kind := str(r.get("kind", "download"))
-		lines.append("[%s] %s" % [kind, str(r.get("at", r.get("fetched_at", "")))])
+		lines.append("[%s] %s" % [kind, str(r.get("at", ""))])
 		if not str(r.get("command", "")).is_empty():
 			lines.append("  Command: %s (exit %d)" % [str(r.command), int(r.get("exit_code", 0))])
 		if r.get("urls") is Array and not r.urls.is_empty():

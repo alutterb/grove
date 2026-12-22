@@ -328,7 +328,7 @@ static func _collect_chat_images(rows: Array, extra_images: Array) -> Array:
 	out.append_array(work_out)
 	return out
 
-static func build_prompt(project_dir: String, overlay: Dictionary, tools_summary: String, user_text: String, selected_item: String = "", extra_note: String = "", turn_feedback: String = "", idx_override: Dictionary = {}, chat_override: Array = [], internet_note: String = "") -> String:
+static func build_prompt(project_dir: String, overlay: Dictionary, tools_summary: String, user_text: String, selected_item: String = "", idx_override: Dictionary = {}, chat_override: Array = [], internet_note: String = "") -> String:
 	var dirs := layout(project_dir)
 	var idx := idx_override if not idx_override.is_empty() else Index.index_project(dirs.game, overlay.upper)
 	var net_str := internet_note if not internet_note.is_empty() else "No network"
@@ -358,10 +358,6 @@ static func build_prompt(project_dir: String, overlay: Dictionary, tools_summary
 		parts.append(_format_transcript(chat))
 	elif not user_text.is_empty():
 		parts.append("User: " + user_text)
-	if not extra_note.is_empty():
-		parts.append(extra_note)
-	if not turn_feedback.is_empty():
-		parts.append("\nLatest results from /work:\n" + turn_feedback)
 	return "\n".join(parts)
 
 static func _load_image_from_overlay(base_dir: String, upper_dir: String, rel: String) -> Dictionary:
@@ -595,7 +591,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if cur_idx.get("cancelled", false) or _is_cancelled(cancelled):
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
-		var prompt := build_prompt(project_dir, overlay, tools_summary, user_text, selected_item, "", "", cur_idx, chat_rows, internet_note)
+		var prompt := build_prompt(project_dir, overlay, tools_summary, user_text, selected_item, cur_idx, chat_rows, internet_note)
 		var call_images := _collect_chat_images(chat_rows, initial_extra_images)
 		var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, prompt, call_images)
 		if _is_cancelled(cancelled):
@@ -765,7 +761,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				if not rr.output.strip_edges().is_empty():
 					fb_lines.append(rr.output.strip_edges())
 
-		# 6) Handle shot (private GPU 3D playtest + optional scripted input & frame sequence).
+		# 4) Handle shot (private GPU 3D playtest + optional scripted input & frame sequence).
 		if act.get("shot") is Dictionary:
 			if _is_cancelled(cancelled):
 				stop_display.call()
@@ -821,7 +817,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			else:
 				fb_lines.append("Render failed: %s\n%s" % [vr.error, vr.output.right(2000)])
 
-		# 7) Handle show (BoxIO-verified real images written by model in /work).
+		# 5) Handle show (BoxIO-verified real images written by model in /work).
 		if act.get("show") is Array:
 			for rel in act.show:
 				var im := _load_image_from_overlay(dirs.game, overlay.upper, str(rel))

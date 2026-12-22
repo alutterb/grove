@@ -707,17 +707,14 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 	if out_dir.is_empty():
 		out_dir = OS.get_temp_dir().path_join("grove-view-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	var out_png := out_dir.path_join("view.png")
-	var out_json := out_dir.path_join("view.json")
-	var out_bytes := out_dir.path_join("view.gbytes")
 	var seq_dir := out_dir.path_join("seq")
 	DirAccess.make_dir_recursive_absolute(seq_dir)
 	var frames := maxi(2, int(opts.get("frames", 8)))
 	var uargs := [
-		"--out-png", "/opt/grove_out/view.png",
-		"--out-json", "/opt/grove_out/view.json",
-		"--out-bytes", "/opt/grove_out/view.gbytes",
-		"--out-seq-dir", "/opt/grove_out/seq",
+		"--out-png", "/home/sandbox/view.png",
+		"--out-json", "/home/sandbox/view.json",
+		"--out-bytes", "/home/sandbox/view.gbytes",
+		"--out-seq-dir", "/home/sandbox/seq",
 		"--yaw", str(float(opts.get("yaw", 32.0))),
 		"--pitch", str(float(opts.get("pitch", 22.0))),
 		"--dist", str(float(opts.get("dist", 0.0))),
@@ -745,8 +742,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"private_display": str(opts.get("wayland_socket", "")).is_empty(),
 		"wayland_socket": str(opts.get("wayland_socket", "")),
 		"gpu": true,
-		"extra_ro_binds": [],
-		"cancelled": opts.get("cancelled", Callable()),
+		"home_dir": out_dir,
+		"cancelled": cancelled,
 		"use_cgroup": true
 	}
 	if opts.has("overlay_upper") and opts.has("overlay_work"):
@@ -757,10 +754,6 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		run_opts.game_ro_dir = opts.get("game_dir", opts.get("base_dir", ""))
 		if not str(opts.get("godot_cache_dir", "")).is_empty():
 			run_opts.godot_cache_dir = str(opts.godot_cache_dir)
-	run_opts.home_dir = out_dir
-	for i in argv.size():
-		if argv[i].begins_with("/opt/grove_out/"):
-			argv[i] = "/home/sandbox/" + argv[i].trim_prefix("/opt/grove_out/")
 	var res := await Sandbox.run_command(host, run_opts)
 	if res.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "output": str(res.get("output", "")), "png_path": "", "png_bytes": PackedByteArray(), "meta": {}, "items": [], "runtime_items": [], "sequence": [], "sequence_images": []}

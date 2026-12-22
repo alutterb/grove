@@ -4,7 +4,7 @@ extends SceneTree
 ## Instantiates each PackedScene off-tree (so _ready() does not execute) and
 ## writes plain JSON (node names, IDs, types, positions, scripts, animations).
 
-const IGNORED_TOP := [".godot", ".grove_logs"]
+const IGNORED_TOP := [".godot", ".grove_logs", ".grove_ref"]
 
 var _out_path := ""
 
