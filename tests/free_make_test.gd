@@ -10,6 +10,8 @@ const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
 const Model = preload("res://addons/grove/model.gd")
 const Studio = preload("res://addons/grove/studio.gd")
+const Store = preload("res://addons/grove/workspace.gd")
+const ChatGPTPlan = preload("res://addons/grove/chatgpt_plan.gd")
 
 var checks := 0
 var failures := 0
@@ -118,7 +120,7 @@ func test_sandbox_isolation_and_cancel(host: Node, tmp: String) -> void:
 	OS.set_environment("GROVE_HOST_SECRET_ENV", "leaked-token")
 	var py_iso := """
 import json, os, socket, sys
-host_file, repo_dir = sys.argv[1], sys.argv[2]
+host_file, repo_dir, host_home = sys.argv[1], sys.argv[2], sys.argv[3]
 net_ext, net_lo = False, False
 try:
     s = socket.create_connection(('1.1.1.1', 443), timeout=1)
@@ -130,10 +132,18 @@ try:
     s.close(); net_lo = True
 except Exception:
     pass
+p1_env = ''
+try:
+    p1_env = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
+except Exception:
+    pass
 print(json.dumps({
     'host_file_visible': os.path.exists(host_file),
     'repo_visible': os.path.exists(repo_dir),
     'secret_env': os.environ.get('GROVE_HOST_SECRET_ENV', ''),
+    'p1_has_secret': ('GROVE_HOST_SECRET_ENV' in p1_env or 'leaked-token' in p1_env),
+    'p1_has_home': (bool(host_home) and host_home in p1_env),
+    'p1_has_user': ('USER=' in p1_env or 'LOGNAME=' in p1_env or 'HOME=' in p1_env),
     'net_ext': net_ext,
     'net_lo': net_lo,
     'card1_present': os.path.exists('/dev/dri/card1'),
@@ -141,7 +151,7 @@ print(json.dumps({
 }))
 """
 	var iso := await Sandbox.run_command(host, {
-		"argv": [Sandbox.PYTHON, "-c", py_iso, host_secret_file, ProjectSettings.globalize_path("res://")],
+		"argv": [Sandbox.PYTHON, "-c", py_iso, host_secret_file, ProjectSettings.globalize_path("res://"), OS.get_environment("HOME")],
 		"work_dir": work,
 		"gpu": true,
 		"use_cgroup": false
@@ -153,6 +163,7 @@ print(json.dumps({
 		_check(not idoc.host_file_visible, "host file outside /work is invisible inside bwrap")
 		_check(not idoc.repo_visible, "host repo is invisible inside bwrap")
 		_check(idoc.secret_env == "", "host secret env var cleared by --clearenv")
+		_check(not idoc.p1_has_secret and not idoc.p1_has_home and not idoc.p1_has_user, "015.msg: /proc/1/environ inside bwrap has no host secret, HOME, USER, or account paths")
 		_check(not idoc.net_ext and not idoc.net_lo, "external and loopback network blocked inside bwrap")
 		_check(not idoc.card1_present, "/dev/dri/card1 is never exposed inside bwrap")
 		_check(idoc.cwd == "/work", "sandbox cwd is /work")
@@ -865,6 +876,7 @@ print(json.dumps({
     'abstract_unix': can_abs(abs_name),
     'can_flush_nft': (subprocess.run(['/usr/bin/nft', 'flush', 'ruleset'], capture_output=True).returncode == 0),
     'own_lo': own_lo,
+    'p1_clean': ('GROVE_HOST_SECRET_ENV' not in open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace') and 'HOME=' not in open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')),
     'dns_pypi': dns_ok,
     'https_pypi': https_status
 }))
@@ -887,6 +899,7 @@ print(json.dumps({
 			_check(not d_on.abstract_unix, "pasta + nft blocks host abstract Unix sockets")
 			_check(not d_on.can_flush_nft, "sandboxed code cannot flush or modify nft firewall after bwrap drops caps")
 			_check(d_on.own_lo, "sandbox retains its own isolated loopback inside the box")
+			_check(bool(d_on.get("p1_clean", false)), "015.msg: pasta + bwrap /proc/1/environ has no host env vars or HOME")
 			_check(not str(d_on.dns_pypi).is_empty() and int(d_on.https_pypi) == 200, "public internet works inside pasta + nft box (DNS + HTTPS pypi.org = 200)")
 
 		# Position 2: Internet OFF (--unshare-all, zero network)
@@ -1320,9 +1333,6 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 # temporary rate limits (429 retryable), and 5xx server errors; fatal stop on
 # used-up plan, refused sign-in, or Stop while keeping everything built so far.
 func test_dropped_reply_recovery_and_fatal_stops(host: Node, tmp: String) -> void:
-	const Store = preload("res://addons/grove/workspace.gd")
-	const ChatGPTPlan = preload("res://addons/grove/chatgpt_plan.gd")
-
 	# 1a) Cut reply (2 finished files + 1 half-cut file) -> 429 rate limit -> 503 server error -> recovery!
 	var proj := tmp.path_join("drop_rec_proj")
 	var ov := FreeMake.open_overlay(proj, "drop_ov")
@@ -1406,10 +1416,10 @@ func _ready():
 	var cproj := tmp.path_join("stop_wait_proj")
 	var cov := FreeMake.open_overlay(cproj, "c_ov")
 	var cst := {"stop": false}
+	var ask_stop := func(_s: String, _p: String, _i: Array) -> Dictionary:
+		return Store.retry_issue("Dropped.", {"partial": "=== FILE: scenes/saved_before_stop.gd ===\nextends Node\n=== END FILE ===\n=== FILE: scenes/half.gd ===\npartial"})
 	var cr := await FreeMake.run_turn(host, cproj, cov, "Build.", {
-		"ask": func(_s: String, _p: String, _i: Array) -> Dictionary:
-			return Store.retry_issue("Dropped.", {"partial": "=== FILE: scenes/saved_before_stop.gd ===\nextends Node\n=== END FILE ===\n=== FILE: scenes/half.gd ===\npartial"})
-		,
+		"ask": ask_stop,
 		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)",
 		"cancelled": func(): return cst.stop,
 		"wait_fn": func(_sec: int, _w: String) -> bool: cst.stop = true; return false

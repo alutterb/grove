@@ -22,6 +22,7 @@ const SYSTEMCTL := "/usr/bin/systemctl"
 const MUTTER := "/usr/bin/mutter"
 const DBUS_RUN := "/usr/bin/dbus-run-session"
 const NICE := "/usr/bin/nice"
+const ENV_BIN := "/usr/bin/env"
 const PYTHON := "/usr/bin/python3"
 const RENDER_NODE := "/dev/dri/renderD128"
 const HELPERS_RES := "res://addons/grove/sandbox_helpers"
@@ -547,6 +548,14 @@ static func _wrap_exec(bwrap_bin: String, bwrap_args: PackedStringArray, mem_byt
 		n_args.append_array(args)
 		exe = NICE
 		args = n_args
+	# Launch pasta/bwrap under a scrubbed environment (`env -i PATH=/usr/bin:/bin`)
+	# so /proc/1/environ inside the box contains nothing of the person (no USER,
+	# HOME, paths, or exported tokens), while systemd-run outside keeps its own D-Bus env.
+	if FileAccess.file_exists(ENV_BIN):
+		var e_args := PackedStringArray(["-i", "PATH=/usr/bin:/bin", exe])
+		e_args.append_array(args)
+		exe = ENV_BIN
+		args = e_args
 	var scope_unit := ""
 	if use_cgroup and mem_bytes > 0 and has_cgroup_memory():
 		scope_unit = unit_name if not unit_name.is_empty() else ("grove-sb-%d-%d.scope" % [OS.get_process_id(), Time.get_ticks_usec()])
@@ -619,11 +628,14 @@ static func start_private_display(host: Node = null, watch_pid: int = 0) -> Dict
 			"--user", "--scope", "--quiet",
 			"--slice=" + SLICE_NAME,
 			"--unit=" + scope_unit,
-			"--", "/usr/bin/bash"
+			"--"
 		])
-	elif FileAccess.file_exists("/usr/bin/setsid"):
-		spawn_exe = "/usr/bin/setsid"
-		spawn_args.append_array(["--wait", "/usr/bin/bash"])
+		if FileAccess.file_exists(ENV_BIN):
+			spawn_args.append_array([ENV_BIN, "-i", "PATH=/usr/bin:/bin"])
+		spawn_args.append("/usr/bin/bash")
+	elif FileAccess.file_exists(ENV_BIN):
+		spawn_exe = ENV_BIN
+		spawn_args.append_array(["-i", "PATH=/usr/bin:/bin", "/usr/bin/bash"])
 	spawn_args.append_array([disp.launcher, tmp_disp, disp.wd, disp.bus])
 	spawn_args.append_array(hold_cmd)
 	var proc := OS.execute_with_pipe(spawn_exe, spawn_args, false)
@@ -999,7 +1011,11 @@ static func _start_wayland_proxy(upstream_sock: String, sock_dir: String) -> Dic
 	if not FileAccess.file_exists(PYTHON) or not FileAccess.file_exists(filter_script):
 		return {"ok": false, "error": "Play Wayland clipboard filter is missing (%s)." % filter_script}
 	var filtered_sock := sock_dir.path_join("wl.sock")
-	var proc := OS.execute_with_pipe(PYTHON, PackedStringArray(["-I", filter_script, filtered_sock, upstream_sock]), false)
+	var proc: Dictionary
+	if FileAccess.file_exists(ENV_BIN):
+		proc = OS.execute_with_pipe(ENV_BIN, PackedStringArray(["-i", "PATH=/usr/bin:/bin", PYTHON, "-I", filter_script, filtered_sock, upstream_sock]), false)
+	else:
+		proc = OS.execute_with_pipe(PYTHON, PackedStringArray(["-I", filter_script, filtered_sock, upstream_sock]), false)
 	if proc.is_empty() or int(proc.get("pid", -1)) <= 0:
 		return {"ok": false, "error": "Could not launch Play Wayland clipboard filter."}
 	var pid := int(proc.pid)
