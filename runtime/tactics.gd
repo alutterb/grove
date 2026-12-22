@@ -312,7 +312,7 @@ static func _at(p:Vector2,h:float)->Vector3:
 
 # The navigation route is planar. Lift its waypoints onto the collision
 # triangles before making spatial decisions. A candidate behind a ridge
-# is cover only if the sight ray from the actual hover height is blocked.
+# is cover only if the sight ray from the enemy's center height is blocked.
 static func _ground(g,p:Vector2)->Vector3:
 	return _at(p,g.ground(p))
 

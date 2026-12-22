@@ -93,7 +93,7 @@ Use Godot's **Ctrl+Z** before one of these steps and Grove's **Undo** after it. 
 Grove stores position, height, a turn around the up axis and one even size. It puts the object back and explains why in the status bar when you:
 
 - tilt, stretch or mirror an object;
-- turn or resize a character or enemy, or lift an enemy;
+- turn or resize a character, or lift an enemy;
 - move an object that Grove also moved since the last sync (Grove keeps its own placement).
 
 Delete a node in Godot to delete its record in the same **Undo** step as your moves. Other records keep references to the deleted ID. Deleting a room shell keeps the objects inside the room and clears their link to it.
