@@ -23,7 +23,7 @@ def stage(source, destination):
     """Snapshot only test inputs. Keep user worlds, saves, weights and caches out."""
     paths = [source / path for path in (
         "project.godot", "LICENSE", "THIRD_PARTY_NOTICES.txt", "main.tscn", "studio.tscn", "grove.agents.json",
-        "docs/measurements/05D-pages.json", "docs/history/CP05C/profile.gd.txt", "docs/measurements/avenue-llvmpipe.json", "docs/EXCHANGE.md", "docs/PHRASES.md", "docs/LIVING.md", "tools/verify.py", "tools/check_replay.py", "tools/semantic/build.py","tools/voice/align.py")]
+        "docs/measurements/05D-pages.json", "docs/history/CP05C/profile.gd.txt", "docs/measurements/avenue-llvmpipe.json", "docs/EXCHANGE.md", "docs/PHRASES.md", "docs/LIVING.md", "docs/SCRIPTS.md", "tools/verify.py", "tools/check_replay.py", "tools/semantic/build.py","tools/voice/align.py")]
     # Recovery opens an actual CP09 partitioned world, including its page store.
     legacy = source / "docs/measurements/09-demo/Lantern-Exchange.json"
     paths.append(legacy)

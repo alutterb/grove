@@ -45,7 +45,6 @@ static func review(host, before:Dictionary, after:Dictionary) -> void:
 	var removed = old.keys().filter(func(id): return not draft.has(id))
 	if changed.is_empty() and removed.is_empty(): return
 	host._text("SCRIPTS", host.AMBER, 12)
-	host._text("Read this code before you apply. Grove runs it in its own interpreter, where it can only read and change game state: health, flags, items, XP, the player's position and HUD text. Check routes never presses script keys or runs ticks and falls.", host.SOFT, 13, 2)
 	for id in changed:
 		_show(host, draft[id], "new" if not old.has(id) else "changed")
 	for id in removed:
@@ -71,15 +70,18 @@ static func _show(host, record:Dictionary, state:String) -> void:
 	var program = Parse.parse(src)
 	var lines = src.count("\n") + 1
 	host._text("%s   ·   %d line%s%s" % [record.get("name", ""), lines, "" if lines == 1 else "s", "   ·   " + state if state else ""], host.TEXT, 15)
-	if program.has("error"):
-		host._text(program.error, host.RED, 13)
-	else:
-		var info = Parse.summary(program)
-		host._text("Listens for   " + (", ".join(info.listens) if info.listens else "nothing"), host.SOFT, 13)
-		host._text("Changes   " + (", ".join(info.changes) if info.changes else "only its own variables"), host.SOFT, 13)
+	if state.is_empty():
+		if program.has("error"):
+			host._text(program.error, host.RED, 13)
+		else:
+			var info = Parse.summary(program)
+			host._text("Listens for   " + (", ".join(info.listens) if info.listens else "nothing"), host.SOFT, 13)
+			host._text("Changes   " + (", ".join(info.changes) if info.changes else "only its own variables"), host.SOFT, 13)
 	host.info.push_mono()
 	host._text(src, host.TEXT, 12, 2)
 	host.info.pop()
+	if state and program.has("error"):
+		host._text(program.error, host.RED, 13)
 
 # The source in an editable box. Preview edit checks it, then opens the usual
 # review, so Apply saves it with undo.

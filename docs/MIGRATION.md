@@ -29,6 +29,7 @@ Leave compatibility off for a new game, an unrelated import or a change that wou
 | Edit faction links or hourly changes | Keep saved reputation. The new rules affect future events and hour boundaries. |
 | Rename a persistent record | Supply an explicit one-to-one ID remap. The old ID must disappear and the new ID must be unused in the old world. |
 | Change a goal's event sequence or target, remove a saved quest stage, or change which stages are terminal | Refuse the migration. A target rename with an explicit matching remap is supported. |
+| Rename or remove something a game script moved, hid, recolored or copied | The script's changes follow the new ID. Those to a removed object go with it. |
 | Add or remove a [game script](SCRIPTS.md), or change its variable names | Refuse the migration. Editing a script's code keeps its saved variables. |
 | Remove a persistent record, change item kind, replace a collected pickup's item, or lower enemy health capacity | Refuse the migration to avoid losing progress or creating invalid values. |
 

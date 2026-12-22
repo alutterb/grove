@@ -1,12 +1,12 @@
 # Game scripts
 
-A game script defines game behavior, such as a party of four the player switches between, where a hero who falls stays dead. The general model can write scripts when its permissions include them. You can read and edit every script in Studio, and the game runs it.
+A game script defines game behavior, such as a party of four the player switches between, where a hero who falls stays dead, or a companion who follows the player. The general model can write scripts when its permissions include them. You can read and edit every script in Studio, and the game runs it.
 
-Grove runs scripts in its own interpreter ([`runtime/script_run.gd`](../runtime/script_run.gd)). A script can reach only the game state: health, flags, items, XP, the player's position, and two kinds of HUD text. It has no way to name a file, the operating system, the network, the editor, a scene node or any other engine object. Godot never compiles script text.
+Grove runs scripts in its own interpreter ([`runtime/script_run.gd`](../runtime/script_run.gd)). A script can reach only the game state: health, flags, items, XP, the player's position, two kinds of HUD text, and the objects, characters and enemies in the game, by their IDs. It has no way to name a file, the operating system, the network, the editor, a scene node or any other engine object. Godot never compiles script text.
 
 ## Read and approve a script
 
-When a change adds, changes or removes a script, the review shows a **SCRIPTS** section above **NOT BUILT**. Each script lists its name, its line count, the events it listens for, what it changes, and its full source. **Apply** saves the scripts with the rest of the reply, and **Undo** removes them together.
+When a change adds, changes or removes a script, the review shows a **SCRIPTS** section above **NOT BUILT**. For each new or changed script, the review shows its name, line count, and full source. Select the script to see the events it listens for and what it changes. **Apply** saves the scripts with the rest of the reply, and **Undo** removes them together.
 
 After you apply, the World tree lists every script under **Scripts**. Select one to read it, then click **Edit script**. Change the code in the box below the details and click **Preview edit**. Grove checks your edit the same way it checks the model's scripts. A line it rejects keeps the editor open with the line number. An accepted edit opens the usual review, and **Apply** saves it with undo.
 
@@ -77,6 +77,48 @@ Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries
 
 `set_hp`, `set_flag`, `add_xp`, `move_to`, `say` and `status` return no value, and neither does a function that reaches its end or a bare `return`. Using such a result, for example in `var x = say("hi")`, stops that script. The rest of the game keeps running. When a handler takes health to 0 with `set_hp`, the `on fall` handlers run after it finishes. A `set_hp(0)` inside `on fall` does not run `on fall` again.
 
+### Objects, characters and enemies
+
+These functions take the ID of any object, character or enemy. If two tables share an ID, write the table too: `actors.guard`, `enemies.guard` or `props.guard`.
+
+| Function | Result |
+| --- | --- |
+| `where(id)` | A list with its zone ID, x and z. `where("player")` gives the player's. |
+| `health(id)` | Its health |
+| `move(id, zone_id, x, z)` | Puts it at a point in a zone, at most at the zone's edge |
+| `turn(id, degrees)` | Turns it to face a direction |
+| `show(id)`, `hide(id)` | Brings it back or takes it away. The player cannot see, touch, use, talk to or fight a hidden thing. |
+| `set_color(id, "#rrggbb")` | Changes its color. A color name such as `"gold"` works too. |
+| `damage(id, n)`, `heal(id, n)` | Changes its health, between 0 and full |
+| `spawn(id, zone_id, x, z)` | Puts a copy at a point in a zone and returns the copy's own ID, which works in every function here |
+
+Only `where`, `health` and `spawn` return a value. Full health is the record's `hp`. Without one it is 40 for an enemy and 100 for an object or a character. An enemy at 0 is defeated as if the player had struck the last blow: it drops its items and `on defeat` runs. Healing does not bring it back. An object or a character at 0 stays where it is, so a script decides what that means.
+
+A copy is visible and has full health, even when the original is hidden or defeated. A script can hide one enemy at the start and copy it for every wave, or hide a pickup and copy it where an enemy falls.
+
+`on use`, `on talk` and `on defeat` name the original and run for its copies as well. A goal counts only the original. A copy of a character has no patrol, schedule or memory, and a copy of an object has no [component](COMPONENTS.md) or trading station. The compass does not point through a copied portal, or one that a script moved to another zone.
+
+A character stays where a script puts them. A short move is drawn as walking and a long one as a jump, so a companion takes a small step on every tick:
+
+```text
+on tick:
+	var me = where("ilo")
+	var you = where("player")
+	var x = you[1] - me[1]
+	var z = you[2] - me[2]
+	var far = max(abs(x), abs(z))
+	if me[0] != you[0]:
+		move("ilo", you[0], you[1], you[2])
+	elif far > 2:
+		move("ilo", you[0], me[1] + x / far * 4 * dt(), me[2] + z / far * 4 * dt())
+```
+
+An enemy keeps fighting from its new place. Other enemies and simulated characters walk around an object a script puts in their way, and through a doorway it opens. A character or an enemy a script moves stands on the ground, not on a raised floor. An object keeps its height. A Godot scene, or a model imported with its own colors, keeps them when a script recolors it.
+
+All of this belongs to one play session. The records in your project never change. Leaving a zone and coming back keeps every change, a save stores them, and a new game starts without them.
+
+When no object, character or enemy has the ID, or no zone does, nothing happens and the script goes on. Grove shows the script, the line and the ID like any other script error.
+
 ## Limits
 
 Grove parses scripts in model replies, manual edits and loaded worlds. A handler can name a record that does not exist. That handler has no matching event until the record exists. Script syntax, allowed calls and execution budgets still apply.
@@ -89,8 +131,8 @@ A script that breaks a limit while running, or makes an error such as reading pa
 
 ## Saves and exported games
 
-Each save keeps every script's variables and the HUD status line. Loading checks that the variable names match the scripts and that each value fits the limits. Changing a script changes the world, so Grove treats saves made before the change the way it treats saves after any other world edit. See [named saves](SAVES.md). Saves cannot carry over an edit that adds or removes a script or changes its variable names. Start a new run after such an edit.
+Each save keeps every script's variables, the HUD status line, and what scripts did to objects, characters and enemies, with every copy. Loading checks that the variable names match the scripts and that each value fits the limits. Changing a script changes the world, so Grove treats saves made before the change the way it treats saves after any other world edit. See [named saves](SAVES.md). Saves cannot carry over an edit that adds or removes a script or changes its variable names. Start a new run after such an edit.
 
 Exported games carry their scripts like every other record, and the interpreter ships with the game. The exported game checks each script again when it loads.
 
-Run `godot --headless --script tests/script_containment_test.gd` from the project folder for the checks that reject file, OS, network, editor and engine access and stop runaway scripts, and `godot --headless --fixed-fps 60 --script tests/game_scripts_test.gd` for the party game.
+Run `godot --headless --script tests/script_containment_test.gd` from the project folder for the checks that reject file, OS, network, editor and engine access and stop runaway scripts, and `godot --headless --fixed-fps 60 --script tests/game_scripts_test.gd` for the party game. `tests/script_objects_test.gd` covers the functions for objects, characters and enemies, and `tests/script_objects_scene_test.gd` plays them.

@@ -95,7 +95,7 @@ Set the extent **before** placing anything beyond ±45 meters. Coordinates are c
 | `Set world extent to 128 meters` | Distance from the center on each axis. Default 45 meters. |
 | `Disable streaming` | Retain the tuning and return to ±45 meters. Move outlying positions, arrivals, patrols and stops back inside the bounds first. |
 
-Editing stream settings turns on streaming unless you previously disabled it explicitly. With streaming already disabled, use `Enable streaming` to activate the saved values. Larger rings keep more models active and can increase work per frame. The load budget does not guarantee a frame rate or a memory ceiling.
+Editing stream settings turns on streaming unless you previously disabled it explicitly. With streaming already disabled, use `Enable streaming` to activate the saved values. Larger rings keep more models active and can increase work per frame. Anything a [game script](SCRIPTS.md) changed stays loaded beyond the active radius while the player is in its zone. The load budget does not guarantee a frame rate or a memory ceiling.
 
 ## Add optional relationships
 

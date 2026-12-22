@@ -35,6 +35,7 @@ func run():
 	expect(s.stage.handles["actors.lio"].node.position!=pose,"viewport updated")
 	s._follow("skip:30")
 	expect("open the station" in s.info.get_parsed_text(),"schedule changed")
+	expect(s.seconds_shown==35 and s.rehearsal.data.sim.minute==540,"skips add up")
 	expect(s.db.revision==rev and s.pending.world==proposed,"simulation isolated")
 	s._follow("time")
 	expect(s.seconds_shown==0 and s.stage.handles["actors.lio"].node.position==pose,"reset")

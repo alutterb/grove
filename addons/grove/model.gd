@@ -206,12 +206,15 @@ static func _grants(cfg:Dictionary) -> String:
 		else: labels.append("patch " + JSON.stringify(FIELDS[p]))
 	return ", ".join(labels)
 
+const OMITTED = "other_ids lists the remaining records by table, ID and name, and a reply with next, even with no edits, is followed by every record in full."
+
 static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 	var focus = _target(w,scope,"general")
 	var zone = w.get("start","")
 	if not focus.is_empty():
 		zone = focus.id if focus.table=="zones" else focus.record.get("zone",zone)
 	var build = scope.has("game")
+	var full_records = build and (focus.is_empty() or scope.get("game_reply",0)>0)
 	var details = []
 	var short = text.to_lower()
 	var explicit = []
@@ -224,7 +227,7 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 		for key in w.get(t,{}):
 			var r = w[t][key]
 			var row = [t,key,Production.public_record(r)]
-			if build:
+			if full_records:
 				details.append(row)
 				continue
 			var label = str(r.get("name",""))
@@ -249,6 +252,8 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 		context.project={"modules":"automatic"}
 		for key in w:
 			if key not in TABLES and key not in Store.MANAGED: context.project[key]=w[key]
+		for row in context.other_ids:
+			row.append(w[row[0]][row[1]].get("name",""))
 	else:
 		context.other_ids=context.other_ids.slice(0,80)
 		context.merge({"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
@@ -256,7 +261,9 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 		for key in ["saves","localization","spawn_elevation","builds","simulation"]:
 			if w.has(key): context[key]=w[key]
 	if w.has("lore"): context.facts=Lore.context(w,text,scope)
-	return JSON.stringify(context,"",true,build)
+	var data = JSON.stringify(context,"",true,build)
+	if build and context.other_ids: data+="\n"+OMITTED
+	return data
 
 
 # Both local and pasted plans use the same command compiler. Return ordinary

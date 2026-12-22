@@ -118,6 +118,8 @@ var _remaining_tiles := 0
 var _doors := {}
 var _conditional := {}
 var _blocked_doors := {}
+var _spots := {} # prop ID -> its boxes and the cells they are in
+var _owner := "" # the prop being indexed
 var _cache := {}
 var _serial := 0
 var _boxes := 0
@@ -200,9 +202,33 @@ func setup(state)->void:
 		if _enabled and region.has("terrain"):
 			var ground = Surface.new(region,_extent,_surfaces.size(),_margin)
 			if ground.features: _surfaces[zone]=ground
+	_spots.clear()
 	var ids = state.world.props.keys()
 	ids.sort()
+	_index(ids)
+
+# Scripts moved, turned, hid, showed or copied these props. They may do so
+# again, so whoever walks there checks the way at every step from now on.
+func update(ids:Array)->void:
 	for id in ids:
+		for spot in _spots.get(id,[]):
+			for x in range(spot.lo.x,spot.hi.x+1):
+				for z in range(spot.lo.y,spot.hi.y+1): _bins[spot.zone][Vector2i(x,z)].erase(spot.shape)
+			_boxes-=1
+		_spots.erase(id)
+		_blocked_doors.erase(id)
+		for doors in _doors.values(): doors.erase(id)
+		_conditional[_state.world.props[id].zone]=true
+	_cache.clear()
+	_tiles.clear()
+	_fifo.clear()
+	floors=null
+	_index(ids)
+
+func _index(ids:Array)->void:
+	var state=_state
+	for id in ids:
+		_owner=id
 		var p = state.world.props[id]
 		if not _bins.has(p.zone) or not p.get("solid",true): continue
 		var k = p.kind
@@ -315,6 +341,7 @@ func _insert(p:Dictionary,size:Vector2,offset:float=0.0,gate:String="")->Box:
 			var key = Vector2i(x,z)
 			if not bins.has(key): bins[key]=[]
 			bins[key].append(shape)
+	_spots.get_or_add(_owner,[]).append({"zone":p.zone,"lo":lo,"hi":hi,"shape":shape})
 	_boxes+=1
 	return shape
 

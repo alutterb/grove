@@ -27,6 +27,7 @@ var _chains: Dictionary = {}
 var _progress: Dictionary = {}
 var _zone_actions: Dictionary = {}
 var _talk_actions: Dictionary = {}
+var _things: Dictionary = {} # "table.id" -> its action
 var _gates = {"items": {}, "skills": {}, "rep": {}, "flags": {}}
 var _costs = {"items": {}, "skills": {}, "rep": {}}
 var _bound = ""
@@ -131,7 +132,7 @@ func prepare_audit(w:Dictionary) -> void:
 
 func audit_options(snapshot:Dictionary,initial:bool)->Array:
 	if initial and _build_options: return _build_options
-	return _zone_actions[snapshot.zone] if snapshot.talk=="" else _talk_actions[snapshot.talk]
+	return _options(snapshot) if snapshot.talk=="" else _talk_actions[snapshot.talk]
 
 func audit_step(snapshot:Dictionary,action:Dictionary)->String:
 	_state.data=snapshot.duplicate()
@@ -153,7 +154,7 @@ func _search(w: Dictionary, limit: int) -> Dictionary:
 	var deadline = Time.get_ticks_usec() + MAX_SEARCH_USEC
 	while head < _steps.size() and _bound.is_empty() and _paths.size() < _goals.size():
 		var current = _steps[head].snapshot
-		var options = _zone_actions[current.zone] if current.talk == "" else _talk_actions[current.talk]
+		var options = _options(current) if current.talk == "" else _talk_actions[current.talk]
 		# One branch per authored preset. A witness never mixes two builds.
 		if head == 0 and not _build_options.is_empty(): options = _build_options
 		var visible_index = 0
@@ -194,6 +195,19 @@ func _search(w: Dictionary, limit: int) -> Dictionary:
 		_steps[head].snapshot = null
 		head += 1
 	return _report()
+
+# What can be done in this zone, with the people and things scripts put here.
+# Whatever they took away or hid refuses its action.
+func _options(d: Dictionary) -> Array:
+	var options = _zone_actions[d.zone]
+	for key in d.get("objects", {}):
+		var made = d.objects[key]
+		var id = key.get_slice(".", 1)
+		var action = _things.get(key.get_slice(".", 0) + "." + made.get("copy", id))
+		if made.get("zone") != d.zone or not action: continue
+		action = action.merged({"id": id}, true)
+		if action not in options: options = options + [action]
+	return options
 
 func _visit(parent: int, label: String, action: Dictionary = {}) -> void:
 	var index = _steps.size()
@@ -379,8 +393,9 @@ func _index(w: Dictionary) -> void:
 	for id in w.actors:
 		var actor = w.actors[id]
 		if actor.has("dialogue") or targets.talk.has(id):
-			_zone_actions.get_or_add(actor.zone,[]).append({"kind": "talk_to", "id": id,
-				"label": "Talk to %s [%s]" % [actor.name, id]})
+			_things["actors." + id] = {"kind": "talk_to", "id": id,
+				"label": "Talk to %s [%s]" % [actor.name, id]}
+			_zone_actions.get_or_add(actor.zone,[]).append(_things["actors." + id])
 	for id in w.props:
 		var prop = w.props[id]
 		var interactive = prop.has("dialogue") or targets.interact.has(id) or targets.collect.has(id)
@@ -393,7 +408,8 @@ func _index(w: Dictionary) -> void:
 			label = "Collect %s ×%d from %s [%s]" % [w.items[prop.item].name, prop.get("count", 1), prop.name, id]
 		elif not interactive:
 			continue
-		_zone_actions.get_or_add(prop.zone,[]).append({"kind": "prop", "id": id, "label": label})
+		_things["props." + id] = {"kind": "prop", "id": id, "label": label}
+		_zone_actions.get_or_add(prop.zone,[]).append(_things["props." + id])
 	if not w.get("modules", {}).get("combat", true):
 		return
 	for id in w.enemies:
@@ -406,7 +422,8 @@ func _index(w: Dictionary) -> void:
 			var label = "Defeat %s [%s]" % [enemy.name, id]
 			if not loot.is_empty():
 				label += " for " + ", ".join(loot)
-			_zone_actions.get_or_add(enemy.zone,[]).append({"kind": "defeat", "id": id, "label": label})
+			_things["enemies." + id] = {"kind": "defeat", "id": id, "label": label}
+			_zone_actions.get_or_add(enemy.zone,[]).append(_things["enemies." + id])
 
 func _signature(d: Dictionary) -> String:
 	# Only fields that can affect future gates matter. Repeated rewards for
@@ -416,7 +433,7 @@ func _signature(d: Dictionary) -> String:
 	var key = [d.zone, d.talk, d.quests, d.taken, d.dead]
 	if d.has("goals"):
 		key.append(d.goals)
-	for feature in ["timers","markets","scripts"]:
+	for feature in ["timers","markets","scripts","objects"]:
 		if d.has(feature): key.append(d[feature])
 	for id in d.get("memories",{}):
 		# No movement or time passage in the logic search. Recency cannot

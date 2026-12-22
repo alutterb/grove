@@ -82,7 +82,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		var review = request.duplicate() if not operations else {}
 		review.streak = streak
 		review.reported = reported
-		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
+		var plan = await model.request(text,draft,active.merged({"game":progress,"game_reply":replies}),"general",model_id,review)
 		if cancelled.is_valid() and cancelled.call():
 			if review.get("stopped") and plan.get("ops"):
 				replies+=1

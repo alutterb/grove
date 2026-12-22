@@ -115,8 +115,7 @@ static func _access(state, table: String, id: String) -> String:
 	var data = state.data
 	if data.hp <= 0 or not data.talk.is_empty():
 		return "You cannot trade or craft right now."
-	var locations = data.sim.actors if table == "actors" and data.has("sim") else state.world[table]
-	if locations[id].zone != data.zone:
+	if state.Objects.zone_of(state, table, id) != data.zone:
 		return "This station is somewhere else."
 	return state.explain(state.world[table][id].get("requires", {}))
 

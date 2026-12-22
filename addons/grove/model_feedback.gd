@@ -15,8 +15,7 @@ static func problem(value,message:String) -> Dictionary:
 static func feedback(model,problems:Array,kept:Array,notes:Array) -> String:
 	var messages = []
 	for issue in problems:
-		var label = JSON.stringify(issue.edit).left(160)
-		messages.append("%s · %s" % [issue.message,label])
+		messages.append(issue.message)
 	if kept: messages.append("Grove kept %d completed edits."%kept.size())
 	notes.append_array(messages)
 	if model.has_signal("correction"): model.correction.emit(messages)
