@@ -4,6 +4,8 @@ extends SceneTree
 const Model = preload("res://addons/grove/model.gd")
 const Store = Model.Store
 const Draft = preload("res://addons/grove/game_draft.gd")
+const Brief = preload("res://addons/grove/brief.gd")
+const Planner = preload("res://addons/grove/planner.gd")
 const Component = preload("res://addons/grove/component_model.gd")
 const ITEM = {"op":"put","table":"items","id":"leaf","value":{"name":"Leaf"}}
 const SECOND = {"op":"put","table":"items","id":"moss","value":{"name":"Moss"}}
@@ -71,6 +73,8 @@ func run():
 	await usable_reply_resets_wait()
 	await temporary_provider_trouble()
 	await cancel_during_wait()
+	await cancel_during_worker_wait()
+	await rejected_attempt_leaves_no_trace()
 	await single_mode_and_no_cap()
 	bot.free()
 	print("Feedback backoff · %d checks, %d failures"%[checks,failures])
@@ -136,6 +140,42 @@ func cancel_during_wait():
 	bot.cancel_after_ticks = 1
 	var kept = await bot.request("Plant",Store.blank(),{})
 	check(kept.get("ops") == [ITEM] and bot.answers.size() == 1,"Cancel during wait keeps finished edits")
+
+func _two_props() -> Dictionary:
+	var w = Store.blank()
+	w.props["sign"] = {"name":"Sign","kind":"sign","zone":"main","pos":[1,1]}
+	w.props["birch"] = {"name":"Birch","kind":"box","zone":"main","pos":[4,1]}
+	return w
+
+func cancel_during_worker_wait():
+	# Plan & test: the policy rejects two replies in a row, then Cancel lands in the 2 s wait.
+	var clash = {"scale":2,"color":"#3077cc"}
+	bot.reset_clock()
+	bot.answers = [{"texture":"rust"},clash,clash,{"scale":2}]
+	bot.cancel_after_ticks = 1
+	var plan = await Planner.prepare("Color Sign red. For Birch, ask textures to use rust. For Sign, ask modeling to scale it to 2.",_two_props(),{},bot)
+	check(plan.has("world") and plan.world.props.birch.get("texture") == "rust" and not plan.world.props.sign.has("scale"),"Cancel in a Plan & test wait keeps the finished sentence · "+str(plan.get("error","")))
+	check(plan.get("planning",{}).get("stopped") == "Cancelled." and plan.get("repairs",[]).count("Cancelled.") == 1 and bot.answers.size() == 1,"Plan & test reports the cancel once and asks nothing more")
+	# Team: resetting the clock settings conflicts with the kept first rate.
+	var reset = {"ops":[{"op":"project","value":{"simulation":null}}]}
+	bot.reset_clock()
+	bot.answers = [{"rate":3},reset,reset,{"rate":3}]
+	bot.cancel_after_ticks = 1
+	var team = await Brief.team("Keep the first proposal for simulation.rate.\n@simulation world: Clock rate 3.\n@simulation world: Reset the clock.",_two_props(),{},bot)
+	check(team.has("world") and team.world.simulation.rate == 3,"Cancel in a Team wait keeps the finished task · "+str(team.get("error","")))
+	check(team.get("repairs",[]).count("Cancelled.") == 1 and bot.answers.size() == 1,"Team reports the cancel once and asks nothing more")
+
+func rejected_attempt_leaves_no_trace():
+	bot.reset_clock()
+	bot.answers = [{"scale":2,"color":"#3077cc"},{"scale":2.5}]
+	var plan = await Planner.prepare("Color Sign red. For Sign, ask modeling to scale it to 2.",_two_props(),{},bot)
+	check(plan.has("world") and plan.world.props.sign.scale == 2.5,"The corrected edit is used · "+str(plan.get("error","")))
+	check(not plan.get("repairs",[]).any(func(note): return "Kept the" in note),"A rejected attempt leaves no conflict note · "+str(plan.get("repairs",[])))
+	# A real conflict between two accepted sentences is still reported once.
+	bot.reset_clock()
+	bot.answers = [{"scale":2},{"scale":3}]
+	plan = await Planner.prepare("If edits conflict, use the last one. For Sign, ask modeling to scale it to 2. For Sign, ask modeling to scale it to 3.",_two_props(),{},bot)
+	check(plan.has("world") and plan.world.props.sign.scale == 3 and plan.repairs.filter(func(note): return "Kept the last proposal for props.sign.scale" in note).size() == 1,"An accepted conflict is still noted · "+str(plan.get("error",""))+str(plan.get("repairs",[])))
 
 func single_mode_and_no_cap():
 	# Single-reply compiler (Component) also backs off on repeated bad replies and has no round cap (15 rounds).

@@ -388,16 +388,15 @@ func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,ex
 			return plan
 		calls+=review.get("calls",1)
 		if plan.get("ops")==[]: return {"world":draft,"accepted":[],"calls":calls}
-		var result = _check_worker(plan,scope,role,explicit)
-		if not result.has("error") and policy.is_valid():
-			var denied = policy.call(result.world)
-			if denied: result = {"error":denied}
+		var result = _check_worker(plan,scope,role,explicit,policy)
 		if not result.has("error"): result.calls = calls; return result
 		if Store.is_person(result): stopped = result.error; repairs.append(stopped)
 		if stopped: return {"error":stopped}
 		follow = Model.Feedback.feedback(model,[Model.Feedback.problem(plan,result.error)],[],repairs)
 		streak += 1
-		if not await Model.Feedback.wait_retry(model,Model.Feedback.retry_delay(streak-1),"Worker edit rejected."): return {"error":"Cancelled."}
+		if not await Model.Feedback.wait_retry(model,Model.Feedback.retry_delay(streak-1),"Worker edit rejected."):
+			stopped = "Cancelled."; repairs.append(stopped)
+			return {"error":stopped}
 	return {}
 
 func _assigned(op:Dictionary,kept:Array,scope:Dictionary,role:String,explicit:bool) -> String:
@@ -421,7 +420,7 @@ func _assigned(op:Dictionary,kept:Array,scope:Dictionary,role:String,explicit:bo
 			return "A dialogue handoff cannot redirect edits to another record."
 	return ""
 
-func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
+func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool,policy:=Callable()) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
 	var denied = Model.authorize(plan,role)
 	if denied: return {"error":denied}
@@ -481,11 +480,13 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 	if decisions:
 		result=Store.apply(draft,{"ops":accepted}) if accepted else {"world":draft}
 		if result.has("error"): return result
-		repairs.append_array(decisions)
 	elif not Store.compare(draft,result.world):
 		result={"world":draft}
 		accepted.clear()
-		repairs.append("%s already matched the draft."%(scope.table+"."+scope.id if scope.has("id") else "The world"))
+		decisions.append("%s already matched the draft."%(scope.table+"."+scope.id if scope.has("id") else "The world"))
+	if policy.is_valid(): denied=policy.call(result.world)
+	if denied: return {"error":denied}
+	repairs.append_array(decisions)
 	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted
