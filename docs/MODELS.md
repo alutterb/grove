@@ -19,7 +19,7 @@ Start your local Ollama service on loopback port `11434` (`http://127.0.0.1:1143
 
 In **AI setup -> Ollama**, click **Test connection**, pick a model, and click **Use model** to use that tag for the current session. For models whose `/api/show` metadata reports named thinking levels (such as `low`, `medium`, and `high` on gpt-oss models), **AI setup** shows an **Effort** menu beside the model at its default and sends that level in `think` for the session. Models with boolean on/off thinking and older Ollama versions without `thinking` metadata in `/api/show` hide the menu. If you choose **Use grove.agents.json defaults**, each role uses its `model` entry in `grove.agents.json`, or the first eligible installed Ollama tag if `model` is blank (with no session effort override). Pick a chat or instruction model that outputs valid JSON; embedding models cannot propose scene edits. Focused editor supports local models as well as hosted providers, including live streaming, preview pictures for vision-capable Ollama models, concurrent jobs, and **Revise**. Local models also support live streaming and **Revise** in **Component lab**.
 
-**AI setup** includes **Model jobs at once** (default 3, any positive integer, saved across restarts). Ollama accepts concurrent requests, so your Ollama server queues or batches them according to its own parallel setting.
+**AI setup** sets how many [model jobs run at once](CP10-AI.md#several-model-jobs-at-once). Ollama accepts concurrent requests, so your Ollama server queues or batches them according to its own parallel setting.
 
 ## Option B: GGUF bridge
 

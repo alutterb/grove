@@ -33,7 +33,7 @@ Clicking **+ Object** in Focused editor previews a new box near your current foc
 | Local view preferences (mode, cache, radius, limit, stats) | Saved per project path in `user://grove-focus.cfg` and excluded from exports and save identities. |
 | Importing a partitioned world of at least 4 MiB | Opens in Focused editor preview; **Cancel** leaves your existing workspace untouched. |
 | Editing one object (including a building or portal), character, or enemy | Focused editor loads the selected record, validates against the index, previews nearby records, and edits that one record. |
-| Editing rooms, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview first. |
+| Editing rooms, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview, and finish or discard any waiting jobs, first. |
 
 ## AI providers in Focused editor
 
@@ -47,11 +47,7 @@ Models in Focused editor can look up records (find and read). When **Send previe
 
 ### Several focused edits at once
 
-You can keep browsing and submit edits on other records while earlier jobs run. The **Jobs** strip above the prompt box lets you **Watch**, **Stop**, **Review**, **Discard**, or **Retry** each job. Ready jobs stay in memory until you apply them.
-
-If another edit changes the same record while a job runs, Grove sends that job back to redo on the current state. After two consecutive clashes it stops and shows both the saved and proposed versions. A job that hits a temporary provider rate limit waits and tries again by itself while the others carry on.
-
-Set concurrency in **AI setup** (default 3). A local GGUF model runs one job at a time and queues the rest.
+You can keep browsing and submit edits on other records while earlier jobs run. The **Jobs** strip, clash handling, and **Model jobs at once** setting work as they do in Studio. See [Several model jobs at once](CP10-AI.md#several-model-jobs-at-once).
 
 ## Memory and storage behavior
 
