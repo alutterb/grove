@@ -467,56 +467,72 @@ func _launch(job:Dictionary) -> void:
 
 # ---- Plain Jobs strip UI ----
 
+# Rows and buttons are updated in place: replacing a button between mouse press and
+# release would lose the click.
 static func render_strip(host, box:VBoxContainer, queue, open_review_id:int, callbacks:Dictionary) -> void:
 	if not is_instance_valid(box): return
-	for child in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
 	var card:Control = box.get_parent()
 	var hide_single:bool = queue.jobs.size() == 1 and int(queue.jobs[0].id) == open_review_id
-	if queue.jobs.is_empty() or hide_single:
-		if is_instance_valid(card): card.hide()
-		return
-	if is_instance_valid(card): card.show()
-	if queue.ready_count() > 0:
-		host._label(box, "Ready jobs stay in memory until applied — review before closing.", host.SOFT, 12, true)
+	var shown:Array = [] if hide_single else queue.jobs
+	if is_instance_valid(card): card.visible = not shown.is_empty()
+	var rows := {}   # job id -> row; 0 is the Ready note
+	for child in box.get_children():
+		var id := int(child.get_meta("job_id"))
+		if (id == 0 and not shown.is_empty() and queue.ready_count() > 0) or shown.any(func(j): return int(j.id) == id):
+			rows[id] = child
+		else:
+			box.remove_child(child)
+			child.queue_free()
+	if shown.is_empty(): return
+	if queue.ready_count() > 0 and not rows.has(0):
+		var note = host._label(box, "Ready jobs stay in memory until applied — review before closing.", host.SOFT, 12, true)
+		note.set_meta("job_id", 0)
+		box.move_child(note, 0)
 	var active_total:int = queue.active_count()
 	var now := Time.get_ticks_msec()
-	for job in queue.jobs:
-		var row = host._box(box, false, true, false, 6)
+	for job in shown:
 		var id := int(job.id)
 		var tint:Color = host.SOFT
 		var text := ""
+		var buttons := []   # [text, action, accent]
 		match str(job.status):
 			"queued":
-				tint = host.SOFT
 				text = "Queued · %s" % job.label
+				buttons = [["Stop", callbacks.stop, false]]
 			"running":
 				tint = host.AMBER
 				var elapsed := maxi(0, floori((now - int(job.started_msec)) / 1000.0))
 				var detail := str(job.detail)
 				text = "● %s · %s · %d s" % [job.label, detail, elapsed] if not detail.is_empty() else "● %s · %d s" % [job.label, elapsed]
+				if active_total > 1: buttons.append(["Watch", callbacks.watch, id == queue.watched_id])
+				buttons.append(["Stop", callbacks.stop, false])
 			"ready":
 				var clashed:bool = not job.clash_versions.is_empty()
 				tint = host.AMBER if clashed else host.MINT
 				var prefix := "⚠ Clash · " if clashed else ("Reviewing · " if id == open_review_id else "✓ Ready · ")
 				text = prefix + job.label
+				if id != open_review_id: buttons.append(["Review", callbacks.review, true])
+				buttons.append(["Discard", callbacks.discard, false])
 			"failed":
 				tint = host.RED
 				text = "! %s · %s" % [job.label, str(job.error).get_slice("\n", 0).left(80)]
-		var lbl = host._label(row, text, tint, 12, true)
+				buttons = [["Retry", callbacks.retry, false], ["Dismiss", callbacks.dismiss, false]]
+		if not rows.has(id):
+			rows[id] = host._box(box, false, true, false, 6)
+			rows[id].set_meta("job_id", id)
+			host._label(rows[id], "", tint, 12, true)
+		var row:HBoxContainer = rows[id]
+		var lbl:Label = row.get_child(0)
+		lbl.text = text
 		lbl.tooltip_text = str(job.prompt)
-		match str(job.status):
-			"queued":
-				host._button(row, "Stop", callbacks.stop.bind(id))
-			"running":
-				if active_total > 1:
-					host._button(row, "Watch", callbacks.watch.bind(id), id == queue.watched_id)
-				host._button(row, "Stop", callbacks.stop.bind(id))
-			"ready":
-				if id != open_review_id:
-					host._button(row, "Review", callbacks.review.bind(id), true)
-				host._button(row, "Discard", callbacks.discard.bind(id))
-			"failed":
-				host._button(row, "Retry", callbacks.retry.bind(id))
-				host._button(row, "Dismiss", callbacks.dismiss.bind(id))
+		host._font(lbl, 12, tint)
+		var kept := {}
+		for b in row.get_children().slice(1):
+			if buttons.any(func(spec): return spec[0] == b.text): kept[b.text] = b
+			else:
+				row.remove_child(b)
+				b.queue_free()
+		for i in buttons.size():
+			var spec:Array = buttons[i]
+			if kept.has(spec[0]): host._style_button(kept[spec[0]], spec[2])
+			else: row.move_child(host._button(row, spec[0], spec[1].bind(id), spec[2]), i + 1)

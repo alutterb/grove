@@ -154,6 +154,7 @@ func run():
 	await test_live_preview_leaves_stage()
 	await test_focused_review_create_and_preview()
 	await test_focused_pictures_ignore_browsing()
+	await test_strip_clicks_survive_updates()
 	cleanup(folder)
 	print("Model jobs · %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -1019,3 +1020,75 @@ func test_focused_pictures_ignore_browsing():
 		f._discard_job(id)
 	screen.free()
 	await process_frame
+
+func strip_button(host, id:int, text:String) -> Button:
+	var idx:int = host.jobs.jobs.find_custom(func(j): return int(j.id) == id)
+	var rows:Array = host.jobs_box.get_children().filter(func(n): return n is HBoxContainer)
+	for b in rows[idx].find_children("*", "Button", true, false):
+		if b.text == text: return b
+	return null
+
+# A real mouse click on a strip button, with `during` run while it is held down.
+func click_strip(host, id:int, text:String, during:Callable):
+	for _i in 3: await process_frame
+	var button := strip_button(host, id, text)
+	if not check(button != null, "Strip offers " + text): return
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = button.get_global_rect().get_center()
+	event.global_position = event.position
+	event.pressed = true
+	root.push_input(event, true)
+	during.call()
+	for _i in 2: await process_frame
+	event = event.duplicate()
+	event.pressed = false
+	root.push_input(event, true)
+	await process_frame
+
+# The strip updates every second and on every job change. A click that spans an
+# update must still reach its button.
+func test_strip_clicks_survive_updates():
+	root.size = Vector2i(1280, 800)
+	for focused in [false, true]:
+		var w := make_world()
+		if focused: w.partition = {"size": 16, "cache": 4, "page_kib": 64, "prefetch": 0}
+		var opened:Array = await open_screen("strip_%s" % focused, w)
+		var screen = opened[0]
+		var transport:ConcurrentTransport = opened[1]
+		var host = screen
+		var editor := "Focused" if focused else "Studio"
+		if focused:
+			screen._file_command(33)
+			await process_frame
+			host = screen.focused
+			host.jobs.set_concurrency(3)
+		var ids := []
+		for c in [["props", "lantern"], ["props", "crate"], ["actors", "mara"]]:
+			if focused: host._choose(".".join(c))
+			else: host._select(c[0], c[1])
+			ids.append(submit(host, "Change %s." % c[1]))
+		check(await wait_entries(transport, 3), editor + " strip jobs in flight")
+		host.input.text = "Next prompt"
+
+		var other:int = ids[1] if host.jobs.watched_id == ids[0] else ids[0]
+		await click_strip(host, other, "Watch", host._sync_jobs)
+		check(host.jobs.watched_id == other, editor + " Watch click survives a clock tick")
+		host.jobs.find(ids[0]).started_msec = Time.get_ticks_msec() - 65000
+		host._sync_jobs()
+		check(strip_text(host).contains("65 s") or strip_text(host).contains("66 s"), editor + " strip still shows elapsed time")
+
+		# A sibling finishing changes the strip while Stop is held.
+		await click_strip(host, ids[2], "Stop", func(): answer(transport.entries[0], "props", "lantern", {"color": "#cc0000"}))
+		check(await wait_job_status(host.jobs, ids[0], ["ready"]), editor + " sibling finishes")
+		check(await wait_job_status(host.jobs, ids[2], ["removed"]), editor + " Stop click survives a sibling finishing")
+
+		await click_strip(host, ids[0], "Review", host._sync_jobs)
+		check(host._active_job_id == ids[0], editor + " Review click survives a clock tick")
+		await click_strip(host, ids[0], "Discard", host._sync_jobs)
+		check(host.jobs.find(ids[0]).is_empty(), editor + " Discard click survives a clock tick")
+		await click_strip(host, ids[1], "Stop", host._sync_jobs)
+		check(await wait_job_status(host.jobs, ids[1], ["removed"]), editor + " last Stop click survives a clock tick")
+		check(not host.jobs_card.visible, editor + " strip hides when empty")
+		screen.free()
+		await process_frame
