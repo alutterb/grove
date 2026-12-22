@@ -77,6 +77,12 @@ static func report(source:Dictionary,play:Dictionary,colors:Dictionary,kinds:Arr
 	for id in prop_ids:
 		if source.props.has(id) and not play.props[id].has("mesh") and play.props[id].kind!="" and play.props[id].kind not in kinds:
 			out.append({"key":"props.%s.kind"%id,"record":"props.%s"%id,"message":'props.%s uses unknown kind "%s", so the game draws it as a plain cube.'%[id,play.props[id].kind]})
+	var enemy_ids=play.enemies.keys()
+	enemy_ids.sort()
+	for id in enemy_ids:
+		var e=play.enemies[id]
+		if source.enemies.has(id) and not e.has("mesh") and not e.has("rig") and e.get("kind","") not in ["","drone","actor"]+kinds:
+			out.append({"key":"enemies.%s.kind"%id,"record":"enemies.%s"%id,"message":'enemies.%s uses unknown kind "%s", so the game draws it as a plain cube.'%[id,e.kind]})
 	for table in ["actors","props","enemies"]:
 		var ids=play[table].keys()
 		ids.sort()

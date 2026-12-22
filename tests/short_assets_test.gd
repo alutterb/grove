@@ -43,6 +43,8 @@ func world()->Dictionary:
 	w.props.pot.lod={"near":8.0,"far":24.0}
 	w.actors.ada={"name":"Ada","zone":"main","pos":[0,4],"rig":{"body":"tall","motion":{"clip":"wave"}}}
 	w.actors.ivo={"name":"Ivo","zone":"main","pos":[2,4],"rig":{"body":"compact"}}
+	w.enemies.sentinel={"name":"Sentinel","zone":"main","pos":[-3,0],"mesh":{"profile":"atelier","kind":"radios"}}
+	w.enemies.guard={"name":"Guard","zone":"main","pos":[-6,0],"rig":{"body":"tall","motion":{"clip":"wave"}}}
 	w.dialogue.hello={"text":"Hello.","speaker":"ada","choices":[]}
 	w.zones.main.triangle_limit=1000000
 	return w
@@ -131,7 +133,7 @@ func terrain_sites()->bool:
 	return "MESH DETAIL" in text and "Pot" in text and "Switch at 8" in text and "24" in text
 
 func inspector_panels()->bool:
-	for pick in [["props","pot"],["props","radio"],["props","post"],["actors","ada"],["zones","main"]]:
+	for pick in [["props","pot"],["props","radio"],["props","post"],["actors","ada"],["enemies","sentinel"],["enemies","guard"],["zones","main"]]:
 		desk._select(pick[0],pick[1])
 		if desk.info.get_parsed_text().is_empty(): return false
 	return true
@@ -228,10 +230,10 @@ func geometry()->bool:
 	return "%d triangles"%Geometry.report(drawn()).total in desk.info.get_parsed_text() and "Radio" in desk.info.get_parsed_text()
 
 func motion_review()->bool:
-	desk._compare({"ids":["ada","ivo"],"view":"Front"})
+	desk._compare({"ids":["ada","ivo","enemies.guard"],"view":"Front"})
 	var shown = desk.lineup
 	for i in 4: await process_frame
-	var ok = shown.models.size()==2 and shown.find_children("*","Label",true,false).any(func(l):return "Wave" in l.text)
+	var ok = shown.models.size()==3 and shown.find_children("*","Label",true,false).any(func(l):return "Wave" in l.text)
 	shown.dismiss()
 	await process_frame
 	return ok
@@ -240,6 +242,7 @@ func limits()->bool:
 	var w = desk.db.world.duplicate(true)
 	var cost = triangles()
 	for id in w.actors: cost+=Geometry.triangles("actors",w.actors[id],w)
+	for id in w.enemies: cost+=Geometry.triangles("enemies",w.enemies[id],w)
 	w.zones.main.triangle_limit=cost
 	var fits = Limits.full(w)==""
 	w.zones.main.triangle_limit=cost-1
