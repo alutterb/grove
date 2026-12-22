@@ -756,7 +756,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	query = Decisions.context(w,text,focus) + query
 	_busy = true
 	cancelled = false
-	var compile = _compile.bind(scope,role,text,focus,field,compact)
+	var compile = _compile.bind(scope,role,text,focus,field,compact,review.has("proposal"))
 	var final_query = revision_query(query,review)
 	if review.get("visual_prompt") is String and not review.visual_prompt.is_empty():
 		final_query += "\n" + review.visual_prompt
@@ -775,14 +775,14 @@ static func _envelope(doc:Dictionary,role:String) -> Dictionary:
 		if known.size()>1 and not known[key]: known.erase(key)
 	return known if known else doc
 
-static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
+static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool,revising:bool) -> Dictionary:
 	if focus and w.get(focus.get("table",""),{}).has(focus.get("id","")):
 		focus = focus.merged({"record":w[focus.table][focus.id]},true)
 	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}
 	# These roles reply with changed fields, so an empty object has no edits.
 	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}
 	if role=="structures":
-		if plan.has("ops") and not RoomModel.wants(text,w,scope):
+		if plan.has("ops") and ((revising and plan.size()==1) or not RoomModel.wants(text,w,scope)):
 			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		return structure_plan(plan,w,scope,text)
 	if plan.size()==1 and plan.get("ops") is Array: return plan

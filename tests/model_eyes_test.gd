@@ -410,6 +410,33 @@ func test_specialist_and_acting():
 	check(transport.calls.size() == 2 and not "Expected a JSON object" in screen.info.get_parsed_text(), "{} means the preview looks right for @level")
 	screen._discard()
 
+	# Revise after a picture fix accepts the room's saved ops proposal.
+	var saved_world:Dictionary = screen.db.world
+	screen.db.world = saved_world.duplicate(true)
+	screen.db.world.props.cube = {"name": "Cube", "kind": "box", "zone": "main", "pos": [12, 12]}
+	transport.calls.clear()
+	transport.play([
+		{"room": {"type": "workshop", "name": "Print shop", "doors": ["front"], "items": [{"kind": "chair", "name": "Stool", "pos": [0, 0]}]}},
+		{"ops": [{"op": "patch", "table": "props", "id": "cube", "value": {"color": "#887766"}}]},
+		{}
+	])
+	screen._select("props", "cube")
+	screen.input.text = "@structures Turn this cube into a print shop."
+	await screen._submit()
+	if check(transport.calls.size() == 3 and screen.pending and screen.pending.world.props.cube.get("color") == "#887766", "Room is built, pictured and fixed"):
+		var room_ops:Array = Store.parse(screen.pending.model_request.proposal).ops
+		room_ops.append({"op": "patch", "table": "props", "id": "cube", "value": {"color": "#332211"}})
+		var expected:Dictionary = Store.apply(screen.db.world, {"ops": room_ops}).world
+		transport.calls.clear()
+		transport.play([{"ops": room_ops}, {}])
+		screen.revision.button.pressed.emit()
+		screen.revision.text = "Make it darker."
+		screen.revision.text_submitted.emit(screen.revision.text)
+		while screen.busy: await process_frame
+		check(transport.calls.size() == 2 and screen.pending.world.props.cube == expected.props.cube and screen.pending.world.props.keys() == expected.props.keys(), "Revised room ops are accepted without a correction")
+	screen._discard()
+	screen.db.world = saved_world
+
 	# Non-visual specialist (@writing) skips pictures.
 	transport.calls.clear()
 	captured_batches.clear()
