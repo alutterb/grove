@@ -1257,6 +1257,7 @@ func _review_saved_draft():
 	if saved.is_empty() or saved.has("error"):
 		_show_saved_draft()
 		return
+	if _guard_waiting_jobs("reviewing a saved draft", str(saved.get("id", ""))): return
 	var changed = not str(saved.get("base_revision","")).is_empty() and str(saved.base_revision) != db.revision
 	var warnings = []
 	if changed:
@@ -1277,6 +1278,11 @@ func _continue_saved_draft():
 	if saved.is_empty() or saved.has("error"):
 		_show_saved_draft()
 		return
+	if _guard_waiting_jobs("continuing a saved draft", str(saved.get("id", ""))): return
+	for j in jobs.jobs.duplicate():
+		if j.status == "ready" and str(j.draft_id) == str(saved.id):
+			if _active_job_id == int(j.id): _active_job_id = 0
+			jobs.remove(int(j.id), live_reply)
 	var changed = not str(saved.get("base_revision","")).is_empty() and str(saved.base_revision) != db.revision
 	var version = db.revision
 	pending = {}
@@ -1332,10 +1338,14 @@ func _continue_saved_draft():
 		if changed: _preview(answer.world,{},[],true,{"visual_review":vr,"draft_id":saved.id},notes)
 		else: _propose(plan,notes,answer.get("world",{}),vr,saved.id)
 
-func _guard_waiting_jobs(action:String) -> bool:
-	if jobs.has_active() or jobs.ready_count() > 0:
+func _guard_waiting_jobs(action:String, ignore_draft_id:String="") -> bool:
+	if jobs.has_active():
 		_failure("Review or discard waiting jobs before %s." % action)
 		return true
+	for j in jobs.jobs:
+		if j.status == "ready" and (ignore_draft_id.is_empty() or str(j.draft_id) != ignore_draft_id):
+			_failure("Review or discard waiting jobs before %s." % action)
+			return true
 	return false
 
 func _draft_game():
