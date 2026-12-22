@@ -209,6 +209,7 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 	if not focus.is_empty():
 		zone = focus.id if focus.table=="zones" else focus.record.get("zone",zone)
 	var build = scope.has("game")
+	var full_records = build and (focus.is_empty() or scope.get("game_reply",0)>0)
 	var details = []
 	var short = text.to_lower()
 	var explicit = []
@@ -221,7 +222,7 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 		for key in w.get(t,{}):
 			var r = w[t][key]
 			var row = [t,key,Production.public_record(r)]
-			if build:
+			if full_records:
 				details.append(row)
 				continue
 			var label = str(r.get("name",""))
@@ -246,6 +247,8 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 		context.project={"modules":"automatic"}
 		for key in w:
 			if key not in TABLES and key not in Store.MANAGED: context.project[key]=w[key]
+		for row in context.other_ids:
+			row.append(w[row[0]][row[1]].get("name",""))
 	else:
 		context.other_ids=context.other_ids.slice(0,80)
 		context.merge({"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),

@@ -168,10 +168,9 @@ func draft() -> Dictionary:
 	var w = screen.pending.world
 	check(w.scripts.party.source==PARTY and w.scripts.dawn.name=="Dawn","Scripts arrive as records")
 	var review = screen.info.get_parsed_text()
-	check("SCRIPTS" in review and "Read this code before you apply" in review,"The review shows code before Apply")
 	check("Party   ·   " in review and "new" in review and "takes the lead" in review,"The review shows each script's full source")
-	check("Listens for   start, key 1, key 2, key 3, key 4, fall" in review,"The review says what a script listens for")
-	check("Changes   HUD messages, health, HUD status" in review and "Changes   player position" not in review,"The review says what a script changes · "+review.substr(review.find("Changes"),80))
+	var preamble = review.get_slice(PARTY,0).get_slice("SCRIPTS\n",1)
+	check("Party   ·   " in preamble and preamble.count("\n")<=2,"Script source follows at most three lines including the section heading")
 	check(review.find("SCRIPTS") < review.find("NOT BUILT") and "Portraits for each hero" in review,"Scripts sit above what stays not built")
 	screen._select("scripts","party")
 	check("switch_to(0)" in screen.info.get_parsed_text() and "Edit script" not in screen.info.get_parsed_text(),"A script in a preview is read-only")
@@ -186,6 +185,8 @@ func edit(w:Dictionary):
 	screen._select("scripts","party")
 	var shown = screen.info.get_parsed_text()
 	check("Edit script" in shown and "switch_to(0)" in shown and "Listens for" in shown,"Select a script to read it")
+	check("Listens for   start, key 1, key 2, key 3, key 4, fall" in shown and "Changes   HUD messages, health, HUD status" in shown,
+		"The script inspector lists triggers and changes")
 	screen._follow({"edit_script":"party"})
 	var code = screen.external.find_child("Source",true,false) if is_instance_valid(screen.external) else null
 	if not check(code is CodeEdit and code.text==PARTY,"Open the script editor"): return

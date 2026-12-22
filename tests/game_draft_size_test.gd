@@ -166,14 +166,20 @@ func continue_game(w:Dictionary):
 	w.migrations=[]
 	var replies = Replies.new([{"ops":ops,"next":"Continue."},{"ops":[]}])
 	model._transport = replies
-	var result = await GameDraft.extend("Expand the game.",w,{},model,"sizes.gguf",{})
+	var focus = {"table":"props","id":"gun_crate"}
+	var result = await GameDraft.extend("Expand the game.",w,focus,model,"sizes.gguf",{})
 	if not check(result.has("world") and replies.prompts.size()==2,"Build continues with unlisted prop values"): return
+	var first = project_context(replies.prompts[0])
+	check(first.focus.get("record")==w.props.gun_crate and ["actors","warden",w.actors.warden] in first.relevant_records,
+		"First reply sees the complete selection and nearby records")
+	check(["enemies","scrap_king","Scrap king"] in first.other_ids and ["enemies","scrap_king",w.enemies.scrap_king] not in first.relevant_records,
+		"First reply indexes a distant record by name and ID")
+	check("Grove built-ins:" in replies.prompts[0] and "Grove built-ins:" in replies.prompts[1],"Both replies retain the build guide")
 	var game = result.world
 	check(game.props.dial.kind=="astrolabe" and game.props.dial.texture=="pearl","Keep the unlisted kind and texture")
 	check("Walkable centers" in replies.prompts[1] and game.props.hall.level=={"shape":"room"},"Use defaults for room centers without editing the room")
-	var data = replies.prompts[1].get_slice("Project data (relevant_records are [table,id,value]): ",1)
-	var context = Store.parse(data.get_slice("\nRequest: ",0))
-	check(context.other_ids.is_empty() and context.focus=={},"No ID-only records or focus replaced by a project field")
+	var context = project_context(replies.prompts[1])
+	check(context.other_ids.is_empty() and context.focus.get("id")=="gun_crate","Continuation carries full records and preserves focus")
 	var settings = game.duplicate()
 	for key in Store.Graph.TABLES+["version","migrations"]: settings.erase(key)
 	check(settings.has_all(["exchange","party","weather","focus","memory"]) and context.project==Store.parse(Store.encode(settings)),"Next request carries every project field, known or not")
@@ -182,6 +188,16 @@ func continue_game(w:Dictionary):
 		records.get_or_add(row[0],{})[row[1]]=row[2]
 	for table in Store.Graph.TABLES:
 		check(records.get(table)==game[table],"Next request carries every value in "+table)
+	replies = Replies.new([{"ops":[]}])
+	model._transport = replies
+	await GameDraft.extend("Expand the game.",game,{},model,"sizes.gguf",{})
+	var unselected = project_context(replies.prompts[0])
+	check(unselected.focus=={} and unselected.other_ids.is_empty() and unselected.relevant_records==context.relevant_records,
+		"A first prompt without a selection carries all full records")
+
+func project_context(prompt:String) -> Dictionary:
+	var data = prompt.get_slice("Project data (relevant_records are [table,id,value]): ",1)
+	return Store.parse(data.get_slice("\nRequest: ",0))
 
 func options(prompt:String):
 	const Graph = Store.Graph

@@ -6,7 +6,7 @@ Grove runs scripts in its own interpreter ([`runtime/script_run.gd`](../runtime/
 
 ## Read and approve a script
 
-When a change adds, changes or removes a script, the review shows a **SCRIPTS** section above **NOT BUILT**. Each script lists its name, its line count, the events it listens for, what it changes, and its full source. **Apply** saves the scripts with the rest of the reply, and **Undo** removes them together.
+When a change adds, changes or removes a script, the review shows a **SCRIPTS** section above **NOT BUILT**. For each new or changed script, the review shows its name, line count, and full source. Select the script to see the events it listens for and what it changes. **Apply** saves the scripts with the rest of the reply, and **Undo** removes them together.
 
 After you apply, the World tree lists every script under **Scripts**. Select one to read it, then click **Edit script**. Change the code in the box below the details and click **Preview edit**. Grove checks your edit the same way it checks the model's scripts. A line it rejects keeps the editor open with the line number. An accepted edit opens the usual review, and **Apply** saves it with undo.
 

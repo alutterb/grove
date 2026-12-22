@@ -74,7 +74,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			progress+=feedback+"\n"
 		var review = request.duplicate() if not operations else {}
 		review.reported = reported
-		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
+		var plan = await model.request(text,draft,active.merged({"game":progress,"game_reply":replies}),"general",model_id,review)
 		if cancelled.is_valid() and cancelled.call():
 			if not operations: return "Cancelled."
 			repairs.append("Cancelled during reply %d. Grove kept the replies before it."%(replies+1))
