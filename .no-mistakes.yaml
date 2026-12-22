@@ -3,7 +3,7 @@ commands:
   test: |
     report=$(mktemp) &&
     trap 'rm -f "$report"' EXIT &&
-    python3 tools/verify_parallel.py --jobs 1 --report "$report"
+    python3 tools/verify_parallel.py --jobs 6 --report "$report"
 review:
   path_instructions:
     - path: "*.gd"
