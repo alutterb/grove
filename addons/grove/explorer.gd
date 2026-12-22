@@ -69,6 +69,7 @@ static func _replay_validated(w: Dictionary, actions: Array) -> Dictionary:
 		return {"error": "Route exceeds the replay limit."}
 	var state = GameState.new()
 	state.reset(w)
+	var failed = state.scripts.failed.duplicate()
 	var budget = MAX_ACTIONS
 	var needs_build = Builds.enabled(w)
 	for i in actions.size():
@@ -110,6 +111,7 @@ static func _replay_validated(w: Dictionary, actions: Array) -> Dictionary:
 				budget -= 1
 		else:
 			return {"error": at + "Unsupported action."}
+		if not error: error = state.scripts.new_failure(failed)
 		if not error.is_empty():
 			return {"error": at + error}
 	return {"error": "", "data": state.data}
@@ -246,11 +248,7 @@ func _act(action: Dictionary) -> String:
 	var failed = _state.scripts.failed.duplicate()
 	var reports = _state.scripts.reports.duplicate(true)
 	var error = _action(action)
-	if not error and _state.scripts.failed.size() > failed.size():
-		for id in _state.scripts.failed:
-			if not failed.has(id):
-				error = _state.scripts.failed[id]
-				break
+	if not error: error = _state.scripts.new_failure(failed)
 	_state.script_error = stopped
 	_state.scripts.failed = failed
 	_state.scripts.reports = reports

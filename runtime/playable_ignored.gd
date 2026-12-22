@@ -34,14 +34,14 @@ static func _diff(a,b,path:String,record:String,colors:Dictionary,out:Array):
 		var keys=a.keys()
 		keys.sort()
 		for k in keys:
-			if k=="color" and a[k] is String and colors.has(a[k]) and b.get(k)==colors[a[k]]: continue
+			if k=="color" and a[k] is String and colors.has(a[k]) and _same_val(b.get(k),colors[a[k]]): continue
 			var p="%s.%s"%[path,k] if path else str(k)
 			if not b.has(k):
 				var msg="%s mesh (%s) is ignored, so the game draws it as a plain cube."%[record,_brief(a[k])] if k=="mesh" and record.begins_with("props.") else "%s (%s) is ignored in play."%[p,_brief(a[k])]
 				out.append({"key":p,"record":record,"message":msg})
 			elif not _same_val(a[k],b[k]):
-				if k=="kind" and b[k]=="" and record.begins_with("props."):
-					var why="points to missing zone %s"%_brief(a.get("to","")) if a[k]=="portal" else ("uses missing item %s"%_brief(a.get("item","")) if a[k]=="pickup" else "is incomplete")
+				if k=="kind" and _same_val(b[k],"") and record.begins_with("props."):
+					var why="points to missing zone %s"%_brief(a.get("to","")) if _same_val(a[k],"portal") else ("uses missing item %s"%_brief(a.get("item","")) if _same_val(a[k],"pickup") else "is incomplete")
 					out.append({"key":p,"record":record,"message":"%s %s %s, so the game draws it as a plain cube."%[record,a[k],why]})
 				elif (a[k] is Dictionary and b[k] is Dictionary) or (a[k] is Array and b[k] is Array and not _numbers(a[k])):
 					_diff(a[k],b[k],p,record,colors,out)
@@ -55,7 +55,7 @@ static func _diff(a,b,path:String,record:String,colors:Dictionary,out:Array):
 			var j=0
 			for i in a.size():
 				if j<b.size() and _subset(a[i],b[j]): j+=1
-				elif j<b.size() and a[i] is Dictionary and b[j] is Dictionary and ((a[i].has("label") and not a[i].has("on") and a[i].label==b[j].get("label")) or (a[i].has("at") and a[i].at==b[j].get("at"))):
+				elif j<b.size() and a[i] is Dictionary and b[j] is Dictionary and ((a[i].has("label") and not a[i].has("on") and _same_val(a[i].label,b[j].get("label"))) or (a[i].has("at") and _same_val(a[i].at,b[j].get("at")))):
 					_diff(a[i],b[j],"%s[%d]"%[path,i],record,colors,out)
 					j+=1
 				else: out.append({"key":"%s[%d]"%[path,i],"record":record,"message":"%s[%d] (%s) is ignored in play."%[path,i,_brief(a[i])]})
@@ -75,7 +75,7 @@ static func report(source:Dictionary,play:Dictionary,colors:Dictionary,kinds:Arr
 	var prop_ids=play.props.keys()
 	prop_ids.sort()
 	for id in prop_ids:
-		if source.props.has(id) and not play.props[id].has("mesh") and play.props[id].kind!="" and play.props[id].kind not in kinds:
+		if source.props.has(id) and not play.props[id].has("mesh") and not _same_val(play.props[id].kind,"") and play.props[id].kind not in kinds:
 			out.append({"key":"props.%s.kind"%id,"record":"props.%s"%id,"message":'props.%s uses unknown kind "%s", so the game draws it as a plain cube.'%[id,play.props[id].kind]})
 	var enemy_ids=play.enemies.keys()
 	enemy_ids.sort()
@@ -88,6 +88,6 @@ static func report(source:Dictionary,play:Dictionary,colors:Dictionary,kinds:Arr
 		ids.sort()
 		for id in ids:
 			var z=play[table][id].get("zone","")
-			if z!="" and not play.zones.has(z):
+			if not _same_val(z,"") and not play.zones.has(z):
 				out.append({"key":"%s.%s.zone"%[table,id],"record":"%s.%s"%[table,id],"message":'%s.%s is in missing zone "%s", so it will not appear in play.'%[table,id,z]})
 	return out

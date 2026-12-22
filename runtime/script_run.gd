@@ -151,6 +151,12 @@ func _run(event:String, target, skip:String, budget:Dictionary) -> String:
 				if step[0] != "fall" or _state.data.hp <= 0: _queue.append([step[0], step[1] if step.size() > 1 else null, id])
 	return first
 
+# The first script stopped since the known failures, as its name, line and reason.
+func new_failure(known:={}) -> String:
+	for id in failed:
+		if not known.has(id): return failed[id]
+	return ""
+
 func take_errors() -> Array:
 	var lines = _errors
 	_errors = []

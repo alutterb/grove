@@ -389,6 +389,7 @@ static func world(source:Dictionary)->Dictionary:
 			if table!="dialogue": o.name=str(o.get("name",id))
 			if table in ["actors","props","enemies"]:
 				o.merge({"pos":[0,0],"zone":w.start})
+				o.zone=str(o.zone)
 				if not numbers(o.pos,2): o.pos=[0,0]
 				_links(w,o)
 				_transform(o)

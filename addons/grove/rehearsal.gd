@@ -82,7 +82,9 @@ func _play(title:String,steps:Array,limit:int)->Dictionary:
 		detail=""
 		var assertion=s.line.to_lower().begins_with("expect ")
 		if assertion:assertions+=1
-		failure=_step(s.op,s.args)
+		failure=sim.scripts.new_failure()
+		if not failure:failure=_step(s.op,s.args)
+		if not failure:failure=sim.scripts.new_failure()
 		var n=rows.size()+1
 		var reason="%d · %s"%[n,s.line.left(320)]
 		if failure:reason="Stopped · "+reason+" · "+failure.left(420)
@@ -139,16 +141,9 @@ func _step(op:String,args:PackedStringArray)->String:
 				if reason:return "Still locked · "+reason
 				# A consumed item or decoration is not an available interaction.
 				var previous=sim.data
-				var stopped=sim.script_error
-				var failed=sim.scripts.failed.duplicate()
-				var reports=sim.scripts.reports.duplicate(true)
 				sim.data=previous.duplicate(true)
 				var blocked=sim.interact(id)
 				sim.data=previous
-				sim.script_error=stopped
-				sim.scripts.failed=failed
-				sim.scripts.reports=reports
-				sim.scripts.take_errors()
 				if blocked:return blocked
 				detail="Available"
 		"choose","leave","dialogue","variant","text":
@@ -197,9 +192,7 @@ func _step(op:String,args:PackedStringArray)->String:
 				if issue:return issue
 			detail="Advanced %.2f seconds of component time."%(int(args[1])*State.COMPONENT_STEP)
 		"flag":
-			var hit=Graph.match_id(data.flags,args[1])
-			if hit.has("ambiguous"):return "Several flags match “%s”. Use the exact ID."%args[1]
-			id=hit.get("id",args[1])
+			id=args[1]
 			key="flags."+id
 			var actual=str(data.flags[id]) if data.flags.has(id) else "unset"
 			if actual!=args[2].to_lower():return "Flag "+id+" is "+actual+"."

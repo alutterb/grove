@@ -53,7 +53,8 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var replies = 0
 	var feedback = ""
 	var reported = {}
-	for item in Graph.Playable.ignored(draft): reported[item.key + "\n" + item.message] = true
+	var play = Graph.Playable.world(draft)
+	for item in Graph.Playable.ignored(draft,play) + Model.Feedback._script_issues(play): reported[item.key + "\n" + item.message] = true
 	while true:
 		# The prompt box keeps its plain waiting label until a reply asks to continue.
 		if notify.is_valid() and (fresh or replies>0):

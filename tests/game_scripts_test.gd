@@ -7,6 +7,7 @@ const Studio = preload("res://addons/grove/studio.gd")
 const Store = Studio.Store
 const State = preload("res://runtime/state.gd")
 const Game = preload("res://runtime/game.gd")
+const ScriptView = preload("res://addons/grove/script_view.gd")
 const Pack = preload("res://addons/grove/pack.gd")
 const Migration = preload("res://runtime/migration.gd")
 const REQUEST = "A barrow raid with a party of four. The player switches between them with the number keys, and a hero who falls is gone for good."
@@ -320,6 +321,41 @@ func stops():
 	g.open_panel("pause")
 	var pause_text = "\n".join(g.hud.pop.find_children("*","Label",true,false).map(func(l): return l.text))
 	check("SCRIPT ERRORS" in pause_text and "scripts.probe line 3" in pause_text,"Pause menu shows script errors")
+	# The log outlives a load and a restart, and gathers later errors.
+	g.open_panel("")
+	check(g.quicksave(game_path+".slot")=="" and g.quickload(game_path+".slot")=="","Save and load after the error")
+	check("scripts.probe line 3" in ScriptView.play_errors(w,err_log).get("probe",""),"A load keeps the logged error")
+	g._on_command("restart",null)
+	for i in 2: await physics_frame
+	check(g.state.scripts.reports.is_empty() and "scripts.probe line 3" in ScriptView.play_errors(w,err_log).get("probe",""),"A restart keeps the logged error")
+	var other = w.duplicate(true)
+	other.title = "Another world"
+	other.scripts.pulse.source = "var names = []\non start:\n\tsay(names[0])"
+	g.boot(other)
+	check(ScriptView.play_errors(other,err_log).keys()==["pulse"],"Another world starts its own log")
+	g._on_command("restart",null)
+	g.state.hurt(500)
+	for i in 2: await physics_frame
+	check(ScriptView.play_errors(other,err_log).size()==2,"Errors from one run gather in the log")
+	g.free()
+	g = Probe.new()
+	g._world_path = game_path
+	g.script_error_log = err_log
+	root.add_child(g)
+	for i in 2: await physics_frame
+	g.boot(w)
+	g.state.hurt(500)
+	for i in 2: await physics_frame
+	check(ScriptView.play_errors(w,err_log).has("probe"),"A new run logs its own error")
+	g.free()
+	g = Probe.new()
+	g._world_path = game_path
+	g.script_error_log = err_log
+	root.add_child(g)
+	for i in 2: await physics_frame
+	check(ScriptView.play_errors(w,err_log).is_empty(),"A new run clears the last run's log")
+	g.state.hurt(500)
+	for i in 2: await physics_frame
 	g.free()
 	# Studio surfaces the logged play error and routes Fix with AI to the model.
 	var editor = Studio.new()
@@ -338,6 +374,24 @@ func stops():
 	while editor.busy: await process_frame
 	check(editor.pending.has("world") and "scripts.probe line 3" in provider.calls[-1].body.prompt,"Fix with AI sends the play error to the model and previews the fix")
 	editor.free()
+	# A script error from before the request is not sent as a problem with it.
+	var broken = w.duplicate(true)
+	broken.scripts.probe.source = "var names = []\non start:\n\tsay(names[0])"
+	check(Store.export_world(broken,game_path)=="","Publish a game whose on start fails")
+	editor = Studio.new()
+	editor.db = Store.new(game_path)
+	editor.model._transport = provider
+	editor.script_error_log = ""
+	root.add_child(editor)
+	await process_frame
+	editor._set_ai("gguf","party.gguf")
+	provider.play([{"ops":[{"op":"put","table":"props","id":"oak","value":{"name":"Oak","zone":"main","kind":"tree","pos":[4,4]}}]},{"ops":[]}])
+	var asked = provider.calls.size()
+	editor.input.text = "Make the clearing feel older and more wooded."
+	await editor._submit()
+	while editor.busy: await process_frame
+	check(editor.pending.get("world",{}).get("props",{}).has("oak") and provider.calls.size()==asked+1,"An earlier script error asks for no correction · %d calls"%(provider.calls.size()-asked))
+	editor.free()
 	w.scripts = {"thief":{"name":"Thief","source":"on start:\n\tOS.execute(\"rm\", [])"}}
 	var file = FileAccess.open(game_path,FileAccess.WRITE)
 	file.store_string(JSON.stringify(w))
@@ -350,7 +404,7 @@ func stops():
 	await physics_frame
 	check(not g._active and "scripts.thief.source Line 2" in g.message,"An exported game refuses that world at load · "+g.message)
 	g.free()
-	for f in [game_path, err_log]: DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	for f in [game_path, game_path+".slot", game_path+".slot.bak", err_log]: DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
 func _key(code:int,physical:=0):
 	for pressed in [true,false]:

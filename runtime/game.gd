@@ -35,6 +35,7 @@ const Locales=preload("res://runtime/locales.gd")
 var saves=Saves.new()
 var save_prefix="user://grove_"
 var script_error_log="user://grove_script_errors.json"
+var _script_errors := {}
 var _slot_origin=""
 var _line_speaker=""
 var _line_expression={}
@@ -218,6 +219,7 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 		for step in goal.steps:
 			if step.on == "interact":
 				_triggers[step.target] = true
+	if fingerprint != state._world_hash: _script_errors.clear()
 	state.reset(w, fingerprint)
 	var stopped = state.component_error if state.component_error else (state.script_error if state.scripts.failed.is_empty() else "")
 	if stopped:
@@ -251,14 +253,18 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 
 func _write_script_errors() -> void:
 	if script_error_log.is_empty(): return
-	if state.scripts.reports.is_empty():
+	for id in state.scripts.reports:
+		var lines = _script_errors.get_or_add(id, [])
+		for line in state.scripts.reports[id]:
+			if line not in lines: lines.append(line)
+	if _script_errors.is_empty():
 		if FileAccess.file_exists(script_error_log):
 			var prior = JSON.parse_string(FileAccess.get_file_as_string(script_error_log))
 			if prior is Dictionary and prior.get("world") == state._world_hash:
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(script_error_log))
 		return
 	var logged = {}
-	for id in state.scripts.reports: logged[id] = "\n".join(state.scripts.reports[id])
+	for id in _script_errors: logged[id] = "\n".join(_script_errors[id])
 	var file = FileAccess.open(script_error_log, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"world": state._world_hash, "errors": logged}, "", true, true))
@@ -1362,6 +1368,7 @@ func quicksave(path: String = SLOT) -> String:
 
 func quickload(path: String = SLOT) -> String:
 	if partition_error: return partition_error
+	_write_script_errors()
 	var err = state.load_game(path)
 	if err == "":
 		state.scripts.take_messages()
@@ -1372,7 +1379,6 @@ func quickload(path: String = SLOT) -> String:
 		_setup_sim()
 		rebuild_zone()
 		if partition_error: return partition_error
-		_write_script_errors()
 	hud.tell("Game restored" if err == "" else err)
 	fx.cue("open" if err == "" else "locked")
 	return err

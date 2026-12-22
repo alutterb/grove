@@ -56,13 +56,13 @@ static func parse(c, s:String) -> bool:
 		var mind = _read(c,ref)
 		var id = _key(c, mind.get("witnesses",{}), m.get_string(2), true)
 		if not id: return true
-		mind.get_or_add("witnesses",{}).get_or_add(id,{}).flag = m.get_string(3)
+		mind.get_or_add("witnesses",{}).get_or_add(id,{}).flag = m.get_string(3).to_lower()
 		return _apply(c,ref,mind)
 	m = c._match("when (.+?) trusts me at least (-?[0-9]+),? set (?:flag )?("+c.ID+") true",s)
 	if m:
 		var ref = c._find(["actors"],m.get_string(1))
 		var mind = _read(c,ref)
-		mind.bond = {"minimum":c._number(m.get_string(2)),"flag":m.get_string(3)}
+		mind.bond = {"minimum":c._number(m.get_string(2)),"flag":m.get_string(3).to_lower()}
 		return _apply(c,ref,mind)
 	m = c._match("give (.+?) (?:a )?goal "+c.NAMED+"("+c.ID+") with priority ("+c.NUMBER+") when (.+?) "+c.DEST,s)
 	if m:
@@ -82,7 +82,7 @@ static func parse(c, s:String) -> bool:
 			elif trust and not goal.has("minimum" if trust.get_string(1).to_lower()=="least" else "maximum"):
 				goal["minimum" if trust.get_string(1).to_lower()=="least" else "maximum"] = c._number(trust.get_string(2))
 			elif flag and not goal.has("flag"):
-				goal.flag = flag.get_string(1)
+				goal.flag = flag.get_string(1).to_lower()
 				goal.value = flag.get_string(2).to_lower()=="true"
 			else: c._fail("Use distinct conditions such as remembering alarm for 60 minutes and trust is at least 3.")
 		if not mind.has("goals"): mind.goals = {}

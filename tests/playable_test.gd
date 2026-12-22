@@ -176,7 +176,14 @@ func saving():
 		[{"items/gun/weapon":{"type":"laser"}},"weapon"],
 		[{"props/bench/text":42,"actors/ada/role":["guard"],"zones/main/description":{"a":1}},"props.bench.text"],
 		[{"lore":{"bad":1},"textures":{"bad":1}},"lore"],
-		[{"start":"missing_start"},"missing_start"]
+		[{"start":"missing_start"},"missing_start"],
+		[{"actors/ada/schedule":[stop.merged({"at":"08:00"},true),stop.merged({"at":600},true)]},"schedule[0]"],
+		[{"actors/ada/dialogue":"hi","dialogue":{"hi":{"text":"Hi","choices":["Nod",{"label":5}]}}},"choices[0]"],
+		[{"props/bench/zone":3,"props/shelf":{"name":"Shelf","kind":"bookshelf","zone":"main","pos":[4,4]}},'props.shelf uses unknown kind "bookshelf"'],
+		[{"props/bench/zone":3},"props.bench is in missing zone"],
+		[{"actors/ada/zone":3},"actors.ada is in missing zone"],
+		[{"enemies/wisp/zone":3},"enemies.wisp is in missing zone"],
+		[{"props/bench/kind":3},"props.bench 3 is incomplete"]
 	]
 	var game=preload("res://runtime/game.gd").new()
 	game.script_error_log=""

@@ -7,6 +7,7 @@ const Parse = preload("res://runtime/script_parse.gd")
 const State = preload("res://runtime/state.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
+const Rehearsal = preload("res://addons/grove/rehearsal.gd")
 
 # Each line runs inside "on start:".
 const ESCAPES = [
@@ -72,6 +73,7 @@ func run():
 	limits()
 	game_functions()
 	events()
+	rehearsals()
 	values()
 	world_checks()
 	tripwire()
@@ -217,6 +219,25 @@ func events():
 	w.scripts = {"probe":{"name":"Probe","source":"var names = []\non talk guard:\n\tsay(names[0])"}}
 	var report = Explorer.explore(w)
 	check(report.paths.has("goal.ring") and not report.paths.has("goal.talk"), "A script error fails only its own route · " + str(report.lines))
+
+func rehearsals():
+	var w = Store.blank()
+	w.props.lever = {"name":"Lever","zone":"main","kind":"console","pos":[0,3]}
+	w.actors.guard = {"name":"Guard","zone":"main","pos":[2,0],"dialogue":"hail"}
+	w.zones.camp = {"name":"Camp","style":"empty"}
+	w.dialogue.hail = {"speaker":"guard","text":"Halt.","choices":[{"label":"Go","next":"bye"}]}
+	w.dialogue.bye = {"speaker":"guard","text":"Bye.","choices":[]}
+	for entry in [["on use lever:","Use props.lever"],["on use lever:","Expect unlocked props.lever"],["on talk guard:","Talk to actors.guard"],["on start:","Expect zone zones.main"]]:
+		w.scripts = {"probe":{"name":"Probe","source":"var xs = []\n%s\n\tsay(xs[0])" % entry[0]}}
+		var result = Rehearsal.run("Rehearse failing\n" + entry[1], w)
+		check(result.get("passed") == false and "scripts.probe line 3" in result.get("summary", ""), "%s fails when a script fails · %s" % [entry[1], result])
+	w.scripts = {"probe":{"name":"Probe","source":"var uses = 0\non use lever:\n\tuses += 1"}}
+	var good = Rehearsal.run("Rehearse working\nExpect unlocked props.lever\nUse props.lever\nTalk to actors.guard\nChoose 1", w)
+	check(good.get("passed") == true, "Working scripts pass · " + str(good))
+	var route = [{"kind":"prop","id":"lever"}]
+	check(Explorer.replay(w, route).error == "", "Replay a working script")
+	w.scripts.probe.source = "var xs = []\non use lever:\n\tsay(xs[0])"
+	check("scripts.probe line 3" in Explorer.replay(w, route).error, "Replay reports a failing script")
 
 # Values are only numbers, booleans, text, lists and dictionaries, and only
 # declared variables reach a save.
