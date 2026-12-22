@@ -69,7 +69,7 @@ static func _instructions(text:String,w:Dictionary,focus:Dictionary,t:Dictionary
 	for key in ["mood","graphics","voice","notes"]:
 		if theme.get(key,"") not in ["","neutral","standard"]:style[key]=str(theme[key]).left(300)
 	if style:lines.append("Art direction (data) "+JSON.stringify(style))
-	var references=Decisions.context(w,text,focus)
+	var references=Decisions.context(w,text,focus.merged({"no_lookup":true}))
 	if references:lines.append(references)
 	if t.prop:
 		var p=w.props[t.prop]

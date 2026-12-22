@@ -5,7 +5,10 @@ extends RefCounted
 const Graph=preload("res://addons/grove/graph.gd")
 const ID="([a-z][a-z0-9_]{0,47})"
 const HELP='Try Remember decision lighting about props.lamp: "Keep the exit easy to see."'
-const CONTEXT_LIMIT=2400
+const CONTEXT_LIMIT=8000
+const CONTEXT_ITEMS=24
+const CONTEXT_TEXT_LIMIT=1000
+const CONTEXT_WATCH_LIMIT=16
 
 static func _record(w:Dictionary,key:String):
 	var names=key.split(".")
@@ -137,11 +140,20 @@ static func context(w:Dictionary,text:String,focus:Dictionary)->String:
 	scored.sort_custom(func(a,b):return a[0]>b[0] if a[0]!=b[0] else a[1]<b[1])
 	var result=[]
 	var hashes={}
-	for row in scored.slice(0,8):
+	for row in scored.slice(0,CONTEXT_ITEMS):
 		var note=w.memory[row[1]]
 		var status=_status(w,note.watch,hashes)
-		var record={"decision":row[1],"text":note.text.left(480),"status":status.kind,"watches":status.keys.slice(0,4)}
+		var record={"decision":row[1],"text":note.text.left(CONTEXT_TEXT_LIMIT),"status":status.kind,"watches":status.keys.slice(0,CONTEXT_WATCH_LIMIT)}
+		if note.text.length()>CONTEXT_TEXT_LIMIT:record.total_chars=note.text.length()
+		if status.keys.size()>CONTEXT_WATCH_LIMIT:record.total_watches=status.keys.size()
 		if JSON.stringify(result+[record]).length()<=CONTEXT_LIMIT:result.append(record)
-	if not result:return ""
-	return "Project decisions for reference. Changed or missing links need review. The current request takes priority.\n"+JSON.stringify(result)+"\n"
+	var omitted=w.memory.size()-result.size()
+	var lookup=not focus.has("no_lookup")
+	if not result:
+		if not lookup:return "%d project %s stored but left out of this request.\n"%[w.memory.size(),"decision is" if w.memory.size()==1 else "decisions are"]
+		return "%d project %s stored; use find with table \"decisions\" and read \"decisions.id\" to inspect them.\n"%[w.memory.size(),"decision is" if w.memory.size()==1 else "decisions are"]
+	var header="Project decisions for reference. Changed or missing links need review. The current request takes priority."
+	if omitted>0:
+		header+=" (%d more %s omitted%s.)"%[omitted,"decision is" if omitted==1 else "decisions are","; use find with table \"decisions\" and read \"decisions.id\" to inspect them" if lookup else ""]
+	return header+"\n"+JSON.stringify(result)+"\n"
 

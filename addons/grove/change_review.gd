@@ -183,6 +183,12 @@ static func proposal(doc:Dictionary,before:Dictionary={},focus:Dictionary={})->D
 	var steps=PackedStringArray()
 	var edits=PackedStringArray()
 	if doc.is_empty():return {"steps":steps,"edits":edits}
+	if doc.has("find"): steps.append("Searching the game...")
+	if doc.has("read"):
+		var raw_read = doc.read
+		if raw_read is String and raw_read: steps.append("Reading "+raw_read)
+		elif raw_read is Dictionary and raw_read.get("ref") is String: steps.append("Reading "+raw_read.ref)
+		elif raw_read is Array and not raw_read.is_empty(): steps.append("Reading %d records..."%raw_read.size())
 	if doc.get("ops") is Array:
 		edits=lines(doc.ops,before)
 	elif doc.get("room") is Dictionary:
@@ -210,6 +216,7 @@ static func proposal(doc:Dictionary,before:Dictionary={},focus:Dictionary={})->D
 	else:
 		var clean={}
 		for key in doc:
+			if key in ["find","read","look","next","missing"]:continue
 			var value=doc[key]
 			if value==null:continue
 			if value is String and value.strip_edges().is_empty():continue

@@ -32,16 +32,16 @@ Clicking **+ Object** in Focused editor previews a new box near your current foc
 | Partitioned world of at least 4 MiB encoded size | Opens in Focused editor by default (threshold counts root, index, shared records, and pages). |
 | Local view preferences (mode, cache, radius, limit, stats) | Saved per project path in `user://grove-focus.cfg` and excluded from exports and save identities. |
 | Importing a partitioned world of at least 4 MiB | Opens in Focused editor preview; **Cancel** leaves your existing workspace untouched. |
-| Editing one prop (including a building or portal) | Focused editor loads the selected record, validates against the index, previews nearby props, and edits that one object. |
-| Editing rooms, actors, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview first. |
+| Editing one object (including a building or portal), character, or enemy | Focused editor loads the selected record, validates against the index, previews nearby records, and edits that one record. |
+| Editing rooms, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview first. |
 
 ## AI providers in Focused editor
 
-View, search, cache, and mode commands run offline. Object edits use offline commands by default, or your configured local model (`Ollama`, `GGUF bridge`, or `grove.agents.json` defaults) if you connected one in **AI setup** before entering Focused editor. As a local model works on an edit, the prompt bar shows the live **Thinking**, **Steps**, and **Edits** summary. You can read the problems sent back for correction or click **Cancel**. Once the preview opens, click **Revise** beside **Discard** and **Apply** to send a follow-up change before saving. Entering Focused editor disconnects ChatGPT, Claude, and Gemini; switch to **Project -> Full editor** to open **AI setup** or reconnect a hosted provider. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
+View, search, cache, and mode commands run offline. Edits use offline commands by default, or your configured local model (`Ollama`, `GGUF bridge`, or `grove.agents.json` defaults) if you connected one in **AI setup** before entering Focused editor. As a local model works on an edit, the prompt bar shows the live **Thinking**, **Steps**, and **Edits** summary. You can read the problems sent back for correction or click **Cancel**. Once the preview opens, click **Revise** beside **Discard** and **Apply** to send a follow-up change before saving. Entering Focused editor disconnects ChatGPT, Claude, and Gemini; switch to **Project -> Full editor** to open **AI setup** or reconnect a hosted provider. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
 
 ## Memory and storage behavior
 
-The editor cache defaults to 4 decoded pages, and the local 3D preview defaults to 24 props within 20 m (separate from runtime streaming). Shared tables, the index, loaded meshes, materials, and rendering buffers consume memory outside the page cache. Run `Clear editor cache.` to drop cached pages while keeping the current preview.
+The editor cache defaults to 4 decoded pages, and the local 3D preview defaults to 24 props within 20 m (separate from runtime streaming). Characters and enemies within the radius also appear and do not count toward the object cap. Shared tables, the index, loaded meshes, materials, and rendering buffers consume memory outside the page cache. Run `Clear editor cache.` to drop cached pages while keeping the current preview.
 
 **Apply** verifies source pages, writes changed pages and index data via temporary storage, and can pause the editor on large scenes. Immutable older pages remain available for Undo (up to 24 revisions), backups, and running games. Switching into Focused editor carries contiguous partitioned history snapshots only.
 

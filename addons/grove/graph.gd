@@ -50,15 +50,19 @@ static func prop_errors(_w:Dictionary,id:String,obj:Dictionary)->PackedStringArr
 		if problem: return ["props."+id+".mesh "+problem]
 	return []
 
+const MEMORY_LIMIT = 65536
+const MEMORY_TEXT_LIMIT = 16000
+const MEMORY_WATCH_LIMIT = 256
+
 static func validate_memory(notes:Variant)->String:
-	if not notes is Dictionary or notes.size()>4096:return "Use up to 4,096 project decisions."
+	if not notes is Dictionary or notes.size()>MEMORY_LIMIT:return "Use up to 65,536 project decisions."
 	var sha=RegEx.create_from_string("^[0-9a-f]{64}\\z")
 	for key in notes:
 		if not key is String or not is_id(key):return "Choose a stable decision ID."
 		var row=notes[key]
-		if not row is Dictionary or row.size()!=2 or not row.get("text") is String or row.text.length()>1200 or row.text.strip_edges().is_empty():
-			return "Write a decision in 1 to 1,200 characters."
-		if not row.get("watch") is Dictionary or row.watch.size()>32:return "Watch up to 32 records per decision."
+		if not row is Dictionary or row.size()!=2 or not row.get("text") is String or row.text.length()>MEMORY_TEXT_LIMIT or row.text.strip_edges().is_empty():
+			return "Write a decision in 1 to 16,000 characters."
+		if not row.get("watch") is Dictionary or row.watch.size()>MEMORY_WATCH_LIMIT:return "Watch up to 256 records per decision."
 		for target in row.watch:
 			if not target is String or target.count(".")!=1 or target.get_slice(".",0) not in TABLES or not is_id(target.get_slice(".",1)):
 				return "Use a table and record ID for a watch."

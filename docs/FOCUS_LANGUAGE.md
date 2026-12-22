@@ -22,20 +22,20 @@ Check the instrument, station and proposed color. Choose **Apply** to change the
 | Purpose | Example | Behavior |
 | --- | --- | --- |
 | Enter focused editing | `Use focused editing.` | Works with a partitioned design. `Open focused editor.` is another phrasing. |
-| Return to full editing | `Use full editing.` | Opens the full design for changes that involve multiple objects, other record types or game settings. |
-| Search | `Find lanterns.` | List matches across the object index. Use a separate request to choose a result. |
-| Select | `Focus on props.gauge_047_00.` | A unique name also works, such as `Select Gauge 047 00.` Use a full ID when several objects match. |
-| Clear selection | `Clear selection.` | Deselect the object. This leaves it in the project. |
+| Return to full editing | `Use full editing.` | Opens the full design for changes that involve several records, other record types or game settings. |
+| Search | `Find lanterns.` | List matching objects, characters and enemies across the project. Use a separate request to choose a result. |
+| Select | `Focus on props.gauge_047_00.` | A unique name also works, such as `Select Gauge 047 00.` Use a full ID, such as `actors.mara` or `enemies.drone`, when several records match. |
+| Clear selection | `Clear selection.` | Deselect the record. This leaves it in the project. |
 | Cache | `Cache 4 editor pages.` | 1–64 decoded object pages. The default is 4. |
 | Nearby area | `Set preview radius to 20 meters.` | 1–2,048 whole meters. The default is 20. |
-| Object count | `Preview up to 24 objects.` | 1–256 objects. The default is 24. |
+| Object count | `Preview up to 24 objects.` | 1–256 objects. The default is 24. Characters and enemies are not counted. |
 | Counters | `Hide editor stats.` | `Show editor stats.` restores the counters. The default is visible. |
 | Clear cached data | `Clear editor cache.` | Release cached object pages. Active preview models and the index have separate lifetimes. |
 | History | `Undo.` or `Redo.` | Travel between applied design revisions. |
 
 Use each mode change, cache clear or history command on its own. Finish any pending proposal before navigating. The cache, radius, object limit and counters can also be set independently. When several settings appear in one brief, place them before the object edits. An out-of-range value rejects the brief.
 
-Separate instructions with newlines, periods or semicolons. The parser preserves decimals, IDs and dialogue inside double quotation marks. Quote names that contain punctuation or command-like words, as in `Focus on "Paint and Hide".` The brief supports up to 256 instructions and 65,536 characters. A proposal can change one object. Choosing **Find** lists candidates without selecting one for an edit.
+Separate instructions with newlines, periods or semicolons. The parser preserves decimals, IDs and dialogue inside double quotation marks. Quote names that contain punctuation or command-like words, as in `Focus on "Paint and Hide".` The brief supports up to 256 instructions and 65,536 characters. A proposal can change one object, character or enemy. Choosing **Find** lists candidates without selecting one for an edit.
 
 ### Three different settings
 
@@ -58,7 +58,7 @@ Please locate and select props.gauge_047_00 in the editor.
 Search the object index for lanterns.
 ```
 
-Use one explicit number for a numeric control. The adapter sends changed numbers, missing names and unexpected fields back to the model for correction. If your request has an out-of-range number, uses another distance unit or does not match a view control, you see the message instead. Check the selected ID and view settings, since free-form interpretation can vary. Use the [Focused editor](FOCUSED_EDITING.md) to propose a change to a selected prop.
+Use one explicit number for a numeric control. The adapter sends changed numbers, missing names and unexpected fields back to the model for correction. If your request has an out-of-range number, uses another distance unit or does not match a view control, you see the message instead. Check the selected ID and view settings, since free-form interpretation can vary. Use the [Focused editor](FOCUSED_EDITING.md) to propose a change to a selected record.
 
 ## Reproduce the checks
 

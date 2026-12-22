@@ -2,6 +2,8 @@
 **/node_modules/
 *.bak
 *.grove-tmp
+*.grove-draft.json
+*.grove-draft.tmp
 *.gguf
 *.pck
 .DS_Store
