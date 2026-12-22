@@ -138,6 +138,9 @@ func test_look_table(scene_mesh:Dictionary):
 		["custom box",{"box_size":[1.4,2.1,0.8],"texture":"stone"},"props"],
 		["unknown kind",{"kind":"ghoul","color":"red"},"props"],
 		["mesh overrides rig",{"rig":{"body":"compact"},"mesh":{"profile":"vase"}},"props"],
+		["short atelier family",{"mesh":{"profile":"atelier","kind":"radios"}},"props"],
+		["short assembly",{"mesh":{"profile":"atelier","kind":"assembly","design":{"parts":[{"name":"Post","shape":"rod","channel":"trim","start":[0,0,0],"end":[0,1,0],"radius":0.06}]}}},"props"],
+		["short rig motion",{"rig":{"body":"tall","motion":{"clip":"wave"}}},"actors"],
 		["assembly parts",{"mesh":_assembly()},"props"],
 		["godot scene",{"mesh":scene_mesh},"props"],
 		["finish on crate",{"kind":"crate","finish":{"pattern":"copper"}},"props"],
@@ -348,8 +351,8 @@ func test_gameplay(scene_mesh:Dictionary):
 func test_stage_and_studio(scene_mesh:Dictionary,scene_file:String):
 	var w=Store.blank()
 	w.enemies.drone={"name":"Drone","zone":"main","pos":[-6,0]}
-	w.enemies.priest={"name":"Priest","zone":"main","pos":[-2,0],"rig":{"body":"tall","style":"pilot"},"expression":{"mood":"angry","intensity":0.9},"elevation":5}
-	w.enemies.construct={"name":"Construct","zone":"main","pos":[2,0],"mesh":_assembly()}
+	w.enemies.priest={"name":"Priest","zone":"main","pos":[-2,0],"rig":{"body":"tall","style":"pilot","motion":{"clip":"wave"}},"expression":{"mood":"angry","intensity":0.9},"elevation":5}
+	w.enemies.construct={"name":"Construct","zone":"main","pos":[2,0],"mesh":{"profile":"atelier","kind":"assembly","design":{"parts":_assembly().design.parts}}}
 	w.enemies.idol={"name":"Idol","zone":"main","pos":[6,0],"mesh":scene_mesh}
 	w.enemies.odd={"name":"Odd","zone":"main","pos":[0,-4],"kind":"ghoul","rig":"humanoid","finish":{"pattern":"slime"},"box_size":[-1,0,0]}
 	var stage=Stage.new()
@@ -419,6 +422,8 @@ func test_prompt():
 	var prompt=Model.prompt("Build a gothic horror RPG",Store.blank(),{},"general")
 	for token in ['kind "actor"',"rig","expression","box_size","finish","mesh","custom parts","attached Godot scene","scale and yaw","drone"]:
 		check(token in prompt,"prompt mentions "+token)
+	var guide=preload("res://addons/grove/production.gd").build_guide()
+	check("Enemies can use the same looks" in guide and "attached Godot scene" in guide,"build_guide lists enemy looks")
 
 func test_pack_export(scene_mesh:Dictionary):
 	var w=Store.blank()

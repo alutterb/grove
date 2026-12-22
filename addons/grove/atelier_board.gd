@@ -3,6 +3,7 @@ extends Control
 ## View only the current page. Each thumbnail redraws once per asset change.
 const Atelier = preload("res://runtime/atelier.gd")
 const Art = preload("res://runtime/art.gd")
+const Playable = preload("res://runtime/playable.gd")
 const PAGE=6
 const STARTERS=[
 	["radios",40,"lagoon","Echo"],["cabinets",12,"ember","Linden"],["plants",9,"orchid","Lotus"],
@@ -120,7 +121,7 @@ func open(editor,filter_text="",band=0):
 	default_band=band
 	host=editor
 	previous=get_viewport().gui_get_focus_owner()
-	source=host._world()
+	source=Playable.world(host._world())
 	_load()
 	host.full_screen.hide()
 	var sheet=host._card(self,host.INK,16,true,true)

@@ -4,6 +4,7 @@ extends RefCounted
 ## slot across renames, deletions, locks and object-local changes of shape.
 const Atelier = preload("res://runtime/atelier.gd")
 const LOD = preload("res://runtime/lod.gd")
+const Playable = preload("res://runtime/playable.gd")
 const Settings = preload("res://runtime/settings.gd")
 const FAMILIES = "(?:(?:tabletop |retro |portable )?radios?|receivers?|cabinets?|cupboards?|(?:potted )?plants?|planters?)"
 const CARDINALS = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"]
@@ -18,7 +19,7 @@ static func _kind(word:String)->String:
 
 static func _is_member(p:Dictionary,label:String)->bool:
 	var mesh=p.get("mesh",{})
-	return mesh.get("profile")=="atelier" and mesh.collection.to_lower()==label.to_lower()
+	return mesh.get("profile")=="atelier" and mesh.get("collection","").to_lower()==label.to_lower()
 
 # Consume each option once. Unknown words after a clause never silently
 # become an object name, and parenthesized decimal coordinates stay intact.
@@ -158,7 +159,7 @@ static func _revise(c,label:String,field:String,value):
 	for index in refs.size():
 		var ref=refs[index]
 		var prop=c._get_record(ref)
-		var old=prop.get("mesh",{})
+		var old=Playable.mesh_defaults(prop.get("mesh",{}))
 		var existing=old.get("profile")=="atelier"
 		if not existing and field!="kind":
 			c._fail("Choose a generated asset or a custom design first.")
@@ -170,7 +171,7 @@ static func _revise(c,label:String,field:String,value):
 			c._locked("Unlock the design of "+str(prop.get("name",ref.id))+" before revising it.")
 			return
 		var patch={}
-		var mesh=old.duplicate(true)
+		var mesh=prop.get("mesh",{}).duplicate(true)
 		match field:
 			"lod":
 				if prop.get("lod")==value: continue
@@ -205,7 +206,7 @@ static func _revise(c,label:String,field:String,value):
 					if old.size!=original.size: mesh.size=old.size.duplicate()
 				elif not prop.has("lod"):
 					patch.lod=LOD.DEFAULT.duplicate()
-		if old==mesh and patch.is_empty(): continue
+		if old==Playable.mesh_defaults(mesh) and patch.is_empty(): continue
 		if field!="lod": patch.mesh=mesh
 		c._patch(ref,patch)
 		changed+=1

@@ -23,6 +23,51 @@ const SCHEMA={
 	"builds":"budget, step (XP per level), profiles keyed by ID with name, skills {speech,combat,repair}, perks [{name,level,stat,amount}]"
 }
 
+# Describe what the renderer and simulation recognize. These names have no
+# part in deciding whether a model edit can be stored.
+static func build_guide()->String:
+	const Graph = preload("res://addons/grove/graph.gd")
+	const Playable = preload("res://runtime/playable.gd")
+	const English = preload("res://addons/grove/english.gd")
+	const Campaign = preload("res://addons/grove/campaign.gd")
+	const Assembly = preload("res://addons/grove/assembly_model.gd")
+	const Tactics = preload("res://runtime/tactics.gd")
+	const Levels = preload("res://runtime/levels.gd")
+	var builtins = {
+		"props.kind":Graph.KINDS, "props.texture":Graph.TEXTURES, "items.kind":Graph.ITEM_KINDS,
+		"theme.mood":English.MOODS, "theme.graphics":English.GRAPHICS, "theme.voice":English.VOICES,
+		"zones.style":English.ZONE_STYLES, "terrain.biome":Playable.Terrain.BIOMES,
+		"level.shape":Levels.SHAPES, "level.doors":Levels.SIDES, "level finishes":Levels.FINISHES,
+		"level and building styles":Levels.Architecture.STYLES,
+		"finish.pattern":Playable.Finish.PALETTE.keys(),
+		"mesh.profile":Forge.PROFILES.keys()+["custom","atelier"],
+		"mesh.kind":Forge.Atelier.FAMILIES.keys()+["assembly"], "mesh.palette":Forge.Atelier.PALETTES.keys(),
+		"mesh.surfaces patterns":Forge.Atelier.Coating.PALETTE.keys(),
+		"part fields by shape":Forge.Atelier.Assembly.FORMS, "part.channel":Forge.Atelier.CHANNELS,
+		"part.axis":Forge.Atelier.Assembly.AXES.keys(), "color names":Playable.COLORS.keys(),
+		"rig":Rig.ENUM, "rig.accessory sockets by item":Rig.SLOTS, "rig.motion.clip":Rig.Retarget.CLIPS,
+		"expression.mood":preload("res://runtime/expressions.gd").MOODS,
+		"voice.profile":preload("res://runtime/locales.gd").VOICES.keys(),
+		"tactics.style":Tactics.STYLES, "weapon.type":Tactics.TYPES,
+		"goal targets by event":Graph.Goals.TARGETS, "skills":Playable.SKILLS.keys(),
+		"perk.stat":preload("res://runtime/builds.gd").STATS
+	}
+	var guide = "Grove built-ins: "+JSON.stringify(builtins)+"\n"
+	guide += """These are examples of what Grove recognizes. Other values are accepted. Unrecognized prop kinds look like boxes by default. Anything else can be built from parts.
+Enemies can use the same looks: kind "actor" with optional rig and expression, or prop kind, texture, box_size, finish and mesh (profiles, custom parts, or an attached Godot scene), plus scale and yaw; without a look an enemy is a drone.
+A mesh needs a profile. Grove scales it to size [width,height,depth]. Size, sides, twist and flutes have defaults. A custom profile also needs two or more points [[radius,height],...]. An atelier mesh needs a kind. Its size, seed and palette have defaults. Kind assembly also needs design.parts. Each part needs a name, shape, channel and the fields listed for its shape. Positions and sizes are [x,y,z], Y up. Rods can have a tip radius. Parts can use anchor (earlier part name), rotate [degrees,degrees,degrees], bevel, detail, vary, copies and step or orbit {axis,at}. Mesh inks map channels to colors and surfaces map channels or part:NAME to coatings. Mesh collision {mode:"fitted",level,exclude} fits the geometry.
+Finish mapping can be uv or triplanar. A finish can change with when {flag,value,finish}. Rig motion needs a clip. Its hand, speed, amount and source {body,height,width,leg_ratio} have defaults.
+"""
+	guide += "Example prop meshes: "+JSON.stringify([Assembly.example_mesh(),Forge.recipe("vase"),
+		{"profile":"custom","size":[1,2,1],"points":[[0.5,0],[1,0.4],[0.2,1]]}])+"\n"
+	guide += """Walkable rooms are props with kind level, elevation in meters and level {shape:"room",width,depth,rise,style,doors,windows,roof,rails,floor_finish,wall_finish}. Furnishings can refer to the room by room_id. Props with kind building have a building object. Boxes can have box_size [width,height,depth]. Props can have elevation, solid for meshes and arrival_elevation for portals. Project spawn_elevation sets the starting height.
+Shops and crafting use exchange.stations with offers, recipes and till. Dialogue variants are an array of alternative lines with requires.
+Project components map IDs to definitions with numeric params and state, use and tick formulas, look shader formulas and tests. Project bindings map prop IDs to {component:ID,params}.
+"""
+	for role in Campaign.ROLES:
+		guide += Campaign.ROLES[role]+": "+Campaign.external(role)+"\n"
+	return guide
+
 static func public_record(obj:Dictionary)->Dictionary:
 	if not obj.get("mesh") is Dictionary or not (obj.mesh.has("data") or obj.mesh.has("surfaces") or obj.mesh.get("profile")=="scene"): return obj
 	var copy=obj.duplicate()

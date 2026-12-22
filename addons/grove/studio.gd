@@ -2179,7 +2179,7 @@ func _geometry():
 	if busy or request_context:return
 	_open_right("GEOMETRY BUDGETS")
 	_link("Back to assets","production")
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	var counts=Geometry.report(w)
 	_text("\n%d triangles"%counts.total,TEXT,21)
 	_text("Highest-LOD models in each zone. Includes roofs and accessories; excludes terrain, effects, and shadows.",SOFT,13,2)
@@ -2213,7 +2213,7 @@ func _textures(offset:=0):
 func _production():
 	if busy or request_context: return
 	_open_right("ASSETS AND BUILDS")
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
 	var count=0
 	var triangles=0

@@ -6,6 +6,7 @@ const English=preload("res://addons/grove/english.gd")
 const Feedback=preload("res://addons/grove/model_feedback.gd")
 const Lore=preload("res://runtime/lore.gd")
 const LOD=preload("res://runtime/lod.gd")
+const Playable=preload("res://runtime/playable.gd")
 const SITE_ROLES=["terrain","architecture","detail"]
 const ROLES={
 	"partition":"partition","atlas":"textures",
@@ -37,7 +38,7 @@ const EXAMPLES={
 static func site_prop_role(prop:Dictionary)->String:
 	if prop.get("kind")=="building": return "architecture"
 	var mesh=prop.get("mesh",{})
-	if mesh is Dictionary and mesh.get("profile") not in ["glb","scene"] and mesh.has("sides"): return "detail"
+	if mesh is Dictionary and mesh.get("profile") not in ["glb","scene"] and Playable.mesh_defaults(mesh).has("sides"): return "detail"
 	return ""
 
 static func target_error(focus:Dictionary,role:String)->String:
