@@ -29,7 +29,7 @@ const TABLE_ALIASES = {
 	"goal":"goals", "goals":"goals", "script":"scripts", "scripts":"scripts",
 	"decision":"decisions", "decisions":"decisions", "memory":"decisions"
 }
-const FIND_FIELDS = ["query","table","kind","zone","offset","limit"]
+const FIND_FIELDS = ["query","table","kind","zone","place","offset","limit"]
 const READ_FIELDS = ["ref","offset"]
 
 const GUIDE = 'To search the game or project decisions, include "find" beside or instead of edits: {"find":{"query":"words","table":"zones|actors|props|dialogue|quests|items|factions|enemies|goals|scripts|decisions","zone":"zone_id","kind":"sign","offset":0}} (or an array; all fields optional). To read full records, decisions or omitted project fields, include "read":["actors.id","decisions.id"] (or {"ref":"table.id","offset":0} for a long one). Grove keeps what you read across turns and replies with results so you can carry on.'
@@ -108,6 +108,25 @@ static func _build_index(w:Dictionary, zone:String, counts:Dictionary, kinds:Dic
 	if order.size() > places.size(): idx.places_omitted = order.size() - places.size()
 	if other_ids_omitted > 0: idx.other_ids_omitted = other_ids_omitted
 	return idx
+
+static func _brief_nearby(table:String, id:String, rec:Dictionary, big:bool) -> Dictionary:
+	var pub = Production.public_record(rec)
+	if not big or not pub.get("mesh") is Dictionary: return pub
+	var mesh:Dictionary = pub.mesh
+	if JSON.stringify(mesh, "", true, true).length() <= 1500: return pub
+	var outline = {"profile":mesh.get("profile", ""), "omitted":true, "read":table + "." + id}
+	if mesh.has("kind"): outline.kind = mesh.kind
+	var parts = mesh.get("parts")
+	if parts is Dictionary:
+		var names = parts.keys()
+		names.sort()
+		outline.parts = names.slice(0, 32)
+	elif mesh.get("design") is Dictionary and mesh.design.get("parts") is Array:
+		var names = []
+		for p in mesh.design.parts:
+			if p is Dictionary and p.get("name") is String: names.append(p.name)
+		outline.parts = names.slice(0, 32)
+	return pub.merged({"mesh":outline}, true)
 
 static func _project_settings(w:Dictionary, big:bool) -> Dictionary:
 	var project = {"modules":"automatic"}
@@ -222,7 +241,7 @@ static func context(text:String, w:Dictionary, scope:Dictionary, focus:Dictionar
 			overflow_nearby.append([item[0], item[1], item[4]])
 
 	for item in local:
-		var row = [item[1], item[2], Production.public_record(item[3])]
+		var row = [item[1], item[2], _brief_nearby(item[1], item[2], item[3], big)]
 		var size = JSON.stringify(row, "", true, build).length()
 		if used + size <= RELEVANT_LIMIT:
 			details.append(row)
@@ -340,7 +359,13 @@ static func _parse_finds(raw_find) -> Dictionary:
 		var query = str(entry.get("query", "")).strip_edges() if entry.get("query", "") is String else ""
 		var raw_table = str(entry.get("table", "")).strip_edges().to_lower() if entry.get("table", "") is String else ""
 		var raw_kind = str(entry.get("kind", "")).strip_edges().to_lower() if entry.get("kind", "") is String else ""
-		var raw_zone = str(entry.get("zone", "")).strip_edges() if entry.get("zone", "") is String else ""
+		var z_val = entry.get("zone", "")
+		var p_val = entry.get("place", "")
+		var raw_zone = ""
+		if z_val is String and not z_val.strip_edges().is_empty():
+			raw_zone = z_val.strip_edges()
+		elif p_val is String:
+			raw_zone = p_val.strip_edges()
 		var table = ""
 		if not raw_table.is_empty():
 			if not TABLE_ALIASES.has(raw_table):

@@ -15,6 +15,8 @@ const English = preload("res://addons/grove/english.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const Memory = preload("res://addons/grove/memory_english.gd")
 const Parts = preload("res://runtime/partitions.gd")
+const Pack = preload("res://addons/grove/pack.gd")
+const Recovery = preload("res://addons/grove/recovery.gd")
 
 class MockModel extends "res://addons/grove/model.gd":
 	var queue := []
@@ -138,11 +140,21 @@ func test_big_context_and_lookup():
 		"Retained reads keep earlier decision AND refresh edited actor to latest state")
 	# Zone filter & pagination on find.
 	var st = Lookup.new_state()
-	var page1 = Lookup.apply_turn(st, w1, {"table":"props","zone":"Sector 55","limit":5,"offset":0}, null, false)
-	check('"total":16' in page1.prompt and '"shown":5' in page1.prompt and '"remaining":11' in page1.prompt and '"next_offset":5' in page1.prompt,
-		"Zone name lookup and pagination report total, shown, remaining, next_offset")
+	var page1 = Lookup.apply_turn(st, w1, {"table":"props","place":"Sector 55","kind":"crate","limit":5,"offset":0}, null, false)
+	check('"total":8' in page1.prompt and '"shown":5' in page1.prompt and '"remaining":3' in page1.prompt and '"next_offset":5' in page1.prompt,
+		"Zone/place and kind filters with pagination report total, shown, remaining, next_offset")
 	var dec_zone = Lookup.apply_turn(Lookup.new_state(), w1, {"table":"decisions","zone":"sector_55"}, null, false)
 	check("decisions.vault_tone" in dec_zone.prompt and "decisions.plaza_light" not in dec_zone.prompt, "Decision find filters by watched record zone")
+	# Nearby unselected big mesh is outlined on large worlds so it doesn't crowd out other nearby records.
+	var big_sculpt = w1.duplicate(true)
+	var parts_map = {}
+	for i in 60: parts_map["piece_%02d" % i] = {"shape":"loft","points":[[0,0,0],[1,1,1],[2,2,2],[3,3,3]]}
+	big_sculpt.props.giant_statue = {"name":"Colossus","zone":"main","kind":"box","pos":[1,1],"mesh":{"profile":"sculpt","parts":parts_map}}
+	var sc_ctx = Lookup.context("Check nearby.", big_sculpt, {"game":"Build.","game_reply":0}, {}, Model.OMITTED)
+	check('"omitted":true' in sc_ctx and '"piece_00"' in sc_ctx and '"read":"props.giant_statue"' in sc_ctx,
+		"Unselected nearby large mesh is outlined with part names and read ref on big worlds")
+	var named_ctx = Lookup.context("Modify Colossus.", big_sculpt, {"game":"Build.","game_reply":0}, {}, Model.OMITTED)
+	check('"points":[[0,0,0]' in named_ctx, "Explicitly named large mesh still goes whole")
 	bot.free()
 
 func test_lookup_retention_eviction_and_chunking():
@@ -292,6 +304,19 @@ func test_saved_draft_and_changed_world():
 	s2._review_saved_draft()
 	check(s2.pending.has("world") and "changed since this draft was saved" in str(s2.pending.warnings).to_lower(),
 		"Reviewing changed-world draft keeps warning visible before Apply")
+	# Draft files are rejected as direct world targets and excluded from exports, packs, and backups.
+	var draft_file = DraftStore.path_for(path)
+	check(not Store._valid_destination(draft_file) and Store.export_world(base, draft_file) != "", "Export refuses .grove-draft.json destination")
+	var pck_path = folder.path_join("export_check.pck")
+	check(Pack.build(base, pck_path) == "", "Build pack beside an active saved draft")
+	check(not FileAccess.get_file_as_bytes(pck_path).hex_encode().contains("Stale Edit".to_utf8_buffer().hex_encode()), "Pack omits .grove-draft.json")
+	check(Recovery.capture(path, FileAccess.get_sha256(path), "World edit") == "", "Backup capture succeeds beside an active saved draft")
+	var snaps = DirAccess.get_files_at(Recovery.folder(path))
+	var snap_has_draft = false
+	for snap in snaps:
+		if FileAccess.get_file_as_bytes(Recovery.folder(path).path_join(snap)).hex_encode().contains("Stale Edit".to_utf8_buffer().hex_encode()):
+			snap_has_draft = true
+	check(not snap_has_draft, "Backup snapshot omits .grove-draft.json")
 	s2._discard()
 	check(not DraftStore.exists(path) and s2.db.world.title == "Harbor Mystery", "Discarding removes stale draft and preserves newer work")
 	s2.free()
@@ -302,15 +327,24 @@ func test_focused_actors_and_enemies():
 	w.title = "Placed Focus"
 	w.partition = {"size":16,"cache":4,"page_kib":64,"prefetch":0}
 	w.zones.yard = {"name":"Yard","style":"desert"}
-	# Deliberately use the same ID "scout" on a prop AND an actor to verify zero cross-table collision!
+	# Deliberately use the same ID "scout" across ALL THREE placed tables to verify zero cross-table collision!
 	w.props.scout = {"name":"Scout Sign","zone":"main","kind":"sign","pos":[2,2],"text":"Keep moving."}
 	w.actors.scout = {"name":"Scout Mara","zone":"main","pos":[4,2],"role":"Guide","color":"#336699"}
+	w.enemies.scout = {"name":"Scout Drone","zone":"main","pos":[5,2],"hp":25,"damage":5,"range":4,"color":"#cc5533"}
 	w.enemies.stalker = {"name":"Rust Stalker","zone":"yard","pos":[6,-3],"hp":40,"damage":9,"range":5,"color":"#aa3322"}
 	check(Store.export_world(w, path) == "", "Write partitioned world with props, actors, enemies")
+	# Draft file beside partitioned world does not travel in FocusStore.copy_world.
+	DraftStore.save(path, {"kind":"extend","base_revision":"","prompt":"Ignore","active":{},"draft":w,"operations":[],"note":"x","replies":1,"repairs":[],"missing":[],"logbook":[],"lookup_reads":[]})
+	var copied_focus = folder.path_join("focus_copy.json")
+	check(FocusStore.copy_world(path, copied_focus) == "" and not DraftStore.exists(copied_focus), "FocusStore.copy_world omits .grove-draft.json")
+	DraftStore.clear(path)
 
 	var session = FocusSession.new()
 	check(session.open(path) == "", "Open focused session")
 	check(session.lens.stats().reads == 0, "Opening reads zero prop payload pages")
+	# Unqualified "scout" reports ambiguity across props/actors/enemies instead of colliding.
+	var ambig = session.commands([{"kind":"focus","value":"scout"}])
+	check(ambig.has("error") and "Several records match" in ambig.error, "Unqualified shared ID across tables reports ambiguity cleanly")
 	# Select and edit actor via FocusPlan + FocusStore (0 prop payload pages written!).
 	check(session.choose("actors.scout") == "" and session.selected == "actors.scout", "Choose actor by qualified ref")
 	var view = session.preview()
@@ -324,8 +358,8 @@ func test_focused_actors_and_enemies():
 	check(session.publish() == "", "Publish focused actor edit")
 	check(session.store.last_write.written_payload_pages == 0, "Actor edit rewrites zero spatial prop payload pages")
 	var reloaded = Parts.read(path).world
-	check(reloaded.actors.scout.role == "Lead Guide" and reloaded.props.scout.text == "Keep moving.",
-		"Actor edit persisted without touching same-ID prop")
+	check(reloaded.actors.scout.role == "Lead Guide" and reloaded.props.scout.text == "Keep moving." and reloaded.enemies.scout.hp == 25,
+		"Actor edit persisted without touching same-ID prop or enemy")
 
 	# Edit enemy in another zone via English command + FocusSession, then create & remove an enemy, then Undo!
 	var res = session.commands([{"kind":"focus","value":"enemies.stalker"},{"kind":"edit","value":"Color it blue."}])
