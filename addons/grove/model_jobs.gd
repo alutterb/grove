@@ -269,6 +269,19 @@ func note_rate_limit(_reason:String="") -> void:
 		rate_limit_note = "Rate limited by provider — running 1 at a time and waiting to retry."
 	changed.emit()
 
+func note_success() -> void:
+	if active_limit < max_concurrent:
+		active_limit = mini(max_concurrent, active_limit + 1)
+		if active_limit >= max_concurrent:
+			rate_limit_note = ""
+		else:
+			rate_limit_note = "Rate limited by provider — stepped back up to %d at once." % active_limit
+		pump()
+		changed.emit()
+	elif not rate_limit_note.is_empty():
+		rate_limit_note = ""
+		changed.emit()
+
 func find(id:int) -> Dictionary:
 	for job in jobs:
 		if int(job.id) == id: return job
@@ -345,6 +358,7 @@ func enqueue(spec:Dictionary, live_reply:RichTextLabel=null) -> Dictionary:
 		"clash_notes": [],
 		"clash_versions": [],
 		"clash_error": "",
+		"saw_rate_limit": false,
 		"error": "",
 		"empty_finish": false,
 		"revising": bool(spec.get("revising", false)),
@@ -384,6 +398,7 @@ func requeue_clash(job:Dictionary, clashes:Array, current_world:Dictionary, curr
 	if not job.revising and job.request is Dictionary: job.request.erase("proposal")
 	job.clash_versions = []
 	job.clash_error = ""
+	job.saw_rate_limit = false
 	job.error = ""
 	job.status = "queued"
 	job.detail = "Clash on %s — redoing" % label
@@ -408,6 +423,7 @@ func retry_failed(id:int, current_world:Dictionary, current_revision:String, cur
 	job.clash_prompt = ""
 	job.clash_versions = []
 	job.clash_error = ""
+	job.saw_rate_limit = false
 	job.status = "queued"
 	job.live.clear()
 	watch(id, live_reply)

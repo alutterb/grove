@@ -444,6 +444,20 @@ func test_rate_limit_and_gguf_and_chatgpt_renew():
 		if not screen.pending.is_empty(): break
 		await process_frame
 	check(not screen.pending.is_empty() and screen.pending.world.props.lantern.color == "#778899", "Rate-limited job succeeded after backoff without failing")
+	check(screen.jobs.active_limit == 2, "Rate-limited job completion does not immediately bump active_limit back up")
+	screen._discard()
+
+	# A clean job finishing without a rate limit raises active_limit back up by 1 and clears notice!
+	screen._select("props", "crate")
+	screen.input.text = "Clean edit after limit."
+	screen._submit()
+	check(await wait_entries(transport, 3), "Clean recovery job started")
+	transport.entries[2].reply = {"ops": [{"op": "patch", "table": "props", "id": "crate", "value": {"color": "#667788"}}]}
+	transport.entries[2].gate.open()
+	for _i in 60:
+		if not screen.pending.is_empty(): break
+		await process_frame
+	check(screen.jobs.active_limit == 3 and screen.jobs.rate_limit_note.is_empty(), "Clean job completion recovers active_limit 2 -> 3 and clears strip note")
 	screen._discard()
 
 	# 2) Local GGUF caps active in-flight calls to 1 and queues extras cleanly!
@@ -536,18 +550,32 @@ func test_focused_concurrent_and_clash():
 	f.input.text = "Make Mara the Watch."
 	f._submit()
 	check(await wait_entries(transport, 2), "Both focused jobs in flight")
+	# Verify Focused Editor prompt permissions match single-record scope without listing project settings/zones.
+	var focused_prompt := str(transport.entries[0].body.get("prompt", ""))
+	check("Permissions: Change only props/lantern, or create one new prop, actor or enemy." in focused_prompt and "project settings, zones records" not in focused_prompt, "Focused editor permissions match single-record scope")
+	# While focused jobs run, Play and + Object stay unlocked; only menu and AI setup lock.
+	check(not f.play_btn.disabled and not f.add_btn.disabled and f.menu.disabled and f.ai_btn.disabled, "Focused editor keeps Play and Add unlocked while jobs run")
 	var fid1 := int(f.jobs.jobs[0].id)
 	var fid2 := int(f.jobs.jobs[1].id)
 	# Finish actor Mara FIRST and Apply!
 	transport.entries[1].reply = {"ops": [{"op": "patch", "table": "actors", "id": "mara", "value": {"role": "Watch"}}]}
 	transport.entries[1].gate.open()
 	check(await wait_job_status(f.jobs, fid2, ["ready"]), "Focused actor job finished first")
+	# Switching to Full editor while a Ready job waits is refused instead of silently dropping the job!
+	f._file(0)
+	check(screen.focused == f and f.jobs.ready_count() == 1 and "Review or discard waiting jobs" in f.error, "Focused editor refuses Full editor switch while Ready jobs wait")
 	f._open_job_review(f.jobs.find(fid2))
 	await f._accept()
-	# Now finish lantern SECOND -> rebases cleanly on new lens.revision without clash!
+	# Now finish lantern SECOND while typing keeps Review closed -> rebases cleanly on new lens.revision without clash!
+	f.input.text = "Still typing..."
 	transport.entries[0].reply = {"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"color": "#eecc33"}}]}
 	transport.entries[0].gate.open()
 	check(await wait_job_status(f.jobs, fid1, ["ready"]), "Focused prop job finished second")
+	# Switching to Full editor when ONLY a Ready job waits (menu unlocked, Review not open!) is refused instead of silently dropping it!
+	check(not f.menu.disabled and f.session.pending.is_empty(), "Focused menu unlocks once no jobs are running")
+	f._file(0)
+	check(screen.focused == f and f.jobs.ready_count() == 1 and "Review or discard waiting jobs" in f.error, "Focused editor refuses Full editor switch while Ready-only job waits")
+	f.input.text = ""
 	f._open_job_review(f.jobs.find(fid1))
 	await f._accept()
 	var reloaded:Dictionary = Parts.read(path).world
@@ -561,6 +589,7 @@ func test_focused_concurrent_and_clash():
 	f.input.text = "Describe lantern as updated lamp."
 	f._submit()
 	check(await wait_entries(transport, 2), "Two focused jobs on props.lantern in flight")
+	check(not f.undo.disabled, "Focused editor keeps Undo unlocked while jobs run")
 	var cid1 := int(f.jobs.jobs[0].id)
 	var cid2 := int(f.jobs.jobs[1].id)
 	transport.entries[0].reply = {"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"color": "#22aa88"}}]}
@@ -580,4 +609,55 @@ func test_focused_concurrent_and_clash():
 	reloaded = Parts.read(path).world
 	check(reloaded.props.lantern.color == "#22aa88" and reloaded.props.lantern.text == "Updated lamp.", "Focused clash redo kept both changes")
 	screen.free()
+	await process_frame
+
+	# Studio: hand edits, Add, Play, and Undo stay unlocked during running jobs; hand edit & Undo recheck Ready clashes; project switch blocked while Ready jobs wait!
+	var spath := folder.path_join("unlock_guard.json")
+	var other := folder.path_join("other_world.json")
+	Store.export_world(make_world(), spath)
+	var other_w := make_world()
+	other_w.title = "Other World"
+	Store.export_world(other_w, other)
+	var st := ConcurrentTransport.new()
+	var s := Studio.new()
+	s.db = Store.new(spath)
+	s.model._transport = st
+	root.add_child(s)
+	await process_frame
+	s.jobs.prefs_path = folder.path_join("unlock_guard.cfg")
+	s.jobs.set_concurrency(3)
+	s._set_ai("claude", "claude-opus-5-5", "medium", true, false)
+	s._select("props", "lantern")
+	s.input.text = "Paint lantern silver."
+	s._submit()
+	s._select("props", "crate")
+	s.input.text = "Paint crate green."
+	s._submit()
+	check(await wait_entries(st, 2), "Two Studio jobs running for unlock/guard test")
+	check(s.stage.editing_enabled and not s.play_btn.disabled and s.file_menu.disabled and s.ai_button.disabled, "Studio unlocks hand edits and Play while locking only Project menu and AI setup")
+	# Hand edit on props.lantern while Job 1 is Ready triggers clash redo!
+	var sid1 := int(s.jobs.jobs[0].id)
+	var sid2 := int(s.jobs.jobs[1].id)
+	st.entries[0].reply = {"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"color": "#cccccc"}}]}
+	st.entries[0].gate.open()
+	check(await wait_job_status(s.jobs, sid1, ["ready"]), "Studio Job 1 Ready while Job 2 runs")
+	# Opening another project while a Ready job waits is refused!
+	st.entries[1].reply = {"ops": [{"op": "patch", "table": "props", "id": "crate", "value": {"color": "#228844"}}]}
+	st.entries[1].gate.open()
+	check(await wait_job_status(s.jobs, sid2, ["ready"]), "Studio Job 2 Ready")
+	s._load_file(other)
+	check(s.pending.is_empty() and s.db.world.title == "Frontier Hub" and "Review or discard waiting jobs" in s.info.get_parsed_text(), "Studio refuses opening another project while Ready jobs wait")
+	# Hand edit on props.lantern triggers clash redo on Ready Job 1!
+	s._select("props", "lantern")
+	s._transform_object("props", "lantern", {"color": "#994422"})
+	check(s.db.world.props.lantern.color == "#994422", "Hand edit commits while Ready jobs wait")
+	check(await wait_entries(st, 3), "Hand edit on props.lantern triggered clash redo on waiting Ready job")
+	st.entries[2].reply = {"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"text": "Silver finish"}}]}
+	st.entries[2].gate.open()
+	check(await wait_job_status(s.jobs, sid1, ["ready"]), "Job 1 finished after hand-edit clash redo")
+	# Undo triggers clash redo (2nd clash -> Ready with both versions named)!
+	check(not s.history_buttons[0].disabled, "Undo enabled with history")
+	s._history(true)
+	check(s.db.world.props.lantern.color == "#aaaaaa" and not s.jobs.find(sid1).clash_versions.is_empty(), "Undo rechecked Ready job and surfaced 2nd clash with both versions")
+	s.free()
 	await process_frame

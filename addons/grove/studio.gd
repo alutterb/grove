@@ -511,7 +511,7 @@ func _select(table:String,id:String):
 	if details.visible and not pending.is_empty(): _inspect()
 
 func _transform_object(table:String,id:String,patch:Dictionary):
-	if busy or pending or request_context or focused or not stage.editing_enabled or not patch:return
+	if _exclusive_busy or pending or request_context or focused or not stage.editing_enabled or not patch:return
 	if not is_same(stage.preview_world,db.world) or focus!={"table":table,"id":id}:return
 	var result=Store.apply(db.world,{"ops":[{"op":"patch","table":table,"id":id,"value":patch}]})
 	if result.has("error"):
@@ -524,11 +524,12 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 		_failure(error)
 		return
 	_refresh(true)
+	_recheck_ready_clashes()
 	if alerts:_notify("Saved · "+" ".join(alerts),AMBER)
 	else:_saved("Saved",db.world[table][id].name)
 
 func _delete_selected():
-	if busy or pending or request_context or focused:
+	if _exclusive_busy or pending or request_context or focused:
 		_notify("Apply or discard the preview, or wait for the current request, before deleting.", AMBER)
 		return
 	var table: String = focus.get("table", "")
@@ -547,6 +548,7 @@ func _delete_selected():
 		return
 	focus = {}
 	_refresh(true)
+	_recheck_ready_clashes()
 	_saved("Deleted", label)
 
 func _tree_pick():
@@ -746,12 +748,12 @@ func _controls():
 	var waiting = not request_context.is_empty()
 	var revising = _exclusive_busy or _revising_job()
 	var lock = _exclusive_busy or review or waiting
-	var project_lock = lock or has_jobs
-	stage.editing_enabled = not project_lock and not focused and not db.failure and not db.world.is_empty()
-	for b in blocked: b.disabled = project_lock
+	var job_lock = lock or has_jobs
+	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
+	for b in blocked: b.disabled = job_lock if (b == file_menu or b == ai_button) else lock
 	if godot_btn: godot_btn.disabled = focused != null or db.failure != ""
-	history_buttons[0].disabled = project_lock or db.history.is_empty()
-	history_buttons[1].disabled = project_lock or db.future.is_empty()
+	history_buttons[0].disabled = lock or db.history.is_empty()
+	history_buttons[1].disabled = lock or db.future.is_empty()
 	zone_pick.disabled = _exclusive_busy or waiting
 	floors_button.disabled = _exclusive_busy or waiting
 	route_button.disabled = _exclusive_busy or waiting
@@ -1330,7 +1332,14 @@ func _continue_saved_draft():
 		if changed: _preview(answer.world,{},[],true,{"visual_review":vr,"draft_id":saved.id},notes)
 		else: _propose(plan,notes,answer.get("world",{}),vr,saved.id)
 
+func _guard_waiting_jobs(action:String) -> bool:
+	if jobs.has_active() or jobs.ready_count() > 0:
+		_failure("Review or discard waiting jobs before %s." % action)
+		return true
+	return false
+
 func _draft_game():
+	if _guard_waiting_jobs("starting a new game"): return
 	if _configured_provider()=="":
 		_no_provider_prompt()
 		return
@@ -1715,7 +1724,9 @@ func _run_job(job:Dictionary):
 			job.detail = msg if msg else "Working"
 			_waiting(),
 		func(ev:Dictionary): job.live.visual_event(ev),
-		func(reason:String): jobs.note_rate_limit(reason)
+		func(reason:String):
+			job.saw_rate_limit = true
+			jobs.note_rate_limit(reason)
 	)
 	job.call_ctx = call_ctx
 	if int(job.id) == jobs.watched_id:
@@ -1822,6 +1833,7 @@ func _run_job(job:Dictionary):
 				return
 	job.status = "ready"
 	if job.clash_versions.is_empty(): job.detail = "Ready"
+	if not job.get("saw_rate_limit", false): jobs.note_success()
 	job.live.detach_label()
 	if int(job.id) == jobs.watched_id:
 		jobs.watched_id = 0
@@ -1976,6 +1988,7 @@ func _propose(plan:Dictionary,notes:=[],world:={},visual_review:={},draft_id:=""
 
 
 func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]):
+	if replace and _guard_waiting_jobs("replacing the project"): return
 	var res = Store.verify(w)
 	if res.has("error"):
 		_failure(res.error)
@@ -2285,17 +2298,20 @@ func _discard():
 	_notify("Preview discarded")
 
 func _history(back):
+	if _exclusive_busy or pending or request_context or focused: return
 	var old=db.world
 	var err = db.travel(back)
 	if err:
 		_failure(err)
 		return
 	_refresh(true)
+	_recheck_ready_clashes()
 	var before=db.world if back else old
 	var after=old if back else db.world
 	_saved("Undid" if back else "Redid",Review.describe(before,Store.compare(before,after)).label)
 
 func _placeholder():
+	if _exclusive_busy or pending or request_context or focused: return
 	var w = db.world
 	if w.is_empty(): return
 	var n = 1
@@ -2320,6 +2336,7 @@ func _placeholder():
 	filter.clear()
 	input.clear()
 	_refresh(true)
+	_recheck_ready_clashes()
 	stage.frame_selected()
 	stage.radius=8.0
 	stage.pitch=0.6
@@ -2359,6 +2376,7 @@ func _launch(world:Dictionary):
 		if process < 0: _failure("Could not start the game player.")
 
 func _recovery():
+	if _guard_waiting_jobs("restoring a backup"): return
 	RecoveryBoard.show_for(self)
 
 func _recovered():
@@ -2438,6 +2456,7 @@ func _file_command(i):
 		61: _draft_game()
 		1: _load_file("res://examples/last_relay.json")
 		2,3,10:
+			if i == 2 and _guard_waiting_jobs("opening another project"): return
 			var d = FileDialog.new()
 			d.access = FileDialog.ACCESS_FILESYSTEM
 			d.filters = PackedStringArray(["*.pck ; Godot game pack" if i==10 else "*.json ; Grove project"])
@@ -2453,6 +2472,7 @@ func _file_command(i):
 				if not d.visible: d.queue_free())
 			d.popup_centered_ratio(0.76)
 		4:
+			if _guard_waiting_jobs("reloading from disk"): return
 			var err = db.open()
 			if err: _failure(err)
 			else:
@@ -2549,6 +2569,7 @@ func _pack_game(path:String):
 		_notify("Saved playable pack.",MINT)
 
 func _load_file(path:String):
+	if _guard_waiting_jobs("opening another project"): return
 	if not db.failure and not path.ends_with(".bak"):
 		var meta=PageLens.probe(path)
 		if meta.get("partitioned",false) and meta.total>=FocusDesk.BIG and path!=db.path:
@@ -3301,6 +3322,7 @@ func _evidence(i:int):
 
 func _request_focus():
 	if busy or pending or request_context or focused:return
+	if _guard_waiting_jobs("switching to Focused editor"): return
 	if db.failure:
 		_failure(db.failure)
 		return
@@ -3330,7 +3352,8 @@ func _release_full():
 	zone=""
 
 func _enter_focus(source:String="")->bool:
-	if focused or pending or busy or jobs.has_active() or request_context:return false
+	if focused or pending or busy or request_context:return false
+	if _guard_waiting_jobs("opening another project" if not source.is_empty() else "switching to Focused editor"): return false
 	var candidate=FocusDesk.new()
 	candidate.host=self
 	var err=candidate.session.open(source if source else db.path,FocusDesk.preferences(db.path))

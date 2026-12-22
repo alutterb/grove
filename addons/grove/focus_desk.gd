@@ -328,16 +328,16 @@ func _details():
 	var has_jobs=jobs.has_active()
 	var revising=_exclusive_locked or _revising_job()
 	var hold=_exclusive_locked or is_draft or importing
-	var project_hold=hold or has_jobs
+	var job_hold=hold or has_jobs
 	var id=session.preview_id()
 	var o=session.options
 	usage.text="%d / %d cached    ·    %d reads    ·    %d evictions  "%[stats.resident,stats.capacity,stats.reads,stats.evictions]
 	usage.visible=o.stats and size.x>=840
-	menu.disabled=project_hold
-	undo.disabled=project_hold or session.store.history.is_empty()
-	redo.disabled=project_hold or session.store.future.is_empty()
-	play_btn.disabled=project_hold
-	add_btn.disabled=project_hold
+	menu.disabled=job_hold
+	undo.disabled=hold or session.store.history.is_empty()
+	redo.disabled=hold or session.store.future.is_empty()
+	play_btn.disabled=hold
+	add_btn.disabled=hold
 	commit.visible=is_draft or importing
 	discard.visible=commit.visible or _exclusive_locked or has_jobs
 	commit.text="Use copy" if importing else "Apply"
@@ -356,7 +356,7 @@ func _details():
 	place.disabled=_exclusive_locked or is_draft
 	search.editable=not _exclusive_locked and not is_draft
 	samples.disabled=hold
-	ai_btn.disabled=project_hold
+	ai_btn.disabled=job_hold
 	var active_ai = host._configured_provider() if host else ""
 	if active_ai != "":
 		ai_label.text = host.ai_label.text
@@ -702,7 +702,9 @@ func _run_job(job:Dictionary):
 			job.detail = msg if msg else "Working"
 			_sync_jobs(),
 		func(ev:Dictionary): job.live.visual_event(ev),
-		func(reason:String): jobs.note_rate_limit(reason)
+		func(reason:String):
+			job.saw_rate_limit = true
+			jobs.note_rate_limit(reason)
 	)
 	job.call_ctx = call_ctx
 	if int(job.id) == jobs.watched_id:
@@ -789,6 +791,7 @@ func _run_job(job:Dictionary):
 				return
 	job.status = "ready"
 	if job.clash_versions.is_empty(): job.detail = "Ready"
+	if not job.get("saw_rate_limit", false): jobs.note_success()
 	job.live.detach_label()
 	if int(job.id) == jobs.watched_id:
 		jobs.watched_id = 0
@@ -875,7 +878,7 @@ func _model_waiting(message:String,_seconds:int):
 	elif locked:_report(_waiting_label(),AMBER)
 
 func _create():
-	if source or _exclusive_locked or jobs.has_active() or session.pending:return
+	if source or _exclusive_locked or session.pending:return
 	error=""
 	var issue=session.add_box()
 	if issue:_fail(issue);return
@@ -953,21 +956,31 @@ func _accept():
 	_recheck_ready_clashes()
 	if not error:_report("Saved this revision. Undo restores the previous manifest.",MINT)
 
+func _guard_waiting_jobs(action:String) -> bool:
+	if jobs.has_active() or jobs.ready_count() > 0:
+		_fail("Review or discard waiting jobs before %s." % action)
+		return true
+	return false
+
 func _travel(back:bool):
-	if locked or source or session.pending:return
+	if _exclusive_locked or source or session.pending:return
 	error=""
 	var err=session.travel(back)
 	if err:_fail(err);return
 	input.clear()
 	atlas.set_world(lens)
 	_view(tab,true)
+	_recheck_ready_clashes()
 	if not error:_report("Restored the previous revision." if back else "Restored the next revision.",MINT)
 
 func _file(i:int):
-	if locked or source or session.pending:return
+	if _exclusive_locked or source or session.pending:return
 	match i:
-		0:host._exit_focus(false)
+		0:
+			if _guard_waiting_jobs("switching to Full editor"): return
+			host._exit_focus(false)
 		1:
+			if jobs.has_active(): return
 			var d=FileDialog.new()
 			d.access=FileDialog.ACCESS_FILESYSTEM
 			d.filters=PackedStringArray(["*.json ; Grove project"])
@@ -980,6 +993,7 @@ func _file(i:int):
 				if not d.visible:d.queue_free())
 			d.popup_centered_ratio(.76)
 		2:
+			if _guard_waiting_jobs("reloading from disk"): return
 			var err=session.open(host.db.path,session.options)
 			if err:_fail(err);return
 			error=""
@@ -987,7 +1001,9 @@ func _file(i:int):
 			_initialize()
 		3:OS.shell_open(ProjectSettings.globalize_path("res://grove.agents.json"))
 		4:OS.shell_open(ProjectSettings.globalize_path("res://docs/FOCUSED_EDITING.md"))
-		5:host._ai_setup()
+		5:
+			if jobs.has_active(): return
+			host._ai_setup()
 
 func _export(dest:String):
 	if locked or source or session.pending:return
@@ -997,7 +1013,7 @@ func _export(dest:String):
 	_report("Exported the manifest and its current pages.",MINT)
 
 func _play():
-	if locked or source or session.pending:return
+	if _exclusive_locked or source or session.pending:return
 	var issue=Parts.audit(session.store.path,session.store.revision)
 	if issue:_fail(issue);return
 	host._launch(lens.world)

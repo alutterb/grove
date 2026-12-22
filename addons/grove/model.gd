@@ -299,6 +299,9 @@ static func _full(text:String,w:Dictionary,scope:Dictionary,role:String,cfg:Dict
 		var record=w.get(scope.table,{}).get(scope.id,{})
 		var patch={"op":"patch","table":scope.table,"id":scope.id,"value":{Campaign.ROLES[role]:record.get(Campaign.ROLES[role],{})}}
 		return "Return only JSON. Edit the value in this one patch. "+Campaign.external(role)+"\n"+JSON.stringify({"ops":[patch]})+"\nRequest: "+text
+	var focus = _target(w,scope,role)
+	var single_obj:bool = scope.get("single_object",false)==true
+	var perms:String = (("Change only %s/%s, or create one new prop, actor or enemy" % [focus.table,focus.id]) if focus else "Create one new prop, actor or enemy") if single_obj else _grants(cfg)
 	var task = """Return {"ops":[...]}. Examples follow.
 {"op":"put","table":"props","id":"post","value":{"name":"Post","zone":"main","kind":"sign","pos":[2,1]}}
 {"op":"patch","table":"props","id":"post","value":{"texture":"rust"}}
@@ -318,8 +321,7 @@ quests: name, stages {stage_id:objective text}, end [terminal stage IDs], descri
 dialogue: text, choices [{"label":"Ask","next":"reply","requires":{"flags":{"asked":false}},"effects":{"flags":{"asked":true}}}], speaker ID. Omit next to exit. Conditions check flags, quests, items, skills and rep. Effects set flags or quest stages, add deltas to items, skills, rep or award heal and xp.
 project.simulation: start in minutes, rate in game minutes per second, step, navigation, daylight, factions, clearance, streaming {enabled,size,radius,prefetch,budget,extent}.
 Permissions: %s.
-""" % _grants(cfg)
-	var focus = _target(w,scope,role)
+""" % perms
 	if not focus.is_empty() and _single_target(w,scope,role):
 		task += "Return exactly one patch on %s/%s.\n" % [focus.table,focus.id]
 	if role in Production.TARGETS:
@@ -328,9 +330,7 @@ Permissions: %s.
 	elif role=="general":
 		task+="Optional fields on actors: rig, voice. Actors, enemies and dialogue: expression. Props and enemies: mesh, finish. Enemies: rig, tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
 		task+=Production.build_guide()
-		if scope.get("single_object",false)==true:
-			task+=("Change only %s/%s, or create one new prop, actor or enemy.\n" % [focus.table,focus.id]) if focus else "Create one new prop, actor or enemy.\n"
-		if "scripts" in cfg.permissions and not scope.get("single_object",false): task+=ScriptParse.GUIDE
+		if "scripts" in cfg.permissions and not single_obj: task+=ScriptParse.GUIDE
 	if role in Campaign.ROLES: task+=Campaign.external(role)+"\n"
 	if role in ["level","gameplay","animation","simulation","residents","general"]:
 		task+=_floors(text,w,_target(w,scope,role))

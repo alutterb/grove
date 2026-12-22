@@ -83,7 +83,7 @@ A **Jobs** strip appears above the prompt box whenever several jobs exist, a job
 
 If an applied edit changes records another job touched, Grove detects the clash and sends the later job back to redo its work on the current state. After two consecutive clashes it stops and shows both versions in **Review**.
 
-When a provider returns a transient rate limit, Grove calmly steps down the active concurrency and says so in the strip.
+When a provider returns a transient rate limit, Grove calmly steps down the active concurrency and says so in the strip, then raises it back up by one as later jobs finish cleanly.
 
 Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. Check the problems listed in the review for edits the model left out. A locked design stays unchanged until you ask to unlock it.
 
