@@ -24,13 +24,13 @@ func _aim():
 	var id=""
 	var eye=game.camera.global_position
 	for key in game.enemies:
-		var target=game.enemies[key].get_node("Rotorcraft").global_position
+		var target=Tactics.target_point(game.enemies[key])
 		var dist=eye.distance_to(target)
 		if dist>game._attack_range() or dist>=closest or not game._sight(eye,target): continue
 		id=key
 		closest=dist
 	if id=="": return
-	var ray=game.enemies[id].get_node("Rotorcraft").global_position-eye
+	var ray=Tactics.target_point(game.enemies[id])-eye
 	game._heading=atan2(-ray.x,-ray.z)
 	game._pitch=atan2(ray.y,Vector2(ray.x,ray.z).length())
 	game._apply_look()

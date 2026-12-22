@@ -37,8 +37,8 @@ const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"ite
 	"move":"where things are","turn":"which way things face","show":"what is visible","hide":"what is visible","set_color":"colors",
 	"damage":"health of characters, enemies and objects","heal":"health of characters, enemies and objects","spawn":"new copies"}
 
-const GUIDE = """scripts: name, source. Write a script only for behavior these records cannot express, such as a party the player switches between. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
-var party = ["Mara", "Ilo"]  (top-level vars keep their values and go into saves)
+const GUIDE = """scripts: name, source. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
+var count = 0  (top-level vars keep their values and go into saves)
 func name(a, b):  on start:  on tick:  on fall:  on key "1":  on use PROP_ID:  on talk ACTOR_ID:  on defeat ENEMY_ID:  on enter ZONE_ID:
 Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list, range(n) or a dictionary (its keys in sorted order), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not, in and not in. List + list joins lists; text + text joins text, use str(n) for numbers.
 Helpers: len, range, min, max, abs, floor, ceil, round, clamp, str, int.

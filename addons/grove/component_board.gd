@@ -535,7 +535,7 @@ func _rotate(event):
 
 func _reset():
 	if model:model.free()
-	var obj=scene.props[target] if target else {"kind":"sphere","name":"Preview","color":"#3c86ba"}
+	var obj=Store.Graph.Playable.prop(scene,target,scene.props[target]) if target else {"kind":"sphere","name":"Preview","color":"#3c86ba"}
 	model=art.prop(obj,{},true)
 	view.add_child(model)
 	var bounds=[]

@@ -6,8 +6,9 @@ Run these commands from the directory containing `project.godot` with Python 3 a
 python3 tools/verify.py --only studio_test
 python3 tools/verify.py --only "play game pack"
 python3 tools/verify.py --scale --report checks-local.json
-python3 tools/verify_parallel.py --jobs 4 --report ../scale10.json
 ```
+
+After a major release, run the full suite with `python3 tools/verify_parallel.py --jobs 6 --report <file>`, replacing `<file>` with the report path.
 
 Pass one group name to `--only` (quote names with spaces, such as `"play game pack"` or `"encounter endurance"`). Each group runs in a temporary project copy with its own home directory and sample world, isolating your current `world/game.json`, installed models, Godot cache, saves, and `node_modules`.
 

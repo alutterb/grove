@@ -18,7 +18,7 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 | Resize a furnishing | Drag **Scale** |
 | Snap during a drag | Hold **Ctrl** |
 | Cancel a drag | Press **Esc** or right-click |
-| Delete an object, character or enemy | Select it, then click **Delete object** in **Details** |
+| Delete an object, character or enemy | Select it in the viewport or **SCENE** and press **Delete**, or click **Delete object** in **Details** |
 | Orbit | Left-drag without Shift |
 | Pan | Middle-drag, or Shift-drag empty space |
 | Move the camera | Click the viewport, then hold **W**, **A**, **S**, **D** or the arrow keys |
@@ -26,7 +26,7 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 | Center the selection | Click **Frame** |
 | Reset the camera | Click **Reset view** |
 
-**Delete object** saves one revision, so **Undo** restores the object. Deleting a room keeps its contents. While a preview is open or a request is running, Grove leaves the world unchanged and explains why in the status bar.
+Deleting saves one revision, so **Undo** restores the object. The **Delete** key removes Grove's selection only while the viewport or **SCENE** has keyboard focus; if you click another control first, click the object again before pressing it. Deleting a room keeps its contents. While a preview is open or a request is running, Grove leaves the world unchanged and explains why in the status bar.
 
 ## Build a room offline
 
@@ -93,7 +93,7 @@ Use Godot's **Ctrl+Z** before one of these steps and Grove's **Undo** after it. 
 Grove stores position, height, a turn around the up axis and one even size. It puts the object back and explains why in the status bar when you:
 
 - tilt, stretch or mirror an object;
-- turn or resize a character or enemy, or lift an enemy;
+- turn or resize a character, or lift an enemy;
 - move an object that Grove also moved since the last sync (Grove keeps its own placement).
 
 Delete a node in Godot to delete its record in the same **Undo** step as your moves. Other records keep references to the deleted ID. Deleting a room shell keeps the objects inside the room and clears their link to it.

@@ -41,7 +41,7 @@ static func _round(v:float,places:int)->float:
 static func placed(w:Dictionary,table:String,id:String)->Transform3D:
 	var obj=w[table][id]
 	var at=Vector2(obj.pos[0],obj.pos[1])
-	var y=float(obj.elevation) if obj.has("elevation") else Terrain.height(w.zones[obj.zone],at,Settings.extent(w))
+	var y=float(obj.elevation) if table!="enemies" and obj.has("elevation") else Terrain.height(w.zones[obj.zone],at,Settings.extent(w))
 	var basis=Basis(Vector3.UP,deg_to_rad(float(obj.get("yaw",0)))).scaled(Vector3.ONE*float(obj.get("scale",1)))
 	return Transform3D(basis,Vector3(at.x,y,at.y))
 
@@ -76,11 +76,11 @@ static func placement(table:String,obj:Dictionary,before:Transform3D,now:Transfo
 		if table=="enemies": return {"error":"was lifted. Enemies follow the ground."}
 		value.elevation=_round(o.y,4)
 	if absf(angle_difference(_yaw(before.basis),_yaw(now.basis)))>deg_to_rad(0.01):
-		if table!="props": return {"error":"was turned. Characters and enemies have no stored facing."}
+		if table=="actors": return {"error":"was turned. Characters have no stored facing."}
 		value.yaw=_round(wrapf(rad_to_deg(_yaw(now.basis)),-180.0,180.0),2)
 	var size=now.basis.y.length()
 	if absf(size-before.basis.y.length())>EPS:
-		if table!="props": return {"error":"was resized. Only objects have a size."}
+		if table=="actors": return {"error":"was resized. Characters have no stored size."}
 		value.scale=_round(size,3)
 	if value.is_empty(): return {}
 	return {"value":value}
@@ -161,6 +161,7 @@ static func build(view:Dictionary,w:Dictionary,zone:String,art)->void:
 		if DisplayServer.get_name()!="headless":
 			Stage._finish_sky_upload(ground.get_node("Landscape/Atmosphere").environment.sky)
 	var known={}
+	var drawn=Store.Graph.Playable.world(w)
 	for t in TABLES:
 		for id in w[t]:
 			var obj=w[t][id]
@@ -179,10 +180,11 @@ static func build(view:Dictionary,w:Dictionary,zone:String,art)->void:
 			var model=_model(node)
 			if model==null or _look(view.base.get(t,{}).get(id))!=_look(obj):
 				if model: model.free()
+				var look=drawn[t][id]
 				match t:
-					"props": model=art.prop(obj,w.items.get(obj.get("item",""),{}),true)
-					"actors": model=art.actor(obj)
-					"enemies": model=art.drone(obj)
+					"props": model=art.prop(look,drawn.items.get(look.get("item",""),{}),true)
+					"actors": model=art.actor(look)
+					"enemies": model=art.enemy(look,drawn.items,true)
 				model.set_meta(ART,true)
 				node.add_child(model)
 				_own_visuals(model,node)

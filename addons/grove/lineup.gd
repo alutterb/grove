@@ -6,6 +6,7 @@ const Art=preload("res://runtime/art.gd")
 const Rig=preload("res://runtime/rig.gd")
 const Retarget=preload("res://runtime/retarget.gd")
 const English=preload("res://addons/grove/english.gd")
+const Playable=preload("res://runtime/playable.gd")
 const INK=Color("0d1419")
 const ACCENTS=[Color("83e5c6"),Color("ffbd79"),Color("9ac5ff")]
 const VIEWS={"Front":0.0,"Side":PI*0.5,"Back":PI,"Orbit":0.0}
@@ -43,6 +44,7 @@ static func parse(request:String,w:Dictionary,focus:Dictionary)->Dictionary:
 
 func open(editor,w:Dictionary,ids:Array,direction:="Front"):
 	host=editor
+	w=Playable.world(w)
 	previous=get_viewport().gui_get_focus_owner()
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	add_theme_stylebox_override("panel",host._skin(INK,0,18,16))
@@ -59,7 +61,10 @@ func open(editor,w:Dictionary,ids:Array,direction:="Front"):
 	var close=host._button(top,"Done",dismiss,true)
 	var strip=host._box(body,false,true,true,12)
 	for i in ids.size():
-		var p:Dictionary=w.actors[ids[i]]
+		var ref:String=ids[i]
+		var table=ref.get_slice(".",0) if "." in ref else "actors"
+		var record_id=ref.get_slice(".",1) if "." in ref else ref
+		var p:Dictionary=w[table][record_id]
 		var r:Dictionary=p.rig
 		var accent=ACCENTS[i]
 		var n=Rig.triangles(p)

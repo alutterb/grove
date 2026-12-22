@@ -1,6 +1,6 @@
 # Game scripts
 
-A game script covers behavior that Grove's records cannot express, such as a party of four the player switches between, where a hero who falls stays dead, or a companion who follows the player. The general model writes a script when a prompt asks for that kind of behavior. You can read and edit every script in Studio, and the game runs it.
+A game script defines game behavior, such as a party of four the player switches between, where a hero who falls stays dead, or a companion who follows the player. The general model can write scripts when its permissions include them. You can read and edit every script in Studio, and the game runs it.
 
 Grove runs scripts in its own interpreter ([`runtime/script_run.gd`](../runtime/script_run.gd)). A script can reach only the game state: health, flags, items, XP, the player's position, two kinds of HUD text, and the objects, characters and enemies in the game, by their IDs. It has no way to name a file, the operating system, the network, the editor, a scene node or any other engine object. Godot never compiles script text.
 

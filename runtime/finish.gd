@@ -210,10 +210,13 @@ static func sync(game) -> void:
 	var flags:Dictionary=game.state.data.flags
 	if game.has_meta("grove_finish_flags") and is_same(game.get_meta("grove_finish_flags"),flags): return
 	game.set_meta("grove_finish_flags",flags)
-	for id in game.props:
-		var source:Dictionary=game.state.world.props[id]
-		if source.has("finish") and source.finish.has("when"):
-			apply(game.props[id],source.finish,flags)
+	for table in ["props","enemies"]:
+		if table=="props" and game.texture_stream: continue
+		var group:Dictionary=game.get(table)
+		for id in group:
+			var source:Dictionary=game.state.world[table][id]
+			if source.has("finish") and source.finish.has("when"):
+				apply(group[id],source.finish,flags)
 
 static func resolve(spec:Dictionary, flags:Dictionary) -> Dictionary:
 	if spec.has("when") and flags.get(spec.when.flag,false)==spec.when.value: return spec.when.finish
