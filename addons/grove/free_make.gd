@@ -246,6 +246,28 @@ static func _format_transcript(rows: Array) -> String:
 static func _is_cancelled(cb: Callable) -> bool:
 	return cb.is_valid() and bool(cb.call())
 
+# Extract every non-empty message the model wrote in exact chronological order
+# (interim commentary messages + final answer) so multi-message replies never
+# drop the model's plan or earlier prose.
+static func _reply_messages(reply: Dictionary) -> Array:
+	var out := []
+	var has_final := false
+	if reply.get("messages") is Array:
+		for m in reply.messages:
+			if m is Dictionary:
+				var txt := str(m.get("text", "")).strip_edges()
+				if txt.is_empty(): continue
+				var phase := str(m.get("phase", ""))
+				if phase != "commentary": has_final = true
+				out.append({"phase": phase, "text": txt})
+			elif m is String and not m.strip_edges().is_empty():
+				has_final = true
+				out.append({"phase": "", "text": m.strip_edges()})
+	var raw := str(reply.get("raw", "")).strip_edges()
+	if not raw.is_empty() and not has_final:
+		out.append({"phase": "", "text": raw})
+	return out
+
 # When the conversation exceeds max_chars, ask the model itself to write its own
 # working summary of older entries while keeping the newest entries verbatim.
 # Nothing is ever silently dropped.
@@ -257,14 +279,23 @@ static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars
 	if full.length() <= max_chars:
 		return rows
 	var split_at := rows.size() - KEEP_RECENT_TURNS
+	# Keep a multi-message assistant reply (interim plan + final answer) together.
+	while split_at > 1 and str(rows[split_at].get("role", "")) == "assistant" and str(rows[split_at - 1].get("role", "")) == "assistant" and int(rows[split_at].get("step", 0)) > 0 and int(rows[split_at].get("step", 0)) == int(rows[split_at - 1].get("step", -1)):
+		split_at -= 1
 	var older := rows.slice(0, split_at)
 	var recent := rows.slice(split_at)
 	if notify.is_valid(): notify.call("Conversation is long; asking model to write a working summary of earlier steps...")
 	var sum_prompt := "The working conversation has grown long (%d chars). Write a clear, concise working summary of everything in the earlier turns below: your plan, files created or modified, technical findings, user preferences, and open issues. This summary will replace those older turns while keeping the latest %d turns verbatim.\n\n%s" % [
-		full.length(), KEEP_RECENT_TURNS, _format_transcript(older)
+		full.length(), recent.size(), _format_transcript(older)
 	]
 	var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, sum_prompt, [])
-	if _is_cancelled(cancelled) or reply.has("error") or str(reply.get("raw", "")).strip_edges().is_empty():
+	if _is_cancelled(cancelled) or reply.has("error"):
+		return rows
+	var sum_parts := PackedStringArray()
+	for m in _reply_messages(reply):
+		sum_parts.append(str(m.text))
+	var sum_text := "\n\n".join(sum_parts).strip_edges()
+	if sum_text.is_empty():
 		return rows
 	var carried_refs := []
 	for row in older:
@@ -275,7 +306,8 @@ static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars
 	var summary_entry := {
 		"role": "assistant",
 		"summary": true,
-		"text": str(reply.raw).strip_edges(),
+		"text": sum_text,
+		"display_text": sum_text,
 		"summarized_count": older.size(),
 		"image_refs": carried_refs,
 		"at": Time.get_datetime_string_from_system(true, true) + "Z"
@@ -600,6 +632,22 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if reply.has("error"):
 			var err_text := str(reply.error).strip_edges()
 			if is_retryable_reply(reply):
+				var kept_interim := 0
+				if reply.get("messages") is Array:
+					for m in reply.messages:
+						if m is Dictionary and str(m.get("phase", "")) == "commentary":
+							var ct := str(m.get("text", "")).strip_edges()
+							if not ct.is_empty():
+								kept_interim += 1
+								if last_message.is_empty(): last_message = ct
+								append_chat(project_dir, {
+									"role": "assistant",
+									"step": step_count,
+									"item": selected_item,
+									"phase": "commentary",
+									"text": ct,
+									"display_text": ct
+								})
 				var partial := str(reply.get("partial", ""))
 				var kept_files := []
 				var cut_notes := PackedStringArray()
@@ -620,7 +668,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 							cut_notes.append("Write failed for %s: %s" % [rel, wr.error])
 					for pe in pp.errors:
 						cut_notes.append(str(pe))
-				if not kept_files.is_empty():
+				if not kept_files.is_empty() or kept_interim > 0:
 					retry_streak = 1
 				else:
 					retry_streak += 1
@@ -653,18 +701,47 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		retry_streak = 0
 		var raw := str(reply.get("raw", ""))
 		var parsed := parse_reply(raw)
+		var reply_msgs := _reply_messages(reply)
+		var final_msg_count := 0
+		for rm in reply_msgs:
+			if str(rm.phase) != "commentary":
+				final_msg_count += 1
+		# Record EVERY message the model wrote in exact order (interim commentary
+		# plans + final answer) in both the model conversation and user chat.
+		if reply_msgs.is_empty():
+			append_chat(project_dir, {
+				"role": "assistant",
+				"step": step_count,
+				"item": selected_item,
+				"text": _summarize_assistant_step(parsed),
+				"display_text": _display_assistant_step(parsed)
+			})
+		else:
+			for rm in reply_msgs:
+				if str(rm.phase) == "commentary":
+					if parsed.message.is_empty():
+						last_message = str(rm.text)
+					append_chat(project_dir, {
+						"role": "assistant",
+						"step": step_count,
+						"item": selected_item,
+						"phase": "commentary",
+						"text": str(rm.text),
+						"display_text": str(rm.text)
+					})
+				else:
+					var mp := parsed if final_msg_count == 1 else parse_reply(str(rm.text))
+					if not mp.message.is_empty():
+						last_message = mp.message
+					append_chat(project_dir, {
+						"role": "assistant",
+						"step": step_count,
+						"item": selected_item,
+						"text": _summarize_assistant_step(mp),
+						"display_text": _display_assistant_step(mp)
+					})
 		if not parsed.message.is_empty():
 			last_message = parsed.message
-
-		# Record assistant's full step (prose/plan + written files + actions) for model
-		# memory, while keeping display_text free of raw ACTIONS JSON for the person.
-		append_chat(project_dir, {
-			"role": "assistant",
-			"step": step_count,
-			"item": selected_item,
-			"text": _summarize_assistant_step(parsed),
-			"display_text": _display_assistant_step(parsed)
-		})
 		if on_chat.is_valid(): on_chat.call()
 
 		var fb_lines := PackedStringArray()

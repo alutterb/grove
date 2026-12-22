@@ -12,6 +12,7 @@ const Model = preload("res://addons/grove/model.gd")
 const Studio = preload("res://addons/grove/studio.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const ChatGPTPlan = preload("res://addons/grove/chatgpt_plan.gd")
+const PlanProtocol = preload("res://addons/grove/plan_protocol.gd")
 
 var checks := 0
 var failures := 0
@@ -88,6 +89,7 @@ func _run() -> void:
 	await test_stop_cancellation_races_and_preview(host, tmp)
 	await test_public_lan_prefixes_blocked(host, tmp)
 	await test_exported_play_sandboxed_clipboard_filter(host, tmp)
+	await test_interim_messages_kept_in_chat_and_summary(host, tmp)
 	await test_model_and_studio_ui(tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -1752,6 +1754,128 @@ print(json.dumps({
 		_check(gr.ok and "EXPORT_GODOT_OK" in str(gr.output), "016 #3: real Godot game boots cleanly inside standalone Play-Sandboxed.sh (rc=%d)" % int(gr.exit_code))
 		_check(not _proc_exists_with_tag(wf_path), "016 #3: no wayland_filter.txt process left after real Godot exits Play-Sandboxed.sh")
 		Sandbox.stop_private_display(disp)
+
+# 018.msg: Astra writes its plan in an interim (phase=commentary) message before
+# its final answer in the same reply. Every message the model writes must be kept
+# in order in the conversation sent back, in the chat pane, on dropped retries,
+# and across the summary/compaction step.
+func test_interim_messages_kept_in_chat_and_summary(host: Node, tmp: String) -> void:
+	var make_sse := func(items: Array, incomplete: bool = false) -> Dictionary:
+		var sse := PlanProtocol.Completion.new()
+		var out_arr := []
+		for idx in items.size():
+			var it: Dictionary = items[idx]
+			var iid := "msg_%d" % idx
+			var added := {"type": "message", "id": iid}
+			if not str(it.get("phase", "")).is_empty():
+				added.phase = str(it.phase)
+			sse.line("data: " + JSON.stringify({"type": "response.output_item.added", "item": added}))
+			sse.line("")
+			sse.line("data: " + JSON.stringify({"type": "response.output_text.delta", "item_id": iid, "delta": str(it.text)}))
+			sse.line("")
+			var oit := {"type": "message", "id": iid, "content": [{"type": "output_text", "text": str(it.text)}]}
+			if not str(it.get("phase", "")).is_empty():
+				oit.phase = str(it.phase)
+			out_arr.append(oit)
+		if incomplete:
+			sse.line("data: " + JSON.stringify({"type": "response.incomplete", "response": {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": out_arr}}))
+			sse.line("")
+		else:
+			sse.line("data: " + JSON.stringify({"type": "response.completed", "response": {"status": "completed", "output": out_arr}}))
+			sse.line("")
+		return sse.finish()
+
+	# 1) PlanProtocol.Completion keeps raw clean AND preserves all messages in order.
+	var parsed_sse: Dictionary = make_sse.call([
+		{"phase": "commentary", "text": "PLAN-INTERIM-1: build abbey corridor and lantern keeper."},
+		{"phase": "commentary", "text": "PLAN-INTERIM-2: add candle flicker and slow footsteps."},
+		{"phase": "final_answer", "text": "Writing initial note.\n=== FILE: notes/plan.txt ===\nok\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"step1\"]]}\n=== END ACTIONS ==="}
+	])
+	_check("PLAN-INTERIM-1" not in str(parsed_sse.get("raw", "")) and "Writing initial note." in str(parsed_sse.get("raw", "")), "018: PlanProtocol.Completion keeps raw free of commentary for legacy JSON callers")
+	var pmsgs: Array = parsed_sse.get("messages", [])
+	_check(pmsgs.size() == 3 and str(pmsgs[0].text).begins_with("PLAN-INTERIM-1") and str(pmsgs[1].text).begins_with("PLAN-INTERIM-2") and str(pmsgs[2].text).begins_with("Writing initial note."), "018: PlanProtocol.Completion preserves all interim + final messages in exact order")
+
+	# 2) FreeMake.run_turn keeps all interim messages in conversation, chat UI, and across summary compaction.
+	var proj := tmp.path_join("interim_proj")
+	var ov := FreeMake.open_overlay(proj, "interim_ov")
+	var seen_prompts := []
+	var step_calls := {"n": 0}
+	var ask_fn := func(_s: String, p: String, _i: Array) -> Dictionary:
+		seen_prompts.append(p)
+		if "working summary" in p.to_lower():
+			# Summary step itself returns an interim message + final answer!
+			return make_sse.call([
+				{"phase": "commentary", "text": "SUMMARY-INTERIM: kept PLAN-INTERIM-1 and PLAN-INTERIM-2."},
+				{"phase": "final_answer", "text": "SUMMARY-FINAL: abbey plan and notes/plan.txt are in place."}
+			])
+		step_calls.n += 1
+		if step_calls.n == 1:
+			return parsed_sse
+		if step_calls.n == 2:
+			# Dropped/incomplete reply AFTER writing an interim message — interim message must still be kept!
+			return make_sse.call([
+				{"phase": "commentary", "text": "PLAN-BEFORE-DROP: keep lantern radius tight."},
+				{"phase": "final_answer", "text": "Starting file...\n=== FILE: notes/half.txt ===\ncut"}
+			], true)
+		if step_calls.n == 3:
+			return make_sse.call([
+				{"phase": "commentary", "text": "PLAN-STEP-3: verifying the corridor note. " + "detail ".repeat(80)},
+				{"phase": "final_answer", "text": "Step 3 done.\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"step3\"]]}\n=== END ACTIONS ==="}
+			])
+		return make_sse.call([
+			{"phase": "final_answer", "text": "All finished."}
+		])
+
+	var r := await FreeMake.run_turn(host, proj, ov, "Build the haunted abbey.", {
+		"ask": ask_fn,
+		"internet": false,
+		"skip_default_python": true,
+		"skip_auto_check": true,
+		"tools_summary": "godot (4.8)",
+		"max_context_chars": 950,
+		"wait_fn": func(_sec: int, _reason: String) -> bool: return true
+	})
+	_check(r.ok, "018: run_turn with interim messages + drop + summary succeeded: " + str(r.get("error", "")))
+	_check(seen_prompts.size() >= 4, "018: executed multi-step run with summary compaction (calls=%d)" % seen_prompts.size())
+	if seen_prompts.size() >= 2:
+		var p2 := str(seen_prompts[1])
+		var i1 := p2.find("PLAN-INTERIM-1")
+		var i2 := p2.find("PLAN-INTERIM-2")
+		var i3 := p2.find("Writing initial note.")
+		_check(i1 >= 0 and i2 > i1 and i3 > i2, "018: step 2 prompt keeps BOTH interim messages and final answer in exact order")
+	if seen_prompts.size() >= 3:
+		_check("PLAN-BEFORE-DROP" in str(seen_prompts[2]), "018: retry after incomplete reply preserves interim plan written before the drop")
+
+	var sum_prompt := ""
+	var post_sum_prompt := ""
+	for idx in seen_prompts.size():
+		if "working summary" in str(seen_prompts[idx]).to_lower():
+			sum_prompt = str(seen_prompts[idx])
+			if idx + 1 < seen_prompts.size():
+				post_sum_prompt = str(seen_prompts[idx + 1])
+			break
+	_check(not sum_prompt.is_empty() and "PLAN-INTERIM-1" in sum_prompt and "PLAN-INTERIM-2" in sum_prompt, "018: summary step receives the model's earlier interim plan messages")
+	_check("SUMMARY-INTERIM" in post_sum_prompt and "SUMMARY-FINAL" in post_sum_prompt and post_sum_prompt.find("SUMMARY-INTERIM") < post_sum_prompt.find("SUMMARY-FINAL"), "018: summary step keeps both interim and final summary messages in order for later steps")
+
+	# Check FreeBoard chat pane renders all kept messages (including summary interim+final) in order!
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	if fb != null:
+		var chat_shown: String = str(fb._chat_log.get_parsed_text())
+		var s1 := chat_shown.find("SUMMARY-INTERIM")
+		var s2 := chat_shown.find("SUMMARY-FINAL")
+		var s3 := chat_shown.find("PLAN-STEP-3")
+		var s4 := chat_shown.find("All finished.")
+		_check(s1 >= 0 and s2 > s1 and s3 > s2 and s4 > s3, "018: FreeBoard chat shows summary (interim+final) and subsequent interim+final messages in order")
+		_check("[Actions:" not in chat_shown, "018: FreeBoard chat still hides raw ACTIONS JSON")
+		fb.close_board()
+	studio.queue_free()
+	await process_frame
+	FreeMake.discard_overlay(ov)
 
 func test_model_and_studio_ui(tmp: String) -> void:
 	var mm := MockModel.new()

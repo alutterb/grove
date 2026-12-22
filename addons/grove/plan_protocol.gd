@@ -213,6 +213,10 @@ class Completion:
 	var _on_thinking:Callable
 	var _saw_thinking=false
 	var _commentary_id=""
+	var _commentary_ids={}
+	var _msg_order=[]
+	var _msg_by_id={}
+	var _completed_messages=[]
 	var _last_tool_id=""
 
 	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable()):
@@ -263,9 +267,17 @@ class Completion:
 				if not item is Dictionary or not item.get("type") is String:return false
 				item_id=item.get("id","")
 				# An interim message uses the same text events as the final answer.
-				if item.get("phase")=="commentary":
-					_commentary_id=item_id
-					if _saw_thinking and _on_thinking.is_valid():_on_thinking.call("\n")
+				if item.type=="message":
+					var phase:String=item.get("phase","") if item.get("phase") is String else ""
+					if phase=="commentary":
+						_commentary_id=item_id
+						if item_id: _commentary_ids[item_id]=true
+						if _saw_thinking and _on_thinking.is_valid():_on_thinking.call("\n")
+					else:
+						_commentary_id=""
+					var rec={"id":item_id,"phase":phase,"parts":PackedStringArray()}
+					_msg_order.append(rec)
+					if item_id: _msg_by_id[item_id]=rec
 				if item.type.ends_with("_call"):
 					tool=item.get("name",item.type.trim_suffix("_call"))
 			"response.web_search_call.in_progress","response.web_search_call.searching":tool="web_search"
@@ -274,9 +286,22 @@ class Completion:
 			"response.reasoning_summary_text.delta","response.reasoning_text.delta","response.output_text.delta":
 				if _done or not data.get("delta") is String:return false
 				if not data.delta:return true
-				if data.type=="response.output_text.delta" and (not item_id or item_id!=_commentary_id):
-					_parts.append(data.delta)
-					if _on_delta.is_valid():_on_delta.call(data.delta)
+				if data.type=="response.output_text.delta":
+					var is_comm:bool=(not item_id.is_empty() and (_commentary_ids.has(item_id) or item_id==_commentary_id))
+					if not item_id.is_empty() and _msg_by_id.has(item_id):
+						_msg_by_id[item_id].parts.append(data.delta)
+					elif not _msg_order.is_empty() and (_msg_order[-1].phase=="commentary")==is_comm and (item_id.is_empty() or _msg_order[-1].id==item_id):
+						_msg_order[-1].parts.append(data.delta)
+					else:
+						var mrec={"id":item_id,"phase":"commentary" if is_comm else "","parts":PackedStringArray([data.delta])}
+						_msg_order.append(mrec)
+						if not item_id.is_empty(): _msg_by_id[item_id]=mrec
+					if not is_comm:
+						_parts.append(data.delta)
+						if _on_delta.is_valid():_on_delta.call(data.delta)
+					else:
+						_saw_thinking=true
+						if _on_thinking.is_valid():_on_thinking.call(data.delta)
 				else:
 					_saw_thinking=true
 					if _on_thinking.is_valid():_on_thinking.call(data.delta)
@@ -294,17 +319,33 @@ class Completion:
 						if reason is String and reason.is_valid_identifier():_issue+=" ("+reason.left(100)+")"
 				if not _incomplete and (response.get("status")!="completed" or response.get("error")):return false
 				var full=""
+				var msgs=[]
 				if response.get("output") is Array:
 					for item in response.output:
 						if not item is Dictionary or item.get("type")!="message":continue
-						if item.get("phase")=="commentary":continue
+						var phase:String=item.get("phase","") if item.get("phase") is String else ""
+						if phase=="commentary":
+							if item.get("content") is Array:
+								var ctext=""
+								for part in item.content:
+									if part is Dictionary and part.get("type")=="output_text" and part.get("text") is String:
+										ctext+=part.text
+								if not ctext.strip_edges().is_empty():
+									msgs.append({"phase":"commentary","text":ctext.strip_edges()})
+							continue
 						if not item.get("content") is Array:return false
+						var mtext=""
 						for part in item.content:
 							if not part is Dictionary or part.get("type")!="output_text" or not part.get("text") is String:return false
-							full+=part.text
+							mtext+=part.text
+						if not mtext.strip_edges().is_empty():
+							msgs.append({"phase":phase,"text":mtext.strip_edges()})
+						full+=mtext
 				if full:
 					if _parts and "".join(_parts)!=full:return false
 					_parts=PackedStringArray([full])
+				if not msgs.is_empty():
+					_completed_messages=msgs
 				_done=true
 		# A tool can send both an output item and progress events for the same call.
 		# Show its name once. Arguments and results never enter the proposal.
@@ -313,16 +354,37 @@ class Completion:
 			_on_thinking.call("\nTool · "+tool.left(80).replace("_"," ")+"\n")
 		return true
 
+	func _ordered_messages()->Array:
+		if not _completed_messages.is_empty():
+			return _completed_messages.duplicate(true)
+		var out=[]
+		for rec in _msg_order:
+			var t="".join(rec.parts).strip_edges()
+			if not t.is_empty():
+				out.append({"phase":rec.phase,"text":t})
+		return out
+
 	func finish()->Dictionary:
 		line("")
-		if _incomplete:return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",{"partial":"".join(_parts)})
+		var msgs=_ordered_messages()
+		if _incomplete:
+			var inc_extra={"partial":"".join(_parts)}
+			if not msgs.is_empty(): inc_extra.messages=msgs
+			return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",inc_extra)
 		if _issue:
 			if _refusal:return {"error":_issue}
-			var extra={"partial":"".join(_parts)} if not _parts.is_empty() else {}
+			var extra={}
+			if not _parts.is_empty(): extra.partial="".join(_parts)
+			if not msgs.is_empty(): extra.messages=msgs
 			if _code.to_lower() in ["server_error","rate_limit_exceeded"]:return Store.retry_issue(_issue,extra)
 			return {"error":_issue}.merged(extra)
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()
 		# A game draft keeps the edits a reply finished before ChatGPT ended it.
-		if not _done or not text:return Store.retry_issue("ChatGPT stopped before finishing the reply.",{"partial":text})
-		return {"raw":text}
+		if not _done or not text:
+			var cut_extra={"partial":text}
+			if not msgs.is_empty(): cut_extra.messages=msgs
+			return Store.retry_issue("ChatGPT stopped before finishing the reply.",cut_extra)
+		var res={"raw":text}
+		if not msgs.is_empty(): res.messages=msgs
+		return res

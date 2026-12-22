@@ -119,7 +119,9 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
-			return Store.retry_issue(msg,{"partial":ended.partial})
+			var drop_extra={"partial":ended.partial}
+			if ended.has("messages"): drop_extra.messages=ended.messages
+			return Store.retry_issue(msg,drop_extra)
 		if status==429 or Feedback.is_transient_error(status,reply[0]):
 			return Store.retry_issue(msg,{"http_status":status})
 		return {"error":msg,"http_status":status}
