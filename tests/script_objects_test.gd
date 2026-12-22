@@ -9,6 +9,7 @@ const Simulation = preload("res://runtime/simulation.gd")
 const Migration = preload("res://runtime/migration.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
+const Graph = preload("res://addons/grove/graph.gd")
 
 var checks = 0
 var failures = 0
@@ -36,6 +37,7 @@ func run():
 	saves()
 	damaged()
 	residents()
+	witnesses()
 	floors()
 	revisions()
 	routes()
@@ -80,7 +82,11 @@ func words():
 		for table in ["actors","enemies","props"]: check([table, "door"] in program.refs, "%s is a use of the thing it names" % call)
 		check((["zones", "cave"] in program.refs) == (name in ["move","spawn"]), "%s is a use of its zone" % call)
 		check(Parse.summary(Parse.parse("func %s(a):\n\tpass\non key \"1\":\n\t%s(1)" % [name, name])).changes.is_empty(), "A script's own %s changes nothing" % name)
+	check("hidden or defeated" in Parse.GUIDE, "The guide says what can be copied")
 	check(["enemies", "wolf"] in Parse.parse("on start:\n\thide(\"enemies.wolf\")").refs, "An ID with its table is a use too")
+	var w = valley()
+	w.scripts = {"probe":{"name":"Probe","source":"on start:\n\thide(\"wolf\")\n\tmove(\"door\", \"cave\", 1, 1)"}}
+	for use in [["enemies","wolf"],["props","door"],["zones","cave"]]: check("scripts.probe.source" in Graph.references(w, use[0], use[1]), "The script is listed where %s is used" % use[1])
 
 func reads():
 	var w = valley()
@@ -146,6 +152,8 @@ on start:
 	check(kept(state).seen == [["main",3.0,4.0], ["main",8.0,8.0], 5.0, 20.0, 30.0, false, 100.0, 40.0, 100.0, ["cave",0.0,0.0]], "Every function works on a copy, and its health is its own · " + str(kept(state).seen))
 	check(state.world.enemies[ids[0]].name == "Wolf" and state.world.enemies[ids[0]].color == "#101010" and state.world.enemies[ids[1]].yaw == 45, "A copy looks like its original did")
 	check(state.attack(ids[0],5) == "" and state.data.enemy_hp[ids[0]] == 15, "The player can fight a copy")
+	state = play("var made = []\non start:\n\thide(\"ilo\")\n\tdamage(\"wolf\", 999)\n\tmade = [spawn(\"ilo\", \"main\", 1, 1), spawn(\"wolf\", \"main\", 2, 2)]")
+	check(state.talk_to("ilo") != "" and state.talk_to(kept(state).made[0]) == "" and state.data.dead.has("wolf") and state.data.enemy_hp[kept(state).made[1]] == 30 and state.attack(kept(state).made[1],5) == "", "A copy of a hidden character shows, and one of a defeated enemy is alive · " + state.script_error)
 
 func defeats():
 	var w = valley()
@@ -197,7 +205,7 @@ func undo():
 	var before = state.data.duplicate(true)
 	var world = state.world.duplicate(true)
 	state.run_scripts([["key","1"]])
-	check(state.script_error.contains("divides by zero") and state.data == before and state.world == world, "A stopped handler leaves everything as it was")
+	check(state.script_error.contains("divides by zero") and state.data == before and state.world == world and state.scripts.touched.is_empty(), "A stopped handler leaves everything as it was, with nothing to redraw")
 	state = play(BUSY)
 	var first = state.data
 	world = state.world.duplicate(true)
@@ -282,8 +290,9 @@ func residents():
 	var w = valley()
 	w.simulation = {"start":600,"rate":1.0}
 	w.actors.ilo.patrol = [[2,4],[8,4]]
+	w.actors.mia = {"name":"Mia","zone":"main","pos":[20,20],"patrol":[[20,20],[20,40]]}
 	w.actors.guard = {"name":"Guard","zone":"main","pos":[-5,5],"schedule":[{"at":0,"zone":"main","pos":[-5,30],"activity":"Post"}],"mind":{"trust":0,"witnesses":{"saw":{"on":"talk","target":"ilo","delta":1}}}}
-	var state = play("var seen = []\nvar twin = \"\"\non key \"1\":\n\tseen = [where(\"ilo\"), where(\"guard\")]\n\tmove(\"ilo\", \"cave\", 3, 3)\n\ttwin = spawn(\"guard\", \"main\", 0, 8)\non key \"2\":\n\thide(\"guard\")\non key \"3\":\n\tshow(\"guard\")", w)
+	var state = play("var seen = []\nvar twin = \"\"\non key \"1\":\n\tseen = [where(\"ilo\"), where(\"guard\")]\n\tmove(\"ilo\", \"cave\", 3, 3)\n\ttwin = spawn(\"guard\", \"main\", 0, 8)\non key \"2\":\n\thide(\"guard\")\n\thide(\"mia\")\non key \"3\":\n\tshow(\"guard\")\n\tshow(\"mia\")\non key \"4\":\n\tmove(\"ilo\", \"main\", -6, 0)", w)
 	var sim = Simulation.new()
 	sim.setup(state)
 	var far = Vector2(40,40)
@@ -302,11 +311,25 @@ func residents():
 	state.run_scripts([["key","3"]])
 	check(state.data.sim.actors.guard.pos != was and state.talk_to("guard") == "" and state._valid_data(state.data), "A hidden person keeps their routine")
 	var again = Simulation.new()
-	state.run_scripts([["key","2"]])
+	state.run_scripts([["key","2"],["key","4"]])
 	again.setup(state)
 	state.run_scripts([["key","3"]])
+	var mia = state.data.sim.actors.mia.pos
+	for i in 60: again.tick(0.1, state.world.actors, far)
+	check(state.data.sim.actors.mia.pos != mia, "Loading while they are hidden does not end their route · %s, before %s" % [state.data.sim.actors.mia, mia])
 	for i in 300: again.tick(0.1, state.world.actors, far)
+	check(state.data.sim.actors.ilo.pos == [-6.0,0.0], "Nor does it send someone a script placed back to their route · " + str(state.data.sim.actors.ilo))
 	check(state.data.sim.actors.guard.pos == [-5.0,30.0], "Loading while they are hidden does not lose their home · " + str(state.data.sim.actors.guard))
+
+# Whoever stands near sees a script defeat an enemy where it is by then.
+func witnesses():
+	for at in [["near",3,5,true],["far away",9,9,false]]:
+		var w = valley()
+		w.simulation = {"start":600,"rate":1.0}
+		w.actors.ilo.mind = {"radius":3,"witnesses":{"fall":{"on":"defeat","target":"wolf","change":1}}}
+		var state = play("on key \"1\":\n\tmove(\"wolf\", \"main\", %d, %d)\n\tdamage(\"wolf\", 999)" % [at[1],at[2]], w)
+		state.run_scripts([["key","1"]])
+		check(state.data.dead.has("wolf") and state.data.memories.ilo.seen.has("fall") == at[3], "An enemy defeated %s · %s%s" % [at[0], state.script_error, state.data.memories])
 
 # A walkable floor a script hides, moves or copies changes which heights a
 # save may hold.

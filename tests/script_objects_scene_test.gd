@@ -3,6 +3,8 @@ extends SceneTree
 ## game: in an ordinary zone, a streamed one, a world of pages and a simulated
 ## one, and after leaving, saving, loading and restarting.
 const Game = preload("res://runtime/game.gd")
+const Exchange = preload("res://runtime/exchange.gd")
+const Residents = preload("res://runtime/residents.gd")
 const State = preload("res://runtime/state.gd")
 const Objects = preload("res://runtime/script_objects.gd")
 const Store = preload("res://addons/grove/workspace.gd")
@@ -25,11 +27,14 @@ func run():
 	await returns()
 	await walks()
 	await fights()
+	await loot()
+	await whereabouts()
 	await streams()
 	await pages()
 	await textures()
 	await residents()
 	await ways()
+	await uses()
 	var folder = ProjectSettings.globalize_path("user://")
 	for name in DirAccess.get_directories_at(folder):
 		if not name.begins_with(path.get_file()): continue
@@ -186,10 +191,10 @@ func stroll(source:String) -> Dictionary:
 	g.free()
 	return result
 
-# The companion every game asks for, a step on every tick.
+# The companion from docs/SCRIPTS.md, a step on every tick.
 func walks():
 	var alone = await stroll("on key \"1\":\n\tpass")
-	var with = await stroll("on tick:\n\tvar me = where(\"ilo\")\n\tvar you = where(\"player\")\n\tvar x = you[1] - me[1]\n\tvar z = you[2] - me[2]\n\tvar far = max(abs(x), abs(z))\n\tif far > 2:\n\t\tmove(\"ilo\", you[0], me[1] + x / far * 4 * dt(), me[2] + z / far * 4 * dt())")
+	var with = await stroll(FileAccess.get_file_as_string("res://docs/SCRIPTS.md").get_slice("```text\n", 2).get_slice("```", 0))
 	check(alone.walked > 5 and with.gap < 3.2 and with.wrong == "", "A companion keeps up with the player · " + str(with))
 	check(with.longest < 0.2, "It walks there and does not jump · " + str(with.longest))
 	check(absf(with.walked - alone.walked) < 0.2, "It does not slow the player down · %s, alone %s" % [with, alone])
@@ -201,17 +206,26 @@ func fights():
 	var w = valley()
 	w.enemies.wolf.range = 30
 	w.props.erase("door")
-	var g = await boot(w, "var seen = []\nvar pup = \"\"\non tick:\n\tseen = where(\"wolf\")\non key \"1\":\n\tmove(\"wolf\", \"main\", -6, 7)\non key \"2\":\n\thide(\"wolf\")\non key \"3\":\n\tshow(\"wolf\")\non enter cave:\n\tpup = spawn(\"wolf\", \"cave\", 3, 3)\non defeat wolf:\n\tsay(\"One less\")")
+	w.actors.ilo.patrol = [[-4,-6],[-4,4]]
+	var g = await boot(w, "var seen = []\nvar friend = []\nvar pup = \"\"\non tick:\n\tseen = where(\"wolf\")\n\tfriend = where(\"ilo\")\non key \"1\":\n\tmove(\"wolf\", \"main\", -6, 7)\non key \"2\":\n\thide(\"wolf\")\non key \"3\":\n\tshow(\"wolf\")\non key \"4\":\n\tset_color(\"wolf\", \"#00ff00\")\non enter cave:\n\tpup = spawn(\"wolf\", \"cave\", 3, 3)\non defeat wolf:\n\tsay(\"One less\")")
 	for i in 60: await physics_frame
 	var wolf = g.enemies.wolf
 	var seen = g.state.data.scripts.probe.seen
 	check(wolf.position.distance_to(Vector3(8,0,-8)) > 0.5 and Vector2(seen[1],seen[2]).distance_to(Vector2(wolf.position.x,wolf.position.z)) < 0.2, "where follows a hunting enemy · %s %s" % [seen, wolf.position])
+	for i in 60: await physics_frame
+	var friend = g.state.data.scripts.probe.friend
+	check(friend[2] < 3.8 and Vector2(friend[1],friend[2]).distance_to(Vector2(g.actors.ilo.position.x,g.actors.ilo.position.z)) < 0.2, "And a walking character · %s %s" % [friend, g.actors.ilo.position])
 	await press(g, KEY_1)
 	check(is_same(wolf, g.enemies.wolf) and wolf.position.distance_to(Vector3(-6,0,7)) < 0.3, "A script puts it somewhere else")
 	for i in 60: await physics_frame
 	var near = wolf.position.distance_to(g.player.position)
 	check(near < 5, "It hunts on from there · " + str(near))
 	var at = wolf.position
+	var pose = [wolf.transform, wolf.get_meta("cooldown")]
+	g.state.run_scripts([["key","4"]])
+	g._after_scripts()
+	wolf = g.enemies.wolf
+	check(absf(pose[0].basis.get_euler().y) > 0.2 and pose == [wolf.transform, wolf.get_meta("cooldown")], "A new color leaves it facing the player where it is · %s %s" % [pose, wolf.transform])
 	await press(g, KEY_2)
 	for i in 30: await physics_frame
 	await press(g, KEY_3)
@@ -220,14 +234,69 @@ func fights():
 	g.interact_id("gate")
 	for i in 3: await physics_frame
 	check(g.state.data.zone == "cave" and g.enemies.size() == 1 and g.state.data.scripts.probe.pup != "", "An enemy appears when the zone is entered · " + str(g.enemies.keys()))
+	check(g.state.data.scripts.probe.friend == ["main",-4.0,4.0], "Someone who walks a route begins it again when the player returns, and where says so · " + str(g.state.data.scripts.probe.friend))
 	g.state.data.enemy_hp[g.state.data.scripts.probe.pup] = 1
 	g._land_attack(g.state.data.scripts.probe.pup, 5)
 	for i in 3: await physics_frame
 	check(g.enemies.is_empty() and "One less" in g.hud.message and g.state.data.inventory == {"pelt":1}, "The player defeats it like any other · " + g.hud.message)
 	g.free()
 
+# Loot: a hidden pickup is the pattern for one that appears where an enemy fell.
+func loot():
+	var w = valley()
+	w.items.gem = {"name":"Gem","kind":"misc"}
+	w.props.gem = {"name":"Gem","zone":"main","kind":"pickup","item":"gem","pos":[30,30]}
+	var g = await boot(w, "var drop = \"\"\non start:\n\thide(\"gem\")\non key \"1\":\n\tmove(\"wolf\", \"main\", 2, 5)\n\tdamage(\"wolf\", 999)\non defeat wolf:\n\tvar at = where(\"wolf\")\n\tdrop = spawn(\"gem\", at[0], at[1], at[2])")
+	await press(g, KEY_1)
+	var drop = g.state.data.scripts.probe.drop
+	check(wrong(g).is_empty() and g.props.has(drop) and g.props[drop].position.distance_to(Vector3(2,0,5)) < 0.1, "Loot appears where the enemy fell · %s %s" % [drop, wrong(g)])
+	g.player.position = Vector3(2,0,6)
+	g.interact_id(drop)
+	for i in 3: await physics_frame
+	check(g.state.data.inventory.get("gem") == 1 and not g.props.has(drop) and wrong(g).is_empty(), "The player takes it · %s" % g.state.data.inventory)
+	check(g.quicksave(path + ".loot") == "" and g.quickload(path + ".loot") == "" and not g.props.has(drop) and g.state.data.inventory.get("gem") == 1, "And has it after loading")
+	g.free()
+
 # Streaming loads what is near. What a script touched stays loaded while the
 # player is in the zone, wherever it is, and is never loaded where it was.
+# Every part of the game that asks where something is gets the session's
+# answer: while it is there, hidden, shown again, in another zone and back.
+func whereabouts():
+	for streaming in [false, true]:
+		var w = valley()
+		w.simulation = {"start":600,"rate":1.0,"navigation":true}
+		if streaming: w.simulation.merge({"extent":64,"streaming":{"enabled":true,"size":8,"radius":1,"prefetch":1,"budget":4}})
+		w.actors.ilo.mind = {"radius":40,"witnesses":{"knock":{"on":"interact","target":"sign","change":5}}}
+		w.items.coin = {"name":"Coin","kind":"misc"}
+		var stall = {"recipes":{"pelt":{"count":1,"ingredients":{"coin":1}}}}
+		w.exchange = {"stations":{"props.door":stall,"actors.ilo":stall}}
+		var each = "\tfor id in [\"door\", \"ilo\", \"wolf\", \"gate\"]:\n\t\t"
+		var g = await boot(w, "on key \"1\":\n" + each + "hide(id)\non key \"2\":\n" + each + "show(id)\non key \"3\":\n" + each + "move(id, \"cave\", 3, 3)\non key \"4\":\n" + each + "move(id, \"main\", 2, 4)")
+		var s = g.state
+		var asks = {
+			"using": func(): return s.interact("door") == "",
+			"talking": func(): return s.talk_to("ilo") == "",
+			"fighting": func(): return s.attack("wolf", 1) == "",
+			"trading at an object": func(): return Exchange._access(s, "props", "door") == "",
+			"trading with a character": func(): return Exchange._access(s, "actors", "ilo") == "",
+			"witnessing": func():
+				s.data.memories.ilo.seen = {}
+				Residents.observe(s, [["interact","sign"]], "main", [0,0])
+				return s.data.memories.ilo.seen.has("knock"),
+			"ways to another zone": func(): return g._routes().has("cave"),
+		}
+		for thing in [["props","door","interact"],["actors","ilo","talk"],["enemies","wolf","defeat"],["props","gate","interact"]]:
+			asks["drawing " + thing[1]] = func(): return g.get(thing[0]).has(thing[1])
+			asks["pointing to " + thing[1]] = func(): return g._route({"on":thing[2],"target":thing[1]}, g._routes()) == {"table":thing[0],"id":thing[1]}
+		if streaming: asks["loading"] = func():
+			g.stream._reconcile_actors(g, {"ilo":true})
+			return g.actors.has("ilo") or g.stream._incoming.has("ilo")
+		for step in [["there",0,true],["hidden",KEY_1,false],["shown",KEY_2,true],["in the cave",KEY_3,false],["back",KEY_4,true]]:
+			if step[1]: await press(g, step[1])
+			for i in 20: await physics_frame
+			for ask in asks: check(asks[ask].call() == step[2], "%s, %s%s · %s" % [ask, step[0], ", streamed" if streaming else "", s.script_error])
+		g.free()
+
 func streams():
 	var w = valley()
 	w.simulation = {"start":600,"rate":1.0,"navigation":true,"extent":64,"streaming":{"enabled":true,"size":8,"radius":1,"prefetch":1,"budget":4}}
@@ -259,13 +328,15 @@ func streams():
 func pages():
 	var w = valley()
 	w.partition = {"size":16,"cache":1,"prefetch":0}
-	w.props.door.text = "It is heavy."
-	w.props.crate = {"name":"Crate","zone":"cave","kind":"crate","pos":[4,4],"text":"Full of nails.","finish":{"pattern":"copper","seed":4}}
-	var g = await boot(w, HANDS + "on key \"b\":\n\tset_color(\"crate\", \"#0000ff\")\n\tmade += [spawn(\"crate\", \"main\", 2, 2)]")
+	w.props.door.merge({"text":"It is heavy.","hp":250})
+	w.props.crate = {"name":"Crate","zone":"cave","kind":"crate","pos":[4,4],"text":"Full of nails.","hp":70,"finish":{"pattern":"copper","seed":4}}
+	var g = await boot(w, HANDS + "var seen = []\non key \"n\":\n\tseen = [health(\"door\"), health(\"crate\")]\non key \"b\":\n\tset_color(\"crate\", \"#0000ff\")\n\tmade += [spawn(\"crate\", \"main\", 2, 2)]")
 	check(g.partition_stats().enabled, "The world is made of pages")
 	for key in [KEY_3, KEY_4, KEY_5]: await press(g, key)
 	for i in 30: await physics_frame
 	var twin = g.state.data.scripts.probe.made[0]
+	await press(g, KEY_N)
+	check(g.props.has("door") and not g.props.has("crate") and g.state.data.scripts.probe.seen == [250.0,70.0], "health reads a loaded and an unloaded object · " + str(g.state.data.scripts.probe.seen))
 	check(wrong(g).is_empty() and g.state.world.props[twin].text == "It is heavy." and g.state.world.props.door.text == "It is heavy." and g.state.world.props.door.color == "#ff0000", "A changed object and a copy keep their full record · " + g.partition_error + str(wrong(g)))
 	await press(g, KEY_1)
 	check(wrong(g).is_empty() and not g.state.world.props.door.has("text"), "An unloaded object lets its full record go")
@@ -274,6 +345,8 @@ func pages():
 	check(wrong(g).is_empty() and g.state.world.props[crate].text == "Full of nails." and g.state.world.props[crate].finish.tint == "#0000ff", "A copy from another zone loads its page · " + g.partition_error)
 	await press(g, KEY_9)
 	check(wrong(g).is_empty() and g.props.has("crate") and g.partition_error == "" and g.state.world.props.crate.finish.tint == "#0000ff", "So does a changed object there · " + g.partition_error + str(wrong(g)))
+	await press(g, KEY_N)
+	check(not g.props.has("door") and g.props.has("crate") and g.state.data.scripts.probe.seen == [250.0,70.0], "And the same once the other one is loaded · " + str(g.state.data.scripts.probe.seen))
 	check(g.quicksave(path + ".page") == "" and g.quickload(path + ".page") == "" and wrong(g).is_empty(), "Save and load · " + g.partition_error)
 	for key in [KEY_M, KEY_5]: await press(g, key)
 	var later = g.state.data.scripts.probe.made[-3]
@@ -344,12 +417,38 @@ func ways():
 	w.actors.ilo.pos = [2,-10]
 	w.actors.ilo.schedule = [{"at":0,"zone":"main","pos":[10,4],"activity":"Out"}]
 	w.enemies.wolf = {"name":"Wolf","zone":"main","pos":[-2,-8],"hp":30,"range":40,"tactics":{"style":"rush","memory":60}}
-	var g = await boot(w, "on key \"1\":\n\tmove(\"door\", \"main\", 0, -2)\non key \"2\":\n\thide(\"door\")")
+	for leave in ["", "\n\tmove_to(\"cave\", 0, 0)"]:
+		var g = await boot(w, "on key \"1\":\n\tmove(\"door\", \"main\", 0, -2)\non key \"2\":\n\thide(\"door\")" + leave)
+		await press(g, KEY_1)
+		for i in 480: await physics_frame
+		check(g.enemies.wolf.position.z < -2 and g.state.data.sim.actors.ilo.pos[1] < -2, "Nobody passes the closed door · %s %s" % [g.enemies.wolf.position, g.state.data.sim.actors.ilo.pos])
+		check(g.quicksave(path + ".way") == "", "Save behind the closed door")
+		await press(g, KEY_2)
+		for i in 480: await physics_frame
+		check((leave or g.enemies.wolf.position.z > -2) and g.state.data.sim.actors.ilo.pos[1] > -2, "The open door lets them out%s · %s %s" % [", also once the player has left" if leave else "", g.enemies.keys(), g.state.data.sim.actors.ilo.pos])
+		check(g.quickload(path + ".way") == "" and wrong(g).is_empty(), "Load it")
+		for i in 480: await physics_frame
+		check(g.enemies.wolf.position.z < -2 and g.state.data.sim.actors.ilo.pos[1] < -2, "The door is closed again after loading · %s %s" % [g.enemies.wolf.position, g.state.data.sim.actors.ilo.pos])
+		g.free()
+
+# A thing with nothing to say answers E when a script listens for it, and so
+# does its copy. The goal marker follows what a script moves on a tick.
+func uses():
+	var w = valley()
+	w.props = {"gate":w.props.gate,"back":w.props.back,"lever":{"name":"Lever","zone":"main","kind":"box","pos":[0,3.2]},"post":{"name":"Post","zone":"main","kind":"box","pos":[9,9]}}
+	w.goals = {"see":{"name":"See","steps":[{"on":"interact","target":"post","label":"Look at the post"}]}}
+	w.spawn = [0,5]
+	var g = await boot(w, "var pulls = 0\nvar wish = \"\"\non use lever:\n\tpulls += 1\non key \"1\":\n\thide(\"lever\")\n\tspawn(\"lever\", \"main\", 0, 3.2)\n\twish = \"hide\"\non key \"2\":\n\twish = \"move\"\non tick:\n\tif wish == \"hide\":\n\t\thide(\"post\")\n\tif wish == \"move\":\n\t\tshow(\"post\")\n\t\tmove(\"post\", \"cave\", 3, 3)\n\twish = \"\"")
+	for i in 3: await physics_frame
+	await press(g, KEY_E)
+	check(g.state.data.scripts.probe.pulls == 1, "E uses a plain object a script listens for · " + str(g.target_id))
+	check(g._waypoint == {"table":"props","id":"post"}, "The marker starts on the post · " + str(g._waypoint))
 	await press(g, KEY_1)
-	var inside = func(): return [g.enemies.wolf.position.z < -2, g.state.data.sim.actors.ilo.pos[1] < -2]
-	for i in 480: await physics_frame
-	check(inside.call() == [true,true], "Nobody passes the closed door · %s %s" % [g.enemies.wolf.position, g.state.data.sim.actors.ilo.pos])
+	for i in 6: await physics_frame
+	check(g._waypoint.is_empty(), "The marker leaves a hidden object · " + str(g._waypoint))
+	await press(g, KEY_E)
+	check(g.state.data.scripts.probe.pulls == 2, "E uses the copy · " + str(g.target_id))
 	await press(g, KEY_2)
-	for i in 480: await physics_frame
-	check(inside.call() == [false,false], "The open door lets them out · %s %s" % [g.enemies.wolf.position, g.state.data.sim.actors.ilo.pos])
+	for i in 6: await physics_frame
+	check(g._waypoint == {"table":"props","id":"gate"}, "The marker points the way to its new zone · " + str(g._waypoint))
 	g.free()

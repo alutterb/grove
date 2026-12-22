@@ -92,7 +92,9 @@ These functions take the ID of any object, character or enemy. If two tables sha
 | `damage(id, n)`, `heal(id, n)` | Changes its health, between 0 and full |
 | `spawn(id, zone_id, x, z)` | Puts a copy at a point in a zone and returns the copy's own ID, which works in every function here |
 
-Full health is the record's `hp`. Without one it is 40 for an enemy and 100 for an object or a character. An enemy at 0 is defeated as if the player had struck the last blow: it drops its items and `on defeat` runs. An object or a character at 0 stays where it is, so a script decides what that means.
+Only `where`, `health` and `spawn` return a value. Full health is the record's `hp`. Without one it is 40 for an enemy and 100 for an object or a character. An enemy at 0 is defeated as if the player had struck the last blow: it drops its items and `on defeat` runs. Healing does not bring it back. An object or a character at 0 stays where it is, so a script decides what that means.
+
+A copy is visible and has full health, even when the original is hidden or defeated. A script can hide one enemy at the start and copy it for every wave, or hide a pickup and copy it where an enemy falls.
 
 `on use`, `on talk` and `on defeat` name the original and run for its copies as well. A goal counts only the original. A copy of a character has no patrol, schedule or memory, and a copy of an object has no [component](COMPONENTS.md) or trading station.
 
