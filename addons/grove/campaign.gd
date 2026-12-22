@@ -208,9 +208,12 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 	var error=scope(plan,focus,role)
 	return {"error":error} if error else plan
 
-# Commands from a model are its reply, not the author's lines. Say who wrote a
-# line Grove can't use.
+# Commands from a model are its reply, not the author's lines. Show a question
+# instead of compiling it, and say who wrote a line Grove can't use.
 static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionary:
+	for line in lines:
+		if line.strip_edges().ends_with("?"):
+			return Feedback.question(line.strip_edges())
 	var plan=English.plan("\n".join(lines),w,focus)
 	if Feedback.Store.is_person(plan): return plan
 	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands.\n"+plan.error}

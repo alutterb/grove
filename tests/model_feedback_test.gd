@@ -253,10 +253,10 @@ func person_problems():
 	bot.answers=[{"ops":[ITEM],"next":"More"},"Which sign?",{"ops":[FIX]}]
 	result=await Draft.extend("Plant",w,{},bot,"",{})
 	check(result.plan.ops==[ITEM] and "Which sign?" in str(result.notes) and bot.answers.size()==1,"A later question keeps the edits")
-	bot.answers=[{"commands":["Build a 10 by 8 gallery room named Hall at (0, -8).","Where?"]},{"commands":[]},{"commands":[]}]
+	bot.answers=[{"commands":["Build a 10 by 8 gallery room named Hall at (0, -8).","Where?"]},{"commands":[]}]
 	var review={}
 	var plan=await bot.request("@structures Build a gallery.",w,{},"auto","",review)
-	check(plan.get("ops",[]).size()==1 and "Where?" in bot.prompts[-1] and bot.answers.size()==1,"Keep valid commands and correct a question among them")
+	check(plan.get("ops",[]).size()==1 and "Where?" in str(review.notes) and bot.answers.size()==1,"Keep valid commands beside a question")
 	bot.answers=[{"text":"Hello"},{"text":"Never"}]
 	var team=await Brief.team("@writing props.sign: Say hello.",w,{},bot)
 	check(team.has("error") and bot.answers.size()==1,"A task that already matches stops at the person")
