@@ -149,7 +149,8 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var lookup_text = initial_lookup_text
 	var awaiting_lookup = not lookup_text.is_empty()
 	var cfg = Model._config("general")
-	var eyes = Eyes.new(model,draft,model_id,live_preview,notify,cancelled)
+	var call_ctx:Dictionary = request.get("_call",{})
+	var eyes = Eyes.new(model,draft,model_id,live_preview,notify,cancelled,call_ctx.get("on_visual",Callable()),call_ctx)
 	eyes.revision_note = str(request.get("note",""))
 	var play = Graph.Playable.world(draft)
 	for item in Graph.Playable.ignored(draft,play) + Model.Feedback._script_issues(play): reported[item.key + "\n" + item.message] = true
@@ -176,6 +177,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			if operations and request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
 			progress+=feedback+"\n"
 		var review = request.duplicate() if not operations else {}
+		if not call_ctx.is_empty(): review._call = call_ctx
 		review.streak = streak
 		review.reported = reported
 		review.owed = owed
@@ -230,7 +232,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			awaiting_lookup = true
 			if ans.repeated:
 				streak += 1
-				if not await Model.Feedback.wait_retry(model,Model.Feedback.retry_delay(streak - 1),"Repeated the same lookup with no changes."):
+				if not await Model.Feedback.wait_retry(model,Model.Feedback.retry_delay(streak - 1),"Repeated the same lookup with no changes.",call_ctx):
 					if operations: repairs.append("Cancelled after reply %d. Grove kept the completed replies."%replies)
 					break
 			else:
