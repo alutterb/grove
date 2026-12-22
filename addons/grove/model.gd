@@ -734,6 +734,8 @@ static func _envelope(doc:Dictionary,role:String,scope:Dictionary={},w:Dictionar
 	return known
 
 static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
+	if focus and w.get(focus.get("table",""),{}).has(focus.get("id","")):
+		focus = focus.merged({"record":w[focus.table][focus.id]},true)
 	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}
 	# These roles reply with changed fields, so an empty object has no edits.
 	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}

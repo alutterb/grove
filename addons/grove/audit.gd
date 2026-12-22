@@ -54,29 +54,28 @@ static func parse(w:Dictionary,text:String)->Dictionary:
 	if not m: return _error(GUIDE)
 	var scope=m.get_string(1).to_lower()
 	if not scope: scope="campaign"
-	var label=m.get_string(2).strip_edges().trim_prefix('"').trim_suffix('"').to_lower()
+	var label=m.get_string(2).strip_edges().trim_prefix('"').trim_suffix('"').strip_edges()
 	var target=""
 	if scope in ["quest","goal"]:
 		var records=w.get(scope+"s",{})
 		if not label:return _error(GUIDE)
-		if records.has(label):
-			target=scope+"."+label
-		else:
-			for id in records:
-				if records[id].name.to_lower()==label:
-					if target!="":return _error("Ambiguous name. Use the stable record ID.")
-					target=scope+"."+id
-		if not target:return _error("Unknown "+scope+" “"+label+"”. Use its name or ID.")
+		var typed=label.to_lower().begins_with(scope+"s.")
+		var query=label.substr(scope.length()+2) if typed else label
+		var hit=Graph.match_id(records,query,not typed)
+		if hit.has("ambiguous"):return _error("Ambiguous name. Use the stable record ID.")
+		if not hit.has("id"):return _error("Unknown "+scope+" “"+label+"”. Use its name or ID.")
+		target=scope+"."+hit.id
 	elif label: return _error(GUIDE)
 	return {"scope":scope,"limit":limit,"target":target}
 
 static func run(w:Dictionary,request:String="Audit campaign")->Dictionary:
 	var problems=Graph.errors(w)
 	if problems:return _error(problems[0])
-	var options=parse(w,request)
+	var play=Graph.Playable.world(w)
+	var options=parse(play,request)
 	if options.has("error"):return options
 	var job=new()
-	job.world=w
+	job.world=play
 	job.cfg=options
 	return job._run()
 
@@ -131,6 +130,11 @@ func _index():
 		_rule("goal."+id,g)
 		for step in g.steps:
 			_dep("needs","goal."+id,step.on+" "+Goals.TARGETS[step.on]+"."+step.target)
+	for id in world.get("scripts",{}):
+		if not world.scripts[id].has("source"): continue
+		var parsed=Graph.ScriptParse.parse(world.scripts[id].source)
+		for f in parsed.get("flags",{}): _dep("providers","flag.*=true" if f=="" else "flag."+f+"=true","scripts."+id)
+		for item in parsed.get("items",{}): _dep("providers","items.*" if item=="" else "items."+item,"scripts."+id)
 	for table in ["quests","goals"]:
 		for id in world.get(table,{}):
 			var key=table.trim_suffix("s")+"."+id
@@ -340,8 +344,9 @@ func _analyze(key:String):
 		if key.begins_with("goal."):
 			var count=0
 			for i in pending:count=maxi(count,rows[i].d.goals[id])
-			var step=world.goals[id].steps[count]
-			reason="First uncompleted step %d requires %s %s. Check its conditions and event order."%[count+1,step.on,step.target]
+			if count<world.goals[id].steps.size():
+				var step=world.goals[id].steps[count]
+				reason="First uncompleted step %d requires %s %s. Check its conditions and event order."%[count+1,step.on,step.target]
 		_add("unreachable",key,reason)
 	if bounds or cfg.scope=="dependencies":return
 	while queue:
@@ -365,6 +370,8 @@ func _dependencies():
 		for req in deps.needs[record]:
 			var ref=req.split(" ≥ ")[0].split(" cost ")[0]
 			if deps.providers.has(ref):continue
+			if ref.ends_with("=true") and deps.providers.has("flag.*=true"):continue
+			if ref.begins_with("items.") and deps.providers.has("items.*"):continue
 			if ref.ends_with("=true") or (ref.begins_with("quest.") and not ref.ends_with(".none")) or ref.begins_with("items."):
 				_add("missing_source",record+" → "+ref,"No declared source for "+req+". Add a provider or relax this prerequisite.")
 	if bounds:return

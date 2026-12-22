@@ -130,6 +130,15 @@ func _validation(w:Dictionary):
 	var dup=w.lore.duplicate(true)
 	dup.facts.copy=dup.facts.birth.duplicate(true)
 	check(not Lore.validate(dup),"Shared dependent fields")
+	# Binding a fact to a missing record keeps lore valid and active.
+	var missing_use=apply(w,'Use fact birth in props.nope.text as "Road to {value}."')
+	check(Lore.validate(missing_use.lore)=="" and preload("res://runtime/playable.gd").world(missing_use).has("lore"),"Missing dependent target keeps lore valid in Playable")
+	var mw="\n".join(Lore.warnings(missing_use))
+	check("props.nope.text" in mw and not Lore.search(missing_use,"birth").is_empty(),"Missing dependent target warns and preserves fact search · "+mw)
+	var with_nope=missing_use.duplicate(true)
+	with_nope.props.nope={"name":"Nope","kind":"sign","zone":"main","pos":[4,4],"text":""}
+	var repaired=apply(with_nope,"Repair fact birth")
+	check(repaired.props.nope.text=="Road to Eastport.","Creating the missing record lets Repair fill it")
 
 func _campaign(w:Dictionary):
 	var world=w.duplicate(true)

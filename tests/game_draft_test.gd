@@ -132,9 +132,9 @@ func exercise(original:Dictionary):
 	screen.cancel_plan.pressed.emit()
 	await process_frame
 	check(not screen.pending and not screen.busy and screen.db.world==original,"Cancelled response ignored")
-	provider.play([{"ops":[{"op":"remove","table":"props","id":"keepsake"}]},SECOND])
+	provider.play([{"ops":[{"op":"remove","table":"props","id":"keepsake"}]},SECOND,{"ops":[]}])
 	await screen._submit()
-	check(screen.pending and "Unknown record props.keepsake" in screen.info.get_parsed_text(),"A reply cannot reach the current game")
+	check(screen.pending and "Unknown record props.keepsake" in screen.info.get_parsed_text() and "missing zone" in screen.info.get_parsed_text(),"A reply cannot reach the current game and reports missing zones")
 	screen._discard()
 	provider.play(["Which manor era do you want?",SECOND])
 	await screen._submit()

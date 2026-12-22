@@ -10,9 +10,15 @@ const Goals=preload("res://runtime/goals.gd")
 const Terrain=preload("res://runtime/terrain.gd")
 const Settings=preload("res://runtime/settings.gd")
 const Navigation=preload("res://runtime/navigation.gd")
+const Builds=preload("res://runtime/builds.gd")
+const Tactics=preload("res://runtime/tactics.gd")
+const Expressions=preload("res://runtime/expressions.gd")
+const Speech=preload("res://runtime/speech.gd")
 
 const LIMIT = 1_000_000_000
 const SKILLS = {"speech": 1, "combat": 1, "repair": 1}
+const KINDS = ["box","crate","rock","tree","lantern","tower","portal","house","fence","sign","console","pickup","sphere","barrel","bridge","antenna","cactus","wall","building","level"]
+const TEXTURES = ["plain","wood","stone","brick","metal","rust","cloth","marble","moss"]
 const COLORS = {"blue":"#277dff","red":"#ff4943","teal":"#35e9dc","gold":"#ffb632","green":"#61bd67","violet":"#a783fb","white":"#faffff","yellow":"#ffe067","orange":"#ff8429","purple":"#923ada","pink":"#ff7fa5"}
 
 static func _number(n)->bool:
@@ -47,6 +53,14 @@ static func entry(w:Dictionary, group:String, id, value)->bool:
 static func _numeric(o:Dictionary,fields:Array):
 	for key in fields:
 		if o.has(key) and not _number(o[key]): o.erase(key)
+
+static func _text_fields(o:Dictionary,fields:Array):
+	for key in fields:
+		if o.has(key) and not o[key] is String: o.erase(key)
+
+static func _color(o:Dictionary):
+	if o.get("color") is String and COLORS.has(o.color): o.color=COLORS[o.color]
+	if o.has("color") and not is_color(o.color): o.erase("color")
 
 static func _count(o:Dictionary,key:String):
 	if o.has(key): o[key]=int(o[key]) if o[key]>=0 and o[key]<=LIMIT else LIMIT
@@ -112,6 +126,7 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 	if not numbers(p.get("pos"),2): p.pos=[0,0]
 	if not p.has("zone"): p.zone=w.start
 	if not p.get("kind") is String: p.kind=""
+	_text_fields(p,["text"])
 	_numeric(p,["arrival_elevation","elevation"])
 	if p.has("arrival_elevation"): p.arrival_elevation=minf(p.arrival_elevation,512)
 	if p.has("count") and not whole(p.count,1): p.erase("count")
@@ -121,42 +136,36 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 	if not numbers(p.get("arrival"),2): p.erase("arrival")
 	else: _inside(w,p.arrival)
 	if p.kind=="portal" and not w.zones.has(p.get("to")): p.kind=""
+	if p.kind!="portal":
+		p.erase("arrival")
+		p.erase("arrival_elevation")
 	if p.kind=="pickup" and not w.items.has(p.get("item")): p.kind=""
 	_prop_art(p)
 	return p
 
 static func _prop_art(p:Dictionary):
+	if p.has("texture") and (not p.texture is String or p.texture not in TEXTURES): p.erase("texture")
 	if not numbers(p.get("box_size"),3) or p.box_size.any(func(v):return v<=0): p.erase("box_size")
 	if p.get("mesh") is Dictionary: p.mesh=mesh_defaults(p.mesh)
-	if not _mesh(p.get("mesh")):
-		p.erase("mesh")
-		p.erase("lod")
+	if not _mesh(p.get("mesh")): p.erase("mesh")
 	if p.has("finish") and Finish.validate(p.finish): p.erase("finish")
 	var lod=p.get("lod")
-	if not lod is Dictionary or not _number(lod.get("near")) or not _number(lod.get("far")) or p.get("mesh",{}).get("profile") in ["glb","scene"]:
+	if not p.has("mesh") or not lod is Dictionary or not _number(lod.get("near")) or not _number(lod.get("far")) or p.mesh.get("profile") in ["glb","scene"]:
 		p.erase("lod")
-	if p.get("color") is String and COLORS.has(p.color): p.color=COLORS[p.color]
-	if p.has("color") and not is_color(p.color): p.erase("color")
-	var kind=p.get("kind","")
-	if kind=="level":
-		if not p.get("level") is Dictionary or p.level.get("shape") not in Levels.SHAPES:
-			p.kind=""
-			kind=""
+	_color(p)
+	if p.get("kind")=="level":
+		if not p.get("level") is Dictionary or p.level.get("shape") not in Levels.SHAPES: p.kind=""
 		else:
 			p.merge({"elevation":0})
 			_numeric(p.level,["width","depth","rise"])
 			p.level.merge({"width":10,"depth":8,"rise":4})
-			if p.level.width<=0 or p.level.depth<=0 or p.level.rise<=0:
-				p.kind=""
-				kind=""
+			if p.level.width<=0 or p.level.depth<=0 or p.level.rise<=0: p.kind=""
 			if not p.level.get("doors") is Array: p.level.erase("doors")
 			for field in ["floor_finish","wall_finish"]:
 				if not Levels.Kit.TINTS.has(p.level.get(field)): p.level.erase(field)
-	if kind!="level": p.erase("level")
-	if kind=="building" and not p.get("building") is Dictionary:
-		p.kind=""
-		kind=""
-	if kind!="building": p.erase("building")
+	if p.get("kind")!="level": p.erase("level")
+	if p.get("kind")=="building" and not p.get("building") is Dictionary: p.kind=""
+	if p.get("kind")!="building": p.erase("building")
 	else:
 		_numeric(p.building,["width","depth","height","door_width"])
 		if not p.building.get("doors") is Array: p.building.erase("doors")
@@ -169,14 +178,15 @@ static func _prop_art(p:Dictionary):
 			if spec.get(axis,0)>Forge.MAX_TRIANGLES:
 				p.erase(field)
 				p.kind=""
-				kind=""
 				break
+	var kind=p.get("kind","")
 	var modeled=p.has("mesh") and kind not in ["level","building"]
 	if modeled or (kind!="box" and (Navigation.SIZE.has(kind) or kind in ["portal","pickup","bridge","level","building"])): p.erase("box_size")
 	if not modeled: p.erase("solid")
 
 static func mind(spec:Dictionary):
 	_numeric(spec,["trust","radius"])
+	if spec.has("trust"): spec.trust=clampf(spec.trust,-100,100)
 	var bond=spec.get("bond")
 	if not bond is Dictionary or not is_id(bond.get("flag")) or not _number(bond.get("minimum")):
 		spec.erase("bond")
@@ -236,20 +246,26 @@ static func exchange(w:Dictionary,cfg:Dictionary):
 				_effects(w,entry)
 				_numeric(entry,["price","stock","count","buyback"])
 				if group=="offers":
-					if not cfg.has("currency") or not entry.has("price"): station.offers.erase(item)
+					if not cfg.has("currency") or not whole(entry.get("price"),0): station.offers.erase(item)
 					else:
+						if entry.has("buyback") and not whole(entry.buyback,0): entry.erase("buyback")
 						entry.merge({"stock":0})
 						_count(entry,"stock")
 				elif not entry.get("ingredients") is Dictionary:
 					station.recipes.erase(item)
 				else:
 					entry.merge({"count":1})
+					if not whole(entry.count,1):
+						station.recipes.erase(item)
+						continue
 					for input in entry.ingredients:
-						if not w.items.has(input) or not _number(entry.ingredients[input]):
+						if not w.items.has(input) or not whole(entry.ingredients[input],1):
 							station.recipes.erase(item)
 							break
 
 static func _actor(w:Dictionary,a:Dictionary):
+	_text_fields(a,["role","kind"])
+	_color(a)
 	if a.get("patrol") is Array:
 		a.patrol=a.patrol.filter(func(pt):return numbers(pt,2) or numbers(pt,3))
 	else: a.erase("patrol")
@@ -262,13 +278,13 @@ static func _actor(w:Dictionary,a:Dictionary):
 	if r is Dictionary and r.has_all(["flag","value"]) and w.zones.has(r.get("zone")) and numbers(r.get("pos"),2):
 		r.activity=str(r.get("activity",""))
 	else: a.erase("reaction")
-	if a.get("mind") is Dictionary:
+	if w.has("simulation") and a.get("mind") is Dictionary:
 		mind(a.mind)
 		for id in a.mind.get("goals",{}).keys():
 			if not w.zones.has(a.mind.goals[id].zone): a.mind.goals.erase(id)
 	else: a.erase("mind")
 	_expression(a)
-	if not a.get("voice") is Dictionary: a.erase("voice")
+	if a.has("voice") and Speech.validate(a.voice): a.erase("voice")
 	_rig(w,a)
 
 static func _rig(w:Dictionary,a:Dictionary):
@@ -303,17 +319,15 @@ static func enemy_body(def:Dictionary)->String:
 static func enemy_art(w:Dictionary,o:Dictionary):
 	_rig(w,o)
 	_expression(o)
-	if o.has("kind") and not o.kind is String: o.erase("kind")
+	_text_fields(o,["kind"])
 	if o.has("kind") or o.has("mesh") or o.has("box_size") or o.has("finish") or o.has("lod") or o.has("level") or o.has("building"):
 		_prop_art(o)
-	if o.get("color") is String and COLORS.has(o.color): o.color=COLORS[o.color]
-	if o.has("color") and not is_color(o.color): o.erase("color")
+	_color(o)
 	var body=enemy_body(o)
 	if body!="props":
-		for field in ["finish","lod","box_size","solid","building","level"]: o.erase(field)
+		for field in ["finish","lod","box_size","solid","building","level","texture"]: o.erase(field)
 	if body!="actors":
-		o.erase("rig")
-		o.erase("expression")
+		for field in ["rig","expression"]: o.erase(field)
 	o.erase("elevation")
 
 static func _expression(o:Dictionary):
@@ -321,12 +335,11 @@ static func _expression(o:Dictionary):
 		o.erase("expression")
 		return
 	_numeric(o.expression,["intensity"])
-	if not o.expression.get("mood") is String: o.expression.erase("mood")
+	if not o.expression.get("mood") is String or o.expression.mood not in Expressions.MOODS: o.expression.erase("mood")
 
 static func _line(o:Dictionary):
 	_expression(o)
-	if not o.get("speaker") is String: o.erase("speaker")
-	if not o.get("text") is String: o.erase("text")
+	_text_fields(o,["speaker","text"])
 	if not o.get("translations") is Dictionary:
 		o.erase("translations")
 		return
@@ -336,14 +349,14 @@ static func _line(o:Dictionary):
 			o.translations.erase(tag)
 			continue
 		if not entry.get("choices") is Dictionary: entry.erase("choices")
-		for field in ["text","name"]:
-			if not entry.get(field) is String: entry.erase(field)
+		_text_fields(entry,["text","name"])
 
 static func dialogue(node:Dictionary):
 	node.text=str(node.get("text",""))
 	if not node.get("choices") is Array: node.choices=[]
 	node.choices=node.choices.filter(func(c):return c is Dictionary)
-	for c in node.choices: c.merge({"label":""})
+	for c in node.choices:
+		if not c.get("label") is String: c.label=str(c.get("label","")) if c.has("label") else ""
 	_line(node)
 	if node.get("variants") is Array:
 		node.variants=node.variants.filter(func(v):return v is Dictionary)
@@ -376,6 +389,7 @@ static func world(source:Dictionary)->Dictionary:
 			if table!="dialogue": o.name=str(o.get("name",id))
 			if table in ["actors","props","enemies"]:
 				o.merge({"pos":[0,0],"zone":w.start})
+				o.zone=str(o.zone)
 				if not numbers(o.pos,2): o.pos=[0,0]
 				_links(w,o)
 				_transform(o)
@@ -384,6 +398,7 @@ static func world(source:Dictionary)->Dictionary:
 				"actors": _actor(w,o)
 				"props": w.props[id]=prop(w,id,o)
 				"zones":
+					_text_fields(o,["description","style"])
 					var t=o.get("terrain")
 					if not t is Dictionary or t.get("biome") not in Terrain.BIOMES: o.erase("terrain")
 					elif t.has("features"):
@@ -397,22 +412,32 @@ static func world(source:Dictionary)->Dictionary:
 							if not w.factions.has(target): o.links.erase(target)
 					else: o.erase("links")
 				"items":
-					o.merge({"kind":""})
-					if o.get("weapon") is Dictionary:
-						_numeric(o.weapon,["magazine","reserve","reload","range","speed","gravity","critical","cooldown","stun"])
-						for key in ["magazine","reserve"]: _count(o.weapon,key)
+					_text_fields(o,["description"])
+					if not o.get("kind") is String: o.kind=""
+					if o.has("weapon"):
+						if not o.weapon is Dictionary or o.weapon.get("type") not in Tactics.TYPES: o.erase("weapon")
+						else:
+							_numeric(o.weapon,["magazine","reserve","reload","range","speed","gravity","critical","cooldown","stun"])
+							for key in ["magazine","reserve"]: _count(o.weapon,key)
 				"enemies":
 					enemy_art(w,o)
 					if o.has("hp"): o.hp=clampf(o.hp,1,LIMIT)
-					if o.get("tactics") is Dictionary: _numeric(o.tactics,["speed","fov","reach","memory","interval"])
+					if o.has("damage"): o.damage=clampf(o.damage,0,LIMIT)
+					if o.has("tactics"):
+						if not o.tactics is Dictionary or o.tactics.get("style") not in Tactics.STYLES: o.erase("tactics")
+						else: _numeric(o.tactics,["speed","fov","reach","memory","interval"])
 					if o.get("drops") is Dictionary:
 						for item in o.drops.keys():
 							if not entry(w,"items",item,o.drops[item]) or o.drops[item]<=0: o.drops.erase(item)
 					else: o.erase("drops")
 				"quests":
+					_text_fields(o,["description"])
 					if not o.get("stages") is Dictionary: o.stages={}
-					if not o.get("end") is Array: o.end=[]
+					for sk in o.stages.keys():
+						if not o.stages[sk] is String: o.stages.erase(sk)
+					o.end=o.end.filter(func(e):return e is String and o.stages.has(e)) if o.get("end") is Array else []
 				"goals":
+					_text_fields(o,["description"])
 					if not o.get("steps") is Array: o.steps=[]
 					o.steps=o.steps.filter(func(s):return s is Dictionary and Goals.TARGETS.has(s.get("on")) and s.get("target") is String)
 					for step in o.steps: step.merge({"label":step.target})
@@ -431,6 +456,8 @@ static func world(source:Dictionary)->Dictionary:
 	if w.has("builds"):
 		_numeric(w.builds,["budget","step"])
 		w.builds.merge({"budget":0,"step":100})
+		w.builds.budget=int(clampf(w.builds.budget,0,LIMIT))
+		w.builds.step=int(clampf(w.builds.step,0,LIMIT))
 		if not w.builds.get("profiles") is Dictionary: w.builds.profiles={}
 		for id in w.builds.profiles.keys():
 			var profile=w.builds.profiles[id]
@@ -439,9 +466,21 @@ static func world(source:Dictionary)->Dictionary:
 				continue
 			profile.merge({"name":id})
 			if not profile.get("skills") is Dictionary: profile.skills={}
-			_numeric(profile.skills,profile.skills.keys())
+			var left=int(w.builds.budget)
+			for k in profile.skills.keys():
+				if not SKILLS.has(k) or not whole(profile.skills[k],0,LIMIT): profile.skills.erase(k)
+				elif int(profile.skills[k])>left:
+					if left>0: profile.skills[k]=left
+					else: profile.skills.erase(k)
+					left=0
+				else: left-=int(profile.skills[k])
 			if not profile.get("perks") is Array: profile.erase("perks")
-			else: profile.perks=profile.perks.filter(func(p):return p is Dictionary and p.has_all(["name","stat"]) and _number(p.get("level")) and _number(p.get("amount")))
+			else: profile.perks=profile.perks.filter(func(p):return p is Dictionary and p.has_all(["name","stat"]) and p.stat in Builds.STATS and whole(p.get("level"),1,Builds.MAX_LEVEL) and whole(p.get("amount")))
+	for id in w.get("components",{}):
+		var st=w.components[id].get("state")
+		if st is Dictionary:
+			for k in st:
+				if _number(st[k]) and absf(st[k])>LIMIT: st[k]=clampf(st[k],-LIMIT,LIMIT)
 	for id in w.get("bindings",{}).keys():
 		var b=w.bindings[id]
 		if not b is Dictionary or not w.get("components",{}).has(b.get("component")) or not w.props.has(id) or w.props[id].kind in ["portal","pickup"]:
@@ -452,3 +491,7 @@ static func world(source:Dictionary)->Dictionary:
 	if w.has("diplomacy"): diplomacy(w,w.diplomacy)
 	if w.has("textures") and preload("res://runtime/texture_settings.gd").validate(w.textures): w.erase("textures")
 	return w
+
+static func ignored(source:Dictionary,play:Dictionary={})->Array:
+	if play.is_empty(): play=world(source)
+	return preload("res://runtime/playable_ignored.gd").report(source,play,COLORS,KINDS)

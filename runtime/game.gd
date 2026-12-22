@@ -34,6 +34,8 @@ const Saves=preload("res://runtime/saves.gd")
 const Locales=preload("res://runtime/locales.gd")
 var saves=Saves.new()
 var save_prefix="user://grove_"
+var script_error_log="user://grove_script_errors.json"
+var _script_errors := {}
 var _slot_origin=""
 var _line_speaker=""
 var _line_expression={}
@@ -217,8 +219,9 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 		for step in goal.steps:
 			if step.on == "interact":
 				_triggers[step.target] = true
+	if fingerprint != state._world_hash: _script_errors.clear()
 	state.reset(w, fingerprint)
-	var stopped = state.component_error if state.component_error else state.script_error
+	var stopped = state.component_error if state.component_error else (state.script_error if state.scripts.failed.is_empty() else "")
 	if stopped:
 		_world_error(stopped)
 		return
@@ -245,6 +248,27 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 		"ps2": get_viewport().scaling_3d_scale = 0.72
 		_: get_viewport().scaling_3d_scale = 1.0
 	rebuild_zone()
+	_write_script_errors()
+	_after_scripts()
+
+func _write_script_errors() -> void:
+	if script_error_log.is_empty(): return
+	for id in state.scripts.reports:
+		var lines = _script_errors.get_or_add(id, [])
+		for line in state.scripts.reports[id]:
+			if line not in lines: lines.append(line)
+	if _script_errors.is_empty():
+		if FileAccess.file_exists(script_error_log):
+			var prior = JSON.parse_string(FileAccess.get_file_as_string(script_error_log))
+			if prior is Dictionary and prior.get("world") == state._world_hash:
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(script_error_log))
+		return
+	var logged = {}
+	for id in _script_errors: logged[id] = "\n".join(_script_errors[id])
+	var file = FileAccess.open(script_error_log, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"world": state._world_hash, "errors": logged}, "", true, true))
+		file.close()
 
 # Terrain is the default surface. A fixed prop elevation overrides it even
 # when a worker prepared the transform before its page was fetched.
@@ -620,22 +644,25 @@ func _advance_components(dt: float) -> void:
 # frame's interaction also land here before the player moves again.
 func _advance_scripts(dt: float) -> void:
 	_script_clock += dt
-	while _script_clock + 1e-9 >= State.COMPONENT_STEP and not state.script_error:
+	while _script_clock + 1e-9 >= State.COMPONENT_STEP:
 		_script_clock = maxf(0.0, _script_clock - State.COMPONENT_STEP)
 		state.run_scripts([["tick"]], State.COMPONENT_STEP)
 	_after_scripts()
 
-# A script may stop with an error, move the player, end their health or
-# leave a message.
+# A script may fail on its own, move the player, end their health or
+# leave a message. Failing scripts stay stopped while the game keeps going.
 func _after_scripts() -> void:
-	if state.script_error:
-		_world_error(state.script_error)
-		return
+	var errs = state.scripts.take_errors()
 	var lines = state.scripts.take_messages()
-	if lines: hud.tell("\n".join(lines.slice(-3)), 3.5)
 	if state.scripts.moved:
 		state.scripts.moved = false
 		rebuild_zone()
+	if errs:
+		for err in errs: print("Grove script error: ", err)
+		_write_script_errors()
+		hud.tell("Script error · " + "\n".join(errs.slice(-3)), 8.0)
+	elif lines:
+		hud.tell("\n".join(lines.slice(-3)), 3.5)
 	if state.data.hp <= 0:
 		open_panel("death")
 	hud.field.queue_redraw()
@@ -643,9 +670,8 @@ func _after_scripts() -> void:
 func _physics_process(dt: float) -> void:
 	if not _active:
 		return
-	if state.script_error:
-		_world_error(state.script_error)
-		return
+	if not state.scripts._errors.is_empty():
+		_after_scripts()
 	if _pages:
 		_pages.tick(state.data.zone, Vector2(player.position.x, player.position.z))
 		if state.world.partition.get("monitor",false):
@@ -1070,6 +1096,7 @@ func _land_attack(id:String,damage:int) -> String:
 		fx.burst(Tactics.target_point(model), region)
 		model.free()
 		_update_header()
+	if not state.scripts._errors.is_empty(): _after_scripts()
 	return ""
 
 func interact_id(id: String, table: String = "") -> void:
@@ -1121,6 +1148,7 @@ func interact_id(id: String, table: String = "") -> void:
 			if partition_error: return
 			fx.cue("travel")
 			if saves.due(0,true): _auto_save()
+			if not state.scripts._errors.is_empty(): _after_scripts()
 			return
 		if def.kind == "pickup":
 			_unmount("props", id)
@@ -1147,6 +1175,7 @@ func interact_id(id: String, table: String = "") -> void:
 	elif state.data.talk != "":
 		fx.cue("open")
 		open_panel("dialogue")
+	if not state.scripts._errors.is_empty(): _after_scripts()
 
 func choose(index: int) -> void:
 	if panel != "dialogue":
@@ -1339,6 +1368,7 @@ func quicksave(path: String = SLOT) -> String:
 
 func quickload(path: String = SLOT) -> String:
 	if partition_error: return partition_error
+	_write_script_errors()
 	var err = state.load_game(path)
 	if err == "":
 		state.scripts.take_messages()

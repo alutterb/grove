@@ -119,13 +119,21 @@ func objectives(w:Dictionary,diff:Array)->Dictionary:
 		if key[0]=="quests":
 			for stage in w.quests.get(key[1],{}).get("end",[]):answers[key[1]+"."+stage]=deadline
 	for test in requested:
-		var target=test.name.to_lower().strip_edges()
+		var raw=test.name.strip_edges()
 		var matches=[]
-		for id in w.get("goals",{}):
-			if target in [id,"goal."+id,w.goals[id].name.to_lower()]:matches.append("goal."+id)
-		for id in w.quests:
-			for stage in w.quests[id].stages:
-				if target==id+"."+stage:matches.append(target)
+		var parts=raw.split(".")
+		if parts.size()==2:
+			if parts[0].to_lower()=="goal":
+				var ghit=Graph.match_id(w.get("goals",{}),parts[1])
+				if ghit.has("id"): matches.append("goal."+ghit.id)
+			else:
+				var qhit=Graph.match_id(w.quests,parts[0])
+				if qhit.has("id"):
+					var shit=Graph.match_id(w.quests[qhit.id].stages,parts[1])
+					if shit.has("id"): matches.append(qhit.id+"."+shit.id)
+		else:
+			var ghit=Graph.match_id(w.get("goals",{}),raw,true)
+			if ghit.has("id"): matches.append("goal."+ghit.id)
 		if matches.size()!=1:return {"error":"Name one playtest goal or quest.stage. Could not resolve “"+test.name+"”."}
 		if limits.has(matches[0]):return {"error":"Set the test for "+matches[0]+" once."}
 		limits[matches[0]]=true

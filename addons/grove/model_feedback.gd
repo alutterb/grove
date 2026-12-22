@@ -4,6 +4,8 @@ extends RefCounted
 ## from the plan so an invalid edit can never reach Apply or Revise.
 const Store = preload("res://addons/grove/workspace.gd")
 const Live = preload("res://addons/grove/live_stream.gd")
+const Playable = preload("res://runtime/playable.gd")
+const State = preload("res://runtime/state.gd")
 const FINISHED = "The model finished without changes."
 const UNBUILT = "Not built, Grove cannot express it: "
 
@@ -249,6 +251,18 @@ static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> 
 		draft = next
 	return {"draft":draft,"stop_person":stop_person,"person_notes":person_notes}
 
+static func _script_issues(play:Dictionary) -> Array:
+	if play.get("scripts",{}).is_empty(): return []
+	var sim = State.new()
+	sim.reset(play)
+	if sim.scripts.listened.has("tick"):
+		sim.run_scripts([["tick"]], State.COMPONENT_STEP)
+	var out = []
+	for id in sim.scripts.reports:
+		for err in sim.scripts.reports[id]:
+			out.append({"key":"script\n"+err,"record":"scripts."+id,"message":err})
+	return out
+
 static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w:Dictionary,scope:Dictionary,role:String,review:Dictionary) -> Dictionary:
 	var game = scope.has("game")
 	var kept = []
@@ -261,6 +275,11 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	for stale_key in ["proposal","stopped","feedback","next","missing","notes","world","streak"]:
 		review.erase(stale_key)
 	var draft = w if review.has("preview") else w.duplicate(true)
+	var reported = review.get("reported") if review.get("reported") is Dictionary else {}
+	if not review.has("reported") and not review.has("preview"):
+		var base_play = Playable.world(draft)
+		for item in Playable.ignored(draft,base_play) + _script_issues(base_play):
+			reported[item.key + "\n" + item.message] = true
 	review.calls = 0
 	while true:
 		review.calls+=1
@@ -354,6 +373,15 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			if checked.stop_person: stop_person = checked.stop_person
 			for note in checked.person_notes:
 				if note not in person_notes: person_notes.append(note)
+		# Report anything the play copy ignores, changes or draws as a cube once,
+		# plus any script runtime error on start or first tick.
+		if kept.size()>before and not review.has("preview") and not stop_person and not model.cancelled:
+			var play = Playable.world(draft)
+			for item in Playable.ignored(draft,play) + _script_issues(play):
+				var sig = item.key + "\n" + item.message
+				if reported.has(sig): continue
+				reported[sig] = true
+				issues.append(problem(item.record,item.message))
 		if not stop_person and kept.size()==before and decoded and not reply.has("partial") and not (game and review.get("next") is String and review.next.strip_edges()) and not review.get("missing",[]):
 			if issues or not person_notes:
 				var asked_json = _json_question(decoded.full)

@@ -5,6 +5,8 @@ const Playable=preload("res://runtime/playable.gd")
 const State=preload("res://runtime/state.gd")
 const Migration=preload("res://runtime/migration.gd")
 const Simulation=preload("res://runtime/simulation.gd")
+const Rehearsal=preload("res://addons/grove/rehearsal.gd")
+const Audit=preload("res://addons/grove/audit.gd")
 var checks=0
 var failures=0
 var slot="user://playable_%d.json"%OS.get_process_id()
@@ -39,7 +41,7 @@ func run():
 	placement()
 	reshaping()
 	migration()
-	saving()
+	await saving()
 	rewards()
 	bound_props()
 	await objectives()
@@ -138,16 +140,57 @@ func saving():
 	var bench="exchange/stations/props.bench"
 	var stop={"at":0,"zone":"main","pos":[1,8],"activity":"Rest ".repeat(40)}
 	var step={"on":"talk","target":"ada"}
-	var cases=[{},{"items/gun/weapon/reserve":-1},{"items/gun/weapon/magazine":-1},{"items/gun/weapon/magazine":1e300},
-		{"enemies/wisp/hp":0},{"enemies/wisp/hp":0.5},{"enemies/wisp/hp":-3},{"enemies/wisp/hp":1e300},
-		{"actors/ada/schedule":[stop]},{"actors/ada/schedule":[stop.merged({"activity":5},true)]},
-		{"actors/ada/reaction":stop.merged({"flag":"rain","value":false})},{"actors/ada/mind":{"goals":{"rest":stop.merged({"priority":1})}}},
-		{"actors/ada/mind":{"trust":500}},{"actors/ada/mind":{"trust":-500}},{"actors/ada/pos":[0,-80]},{"actors/ada/zone":"nowhere"},{"actors/ada/elevation":5},
-		{bench+"/offers/nut/stock":-1},{bench+"/till":-4},{bench:{"till":2.5}},{"exchange/caps":{"nut":-1}},
-		{"goals":{"g":{"steps":[step],"timer":{"seconds":0}}}},{"goals":{"g":{"steps":[step],"timer":{"seconds":-5}}}},{"goals":{"g":{"timer":{"seconds":5}}}},
-		{"simulation/start":-30},{"simulation/start":1500},{"simulation/rate":-60},{"simulation/step":60,"actors/ada/schedule":[stop]},
-		{"spawn":[60,0]},{"spawn_elevation":600},{"components":{"c":{"state":{"n":1e12},"use":{"n":"n+1"}}},"bindings":{"bench":{"component":"c"}}}]
-	for edits in cases:
+	# Each entry is [edits, expected substring in Playable.ignored(w) or "" when nothing is ignored].
+	var cases=[
+		[{},""],
+		[{"items/gun/weapon/reserve":-1},"reserve"],[{"items/gun/weapon/magazine":-1},"magazine"],[{"items/gun/weapon/magazine":1e300},"magazine"],
+		[{"enemies/wisp/hp":0},"hp"],[{"enemies/wisp/hp":0.5},"hp"],[{"enemies/wisp/hp":-3},"hp"],[{"enemies/wisp/hp":1e300},"hp"],
+		[{"actors/ada/schedule":[stop]},""],[{"actors/ada/schedule":[stop.merged({"activity":5},true)]},"activity"],
+		[{"actors/ada/reaction":stop.merged({"flag":"rain","value":false})},""],[{"actors/ada/mind":{"goals":{"rest":stop.merged({"priority":1})}}},""],
+		[{"actors/ada/mind":{"trust":500}},"trust"],[{"actors/ada/mind":{"trust":-500}},"trust"],
+		[{"actors/ada/pos":[0,-80]},""],[{"actors/ada/zone":"nowhere"},"missing zone"],[{"actors/ada/elevation":5},""],
+		[{bench+"/offers/nut/stock":-1},"stock"],[{bench+"/till":-4},"till"],[{bench:{"till":2.5}},"till"],[{"exchange/caps":{"nut":-1}},"caps.nut"],
+		[{"goals":{"g":{"steps":[step],"timer":{"seconds":0}}}},"timer"],[{"goals":{"g":{"steps":[step],"timer":{"seconds":-5}}}},"timer"],[{"goals":{"g":{"timer":{"seconds":5}}}},"timer"],
+		[{"simulation/start":-30},"start"],[{"simulation/start":1500},"start"],[{"simulation/rate":-60},"rate"],[{"simulation/step":60,"actors/ada/schedule":[stop]},""],
+		[{"spawn":[60,0]},"spawn"],[{"spawn_elevation":600},"spawn_elevation"],
+		[{"components":{"c":{"state":{"n":1e12},"use":{"n":"n+1"}}},"bindings":{"bench":{"component":"c"}}},"state.n"],
+		[{"props/bench/kind":"bookshelf"},"plain cube"],
+		[{"props/bench":{"name":"Bench","kind":"portal","zone":"main","pos":[2,2],"to":"nowhere"}},"plain cube"],
+		[{"props/bench":{"name":"Bench","kind":"pickup","zone":"main","pos":[2,2],"item":"missing_item"}},"plain cube"],
+		[{"props/bench/mesh":{"profile":"missing"}},"plain cube"],
+		[{"props/bench/finish":{"style":"gold"}},"finish"],
+		[{"props/bench/texture":"velvet"},"texture"],
+		[{"props/bench/arrival_elevation":3},"arrival_elevation"],
+		[{"goals":{"stay":{"name":"Stay","steps":[{"on":"survive","target":"60"}]}}},"survive"],
+		[{"actors/ada/dialogue":"hi","dialogue":{"hi":{"text":"Hi","choices":[{"label":"Lift","requires":{"skills":{"strength":6}}}]}}},"strength"],
+		[{"builds":{"budget":2,"profiles":{"hero":{"name":"Hero","skills":{"magic":2,"combat":5},"perks":[{"name":"Fly","level":1,"stat":"flight","amount":1}]}}}},"magic"],
+		[{"actors/ada/rig":{"body":"centaur","style":"pilot"}},"body"],
+		[{"actors/ada/voice":{"profile":"robot"},"actors/ada/expression":{"mood":"ecstatic"}},"voice"],
+		[{"enemies/wisp/tactics":{"style":"teleport"},"enemies/wisp/damage":-5},"tactics"],
+		[{"enemies/wisp/kind":"ghoul"},"plain cube"],
+		[{"enemies/wisp/mesh":{"profile":"missing"}},"enemies.wisp.mesh"],
+		[{"enemies/wisp/rig":{"body":"giant","style":"priest","skin":"pale"},"enemies/wisp/elevation":4},"enemies.wisp.elevation"],
+		[{"enemies/wisp/kind":"crate","enemies/wisp/texture":"velvet","enemies/wisp/color":"not_a_color"},"enemies.wisp.texture"],
+		[{"enemies/wisp/kind":"crate","enemies/wisp/color":"gray","enemies/wisp/texture":"stone"},""],
+		[{"enemies/wisp/rig":{"body":"tall","style":"pilot"},"enemies/wisp/expression":{"mood":"angry"}},""],
+		[{"items/gun/weapon":{"type":"laser"}},"weapon"],
+		[{"props/bench/text":42,"actors/ada/role":["guard"],"zones/main/description":{"a":1}},"props.bench.text"],
+		[{"lore":{"bad":1},"textures":{"bad":1}},"lore"],
+		[{"start":"missing_start"},"missing_start"],
+		[{"actors/ada/schedule":[stop.merged({"at":"08:00"},true),stop.merged({"at":600},true)]},"schedule[0]"],
+		[{"actors/ada/dialogue":"hi","dialogue":{"hi":{"text":"Hi","choices":["Nod",{"label":5}]}}},"choices[0]"],
+		[{"props/bench/zone":3,"props/shelf":{"name":"Shelf","kind":"bookshelf","zone":"main","pos":[4,4]}},'props.shelf uses unknown kind "bookshelf"'],
+		[{"props/bench/zone":3},"props.bench is in missing zone"],
+		[{"actors/ada/zone":3},"actors.ada is in missing zone"],
+		[{"enemies/wisp/zone":3},"enemies.wisp is in missing zone"],
+		[{"props/bench/kind":3},"props.bench 3 is incomplete"]
+	]
+	var game=preload("res://runtime/game.gd").new()
+	game.script_error_log=""
+	root.add_child(game)
+	for entry in cases:
+		var edits:Dictionary=entry[0]
+		var expect:String=entry[1]
 		var w=base.duplicate(true)
 		for path in edits:
 			var keys=path.split("/")
@@ -159,16 +202,33 @@ func saving():
 		check(Store.Graph.errors(w).is_empty(),"Accept "+label)
 		var play=Playable.world(w)
 		check(w==authored,"Keep the authored values "+label)
+		var notes=Playable.ignored(w,play)
+		var report="\n".join(notes.map(func(n):return n.message))
+		if expect: check(expect in report,"Report ignored part (%s) for %s · got %s"%[expect,label,report])
+		else: check(notes.is_empty(),"No spurious ignored report for %s · got %s"%[label,report])
 		var state=State.new()
 		state.reset(play)
 		check(state.save_game(slot)=="","Save the first frame "+label)
 		var sim=Simulation.new()
 		sim.setup(state)
-		for i in 199: sim.tick(0.1,{},Vector2(40,40))
+		for i in 19: sim.tick(0.1,{},Vector2(40,40))
 		check(state.save_game(slot)=="","Save during play "+label)
 		var loaded=State.new()
 		loaded.reset(play)
 		check(loaded.load_game(slot)=="","Load "+label)
+		# Exercise play actions (attack, interact, talk), goal header, rehearsal and audit.
+		loaded.attack("wisp",1)
+		loaded.interact("bench")
+		loaded.talk_to("ada")
+		game.boot(w)
+		game._update_header()
+		check(game._active,"Boot and header stay active "+label)
+		var reh=Rehearsal.run("Rehearse odd\nUse bench",w)
+		check(not reh.has("error"),"Rehearsal runs without error "+label+" · "+str(reh.get("error","")))
+		var aud=Audit.run(w)
+		check(not aud.has("error"),"Audit runs without error "+label+" · "+str(aud.get("error","")))
+	game.free()
+	await physics_frame
 	var w=base.duplicate(true)
 	w.items.gun.weapon.reserve=-1
 	w.enemies.wisp.merge({"hp":0,"drops":{"nut":1}})

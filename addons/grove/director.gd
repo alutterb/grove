@@ -1,6 +1,7 @@
 @tool
 extends RefCounted
 const Model = preload("res://addons/grove/model.gd")
+const Graph = preload("res://addons/grove/graph.gd")
 const WORLD_ROLES = ["structures","simulation","progression","continuity","translation","archivist","economy","diplomacy","partition","atlas"]
 const NEW_ROLES = ["gameplay","quests","level","combat","structures"]
 const META_KEYS = ["summary","notes","explanation","reasoning"]
@@ -67,9 +68,13 @@ static func scope_for(step,explicit:bool,draft:Dictionary,source:Dictionary,acti
 		if step.role not in NEW_ROLES: return {"error":"Select a record for "+step.role+"."}
 	else:
 		var ref = step.target.split(".")
-		if ref.size()!=2 or not ref[0] in Model.TABLES or not draft.get(ref[0],{}).has(ref[1]):
+		var table = ref[0].to_lower() if ref.size()==2 else ""
+		var hit = Graph.match_id(draft.get(table,{}),ref[1]) if table in Model.TABLES else {}
+		if hit.has("ambiguous"):
+			return {"error":"Several records match "+step.target+". Use the exact ID."}
+		if not hit.has("id"):
 			return {"error":"A handoff targets an unknown record. Check "+step.target+"."}
-		scope = {"table":ref[0],"id":ref[1]}
-		if not explicit and source.get(ref[0],{}).has(ref[1]) and scope!=active:
+		scope = {"table":table,"id":hit.id}
+		if not explicit and source.get(table,{}).has(hit.id) and scope!=active:
 			return {"error":"The director tried to edit an unselected record ("+step.target+"). Select it or name the target on an @role line."}
 	return scope

@@ -147,11 +147,9 @@ func _connect(places:String,paired:bool) -> String:
 		if not m: return "Expected a zone name with optional style in parentheses. Check "+label+"."
 		var title = m.get_string(1).strip_edges()
 		var style = m.get_string(2).to_lower()
-		var id = ""
-		for test in draft.zones:
-			if test==title.to_lower() or str(draft.zones[test].get("name",test)).to_lower()==title.to_lower():
-				if id!="": return "Ambiguous zone "+title+". Name the ID."
-				id=test
+		var hit = Graph.match_id(draft.zones, title, true)
+		if hit.has("ambiguous"): return "Ambiguous zone "+title+". Name the ID."
+		var id = hit.get("id", "")
 		if id=="":
 			id = _key(title)
 			var err = _local_ops({"ops":[{"op":"put","table":"zones","id":id,"value":{"name":title,"style":style if style else "empty"}}]},"Create "+title)
@@ -279,14 +277,23 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		var sentence = line.strip_edges()
 		if not sentence: continue
 		# Only the author can set a priority. A specialist reply never reaches this parser.
-		var policy = RegEx.create_from_string(r"(?i)^keep (?:the )?(first|last) proposal for ([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){0,2})\.?$").search(sentence)
+		var policy = RegEx.create_from_string(r"(?i)^keep (?:the )?(first|last) proposal for ([^ \t.]+(?:\.[^ \t.]+){0,2})\.?$").search(sentence)
 		if policy:
+			var parts=policy.get_string(2).split(".")
 			var field=policy.get_string(2).to_lower()
+			if parts.size()>=2 and parts[0].to_lower() in Model.TABLES:
+				var tbl=parts[0].to_lower()
+				var hit=Graph.match_id(draft.get(tbl,{}),parts[1])
+				if hit.has("ambiguous"): return {"error":"Ambiguous record "+parts[1]+" in "+policy.get_string(2)+"."}
+				parts[0]=tbl
+				parts[1]=hit.get("id",parts[1])
+				if parts.size()==3: parts[2]=parts[2].to_lower()
+				field=".".join(parts)
 			if preferences.has(field): return {"error":"Choose a single priority for "+field+"."}
 			preferences[field]=policy.get_string(1).to_lower()
 			continue
 		if sentence.begins_with("@"):
-			var m = RegEx.create_from_string("^@([a-z]+) (new|world|[a-z]+\\.[a-z][a-z0-9_]{0,47}):\\s*(.+)$").search(sentence)
+			var m = RegEx.create_from_string("^@([a-z]+) (new|world|[a-z]+\\.[^ :\\t\\r\\n]{1,48}):\\s*(.+)$").search(sentence)
 			if not m: return {"error":"Try @textures props.beacon: Give it a brushed metal surface."}
 			tasks.append({"role":m.get_string(1),"target":m.get_string(2),"request":m.get_string(3)})
 		else: rules.append(line)

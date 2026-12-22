@@ -112,7 +112,7 @@ Use a unique name, an ID or an explicit reference such as `actors.ada`. Explicit
 
 Rehearsals run the same interaction and choice rules as the player. They assume free movement within each scene and hold time still. A successful path confirms that specific sequence under those assumptions. It leaves navigation, collision clearance, deadlines in real time, combat difficulty and other possible branches untested. Use [game checks](GAME_CHECKS.md) for physical routes or [the audit](AUDIT.md) for bounded automatic exploration.
 
-The report stops at the first failed step. It shows the last 100 rows by default, placing the failure first when there is one. A truncated report still executes the entire route up to success or the first failure. Keep the expanded script within 2,048 lines including the heading and 131,072 characters.
+The report stops at the first failed step. A step also fails when a [game script](SCRIPTS.md) stops with an error during it, and the report gives the script, line and reason. The report shows the last 100 rows by default, placing the failure first when there is one. A truncated report still executes the entire route up to success or the first failure. Keep the expanded script within 2,048 lines including the heading and 131,072 characters.
 
 To keep a repeatable test alongside a project, save the rehearsal text in a file and run the following from the project folder. This invocation reads the current world.
 

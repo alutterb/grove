@@ -6,6 +6,7 @@ const Sim=preload("res://runtime/simulation.gd")
 const Altitude=preload("res://runtime/altitude.gd")
 const Levels=preload("res://runtime/levels.gd")
 const Settings=preload("res://runtime/settings.gd")
+const Graph=preload("res://addons/grove/graph.gd")
 const LIMIT=600
 var world:Dictionary
 var state
@@ -31,21 +32,14 @@ static func request(text:String)->Dictionary:
 	return parse("Check "+m.get_string(1)+"'s "+m.get_string(2))
 
 static func resolve(w:Dictionary,table:String,key:String)->String:
-	var lower=key.to_lower().strip_edges()
-	if lower.begins_with(table+"."):
-		var id=lower.trim_prefix(table+".")
-		return id if id in w[table] else ""
-	var found=""
-	for id in w[table]:
-		if id==lower or w[table][id].name.to_lower()==lower:
-			if found:return ""
-			found=id
-	return found
+	var raw=key.strip_edges()
+	var typed=raw.to_lower().begins_with(table+".")
+	return Graph.match_id(w[table],raw.substr(table.length()+1) if typed else raw,not typed).get("id","")
 
 func setup(w:Dictionary):
-	world=w
+	world=Graph.Playable.world(w)
 	state=State.new()
-	state.reset(w,"inspection")
+	state.reset(world,"inspection")
 	nav=Sim.Nav.new()
 	nav.setup(state)
 
