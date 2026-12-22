@@ -14,6 +14,12 @@ signal changed
 
 class DoneSignal extends RefCounted:
 	signal finished(job:Dictionary)
+	var over := false
+	func _init(): finished.connect(_mark)
+	func _mark(_job:Dictionary): over = true
+	# A job refused before any request finishes before its caller can wait.
+	func wait():
+		if not over: await finished
 
 var prefs_path := PREFS
 var max_concurrent := DEFAULT_CONCURRENCY

@@ -641,8 +641,8 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			"revises": _active_job_id if revising else 0,
 			"previous_pending": session.pending if revising else {}
 		}, live_reply)
-		_report(_waiting_label(), AMBER)
-		await job.done.finished
+		if not job.done.over: _report(_waiting_label(), AMBER)
+		await job.done.wait()
 		return
 	if channel == 2:
 		_exclusive_locked=true

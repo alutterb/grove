@@ -155,6 +155,8 @@ func run():
 	await test_focused_review_create_and_preview()
 	await test_focused_pictures_ignore_browsing()
 	await test_strip_clicks_survive_updates()
+	await test_review_shows_while_jobs_run()
+	await test_focused_refusal_returns()
 	cleanup(folder)
 	print("Model jobs · %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -1092,3 +1094,64 @@ func test_strip_clicks_survive_updates():
 		check(not host.jobs_card.visible, editor + " strip hides when empty")
 		screen.free()
 		await process_frame
+
+# Apply must never be offered while another job's stream covers the review.
+func test_review_shows_while_jobs_run():
+	for width in [1280, 892]:
+		root.size = Vector2i(width, 800)
+		var opened:Array = await open_screen("review_%d" % width, make_world())
+		var screen = opened[0]
+		screen.size = root.size
+		var transport:ConcurrentTransport = opened[1]
+		transport.responder = func(entry): entry.chunk = JSON.stringify({"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"text": "Streaming"}}]})
+		screen._select("props", "lantern")
+		var slow := submit(screen, "Rename lantern.")
+		screen._select("props", "crate")
+		var done := submit(screen, "Paint crate blue.")
+		screen.input.text = "Next prompt"
+		check(await wait_entries(transport, 2), "Review jobs in flight at %d" % width)
+		answer(transport.entries[1], "props", "crate", {"color": "#0000cc"})
+		check(await wait_job_status(screen.jobs, done, ["ready"]), "One job Ready at %d" % width)
+		screen.jobs.watch(slow, screen.live_reply)
+		check(screen.size.x == width and screen.live_reply.visible and not screen.details.visible, "Stream shows before Review at %d" % width)
+
+		await click_strip(screen, done, "Review", screen._sync_jobs)
+		check(screen.details.is_visible_in_tree() and not screen.live_reply.visible and "Crate" in screen.info.get_parsed_text(), "Review shows its changes at %d" % width)
+		screen.jobs.find(slow).live.add_thinking("Still working.")
+		check(screen.details.visible and not screen.live_reply.visible, "New stream text leaves the review open at %d" % width)
+		screen._toggle_inspector()
+		check(not screen.details.visible and screen.live_reply.visible, "Details switches to the stream at %d" % width)
+		screen._toggle_inspector()
+		check(screen.details.visible and not screen.live_reply.visible, "Details switches back to the review at %d" % width)
+		screen._watch_job(slow)
+		check(not screen.details.visible and screen.live_reply.visible, "Watch still shows the stream during a review at %d" % width)
+
+		screen._select("props", "lantern")
+		screen._accept()
+		check(screen.db.world.props.crate.color == "#0000cc" and screen.live_reply.visible and "Still working." in screen.live_reply.get_parsed_text(), "Stream returns after Apply at %d" % width)
+		screen._stop_job(slow)
+		check(await wait_job_status(screen.jobs, slow, ["removed"]), "Slow job stopped at %d" % width)
+		check(not screen.live_reply.visible, "Stream closes with its job at %d" % width)
+		screen.free()
+		await process_frame
+
+# Refused before any request, so the job is over before its caller waits.
+func test_focused_refusal_returns():
+	var w := make_world()
+	w.partition = {"size": 16, "cache": 4, "page_kib": 64, "prefetch": 0}
+	var opened:Array = await open_screen("refusal", w)
+	var screen = opened[0]
+	screen._file_command(33)
+	await process_frame
+	var desk = screen.focused
+	desk._choose("props.lantern")
+	var returned := [false]
+	var ask := func():
+		await desk._run("@lorekeeper Record the island.", 1)
+		returned[0] = true
+	ask.call()
+	for _i in 10: await process_frame
+	check(returned[0] and opened[1].entries.is_empty() and not desk.jobs.has_active(), "An unknown specialist is refused without hanging")
+	check("no specialist named @lorekeeper" in desk.status.text, "The refusal stays on screen (got: %s)" % desk.status.text)
+	screen.free()
+	await process_frame

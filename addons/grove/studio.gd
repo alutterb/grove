@@ -161,6 +161,7 @@ var inspector_btn
 var external
 var file_menu
 var force_details = false
+var _watching = false   # The stream was chosen over an open review.
 var showing_error = false
 var _filling = false
 var _show_left = true
@@ -435,6 +436,8 @@ func _layout():
 	outline.visible = _show_left and (wide >= 866 or not force_details) and wide >= 586
 	details.visible = wide >= 975 or force_details
 	if wide < 918 and details.visible: outline.visible = false
+	# An open review comes before another job's stream, so Apply never hides what it saves.
+	live_reply.visible = not live_reply.text.is_empty() and (_watching or not _reviewing())
 	if live_reply.visible:
 		details.hide()
 		if wide < 975: outline.hide()
@@ -444,6 +447,14 @@ func _layout():
 	input.custom_minimum_size.y = 70 if size.y < 710 else 102
 	if wide < 640 and details.visible:
 		details.custom_minimum_size.x = 195
+
+func _reviewing() -> bool:
+	return not pending.is_empty() and not _exclusive_busy and not _revising_job()
+
+func _watch_job(id:int):
+	_watching = true
+	jobs.watch(id, live_reply)
+	_layout()
 
 func _toggle_tree():
 	_show_left = not outline.visible
@@ -455,6 +466,11 @@ func _toggle_inspector():
 		force_details=true
 		_layout()
 		_inspect()
+		return
+	if _reviewing() and not live_reply.text.is_empty():
+		_watching = not _watching
+		force_details = not _watching
+		_layout()
 		return
 	if size.x >= 975:
 		details.visible = not details.visible
@@ -728,7 +744,7 @@ func _sync_jobs():
 	elif not request_clock.is_stopped():
 		request_clock.stop()
 	ModelJobs.render_strip(self, jobs_box, jobs, _active_job_id, {
-		"watch": func(id:int): jobs.watch(id, live_reply),
+		"watch": _watch_job,
 		"stop": _stop_job,
 		"review": func(id:int): _open_job_review(jobs.find(id)),
 		"discard": _discard_job,
@@ -1047,6 +1063,7 @@ func _roadmap():
 		_text("Closure test   "+item.closure_test,SOFT,12,2)
 
 func _open_right(label):
+	_watching = false
 	force_details = true
 	_layout()
 	_clear(label)
@@ -1668,7 +1685,7 @@ func _model_preview(request:Dictionary):
 		"previous_pending": pending if revising else {}
 	}, live_reply)
 	_waiting()
-	await job.done.finished
+	await job.done.wait()
 
 func _component_preview(request:Dictionary):
 	var previous = pending
@@ -1829,6 +1846,7 @@ func _run_job(job:Dictionary):
 	if plan.get("ops") == []:
 		jobs.remove(int(job.id), live_reply)
 		if was_sole and not job.revising:
+			if input.text.strip_edges().is_empty(): input.text = str(job.prompt)
 			_refresh(false)
 			_model_finished(all_notes)
 		else:
@@ -2282,6 +2300,7 @@ func _accept():
 		enter_after_apply=false
 		if _enter_focus():return
 	_refresh(true)
+	_layout()
 	_recheck_ready_clashes()
 	if recovered: _notify("Backup restored. Undo history cleared.",MINT)
 	else: _saved("Saved",description)
@@ -2310,6 +2329,7 @@ func _discard():
 	if not restore_prompt.is_empty() and input.text.strip_edges().is_empty():
 		input.text = restore_prompt
 	_refresh(true)
+	_layout()
 	if camera:
 		stage.pivot=camera[0]
 		stage.yaw=camera[1]

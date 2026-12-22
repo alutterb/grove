@@ -97,8 +97,8 @@ func next_reply():
 	_before = {}
 	_focus = {}
 	if is_instance_valid(_label):
-		_label.hide()
 		_label.text = ""
+		_label.hide()
 	if _problems or _wait or _visual: _render()
 
 func add_thinking(delta:String):
