@@ -97,7 +97,6 @@ func check(diff:Array,number:int,from_model:bool,base:Dictionary)->String:
 			var pair=key.split(".")
 			if base.get(pair[0],{}).has(pair[1]):return "The plan would change the protected record "+key+"."
 		if d.field!="Add":_leaves(key+"."+d.field,d.before,d.after,updates)
-	var kept_notes=[]
 	for k in updates:
 		for other in writes:
 			if not (other==k or k.begins_with(other+".") or other.begins_with(k+".") or other.begins_with(k+"[") or k.begins_with(other+"[")):continue
@@ -106,8 +105,7 @@ func check(diff:Array,number:int,from_model:bool,base:Dictionary)->String:
 				return msg+" Choose one change or say “If edits conflict, use the last one.”"
 			# Last means latest in the user's instructions, not the retry order.
 			if writes[other]>=number:return msg+" Put prerequisites before conflicting instructions."
-			kept_notes.append(msg+" Kept the last request.")
-	notes.append_array(kept_notes)
+			notes.append(msg+" Kept the last request.")
 	for k in updates:writes[k]=number
 	return ""
 

@@ -36,9 +36,7 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 	work.source = base
 	work.draft = base
 	work.active = focus
-	var initial = request.duplicate()
-	request.erase("proposal")
-	var replies = await work._replies(text,model,model_id,CONTINUE,initial,notify,cancelled)
+	var replies = await work._replies(text,model,model_id,CONTINUE,request,notify,cancelled)
 	if replies is String: return {"error":replies}
 	# Revise starts from the combined edits in the preview.
 	if work.operations and not work.continued: request.proposal = JSON.stringify({"ops":work.operations},"",true,true)
@@ -77,11 +75,10 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			break
 		var progress = rules
 		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"
-		if operations and request.has("proposal"):
-			progress+="Original proposal being revised (JSON data): "+str(request.proposal)+"\n"
-			if request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
 		if note: progress+="Your note on what is left: "+note+"\n"
-		if feedback: progress+=feedback+"\n"
+		if feedback:
+			if operations and request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
+			progress+=feedback+"\n"
 		var review = request.duplicate() if not operations else {}
 		review.streak = streak
 		review.reported = reported

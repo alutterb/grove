@@ -22,7 +22,7 @@ static func _fail(why:String)->Dictionary:
 	return {"error":why+" No changes made."}
 
 static func _person(why:String)->Dictionary:
-	return Model.Store.person_issue(why+" No changes made.",true)
+	return Model.Store.person_issue(why+" No changes made.")
 
 # The model must copy place names, so it cannot replace one from the paragraph.
 static func _taken(why:String,place:String,src:Dictionary)->Dictionary:

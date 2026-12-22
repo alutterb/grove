@@ -503,7 +503,7 @@ class LocalReply:
 		var row:Dictionary = doc.data
 		if row.has("error"):
 			var err = str(row.error).left(300)
-			var transient = row.get("retryable")==true or (row.has("partial") and Feedback.is_transient_error(0,"",err))
+			var transient = row.get("retryable")==true or (row.has("partial") and err=="The provider connection dropped.")
 			_result = Store.retry_issue(err) if transient else {"error":err}
 			if row.has("partial") or (_parts and row.get("refused")!=true):
 				_result.partial = row.partial if row.get("partial") else "".join(_parts)
@@ -561,7 +561,7 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 		return Store.retry_issue("The model timed out.")
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
 		var status = res[1] if res.size()>1 else 0
-		if Feedback.is_transient_error(status,"",failure.error,res[0]):
+		if Feedback.is_transient_error(status,res[0]):
 			var extra = {"partial":"".join(reader._parts)} if payload and reader and not reader._parts.is_empty() else {}
 			return Store.retry_issue(failure.error,extra)
 		return failure
@@ -570,12 +570,12 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
 	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"):
 		var err = str(doc.data.error).left(300)
-		var out = Store.retry_issue(err) if Feedback.is_transient_error(0,"",err) else {"error":err}
+		var out = Store.retry_issue(err) if (doc.data.get("retryable")==true or err=="The provider connection dropped.") else {"error":err}
 		out.partial = doc.data.partial
 		return out
 	if res[1] != 200 or doc.data.has("error"):
 		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
-		var transient = (doc.data.get("retryable")==true) if (url.begins_with(BRIDGE) and api_provider) else Feedback.is_transient_error(res[1],"",err)
+		var transient = (doc.data.get("retryable")==true) if url.begins_with(BRIDGE) else Feedback.is_transient_error(res[1])
 		return Store.retry_issue(err) if transient else {"error":err}
 	return doc.data
 
@@ -688,51 +688,16 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	_busy = false
 	return plan
 
-static func _reply_fields(role:String,scope:Dictionary,w:Dictionary) -> Array:
-	if role=="structures": return ["room","item","commands","command","ops"]
-	if role in Campaign.ROLES: return ["command","ops"]
+static func _envelope(doc:Dictionary,role:String) -> Dictionary:
 	var fields = ["ops"]
-	var focus = _target(w,scope,role)
-	if role in Production.TARGETS:
-		match Production.field(role,focus.get("table","")):
-			"mesh": fields.append_array(["parts","profile","size","sides","twist","flutes","points","kind","seed","palette","inks","surfaces","collision","design"])
-			"finish": fields.append_array(["pattern","tint","roughness","metallic","tiles","rotation","mapping","relief","seed","resolution","when"])
-			"rig": fields.append_array(["body","style","height","gait","gesture","stance","skin","hair","feet","reach","width","leg_ratio","detail","accessory","motion"])
-			"expression": fields.append_array(["mood","intensity"])
-			"voice": fields.append_array(["profile","speed","pitch","volume"])
-			"tactics": fields.append_array(["style","squad","fov","speed","memory","interval","reach"])
-			"weapon": fields.append_array(["type","magazine","reserve","reload","range","cooldown","speed","gravity","stun","critical"])
-			"builds": fields.append_array(["budget","step","profiles"])
-		return fields
-	if role=="simulation":
-		match focus.get("table",""):
-			"actors": fields.append_array(["speed","schedule","reaction"])
-			"factions": fields.append_array(["links","drift"])
-			_: fields.append_array(["start","rate","step","navigation","daylight","factions","clearance","streaming"])
-		return fields
-	if not focus.is_empty() and role in ROLES_FOCUSED and not _zone_context(scope,role):
-		if role=="combat":
-			fields.append_array(["name","zone","pos","color","hp","damage","range","drops"] if focus.table=="enemies" else ["name","kind","description","value"])
-		else:
-			for p in CEILING.get(role,[]):
-				for f in FIELDS.get(p,{}).get(focus.table,[]):
-					if f not in fields: fields.append(f)
-	return fields
-
-static func _envelope(doc:Dictionary,role:String,scope:Dictionary={},w:Dictionary={}) -> Dictionary:
-	var fields = _reply_fields(role,scope,w)
+	if role=="structures": fields = ["room","item","commands","command","ops"]
+	elif role in Campaign.ROLES: fields = ["command","ops"]
 	var known = {}
 	for key in fields:
 		if doc.has(key): known[key] = doc[key]
-	if known.size()>1 and known.has("ops") and known.ops is Array and known.ops.is_empty():
-		known.erase("ops")
-	for key in ["room","item","commands","command"]:
-		if known.size()>1 and known.has(key) and not known[key]: known.erase(key)
-	if known.is_empty(): return doc
-	# Keep unexpected fields alongside field replies (no ops) so permission checks can report them.
-	if not doc.has("ops") and role not in ["structures"] and role not in Campaign.ROLES and fields.size()>1:
-		return doc
-	return known
+	for key in known.keys():
+		if known.size()>1 and not known[key]: known.erase(key)
+	return known if known else doc
 
 static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
 	if focus and w.get(focus.get("table",""),{}).has(focus.get("id","")):
@@ -741,22 +706,14 @@ static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,t
 	# These roles reply with changed fields, so an empty object has no edits.
 	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}
 	if role=="structures":
-		if plan.has("ops") and plan.size()==1 and not RoomModel.wants(text,w,scope):
+		if plan.has("ops") and not RoomModel.wants(text,w,scope):
 			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		return structure_plan(plan,w,scope,text)
-	if role in Campaign.ROLES:
-		if plan.has("ops") and plan.size()==1:
-			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
-		return Campaign.compile(plan,w,scope,role)
+	if role in Campaign.ROLES: return Campaign.compile(plan,w,scope,role)
 	if role in Production.TARGETS:
-		if plan.has("ops") and plan.size()==1:
-			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		if role=="sculpting" and AssemblyModel.wants(text): return AssemblyModel.plan(plan,w,focus)
 		return Production.plan(plan,w,focus,field,text)
-	if role=="simulation":
-		if plan.has("ops") and plan.size()==1:
-			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
-		return _sim_plan(plan,w,focus)
+	if role=="simulation": return _sim_plan(plan,w,focus)
 	if compact and not plan.has("ops"):
 		return {"ops":[{"op":"patch","table":focus.table,"id":focus.id,"value":plan}]}
 	if plan.get("ops") is Array: return {"ops":plan.ops}

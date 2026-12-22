@@ -2,7 +2,6 @@
 extends RefCounted
 ## Protocol for the OpenAI open-source client flow. No app secret, cookie or API key.
 const Store=preload("res://addons/grove/workspace.gd")
-const Feedback=preload("res://addons/grove/model_feedback.gd")
 const ISSUER="https://auth.openai.com"
 const AUTHORIZE=ISSUER+"/api/accounts/authorize"
 const TOKEN=ISSUER+"/api/accounts/oauth/token"
@@ -307,7 +306,7 @@ class Completion:
 		if _issue:
 			if _refusal:return {"error":_issue}
 			var extra={"partial":"".join(_parts)} if not _parts.is_empty() else {}
-			if Feedback.is_transient_error(0,_code,_issue):return Store.retry_issue(_issue,extra)
+			if _code.to_lower() in ["server_error","rate_limit_exceeded"]:return Store.retry_issue(_issue,extra)
 			return {"error":_issue}.merged(extra)
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()

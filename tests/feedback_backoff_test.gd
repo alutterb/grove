@@ -5,7 +5,6 @@ const Model = preload("res://addons/grove/model.gd")
 const Store = Model.Store
 const Draft = preload("res://addons/grove/game_draft.gd")
 const Brief = preload("res://addons/grove/brief.gd")
-const Planner = preload("res://addons/grove/planner.gd")
 const Component = preload("res://addons/grove/component_model.gd")
 const ITEM = {"op":"put","table":"items","id":"leaf","value":{"name":"Leaf"}}
 const SECOND = {"op":"put","table":"items","id":"moss","value":{"name":"Moss"}}
@@ -74,7 +73,6 @@ func run():
 	await temporary_provider_trouble()
 	await cancel_during_wait()
 	await cancel_during_worker_wait()
-	await rejected_attempt_leaves_no_trace()
 	await single_mode_and_no_cap()
 	bot.free()
 	print("Feedback backoff · %d checks, %d failures"%[checks,failures])
@@ -112,7 +110,7 @@ func temporary_provider_trouble():
 	notices.clear()
 	var err503 = Store.retry_issue("OpenAI is temporarily unavailable. (HTTP 503)",{"http_status":503})
 	var err429 = Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
-	var errConn = Store.retry_issue("Grove could not connect to the ChatGPT server.")
+	var errConn = Store.retry_issue("Service temporarily overloaded")
 	bot.answers = [err429,err503,errConn,err503,err503,err503,err503,{"ops":[ITEM]}]
 	var res = await Draft.extend("Plant",Store.blank(),{},bot,"",{})
 	check(res.get("plan",{}).get("ops")==[ITEM],"Recover after 7 consecutive temporary provider errors")
@@ -120,7 +118,7 @@ func temporary_provider_trouble():
 	check(bot.prompts.size() == 8 and "503" not in bot.prompts[-1] and "429" not in bot.prompts[-1],"Do not inject provider transport errors as model edit mistakes")
 	check(notices.any(func(n): return "HTTP 429" in n[0] and "Next try in 2 s." in n[0]),"Show 429 rate-limit wait to person")
 	check(notices.any(func(n): return "HTTP 503" in n[0] and "Next try in 4 s." in n[0]),"Show 503 wait to person")
-	check(notices.any(func(n): return "could not connect" in n[0] and "Next try in 8 s." in n[0]),"Show missing-connection wait to person")
+	check(notices.any(func(n): return "Service temporarily overloaded. Next try in 8 s." in n[0]),"Punctuate wait reason before countdown")
 
 func cancel_during_wait():
 	# Cancel mid-wait with no kept edits stops immediately after 1 tick of a 60s wait.
@@ -148,34 +146,24 @@ func _two_props() -> Dictionary:
 	return w
 
 func cancel_during_worker_wait():
-	# Plan & test: the policy rejects two replies in a row, then Cancel lands in the 2 s wait.
-	var clash = {"scale":2,"color":"#3077cc"}
+	# Team: Cancel during a second specialist's retry wait keeps the finished first task.
+	var err503 = Store.retry_issue("OpenAI is temporarily unavailable. (HTTP 503)",{"http_status":503})
 	bot.reset_clock()
-	bot.answers = [{"texture":"rust"},clash,clash,{"scale":2}]
+	bot.answers = [{"texture":"rust"},err503,{"texture":"stone"}]
 	bot.cancel_after_ticks = 1
-	var plan = await Planner.prepare("Color Sign red. For Birch, ask textures to use rust. For Sign, ask modeling to scale it to 2.",_two_props(),{},bot)
-	check(plan.has("world") and plan.world.props.birch.get("texture") == "rust" and not plan.world.props.sign.has("scale"),"Cancel in a Plan & test wait keeps the finished sentence · "+str(plan.get("error","")))
-	check(plan.get("planning",{}).get("stopped") == "Cancelled." and plan.get("repairs",[]).count("Cancelled.") == 1 and bot.answers.size() == 1,"Plan & test reports the cancel once and asks nothing more")
-	# Team: resetting the clock settings conflicts with the kept first rate.
-	var reset = {"ops":[{"op":"project","value":{"simulation":null}}]}
+	var team = await Brief.team("@textures props.birch: Make it rust.\n@textures props.sign: Make it stone.",_two_props(),{},bot)
+	check(team.has("world") and team.world.props.birch.get("texture") == "rust","Cancel in a Team specialist wait keeps the finished task · "+str(team.get("error","")))
+	check(team.get("repairs",[]).count("Cancelled.") == 1 and bot.answers.size() == 1,"Team reports specialist cancel once and asks nothing more · "+str(team.get("repairs",[])))
+	# Team: Cancel during the director's retry wait keeps the finished first task.
+	var good = {"role":"gameplay","target":"new","request":"Create a leaf."}
+	var bad1 = {"role":"textures","target":"props.missing1","request":"Make it stone."}
+	var bad2 = {"role":"textures","target":"props.missing2","request":"Make it stone."}
 	bot.reset_clock()
-	bot.answers = [{"rate":3},reset,reset,{"rate":3}]
+	bot.answers = [{"tasks":[good,bad1]},{"ops":[ITEM]},{"tasks":[bad2]},{"tasks":[good]}]
 	bot.cancel_after_ticks = 1
-	var team = await Brief.team("Keep the first proposal for simulation.rate.\n@simulation world: Clock rate 3.\n@simulation world: Reset the clock.",_two_props(),{},bot)
-	check(team.has("world") and team.world.simulation.rate == 3,"Cancel in a Team wait keeps the finished task · "+str(team.get("error","")))
-	check(team.get("repairs",[]).count("Cancelled.") == 1 and bot.answers.size() == 1,"Team reports the cancel once and asks nothing more")
-
-func rejected_attempt_leaves_no_trace():
-	bot.reset_clock()
-	bot.answers = [{"scale":2,"color":"#3077cc"},{"scale":2.5}]
-	var plan = await Planner.prepare("Color Sign red. For Sign, ask modeling to scale it to 2.",_two_props(),{},bot)
-	check(plan.has("world") and plan.world.props.sign.scale == 2.5,"The corrected edit is used · "+str(plan.get("error","")))
-	check(not plan.get("repairs",[]).any(func(note): return "Kept the" in note),"A rejected attempt leaves no conflict note · "+str(plan.get("repairs",[])))
-	# A real conflict between two accepted sentences is still reported once.
-	bot.reset_clock()
-	bot.answers = [{"scale":2},{"scale":3}]
-	plan = await Planner.prepare("If edits conflict, use the last one. For Sign, ask modeling to scale it to 2. For Sign, ask modeling to scale it to 3.",_two_props(),{},bot)
-	check(plan.has("world") and plan.world.props.sign.scale == 3 and plan.repairs.filter(func(note): return "Kept the last proposal for props.sign.scale" in note).size() == 1,"An accepted conflict is still noted · "+str(plan.get("error",""))+str(plan.get("repairs",[])))
+	var dteam = await Brief.team("Create a leaf and make Sign stone.",_two_props(),{},bot)
+	check(dteam.has("world") and dteam.world.items.has("leaf"),"Cancel in a Director wait keeps the finished task · "+str(dteam.get("error","")))
+	check(dteam.get("repairs",[]).count("Cancelled.") == 1 and bot.answers.size() == 1,"Team reports director cancel once and asks nothing more · "+str(dteam.get("repairs",[])))
 
 func single_mode_and_no_cap():
 	# Single-reply compiler (Component) also backs off on repeated bad replies and has no round cap (15 rounds).

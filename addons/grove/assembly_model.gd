@@ -3,7 +3,6 @@ extends RefCounted
 ## The sculptor can propose only the solids. Grove owns identifiers, permissions,
 ## world dimensions, seeds, collection membership, transforms and links.
 const Atelier=preload("res://runtime/atelier.gd")
-const Store=preload("res://addons/grove/workspace.gd")
 const DIRECTIONS="""Build one original, connected 3D object from named solids. Y points up. Z points toward the viewer. Parts have names and color channels such as body, trim, accent, dark or light.
 Box or ball: name, shape, channel, at [x,y,z] for center and size [width,height,depth].
 Rod: name, shape, channel, start [x,y,z], end [x,y,z], radius and optional tip radius named tip.
@@ -91,9 +90,7 @@ static func _stack(parts:Array)->String:
 
 static func plan(reply:Dictionary,w:Dictionary,focus:Dictionary)->Dictionary:
 	var issue=error(focus)
-	if issue:
-		var m=focus.get("record",{}).get("mesh",{})
-		return Store.person_issue(issue,false) if m is Dictionary and m.get("locked",false) else {"error":issue}
+	if issue:return {"error":issue}
 	if w.props.get(focus.id)!=focus.record:return {"error":"The selected object changed."}
 	if not reply.get("parts") is Array: return {"error":"Supply an array of parts."}
 	var parts=reply.parts.duplicate(true)

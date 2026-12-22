@@ -204,7 +204,7 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 	# English may auto-enable simulation. A specialist cannot authorize that
 	# additional project change on behalf of the simulation specialist.
 	if plan.ops.size()>1 and role in ["diplomacy","residents"] and plan.ops[0].get("value",{}).has("simulation"):
-		return Feedback.Store.person_issue("Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first.",true)
+		return Feedback.Store.person_issue("Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first.")
 	var error=scope(plan,focus,role)
 	return {"error":error} if error else plan
 

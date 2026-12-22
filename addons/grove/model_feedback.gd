@@ -8,7 +8,6 @@ const Playable = preload("res://runtime/playable.gd")
 const State = preload("res://runtime/state.gd")
 const FINISHED = "The model finished without changes."
 const UNBUILT = "Not built, Grove cannot express it: "
-const PLAN_USED_UP = r"(?i)insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b"
 
 static func problem(value,message:String) -> Dictionary:
 	return {"edit":value,"message":message}
@@ -23,9 +22,9 @@ static func feedback(model,problems:Array,kept:Array,notes:Array) -> String:
 	if model.has_signal("correction"): model.correction.emit(messages)
 	return "\nCorrect these problems and carry on.\n"+JSON.stringify({"problems":problems,"kept":kept},"",true,true)+'\nIf nothing is left to change, return {"ops":[]}.'
 
-# A result marked person_stop ends the run; person_note drops that edit and carries on.
+# A result marked by Store.person_issue goes straight to the person instead of looping.
 static func question(text:String) -> Dictionary:
-	return Store.person_issue("The model asked “%s” Add the answer to your request and preview again."%text,true)
+	return Store.person_issue("The model asked “%s” Add the answer to your request and preview again."%text)
 
 static func _is_question(text:String) -> bool:
 	return RegEx.create_from_string("(?s)\\w.*\\?[\"'”’)*_]*(?:\\s|$)").search(text.strip_edges()) != null
@@ -47,23 +46,12 @@ static func retry_delay(step:int) -> int:
 	if step <= 0: return 0
 	return mini(60, 1 << mini(step, 6))
 
-# Single decision point for temporary provider trouble vs terminal errors.
-static func is_transient_error(status:int,code:String="",message:String="",transport_result:int=HTTPRequest.RESULT_SUCCESS) -> bool:
+# Single rule for direct HTTP/transport errors in Grove. Hosted providers
+# (Claude, Gemini) are classified by tools/bridge/bridge.mjs via retryable.
+static func is_transient_error(status:int,transport_result:int=HTTPRequest.RESULT_SUCCESS) -> bool:
 	if status > 0 and status != 200:
-		if status in [400,401,403,404,413,415,422]: return false
-		if status == 408 or (status >= 500 and status < 600): return true
-		if status == 429:
-			return RegEx.create_from_string(PLAN_USED_UP).search(code+" "+message) == null
-		return false
-	if transport_result in [HTTPRequest.RESULT_CONNECTION_ERROR,HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CANT_RESOLVE,HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR,HTTPRequest.RESULT_TIMEOUT]:
-		return true
-	var lower = (code + " " + message).to_lower()
-	if lower.strip_edges().is_empty(): return false
-	for stop in ["refus","declined","insufficient_quota","usage_limit","usage limit","credit","api key","sign in","ant auth login"]:
-		if stop in lower: return false
-	for ok in ["server_error","rate_limit_exceeded","service_unavailable","temporarily unavailable","overloaded","gateway_timeout","timeout","connection dropped"]:
-		if ok in lower: return true
-	return false
+		return status == 408 or (status >= 500 and status < 600)
+	return transport_result in [HTTPRequest.RESULT_CONNECTION_ERROR,HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CANT_RESOLVE,HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR,HTTPRequest.RESULT_TIMEOUT]
 
 static func wait_retry(model,seconds:int,reason:String) -> bool:
 	if model is Node and model.cancelled: return false
@@ -84,7 +72,9 @@ static func wait_retry(model,seconds:int,reason:String) -> bool:
 		if left_s != shown:
 			shown = left_s
 			if model and model.has_signal("waiting"):
-				model.waiting.emit("%s Next try in %d s." % [reason,left_s], left_s)
+				var prefix = reason.strip_edges()
+				if prefix and prefix[-1] not in [".","!","?"]: prefix += "."
+				model.waiting.emit("%s Next try in %d s." % [prefix,left_s], left_s)
 		if model and model.get("advance_wait") is Callable and model.advance_wait.is_valid():
 			model.advance_wait.call(left_ms)
 		elif model is Node and model.is_inside_tree():
@@ -122,7 +112,7 @@ static func _ending(raw:String) -> Dictionary:
 	if doc!={"ops":[]} and not (parts and doc.is_empty()): return {}
 	var lines = [FINISHED]
 	for part in parts: lines.append(UNBUILT+part)
-	return Store.person_issue("\n".join(lines),true)
+	return Store.person_issue("\n".join(lines))
 
 # Component definitions, view controls, destinations and director responses
 # each have their own compiler. None of them accepts arbitrary operations.
@@ -218,8 +208,7 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 # the cause, with a frame between them for Cancel.
 static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> Dictionary:
 	var draft = w.duplicate(true)
-	var stop_person = ""
-	var person_notes = []
+	var person = ""
 	for op in kept: Store.apply_edit(draft,op,1)
 	for i in fresh.size():
 		await model.get_tree().process_frame
@@ -228,15 +217,14 @@ static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> 
 		var result = Store.apply_edit(next,fresh[i],i+1)
 		if not result: result = model._check_world(next)
 		if Store.is_person(result):
-			if Store.person_stops(result): stop_person = str(result.error)
-			elif str(result.error) not in person_notes: person_notes.append(str(result.error))
+			person = str(result.error)
 			continue
 		if result.has("error"):
 			issues.append(problem(fresh[i],result.error))
 			continue
 		kept.append(fresh[i])
 		draft = next
-	return {"draft":draft,"stop_person":stop_person,"person_notes":person_notes}
+	return {"draft":draft,"person":person}
 
 static func _script_issues(play:Dictionary) -> Array:
 	if play.get("scripts",{}).is_empty(): return []
@@ -290,25 +278,15 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			notes.append(review.stopped)
 			break
 		var issues = []
-		var stop_person = ""
-		var person_notes = []
+		var person = ""
 		var decoded = _decode(reply,game,review,issues)
-		if decoded: decoded.doc = model._envelope(decoded.doc,role,scope,w)
+		if decoded: decoded.doc = model._envelope(decoded.doc,role)
 		if decoded and not game:
 			for part in review.missing: notes.append(UNBUILT+part)
 		var before = kept.size()
 		# Compile related commands together so "it" can refer to a record
 		# created earlier in the reply. On error, check each command in turn.
-		var inputs = []
-		if decoded:
-			if decoded.doc.has("ops") and decoded.doc.size()>1 and decoded.doc.ops is Array:
-				var fields_doc = decoded.doc.duplicate()
-				fields_doc.erase("ops")
-				inputs.append({"doc":fields_doc,"raw":decoded.raw})
-				if not decoded.doc.ops.is_empty():
-					inputs.append({"doc":{"ops":decoded.doc.ops},"raw":JSON.stringify({"ops":decoded.doc.ops})})
-			else:
-				inputs.append(decoded)
+		var inputs = [decoded] if decoded else []
 		while inputs:
 			var entry = inputs.pop_front()
 			var plan = compile.call(entry.doc,draft)
@@ -317,8 +295,7 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 					inputs.append({"doc":{"commands":[command]},"raw":command})
 				continue
 			if Store.is_person(plan):
-				if Store.person_stops(plan): stop_person = str(plan.error)
-				elif str(plan.error) not in person_notes: person_notes.append(str(plan.error))
+				person = str(plan.error)
 				continue
 			if plan=={"ops":[]}: continue
 			if not Store.valid_plan(plan):
@@ -333,7 +310,7 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				var result = {}
 				if not issue and review.has("preview"):
 					result = review.preview.call({"ops":kept+[op]})
-					if Store.is_unchanged(result):
+					if result.get("unchanged",false):
 						if not kept:
 							same = str(result.error)
 							continue
@@ -342,8 +319,7 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 					result = Store.check_edit(draft,op,i+1)
 					if not result: result = Store.apply_edit(draft,op,i+1)
 				if Store.is_person(result):
-					if Store.person_stops(result): stop_person = str(result.error)
-					elif str(result.error) not in person_notes: person_notes.append(str(result.error))
+					person = str(result.error)
 					continue
 				if not issue: issue = result.get("error","")
 				if issue:
@@ -357,31 +333,26 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			kept.resize(before)
 			var checked = await _isolate(model,w,kept,fresh,issues)
 			draft = checked.draft
-			if checked.stop_person: stop_person = checked.stop_person
-			for note in checked.person_notes:
-				if note not in person_notes: person_notes.append(note)
+			if checked.person: person = checked.person
 		# Report anything the play copy ignores, changes or draws as a cube once,
 		# plus any script runtime error on start or first tick.
-		if kept.size()>before and not review.has("preview") and not stop_person and not model.cancelled:
+		if kept.size()>before and not review.has("preview") and not person and not model.cancelled:
 			var play = Playable.world(draft)
 			for item in Playable.ignored(draft,play) + _script_issues(play):
 				var sig = item.key + "\n" + item.message
 				if reported.has(sig): continue
 				reported[sig] = true
 				issues.append(problem(item.record,item.message))
-		if not stop_person and kept.size()==before and decoded and not reply.has("partial") and not (game and review.get("next") is String and review.next.strip_edges()) and not review.get("missing",[]):
-			if issues or not person_notes:
-				var asked_json = _json_question(decoded.full)
-				if asked_json:
-					stop_person = str(question(asked_json).error)
-					issues.clear()
-		for note in person_notes:
-			if note not in notes: notes.append(note)
-		if stop_person:
-			review.stopped = stop_person
-			if not kept: return _with_notes(Store.person_issue(stop_person,true),notes,review)
+		if not person and kept.size()==before and decoded and not reply.has("partial") and not (game and review.get("next") is String and review.next.strip_edges()) and not review.get("missing",[]):
+			var asked_json = _json_question(decoded.full)
+			if asked_json:
+				person = str(question(asked_json).error)
+				issues.clear()
+		if person:
+			review.stopped = person
+			if not kept: return _with_notes(Store.person_issue(person),notes,review)
 			for issue in issues: notes.append(issue.message)
-			if stop_person not in notes: notes.append(stop_person)
+			notes.append(person)
 			break
 		if issues:
 			follow = feedback(model,issues,kept,notes)
@@ -410,19 +381,14 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			break
 		if not issues:
 			if kept.size()>before: streak = 0
-			elif game and not person_notes and review.get("next") is String and review.next.strip_edges():
+			elif game and review.get("next") is String and review.next.strip_edges():
 				streak += 1
 				if not await wait_retry(model,retry_delay(streak - 1),"%d replies in a row brought no usable edits." % streak):
 					review.stopped = "Cancelled."
 					return _with_notes({"error":review.stopped},notes,review)
-			if person_notes and not kept:
-				if game and review.get("next") is String and review.next.strip_edges():
-					review.streak = streak
-					break
-				return _with_notes(Store.person_issue(person_notes[0],false),notes,review)
-			if before==0 and not person_notes and reply.has("raw"): proposal = reply.raw
+			if before==0 and reply.has("raw"): proposal = reply.raw
 			break
-	if same and not kept: return _with_notes(Store.unchanged_issue(same),notes,review)
+	if same and not kept: return _with_notes({"error":same},notes,review)
 	if kept: review.proposal = proposal if proposal else JSON.stringify({"ops":kept},"",true,true)
 	review.notes = notes
 	review.streak = streak

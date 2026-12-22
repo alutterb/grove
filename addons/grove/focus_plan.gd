@@ -86,11 +86,11 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 			next = op.value.duplicate(true)
 		else:
 			var blocked=Store.design_change(next,op.value)
-			if blocked:return Store.person_issue(blocked,false)
+			if blocked:return Store.person_issue(blocked)
 			if Store.RoomGroup.children(world,target,op.value):
-				return Store.person_issue("Switch to full editing to move a room with its contents.",false)
+				return {"error":"Switch to full editing to move a room with its contents."}
 			Store.merge_record(next,"props",op.value)
-	if next==prior: return Store.unchanged_issue("This object already matches the request.")
+	if next==prior: return {"error":"This object already matches the request.","unchanged":true}
 	# Every other record was checked when the page index opened.
 	var checked=Store.blank()
 	if next!=null: checked.props[target]=next
@@ -99,5 +99,5 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 	var before={"props":{target:prior} if prior!=null else {}}
 	var after={"props":{target:next} if next!=null else {}}
 	var diff=Store.compare(before,after)
-	if not diff: return Store.unchanged_issue("No fields changed.")
+	if not diff: return {"error":"No fields changed.","unchanged":true}
 	return {"edits":{target:next},"diff":diff,"selected":target if next!=null else "","revision":ctx.revision}

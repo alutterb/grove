@@ -106,9 +106,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 	var before=b.draft
 	var first=b.operations.size()
 	var result=b._proposal(Brief.Explorer.explore(b.draft)) if assisted else b._finish()
-	if result.has("error"):
-		if not b.operations:result.error="\n".join([result.error]+rules.notes)
-		return result
+	if result.has("error"):return result
 	var repair_diff=Store.compare(before,result.world)
 	if repair_diff:
 		var commands=[]
@@ -117,7 +115,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 			commands.append("Connect "+op.value.zone+" → "+op.value.to)
 		steps.append({"number":count+1,"request":"Repair return travel","commands":commands,"roles":["level"],"depends":[],"diff":repair_diff})
 	var changes=Store.compare(base,result.world)
-	if changes.is_empty():return {"error":"\n".join(["The project already matches this plan."]+b.repairs+rules.notes)}
+	if changes.is_empty():return {"error":"\n".join(["The project already matches this plan."]+b.repairs)}
 	Policy.dependencies(steps,result.world)
 	var testing=rules.objectives(result.world,changes)
 	if testing.has("error"):return testing
@@ -291,21 +289,6 @@ func _try(job:Dictionary,expanded:Dictionary,generated:=false)->Dictionary:
 	steps.append({"number":job.number,"request":job.request,"commands":commands,"roles":roles,"diff":diff,"depends":[]})
 	return {}
 
-func _blocked_target(role:String,target:Dictionary,number:int)->String:
-	if rules.allow_last: return ""
-	var fields=[]
-	for p in Brief.Model.CEILING.get(role,[]):
-		if p==target.table: return ""
-		for f in Brief.Model.FIELDS.get(p,{}).get(target.table,[]):
-			if f not in fields: fields.append(f)
-	if not fields: return ""
-	var first=""
-	for f in fields:
-		var key=target.table+"."+target.id+"."+f
-		if not rules.writes.has(key): return ""
-		if not first: first=key
-	return "Sentences %d and %d both change %s. Choose one change or say “If edits conflict, use the last one.”"%[rules.writes[first],number,first]
-
 func _delegate(job:Dictionary)->Dictionary:
 	var ref=Policy.resolve(job.target,b.draft,source_focus)
 	if ref.has("error"):return ref
@@ -313,17 +296,14 @@ func _delegate(job:Dictionary)->Dictionary:
 	var target=Brief.Model._target(b.draft,ref,role)
 	if not target:return {"error":"Select a valid target for "+role+"."}
 	if ref.table+"."+ref.id in rules.locked or target.table+"."+target.id in rules.locked:return {"error":"A protected record cannot be delegated."}
-	if rules.additions_only and b.source.get(target.table,{}).has(target.id):return {"error":"The plan would change the protected record "+target.table+"."+target.id+"."}
-	var conflict=_blocked_target(role,target,job.number)
-	if conflict:return {"error":conflict}
 	assisted=true
 	_status("Asking "+role+" about "+job.target+"…")
-	var policy=func(world):return rules.check(Store.compare(b.draft,world),job.number,false,b.source)
-	var checked=await b._worker(model,model_id,job.prompt,ref,role,true,policy)
+	var checked=await b._worker(model,model_id,job.prompt,ref,role,true)
 	if checked.has("error"):return checked
 	live_calls+=checked.calls
 	var diff=Store.compare(b.draft,checked.world)
-	if not diff:rules.notes.append("Sentence %d made no changes."%job.number)
+	var denied=rules.check(diff,job.number,false,b.source)
+	if denied:return {"error":denied}
 	b.operations.append_array(checked.accepted)
 	b.draft=checked.world
 	b._note(role,job.request,checked.accepted.size())

@@ -1435,10 +1435,7 @@ func _model_preview(request:Dictionary):
 	_propose(plan,notes,world)
 	if is_same(previous,pending): return
 	# A change the model continued with next has no Revise. Corrections do.
-	if not continued and request.has("proposal"):
-		var saved_req = {"text":request.text,"proposal":request.proposal}
-		if request.has("component"): saved_req.component = request.component
-		pending.model_request = saved_req
+	if not continued and request.has("proposal"): pending.model_request = request
 	# Discard returns to the view before the first proposal, even after inspecting a child.
 	for key in ["old_focus","old_zone","camera"]:
 		if previous.has(key): pending[key] = previous[key]
@@ -1603,9 +1600,7 @@ func _review(offset:=0):
 	ScriptView.review(self,db.world,pending.world)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
-		if pending.summary.planning.blocked:
-			var stopped_reason = str(pending.summary.planning.get("stopped",""))
-			_text((stopped_reason+" Plan stopped before playtesting; apply is disabled.") if stopped_reason else "Playtest failed. Fix the plan before applying.",RED,14,2)
+		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
 	var game = pending.summary.has("game")
 	if game: _review_game()
 	elif pending.replace: _text("Replaces the whole scene",AMBER,16,2)

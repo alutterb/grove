@@ -124,7 +124,7 @@ class Compiler:
 			_line(s)
 			if not issue.is_empty():
 				var msg = "Line %d · %s" % [number, issue]
-				return Store.person_issue(msg,false) if person else {"error":msg}
+				return Store.person_issue(msg) if person else {"error":msg}
 		if batches.is_empty():
 			return {"error":"Describe an edit, for example, Add a red lantern at (2, 1)."}
 		# A quest can be drafted on its own. Explicit stages in the same request

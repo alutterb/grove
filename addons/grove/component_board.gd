@@ -599,7 +599,7 @@ func _mode():
 	ai_label.text=host.ai_label.text
 	ai_button.disabled=busy or waiting
 	shared.visible=has_ai and (attached!="") and not waiting
-	close_button.text="Cancel" if busy else ("Back to review" if not host.pending.is_empty() else "Back")
+	close_button.text="Cancel" if busy else "Back"
 	for btn in [target_picker,attach,shared,starter]:btn.disabled=busy or waiting
 	chooser.disabled=busy or waiting or not selected
 	search.editable=not busy and not waiting
@@ -713,8 +713,8 @@ func submit():
 	if not host.pending:
 		_say("No changes proposed. Check your request.",host.RED)
 		return
-	if review.has("proposal"):
-		host.pending.model_request={"text":review.text,"proposal":review.proposal,"component":review.component}
+	if review:
+		host.pending.model_request=review
 		host._controls()
 	pending_prompt=""
 	tab="Rules"

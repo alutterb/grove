@@ -99,7 +99,7 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
 			return Store.retry_issue(msg,{"partial":ended.partial})
-		if Feedback.is_transient_error(status,"",msg,reply[0]):
+		if Feedback.is_transient_error(status,reply[0]):
 			return Store.retry_issue(msg,{"http_status":status})
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
@@ -107,8 +107,7 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
 		var err_type=details.type.left(100) if details is Dictionary and details.get("type") is String and P.safe(details.type) else ""
 		var issue:Dictionary
-		var reason=str(details.get("message","")) if details is Dictionary else ""
-		if reply[1]==429 and Feedback.is_transient_error(429,code+" "+err_type,reason):
+		if reply[1]==429 and (code or err_type) and not code.to_lower() in ["usage_limit_reached","insufficient_quota"] and not err_type.to_lower() in ["usage_limit_reached","insufficient_quota"]:
 			issue=Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
 		else:
 			issue=problem(reply[1])

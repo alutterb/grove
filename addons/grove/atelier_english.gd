@@ -211,8 +211,7 @@ static func _revise(c,label:String,field:String,value):
 		c._patch(ref,patch)
 		changed+=1
 	if changed==0:
-		if locked==refs.size(): c._locked("All designs are locked. Unlock a design before revising it.")
-		else: c._fail("The selected designs already match that request.")
+		c._fail("All designs are locked. Unlock a design before revising it." if locked==refs.size() else "The selected designs already match that request.")
 
 static func parse(c,s:String)->bool:
 	var m=c._match("(?:"+c.ADD+"|generate (?:(?:a|an) )?)(?:(?:family|collection|set) of )?(?:([0-9]+|"+"|".join(CARDINALS)+") )?(?:("+"|".join(Atelier.PALETTES.keys())+") )?("+FAMILIES+")( .*)?",s)

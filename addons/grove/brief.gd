@@ -370,7 +370,7 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		if stopped: break
 	return _proposal(Explorer.explore(draft))
 
-func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,explicit:bool,policy:=Callable()) -> Dictionary:
+func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
 	var target = {} if scope.get("table")=="project" else scope
 	var follow = ""
 	var calls = 0
@@ -381,16 +381,16 @@ func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,ex
 		repairs.append_array(review.get("notes",[]))
 		stopped = review.get("stopped","")
 		if stopped and plan.has("error"): repairs.append(stopped)
-		if plan.has("error"):
-			if Store.is_person(plan) and not Store.person_stops(plan):
-				if str(plan.error) not in repairs: repairs.append(str(plan.error))
-				return {"world":draft,"accepted":[],"calls":calls+review.get("calls",1)}
-			return plan
+		if plan.has("error"): return plan
 		calls+=review.get("calls",1)
 		if plan.get("ops")==[]: return {"world":draft,"accepted":[],"calls":calls}
-		var result = _check_worker(plan,scope,role,explicit,policy)
-		if not result.has("error"): result.calls = calls; return result
-		if Store.is_person(result): stopped = result.error; repairs.append(stopped)
+		var result = _check_worker(plan,scope,role,explicit)
+		if not result.has("error"):
+			result.calls = calls
+			return result
+		if Store.is_person(result):
+			stopped = result.error
+			repairs.append(stopped)
 		if stopped: return {"error":stopped}
 		follow = Model.Feedback.feedback(model,[Model.Feedback.problem(plan,result.error)],[],repairs)
 		streak += 1
@@ -420,7 +420,7 @@ func _assigned(op:Dictionary,kept:Array,scope:Dictionary,role:String,explicit:bo
 			return "A dialogue handoff cannot redirect edits to another record."
 	return ""
 
-func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool,policy:=Callable()) -> Dictionary:
+func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
 	if plan.has("error"): return {"error":str(plan.error)}
 	var denied = Model.authorize(plan,role)
 	if denied: return {"error":denied}
@@ -480,13 +480,8 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool,po
 	if decisions:
 		result=Store.apply(draft,{"ops":accepted}) if accepted else {"world":draft}
 		if result.has("error"): return result
-	elif not Store.compare(draft,result.world):
-		result={"world":draft}
-		accepted.clear()
-		decisions.append("%s already matched the draft."%(scope.table+"."+scope.id if scope.has("id") else "The world"))
-	if policy.is_valid(): denied=policy.call(result.world)
-	if denied: return {"error":denied}
-	repairs.append_array(decisions)
+		repairs.append_array(decisions)
+	elif not Store.compare(draft,result.world): return Store.person_issue("No changes to the assigned target.")
 	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted

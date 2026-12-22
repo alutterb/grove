@@ -517,7 +517,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	if channel==1:
 		if result.has("error"):_fail(result.error);return
 		session.pending=result
-		if review.has("proposal"):session.pending.model_request={"text":review.text,"proposal":review.proposal}
+		if review.has("proposal"):session.pending.model_request=review
 		result={"frame":true,"scene":true}
 	else:
 		if parsed.has("error"):_fail(parsed.error);return

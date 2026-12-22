@@ -145,7 +145,7 @@ static func translate(model:Node,text:String,model_id:String="")->Dictionary:
 static func _control(raw:String,text:String)->Dictionary:
 	var doc=JSON.new()
 	if doc.parse(raw)==OK and doc.data is Dictionary and doc.data.is_empty():
-		return Store.person_issue(CONTROL_ERROR,true)
+		return Store.person_issue(CONTROL_ERROR)
 	if raw.length()>2048 or doc.parse(raw)!=OK or not doc.data is Dictionary or doc.data.size()!=1:
 		return {"error":"Expected one editor control. "+CONTROL_ERROR}
 	var kind=doc.data.keys()[0]
@@ -153,14 +153,12 @@ static func _control(raw:String,text:String)->Dictionary:
 	var op={}
 	if kind in BOUNDS and (value is int or value is float) and is_finite(value) and value==floor(value):
 		if kind=="radius" and RegEx.create_from_string(r"(?i)\b(?:feet|foot|ft|miles?|mi|kilometers?|kilometres?|km|cm|inches|yards?|yd)\b").search(text):
-			return Store.person_issue("Give the preview radius in meters.",true)
+			return Store.person_issue("Give the preview radius in meters.")
 		var supplied=RegEx.create_from_string(r"[-+]?\d+(?:\.\d+)?").search_all(text)
-		if supplied.size()!=1 or supplied[0].get_string().to_float()!=floor(supplied[0].get_string().to_float()):
-			return Store.person_issue("Use one explicit whole number.",true)
-		if supplied[0].get_string().to_float()!=value:
+		if supplied.size()!=1 or supplied[0].get_string().to_float()!=value:
 			return {"error":"Use one explicit whole number. The model must preserve that number."}
 		op=_numeric(kind,str(int(value)))
-		if op.has("error"):return Store.person_issue(op.error,true)
+		if op.has("error"):return Store.person_issue(op.error)
 	elif kind=="stats" and value is bool:
 		op=_op(kind,value)
 	elif kind in ["find","focus"] and value is String and text.findn(value)>=0:
