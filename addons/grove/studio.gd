@@ -443,6 +443,23 @@ func _saved(action:String,label:String):
 	_notify(action+" · "+label,MINT)
 	note.tooltip_text=note.text.strip_edges()+"\nRevision "+db.revision
 
+func _input(event: InputEvent):
+	if not (stage.has_focus() or tree.has_focus()) or not (event is InputEventKey and event.keycode == KEY_DELETE):
+		return
+	# Keep Godot's scene-tree shortcuts away from the Stage's and World tree's selection.
+	get_viewport().set_input_as_handled()
+	if not event.pressed or event.echo:
+		return
+	if tree.has_focus() and not (busy or request_context):
+		var item = tree.get_selected()
+		var row = item.get_metadata(0) if item else {}
+		if row and row != focus:
+			_select(row.table, row.id)
+		if not row or row != focus:
+			_notify("Select an object in the World tree to delete.", AMBER)
+			return
+	_delete_selected()
+
 func _shortcut(event:InputEvent):
 	if focused or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER and event.is_command_or_control_pressed():
@@ -1071,6 +1088,8 @@ func _draft_reply_started(message:String):
 	request_clock.start(1.0)
 
 func _cancel_work():
+	# The pressed button hides when the request ends. Delete must still reach the highlighted row.
+	tree.grab_focus()
 	cancel_requested=true
 	cancel_plan.disabled=true
 	request_clock.stop()
