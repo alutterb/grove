@@ -17,7 +17,9 @@ A prompt without a leading role name goes to the general model, which sees the p
 
 Start your local Ollama service on loopback port `11434` (`http://127.0.0.1:11434`) with at least one local chat or instruction model installed (`ollama list`). Grove reads `/api/tags` and sends streaming requests to `/api/chat`. It skips remote entries and cloud-tagged models. Ollama thinking models (such as Qwen3 or DeepSeek-R1) stream reasoning into the **Thinking** section of Studio's live view; non-thinking models omit that section. Models whose `/api/show` metadata includes `"vision"` in `capabilities` also receive preview pictures when **Send preview pictures to the model** is enabled in **AI setup**; text-only models note that once and carry on as usual.
 
-In **AI setup -> Ollama**, click **Test connection**, pick a model, and click **Use model** to use that tag for the current session. For models whose `/api/show` metadata reports named thinking levels (such as `low`, `medium`, and `high` on gpt-oss models), **AI setup** shows an **Effort** menu beside the model at its default and sends that level in `think` for the session. Models with boolean on/off thinking and older Ollama versions without `thinking` metadata in `/api/show` hide the menu. If you choose **Use grove.agents.json defaults**, each role uses its `model` entry in `grove.agents.json`, or the first eligible installed Ollama tag if `model` is blank (with no session effort override). Pick a chat or instruction model that outputs valid JSON; embedding models cannot propose scene edits. Local models also support live streaming and **Revise** in [Focused editor](FOCUSED_EDITING.md) and **Component lab**.
+In **AI setup -> Ollama**, click **Test connection**, pick a model, and click **Use model** to use that tag for the current session. For models whose `/api/show` metadata reports named thinking levels (such as `low`, `medium`, and `high` on gpt-oss models), **AI setup** shows an **Effort** menu beside the model at its default and sends that level in `think` for the session. Models with boolean on/off thinking and older Ollama versions without `thinking` metadata in `/api/show` hide the menu. If you choose **Use grove.agents.json defaults**, each role uses its `model` entry in `grove.agents.json`, or the first eligible installed Ollama tag if `model` is blank (with no session effort override). Pick a chat or instruction model that outputs valid JSON; embedding models cannot propose scene edits. Focused editor supports local models as well as hosted providers, including live streaming, preview pictures for vision-capable Ollama models, concurrent jobs, and **Revise**. Local models also support live streaming and **Revise** in **Component lab**.
+
+**AI setup** includes **Model jobs at once** (default 3, any positive integer, saved across restarts). Ollama accepts concurrent requests, so your Ollama server queues or batches them according to its own parallel setting.
 
 ## Option B: GGUF bridge
 
@@ -32,6 +34,8 @@ node bridge.mjs --gguf /models/writer.gguf --gguf /models/artist.gguf
 Substitute your actual `.gguf` paths. Without `--gguf`, `node bridge.mjs` serves only the [Claude and Gemini routes](CP10-AI.md#use-claude-or-gemini). Each file needs a unique basename. Loaded models stay in memory, and each request gets a fresh context. Stop any other service using port `4389` first. The bridge listens on `127.0.0.1:4389`, streams JSON deltas into Studio's **Steps** and **Edits** live view (GGUF models omit **Thinking**), accepts loaded filenames only, and serves no Godot project data.
 
 In **AI setup -> GGUF bridge**, click **Test connection**, pick a loaded `.gguf` file, and click **Use model** for the current session, or click **Use grove.agents.json defaults** for per-role GGUF assignments. The GGUF bridge has no effort control (so **AI setup** hides the **Effort** menu) and `node-llama-cpp` does not accept images (so Grove notes that once and carries on text-only).
+
+The local GGUF bridge runs one generation at a time. Grove queues extra GGUF jobs cleanly behind the active one instead of failing them, whatever **Model jobs at once** is set to.
 
 ## Configure specialist roles
 
@@ -113,6 +117,7 @@ godot --headless --path . --script tests/model_test.gd
 godot --headless --path . --script tests/model_stream_test.gd
 godot --headless --path . --script tests/live_stream_test.gd
 godot --headless --path . --script tests/model_revision_test.gd
+godot --headless --path . --script tests/model_jobs_test.gd
 node --test tools/bridge/bridge.test.mjs
 ```
 
