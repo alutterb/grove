@@ -86,6 +86,15 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		review.streak = streak
 		review.reported = reported
 		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
+		if cancelled.is_valid() and cancelled.call():
+			if review.get("stopped") and plan.get("ops"):
+				replies+=1
+				if note: continued = true
+				repairs.append_array(review.get("notes",[]))
+				_take(plan,review)
+			elif not operations: return _fail_with_notes("Cancelled.")
+			else: repairs.append("Cancelled during reply %d. Grove kept the replies before it."%(replies+1))
+			break
 		if plan.has("error"):
 			if not operations: return _fail_with_notes(str(plan.error))
 			repairs.append("Grove stopped after reply %d. %s"%[replies,plan.error])
@@ -101,10 +110,6 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			streak = 0
 		else:
 			streak = int(review.get("streak",streak))
-		if cancelled.is_valid() and cancelled.call():
-			if not operations: return _fail_with_notes("Cancelled.")
-			if not review.get("stopped"): repairs.append("Cancelled during reply %d. Grove kept the completed edits."%replies)
-			break
 		if review.get("stopped"): break
 		if review.get("next") is String: note=review.next.strip_edges()
 		elif not feedback: note=""
