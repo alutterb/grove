@@ -104,7 +104,7 @@ For general game builds and edits, Grove sends every project setting and all ten
 
 ## Limits and verification
 
-Grove sets no time, request-size, or reply-length limit on Ollama or GGUF requests. The local model server or GGUF context size decides what fits, and Grove passes its error on when a request exceeds the model's context. If a reply contains an unfamiliar field or a reference to a missing record, Grove keeps it in the preview. Repeated unusable replies and temporary provider or connection errors wait longer between retries (up to a minute) while showing the reason and countdown, and Cancel stops a wait at once.
+Grove sets no time, request-size, or reply-length limit on Ollama or GGUF requests. The local model server or GGUF context size decides what fits, and Grove passes its error on when a request exceeds the model's context. If a reply contains an unfamiliar field or a reference to a missing record, Grove keeps it in the preview. See [how Grove corrects and retries replies](CP10-AI.md#live-progress-review-and-revisions).
 
 Run these offline checks from the project root (no real weights or Node packages required for the Godot scripts; Ollama checks use a test double):
 
