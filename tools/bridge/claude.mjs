@@ -12,34 +12,51 @@ async function client(signal) {
   })
 }
 
-// The Models API reports the effort levels each model accepts. Anthropic's effort
-// docs give the default: medium on Opus 5.5 and Haiku 5.5, high on every other model.
+// The Models API reports the effort levels and image input support each model
+// accepts. Anthropic's effort docs give the default: medium on Opus 5.5 and
+// Haiku 5.5, high on every other model.
 // https://platform.claude.com/docs/en/build-with-claude/effort
+// https://platform.claude.com/docs/en/api/models
 export async function models() {
   const rows = []
   for await (const model of (await client()).models.list()) {
     const levels = model.capabilities?.effort
     const efforts = ['low', 'medium', 'high', 'xhigh', 'max'].filter(level => levels?.supported && levels[level]?.supported)
     const effort = ['claude-opus-5-5', 'claude-haiku-5-5'].includes(model.id) ? 'medium' : 'high'
-    rows.push({ id: model.id, efforts, effort })
+    const vision = model.capabilities?.image_input?.supported !== false
+    rows.push({ id: model.id, efforts, effort, vision })
   }
   return rows
 }
 
 // Streams summarized thinking and reply text as they arrive. Returns the reply text.
 // effort is the level picked in AI setup, sent as output_config.effort.
-export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
+// images follow Anthropic's Vision guide (images before text):
+// https://platform.claude.com/docs/en/build-with-claude/vision
+export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort, images = []) {
   const api = await client(signal)
   // Messages requires max_tokens, which varies with the selected model.
   // Read the body directly so the SDK's non-streaming deadline cannot end a build.
   const info = await api.models.retrieve(model, {}, { signal }).asResponse()
   const { max_tokens } = await info.json()
+  let content = prompt
+  if (Array.isArray(images) && images.length > 0) {
+    content = []
+    for (const img of images) {
+      if (img.label) content.push({ type: 'text', text: img.label })
+      content.push({
+        type: 'image',
+        source: { type: 'base64', media_type: img.mime_type, data: img.data }
+      })
+    }
+    content.push({ type: 'text', text: prompt })
+  }
   const request = {
     model,
     max_tokens,
     system,
     thinking: { type: 'adaptive', display: 'summarized' },
-    messages: [{ role: 'user', content: prompt }]
+    messages: [{ role: 'user', content }]
   }
   if (effort) request.output_config = { effort }
   const stream = api.messages.stream(request, { signal })

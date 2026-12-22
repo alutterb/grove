@@ -245,14 +245,14 @@ func test_connection(node)->Dictionary:
 func cancel_request():
 	if _working:_transport.cancel_request()
 
-func ask(node,system:String,query:String,effort:="")->Dictionary:
+func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary:
 	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}
 	if _working:return {"error":"Wait for the active model request."}
 	if not selected or not catalog.any(func(r):return r.slug==selected):return {"error":"Choose an available ChatGPT model in AI setup."}
 	_working=true
 	var result=await _renew(node)
 	if not result.has("error"):
-		var body=P.request(selected,system,query,effort)
+		var body=P.request(selected,system,query,effort,images)
 		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
 	_working=false
 	return result

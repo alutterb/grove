@@ -173,8 +173,20 @@ static func models(doc:Dictionary)->Array:
 	return out
 
 # effort is the level picked in AI setup, sent as reasoning.effort.
-static func request(model:String,instruction:String,prompt:String,effort:="")->Dictionary:
-	var body={"model":model,"instructions":instruction,"input":[{"role":"user","content":prompt}],"store":false,"stream":true}
+# images follow OpenAI's Responses API Images and Vision guide:
+# https://developers.openai.com/api/docs/guides/images-vision
+static func request(model:String,instruction:String,prompt:String,effort:="",images:Array=[])->Dictionary:
+	var content:Variant = prompt
+	if not images.is_empty():
+		var parts = [{"type":"input_text","text":prompt}]
+		for img in images:
+			if not img is Dictionary or not img.get("data") is String or img.data.is_empty(): continue
+			var label = str(img.get("label","")).strip_edges()
+			if label: parts.append({"type":"input_text","text":label})
+			var mime = str(img.get("mime_type","image/jpeg"))
+			parts.append({"type":"input_image","image_url":"data:%s;base64,%s"%[mime,img.data],"detail":"auto"})
+		if parts.size()>1: content = parts
+	var body={"model":model,"instructions":instruction,"input":[{"role":"user","content":content}],"store":false,"stream":true}
 	if effort:
 		body.reasoning={"effort":effort}
 		if effort!="none":body.reasoning.summary="auto"

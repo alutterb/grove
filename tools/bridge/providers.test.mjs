@@ -65,11 +65,11 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
   const api = await provider(t, (request, res) => {
     if (request.url.startsWith('/v1/models/')) return json(res, 200, {max_tokens: 128000})
     if (request.url.startsWith('/v1/models')) return json(res, 200, {data:[
-      {id:'claude-opus-5-5', type:'model', capabilities:{effort:{supported:true, low:{supported:true}, medium:{supported:true},
+      {id:'claude-opus-5-5', type:'model', capabilities:{image_input:{supported:true}, effort:{supported:true, low:{supported:true}, medium:{supported:true},
         high:{supported:true}, xhigh:{supported:true}, max:{supported:true}}}},
-      {id:'claude-sonnet-4-6', type:'model', capabilities:{effort:{supported:true, low:{supported:true}, medium:{supported:true},
+      {id:'claude-sonnet-4-6', type:'model', capabilities:{image_input:{supported:true}, effort:{supported:true, low:{supported:true}, medium:{supported:true},
         high:{supported:true}, xhigh:null, max:{supported:true}}}},
-      {id:'claude-haiku-4-5', type:'model', capabilities:{effort:{supported:false, low:{supported:false}, medium:{supported:false},
+      {id:'claude-haiku-4-5', type:'model', capabilities:{image_input:{supported:false}, effort:{supported:false, low:{supported:false}, medium:{supported:false},
         high:{supported:false}, xhigh:null, max:{supported:false}}}}], has_more:false})
     const model = request.body.model
     if (model === 'no-credits') return json(res, 400, {type:'error', error:{type:'invalid_request_error',
@@ -104,14 +104,21 @@ test('Claude adapter streams summarized thinking and reply text', {skip: await m
   process.env.ANTHROPIC_BASE_URL = api.url
   process.env.ANTHROPIC_API_KEY = 'unit-test-only'
   assert.deepEqual(await claude.models(), [
-    {id:'claude-opus-5-5', efforts:['low', 'medium', 'high', 'xhigh', 'max'], effort:'medium'},
-    {id:'claude-sonnet-4-6', efforts:['low', 'medium', 'high', 'max'], effort:'high'},
-    {id:'claude-haiku-4-5', efforts:[], effort:'high'}])
+    {id:'claude-opus-5-5', efforts:['low', 'medium', 'high', 'xhigh', 'max'], effort:'medium', vision:true},
+    {id:'claude-sonnet-4-6', efforts:['low', 'medium', 'high', 'max'], effort:'high', vision:true},
+    {id:'claude-haiku-4-5', efforts:[], effort:'high', vision:false}])
   const expected = [{thinking:'Check the sign.'}, {thinking:'\nTool · web search\n'},
     {delta:'{"text":'}, {delta:'"Open"}'}, {raw:'{"text":"Open"}'}]
   assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5'), expected)
   assert.deepEqual(api.requests.at(-1).body, {model:'claude-opus-5-5', max_tokens:128000, system:'Writing',
     thinking:{type:'adaptive', display:'summarized'}, messages:[{role:'user', content:'Write a sign.'}], stream:true})
+  const sampleImages = [{data:'AQID', mime_type:'image/jpeg', label:'Picture 1 (neutrally lit close-up, front): props.sign'}]
+  assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5', {images:sampleImages}), expected)
+  assert.deepEqual(api.requests.at(-1).body.messages, [{role:'user', content:[
+    {type:'text', text:'Picture 1 (neutrally lit close-up, front): props.sign'},
+    {type:'image', source:{type:'base64', media_type:'image/jpeg', data:'AQID'}},
+    {type:'text', text:'Write a sign.'}
+  ]}])
   for (const effort of ['low', 'max']) {
     assert.deepEqual(await streamed(t, '/api/claude/plan', 'claude-opus-5-5', {effort}), expected)
     assert.deepEqual(api.requests.at(-1).body.output_config, {effort})
@@ -176,6 +183,13 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   assert.equal(sent.headers['x-goog-api-key'], 'unit-test-only')
   assert.deepEqual(sent.body, {model:'gemini-helium', input:'Write a sign.', system_instruction:'Writing',
     generation_config:{thinking_summaries:'auto'}, store:false, stream:true})
+  const sampleImages = [{data:'AQID', mime_type:'image/jpeg', label:'Picture 1 (in-scene lighting and fog, arrival): zones.main'}]
+  assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium', {images:sampleImages}), expected)
+  assert.deepEqual(api.requests.at(-1).body.input, [
+    {type:'text', text:'Write a sign.'},
+    {type:'text', text:'Picture 1 (in-scene lighting and fog, arrival): zones.main'},
+    {type:'image', data:'AQID', mime_type:'image/jpeg', resolution:'medium'}
+  ])
   for (const effort of ['minimal', 'xhigh']) {
     assert.deepEqual(await streamed(t, '/api/gemini/plan', 'gemini-helium', {effort}), expected)
     assert.deepEqual(api.requests.at(-1).body.generation_config, {thinking_summaries:'auto', thinking_level:effort})
