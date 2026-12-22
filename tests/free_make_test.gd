@@ -81,6 +81,8 @@ func _run() -> void:
 	await test_play_wayland_proxy_and_internet_positions(host, tmp)
 	test_parse_and_safe_decode()
 	await test_model_memory_summary_scripts_and_play(host, tmp)
+	await test_dropped_reply_recovery_and_fatal_stops(host, tmp)
+	await test_item_list_no_duplicates_and_files_linked(host, tmp)
 	await test_model_and_studio_ui(tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -1313,6 +1315,194 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 	_check(exp_gate.get("needs_confirm", false) and exp_gate.scripts.size() >= 3 and "bubblewrap" in str(exp_gate.warning).to_lower(), "export refuses without confirmation and lists scripts + warning")
 	var exp_ok := FreeMake.export_game(proj, tmp.path_join("exported_game"), true)
 	_check(exp_ok.ok and FileAccess.file_exists(tmp.path_join("exported_game/ASSET_CREDITS.txt")) and FileAccess.file_exists(tmp.path_join("exported_game/Play-Sandboxed.sh")), "confirmed export writes game, ASSET_CREDITS.txt, and Play-Sandboxed.sh")
+
+# 014.msg #1: Automatic recovery from dropped/cut replies (keeping finished files),
+# temporary rate limits (429 retryable), and 5xx server errors; fatal stop on
+# used-up plan, refused sign-in, or Stop while keeping everything built so far.
+func test_dropped_reply_recovery_and_fatal_stops(host: Node, tmp: String) -> void:
+	const Store = preload("res://addons/grove/workspace.gd")
+	const ChatGPTPlan = preload("res://addons/grove/chatgpt_plan.gd")
+
+	# 1a) Cut reply (2 finished files + 1 half-cut file) -> 429 rate limit -> 503 server error -> recovery!
+	var proj := tmp.path_join("drop_rec_proj")
+	var ov := FreeMake.open_overlay(proj, "drop_ov")
+	var st := {"n": 0, "waits": [], "step4_saw_kept": false, "step4_saw_unclosed": false, "chat_events": 0}
+	var ask_drop := func(_sys: String, prompt: String, _imgs: Array) -> Dictionary:
+		st.n += 1
+		if st.n == 1:
+			var cut := """Starting the horror game now.
+=== FILE: project.godot ===
+config_version=5
+[application]
+config/name="HorrorRecover"
+run/main_scene="res://scenes/main.tscn"
+=== END FILE ===
+=== FILE: scenes/main.tscn ===
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://scenes/world.gd" id="1"]
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+=== END FILE ===
+=== FILE: scenes/world.gd ===
+extends Node3D
+func _ready():
+	# cut mid-stream before END FILE!
+"""
+			return Store.retry_issue("The connection to ChatGPT dropped before the reply finished.", {"partial": cut})
+		if st.n == 2:
+			return ChatGPTPlan._rate_limit("rate_limit_exceeded: slow down")
+		if st.n == 3:
+			return ChatGPTPlan.problem(503)
+		st.step4_saw_kept = ("project.godot" in prompt and "scenes/main.tscn" in prompt and "Kept 2 finished file(s)" in prompt)
+		st.step4_saw_unclosed = ("Unclosed FILE block for scenes/world.gd" in prompt)
+		return {"raw": "Finished world.gd right where we left off.\n=== FILE: scenes/world.gd ===\nextends Node3D\nfunc _ready() -> void:\n\tpass\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"recovered\"]]}\n=== END ACTIONS ==="} if st.n == 4 else {"raw": "All set and verified."}
+
+	var wait_cb := func(secs: int, _why: String) -> bool:
+		st.waits.append(secs)
+		return true
+
+	var r := await FreeMake.run_turn(host, proj, ov, "Build a horror game.", {
+		"ask": ask_drop,
+		"internet": false,
+		"skip_default_python": true,
+		"tools_summary": "godot (4.8)",
+		"wait_fn": wait_cb,
+		"on_chat": func(): st.chat_events += 1
+	})
+	_check(r.ok, "014 #1: recovered automatically across cut reply, 429 rate limit, and 503 server error: " + str(r.get("error", "")))
+	_check(st.waits == [2, 4, 8], "014 #1: waited with exponential backoff across 3 transient errors (got %s)" % str(st.waits))
+	_check(st.step4_saw_kept and st.step4_saw_unclosed, "014 #1: continuation prompt saw salvaged files and cut-file notice")
+	_check(FileAccess.file_exists(str(ov.upper).path_join("project.godot")) and FileAccess.file_exists(str(ov.upper).path_join("scenes/world.gd")), "014 #1: all finished + resumed files exist in overlay")
+	_check(st.chat_events >= 4, "014 #1: live on_chat fired during retries and recovery")
+	var chat_rows := FreeMake.load_chat(proj)
+	var status_rows := chat_rows.filter(func(x): return x is Dictionary and str(x.get("role", "")) == "status")
+	_check(status_rows.size() == 3 and "Kept 2 finished file(s)" in str(status_rows[0].display_text), "014 #1: chat explains salvaged files and automatic retry to the user")
+	var asst_with_act := chat_rows.filter(func(x): return x is Dictionary and str(x.get("role", "")) == "assistant" and "[Actions:" in str(x.get("text", "")))
+	_check(not asst_with_act.is_empty() and not ("[Actions:" in str(asst_with_act[0].get("display_text", ""))), "014 small: assistant display_text hides raw ACTIONS JSON from human chat")
+	FreeMake.discard_overlay(ov)
+
+	# 1b) Used-up plan (429 quota) and refused sign-in (401) stop immediately while keeping built files!
+	for fatal_case in [
+		{"name": "used_up_plan", "reply": ChatGPTPlan._rate_limit("insufficient_quota: usage limit reached")},
+		{"name": "refused_signin", "reply": ChatGPTPlan.problem(401)}
+	]:
+		var fproj := tmp.path_join("fatal_" + str(fatal_case.name))
+		var fov := FreeMake.open_overlay(fproj, "f_ov")
+		var fst := {"n": 0, "waits": 0}
+		var ask_fatal := func(_s: String, _p: String, _i: Array) -> Dictionary:
+			fst.n += 1
+			if fst.n == 1:
+				return {"raw": "Built step 1.\n=== FILE: scenes/kept.gd ===\nextends Node\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"ok\"]]}\n=== END ACTIONS ==="}
+			return fatal_case.reply
+		var fr := await FreeMake.run_turn(host, fproj, fov, "Build.", {
+			"ask": ask_fatal, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)",
+			"wait_fn": func(_sec: int, _w: String) -> bool: fst.waits += 1; return true
+		})
+		_check(not fr.ok and not fr.get("cancelled", false) and fst.waits == 0, "014 #1 (%s): non-retryable fatal error stops immediately with 0 retries" % str(fatal_case.name))
+		_check(FileAccess.file_exists(str(fov.upper).path_join("scenes/kept.gd")) and "scenes/kept.gd" in fr.diff.added, "014 #1 (%s): everything built before fatal stop is kept in overlay" % str(fatal_case.name))
+		FreeMake.discard_overlay(fov)
+
+	# 1c) Stop during retry wait ends cleanly while keeping salvaged files from cut reply!
+	var cproj := tmp.path_join("stop_wait_proj")
+	var cov := FreeMake.open_overlay(cproj, "c_ov")
+	var cst := {"stop": false}
+	var cr := await FreeMake.run_turn(host, cproj, cov, "Build.", {
+		"ask": func(_s: String, _p: String, _i: Array) -> Dictionary:
+			return Store.retry_issue("Dropped.", {"partial": "=== FILE: scenes/saved_before_stop.gd ===\nextends Node\n=== END FILE ===\n=== FILE: scenes/half.gd ===\npartial"})
+		,
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)",
+		"cancelled": func(): return cst.stop,
+		"wait_fn": func(_sec: int, _w: String) -> bool: cst.stop = true; return false
+	})
+	_check(not cr.ok and cr.get("cancelled", false), "014 #1: Stop during retry wait cancels cleanly")
+	_check(FileAccess.file_exists(str(cov.upper).path_join("scenes/saved_before_stop.gd")) and not FileAccess.file_exists(str(cov.upper).path_join("scenes/half.gd")), "014 #1: Stop keeps finished files from cut reply and never writes unclosed half-file")
+	FreeMake.discard_overlay(cov)
+
+# 014.msg #2: One line per real item, never duplicated across checks/shots/boot probes,
+# exact instance count for multi-placed items (6 posts -> x6, never x12/x18), and every
+# item linked to the files that make it.
+func test_item_list_no_duplicates_and_files_linked(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("dedup_proj")
+	var ov := FreeMake.open_overlay(proj, "dedup_ov")
+	var step := {"n": 0}
+	var ask_scene := func(_s: String, _p: String, _i: Array) -> Dictionary:
+		step.n += 1
+		if step.n == 1:
+			return {"raw": """Created horror yard with Ground, Player, and 6 Posts.
+=== FILE: project.godot ===
+config_version=5
+[application]
+config/name="DedupYard"
+run/main_scene="res://scenes/main.tscn"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+=== END FILE ===
+=== FILE: items/post/post.tscn ===
+[gd_scene load_steps=2 format=3]
+[sub_resource type="CylinderMesh" id="1"]
+height = 2.0
+[node name="Post" type="StaticBody3D"]
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("1")
+=== END FILE ===
+=== FILE: scenes/main.tscn ===
+[gd_scene load_steps=4 format=3]
+[ext_resource type="PackedScene" path="res://items/post/post.tscn" id="1"]
+[sub_resource type="BoxMesh" id="2"]
+[sub_resource type="CapsuleMesh" id="3"]
+[node name="Main" type="Node3D"]
+[node name="Ground" type="StaticBody3D" parent="."]
+[node name="FloorMesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("2")
+[node name="Player" type="CharacterBody3D" parent="."]
+[node name="BodyMesh" type="MeshInstance3D" parent="Player"]
+mesh = SubResource("3")
+[node name="Post1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1, -3,0,0)
+[node name="Post2" parent="." instance=ExtResource("1")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1, -2,0,0)
+[node name="Post3" parent="." instance=ExtResource("1")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1, -1,0,0)
+[node name="Post4" parent="." instance=ExtResource("1")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1, 1,0,0)
+[node name="Post5" parent="." instance=ExtResource("1")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1, 2,0,0)
+[node name="Post6" parent="." instance=ExtResource("1")]
+transform = Transform3D(1,0,0,0,1,0,0,0,1, 3,0,0)
+=== END FILE ===
+=== ACTIONS ===
+{"shot":{"scene":"scenes/main.tscn","frames":4}}
+=== END ACTIONS ===
+"""}
+		if step.n == 2:
+			# Take a SECOND shot to prove counts do NOT grow across repeated checks & pictures!
+			return {"raw": "Second angle check.\n=== ACTIONS ===\n{\"shot\":{\"scene\":\"scenes/main.tscn\",\"frames\":4,\"yaw\":90}}\n=== END ACTIONS ==="}
+		return {"raw": "Yard ready."}
+
+	var r := await FreeMake.run_turn(host, proj, ov, "Build a yard with ground, player, and 6 posts.", {
+		"ask": ask_scene, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(r.ok, "014 #2: dedup yard run_turn succeeded: " + str(r.get("error", "")))
+	var items: Dictionary = r.index.items
+	var ground_matches := items.keys().filter(func(k): return "ground" in str(k))
+	var player_matches := items.keys().filter(func(k): return "player" in str(k))
+	var post_matches := items.keys().filter(func(k): return "post" in str(k))
+	_check(ground_matches.size() == 1, "014 #2: Ground listed EXACTLY ONCE after 2 shots + verify + boot probe (got %s)" % str(ground_matches))
+	_check(player_matches.size() == 1, "014 #2: Player listed EXACTLY ONCE after 2 shots + verify + boot probe (got %s)" % str(player_matches))
+	_check(post_matches.size() == 1, "014 #2: 6 instanced Posts collapsed to ONE Post item (got %s)" % str(post_matches))
+	_check(not items.has("floormesh") and not items.has("bodymesh"), "014 #2: static child sub-meshes (FloorMesh/BodyMesh) not promoted to top-level items")
+	if ground_matches.size() == 1:
+		var g: Dictionary = items[ground_matches[0]]
+		_check(int(g.get("runtime_count", 0)) == 0 and "scenes/main.tscn" in g.files, "014 #2: Ground has runtime_count=0 and links to scenes/main.tscn")
+	if post_matches.size() == 1:
+		var p: Dictionary = items[post_matches[0]]
+		_check(int(p.get("runtime_count", 0)) == 6, "014 #2: 6 posts show as x6, NEVER x12/x18 after 2 shots + check (got %d)" % int(p.get("runtime_count", 0)))
+		_check("items/post/post.tscn" in p.files, "014 #2: Post links to items/post/post.tscn")
+	var empty_files_ids := []
+	for id in items:
+		if items[id].files.is_empty(): empty_files_ids.append(id)
+	_check(empty_files_ids.is_empty(), "014 #2: EVERY item links to at least one source file (empty=%s)" % str(empty_files_ids))
+	FreeMake.discard_overlay(ov)
 
 func test_model_and_studio_ui(tmp: String) -> void:
 	var mm := MockModel.new()

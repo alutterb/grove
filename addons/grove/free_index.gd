@@ -303,10 +303,40 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 		if ir.ok and ir.data is Dictionary and ir.data.get("scenes") is Dictionary:
 			sandbox_scenes = ir.data.scenes
 		Sandbox.remove_tree(out_dir)
-	var merged_rt := []
-	merged_rt.append_array(boot_items)
-	merged_rt.append_array(runtime_items)
+	var merged_rt := merge_runtime_snapshots(boot_items, runtime_items)
 	return index_project(base_dir, upper_dir, merged_rt, sandbox_scenes)
+
+# Combine an authoritative single-run boot snapshot with optional extra runtime
+# observations (e.g. Play-only spawns) without double-counting the same items
+# across repeated checks, shots, or boot runs.
+static func merge_runtime_snapshots(boot_items: Array, extra_items: Array) -> Array:
+	if boot_items.is_empty():
+		return extra_items.duplicate()
+	if extra_items.is_empty():
+		return boot_items.duplicate()
+	var seen_gids := {}
+	var seen_scenes := {}
+	var seen_slugs := {}
+	for b in boot_items:
+		if not b is Dictionary: continue
+		var gid := str(b.get("grove_id", "")).strip_edges()
+		var sc := str(b.get("scene", "")).strip_edges()
+		var nm := str(b.get("node_name", b.get("name", ""))).strip_edges()
+		if not gid.is_empty(): seen_gids[gid] = true
+		if not sc.is_empty(): seen_scenes[sc] = true
+		if not nm.is_empty(): seen_slugs[slugify(nm)] = true
+	var out := boot_items.duplicate()
+	for ex in extra_items:
+		if not ex is Dictionary: continue
+		var gid := str(ex.get("grove_id", "")).strip_edges()
+		var sc := str(ex.get("scene", "")).strip_edges()
+		var nm := str(ex.get("node_name", ex.get("name", ""))).strip_edges()
+		var sl := slugify(nm) if not nm.is_empty() else ""
+		if not gid.is_empty() and seen_gids.has(gid): continue
+		if not sc.is_empty() and seen_scenes.has(sc): continue
+		if not sl.is_empty() and seen_slugs.has(sl): continue
+		out.append(ex)
+	return out
 
 # Build the tracked item index straight from the project's scenes + optional
 # grove.relations.json + runtime-spawned items reported by the sandbox probe.
@@ -336,6 +366,10 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 	var items := {}
 	var taken := {}
 	var by_scene := {} # "res://..." -> id
+	var by_slug := {} # slug -> id
+	var by_place_slug := {} # "res://place|slug" -> id
+	var static_subnodes := {} # "res://place|node_name" -> true (non-top-level inline children already inside a .tscn)
+	var main_root_script := ""
 	var generic_re := RegEx.create_from_string(GENERIC_NODE_RE)
 
 	# 1) Register items declared in grove.relations.json first so their IDs stay stable.
@@ -348,9 +382,10 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		var files := []
 		if d.get("files") is Array:
 			for fp in d.files: files.append(str(fp))
+		var dname := str(d.get("name", id.capitalize()))
 		items[id] = {
 			"id": id,
-			"name": str(d.get("name", id.capitalize())),
+			"name": dname,
 			"kind": str(d.get("kind", "")),
 			"relations": d.get("relations", {}).duplicate(true) if d.get("relations") is Dictionary else {},
 			"files": files,
@@ -361,6 +396,8 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 			"runtime_count": 0,
 			"auto_id": false
 		}
+		by_slug[slugify(id)] = id
+		if not by_slug.has(slugify(dname)): by_slug[slugify(dname)] = id
 		if not items[id].scene.is_empty():
 			by_scene[items[id].scene] = id
 
@@ -398,6 +435,8 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 			var is_inst := not str(n.get("instance", "")).is_empty()
 			var top_child := str(n.get("parent", "")) == "." and not root_is_item
 			if is_root:
+				if res_path == proj.main_scene and not str(n.script).is_empty():
+					main_root_script = str(n.script).trim_prefix("res://")
 				if gid.is_empty() and not by_scene.has(res_path):
 					continue
 				var rid := gid if not gid.is_empty() else str(by_scene[res_path])
@@ -416,8 +455,13 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 					var srel := str(n.script).trim_prefix("res://")
 					if srel not in items[rid].files: items[rid].files.append(srel)
 				by_scene[res_path] = rid
+				by_slug[slugify(rid)] = rid
+				if not str(n.name).is_empty() and not by_slug.has(slugify(str(n.name))):
+					by_slug[slugify(str(n.name))] = rid
 				continue
 			if gid.is_empty() and not is_inst and not (top_child and str(n.type) not in SKIP_AUTO_TYPES):
+				if not str(n.name).is_empty():
+					static_subnodes[res_path + "|" + str(n.name)] = true
 				continue
 			if gid.is_empty() and generic_re.search(str(n.name)):
 				missing.append("%s has unnamed node %s (%s); give it a clear name or metadata/grove_id so Grove can track it." % [e.rel, n.name, n.type])
@@ -451,6 +495,8 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 				if items[item_id].scene.is_empty(): items[item_id].scene = str(n.instance) if is_inst else res_path
 				if not anims.is_empty(): items[item_id].animations = anims.duplicate()
 			if is_inst:
+				if gid.is_empty() and not by_scene.has(n.instance):
+					by_scene[n.instance] = item_id
 				var irel := str(n.instance).trim_prefix("res://")
 				if irel not in items[item_id].files: items[item_id].files.append(irel)
 			if not str(n.script).is_empty():
@@ -458,6 +504,11 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 				if srel not in items[item_id].files: items[item_id].files.append(srel)
 			if items[item_id].files.is_empty():
 				items[item_id].files.append(e.rel)
+			var nslug := slugify(str(n.name))
+			if not nslug.is_empty():
+				by_place_slug[res_path + "|" + nslug] = item_id
+				if not by_slug.has(nslug): by_slug[nslug] = item_id
+			if not by_slug.has(slugify(item_id)): by_slug[slugify(item_id)] = item_id
 
 	# 2b) Include sibling build scripts and assets in any item's dedicated folder
 	# (e.g. items/hana/sculpt.py, costume.py, perform.py, Bake.gd alongside Hana.scn).
@@ -492,39 +543,62 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		it.files = expanded
 
 	# 3) Merge runtime-spawned items observed inside the sandbox.
+	# Match runtime nodes back to existing static scene items by grove_id,
+	# instanced scene, or (place +) node name slug so one real item never
+	# produces duplicate lines, and always link the files that create it.
+	var rt_counts := {} # item_id -> single-run node count
+	var play_max_counts := {} # item_id -> max Play JSONL count
+	var main_rel := proj.main_scene.trim_prefix("res://")
 	for rt in runtime_items:
 		if not rt is Dictionary: continue
 		var gid := str(rt.get("grove_id", "")).strip_edges()
-		var sc_path := str(rt.get("scene", ""))
-		var nm := str(rt.get("name", ""))
-		var creator := str(rt.get("creator", ""))
+		var sc_path := str(rt.get("scene", "")).strip_edges()
+		var nm := str(rt.get("name", "")).strip_edges()
+		var node_nm := str(rt.get("node_name", nm)).strip_edges()
+		var place := str(rt.get("place", "")).strip_edges()
+		var creator := str(rt.get("creator", "")).strip_edges()
+		var slug := slugify(node_nm) if not node_nm.is_empty() else (slugify(nm) if not nm.is_empty() else "")
+		# Skip non-top-level static child sub-nodes (e.g. a player's Mesh child in main.tscn)
+		# that were loaded from the .tscn rather than created dynamically by a script.
+		var check_place := place if not place.is_empty() else proj.main_scene
+		if gid.is_empty() and sc_path.is_empty() and creator.is_empty() and static_subnodes.has(check_place + "|" + node_nm):
+			continue
 		var target_id := ""
-		if not gid.is_empty() and items.has(gid): target_id = gid
-		elif not sc_path.is_empty() and by_scene.has(sc_path): target_id = str(by_scene[sc_path])
-		elif not gid.is_empty(): target_id = gid
-		elif not nm.is_empty(): target_id = _unique_id(taken, nm)
-		else: continue
+		if not gid.is_empty() and items.has(gid):
+			target_id = gid
+		elif not sc_path.is_empty() and by_scene.has(sc_path):
+			target_id = str(by_scene[sc_path])
+		elif not place.is_empty() and not slug.is_empty() and by_place_slug.has(place + "|" + slug):
+			target_id = str(by_place_slug[place + "|" + slug])
+		elif not slug.is_empty() and by_slug.has(slug):
+			target_id = str(by_slug[slug])
+		elif not gid.is_empty():
+			target_id = gid
+		elif not nm.is_empty():
+			target_id = _unique_id(taken, nm)
+		else:
+			continue
+
+		var cfile := creator.trim_prefix("res://").get_slice(":", 0) if not creator.is_empty() else ""
+		var srel := str(rt.get("script", "")).trim_prefix("res://")
+		var sc_rel := sc_path.trim_prefix("res://")
 		if items.has(target_id):
-			items[target_id].runtime_count = int(items[target_id].runtime_count) + 1
-			if not creator.is_empty() and not items[target_id].has("creator"):
-				items[target_id].creator = creator
-				var cf := creator.trim_prefix("res://").get_slice(":", 0)
-				if not cf.is_empty() and cf not in items[target_id].files:
-					items[target_id].files.append(cf)
-			if items[target_id].pos == null and rt.get("pos") is Array:
-				items[target_id].pos = rt.pos
-			if items[target_id].get("animations", []).is_empty() and rt.get("animations") is Array and not rt.animations.is_empty():
-				items[target_id].animations = rt.animations.duplicate()
+			var it: Dictionary = items[target_id]
+			if not creator.is_empty() and not it.has("creator"):
+				it.creator = creator
+			for cand in [sc_rel, srel, cfile]:
+				if not cand.is_empty() and cand not in it.files:
+					it.files.append(cand)
+			if it.pos == null and rt.get("pos") is Array:
+				it.pos = rt.pos
+			if it.get("animations", []).is_empty() and rt.get("animations") is Array and not rt.animations.is_empty():
+				it.animations = rt.animations.duplicate()
 		else:
 			taken[target_id] = true
 			var files := []
-			if not sc_path.is_empty(): files.append(sc_path.trim_prefix("res://"))
-			if not str(rt.get("script", "")).is_empty():
-				var srel := str(rt.script).trim_prefix("res://")
-				if srel and srel not in files: files.append(srel)
-			if not creator.is_empty():
-				var cfile := creator.trim_prefix("res://").get_slice(":", 0)
-				if cfile and cfile not in files: files.append(cfile)
+			for cand in [sc_rel, srel, cfile]:
+				if not cand.is_empty() and cand not in files:
+					files.append(cand)
 			items[target_id] = {
 				"id": target_id,
 				"name": nm if not nm.is_empty() else target_id.capitalize(),
@@ -533,13 +607,45 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 				"files": files,
 				"scene": sc_path,
 				"animations": rt.get("animations", []).duplicate() if rt.get("animations") is Array else [],
-				"place": str(rt.get("place", "")),
+				"place": place,
 				"pos": rt.get("pos"),
 				"dynamic": true,
 				"creator": creator,
 				"runtime_count": 1,
 				"auto_id": gid.is_empty()
 			}
+			if not sc_path.is_empty() and not by_scene.has(sc_path): by_scene[sc_path] = target_id
+			if not slug.is_empty() and not by_slug.has(slug): by_slug[slug] = target_id
+			if not place.is_empty() and not slug.is_empty(): by_place_slug[place + "|" + slug] = target_id
+
+		if rt.has("count"):
+			play_max_counts[target_id] = maxi(int(play_max_counts.get(target_id, 0)), int(rt.count))
+		else:
+			rt_counts[target_id] = int(rt_counts.get(target_id, 0)) + 1
+
+	# Finalize per-item counts and guarantee every real item links to the file(s) that make it.
+	for id in items:
+		var it: Dictionary = items[id]
+		var seen_n := maxi(int(rt_counts.get(id, 0)), int(play_max_counts.get(id, 0)))
+		if bool(it.get("dynamic", false)):
+			it.runtime_count = maxi(1, seen_n)
+		else:
+			it.runtime_count = seen_n if seen_n > 1 else 0
+		if it.files.is_empty():
+			var prel := str(it.get("place", "")).trim_prefix("res://")
+			if not prel.is_empty() and file_map.has(prel):
+				it.files.append(prel)
+			elif not main_rel.is_empty() and file_map.has(main_rel):
+				it.files.append(main_rel)
+			if not main_root_script.is_empty() and file_map.has(main_root_script) and main_root_script not in it.files:
+				it.files.append(main_root_script)
+		var uniq_files := []
+		for fp in it.files:
+			var clean_fp := str(fp)
+			if not clean_fp.is_empty() and clean_fp not in uniq_files:
+				uniq_files.append(clean_fp)
+		uniq_files.sort()
+		it.files = uniq_files
 
 	# 4) Verify declared files and relation targets, handing missing details back.
 	for id in items:

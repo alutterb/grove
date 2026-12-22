@@ -13,6 +13,8 @@ const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
+const Store = preload("res://addons/grove/workspace.gd")
+const Feedback = preload("res://addons/grove/model_feedback.gd")
 
 const MAX_CONTEXT_CHARS := 400000
 const MAX_CONTEXT_IMAGES := 8
@@ -236,7 +238,7 @@ static func _format_transcript(rows: Array) -> String:
 		if not row is Dictionary: continue
 		var role := str(row.get("role", "user"))
 		var who := "Summary (written by model)" if bool(row.get("summary", false)) else (
-			"User" if role == "user" else ("Assistant" if role == "assistant" else "Work result"))
+			"User" if role == "user" else ("Assistant" if role == "assistant" else ("Grove" if role == "status" else "Work result")))
 		var tag := (" [on " + str(row.item) + "]") if not str(row.get("item", "")).is_empty() else ""
 		lines.append("[%s%s]\n%s" % [who, tag, str(row.get("text", ""))])
 	return "\n\n".join(lines)
@@ -389,6 +391,78 @@ static func _summarize_assistant_step(parsed: Dictionary) -> String:
 		lines.append("[Actions: %s]" % JSON.stringify(parsed.actions))
 	return "\n".join(lines)
 
+# Plain human-facing summary for the chat pane (never dumps raw ACTIONS JSON).
+static func _display_assistant_step(parsed: Dictionary) -> String:
+	var msg := str(parsed.message).strip_edges()
+	if not msg.is_empty():
+		return msg
+	if not parsed.files.is_empty():
+		var fnames: Array = parsed.files.keys()
+		fnames.sort()
+		return "Updated %d file(s): %s" % [fnames.size(), ", ".join(fnames.slice(0, 6)) + ("..." if fnames.size() > 6 else "")]
+	return ""
+
+# Classify transient provider/stream errors that free-making should wait out
+# and retry automatically (dropped connection, cut/partial reply, rate limit,
+# server 5xx/timeout). Used-up plan limits and refused sign-in stay non-retryable.
+static func is_retryable_reply(reply: Dictionary) -> bool:
+	if not reply is Dictionary or not reply.has("error"):
+		return false
+	if Store.is_retryable(reply) or reply.get("retryable") == true:
+		return true
+	if reply.has("partial"):
+		return true
+	return false
+
+static func _wait_for_retry(host: Node, seconds: int, reason: String, cancelled: Callable, notify: Callable, wait_fn: Callable = Callable()) -> bool:
+	if cancelled.is_valid() and cancelled.call():
+		return false
+	if wait_fn.is_valid():
+		return bool(await wait_fn.call(seconds, reason))
+	if seconds <= 0:
+		if host and host.is_inside_tree():
+			await host.get_tree().process_frame
+		return not (cancelled.is_valid() and cancelled.call())
+	var deadline := Time.get_ticks_msec() + seconds * 1000
+	var shown := -1
+	while true:
+		if cancelled.is_valid() and cancelled.call():
+			return false
+		var left_ms := deadline - Time.get_ticks_msec()
+		if left_ms <= 0:
+			break
+		var left_s := ceili(float(left_ms) / 1000.0)
+		if left_s != shown:
+			shown = left_s
+			if notify.is_valid():
+				notify.call("%s Retrying in %d s..." % [reason, left_s])
+		if host and host.is_inside_tree():
+			if DisplayServer.get_name() == "headless":
+				OS.delay_msec(20)
+			await host.get_tree().process_frame
+		else:
+			OS.delay_msec(20)
+	return not (cancelled.is_valid() and cancelled.call())
+
+static func _finish_early(project_dir: String, dirs: Dictionary, overlay: Dictionary, selected_item: String, runtime_items: Array, shown_for_user: Array, before_after: Dictionary, last_message: String, step_count: int, on_chat: Callable, was_cancelled: bool, err_text: String) -> Dictionary:
+	var end_idx := Index.index_project(dirs.game, overlay.upper, runtime_items)
+	var end_diff := diff_overlay(project_dir, overlay, selected_item, end_idx)
+	var notice := ("Stopped by user. Everything built so far is kept in unapplied changes." if was_cancelled else ("Stopped: %s Everything built so far is kept in unapplied changes." % err_text))
+	append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": notice, "display_text": notice})
+	if on_chat.is_valid(): on_chat.call()
+	return {
+		"ok": false,
+		"cancelled": was_cancelled,
+		"error": err_text,
+		"message": last_message,
+		"images": shown_for_user,
+		"before_after": before_after,
+		"diff": end_diff,
+		"index": end_idx,
+		"downloads": Fetch.load_ledger(dirs.downloads),
+		"steps": step_count
+	}
+
 # Execute one back-and-forth chat turn with the model. Loops automatically while
 # the model runs tools/renders or fixes technical errors, keeping the ENTIRE
 # multi-step conversation (plans, results, and verified pictures) across steps,
@@ -407,6 +481,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		return {"ok": false, "error": "Missing model ask callable."}
 	var cancelled: Callable = opts.get("cancelled", Callable())
 	var notify: Callable = opts.get("notify", Callable())
+	var on_chat: Callable = opts.get("on_chat", Callable())
+	var wait_fn: Callable = opts.get("wait_fn", Callable())
 	var max_ctx := int(opts.get("max_context_chars", MAX_CONTEXT_CHARS))
 	var want_internet := bool(opts.get("internet", Sandbox.load_internet_enabled()))
 	var pasta_bin := str(opts.get("pasta_bin", Sandbox.PASTA))
@@ -471,6 +547,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var replayed_sent_view := false
 	var before_after := {}
 	var step_count := 0
+	var retry_streak := 0
 	# Keep the active private display inside a mutable Dictionary box so GDScript
 	# lambdas share and mutate the exact same handle across all steps and cleanup.
 	var disp_box := {"active": {}}
@@ -492,7 +569,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	while true:
 		if cancelled.is_valid() and cancelled.call():
 			stop_display.call()
-			return {"ok": false, "cancelled": true, "error": "Stopped by user.", "message": last_message, "images": shown_for_user}
+			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 		step_count += 1
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
 		var chat_rows := await _maybe_compact_chat(project_dir, ask_fn, max_ctx, notify)
@@ -502,22 +579,76 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, prompt, call_images)
 		if cancelled.is_valid() and cancelled.call():
 			stop_display.call()
-			return {"ok": false, "cancelled": true, "error": "Stopped by user.", "message": last_message, "images": shown_for_user}
+			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 		if reply.has("error"):
+			var err_text := str(reply.error).strip_edges()
+			if is_retryable_reply(reply):
+				var partial := str(reply.get("partial", ""))
+				var kept_files := []
+				var cut_notes := PackedStringArray()
+				if not partial.is_empty():
+					var pp := parse_reply(partial)
+					if not str(pp.message).is_empty():
+						last_message = pp.message
+					var pkeys: Array = pp.files.keys()
+					pkeys.sort()
+					for rel in pkeys:
+						var top := str(rel).get_slice("/", 0)
+						if top in Sandbox.IGNORED_TOP: continue
+						var wr := BoxIO.write_regular_text(overlay.upper, rel, pp.files[rel])
+						if wr.ok:
+							auto_checked = false
+							kept_files.append(wr.rel)
+						else:
+							cut_notes.append("Write failed for %s: %s" % [rel, wr.error])
+					for pe in pp.errors:
+						cut_notes.append(str(pe))
+				if not kept_files.is_empty():
+					retry_streak = 1
+				else:
+					retry_streak += 1
+				var wait_s := Feedback.retry_delay(retry_streak)
+				var notice := ""
+				if not kept_files.is_empty():
+					notice = "Reply interrupted (%s). Kept %d finished file(s): %s." % [err_text, kept_files.size(), ", ".join(kept_files)]
+					if not cut_notes.is_empty():
+						notice += " " + " ".join(cut_notes)
+					notice += " Waiting %d s and asking the model to continue from where it stopped." % wait_s
+				else:
+					notice = "Temporary model issue (%s). Waiting %d s and trying again automatically." % [err_text, wait_s]
+					if not cut_notes.is_empty():
+						notice += " (" + " ".join(cut_notes) + ")"
+				append_chat(project_dir, {
+					"role": "status",
+					"step": step_count,
+					"item": selected_item,
+					"text": notice,
+					"display_text": notice
+				})
+				if on_chat.is_valid(): on_chat.call()
+				var ok_wait := await _wait_for_retry(host, wait_s, err_text, cancelled, notify, wait_fn)
+				if not ok_wait or (cancelled.is_valid() and cancelled.call()):
+					stop_display.call()
+					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
+				continue
 			stop_display.call()
-			return {"ok": false, "error": str(reply.error), "message": last_message, "images": shown_for_user}
+			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, false, err_text)
+		retry_streak = 0
 		var raw := str(reply.get("raw", ""))
 		var parsed := parse_reply(raw)
 		if not parsed.message.is_empty():
 			last_message = parsed.message
 
-		# Record assistant's full step (prose/plan + written files + actions) so later steps never forget it!
+		# Record assistant's full step (prose/plan + written files + actions) for model
+		# memory, while keeping display_text free of raw ACTIONS JSON for the person.
 		append_chat(project_dir, {
 			"role": "assistant",
 			"step": step_count,
 			"item": selected_item,
-			"text": _summarize_assistant_step(parsed)
+			"text": _summarize_assistant_step(parsed),
+			"display_text": _display_assistant_step(parsed)
 		})
+		if on_chat.is_valid(): on_chat.call()
 
 		var fb_lines := PackedStringArray()
 		var step_img_refs := []
@@ -595,7 +726,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				})
 				if rr.get("cancelled", false):
 					stop_display.call()
-					return {"ok": false, "cancelled": true, "error": "Stopped by user.", "message": last_message, "images": shown_for_user}
+					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, before_after, last_message, step_count, on_chat, true, "Stopped by user.")
 				Fetch.record_command_if_download(dirs.downloads, raw_cmd, int(rr.exit_code))
 				fb_lines.append("$ %s -> exit %d%s" % [" ".join(raw_cmd), rr.exit_code, (" (" + rr.error + ")") if not rr.ok else ""])
 				if not rr.output.strip_edges().is_empty():
@@ -627,7 +758,11 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				"inputs": sh.get("inputs", []),
 				"cancelled": cancelled
 			})
-			runtime_items.append_array(vr.get("runtime_items", []))
+			if vr.ok and vr.get("runtime_items") is Array and not vr.runtime_items.is_empty():
+				var sh_sc := str(sh.get("scene", "")).trim_prefix("res://")
+				var main_sc := str(cur_idx.get("main_scene", "")).trim_prefix("res://")
+				if sh_sc.is_empty() or sh_sc == main_sc:
+					runtime_items = vr.runtime_items.duplicate()
 			if vr.ok:
 				var lbl := "Rendered view (%s)" % str(sh.get("scene", "main_scene"))
 				step_img_refs.append({"root": shot_out, "rel": "view.png", "label": lbl})
@@ -670,7 +805,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if has_changes and not auto_checked and not opts.get("skip_auto_check", false):
 			auto_checked = true
 			var chk := await verify_project(host, project_dir, overlay, cancelled)
-			runtime_items.append_array(chk.get("runtime_items", []))
+			if chk.get("runtime_items") is Array and not chk.runtime_items.is_empty():
+				runtime_items = chk.runtime_items.duplicate()
 			if not chk.ok:
 				fb_lines.append("Project check found errors to fix before showing the user:\n" + "\n".join(chk.errors))
 				append_chat(project_dir, {"role": "tool", "step": step_count, "item": selected_item, "text": "\n".join(fb_lines), "image_refs": step_img_refs})

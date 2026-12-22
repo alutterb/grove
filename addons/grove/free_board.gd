@@ -271,7 +271,7 @@ func _populate_tree() -> void:
 		var it: Dictionary = items[id]
 		var row := _item_tree.create_item(root_it)
 		var lbl := str(it.get("name", id))
-		if int(it.get("runtime_count", 0)) > 0:
+		if int(it.get("runtime_count", 0)) > 1:
 			lbl += " ×%d" % int(it.runtime_count)
 		if it.get("auto_id", false):
 			lbl += " [auto]"
@@ -294,9 +294,11 @@ func _render_chat() -> void:
 	for row in rows:
 		var role := str(row.get("role", ""))
 		if role == "tool": continue
-		var who := "Summary" if bool(row.get("summary", false)) else ("You" if role == "user" else "Model")
+		var shown := str(row.get("display_text", row.get("text", ""))).strip_edges() if role != "user" else str(row.get("text", "")).strip_edges()
+		if shown.is_empty(): continue
+		var who := "Summary" if bool(row.get("summary", false)) else ("You" if role == "user" else ("Grove" if role == "status" else "Model"))
 		var tag := (" [" + str(row.item) + "]") if not str(row.get("item", "")).is_empty() else ""
-		chunks.append("%s%s:\n%s\n\n" % [who, tag, str(row.get("text", ""))])
+		chunks.append("%s%s:\n%s\n\n" % [who, tag, shown])
 	BoxIO.show_plain_text(_chat_log, "".join(chunks))
 
 func _render_details() -> void:
@@ -442,7 +444,8 @@ func _on_send() -> void:
 		"attachments": pending_attachments.duplicate(),
 		"internet": _internet_enabled(),
 		"cancelled": func(): return cancel_requested,
-		"notify": func(m): _set_status(m, host.AMBER)
+		"notify": func(m): _set_status(m, host.AMBER),
+		"on_chat": func(): _render_chat(); _render_details()
 	}
 	if attach_view_next and last_view.get("ok", false):
 		turn_opts.sent_view = {
