@@ -24,6 +24,9 @@ var effort := ""
 # Visual review toggle from AI setup (on by default, saved across restarts).
 var visual_review := true
 var eyes_prefs_path := "user://grove_eyes.cfg"
+# Sandbox internet toggle from AI setup (on by default, saved across restarts).
+var internet_access := true
+var internet_prefs_path := "user://grove_internet.cfg"
 var vision_known := false
 var vision_supported := true
 var _ollama_vision_cache := {}

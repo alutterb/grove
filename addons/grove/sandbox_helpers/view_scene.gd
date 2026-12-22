@@ -351,6 +351,9 @@ func _process(_dt: float) -> bool:
 		var fps := snappedf(Engine.get_frames_per_second() if Engine.get_frames_per_second() > 0.0 else (1000.0 / maxf(avg_ms, 0.1)), 0.1)
 		var tris := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 		var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var adapter := RenderingServer.get_video_adapter_name()
+		var alow := adapter.to_lower()
+		var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
 		var payload := {
 			"ok": true,
 			"scene": str(current_scene.scene_file_path) if current_scene else _scene_path,
@@ -359,7 +362,7 @@ func _process(_dt: float) -> bool:
 			"height": root.size.y,
 			"png_ok": png_ok,
 			"camera": {"yaw": _yaw_deg, "pitch": _pitch_deg, "dist": _dist, "target": _target_id, "anim": _anim_name, "time_sec": _time_sec, "use_game_cam": _use_game_cam},
-			"perf": {"fps": fps, "frame_ms": avg_ms, "triangles": tris, "draw_calls": draws},
+			"perf": {"fps": fps, "frame_ms": avg_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
 			"items": items,
 			"runtime_items": _runtime_items,
 			"sequence": _shot_paths

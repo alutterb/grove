@@ -14,10 +14,10 @@ const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 
-const MAX_CONTEXT_CHARS := 120000
+const MAX_CONTEXT_CHARS := 400000
 const MAX_CONTEXT_IMAGES := 8
 const KEEP_RECENT_TURNS := 4
-const MAX_APPLY_TOTAL_BYTES := 256 * 1024 * 1024 # 256 MiB logical cap per Apply
+const MAX_APPLY_TOTAL_BYTES := 256 * 1024 * 1024 # 256 MiB soft confirm cap per Apply
 
 static func _fmt_bytes(n: int) -> String:
 	if n >= 1048576: return "%.1f MiB" % (float(n) / 1048576.0)
@@ -26,13 +26,14 @@ static func _fmt_bytes(n: int) -> String:
 
 const SYSTEM_PROMPT := "You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder. Reply with plain prose, === FILE: path === blocks, and optional === ACTIONS === JSON. Never rely on Grove kits or schemas."
 const GUIDE_TEMPLATE := """/work is an ordinary Godot 4.8 project (cwd is /work). Build the whole game (or edit the selected item) however you know best — any scenes, scripts, shaders, animations, face shapes, combat, audio, UI, and menus. No Grove kits or fixed node/animation names.
-Available in /work: %s. Programs you run have no network, see only /work, and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any script or tool you run, not only godot). Attached references are in ref/.
+Available in /work: %s.
+Network: %s. Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any script or tool you run, not only godot). Attached reference pictures are read-only in .grove_ref/ (private to chat, never applied or exported).
 Reply in plain prose to the user (to explain, answer, or ask a question), write files as plain text blocks (no JSON escaping), and optionally include an ACTIONS block:
 === FILE: path/to/file ===
 <contents>
 === END FILE ===
 === ACTIONS ===
-{"fetch":[{"url":"https://...","as":"downloads/file","license":"CC0 1.0"}],"pip":["trimesh"],"run":[["godot","--headless","--import"],["cat","scenes/main.gd"]],"shot":{"scene":"scenes/main.tscn","target":"id","yaw":20,"pitch":15,"dist":4,"anim":"greet","time_sec":1.5,"use_game_cam":false,"frames":15,"seq_every":5,"inputs":["W:2:10"]},"show":["out/f1.png"],"delete":["old.gd"]}
+{"run":[["godot","--headless","--import"],["cat","scenes/main.gd"]],"shot":{"scene":"scenes/main.tscn","target":"id","yaw":20,"pitch":15,"dist":4,"anim":"greet","time_sec":1.5,"use_game_cam":false,"frames":15,"seq_every":5,"inputs":["W:2:10"]},"show":["out/f1.png"],"delete":["old.gd"]}
 === END ACTIONS ===
 All ACTIONS keys are optional; read existing files with run (e.g. cat) before editing. Full command logs are available read-only under .grove_logs/; Stop is the only run limit. Any error comes back to you to fix. Omit ACTIONS (or send only show + prose) to hand the turn back to the user in chat; pair show with run/shot to view /work images yourself on the next step.
 Tracking: give meaningful scene or runtime-spawned nodes clear names (or metadata/grove_id). Grove discovers items from a boot run plus both .tscn and binary .scn scenes, tracking each procedural node's creator script and transforms automatically. Put only what scenes/code cannot say in grove.relations.json: {"items":{"<id>":{"kind":"<any words>","relations":{...},"files":[...]}}}. Keep each item's scenes AND generator scripts (such as .py or Bake.gd) together under items/<id>/ so future chat edits can rebuild it cleanly; shared files are fine when an edit needs them, and the user sees every changed file."""
@@ -47,6 +48,7 @@ static func layout(project_dir: String) -> Dictionary:
 		"overlays": root.path_join("overlays"),
 		"history": root.path_join("history"),
 		"chat": root.path_join("chat"),
+		"chat_ref": root.path_join("chat/ref"),
 		"saves": root.path_join("saves"),
 		"downloads": root.path_join("downloads.json"),
 		"revisions": root.path_join("revisions.json"),
@@ -55,7 +57,7 @@ static func layout(project_dir: String) -> Dictionary:
 
 static func init_project(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
-	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "saves", "tools_py"]:
+	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "chat_ref", "saves", "tools_py"]:
 		if DirAccess.make_dir_recursive_absolute(dirs[key]) != OK:
 			return {"ok": false, "error": "Could not create project folder %s." % dirs[key]}
 	DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join(".godot"))
@@ -104,9 +106,13 @@ static func discard_overlay(overlay: Dictionary) -> void:
 	if overlay.has("dir"):
 		Sandbox.remove_tree(str(overlay.dir))
 
-# Copy host reference pictures into overlay/upper/ref/ (verified via BoxIO, never exposing host paths).
-static func attach_reference_pictures(overlay: Dictionary, host_paths: Array) -> Dictionary:
-	var attached := [] # [{"rel": String, "root": String, "image": Dictionary}]
+# Copy host reference pictures strictly into Grove's private chat/ref/ folder
+# (verified via BoxIO, shown read-only in the box at /work/.grove_ref/, never
+# applied into game/, never exported, and always sent with every model call).
+static func attach_reference_pictures(project_dir: String, host_paths: Array) -> Dictionary:
+	var dirs := layout(project_dir)
+	DirAccess.make_dir_recursive_absolute(dirs.chat_ref)
+	var attached := [] # [{"kind": "reference", "rel": String, "root": String, "label": String, "image": Dictionary}]
 	var errors := []
 	for raw in host_paths:
 		var p := str(raw).strip_edges()
@@ -117,17 +123,25 @@ static func attach_reference_pictures(overlay: Dictionary, host_paths: Array) ->
 			errors.append(str(vr.error))
 			continue
 		var ext := p.get_extension().to_lower()
-		var safe_name := Index.slugify(p.get_file().get_basename()) + "." + ext
-		var rel := "ref/" + safe_name
-		var wr := BoxIO.write_regular_bytes(str(overlay.upper), rel, vr.bytes)
+		var stem := Index.slugify(p.get_file().get_basename())
+		var safe_name := stem + "." + ext
+		var idx := 2
+		while FileAccess.file_exists(str(dirs.chat_ref).path_join(safe_name)):
+			var existing := BoxIO.read_regular_bytes(dirs.chat_ref, safe_name)
+			if existing.ok and existing.bytes == vr.bytes:
+				break
+			safe_name = "%s_%d.%s" % [stem, idx, ext]
+			idx += 1
+		var wr := BoxIO.write_regular_bytes(dirs.chat_ref, safe_name, vr.bytes)
 		if not wr.ok:
 			errors.append(str(wr.error))
 			continue
 		attached.append({
+			"kind": "reference",
 			"rel": wr.rel,
-			"root": str(overlay.upper),
-			"label": "Reference picture: " + wr.rel,
-			"image": {"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": "Reference picture: " + wr.rel}
+			"root": str(dirs.chat_ref),
+			"label": "Reference picture: .grove_ref/" + wr.rel,
+			"image": {"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": "Reference picture: .grove_ref/" + wr.rel}
 		})
 	return {"ok": errors.is_empty(), "attached": attached, "errors": errors}
 
@@ -247,11 +261,18 @@ static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars
 	var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, sum_prompt, [])
 	if reply.has("error") or str(reply.get("raw", "")).strip_edges().is_empty():
 		return rows
+	var carried_refs := []
+	for row in older:
+		if not row is Dictionary: continue
+		for ref in row.get("image_refs", []):
+			if ref is Dictionary and str(ref.get("kind", "")) == "reference":
+				carried_refs.append(ref)
 	var summary_entry := {
 		"role": "assistant",
 		"summary": true,
 		"text": str(reply.raw).strip_edges(),
 		"summarized_count": older.size(),
+		"image_refs": carried_refs,
 		"at": Time.get_datetime_string_from_system(true, true) + "Z"
 	}
 	var compacted := [summary_entry]
@@ -259,36 +280,54 @@ static func _maybe_compact_chat(project_dir: String, ask_fn: Callable, max_chars
 	save_chat(project_dir, compacted)
 	return compacted
 
-# Collect verified images referenced in the conversation history (most recent
-# up to MAX_CONTEXT_IMAGES) strictly via BoxIO.read_verified_image.
+# Collect verified images referenced in the conversation history strictly via
+# BoxIO.read_verified_image. User reference pictures (kind="reference" in
+# chat/ref/) are ALWAYS preserved and sent on every call regardless of how many
+# newer render shots follow.
 static func _collect_chat_images(rows: Array, extra_images: Array) -> Array:
-	var out := []
+	var ref_out := []
+	var work_out := []
 	var seen := {}
-	var refs := []
+	var ref_list := []
+	var work_list := []
 	for row in rows:
 		if not row is Dictionary: continue
 		for ref in row.get("image_refs", []):
-			if ref is Dictionary and ref.has("root") and ref.has("rel"):
-				refs.append(ref)
-	var keep_refs := refs.slice(maxi(0, refs.size() - MAX_CONTEXT_IMAGES))
-	for ref in keep_refs:
+			if not (ref is Dictionary and ref.has("root") and ref.has("rel")): continue
+			if str(ref.get("kind", "")) == "reference":
+				ref_list.append(ref)
+			else:
+				work_list.append(ref)
+	for ref in ref_list:
 		var key := str(ref.root) + "::" + str(ref.rel)
 		if seen.has(key): continue
 		var vr := BoxIO.read_verified_image(str(ref.root), str(ref.rel))
 		if vr.ok:
 			seen[key] = true
-			out.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": str(ref.get("label", ref.rel))})
+			ref_out.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": str(ref.get("label", ref.rel))})
+	var keep_work := work_list.slice(maxi(0, work_list.size() - MAX_CONTEXT_IMAGES))
+	for ref in keep_work:
+		var key := str(ref.root) + "::" + str(ref.rel)
+		if seen.has(key): continue
+		var vr := BoxIO.read_verified_image(str(ref.root), str(ref.rel))
+		if vr.ok:
+			seen[key] = true
+			work_out.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": str(ref.get("label", ref.rel))})
 	for im in extra_images:
 		if im is Dictionary and im.has("data"):
-			out.append(im)
-	if out.size() > MAX_CONTEXT_IMAGES:
-		out = out.slice(out.size() - MAX_CONTEXT_IMAGES)
+			work_out.append(im)
+	if work_out.size() > MAX_CONTEXT_IMAGES:
+		work_out = work_out.slice(work_out.size() - MAX_CONTEXT_IMAGES)
+	var out := []
+	out.append_array(ref_out)
+	out.append_array(work_out)
 	return out
 
-static func build_prompt(project_dir: String, overlay: Dictionary, tools_summary: String, user_text: String, selected_item: String = "", extra_note: String = "", turn_feedback: String = "", idx_override: Dictionary = {}, chat_override: Array = []) -> String:
+static func build_prompt(project_dir: String, overlay: Dictionary, tools_summary: String, user_text: String, selected_item: String = "", extra_note: String = "", turn_feedback: String = "", idx_override: Dictionary = {}, chat_override: Array = [], internet_note: String = "") -> String:
 	var dirs := layout(project_dir)
 	var idx := idx_override if not idx_override.is_empty() else Index.index_project(dirs.game, overlay.upper)
-	var parts := PackedStringArray([GUIDE_TEMPLATE % tools_summary])
+	var net_str := internet_note if not internet_note.is_empty() else "No network"
+	var parts := PackedStringArray([GUIDE_TEMPLATE % [tools_summary, net_str]])
 	parts.append("\nProject files (%d): %s" % [idx.files.size(), ", ".join(idx.files.slice(0, 120))])
 	if idx.files.size() > 120:
 		parts.append("(+%d more files in /work)" % (idx.files.size() - 120))
@@ -369,12 +408,27 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var cancelled: Callable = opts.get("cancelled", Callable())
 	var notify: Callable = opts.get("notify", Callable())
 	var max_ctx := int(opts.get("max_context_chars", MAX_CONTEXT_CHARS))
+	var want_internet := bool(opts.get("internet", Sandbox.load_internet_enabled()))
+	var pasta_bin := str(opts.get("pasta_bin", Sandbox.PASTA))
+	var nft_bin := str(opts.get("nft_bin", Sandbox.NFT))
+	var internet_note := "No network (Internet access is turned off in AI setup)"
+	if want_internet:
+		var nav := Sandbox.public_internet_available(pasta_bin, nft_bin)
+		if nav.ok:
+			internet_note = "Public internet allowed (pip, git, curl, web downloads, Godot HTTP work directly; host and local network are blocked; for extra Python packages use e.g. python3 -m pip install --target /work/.pylibs <pkg>)"
+		else:
+			internet_note = "No network (user-mode networking tools pasta/nftables are not installed; box stays offline)"
 	var tools_summary := str(opts.get("tools_summary", ""))
 	if tools_summary.is_empty():
-		if not opts.get("skip_default_python", false):
+		if want_internet and not opts.get("skip_default_python", false):
 			if notify.is_valid(): notify.call("Checking Python scientific tools (numpy, scipy)...")
-			await Fetch.ensure_python_packages(host, Fetch.DEFAULT_PYTHON_PACKAGES, dirs.tools_py, dirs.downloads, opts.get("fetch_opts", {}))
-		var probed := await Sandbox.probe_tools(host, dirs.tools_py)
+			var fopts: Dictionary = opts.get("fetch_opts", {}).duplicate()
+			fopts.internet = want_internet
+			fopts.pasta_bin = pasta_bin
+			fopts.nft_bin = nft_bin
+			fopts.cancelled = cancelled
+			await Fetch.ensure_python_packages(host, Fetch.DEFAULT_PYTHON_PACKAGES, dirs.tools_py, dirs.downloads, fopts)
+		var probed := await Sandbox.probe_tools(host, dirs.tools_py, want_internet, pasta_bin, nft_bin)
 		tools_summary = str(probed.get("summary", "godot, python3"))
 
 	var initial_img_refs := []
@@ -382,10 +436,10 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var extra_notes := PackedStringArray()
 	var ref_paths: Array = opts.get("attachments", [])
 	if not ref_paths.is_empty():
-		var att := attach_reference_pictures(overlay, ref_paths)
+		var att := attach_reference_pictures(project_dir, ref_paths)
 		for a in att.attached:
-			initial_img_refs.append({"root": a.root, "rel": a.rel, "label": a.label})
-			extra_notes.append("Attached reference picture saved at %s." % a.rel)
+			initial_img_refs.append({"kind": "reference", "root": a.root, "rel": a.rel, "label": a.label})
+			extra_notes.append("Attached reference picture available read-only at .grove_ref/%s." % a.rel)
 		for err in att.errors:
 			extra_notes.append("Attachment note: " + err)
 	if opts.has("sent_view") and opts.sent_view is Dictionary:
@@ -417,18 +471,23 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var replayed_sent_view := false
 	var before_after := {}
 	var step_count := 0
-	var shared_disp := {}
+	# Keep the active private display inside a mutable Dictionary box so GDScript
+	# lambdas share and mutate the exact same handle across all steps and cleanup.
+	var disp_box := {"active": {}}
 
 	var ensure_display := func() -> String:
-		if not shared_disp.is_empty() and shared_disp.get("ok", false):
-			return str(shared_disp.wayland_socket)
-		shared_disp = await Sandbox.start_private_display(host)
-		return str(shared_disp.wayland_socket) if shared_disp.get("ok", false) else ""
+		var cur: Dictionary = disp_box["active"]
+		if not cur.is_empty() and cur.get("ok", false):
+			return str(cur.wayland_socket)
+		var started := await Sandbox.start_private_display(host)
+		disp_box["active"] = started
+		return str(started.wayland_socket) if started.get("ok", false) else ""
 
 	var stop_display := func() -> void:
-		if not shared_disp.is_empty():
-			Sandbox.stop_private_display(shared_disp)
-			shared_disp = {}
+		var cur: Dictionary = disp_box["active"]
+		if not cur.is_empty():
+			Sandbox.stop_private_display(cur)
+			disp_box["active"] = {}
 
 	while true:
 		if cancelled.is_valid() and cancelled.call():
@@ -438,7 +497,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
 		var chat_rows := await _maybe_compact_chat(project_dir, ask_fn, max_ctx, notify)
 		var cur_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": str(opts.get("bwrap_bin", Sandbox.BWRAP))})
-		var prompt := build_prompt(project_dir, overlay, tools_summary, user_text, selected_item, "", "", cur_idx, chat_rows)
+		var prompt := build_prompt(project_dir, overlay, tools_summary, user_text, selected_item, "", "", cur_idx, chat_rows, internet_note)
 		var call_images := _collect_chat_images(chat_rows, initial_extra_images)
 		var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, prompt, call_images)
 		if cancelled.is_valid() and cancelled.call():
@@ -497,33 +556,10 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				else:
 					fb_lines.append("Delete refused: " + sc.error)
 
-		# 3) Handle host-side public HTTPS fetches (no network inside sandbox!).
-		var did_action := false
-		if act.get("fetch") is Array:
-			for spec in act.fetch:
-				if not spec is Dictionary: continue
-				did_action = true
-				if notify.is_valid(): notify.call("Downloading %s..." % str(spec.get("url", "")).left(60))
-				var fr := await Fetch.fetch_to_work(host, overlay.upper, spec, dirs.downloads, opts.get("fetch_opts", {}))
-				if fr.ok:
-					auto_checked = false
-					fb_lines.append("Downloaded %s -> %s (%d bytes, sha256=%s, license=%s)." % [fr.entry.final_url, fr.entry.as, fr.entry.bytes, fr.entry.sha256.left(12), fr.entry.license])
-				else:
-					fb_lines.append("Download failed for %s: %s" % [str(spec.get("url", "")), fr.error])
-
-		# 4) Handle wheel-only Python package installs into Grove's read-only tools dir.
-		if act.get("pip") is Array:
-			for pkg in act.pip:
-				did_action = true
-				if notify.is_valid(): notify.call("Installing Python wheel %s..." % str(pkg))
-				var wr := await Fetch.install_python_wheel(host, str(pkg), dirs.tools_py, dirs.downloads, opts.get("fetch_opts", {}))
-				if wr.ok:
-					fb_lines.append("Installed Python wheel %s into /opt/grove/py (%d files)." % [str(pkg), wr.files])
-				else:
-					fb_lines.append("Python wheel install failed for %s: %s" % [str(pkg), wr.error])
-
-		# 5) Handle sandboxed commands: ANY non-headless command gets the shared GPU Wayland screen!
+		# 3) Handle sandboxed commands: ANY non-headless command gets the shared GPU Wayland screen!
+		#    Public internet (via pasta + nft, host & LAN closed) is enabled when AI setup allows it.
 		#    Logs are written to host-owned overlay.logs (outside upper) and bound RO at /work/.grove_logs.
+		var did_action := false
 		if act.get("run") is Array:
 			for raw_cmd in act.run:
 				if not raw_cmd is Array or raw_cmd.is_empty(): continue
@@ -545,9 +581,13 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 					"overlay_upper": overlay.upper,
 					"overlay_work": overlay.work,
 					"logs_ro_dir": logs_dir,
+					"ref_ro_dir": dirs.chat_ref,
 					"tools_py_dir": dirs.tools_py,
 					"wayland_socket": wsock,
 					"gpu": not wsock.is_empty(),
+					"internet": want_internet,
+					"pasta_bin": pasta_bin,
+					"nft_bin": nft_bin,
 					"log_path": log_abs,
 					"log_rel": log_rel,
 					"cancelled": cancelled,
@@ -556,6 +596,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				if rr.get("cancelled", false):
 					stop_display.call()
 					return {"ok": false, "cancelled": true, "error": "Stopped by user.", "message": last_message, "images": shown_for_user}
+				Fetch.record_command_if_download(dirs.downloads, raw_cmd, int(rr.exit_code))
 				fb_lines.append("$ %s -> exit %d%s" % [" ".join(raw_cmd), rr.exit_code, (" (" + rr.error + ")") if not rr.ok else ""])
 				if not rr.output.strip_edges().is_empty():
 					fb_lines.append(rr.output.strip_edges())
@@ -597,6 +638,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 					shown_for_user.append({"path": str(simg.abs), "label": slbl})
 				var perf: Dictionary = vr.meta.get("perf", {}) if vr.get("meta") is Dictionary else {}
 				var perf_str := ", %.1f FPS, %d triangles, %d draw calls" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0)), int(perf.get("draw_calls", 0))] if not perf.is_empty() else ""
+				if bool(perf.get("software_renderer", false)):
+					perf_str += " [software renderer: %s — GPU card not used]" % str(perf.get("adapter", "unknown"))
 				fb_lines.append("Rendered %s (%d items visible, %d sequence frames%s)." % [vr.png_path.get_file(), vr.items.size(), vr.get("sequence_images", []).size(), perf_str])
 			else:
 				fb_lines.append("Render failed: %s\n%s" % [vr.error, vr.output.right(2000)])
@@ -785,10 +828,11 @@ static func _belongs_to(rel: String, owned: Array, selected_item: String) -> boo
 		if rel == clean or rel.begins_with(clean + "/"): return true
 	return false
 
-# Apply ONLY the overlay's changed files (excluding .godot/, .grove_logs/, *.uid)
-# strictly through BoxIO (never following symlinks), accurately deleting files
-# removed via whiteouts OR opaque recreated directories, and saving overwritten
-# originals to history/ outside game/ for Undo.
+# Apply ONLY the overlay's changed files (excluding .godot/, .grove_logs/,
+# .grove_ref/, *.uid) strictly through BoxIO (never following symlinks),
+# atomically (delete first, write second, full rollback if any step fails),
+# asking the person before applying files over 64 MiB while keeping the
+# free-disk floor as a hard safety guard.
 static func apply_overlay(project_dir: String, overlay: Dictionary, label: String = "Edit", opts: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
 	if Sandbox.is_play_active(dirs.saves):
@@ -799,35 +843,47 @@ static func apply_overlay(project_dir: String, overlay: Dictionary, label: Strin
 		return {"ok": false, "error": "Refused unsafe filename(s) created in /work (backslash, traversal, or control characters): %s" % ", ".join(ov.unsafe_names)}
 	if not ov.symlinks.is_empty():
 		return {"ok": false, "error": "Refused symlinks or special files created in /work: %s" % ", ".join(ov.symlinks)}
-	var oversized: Array = ov.get("oversized", [])
-	if not oversized.is_empty():
-		var first: Dictionary = oversized[0]
-		return {"ok": false, "error": "Refused oversized file %s (%s exceeds %s per-file limit)." % [str(first.rel), _fmt_bytes(int(first.bytes)), _fmt_bytes(BoxIO.DEFAULT_MAX_READ_BYTES)]}
 	var total_bytes := int(ov.get("total_bytes", 0))
-	var max_total := int(opts.get("max_apply_bytes", MAX_APPLY_TOTAL_BYTES))
-	if total_bytes > max_total:
-		return {"ok": false, "error": "Refused Apply: change size %s exceeds %s limit." % [_fmt_bytes(total_bytes), _fmt_bytes(max_total)]}
 	var min_free := int(opts.get("min_free_disk_bytes", Sandbox.MIN_FREE_DISK_BYTES))
 	var free_b := Sandbox.free_disk_bytes(dirs.root)
-	# Apply writes each changed file to both game/ and history/after/ (2x logical size).
+	# Hard safety guard: never let Apply (x2 with Undo history) drop host free disk below floor.
 	if free_b >= 0 and (free_b - total_bytes * 2) < min_free:
 		return {"ok": false, "error": "Refused Apply: writing %s (x2 with Undo history) would drop free disk space below %s." % [_fmt_bytes(total_bytes), _fmt_bytes(min_free)]}
+	var oversized: Array = ov.get("oversized", [])
+	var max_total := int(opts.get("max_apply_bytes", MAX_APPLY_TOTAL_BYTES))
+	if (not oversized.is_empty() or total_bytes > max_total) and not bool(opts.get("allow_large_files", false)):
+		var msg := ""
+		if not oversized.is_empty():
+			var first: Dictionary = oversized[0]
+			msg = "Change includes large file %s (%s exceeds %s). Confirm to apply." % [str(first.rel), _fmt_bytes(int(first.bytes)), _fmt_bytes(BoxIO.DEFAULT_MAX_READ_BYTES)]
+		else:
+			msg = "Change size %s exceeds %s. Confirm to apply." % [_fmt_bytes(total_bytes), _fmt_bytes(max_total)]
+		return {"ok": false, "needs_confirm_large": true, "oversized": oversized, "total_bytes": total_bytes, "error": msg}
+
+	var deleted_list: Array = ov.deleted.duplicate()
+	var write_list := []
+	write_list.append_array(ov.added)
+	write_list.append_array(ov.modified)
 	var touched := []
-	touched.append_array(ov.added)
-	touched.append_array(ov.modified)
-	touched.append_array(ov.deleted)
+	touched.append_array(deleted_list)
+	touched.append_array(write_list)
 	if touched.is_empty():
 		return {"ok": false, "error": "No file changes to apply."}
+
 	# Validate EVERY path upfront via BoxIO.safe_rel_path: one bad name refuses the WHOLE Apply atomically!
 	for raw_rel in touched:
 		var rel := str(raw_rel)
 		var gchk := BoxIO.safe_rel_path(dirs.game, rel)
 		if not gchk.ok:
 			return {"ok": false, "error": "Refused Apply due to unsafe path '%s': %s" % [rel, gchk.error]}
-		if not (rel in ov.deleted):
-			var uchk := BoxIO.safe_rel_path(overlay.upper, rel)
-			if not uchk.ok:
-				return {"ok": false, "error": "Refused Apply due to unsafe overlay path '%s': %s" % [rel, uchk.error]}
+	for raw_rel in write_list:
+		var rel := str(raw_rel)
+		var uchk := BoxIO.safe_rel_path(overlay.upper, rel)
+		if not uchk.ok:
+			return {"ok": false, "error": "Refused Apply due to unsafe overlay path '%s': %s" % [rel, uchk.error]}
+		if not BoxIO.is_regular_non_symlink(str(uchk.abs)):
+			return {"ok": false, "error": "Refused unsafe overlay file %s: not a regular file." % rel}
+
 	var revs := _load_revisions(dirs.revisions)
 	var start_rev := int(overlay.get("start_rev", 0))
 	var clashes := []
@@ -843,30 +899,79 @@ static func apply_overlay(project_dir: String, overlay: Dictionary, label: Strin
 	var after_dir: String = snap_dir.path_join("after")
 	DirAccess.make_dir_recursive_absolute(before_dir)
 	DirAccess.make_dir_recursive_absolute(after_dir)
-	var manifest := {"rev": next_rev, "label": label, "at": Time.get_datetime_string_from_system(true, true) + "Z", "files": []}
 
+	# 1) Snapshot ALL affected originals BEFORE mutating dirs.game so rollback is lossless.
+	var had_before_map := {} # rel -> bool
+	var unique_all := {}
 	for raw_rel in touched:
 		var rel := str(raw_rel)
+		if unique_all.has(rel): continue
+		unique_all[rel] = true
 		var dst: String = str(dirs.game).path_join(rel)
 		var existed := BoxIO.is_regular_non_symlink(dst)
+		had_before_map[rel] = existed
 		if existed:
-			var prev := BoxIO.read_regular_bytes(dirs.game, rel)
-			if prev.ok:
-				BoxIO.write_regular_bytes(before_dir, rel, prev.bytes)
-		if rel in ov.deleted:
-			if existed:
+			var cp := BoxIO.copy_regular_file(dirs.game, rel, before_dir, rel)
+			if not cp.ok:
+				Sandbox.remove_tree(snap_dir)
+				return {"ok": false, "error": "Could not snapshot original %s before Apply: %s" % [rel, cp.error]}
+
+	# Also stage after_dir BEFORE mutating dirs.game (catches unreadable overlay files early!).
+	for raw_rel in write_list:
+		var rel := str(raw_rel)
+		var cpa := BoxIO.copy_regular_file(overlay.upper, rel, after_dir, rel)
+		if not cpa.ok:
+			Sandbox.remove_tree(snap_dir)
+			return {"ok": false, "error": "Refused unsafe overlay file %s: %s" % [rel, cpa.error]}
+
+	# 2) Mutate dirs.game: DELETES FIRST (frees folder->file & file->folder collisions), then WRITES SECOND.
+	var deleted_done := []
+	var written_done := []
+	var fail_err := ""
+	for raw_rel in deleted_list:
+		var rel := str(raw_rel)
+		var dst: String = str(dirs.game).path_join(rel)
+		if BoxIO.is_regular_non_symlink(dst):
+			if DirAccess.remove_absolute(dst) != OK:
+				fail_err = "Could not delete %s." % rel
+				break
+			deleted_done.append(rel)
+			_prune_empty_parents(dirs.game, dst.get_base_dir())
+	if fail_err.is_empty():
+		for raw_rel in write_list:
+			var rel := str(raw_rel)
+			var dst: String = str(dirs.game).path_join(rel)
+			# If an empty/ignored directory still sits at dst (folder -> file replacement), remove it safely.
+			if DirAccess.dir_exists_absolute(dst) and not BoxIO.is_symlink(dst):
+				Sandbox.remove_tree(dst)
+			var dst_w := BoxIO.copy_regular_file(after_dir, rel, dirs.game, rel)
+			if not dst_w.ok:
+				fail_err = "Could not apply %s: %s" % [rel, dst_w.error]
+				break
+			written_done.append(rel)
+
+	if not fail_err.is_empty():
+		# All-or-nothing rollback: undo every write, restore every original from before_dir, drop snap_dir!
+		for rel in written_done:
+			var dst: String = str(dirs.game).path_join(rel)
+			if BoxIO.is_regular_non_symlink(dst):
 				DirAccess.remove_absolute(dst)
 				_prune_empty_parents(dirs.game, dst.get_base_dir())
-			manifest.files.append({"rel": rel, "had_before": existed, "has_after": false})
-		else:
-			var src_r := BoxIO.read_regular_bytes(overlay.upper, rel)
-			if not src_r.ok:
-				return {"ok": false, "error": "Refused unsafe overlay file %s: %s" % [rel, src_r.error]}
-			BoxIO.write_regular_bytes(after_dir, rel, src_r.bytes)
-			var dst_w := BoxIO.write_regular_bytes(dirs.game, rel, src_r.bytes)
-			if not dst_w.ok:
-				return {"ok": false, "error": "Could not apply %s: %s" % [rel, dst_w.error]}
-			manifest.files.append({"rel": rel, "had_before": existed, "has_after": true})
+		var restore_set := {}
+		for rel in deleted_done: restore_set[rel] = true
+		for rel in written_done: restore_set[rel] = true
+		for rel in restore_set:
+			if bool(had_before_map.get(rel, false)):
+				BoxIO.copy_regular_file(before_dir, rel, dirs.game, rel)
+		Sandbox.remove_tree(snap_dir)
+		return {"ok": false, "error": fail_err}
+
+	var write_set := {}
+	for raw_rel in write_list: write_set[str(raw_rel)] = true
+	var manifest := {"rev": next_rev, "label": label, "at": Time.get_datetime_string_from_system(true, true) + "Z", "files": []}
+	for rel in unique_all:
+		var has_after: bool = write_set.has(rel)
+		manifest.files.append({"rel": rel, "had_before": bool(had_before_map.get(rel, false)), "has_after": has_after})
 		revs.files[rel] = next_rev
 
 	BoxIO.write_host_file_safe(snap_dir.path_join("manifest.json"), (JSON.stringify(manifest, "  ") + "\n").to_utf8_buffer())
@@ -875,7 +980,7 @@ static func apply_overlay(project_dir: String, overlay: Dictionary, label: Strin
 	revs.redo.clear()
 	_save_revisions(dirs.revisions, revs)
 	discard_overlay(overlay)
-	return {"ok": true, "rev": next_rev, "changed": touched}
+	return {"ok": true, "rev": next_rev, "changed": unique_all.keys()}
 
 static func _prune_empty_parents(root_abs: String, dir_abs: String) -> void:
 	var root_s := root_abs.simplify_path()
@@ -911,19 +1016,28 @@ static func _travel(project_dir: String, is_undo: bool) -> Dictionary:
 	var next_rev := int(revs.rev) + 1
 	var restored := []
 	var src_root := snap_dir.path_join("before" if is_undo else "after")
-	for item in manifest.get("files", []):
+	var items_list: Array = manifest.get("files", [])
+	# Deletes FIRST, then restores SECOND so folder<->file replacements undo/redo cleanly!
+	for item in items_list:
 		var rel := str(item.rel)
-		var dst: String = str(dirs.game).path_join(rel)
+		var want_exists := bool(item.had_before) if is_undo else bool(item.has_after)
+		if not want_exists:
+			var dst: String = str(dirs.game).path_join(rel)
+			if BoxIO.is_regular_non_symlink(dst):
+				DirAccess.remove_absolute(dst)
+				_prune_empty_parents(dirs.game, dst.get_base_dir())
+			revs.files[rel] = next_rev
+			restored.append(rel)
+	for item in items_list:
+		var rel := str(item.rel)
 		var want_exists := bool(item.had_before) if is_undo else bool(item.has_after)
 		if want_exists:
-			var br := BoxIO.read_regular_bytes(src_root, rel)
-			if br.ok:
-				BoxIO.write_regular_bytes(dirs.game, rel, br.bytes)
-		elif FileAccess.file_exists(dst) and not BoxIO.is_symlink(dst):
-			DirAccess.remove_absolute(dst)
-			_prune_empty_parents(dirs.game, dst.get_base_dir())
-		revs.files[rel] = next_rev
-		restored.append(rel)
+			var dst: String = str(dirs.game).path_join(rel)
+			if DirAccess.dir_exists_absolute(dst) and not BoxIO.is_symlink(dst):
+				Sandbox.remove_tree(dst)
+			BoxIO.copy_regular_file(src_root, rel, dirs.game, rel)
+			revs.files[rel] = next_rev
+			restored.append(rel)
 	src_stack.pop_back()
 	dst_stack.append(rev_id)
 	revs.rev = next_rev
@@ -973,6 +1087,7 @@ if [ -e /dev/dri/renderD128 ] && [ -r /sys/class/drm/renderD128/dev ]; then
   PCI_DEV="$(realpath /sys/class/drm/renderD128/device)"
   GPU_ARGS+=(--dir /dev/dri --dev-bind /dev/dri/renderD128 /dev/dri/renderD128 --dir /sys/dev/char --symlink "$LINK_TGT" "/sys/dev/char/$MAJMIN" --ro-bind "$PCI_DEV" "$PCI_DEV")
 fi
+# Runs offline (--unshare-all) because standalone export does not bundle Grove's Wayland clipboard filter.
 exec bwrap --unshare-all --unshare-user --disable-userns --die-with-parent --new-session --clearenv \\
   --proc /proc --dev /dev --tmpfs /tmp \\
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\

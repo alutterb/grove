@@ -15,6 +15,8 @@ extends RefCounted
 const BoxIO = preload("res://addons/grove/box_io.gd")
 
 const BWRAP := "/usr/bin/bwrap"
+const PASTA := "/usr/bin/pasta"
+const NFT := "/usr/bin/nft"
 const SYSTEMD_RUN := "/usr/bin/systemd-run"
 const SYSTEMCTL := "/usr/bin/systemctl"
 const MUTTER := "/usr/bin/mutter"
@@ -24,7 +26,8 @@ const PYTHON := "/usr/bin/python3"
 const RENDER_NODE := "/dev/dri/renderD128"
 const HELPERS_RES := "res://addons/grove/sandbox_helpers"
 const SLICE_NAME := "grove-sandbox.slice"
-const IGNORED_TOP := [".godot", ".grove_logs"]
+const NET_PREFS := "user://grove_internet.cfg"
+const IGNORED_TOP := [".godot", ".grove_logs", ".grove_ref"]
 const MIN_MEMORY_BYTES := 2 * 1024 * 1024 * 1024 # 2 GiB floor
 const MEMORY_SHARE := 0.50
 const MIN_FREE_DISK_BYTES := 2 * 1024 * 1024 * 1024 # 2 GiB free-disk floor
@@ -34,11 +37,21 @@ const MAX_LOG_FILE_BYTES := 64 * 1024 * 1024 # 64 MiB disk cap per command log
 const MAX_PLAY_LOG_BYTES := 16 * 1024 * 1024 # 16 MiB disk cap for Play log
 
 static var _avail_cache := {}
+static var _net_avail_cache := {}
 static var _cgroup_checked := false
 static var _cgroup_ok := false
-static var _gpu_sysfs_checked := false
 static var _gpu_sysfs := {}
 static var _active_play_pids := {} # save_dir -> pid
+
+static func load_internet_enabled(path: String = NET_PREFS) -> bool:
+	var cfg := ConfigFile.new()
+	return bool(cfg.get_value("sandbox", "internet", true)) if cfg.load(path) == OK else true
+
+static func save_internet_enabled(on: bool, path: String = NET_PREFS) -> String:
+	var cfg := ConfigFile.new()
+	if FileAccess.file_exists(path): cfg.load(path)
+	cfg.set_value("sandbox", "internet", on)
+	return "" if cfg.save(path) == OK else "Could not save internet access preference."
 
 static func is_play_active(save_dir: String) -> bool:
 	var key := save_dir.simplify_path()
@@ -73,12 +86,17 @@ static func godot_binary() -> String:
 		return exe.simplify_path()
 	return "/usr/bin/godot"
 
-static func memory_limit_bytes() -> int:
-	var f := FileAccess.open("/proc/meminfo", FileAccess.READ)
-	if f == null:
-		return MIN_MEMORY_BYTES
-	var text := f.get_as_text()
+static func _read_proc_text(path: String, max_bytes: int = 8192) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null: return ""
+	var buf := f.get_buffer(max_bytes)
 	f.close()
+	return buf.get_string_from_utf8()
+
+static func memory_limit_bytes() -> int:
+	var text := _read_proc_text("/proc/meminfo", 8192)
+	if text.is_empty():
+		return MIN_MEMORY_BYTES
 	for line in text.split("\n"):
 		if line.begins_with("MemTotal:"):
 			var parts := line.strip_edges().split(" ", false)
@@ -117,6 +135,127 @@ static func _probe_available(bwrap_bin: String) -> Dictionary:
 		return {"ok": false, "error": "Cannot run model programs here: bubblewrap self-test failed (%s)." % msg}
 	return {"ok": true, "bwrap": bwrap_bin}
 
+# Probe user-mode public-only networking (pasta + in-namespace nftables).
+# NEVER falls back to --share-net: if pasta or nft is unavailable, boxes stay offline.
+static func public_internet_available(pasta_bin: String = PASTA, nft_bin: String = NFT) -> Dictionary:
+	var key := pasta_bin + "|" + nft_bin
+	if _net_avail_cache.has(key):
+		return _net_avail_cache[key]
+	var res := _probe_public_internet(pasta_bin, nft_bin)
+	_net_avail_cache[key] = res
+	return res
+
+static func _probe_public_internet(pasta_bin: String, nft_bin: String) -> Dictionary:
+	if OS.get_name() != "Linux":
+		return {"ok": false, "error": "User-mode sandbox networking is only supported on Linux."}
+	if pasta_bin.is_empty() or not FileAccess.file_exists(pasta_bin):
+		return {"ok": false, "error": "Public internet in sandbox requires pasta (%s not installed); staying offline." % pasta_bin}
+	if nft_bin.is_empty() or not FileAccess.file_exists(nft_bin):
+		return {"ok": false, "error": "Public internet in sandbox requires nftables (%s not installed); staying offline." % nft_bin}
+	var tmp := "/tmp/gn-probe-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
+	var st := _stage_pasta_net(tmp)
+	if not st.ok:
+		remove_tree(tmp)
+		return {"ok": false, "error": str(st.error)}
+	var p_args := _pasta_prefix_args(nft_bin, st.nft)
+	p_args.append("/usr/bin/true")
+	var r := BoxIO.exec_capture(pasta_bin, p_args, 4096)
+	remove_tree(tmp)
+	if not r.ok:
+		var msg := str(r.output).strip_edges() if not str(r.output).is_empty() else ("exit %d" % int(r.exit_code))
+		return {"ok": false, "error": "User-mode sandbox networking self-test failed (%s); staying offline." % msg}
+	return {"ok": true, "pasta": pasta_bin, "nft": nft_bin}
+
+# Collect host global IPv4/IPv6 addresses so even on a host with a public IP,
+# the sandbox firewall blocks the host's own services.
+static func _host_global_ips() -> Dictionary:
+	var v4 := []
+	var v6 := []
+	if not FileAccess.file_exists("/usr/bin/ip"):
+		return {"v4": v4, "v6": v6}
+	var r := BoxIO.exec_capture("/usr/bin/ip", PackedStringArray(["-o", "addr", "show", "scope", "global"]), 16384)
+	if not r.ok:
+		return {"v4": v4, "v6": v6}
+	for line in str(r.output).split("\n", false):
+		var toks := line.strip_edges().split(" ", false)
+		for i in range(toks.size() - 1):
+			if toks[i] == "inet":
+				var ip4 := toks[i + 1].get_slice("/", 0)
+				if ip4.is_valid_ip_address() and not (":" in ip4) and not (ip4 in v4):
+					v4.append(ip4)
+			elif toks[i] == "inet6":
+				var ip6 := toks[i + 1].get_slice("/", 0).get_slice("%", 0)
+				if ip6.is_valid_ip_address() and (":" in ip6) and not (ip6 in v6):
+					v6.append(ip6)
+	return {"v4": v4, "v6": v6}
+
+# Stage resolv.conf, hosts, and nftables rules for a pasta network namespace.
+# Allows ONLY sandbox-local lo, pasta's DNS forwarder (169.254.254.53:53), and
+# public internet addresses; instantly rejects loopback, LAN, CGNAT/Tailscale,
+# link-local, metadata, gateway, ULA, NAT64, multicast, reserved, and host IPs.
+static func _stage_pasta_net(tmp_dir: String) -> Dictionary:
+	if DirAccess.make_dir_recursive_absolute(tmp_dir) != OK:
+		return {"ok": false, "error": "Could not create pasta network staging directory."}
+	var resolv := tmp_dir.path_join("resolv.conf")
+	var hosts := tmp_dir.path_join("hosts")
+	var nft_path := tmp_dir.path_join("nft.rules")
+	var v4_blocks := [
+		"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+		"169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
+		"192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+		"224.0.0.0/4", "240.0.0.0/4"
+	]
+	var v6_blocks := [
+		"::/128", "::1/128", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48",
+		"100::/64", "2001:db8::/32", "fc00::/7", "fe80::/10", "ff00::/8"
+	]
+	var host_ips := _host_global_ips()
+	for ip4 in host_ips.v4:
+		v4_blocks.append(str(ip4) + "/32")
+	for ip6 in host_ips.v6:
+		v6_blocks.append(str(ip6) + "/128")
+	var nft_rules := "flush ruleset\n" + \
+		"table inet grove_net {\n" + \
+		"  chain input {\n" + \
+		"    type filter hook input priority 0; policy drop;\n" + \
+		"    iifname \"lo\" accept\n" + \
+		"    ct state established,related accept\n" + \
+		"    icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept\n" + \
+		"  }\n" + \
+		"  chain forward {\n" + \
+		"    type filter hook forward priority 0; policy drop;\n" + \
+		"  }\n" + \
+		"  chain output {\n" + \
+		"    type filter hook output priority 0; policy drop;\n" + \
+		"    oifname \"lo\" accept\n" + \
+		"    ct state established,related accept\n" + \
+		"    icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept\n" + \
+		"    ip daddr 169.254.254.53 udp dport 53 accept\n" + \
+		"    ip daddr 169.254.254.53 tcp dport 53 accept\n" + \
+		"    ip daddr { %s } reject with icmpx type admin-prohibited\n" % ", ".join(v4_blocks) + \
+		"    ip6 daddr { %s } reject with icmpx type admin-prohibited\n" % ", ".join(v6_blocks) + \
+		"    accept\n" + \
+		"  }\n" + \
+		"}\n"
+	var w1 := BoxIO.write_host_file_safe(resolv, "nameserver 169.254.254.53\n".to_utf8_buffer())
+	var w2 := BoxIO.write_host_file_safe(hosts, "127.0.0.1 localhost\n::1 localhost\n".to_utf8_buffer())
+	var w3 := BoxIO.write_host_file_safe(nft_path, nft_rules.to_utf8_buffer())
+	if not (w1.ok and w2.ok and w3.ok):
+		return {"ok": false, "error": "Could not write pasta network configuration."}
+	return {"ok": true, "dir": tmp_dir, "resolv": resolv, "hosts": hosts, "nft": nft_path}
+
+static func _pasta_prefix_args(nft_bin: String, nft_path: String) -> PackedStringArray:
+	return PackedStringArray([
+		"--quiet", "--config-net",
+		"-I", "eth0", "--ns-mac-addr", "02:00:00:00:00:02",
+		"-a", "10.200.0.2", "-n", "24", "-g", "10.200.0.1",
+		"-a", "fd00:200::2", "-g", "fd00:200::1",
+		"--no-map-gw", "--map-host-loopback", "none", "--no-splice",
+		"--dns-forward", "169.254.254.53",
+		"-t", "none", "-u", "none", "-T", "none", "-U", "none",
+		"--", "/bin/sh", "-c", "\"$1\" -f \"$2\" && shift 2 && exec \"$@\"", "_", nft_bin, nft_path
+	])
+
 # Configure ONE shared systemd user slice (grove-sandbox.slice) with the 50%-RAM
 # ceiling so concurrent sandbox jobs cannot sum above half of host memory.
 static func has_cgroup_memory() -> bool:
@@ -139,27 +278,51 @@ static func has_cgroup_memory() -> bool:
 	_cgroup_ok = r.ok
 	return _cgroup_ok
 
-# Resolve ONLY the graphics card's own PCI sysfs device folder and renderD128
-# char symlink (never exposing /sys/devices/pci0000:00 or other hardware).
+# Resolve ONLY the graphics card's own PCI sysfs device folder and renderD*
+# char symlink using direct DirAccess.read_link (no subprocesses, never caches
+# an empty failure so transient issues retry cleanly).
 static func _gpu_sysfs_info() -> Dictionary:
-	if _gpu_sysfs_checked:
+	if not _gpu_sysfs.is_empty():
 		return _gpu_sysfs
-	_gpu_sysfs_checked = true
+	var render_name := "renderD128"
 	var dev_file := "/sys/class/drm/renderD128/dev"
+	if not FileAccess.file_exists(dev_file):
+		var drm_d := DirAccess.open("/sys/class/drm")
+		if drm_d != null:
+			for nm in drm_d.get_directories():
+				if nm.begins_with("renderD") and FileAccess.file_exists("/sys/class/drm/%s/dev" % nm):
+					render_name = nm
+					dev_file = "/sys/class/drm/%s/dev" % nm
+					break
 	if not FileAccess.file_exists(dev_file):
 		return {}
 	var majmin := FileAccess.get_file_as_string(dev_file).strip_edges()
 	if majmin.is_empty():
 		return {}
-	var rl := BoxIO.exec_capture("/usr/bin/readlink", PackedStringArray(["/sys/dev/char/" + majmin]), 1024)
-	var rp := BoxIO.exec_capture("/usr/bin/realpath", PackedStringArray(["/sys/class/drm/renderD128/device"]), 1024)
-	if not rl.ok or not rp.ok:
+	var dc := DirAccess.open("/sys/dev/char")
+	if dc == null:
 		return {}
-	var link_tgt := str(rl.output).strip_edges()
-	var pci_dev := str(rp.output).strip_edges()
-	if link_tgt.is_empty() or not pci_dev.begins_with("/sys/devices/"):
+	var link_tgt := dc.read_link(majmin).strip_edges()
+	if link_tgt.is_empty():
 		return {}
-	_gpu_sysfs = {"majmin": majmin, "link_tgt": link_tgt, "pci_dev": pci_dev}
+	var resolved := ("/sys/dev/char/" + link_tgt).simplify_path()
+	# .../devices/pci0000:00/0000:00:02.0/drm/renderD128 -> PCI device folder
+	var pci_dev := resolved.get_base_dir().get_base_dir()
+	if not pci_dev.begins_with("/sys/devices/") or not DirAccess.dir_exists_absolute(pci_dev):
+		return {}
+	var card_dirs := []
+	var pci_drm := DirAccess.open(pci_dev.path_join("drm"))
+	if pci_drm != null:
+		for nm in pci_drm.get_directories():
+			if nm.begins_with("card"):
+				card_dirs.append(nm)
+	_gpu_sysfs = {
+		"render_node": "/dev/dri/" + render_name,
+		"majmin": majmin,
+		"link_tgt": link_tgt,
+		"pci_dev": pci_dev,
+		"card_dirs": card_dirs
+	}
 	return _gpu_sysfs
 
 # Delegate strict host path/file helpers to the single BoxIO boundary.
@@ -173,10 +336,22 @@ static func read_bytes_safe(root_abs: String, rel: String) -> Dictionary:
 	return BoxIO.read_regular_bytes(root_abs, rel)
 
 static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
-	var args := PackedStringArray([
-		"--unshare-all", "--unshare-user", "--disable-userns",
+	var pasta_net: Dictionary = opts.get("pasta_net", {}) if opts.get("pasta_net") is Dictionary else {}
+	var args := PackedStringArray()
+	if not pasta_net.is_empty():
+		# Inherit pasta's isolated network namespace (NEVER host netns / --share-net)
+		# and unshare every remaining Linux namespace + drop userns capabilities.
+		args.append_array([
+			"--unshare-ipc", "--unshare-pid", "--unshare-uts", "--unshare-cgroup",
+			"--unshare-user", "--disable-userns", "--uid", "1000", "--gid", "1000"
+		])
+	else:
+		args.append_array(["--unshare-all", "--unshare-user", "--disable-userns"])
+	args.append_array([
+		"--hostname", "grove",
 		"--die-with-parent", "--new-session", "--clearenv",
 		"--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+		"--ro-bind-try", helpers_dir().path_join("empty.txt"), "/proc/cmdline",
 		"--ro-bind", "/usr", "/usr",
 		"--symlink", "usr/bin", "/bin",
 		"--symlink", "usr/lib", "/lib",
@@ -185,31 +360,49 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 		"--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
 		"--ro-bind-try", "/etc/fonts", "/etc/fonts",
 		"--ro-bind-try", "/etc/glvnd", "/etc/glvnd",
+		"--ro-bind-try", "/etc/vulkan", "/etc/vulkan",
 		"--ro-bind", godot_binary(), "/opt/grove/godot",
 		"--ro-bind", helpers_dir(), "/opt/grove/helpers"
 	])
+	if not pasta_net.is_empty():
+		args.append_array([
+			"--ro-bind-try", "/etc/ssl", "/etc/ssl",
+			"--ro-bind-try", "/etc/pki", "/etc/pki",
+			"--ro-bind-try", "/etc/ca-certificates", "/etc/ca-certificates",
+			"--ro-bind-try", "/etc/nsswitch.conf", "/etc/nsswitch.conf",
+			"--ro-bind", str(pasta_net.resolv), "/etc/resolv.conf",
+			"--ro-bind", str(pasta_net.hosts), "/etc/hosts"
+		])
 	var tools_py := str(opts.get("tools_py_dir", ""))
 	if not tools_py.is_empty() and DirAccess.dir_exists_absolute(tools_py):
 		args.append_array(["--ro-bind", tools_py, "/opt/grove/py"])
 	for pair in opts.get("extra_ro_binds", []):
 		if pair is Array and pair.size() == 2:
 			args.append_array(["--ro-bind", str(pair[0]), str(pair[1])])
+	for pair in opts.get("extra_rw_binds", []):
+		if pair is Array and pair.size() == 2:
+			args.append_array(["--bind", str(pair[0]), str(pair[1])])
 	var wayland_sock := str(opts.get("wayland_socket", ""))
 	var want_gpu := bool(opts.get("gpu", false)) or not wayland_sock.is_empty()
 	if want_gpu:
-		# Bind ONLY renderD128 and the GPU's own single PCI device folder (never card1,
-		# never /sys/devices/pci0000:00 or /sys/dev/char directory).
+		# Bind ONLY renderD* and the GPU's own single PCI device folder (never card1,
+		# never /sys/devices/pci0000:00, and mask pci_dev/drm/card* with an empty tmpfs
+		# so monitor EDID/display descriptions stay hidden while OpenGL & Vulkan work).
+		var gsys := _gpu_sysfs_info()
+		var rnode := str(gsys.get("render_node", RENDER_NODE))
 		args.append_array([
 			"--dir", "/dev/dri",
-			"--dev-bind-try", RENDER_NODE, RENDER_NODE
+			"--dev-bind-try", rnode, rnode
 		])
-		var gsys := _gpu_sysfs_info()
 		if not gsys.is_empty():
+			var pci_dev := str(gsys.pci_dev)
 			args.append_array([
 				"--dir", "/sys/dev/char",
 				"--symlink", str(gsys.link_tgt), "/sys/dev/char/" + str(gsys.majmin),
-				"--ro-bind-try", str(gsys.pci_dev), str(gsys.pci_dev)
+				"--ro-bind-try", pci_dev, pci_dev
 			])
+			for cdir in gsys.get("card_dirs", []):
+				args.append_array(["--tmpfs", pci_dev.path_join("drm").path_join(str(cdir))])
 	var mount_target := str(opts.get("mount_at", "/work"))
 	if opts.has("base_dir") and opts.has("overlay_upper") and opts.has("overlay_work"):
 		DirAccess.make_dir_recursive_absolute(str(opts.overlay_upper))
@@ -237,6 +430,14 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 		if not upper_mp.is_empty() and not BoxIO.is_symlink(upper_mp.path_join(".grove_logs")):
 			DirAccess.make_dir_recursive_absolute(upper_mp.path_join(".grove_logs"))
 		args.append_array(["--ro-bind", logs_ro, mount_target + "/.grove_logs"])
+	# Mount user reference pictures READ-ONLY at /work/.grove_ref (stored in
+	# Grove's chat folder, never applied into game/ and never exported).
+	var ref_ro := str(opts.get("ref_ro_dir", ""))
+	if not ref_ro.is_empty() and DirAccess.dir_exists_absolute(ref_ro):
+		var upper_ref := str(opts.get("overlay_upper", opts.get("work_dir", "")))
+		if not upper_ref.is_empty() and not BoxIO.is_symlink(upper_ref.path_join(".grove_ref")):
+			DirAccess.make_dir_recursive_absolute(upper_ref.path_join(".grove_ref"))
+		args.append_array(["--ro-bind", ref_ro, mount_target + "/.grove_ref"])
 	var home_mount := str(opts.get("home_mount", "/home/sandbox"))
 	var home_bind := str(opts.get("home_dir", ""))
 	if not home_bind.is_empty():
@@ -293,8 +494,6 @@ static func _normalize_argv(raw_argv: Array, has_display: bool) -> PackedStringA
 		if has_display and not ("--headless" in eng):
 			if not ("--display-driver" in eng): eng.append_array(["--display-driver", "wayland"])
 			if not ("--accessibility-driver" in eng): eng.append_array(["--accessibility-driver", "dummy"])
-			if not ("--rendering-driver" in eng): eng.append_array(["--rendering-driver", "opengl3"])
-			if not ("--max-fps" in eng): eng.append_array(["--max-fps", "30"])
 		if not ("--audio-driver" in eng): eng.append_array(["--audio-driver", "Dummy"])
 		out.append_array(eng)
 		if after_sep:
@@ -304,6 +503,41 @@ static func _normalize_argv(raw_argv: Array, has_display: bool) -> PackedStringA
 	for a in raw_argv:
 		out.append(str(a))
 	return out
+
+# Kill a process and all of its host descendants (e.g. nice -> pasta -> bwrap)
+# deepest-first by scanning /proc directly. Killing bwrap immediately tears down
+# its entire inner PID namespace (--unshare-pid --die-with-parent), including
+# any detached start_new_session grandchildren.
+static func _kill_proc_tree(root_pid: int) -> void:
+	if root_pid <= 0: return
+	var children := {} # ppid -> Array[int]
+	var d := DirAccess.open("/proc")
+	if d != null:
+		for entry in d.get_directories():
+			if not entry.is_valid_int(): continue
+			var p := int(entry)
+			var txt := _read_proc_text("/proc/%d/stat" % p, 1024)
+			if txt.is_empty(): continue
+			var rp := txt.rfind(")")
+			if rp < 0: continue
+			var rest := txt.substr(rp + 2).split(" ", false)
+			if rest.size() >= 2 and rest[1].is_valid_int():
+				var pp := int(rest[1])
+				if not children.has(pp): children[pp] = []
+				children[pp].append(p)
+	var order := []
+	var stack := [root_pid]
+	while not stack.is_empty():
+		var cur: int = stack.pop_back()
+		order.append(cur)
+		for ch in children.get(cur, []):
+			stack.append(ch)
+	order.reverse()
+	for p in order:
+		if p != root_pid:
+			OS.execute("/usr/bin/kill", ["-9", str(p)])
+	if OS.is_process_running(root_pid):
+		OS.kill(root_pid)
 
 static func _wrap_exec(bwrap_bin: String, bwrap_args: PackedStringArray, mem_bytes: int, use_cgroup: bool, unit_name: String = "") -> Dictionary:
 	var exe := bwrap_bin
@@ -349,21 +583,22 @@ static func _prepare_private_display(tmp_dir: String) -> Dictionary:
 		"set -u\n" + \
 		"base=\"$1\"; wd=\"$2\"; bus=\"$3\"; shift 3\n" + \
 		"chmod 700 \"$base/rt\"\n" + \
+		"printf '%s\\n' \"$$\" > \"$base/leader.pid\"\n" + \
 		"exec env -i PATH=\"/usr/bin:/bin\" HOME=\"$base/mh\" XDG_DATA_HOME=\"$base/md\" " + \
 		"XDG_CONFIG_HOME=\"$base/mc\" XDG_CACHE_HOME=\"$base/mk\" XDG_RUNTIME_DIR=\"$base/rt\" " + \
 		"GSETTINGS_BACKEND=memory " + \
 		"dbus-run-session --config-file=\"$bus\" -- " + \
-		"mutter --headless --wayland --no-x11 --virtual-monitor 1280x720 --wayland-display=\"$wd\" -- \"$@\"\n"
+		"mutter --headless --wayland --no-x11 --virtual-monitor 1280x720@60 --wayland-display=\"$wd\" -- \"$@\"\n"
 	var lf := BoxIO.write_host_file_safe(launcher, script.to_utf8_buffer())
 	if not lf.ok:
 		return {"error": "Could not stage private display launcher."}
 	OS.execute("/usr/bin/chmod", ["+x", launcher])
 	return {"launcher": launcher, "wd": wd, "bus": bus, "wayland_socket": rt.path_join(wd), "tmp_dir": tmp_dir}
 
-# Start a reusable private headless Wayland display so any program a model runs
-# (godot, ./go, bash, python3) can open GPU-accelerated windows without touching
-# the person's desktop. Uses a short /tmp path (< 108-byte Wayland socket limit).
-static func start_private_display(host: Node = null) -> Dictionary:
+# Start a reusable private headless Wayland display inside its own systemd scope
+# in grove-sandbox.slice (and bound to Grove's PID via `tail --pid=<PID>` so a
+# sudden death of Grove exits mutter and dbus-daemon automatically).
+static func start_private_display(host: Node = null, watch_pid: int = 0) -> Dictionary:
 	if not FileAccess.file_exists(MUTTER) or not FileAccess.file_exists(DBUS_RUN):
 		return {"ok": false, "error": "Private headless display requires mutter and dbus-run-session."}
 	var tmp_disp := "/tmp/gd-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
@@ -372,11 +607,25 @@ static func start_private_display(host: Node = null) -> Dictionary:
 	if disp.has("error"):
 		remove_tree(tmp_disp)
 		return {"ok": false, "error": disp.error}
-	var spawn_exe := "/usr/bin/setsid" if FileAccess.file_exists("/usr/bin/setsid") else "/usr/bin/bash"
+	var host_pid := str(watch_pid if watch_pid > 0 else OS.get_process_id())
+	var hold_cmd := PackedStringArray(["/usr/bin/tail", "--pid=" + host_pid, "-f", "/dev/null"])
+	var scope_unit := ""
+	var spawn_exe := "/usr/bin/bash"
 	var spawn_args := PackedStringArray()
-	if spawn_exe == "/usr/bin/setsid":
+	if has_cgroup_memory():
+		scope_unit = "grove-disp-%d-%d.scope" % [OS.get_process_id(), Time.get_ticks_usec()]
+		spawn_exe = SYSTEMD_RUN
+		spawn_args.append_array([
+			"--user", "--scope", "--quiet",
+			"--slice=" + SLICE_NAME,
+			"--unit=" + scope_unit,
+			"--", "/usr/bin/bash"
+		])
+	elif FileAccess.file_exists("/usr/bin/setsid"):
+		spawn_exe = "/usr/bin/setsid"
 		spawn_args.append_array(["--wait", "/usr/bin/bash"])
-	spawn_args.append_array([disp.launcher, tmp_disp, disp.wd, disp.bus, "/usr/bin/sleep", "86400"])
+	spawn_args.append_array([disp.launcher, tmp_disp, disp.wd, disp.bus])
+	spawn_args.append_array(hold_cmd)
 	var proc := OS.execute_with_pipe(spawn_exe, spawn_args, false)
 	if proc.is_empty() or int(proc.get("pid", -1)) <= 0:
 		remove_tree(tmp_disp)
@@ -394,32 +643,47 @@ static func start_private_display(host: Node = null) -> Dictionary:
 		else:
 			OS.delay_msec(10)
 	if OS.execute("/usr/bin/test", ["-S", disp.wayland_socket]) != 0:
-		if OS.is_process_running(pid):
-			OS.execute("/usr/bin/kill", ["-9", "--", "-%d" % pid])
-			OS.kill(pid)
-		if proc.get("stdio") is FileAccess and proc.stdio.is_open(): proc.stdio.close()
-		if proc.get("stderr") is FileAccess and proc.stderr.is_open(): proc.stderr.close()
-		remove_tree(tmp_disp)
+		stop_private_display({"pid": pid, "scope_unit": scope_unit, "stdio": proc.stdio, "stderr": proc.stderr, "tmp_dir": tmp_disp})
 		return {"ok": false, "error": "Private headless Wayland display socket did not appear."}
+	var wl_proxy := _start_wayland_proxy(disp.wayland_socket, tmp_disp)
+	if not wl_proxy.ok:
+		stop_private_display({"pid": pid, "scope_unit": scope_unit, "stdio": proc.stdio, "stderr": proc.stderr, "tmp_dir": tmp_disp})
+		return {"ok": false, "error": str(wl_proxy.error)}
 	return {
 		"ok": true,
 		"pid": pid,
+		"scope_unit": scope_unit,
 		"stdio": proc.stdio,
 		"stderr": proc.stderr,
-		"wayland_socket": disp.wayland_socket,
+		"wayland_proxy": wl_proxy,
+		"raw_wayland_socket": disp.wayland_socket,
+		"wayland_socket": str(wl_proxy.socket),
 		"tmp_dir": tmp_disp
 	}
 
 static func stop_private_display(disp: Dictionary) -> void:
 	if disp.is_empty(): return
+	if disp.get("wayland_proxy") is Dictionary:
+		_stop_wayland_proxy(disp.wayland_proxy)
+	var scope_unit := str(disp.get("scope_unit", ""))
+	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
+		OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+	var tmp_dir := str(disp.get("tmp_dir", ""))
+	if not tmp_dir.is_empty():
+		var lp_file := tmp_dir.path_join("leader.pid")
+		if FileAccess.file_exists(lp_file):
+			var lpid := FileAccess.get_file_as_string(lp_file).strip_edges()
+			if lpid.is_valid_int() and int(lpid) > 0:
+				OS.execute("/usr/bin/kill", ["-9", "--", "-" + lpid])
+				OS.execute("/usr/bin/kill", ["-9", lpid])
 	var pid := int(disp.get("pid", -1))
 	if pid > 0:
-		OS.execute("/usr/bin/kill", ["-9", "--", "-%d" % pid])
 		if OS.is_process_running(pid):
 			OS.kill(pid)
+	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
+		OS.execute(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 	if disp.get("stdio") is FileAccess and disp.stdio.is_open(): disp.stdio.close()
 	if disp.get("stderr") is FileAccess and disp.stderr.is_open(): disp.stderr.close()
-	var tmp_dir := str(disp.get("tmp_dir", ""))
 	if not tmp_dir.is_empty():
 		remove_tree(tmp_dir)
 
@@ -449,10 +713,26 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 
 	var own_disp := {}
 	var run_opts := opts.duplicate()
+	var tmp_net_dir := ""
+	var pasta_bin := str(opts.get("pasta_bin", PASTA))
+	var nft_bin := str(opts.get("nft_bin", NFT))
+	var use_pasta := false
+	if bool(opts.get("internet", false)):
+		var net_av := public_internet_available(pasta_bin, nft_bin)
+		if net_av.ok:
+			tmp_net_dir = "/tmp/gn-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
+			var st := _stage_pasta_net(tmp_net_dir)
+			if st.ok:
+				run_opts.pasta_net = st
+				use_pasta = true
+			else:
+				remove_tree(tmp_net_dir)
+				tmp_net_dir = ""
 	var has_display := not str(opts.get("wayland_socket", "")).is_empty()
 	if bool(opts.get("private_display", false)) and not has_display:
 		own_disp = await start_private_display(host)
 		if not own_disp.ok:
+			if not tmp_net_dir.is_empty(): remove_tree(tmp_net_dir)
 			return {"ok": false, "exit_code": -1, "error": own_disp.error, "output": "", "truncated": false, "log_path": ""}
 		run_opts.wayland_socket = own_disp.wayland_socket
 		run_opts.headless_display = true
@@ -465,22 +745,24 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 	var b_args := _base_bwrap_args(run_opts)
 	b_args.append("--")
 	b_args.append_array(_normalize_argv(raw_argv, has_display))
+	var outer_exe := bwrap_bin
+	var outer_args := b_args
+	if use_pasta:
+		outer_exe = pasta_bin
+		outer_args = _pasta_prefix_args(nft_bin, str(run_opts.pasta_net.nft))
+		outer_args.append(bwrap_bin)
+		outer_args.append_array(b_args)
 	var mem_bytes := int(opts.get("memory_bytes", memory_limit_bytes()))
-	var wrapped := _wrap_exec(bwrap_bin, b_args, mem_bytes, bool(opts.get("use_cgroup", true)))
+	var wrapped := _wrap_exec(outer_exe, outer_args, mem_bytes, bool(opts.get("use_cgroup", true)))
 	var kopts := run_opts.duplicate()
-	var spawn_exe: String = wrapped.exe
-	var spawn_args: PackedStringArray = wrapped.args
 	if not wrapped.scope_unit.is_empty():
 		kopts.scope_unit = wrapped.scope_unit
-	elif FileAccess.file_exists("/usr/bin/setsid"):
-		var sg := PackedStringArray(["--wait", spawn_exe])
-		sg.append_array(spawn_args)
-		spawn_exe = "/usr/bin/setsid"
-		spawn_args = sg
-		kopts.kill_pgrp = true
-	var res := await _spawn_and_drain(host, spawn_exe, spawn_args, kopts, mem_bytes)
+	var res := await _spawn_and_drain(host, wrapped.exe, wrapped.args, kopts, mem_bytes)
 	if not own_disp.is_empty():
 		stop_private_display(own_disp)
+	if not tmp_net_dir.is_empty():
+		remove_tree(tmp_net_dir)
+	res.internet_active = use_pasta
 	return res
 
 static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, opts: Dictionary, mem_bytes: int) -> Dictionary:
@@ -562,7 +844,6 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	var was_cancelled := false
 	var timed_out := false
 	var disk_full := false
-	var kill_pgrp := bool(opts.get("kill_pgrp", false))
 	var scope_unit := str(opts.get("scope_unit", ""))
 	var min_free_disk := int(opts.get("min_free_disk_bytes", MIN_FREE_DISK_BYTES))
 	var disk_check_dir := str(opts.get("overlay_upper", opts.get("work_dir", opts.get("home_dir", "/tmp"))))
@@ -571,14 +852,12 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 		if cancelled.is_valid() and cancelled.call():
 			was_cancelled = true
 			if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
-			if kill_pgrp: OS.execute("/usr/bin/kill", ["-9", "--", "-%d" % pid])
-			OS.kill(pid)
+			_kill_proc_tree(pid)
 			break
 		if timeout_ms > 0 and Time.get_ticks_msec() - started_ms >= timeout_ms:
 			timed_out = true
 			if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
-			if kill_pgrp: OS.execute("/usr/bin/kill", ["-9", "--", "-%d" % pid])
-			OS.kill(pid)
+			_kill_proc_tree(pid)
 			break
 		var now_ms := Time.get_ticks_msec()
 		if min_free_disk > 0 and (last_disk_check == 0 or now_ms - last_disk_check >= 250):
@@ -587,8 +866,7 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 			if avail_b >= 0 and avail_b < min_free_disk:
 				disk_full = true
 				if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
-				if kill_pgrp: OS.execute("/usr/bin/kill", ["-9", "--", "-%d" % pid])
-				OS.kill(pid)
+				_kill_proc_tree(pid)
 				break
 		if host and host.is_inside_tree():
 			if DisplayServer.get_name() == "headless":
@@ -658,15 +936,15 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	}
 
 # Probe what tools and Python packages actually work inside the closed box.
-static func probe_tools(host: Node, tools_py_dir: String = "") -> Dictionary:
+static func probe_tools(host: Node, tools_py_dir: String = "", internet_enabled: bool = true, pasta_bin: String = PASTA, nft_bin: String = NFT) -> Dictionary:
 	var av := available()
 	if not av.ok:
 		return {"ok": false, "error": av.error, "summary": av.error}
 	var tmp := OS.get_temp_dir().path_join("grove-probe-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(tmp)
 	var py_code := "import importlib.util, json, shutil, sys\n" + \
-		"mods = [m for m in ['numpy','scipy','PIL','cairo','trimesh','pygltflib','matplotlib'] if importlib.util.find_spec(m)]\n" + \
-		"bins = [b for b in ['ffmpeg','magick','convert','blender','gcc'] if shutil.which(b)]\n" + \
+		"mods = [m for m in ['numpy','scipy','PIL','cairo','trimesh','pygltflib','matplotlib','pip'] if importlib.util.find_spec(m)]\n" + \
+		"bins = [b for b in ['curl','git','ffmpeg','magick','convert','blender','gcc'] if shutil.which(b)]\n" + \
 		"print(json.dumps({'python': sys.version.split()[0], 'modules': mods, 'bins': bins}))\n"
 	var py_res := await run_command(host, {
 		"argv": [PYTHON, "-c", py_code],
@@ -693,20 +971,72 @@ static func probe_tools(host: Node, tools_py_dir: String = "") -> Dictionary:
 		parts.append("python3 %s (%s)" % [str(py_info.python), mod_str])
 	for b in py_info.get("bins", []):
 		parts.append(str(b))
+	var net_ok := false
+	var net_summary := "no network (Internet access is turned off in AI setup)"
+	if internet_enabled:
+		var nav := public_internet_available(pasta_bin, nft_bin)
+		if nav.ok:
+			net_ok = true
+			net_summary = "public internet (pip, git, curl, web downloads, Godot HTTP; host & local network blocked)"
+		else:
+			net_summary = "no network (install pasta and nftables for public internet)"
 	return {
 		"ok": true,
 		"godot": godot_ver,
 		"python": str(py_info.get("python", "")),
 		"modules": py_info.get("modules", []),
 		"bins": py_info.get("bins", []),
+		"internet": net_ok,
+		"internet_summary": net_summary,
 		"summary": ", ".join(parts)
 	}
+
+# Start default-deny Wayland protocol allowlist proxy so Play never sees
+# wl_data_device_manager (clipboard), primary selection, gtk_shell1, screencopy,
+# or any non-allowlisted compositor global.
+static func _start_wayland_proxy(upstream_sock: String, sock_dir: String) -> Dictionary:
+	var filter_script := helpers_dir().path_join("wayland_filter.txt")
+	if not FileAccess.file_exists(PYTHON) or not FileAccess.file_exists(filter_script):
+		return {"ok": false, "error": "Play Wayland clipboard filter is missing (%s)." % filter_script}
+	var filtered_sock := sock_dir.path_join("wl.sock")
+	var proc := OS.execute_with_pipe(PYTHON, PackedStringArray(["-I", filter_script, filtered_sock, upstream_sock]), false)
+	if proc.is_empty() or int(proc.get("pid", -1)) <= 0:
+		return {"ok": false, "error": "Could not launch Play Wayland clipboard filter."}
+	var pid := int(proc.pid)
+	var deadline := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline:
+		if OS.execute("/usr/bin/test", ["-S", filtered_sock]) == 0:
+			break
+		if not OS.is_process_running(pid):
+			break
+		OS.delay_msec(10)
+	if OS.execute("/usr/bin/test", ["-S", filtered_sock]) != 0:
+		if OS.is_process_running(pid):
+			OS.kill(pid)
+		if proc.get("stdio") is FileAccess and proc.stdio.is_open(): proc.stdio.close()
+		if proc.get("stderr") is FileAccess and proc.stderr.is_open(): proc.stderr.close()
+		return {"ok": false, "error": "Play Wayland clipboard filter socket did not appear."}
+	return {"ok": true, "pid": pid, "socket": filtered_sock, "stdio": proc.stdio, "stderr": proc.stderr}
+
+static func _stop_wayland_proxy(proxy: Dictionary) -> void:
+	if proxy.is_empty(): return
+	var pid := int(proxy.get("pid", -1))
+	if pid > 0 and OS.is_process_running(pid):
+		OS.execute("/usr/bin/kill", ["-TERM", str(pid)])
+		var dl := Time.get_ticks_msec() + 300
+		while OS.is_process_running(pid) and Time.get_ticks_msec() < dl:
+			OS.delay_msec(10)
+		if OS.is_process_running(pid):
+			OS.kill(pid)
+	if proxy.get("stdio") is FileAccess and proxy.stdio.is_open(): proxy.stdio.close()
+	if proxy.get("stderr") is FileAccess and proxy.stderr.is_open(): proxy.stderr.close()
 
 # Start Play inside the closed box with ONLY the captain-approved openings:
 # - game_dir bound read-only at /game
 # - private save_dir bound at /home/player
 # - /dev/dri/renderD128 + GPU's own single PCI folder only (never card1)
-# - native Wayland socket only (refuses X11)
+# - filtered Wayland socket ONLY (refuses X11; default-deny proxy strips host clipboard/primary selection)
+# - public internet via pasta + nft when enabled & available (NEVER --share-net; host & LAN closed)
 # - zero host sound socket: Master audio piped over private StreamPeerUDS
 # - Play log lives strictly OUTSIDE save_dir so the game cannot symlink-overwrite host files
 # - Uses whatever renderer and frame rate the game itself asks for (no hardcoded OpenGL3/30 FPS)
@@ -736,14 +1066,32 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		wayland_sock = wd if wd.begins_with("/") else rt.path_join(wd)
 	if not FileAccess.file_exists(wayland_sock) and OS.execute("/usr/bin/test", ["-S", wayland_sock]) != 0:
 		return {"ok": false, "error": "Wayland socket not found: %s" % wayland_sock}
-	var sock_dir := OS.get_temp_dir().path_join("grove-play-aud-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var sock_dir := "/tmp/gp-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
 	DirAccess.make_dir_recursive_absolute(sock_dir)
+	var wl_proxy := _start_wayland_proxy(wayland_sock, sock_dir)
+	if not wl_proxy.ok:
+		remove_tree(sock_dir)
+		return {"ok": false, "error": str(wl_proxy.error)}
 	var audio_sock := sock_dir.path_join("audio.sock")
 	var uds := UDSServer.new()
 	var listen_err := uds.listen(audio_sock)
 	if listen_err != OK:
+		_stop_wayland_proxy(wl_proxy)
 		remove_tree(sock_dir)
 		return {"ok": false, "error": "Could not open private Play audio pipe (err %d)." % listen_err}
+
+	var pasta_bin := str(opts.get("pasta_bin", PASTA))
+	var nft_bin := str(opts.get("nft_bin", NFT))
+	var pasta_net := {}
+	var net_active := false
+	if bool(opts.get("internet", true)):
+		var nav := public_internet_available(pasta_bin, nft_bin)
+		if nav.ok:
+			var st := _stage_pasta_net(sock_dir.path_join("net"))
+			if st.ok:
+				pasta_net = st
+				net_active = true
+
 	var b_args := _base_bwrap_args({
 		"game_ro_dir": game_dir,
 		"godot_cache_dir": str(opts.get("godot_cache_dir", "")),
@@ -752,9 +1100,10 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		"home_dir": save_dir,
 		"home_mount": "/home/player",
 		"gpu": true,
-		"wayland_socket": wayland_sock,
+		"wayland_socket": str(wl_proxy.socket),
 		"headless_display": bool(opts.get("headless_display", false)),
-		"audio_socket": audio_sock
+		"audio_socket": audio_sock,
+		"pasta_net": pasta_net
 	})
 	var godot_args := PackedStringArray([
 		"/opt/grove/godot", "--path", "/game",
@@ -777,8 +1126,15 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		for u in extra_user: godot_args.append(str(u))
 	b_args.append("--")
 	b_args.append_array(godot_args)
+	var outer_exe := bwrap_bin
+	var outer_args := b_args
+	if net_active:
+		outer_exe = pasta_bin
+		outer_args = _pasta_prefix_args(nft_bin, str(pasta_net.nft))
+		outer_args.append(bwrap_bin)
+		outer_args.append_array(b_args)
 	var mem_bytes := int(opts.get("memory_bytes", memory_limit_bytes()))
-	var wrapped := _wrap_exec(bwrap_bin, b_args, mem_bytes, bool(opts.get("use_cgroup", true)))
+	var wrapped := _wrap_exec(outer_exe, outer_args, mem_bytes, bool(opts.get("use_cgroup", true)))
 
 	DirAccess.make_dir_recursive_absolute(log_path.get_base_dir())
 	var log_file := FileAccess.open(log_path, FileAccess.WRITE)
@@ -786,6 +1142,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 	if proc.is_empty() or int(proc.get("pid", -1)) <= 0:
 		if log_file: log_file.close()
 		uds.stop()
+		_stop_wayland_proxy(wl_proxy)
 		remove_tree(sock_dir)
 		return {"ok": false, "error": "Could not launch sandboxed Play."}
 	var pid: int = int(proc.pid)
@@ -811,6 +1168,9 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		"ok": true,
 		"pid": pid,
 		"scope_unit": wrapped.scope_unit,
+		"internet_active": net_active,
+		"wayland_proxy": wl_proxy,
+		"filtered_wayland_socket": str(wl_proxy.socket),
 		"stdio": proc.stdio,
 		"stderr": proc.stderr,
 		"threads": [t1, t2],
@@ -895,8 +1255,10 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 	if pid > 0 and OS.is_process_running(pid):
 		if not scope_unit.is_empty():
 			OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
-		OS.kill(pid)
+		_kill_proc_tree(pid)
 		killed = true
+	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
+		OS.execute(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 	for t in handle.get("threads", []):
 		if t is Thread and t.is_started(): t.wait_to_finish()
 	if handle.get("stdio") is FileAccess and handle.stdio.is_open(): handle.stdio.close()
@@ -906,6 +1268,7 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 		handle.log_file.close()
 	if handle.get("audio_peer") is StreamPeerUDS: handle.audio_peer.disconnect_from_host()
 	if handle.get("audio_server") is UDSServer: handle.audio_server.stop()
+	if handle.get("wayland_proxy") is Dictionary: _stop_wayland_proxy(handle.wayland_proxy)
 	var sock_dir := str(handle.get("sock_dir", ""))
 	if not sock_dir.is_empty(): remove_tree(sock_dir)
 	var text := ""
@@ -942,7 +1305,7 @@ static func overlay_changes(base_dir: String, upper_dir: String) -> Dictionary:
 import json, os, stat, sys
 base, upper = sys.argv[1], sys.argv[2]
 max_file = int(sys.argv[3])
-ignored = {'.godot', '.grove_logs'}
+ignored = {'.godot', '.grove_logs', '.grove_ref'}
 added, modified, deleted_set, symlinks, unsafe_names, oversized = [], [], set(), [], [], []
 upper_files = set()
 total_bytes = 0
@@ -999,6 +1362,10 @@ for root, dirs, files in os.walk(upper):
             unsafe_names.append(rr_posix)
         if is_opaque_dir(root):
             opaque_dirs.append(rr_posix)
+        # If a regular file in base was replaced by a directory in upper, mark that base file deleted.
+        bp_dir = os.path.join(base, rel_root)
+        if os.path.isfile(bp_dir) and not os.path.islink(bp_dir):
+            deleted_set.add(rr_posix)
     for name in sorted(files + dirs):
         p = os.path.join(root, name)
         rel = name if rel_root == '.' else os.path.join(rel_root, name)
@@ -1025,7 +1392,14 @@ for root, dirs, files in os.walk(upper):
             disk_bytes += getattr(st, 'st_blocks', 0) * 512
             if st.st_size > max_file:
                 oversized.append({'rel': rel_posix, 'bytes': st.st_size})
-            if os.path.exists(os.path.join(base, rel)):
+            bp = os.path.join(base, rel)
+            if os.path.isdir(bp) and not os.path.islink(bp):
+                # Directory in base was replaced by a regular file in upper:
+                # delete all old files inside that folder first, then add this file.
+                for bf in walk_base_files(rel):
+                    deleted_set.add(bf)
+                added.append(rel_posix)
+            elif os.path.exists(bp):
                 modified.append(rel_posix)
             else:
                 added.append(rel_posix)

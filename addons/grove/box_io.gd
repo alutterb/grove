@@ -72,14 +72,14 @@ static func exec_capture(exe: String, args: PackedStringArray, max_bytes: int = 
 	}
 
 static func is_symlink(abs_path: String) -> bool:
-	if abs_path.is_empty(): return false
-	# 2-arg OS.execute uses fork+exec (never /bin/sh).
-	return OS.execute("/usr/bin/test", ["-L", abs_path]) == 0
+	var p := abs_path.simplify_path().trim_suffix("/")
+	if p.is_empty() or p == "/": return false
+	var d := DirAccess.open(p.get_base_dir())
+	return d != null and d.is_link(p.get_file())
 
 static func is_regular_non_symlink(abs_path: String) -> bool:
-	if abs_path.is_empty(): return false
-	if is_symlink(abs_path): return false
-	return OS.execute("/usr/bin/test", ["-f", abs_path]) == 0
+	if abs_path.is_empty() or is_symlink(abs_path): return false
+	return FileAccess.file_exists(abs_path)
 
 # Strict relative path validator: rejects absolute paths, .., backslashes,
 # control bytes, and any symlink in any existing path component under root_abs.
@@ -108,8 +108,6 @@ static func safe_rel_path(root_abs: String, rel: String) -> Dictionary:
 		if d.is_link(part):
 			return {"ok": false, "error": "Refused symlink inside workspace: %s" % clean}
 		cur = cur.path_join(part)
-		if is_symlink(cur):
-			return {"ok": false, "error": "Refused symlink inside workspace: %s" % clean}
 	return {"ok": true, "rel": clean, "abs": base.path_join(clean)}
 
 # Read an ordinary regular file under root_abs. Refuses symlinks, FIFOs,
@@ -166,7 +164,7 @@ static func probe_image_header(bytes: PackedByteArray, ext: String) -> Dictionar
 			if pos >= n: break
 			var marker := int(bytes[pos]); pos += 1
 			if marker == 0xD9 or marker == 0xDA: break # EOI / SOS
-			if marker >= 0xD0 and marker <= 0xD7: continue # RST
+			if marker == 0x00 or marker == 0x01 or (marker >= 0xD0 and marker <= 0xD8): continue # stuffed / TEM / RST / SOI
 			if pos + 2 > n: break
 			var seg_len := _be16(bytes, pos)
 			if seg_len < 2 or pos + seg_len > n: break
@@ -258,6 +256,48 @@ static func write_regular_bytes(root_abs: String, rel: String, data: PackedByteA
 
 static func write_regular_text(root_abs: String, rel: String, text: String) -> Dictionary:
 	return write_regular_bytes(root_abs, rel, text.to_utf8_buffer())
+
+# Stream-copy a regular file safely in 1 MiB chunks via atomic sibling temp+rename
+# so even user-confirmed >64 MiB assets copy without following symlinks or spiking RAM.
+static func copy_regular_file(src_root: String, src_rel: String, dst_root: String, dst_rel: String) -> Dictionary:
+	var sc := safe_rel_path(src_root, src_rel)
+	if not sc.ok: return sc
+	if not is_regular_non_symlink(str(sc.abs)):
+		return {"ok": false, "error": "Not a regular file: %s" % str(sc.rel)}
+	var dc := safe_rel_path(dst_root, dst_rel)
+	if not dc.ok: return dc
+	var parent: String = str(dc.abs).get_base_dir()
+	if DirAccess.make_dir_recursive_absolute(parent) != OK:
+		return {"ok": false, "error": "Could not create folder for %s." % str(dc.rel)}
+	dc = safe_rel_path(dst_root, dst_rel)
+	if not dc.ok: return dc
+	var target: String = str(dc.abs)
+	if is_symlink(parent) or is_symlink(target):
+		return {"ok": false, "error": "Refused to write through symlink: %s" % str(dc.rel)}
+	var rf := FileAccess.open(str(sc.abs), FileAccess.READ)
+	if rf == null:
+		return {"ok": false, "error": "Could not open %s." % str(sc.rel)}
+	var tmp := parent.path_join(".grove_tmp_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var wf := FileAccess.open(tmp, FileAccess.WRITE)
+	if wf == null:
+		rf.close()
+		return {"ok": false, "error": "Could not open temporary file for %s." % str(dc.rel)}
+	var total := 0
+	while not rf.eof_reached():
+		var chunk := rf.get_buffer(1048576)
+		if chunk.is_empty(): break
+		wf.store_buffer(chunk)
+		total += chunk.size()
+	rf.close()
+	wf.flush()
+	wf.close()
+	if is_symlink(target):
+		DirAccess.remove_absolute(tmp)
+		return {"ok": false, "error": "Refused to overwrite symlink: %s" % str(dc.rel)}
+	if DirAccess.rename_absolute(tmp, target) != OK:
+		DirAccess.remove_absolute(tmp)
+		return {"ok": false, "error": "Could not commit file %s." % str(dc.rel)}
+	return {"ok": true, "rel": str(dc.rel), "abs": target, "bytes": total}
 
 # Write a host-owned file safely: refuses if target or parent is a symlink and
 # writes via sibling temp file + atomic rename.

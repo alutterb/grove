@@ -385,8 +385,14 @@ func _refresh_view() -> void:
 			_view_rect.texture = ImageTexture.create_from_image(img)
 		var perf: Dictionary = res.meta.get("perf", {}) if res.get("meta") is Dictionary else {}
 		var pstr := (" · %.1f FPS · %d tris" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0))]) if not perf.is_empty() else ""
+		var sw := bool(perf.get("software_renderer", false))
+		if sw:
+			pstr += " · software renderer"
 		_view_hint.text = "Safe 3D view · %d items clickable · yaw %d° pitch %d°%s" % [res.items.size(), roundi(view_yaw), roundi(view_pitch), pstr]
-		_set_status("View updated.")
+		if sw:
+			_set_status("View updated using software renderer (%s) — graphics card was not used." % str(perf.get("adapter", "unknown")), host.AMBER)
+		else:
+			_set_status("View updated.")
 	else:
 		_view_hint.text = "Could not render view: " + str(res.get("error", ""))
 		_set_status(str(res.get("error", "View failed.")), host.AMBER)
@@ -411,6 +417,9 @@ func _on_view_click(event: InputEvent) -> void:
 		_render_details()
 		_set_status("Selected %s (%s)." % [str(picked.get("name", selected_item)), selected_item], host.MINT)
 
+func _internet_enabled() -> bool:
+	return bool(host.model.internet_access) if (host and host.get("model")) else Sandbox.load_internet_enabled()
+
 func _on_send() -> void:
 	if busy: return
 	var text := _prompt_edit.text.strip_edges()
@@ -431,6 +440,7 @@ func _on_send() -> void:
 		"ask": ask_fn,
 		"selected_item": selected_item,
 		"attachments": pending_attachments.duplicate(),
+		"internet": _internet_enabled(),
 		"cancelled": func(): return cancel_requested,
 		"notify": func(m): _set_status(m, host.AMBER)
 	}
@@ -483,9 +493,23 @@ func _on_stop() -> void:
 	cancel_requested = true
 	if host and host.get("model"): host.model.cancel_request()
 
-func _on_apply() -> void:
+func _on_apply(allow_large: bool = false) -> void:
 	if busy or overlay.is_empty(): return
-	var res := FreeMake.apply_overlay(project_dir, overlay, "Edit " + (selected_item if selected_item else "game"))
+	var res := FreeMake.apply_overlay(project_dir, overlay, "Edit " + (selected_item if selected_item else "game"), {"allow_large_files": allow_large})
+	if res.get("needs_confirm_large", false):
+		var dlg := ConfirmationDialog.new()
+		dlg.title = "Confirm large files"
+		dlg.ok_button_text = "Apply anyway"
+		var lines := PackedStringArray([str(res.error), ""])
+		for ov_item in res.get("oversized", []):
+			if ov_item is Dictionary:
+				lines.append("  %s (%s)" % [str(ov_item.rel), FreeMake._fmt_bytes(int(ov_item.bytes))])
+		dlg.dialog_text = "\n".join(lines)
+		add_child(dlg)
+		dlg.confirmed.connect(func(): _on_apply(true))
+		dlg.visibility_changed.connect(func(): if not dlg.visible: dlg.queue_free())
+		dlg.popup_centered(Vector2i(520, 220))
+		return
 	if not res.ok:
 		_set_status(str(res.error), host.RED)
 		return
@@ -535,7 +559,8 @@ func _toggle_play() -> void:
 		"game_dir": dirs.game,
 		"godot_cache_dir": dirs.godot_cache,
 		"save_dir": dirs.saves,
-		"log_path": str(dirs.logs).path_join("play.log")
+		"log_path": str(dirs.logs).path_join("play.log"),
+		"internet": _internet_enabled()
 	})
 	if not res.ok:
 		_set_status(str(res.error), host.RED)
@@ -544,7 +569,8 @@ func _toggle_play() -> void:
 	_audio_player.play()
 	_audio_pb = _audio_player.get_stream_playback()
 	_update_controls()
-	_set_status("Playing in closed Linux bubblewrap box (read-only game, piped audio, zero network).", host.MINT)
+	var net_lbl := "public internet only" if bool(res.get("internet_active", false)) else "offline"
+	_set_status("Playing in closed Linux bubblewrap box (read-only game, piped audio, clipboard blocked, %s)." % net_lbl, host.MINT)
 
 func _finish_play() -> void:
 	var end_info := Sandbox.stop_play(_play_handle)
@@ -569,7 +595,7 @@ func _inspect_play_modal() -> void:
 	dlg.cancel_button_text = "Close"
 	var box := VBoxContainer.new()
 	var warn := Label.new()
-	warn.text = "Review carefully: Play ran on Wayland and could contain anything you pasted. Nothing here is sent to a model unless you click 'Insert log into chat draft'."
+	warn.text = "Review before sharing: Play's clipboard is blocked, and nothing from Play logs or saves is sent to a model unless you click 'Insert log into chat draft'."
 	warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(warn)
 	var txt := TextEdit.new()

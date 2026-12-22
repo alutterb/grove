@@ -15,6 +15,7 @@ var accounts
 var picker
 var effort_picker
 var visual_toggle:CheckBox
+var internet_toggle:CheckBox
 var listed=[]
 var test_btn
 var apply_btn
@@ -83,6 +84,13 @@ func open(editor,page):
 		visual_toggle.toggled.connect(func(on:bool):
 			host.model.visual_review=on
 			host.ModelEyes.save_enabled(on,host.model.eyes_prefs_path))
+		internet_toggle=host._add(column,CheckBox.new())
+		internet_toggle.text="Internet access"
+		internet_toggle.button_pressed=host.model.internet_access
+		internet_toggle.tooltip_text="Allows sandboxed builds and Play to reach the public internet through an isolated network (host and local network stay closed). Turn off for completely offline sandboxes. Saved across editor restarts."
+		internet_toggle.toggled.connect(func(on:bool):
+			host.model.internet_access=on
+			host.FreeBoard.Sandbox.save_internet_enabled(on,host.model.internet_prefs_path))
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
 	if page==5:
