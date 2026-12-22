@@ -2104,6 +2104,7 @@ func _ai_changed():
 	manage_usage.visible = active == "chatgpt"
 	if not _world().is_empty(): _update_placeholder(_world())
 	_controls()
+	if focused: focused._details()
 	if component_board: component_board._mode()
 
 func _file_command(i):
@@ -3026,11 +3027,6 @@ func _enter_focus(source:String="")->bool:
 					if not pair[0][i] is String:break
 					pair[1].push_front(pair[0][i])
 		_release_full()
-	if _cloud():
-		model.plan_account.enabled=false
-		if ai_backend=="chatgpt":ai_backend=""
-		_ai_changed()
-	if ai_backend in ["claude","gemini"]:_set_ai("")
 	full_screen.hide()
 	focused=candidate
 	add_child(candidate)
@@ -3052,7 +3048,8 @@ func _exit_focus(cancelled:bool):
 		db=loaded
 		FocusDesk.save_options(db.path,old.session.options,"full")
 		zone=old.session.zone if db.world.zones.has(old.session.zone) else db.world.start
-		focus={"table":"props","id":old.session.selected} if db.world.props.has(old.session.selected) else {}
+		var sel=FocusDesk.Plan.split_ref(old.session.selected)
+		focus={"table":sel.table,"id":sel.id} if sel.get("id","") and db.world.get(sel.table,{}).has(sel.id) else {}
 	focused=null
 	old.hide()
 	old.queue_free()

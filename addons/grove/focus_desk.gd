@@ -5,6 +5,7 @@ const Session=preload("res://addons/grove/focus_session.gd")
 const Plan=preload("res://addons/grove/focus_plan.gd")
 const Words=preload("res://addons/grove/focus_english.gd")
 const FocusStore=preload("res://addons/grove/focus_store.gd")
+const ModelEyes=preload("res://addons/grove/model_eyes.gd")
 const Stage=preload("res://addons/grove/stage.gd")
 const Atlas=preload("res://addons/grove/focus_atlas.gd")
 const PageMap=preload("res://addons/grove/partition_map.gd")
@@ -55,6 +56,8 @@ var undo
 var play_btn
 var add_btn
 var send
+var ai_btn
+var manage_usage
 var samples
 var menu
 var page_prev
@@ -95,7 +98,7 @@ func _ready():
 	menu=host._add(top,MenuButton.new())
 	menu.text="Project ▾"
 	host._style_button(menu)
-	for item in ["Full editor","Export editable copy…","Reload from disk","Open specialist configuration","Focused editing guide"]:
+	for item in ["Full editor","Export editable copy…","Reload from disk","Open specialist configuration","Focused editing guide","AI setup"]:
 		menu.get_popup().add_item(item)
 	menu.get_popup().id_pressed.connect(_file)
 	undo=host._button(top,"Undo",_travel.bind(true))
@@ -164,6 +167,9 @@ func _ready():
 	live_stream.attach(live_reply)
 	var bar=host._box(control)
 	host._label(bar,"",SOFT,12,false,ai_label)
+	ai_btn=host._button(bar,"AI setup",func():host._ai_setup())
+	manage_usage=host._button(bar,"Manage usage",func():OS.shell_open("https://chatgpt.com/settings/usage"))
+	manage_usage.hide()
 	host._label(bar,"",SOFT,12,true,hint)
 	send=host._button(bar,"Preview",_submit,true)
 	revision.setup(host,bar,func(request):_run(request.text,1,request))
@@ -278,11 +284,13 @@ func _details():
 	place.disabled=locked or is_draft
 	search.editable=not locked and not is_draft
 	samples.disabled=hold
-	var local_ai = host._configured_provider() if host else ""
-	if local_ai in ["ollama","gguf","local"]:
+	ai_btn.disabled=hold
+	var active_ai = host._configured_provider() if host else ""
+	if active_ai != "":
 		ai_label.text = host.ai_label.text
 	else:
-		ai_label.text = "Offline commands" if host.no_provider_mode == host.NoProviderMode.OFFLINE_FALLBACK else "No local AI"
+		ai_label.text = "Offline commands" if host.no_provider_mode == host.NoProviderMode.OFFLINE_FALLBACK else "No AI connected"
+	manage_usage.visible = active_ai == "chatgpt"
 	hint.text="Ctrl / Cmd + Enter" if not hold else ""
 	nameplate.text="REVIEW IMPORT" if importing else ("REVIEW CHANGE" if is_draft else "FOCUSED EDITOR")
 	var sel=Plan.split_ref(id)
@@ -302,6 +310,24 @@ func _details():
 	if is_draft:
 		_text("%d changed field%s"%[session.pending.diff.size(),"" if session.pending.diff.size()==1 else "s"],WHITE,18)
 		for note in session.pending.get("notes",[]): _text(note,AMBER,13)
+		var vr:Dictionary=session.pending.get("visual_review",{})
+		var vr_pics:=int(vr.get("pictures",0))
+		var vr_notes:Array=vr.get("notes",[])
+		var vr_note:=str(vr.get("note",""))
+		if vr_pics>0 or not vr_notes.is_empty() or not vr_note.is_empty():
+			_text("\nVISUAL REVIEW",MINT if vr_pics>0 else AMBER,12)
+			if vr_pics>0:
+				var vr_passes:=int(vr.get("passes",0))
+				_text("Sent %d %s across %d %s."%[vr_pics,"picture" if vr_pics==1 else "pictures",vr_passes,"pass" if vr_passes==1 else "passes"],WHITE,13)
+				var vr_changes:Array=vr.get("changes",[])
+				if not vr_changes.is_empty():
+					_text("Changed after seeing pictures:",SOFT,13)
+					for line in vr_changes: _text("• "+str(line),WHITE,13)
+				elif vr.get("inspected",false):
+					_text("No further changes needed after inspecting the preview.",SOFT,13)
+			for msg in vr_notes:
+				if str(msg): _text(str(msg),AMBER,13)
+			if vr_note and vr_note not in vr_notes: _text(vr_note,AMBER,13)
 		for change in session.pending.diff:
 			_text("\n"+change.record,SOFT,12)
 			_text(change.field.capitalize(),MINT,14)
@@ -473,9 +499,27 @@ func _shortcut(event):
 		input.accept_event()
 		_submit()
 
+func _waiting_label()->String:
+	var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+	var provider=host._configured_provider() if host else ""
+	return "Waiting for "+names.get(provider,"local model")+"..."
+
+func _live_preview(draft:Dictionary,view_zone:String,view_focus:Dictionary):
+	if not locked or host.model.cancelled:return
+	if tab!=2:
+		tab=2
+		for j in 3:
+			var ctl=[atlas,grid,stage][j]
+			ctl.visible=j==2
+			host._style_button(nav[j],j==2)
+	var target_zone=view_zone if draft.get("zones",{}).has(view_zone) else session.zone
+	stage.render(draft,target_zone,view_focus)
+	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
+		stage.frame_selected()
+
 func _submit():
 	if locked or source or session.pending:return
-	var channel = 1 if host._configured_provider() in ["ollama","gguf","local"] else 0
+	var channel = 1 if host._configured_provider() != "" else 0
 	await _run(input.text.strip_edges(),channel)
 
 func _run(text:String,channel=0,review:Dictionary={}):
@@ -485,7 +529,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	if not text:_report("Pick an example or enter a command.");return
 	var parsed={}
 	if channel==0 and host._configured_provider() == "" and host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT:
-		_fail("No local AI connected. Switch to Full editor to open AI setup.")
+		_fail("No AI connected. Open AI setup to connect a model.")
 		return
 	if channel==1 and not review:
 		var offline_cmd=Words.parse(text)
@@ -493,37 +537,29 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			channel=0
 	if channel:
 		locked=true
-		_report("Waiting for local model...",AMBER)
+		_report(_waiting_label(),AMBER)
 		host.model.correction.connect(live_stream.correction)
 		host.model.waiting.connect(_model_waiting)
+		host.model.visual_review_event.connect(live_stream.visual_event)
 		_details()
 		if channel==2:
 			parsed=await Words.translate(host.model,text,host.ai_model)
 		else:
-			var ctx=Plan.context(lens,session.selected)
-			if ctx.has("error"):
-				host.model.correction.disconnect(live_stream.correction)
-				host.model.waiting.disconnect(_model_waiting)
-				locked=false
-				_fail(ctx.error)
-				return
 			if not review:review={"text":text}
-			var stream=live_stream.add_text.bind(ctx.world,ctx.focus)
+			var stream_ctx=[{},{}]
+			var stream=func(delta):live_stream.add_text(delta,stream_ctx[0],stream_ctx[1])
 			host.model.text_delta.connect(stream)
 			host.model.thinking_delta.connect(live_stream.add_thinking)
-			review.preview=func(plan):return Plan._preview(ctx,plan)
-			review.fetch=func(table,record,kept):return Plan.full_record(table,record,kept,ctx)
-			var plan=await host.model.request(text,ctx.world,ctx.focus.merged({"single_object":true}),"auto",host.ai_model,review)
-			review.erase("preview")
-			review.erase("fetch")
+			var built=await ModelEyes.run_focused(host.model,session,session.selected,review,host.ai_model,_live_preview,func(msg):_report(msg,AMBER),func():return host.model.cancelled,func(w,f):stream_ctx[0]=w;stream_ctx[1]=f)
 			host.model.text_delta.disconnect(stream)
 			host.model.thinking_delta.disconnect(live_stream.add_thinking)
-			var notes=review.get("notes",[])
-			if plan.get("ops")==[]:result={"error":"\n".join([host.Model.Feedback.FINISHED]+notes)}
-			else:result=Plan.propose(lens,session.selected,plan)
-			result.notes=notes
+			result=built.proposal
+			if not result.has("error"):
+				result.notes=built.notes
+				if built.visual_review:result.visual_review=built.visual_review
 		host.model.correction.disconnect(live_stream.correction)
 		host.model.waiting.disconnect(_model_waiting)
+		host.model.visual_review_event.disconnect(live_stream.visual_event)
 		locked=false
 		var stale=lens.check_revision()
 		if stale:_fail(stale);return
@@ -568,7 +604,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 func _model_waiting(message:String,_seconds:int):
 	live_stream.set_wait(message)
 	if message:_report(message,AMBER)
-	elif locked:_report("Waiting for local model...",AMBER)
+	elif locked:_report(_waiting_label(),AMBER)
 
 func _create():
 	if source or locked or session.pending:return
@@ -659,6 +695,7 @@ func _file(i:int):
 			_initialize()
 		3:OS.shell_open(ProjectSettings.globalize_path("res://grove.agents.json"))
 		4:OS.shell_open(ProjectSettings.globalize_path("res://docs/FOCUSED_EDITING.md"))
+		5:host._ai_setup()
 
 func _export(dest:String):
 	if locked or source or session.pending:return

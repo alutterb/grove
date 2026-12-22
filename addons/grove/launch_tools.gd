@@ -26,6 +26,7 @@ var include_device
 var pending=false
 var models=[]
 var _was_editor=true
+var _was_focused=false
 
 static func connect_ai(editor):
 	_open(editor,0)
@@ -34,7 +35,8 @@ static func report(editor):
 	_open(editor,5)
 
 static func _open(editor,page:int):
-	if editor.get_node_or_null("LaunchTools") or editor.busy or editor.focused:return
+	if editor.get_node_or_null("LaunchTools") or editor.busy:return
+	if editor.focused and (editor.focused.locked or not editor.focused.session.pending.is_empty() or page==5):return
 	var panel=load("res://addons/grove/launch_tools.gd").new()
 	panel.name="LaunchTools"
 	editor.add_child(panel)
@@ -55,7 +57,9 @@ func open(editor,page):
 	account=host.model.plan_account
 	previous=get_viewport().gui_get_focus_owner()
 	_was_editor=host.full_screen.visible
+	_was_focused=host.focused!=null and host.focused.visible
 	host.full_screen.hide()
+	if host.focused:host.focused.hide()
 	var root=host._card(self,host.INK,18,true,true)
 	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var sheet=host._box(root,true,true,true,14)
@@ -395,6 +399,9 @@ func close():
 		_status("Cancelling connection check...",host.AMBER)
 		return
 	host.full_screen.visible=_was_editor
+	if host.focused and _was_focused:
+		host.focused.show()
+		host.focused._details()
 	if is_instance_valid(previous) and previous.is_visible_in_tree():previous.grab_focus()
 	host.remove_child(self)
 	queue_free()
