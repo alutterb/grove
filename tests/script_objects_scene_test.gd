@@ -438,7 +438,7 @@ func uses():
 	w.props = {"gate":w.props.gate,"back":w.props.back,"lever":{"name":"Lever","zone":"main","kind":"box","pos":[0,3.2]},"post":{"name":"Post","zone":"main","kind":"box","pos":[9,9]}}
 	w.goals = {"see":{"name":"See","steps":[{"on":"interact","target":"post","label":"Look at the post"}]}}
 	w.spawn = [0,5]
-	var g = await boot(w, "var pulls = 0\nvar wish = \"\"\non use lever:\n\tpulls += 1\non key \"1\":\n\thide(\"lever\")\n\tspawn(\"lever\", \"main\", 0, 3.2)\n\twish = \"hide\"\non key \"2\":\n\twish = \"move\"\non tick:\n\tif wish == \"hide\":\n\t\thide(\"post\")\n\tif wish == \"move\":\n\t\tshow(\"post\")\n\t\tmove(\"post\", \"cave\", 3, 3)\n\twish = \"\"")
+	var g = await boot(w, "var pulls = 0\nvar wish = \"\"\nvar door = \"\"\non key \"3\":\n\tdoor = spawn(\"gate\", \"main\", 6, 6)\non use lever:\n\tpulls += 1\non key \"1\":\n\thide(\"lever\")\n\tspawn(\"lever\", \"main\", 0, 3.2)\n\twish = \"hide\"\non key \"2\":\n\twish = \"move\"\non tick:\n\tif wish == \"hide\":\n\t\thide(\"post\")\n\tif wish == \"move\":\n\t\tshow(\"post\")\n\t\tmove(\"post\", \"cave\", 3, 3)\n\twish = \"\"")
 	for i in 3: await physics_frame
 	await press(g, KEY_E)
 	check(g.state.data.scripts.probe.pulls == 1, "E uses a plain object a script listens for · " + str(g.target_id))
@@ -451,4 +451,10 @@ func uses():
 	await press(g, KEY_2)
 	for i in 6: await physics_frame
 	check(g._waypoint == {"table":"props","id":"gate"}, "The marker points the way to its new zone · " + str(g._waypoint))
+	await press(g, KEY_3)
+	for i in 6: await physics_frame
+	g.player.position = Vector3(6,0,7)
+	g.interact_id(g.state.data.scripts.probe.door)
+	for i in 3: await physics_frame
+	check(g.state.data.zone == "cave" and wrong(g).is_empty() and g.props.has("post"), "The copy of a portal leads to the same zone · " + g.state.data.zone)
 	g.free()
