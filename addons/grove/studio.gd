@@ -2347,7 +2347,7 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 			info.pop()
 		_text("")
 	if obj.has("expression"):
-		_text("EXPRESSION   /   %s   %d%%"%[obj.expression.mood.to_upper(),roundi(100*obj.expression.get("intensity",1))],AMBER,13)
+		_text("EXPRESSION   /   %s   %d%%"%[str(obj.expression.get("mood","neutral")).to_upper(),roundi(100*obj.expression.get("intensity",1))],AMBER,13)
 	if (t=="dialogue" and w.actors.get(obj.get("speaker",""),{}).has("rig")) or (t=="actors" and obj.has("rig") and obj.get("dialogue","")):
 		_link("Review performance","voice_review")
 	if obj.has("voice"):
@@ -2555,7 +2555,7 @@ func _has_sites(w):
 	return w.zones.values().any(func(area): return area.has("terrain")) or w.props.values().any(func(p): return p.has("building") or p.has("lod"))
 
 func _sites():
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_open_right("TERRAIN & BUILDINGS   /   "+("PREVIEW" if pending else "SAVED"))
 	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
 	var area=w.zones[zone]
@@ -2586,7 +2586,7 @@ func _sites():
 	for feature in land.get("features",[]):
 		var pos=Vector2(feature.pos[0],feature.pos[1])
 		var kind=feature.get("biome",feature.kind)
-		_text("%s   /   %s    %s"%[feature.id.capitalize(),kind.capitalize(),pos],TEXT,14)
+		_text("%s   /   %s    %s"%[str(feature.get("id","")).capitalize(),kind.capitalize(),pos],TEXT,14)
 		_text("Radius %s m   ·   ground %.2f m"%[feature.radius,Terrain.height(area,pos,extent)],SOFT,13)
 	_text("\nCOMMANDS",MINT,12)
 	_text("Set the biome of %s to heath.\nRaise a hill named Crown in %s at (0, -8) by 3 meters with radius 24.\nFlatten a pad named Court in %s at (0, -8) to 3 meters with radius 9.\nBuild a gallery named Loft at (0, -8)."%[area.name,area.name,area.name],TEXT,13,2)
@@ -2595,7 +2595,7 @@ func _has_rules(w):
 	return w.has("exchange") or w.has("diplomacy") or w.actors.values().any(func(a): return a.has("mind")) or w.get("goals",{}).values().any(func(g): return g.has("timer"))
 
 func _rules():
-	var w = _world()
+	var w = Graph.Playable.world(_world())
 	_open_right("WORLD RULES   /   "+("PREVIEW" if pending else "SAVED"))
 	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
 	_text("\n"+w.title,TEXT,20)
@@ -2617,7 +2617,8 @@ func _rules():
 		_link("MEMORY    /    "+actor.name,{"table":"actors","id":id})
 		var mind = actor.mind
 		for event in mind.get("witnesses",{}).values():
-			_text("%s %s    ·    %+d trust" % [event.on.capitalize(),w[preload("res://runtime/goals.gd").TARGETS[event.on]][event.target].name,event.get("change",0)],TEXT,15)
+			var tbl = preload("res://runtime/goals.gd").TARGETS[event.on]
+			_text("%s %s    ·    %+d trust" % [event.on.capitalize(),w.get(tbl,{}).get(event.target,{}).get("name",event.target),event.get("change",0)],TEXT,15)
 		if mind.has("bond"): _text("Trust ≥ %s activates %s" % [mind.bond.minimum,mind.bond.flag],SOFT,13)
 		for task in mind.get("goals",{}).values():
 			_text("Priority %d   ·   %s" % [task.priority,task.activity],SOFT,13)
@@ -2647,7 +2648,7 @@ func _rules():
 	_text("Give Bloom a deadline of 30 seconds.\nSet Iris's witness radius to 8 meters.\nSet the inventory cap of Prism to 2.",SOFT,13)
 
 func _campaign():
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_open_right("CAMPAIGN   /   "+("PREVIEW" if pending else "SAVED"))
 	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
 	_text("\n"+w.title,TEXT,20)

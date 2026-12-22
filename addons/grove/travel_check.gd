@@ -37,9 +37,9 @@ static func resolve(w:Dictionary,table:String,key:String)->String:
 	return Graph.match_id(w[table],raw.substr(table.length()+1) if typed else raw,not typed).get("id","")
 
 func setup(w:Dictionary):
-	world=w
+	world=Graph.Playable.world(w)
 	state=State.new()
-	state.reset(w,"inspection")
+	state.reset(world,"inspection")
 	nav=Sim.Nav.new()
 	nav.setup(state)
 
