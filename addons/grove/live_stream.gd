@@ -9,6 +9,7 @@ const COLOR_TEXT = "#edf3f1"
 
 var _label:RichTextLabel
 var _problems := PackedStringArray()
+var _visual := PackedStringArray()
 var _wait := ""
 var _thinking := ""
 var _raw := ""
@@ -39,8 +40,39 @@ func attach(label:RichTextLabel):
 
 func clear():
 	_problems.clear()
+	_visual.clear()
 	_wait = ""
 	next_reply()
+
+func visual_event(event:Dictionary):
+	var kind := str(event.get("kind",""))
+	match kind:
+		"sent":
+			var count := int(event.get("count",0))
+			var total := int(event.get("total",count))
+			var views:Array = event.get("views",[])
+			var requested := str(event.get("requested",""))
+			var line := "Sent %d %s (%d total)"%[count,"picture" if count==1 else "pictures",total]
+			if requested:
+				line = "Model asked for %s · %s"%[requested,line]
+			elif not views.is_empty():
+				line += ": "+", ".join(views)
+			_visual.append(line)
+		"changed":
+			var lines:Array = event.get("lines",[])
+			if not lines.is_empty():
+				_visual.append("Changed after seeing pictures:")
+				for item in lines:
+					_visual.append("  • "+str(item))
+		"done":
+			var total := int(event.get("total",0))
+			if total>0:
+				_visual.append("Checked %d %s · no further changes needed."%[total,"picture" if total==1 else "pictures"])
+		"note":
+			var msg := str(event.get("message","")).strip_edges()
+			if msg and msg not in _visual:
+				_visual.append(msg)
+	_render()
 
 func set_wait(message:String):
 	_wait = message
@@ -60,7 +92,7 @@ func next_reply():
 	if is_instance_valid(_label):
 		_label.hide()
 		_label.text = ""
-	if _problems or _wait: _render()
+	if _problems or _wait or _visual: _render()
 
 func add_thinking(delta:String):
 	if not delta: return
@@ -94,6 +126,9 @@ func _render():
 	var groups := Review.proposal(parsed.doc,_before,_focus)
 	if _edits: groups.edits = _edits + groups.edits
 	var markup := format(_thinking,groups,not _raw.strip_edges().is_empty())
+	if _visual:
+		var pic_box := "[color=%s]Pictures[/color]\n[color=%s]%s[/color]"%[COLOR_MINT,COLOR_TEXT,_escape("\n".join(_visual))]
+		markup = pic_box + ("\n\n"+markup if markup else "")
 	if _wait:
 		var wait_box := "[color=#efbf7d]Waiting to retry[/color]\n"+_escape(_wait)
 		markup = wait_box + ("\n\n"+markup if markup else "")

@@ -28,6 +28,24 @@ export function isRetryable(error) {
   return /gateway[_ ]timeout|service[_ ]unavailable|temporarily unavailable|overloaded|api_error|internal_error|timeout_error|internal server error|fetch failed|socket hang up/i.test(info)
 }
 
+const validImageMime = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+const validBase64 = /^[A-Za-z0-9+/]+={0,2}$/
+
+function parseImages(raw) {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return null
+  const out = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') return null
+    const { data, mime_type: mimeType, label } = item
+    if (typeof data !== 'string' || !data.length || !validBase64.test(data)) return null
+    if (typeof mimeType !== 'string' || !validImageMime.has(mimeType)) return null
+    if (label !== undefined && typeof label !== 'string') return null
+    out.push({ data, mime_type: mimeType, label: label || '' })
+  }
+  return out
+}
+
 function serve(models, providers = {}) {
   const registry = new Map(models.map(model => [model.name, model]))
   if (registry.size !== models.length) throw Error('Supply unique GGUF filenames.')
@@ -75,6 +93,9 @@ function serve(models, providers = {}) {
     if (typeof prompt !== 'string' || !prompt.trim() || typeof system !== 'string' ||
         !system.trim() || (!provider && system.length > 8000))
       return fail(400, 'Check your model prompt and instructions.')
+    const images = parseImages(data?.images)
+    if (images === null) return fail(400, 'Check your image attachments.')
+    if (!provider && images.length > 0) return fail(400, 'GGUF models do not accept images.')
     const abort = new AbortController()
     res.once('close', () => abort.abort())
     const signal = abort.signal
@@ -90,7 +111,7 @@ function serve(models, providers = {}) {
     const onThinking = data.stream === true ? thinking => { if (thinking) write({thinking}) } : undefined
     try {
       const raw = provider
-        ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking, data.effort)
+        ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking, data.effort, images)
         : await registry.get(model).plan(prompt, signal, system, onTextChunk)
       send(200, {raw})
     } catch (e) {

@@ -48,12 +48,23 @@ export async function models() {
 // Streams thought summaries and reply text as they arrive. Returns the reply text.
 // store: false keeps the request out of Google's stored interaction history.
 // effort is the level picked in AI setup, sent as generation_config.thinking_level.
-export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
+// images follow Google's Interactions API multimodal input format:
+// https://ai.google.dev/gemini-api/docs/interactions
+// https://ai.google.dev/gemini-api/docs/image-understanding
+export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort, images = []) {
   const config = { thinking_summaries: 'auto' }
   if (effort) config.thinking_level = effort
+  let input = prompt
+  if (Array.isArray(images) && images.length > 0) {
+    input = [{ type: 'text', text: prompt }]
+    for (const img of images) {
+      if (img.label) input.push({ type: 'text', text: img.label })
+      input.push({ type: 'image', data: img.data, mime_type: img.mime_type, resolution: 'medium' })
+    }
+  }
   const stream = await (await client()).interactions.create({
     model,
-    input: prompt,
+    input,
     system_instruction: system,
     generation_config: config,
     store: false,

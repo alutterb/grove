@@ -190,12 +190,17 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 		json.data = {"ops":ops}
 	var doc = json.data
 	var full = doc.duplicate()
+	var pictured = review.has("visual_prompt")
 	if game:
+		review.unfinished = (pictured and doc.is_empty()) or doc.get("look")
 		review.next = doc.get("next")
 		doc.erase("next")
+	if doc.has("look"):
+		review.look = doc.get("look")
+		doc.erase("look")
 	review.missing = missing_parts(doc.get("missing"))
 	doc.erase("missing")
-	if review.missing and doc.is_empty(): doc = {"ops":[]}
+	if (pictured or review.missing or review.has("look")) and doc.is_empty(): doc = {"ops":[]}
 	return {"doc":doc,"full":full,"raw":raw}
 
 # The pages failed after a whole reply. Add its edits one at a time to find
@@ -241,8 +246,9 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	var same = ""
 	var proposal = ""
 	var streak = int(review.get("streak",0))
-	for stale_key in ["proposal","stopped","feedback","next","missing","notes","world","streak"]:
+	for stale_key in ["proposal","stopped","feedback","next","missing","notes","world","streak","look","visual_error"]:
 		review.erase(stale_key)
+	var images:Array = review.get("images",[]) if review.get("images") is Array else []
 	var draft = w if review.has("preview") else w.duplicate(true)
 	var reported = review.get("reported") if review.get("reported") is Dictionary else {}
 	if not review.has("reported") and not review.has("preview"):
@@ -252,7 +258,7 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	review.calls = 0
 	while true:
 		review.calls+=1
-		var reply = await model._ask(cfg,id,query+follow)
+		var reply = await model._ask_images(cfg,id,query+follow,images) if not images.is_empty() else await model._ask(cfg,id,query+follow)
 		if model.cancelled: reply = {"error":"Cancelled."}
 		var asked = _asked(reply.get("raw"))
 		if asked: reply = asked
@@ -267,6 +273,10 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 					notes.append("Cancelled. Grove kept the completed edits.")
 					break
 				continue
+			if not images.is_empty() and not model.cancelled:
+				# An image that is refused or fails to send never fails the run.
+				review.visual_error = str(reply.error)
+				break
 			review.stopped = str(reply.error)
 			if not kept: return _with_notes(reply,notes,review)
 			notes.append(review.stopped)
@@ -372,7 +382,7 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			break
 		if not issues:
 			if kept.size()>before: streak = 0
-			elif game and review.get("next") is String and review.next.strip_edges():
+			elif game and not review.get("look") and review.get("next") is String and review.next.strip_edges():
 				streak += 1
 				if not await wait_retry(model,retry_delay(streak - 1),"%d replies in a row brought no usable edits." % streak):
 					review.stopped = "Cancelled."

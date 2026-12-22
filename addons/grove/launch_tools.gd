@@ -14,6 +14,7 @@ var message
 var accounts
 var picker
 var effort_picker
+var visual_toggle:CheckBox
 var listed=[]
 var test_btn
 var apply_btn
@@ -75,6 +76,13 @@ func open(editor,page):
 			tabs.append(host._button(nav,title,_switch.bind(tabs.size())))
 		host._add(nav,Control.new(),true)
 		tabs.append(host._button(nav,"No AI (offline)",_offline))
+		visual_toggle=host._add(column,CheckBox.new())
+		visual_toggle.text="Send preview pictures to the model"
+		visual_toggle.button_pressed=host.model.visual_review
+		visual_toggle.tooltip_text="Renders modest Grove viewport pictures of visual changes so the model can spot and fix mistakes. Each picture uses input tokens. Saved across editor restarts."
+		visual_toggle.toggled.connect(func(on:bool):
+			host.model.visual_review=on
+			host.ModelEyes.save_enabled(on,host.model.eyes_prefs_path))
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
 	if page==5:
@@ -269,7 +277,9 @@ func _test():
 		if r.get("models") is Array:
 			for item in r.models:
 				if kind in [1,2] and item is Dictionary:
-					models.append({"slug":item.id,"label":item.id,"efforts":item.efforts,"effort":item.effort})
+					var row={"slug":item.id,"label":item.id,"efforts":item.efforts,"effort":item.effort}
+					if item.has("vision"): row.vision=bool(item.vision)
+					models.append(row)
 					continue
 				var id=""
 				if kind==3 and item is Dictionary:id=host.Model._installed({"models":[item]},"")
@@ -313,16 +323,19 @@ func _try_model():
 func _use():
 	if pending or apply_btn.disabled:return
 	var choice=picker.get_item_metadata(picker.selected)
+	var row=listed[picker.selected] if picker.selected>=0 and picker.selected<listed.size() else {}
+	var vision_known=row.has("vision")
+	var vision_ok=bool(row.get("vision",true))
 	var effort=effort_picker.get_item_metadata(effort_picker.selected) if effort_picker.visible else ""
 	var named=choice+", "+effort+" effort" if effort else choice
 	if kind==0:
 		if not account.allowed():return
 		account.selected=choice
 		account.enabled=true
-		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort)
+		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort,vision_known,vision_ok)
 	else:
 		account.enabled=false
-		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort)
+		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort,vision_known,vision_ok)
 
 func _defaults():
 	if pending:return
@@ -334,8 +347,8 @@ func _offline():
 	account.enabled=false
 	_finish("","","AI disconnected.")
 
-func _finish(backend:String,chosen_model:String,text:String,effort:=""):
-	host._set_ai(backend,chosen_model,effort)
+func _finish(backend:String,chosen_model:String,text:String,effort:="",vision_known:bool=false,vision_ok:bool=true):
+	host._set_ai(backend,chosen_model,effort,vision_known,vision_ok)
 	close()
 	host._notify(text,host.MINT)
 

@@ -9,6 +9,7 @@ signal text_delta(text:String)
 signal thinking_delta(text:String)
 signal correction(messages:Array)
 signal waiting(message:String,seconds:int)
+signal visual_review_event(event:Dictionary)
 const Feedback = preload("res://addons/grove/model_feedback.gd")
 var cancelled = false
 var clock:Callable = Time.get_ticks_msec
@@ -20,6 +21,14 @@ var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
 var api_provider := ""
 # The effort level AI setup picked with the model, or "" for the provider's default.
 var effort := ""
+# Visual review toggle from AI setup (on by default, saved across restarts).
+var visual_review := true
+var eyes_prefs_path := "user://grove_eyes.cfg"
+var vision_known := false
+var vision_supported := true
+var _ollama_vision_cache := {}
+# Optional test hook overriding offscreen viewport capture in ModelEyes.
+var eyes_capture:Callable
 const CONFIG = "res://grove.agents.json"
 const OLLAMA = "http://127.0.0.1:11434"
 const BRIDGE = "http://127.0.0.1:4389"
@@ -594,26 +603,84 @@ static func _installed(catalog:Dictionary,model:String) -> String:
 		if model.is_empty() or model == label or model + ":latest" == label: return label
 	return ""
 
+static func _wire_images(images:Array) -> Array:
+	var out := []
+	for img in images:
+		if not img is Dictionary or not img.get("data") is String or img.data.is_empty(): continue
+		out.append({"data":img.data,"mime_type":str(img.get("mime_type","image/jpeg")),"label":str(img.get("label",""))})
+	return out
+
+static func _ollama_user_message(query:String,images:Array) -> Dictionary:
+	if images.is_empty(): return {"role":"user","content":query}
+	var raw_images := []
+	var captions := PackedStringArray()
+	for img in images:
+		if not img is Dictionary or not img.get("data") is String or img.data.is_empty(): continue
+		raw_images.append(img.data)
+		var label = str(img.get("label","")).strip_edges()
+		if label: captions.append(label)
+	if raw_images.is_empty(): return {"role":"user","content":query}
+	var text = query
+	if not captions.is_empty():
+		text += "\n\nAttached pictures (in order):\n" + "\n".join(captions)
+	return {"role":"user","content":text,"images":raw_images}
+
+func vision_capability(cfg:Dictionary,model_override:String) -> Dictionary:
+	var model = model_override.strip_edges()
+	var bridge = cfg.provider == "gguf" if model.is_empty() else model.to_lower().ends_with(".gguf")
+	if model.is_empty(): model = cfg.model.strip_edges()
+	if plan_account.enabled:
+		return {"supported":true,"reason":""}
+	if api_provider:
+		if vision_known and not vision_supported:
+			return {"supported":false,"reason":"The selected %s model (%s) does not accept pictures." % [api_provider.capitalize(),model]}
+		return {"supported":true,"reason":""}
+	if bridge:
+		return {"supported":false,"reason":"Local GGUF models do not accept pictures."}
+	var catalog = await _http(OLLAMA+"/api/tags")
+	if catalog.has("error"):
+		return {"supported":false,"reason":str(catalog.error)}
+	model = _installed(catalog,model)
+	if model.is_empty():
+		return {"supported":false,"reason":"Select an installed local Ollama model."}
+	if not _ollama_vision_cache.has(model):
+		var show = await _http(OLLAMA+"/api/show",{"model":model})
+		var caps = show.get("capabilities")
+		_ollama_vision_cache[model] = caps is Array and "vision" in caps
+	if _ollama_vision_cache[model]:
+		return {"supported":true,"reason":""}
+	return {"supported":false,"reason":"Ollama model %s does not report vision support." % model}
+
 func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
+	return await _ask_provider(cfg,model_override,query,[])
+
+func _ask_images(cfg:Dictionary,model_override:String,query:String,images:Array) -> Dictionary:
+	if images.is_empty(): return await _ask(cfg,model_override,query)
+	return await _ask_provider(cfg,model_override,query,images)
+
+func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Array) -> Dictionary:
 	var model = model_override.strip_edges()
 	var bridge = cfg.provider == "gguf" if model.is_empty() else model.to_lower().ends_with(".gguf")
 	if model.is_empty(): model = cfg.model.strip_edges()
 	var system = cfg.system + "\n" + SYSTEM
 	if plan_account.enabled:
-		return await plan_account.ask(self,system,query,effort)
+		return await plan_account.ask(self,system,query,effort,images)
 	if api_provider:
 		var hosted = {"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()}
 		if effort: hosted.effort = effort
+		var wire = _wire_images(images)
+		if not wire.is_empty(): hosted.images = wire
 		return await _http(BRIDGE+"/api/"+api_provider+"/plan",hosted)
 	if bridge:
 		if model.is_empty(): return {"error":"Enter a loaded GGUF filename or configure one in grove.agents.json."}
+		if not images.is_empty(): return {"error":"Local GGUF models do not accept pictures."}
 		return await _http(BRIDGE+"/api/plan",{"model":model,"prompt":query,"system":system,"stream":text_delta.has_connections()})
 	var catalog = await _http(OLLAMA+"/api/tags")
 	if catalog.has("error"): return catalog
 	model = _installed(catalog,model)
 	if model.is_empty(): return {"error":"Select an installed local Ollama model. Cloud models are excluded."}
 	var body = {"model":model,"stream":text_delta.has_connections(),"format":"json","options":{"temperature":0.15},
-		"messages":[{"role":"system","content":system},{"role":"user","content":query}]}
+		"messages":[{"role":"system","content":system},_ollama_user_message(query,images)]}
 	if effort: body.think = effort
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response
@@ -689,8 +756,11 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	query = Decisions.context(w,text,focus) + query
 	_busy = true
 	cancelled = false
-	var compile = _compile.bind(scope,role,text,focus,field,compact)
-	var plan = await Feedback.edits(self,cfg,model_override,revision_query(query,review),compile,w,scope,role,review)
+	var compile = _compile.bind(scope,role,text,focus,field,compact,review.has("proposal"))
+	var final_query = revision_query(query,review)
+	if review.get("visual_prompt") is String and not review.visual_prompt.is_empty():
+		final_query += "\n" + review.visual_prompt
+	var plan = await Feedback.edits(self,cfg,model_override,final_query,compile,w,scope,role,review)
 	_busy = false
 	return plan
 
@@ -705,16 +775,17 @@ static func _envelope(doc:Dictionary,role:String) -> Dictionary:
 		if known.size()>1 and not known[key]: known.erase(key)
 	return known if known else doc
 
-static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
+static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool,revising:bool) -> Dictionary:
 	if focus and w.get(focus.get("table",""),{}).has(focus.get("id","")):
 		focus = focus.merged({"record":w[focus.table][focus.id]},true)
 	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}
 	# These roles reply with changed fields, so an empty object has no edits.
 	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}
 	if role=="structures":
-		if plan.has("ops") and not RoomModel.wants(text,w,scope):
+		if plan.has("ops") and ((revising and plan.size()==1) or not RoomModel.wants(text,w,scope)):
 			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		return structure_plan(plan,w,scope,text)
+	if plan.size()==1 and plan.get("ops") is Array: return plan
 	if role in Campaign.ROLES: return Campaign.compile(plan,w,scope,role)
 	if role in Production.TARGETS:
 		if role=="sculpting" and AssemblyModel.wants(text): return AssemblyModel.plan(plan,w,focus)
@@ -722,7 +793,6 @@ static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,t
 	if role=="simulation": return _sim_plan(plan,w,focus)
 	if compact and not plan.has("ops"):
 		return {"ops":[{"op":"patch","table":focus.table,"id":focus.id,"value":plan}]}
-	if plan.get("ops") is Array: return {"ops":plan.ops}
 	return {"error":"Expected a JSON object with an ops array."}
 
 

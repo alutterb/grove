@@ -16,6 +16,7 @@ const Store = preload("res://addons/grove/workspace.gd")
 const Graph = preload("res://addons/grove/graph.gd")
 const English = preload("res://addons/grove/english.gd")
 const Model = preload("res://addons/grove/model.gd")
+const ModelEyes = preload("res://addons/grove/model_eyes.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const FocusDesk=preload("res://addons/grove/focus_desk.gd")
 const FocusWords=preload("res://addons/grove/focus_english.gd")
@@ -355,6 +356,7 @@ func _ready():
 	model.correction.connect(live_stream.correction)
 	model.waiting.connect(_model_waiting)
 	model.thinking_delta.connect(_stream_thinking)
+	model.visual_review_event.connect(live_stream.visual_event)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
 	ai_button=_button(tools,"AI setup",_ai_setup)
@@ -385,6 +387,7 @@ func _ready():
 	var footer = _box(_card(page,PANEL,5),false,true,false,5)
 	_label(footer,"",SOFT,12,true,note)
 	resized.connect(_layout)
+	model.visual_review = ModelEyes.load_enabled(model.eyes_prefs_path)
 	welcome.install(self)
 	_ai_changed()
 	var meta=PageLens.probe(db.path)
@@ -1144,7 +1147,7 @@ func _design(s:String):
 	_controls()
 	var answer:Dictionary
 	if game:
-		answer=await GameDraft.prepare(s,model,ai_model,_draft_reply_started,func():return cancel_requested)
+		answer=await GameDraft.prepare(s,model,ai_model,_draft_reply_started,func():return cancel_requested,_live_preview)
 		request_clock.stop()
 		draft_progress=""
 	else:
@@ -1156,6 +1159,7 @@ func _design(s:String):
 	busy=false
 	_controls()
 	if cancel_requested and answer.has("error"):
+		_refresh(false)
 		_notify("Cancelled. Nothing changed.")
 		return
 	if version!=db.revision or db.check_disk():
@@ -1389,6 +1393,13 @@ func _submit():
 		return
 	_propose(plan)
 
+func _live_preview(draft:Dictionary,view_zone:String,view_focus:Dictionary):
+	if not busy or cancel_requested: return
+	var target_zone = view_zone if draft.get("zones",{}).has(view_zone) else str(draft.get("start",zone))
+	stage.render(draft,target_zone,view_focus)
+	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
+		stage.frame_selected()
+
 func _model_preview(request:Dictionary):
 	var previous = pending
 	var version = previous.get("revision",db.revision)
@@ -1403,6 +1414,7 @@ func _model_preview(request:Dictionary):
 	var plan
 	var world = {}
 	var notes = []
+	var visual_review = {}
 	var continued = false
 	var target = previous.get("old_focus",focus)
 	var named = Model.named_role(request.text)
@@ -1410,29 +1422,38 @@ func _model_preview(request:Dictionary):
 		plan = await ComponentBoard.Specialist.request(model,request.text,db.world,request.component,ai_model,request)
 	elif named.role=="general":
 		# The general model may take several replies.
-		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested,_draft_reply_started)
+		var built = await GameDraft.extend(named.text,db.world,target,model,ai_model,request,func():return cancel_requested,_draft_reply_started,_live_preview)
 		draft_progress=""
 		plan = built.get("plan",built)
 		world = built.get("world",{})
 		notes = built.get("notes",[])
+		visual_review = built.get("visual_review",{})
 		continued = built.get("continued",false)
 	else:
-		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
+		var spec = await ModelEyes.run_specialist(model,request,db.world,target,named.role,ai_model,_live_preview,_draft_reply_started,func():return cancel_requested)
+		draft_progress=""
+		plan = spec.get("plan",spec)
+		world = spec.get("world",{})
+		notes = spec.get("notes",[])
+		visual_review = spec.get("visual_review",{})
 	request_clock.stop()
 	retry_notice=""
 	busy = false
 	_controls()
 	if cancel_requested and plan.has("error"):
+		_refresh(false)
 		_notify("Request cancelled. Nothing changed.")
 		return
 	if version != db.revision:
+		_refresh(false)
 		_failure("Project changed while waiting for the model.")
 		return
 	notes += request.get("notes",[])
 	if plan.get("ops")==[]:
+		_refresh(false)
 		_model_finished(notes)
 		return
-	_propose(plan,notes,world)
+	_propose(plan,notes,world,visual_review)
 	if is_same(previous,pending): return
 	# A change the model continued with next has no Revise. Corrections do.
 	if not continued and request.has("proposal"): pending.model_request = request
@@ -1491,7 +1512,7 @@ func _close_external():
 	input.show()
 	_controls()
 
-func _propose(plan:Dictionary,notes:=[],world:={}):
+func _propose(plan:Dictionary,notes:=[],world:={},visual_review:={}):
 	var r = {"world":world} if world else Store.apply(db.world,plan)
 	if r.has("error"):
 		_failure(r.error)
@@ -1500,7 +1521,8 @@ func _propose(plan:Dictionary,notes:=[],world:={}):
 	for e in plan.ops:
 		if e.op in ["put","patch"] and r.world[e.table].has(e.id):
 			last = {"table":e.table,"id":e.id}
-	_preview(r.world,last,[],false,{},Array(plan.get("room_warnings",[]))+notes)
+	var summary = {"visual_review":visual_review} if visual_review else {}
+	_preview(r.world,last,[],false,summary,Array(plan.get("room_warnings",[]))+notes)
 
 
 func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]):
@@ -1593,10 +1615,33 @@ func _review_game():
 	for id in w.get("goals",{}): _link(str(w.goals[id].get("name",id)),{"table":"goals","id":id})
 	_link("Check routes","test")
 
+func _review_visual(vr:Dictionary):
+	if vr.is_empty(): return
+	var pictures := int(vr.get("pictures",0))
+	var passes := int(vr.get("passes",0))
+	var changes:Array = vr.get("changes",[])
+	var vr_notes:Array = vr.get("notes",[])
+	var note_text := str(vr.get("note",""))
+	if pictures <= 0 and note_text.is_empty() and vr_notes.is_empty(): return
+	_text("\nVISUAL REVIEW",MINT if pictures>0 else AMBER,12)
+	if pictures > 0:
+		_text("Sent %d %s across %d %s."%[pictures,"picture" if pictures==1 else "pictures",passes,"pass" if passes==1 else "passes"],TEXT,13)
+		if not changes.is_empty():
+			_text("Changed after seeing pictures:",SOFT,13)
+			for line in changes: _text("• "+str(line),TEXT,13)
+		elif vr.get("inspected",false):
+			_text("No further changes needed after inspecting the preview.",SOFT,13)
+	for msg in vr_notes:
+		if str(msg): _text(str(msg),AMBER,13)
+	if note_text and note_text not in vr_notes:
+		_text(note_text,AMBER,13)
+	_text("",SOFT,4)
+
 func _review(offset:=0):
 	_open_right("REVIEW  /  %d CHANGE%s" % [pending.diff.size(),"" if pending.diff.size()==1 else "S"])
 	_text(pending.description.text,TEXT,15,2)
 	for warning in pending.warnings:_text(warning,AMBER,13)
+	_review_visual(pending.summary.get("visual_review",{}))
 	ScriptView.review(self,db.world,pending.world)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
@@ -1628,7 +1673,7 @@ func _review(offset:=0):
 	if pending.world.has("builds") or pending.world.actors.values().any(func(a): return a.has("rig") or a.has("voice")) or pending.world.props.values().any(func(p): return p.has("mesh") or p.has("finish")):
 		_link("Assets and builds","production")
 	var sumup = {} if game else pending.summary
-	if sumup:
+	if sumup and sumup.has("tasks"):
 		_text(str(sumup.tasks.size())+" tasks  /  "+str(sumup.routes.size())+" routes checked",TEXT,15)
 		_text(str(sumup.visited)+" logic states checked",SOFT,13,2)
 		for message in sumup.repairs:
@@ -1648,7 +1693,7 @@ func _review(offset:=0):
 			_text("\nPlayers may need to start over after this edit.",SOFT,13)
 			_link("Let players load compatible saves","carry")
 		if pending.has("carry_error"): _text(pending.carry_error,AMBER,13)
-	if sumup:
+	if sumup and sumup.has("tasks"):
 		_text("\nDESIGN TASKS",MINT,12)
 		for item in sumup.tasks:
 			_text(item.role.capitalize()+"   ·   "+str(item.edits),TEXT,13)
@@ -1881,11 +1926,14 @@ func _configured_provider()->String:
 	if ai_backend in ["ollama","gguf","local","claude","gemini"]: return ai_backend
 	return ""
 
-func _set_ai(backend:String,chosen_model:String="",effort:String=""):
+func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true):
 	ai_backend = backend
 	ai_model = chosen_model
 	model.api_provider = backend if backend in ["claude","gemini"] else ""
 	model.effort = effort
+	model.vision_known = vision_known
+	model.vision_supported = vision_supported
+	model._ollama_vision_cache.clear()
 	_input_mode = ""
 	_ai_changed()
 
@@ -2078,6 +2126,7 @@ func _show_plan(result:Dictionary,replace:bool):
 	for field in ["tasks","routes","visited","repairs"]: summary[field] = result[field]
 	if result.has("planning"):summary.planning=result.planning
 	if result.has("game"):summary.game=result.game
+	if result.has("visual_review"):summary.visual_review=result.visual_review
 	_preview(result.world,{},[],replace,summary)
 
 func _sample(stem:String):

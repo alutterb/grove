@@ -85,8 +85,8 @@ test('hosted providers stream thinking and reply rows and report their own error
   const calls = []
   const claude = {
     async models() { return ['claude-opus-5-5'] },
-    async plan(model, prompt, signal, system, onTextChunk, onThinking, effort) {
-      calls.push({model, prompt, system, effort})
+    async plan(model, prompt, signal, system, onTextChunk, onThinking, effort, images) {
+      calls.push({model, prompt, system, effort, images})
       if (prompt === 'fail') throw Error('not signed in')
       onThinking?.('Check the sign.')
       onTextChunk?.('{"text":')
@@ -123,9 +123,24 @@ test('hosted providers stream thinking and reply rows and report their own error
   assert.deepEqual(await failed.json(),{error:'Claude: not signed in'})
   assert.deepEqual(await rows(await post('/api/claude/plan',{prompt:'late',stream:true})),
     [{thinking:'Check the sign.'}, {delta:'{"text":'}, {error:'The provider connection dropped.',partial:'',retryable:true}])
-  assert.deepEqual(calls[0],{model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing',effort:undefined})
+  assert.deepEqual(calls[0],{model:'claude-opus-5-5',prompt:'Write a sign.',system:'Writing',effort:undefined,images:[]})
   await post('/api/claude/plan',{effort:'high'})
   assert.equal(calls.at(-1).effort,'high')
+  const sampleImage = [{data:'AQID', mime_type:'image/jpeg', label:'Picture 1'}]
+  assert.equal((await post('/api/claude/plan',{images:sampleImage})).status,200)
+  assert.deepEqual(calls.at(-1).images,sampleImage)
+  assert.equal((await post('/api/claude/plan',{images:'bad'})).status,400)
+  assert.equal((await post('/api/claude/plan',{images:[{data:'not base64!', mime_type:'image/jpeg'}]})).status,400)
+  assert.equal((await post('/api/claude/plan',{images:[{data:'AQID', mime_type:'image/svg+xml'}]})).status,400)
+  const gguf = serve([{name:'demo.gguf', plan:async()=>'{}'}])
+  gguf.listen(0,'127.0.0.1')
+  await once(gguf,'listening')
+  t.after(()=>{ gguf.close(); gguf.closeAllConnections() })
+  const ggufImg = await fetch('http://127.0.0.1:'+gguf.address().port+'/api/plan',{
+    method:'POST',headers,body:JSON.stringify({model:'demo.gguf',prompt:'Look.',system:'Writing',images:sampleImage})
+  })
+  assert.equal(ggufImg.status,400)
+  assert.match((await ggufImg.json()).error,/GGUF models do not accept images/)
   const prompt = 'x'.repeat(300000)
   const system = 'y'.repeat(9000)
   assert.equal((await post('/api/claude/plan',{prompt,system})).status,200)
