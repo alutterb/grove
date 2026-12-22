@@ -168,7 +168,8 @@ static func _edit(c,target:String,action:String,value=null):
 		if old==mesh:continue
 		pending.append([ref,mesh])
 	if pending.is_empty():
-		c._fail("Unlock a design in the collection first." if skipped==refs.size() else "No changes. Check the target and its current settings.")
+		if skipped==refs.size(): c._locked("Unlock a design in the collection first.")
+		else: c._fail("No changes. Check the target and its current settings.")
 		return
 	for op in pending:c._patch(op[0],{"mesh":op[1]})
 

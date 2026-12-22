@@ -46,15 +46,15 @@ export async function loadGGUF(file) {
       signal?.throwIfAborted()
       const systemPrompt = groveSystem(system)
       const n = model.tokenize(prompt).length + model.tokenize(systemPrompt).length
-      if (n > 6000) throw Error('The scene and instructions exceed the local context. Shorten them or select one object.')
       busy = true
       let session, ctx
       try {
-        const compact = prompt.startsWith('Edit one selected') && !prompt.includes('parts array')
-        ctx = await model.createContext({contextSize:Math.max(1024,n+(compact ? 700 : 2200)), threads:4})
+        ctx = await model.createContext({threads:4})
+        if (n >= ctx.contextSize)
+          throw Object.assign(Error(`Prompt (${n} tokens) exceeds the model context size (${ctx.contextSize} tokens).`), {context:true})
         signal?.throwIfAborted()
         session = new LlamaChatSession({contextSequence:ctx.getSequence(), systemPrompt})
-        return await session.prompt(prompt, {grammar, temperature:0, maxTokens:compact ? 250 : 1840, seed:42, signal, onTextChunk})
+        return await session.prompt(prompt, {grammar, temperature:0, seed:42, signal, onTextChunk})
       } finally {
         try { session?.dispose() }
         finally {

@@ -8,8 +8,11 @@ extends Node
 signal text_delta(text:String)
 signal thinking_delta(text:String)
 signal correction(messages:Array)
+signal waiting(message:String,seconds:int)
 const Feedback = preload("res://addons/grove/model_feedback.gd")
 var cancelled = false
+var clock:Callable = Time.get_ticks_msec
+var advance_wait:Callable
 
 var _transport = preload("res://addons/grove/model_http.gd").new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
@@ -259,7 +262,6 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 # Both local and pasted plans use the same command compiler. Return ordinary
 # operations so the same permission, scope and whole-world checks still run.
 static func structure_plan(reply:Dictionary,w:Dictionary,scope:Dictionary={},text:String="") -> Dictionary:
-	if reply.has("error"):return reply
 	if reply.size()!=1:return {"error":"Return a room, commands or ops as a single JSON field."}
 	var plan=reply
 	if reply.has("room") or reply.has("item") or RoomModel.wants(text,w,scope):
@@ -500,7 +502,9 @@ class LocalReply:
 			return
 		var row:Dictionary = doc.data
 		if row.has("error"):
-			_result = {"error":str(row.error).left(300)}
+			var err = str(row.error).left(300)
+			var transient = row.get("retryable")==true or (row.has("partial") and Feedback.is_transient_error(0,"",err))
+			_result = Store.retry_issue(err) if transient else {"error":err}
 			if row.has("partial"): _result.partial = row.partial if row.partial else "".join(_parts)
 			return
 		var delta
@@ -541,24 +545,37 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var failure = {"error":"Check the local Grove bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
 	var reader = LocalReply.new(url.begins_with(BRIDGE),text_delta.emit,thinking_delta.emit) if body.get("stream",false) else null
 	var payload = "" if body.is_empty() else JSON.stringify(body)
-	var timeout = 6 if body.is_empty() else 180
-	var limit = 2097152
-	if api_provider and not body.is_empty():
-		timeout = 0
-		limit = -1
+	var inference = url.ends_with("/api/chat") or url.ends_with("/plan")
+	var timeout = 0 if inference else 6
+	var limit = -1 if inference else 2097152
 	var res = await _transport.request(self,url,headers,payload,timeout,limit,reader)
 	if reader and reader._result and res[0]!=HTTPRequest.RESULT_SUCCESS: return reader.finish()
 	if payload and res[0]==HTTPRequest.RESULT_CONNECTION_ERROR and (res.size()<2 or res[1] in [0,200]):
 		var partial = "".join(reader._parts) if reader else ""
-		return {"error":"The connection dropped before the reply finished.","partial":partial}
-	if res[0] == HTTPRequest.RESULT_TIMEOUT: return {"error":"The model timed out. Try a shorter request."}
-	if res[0] != HTTPRequest.RESULT_SUCCESS: return failure
+		return Store.retry_issue("The connection dropped before the reply finished.",{"partial":partial})
+	if res[0] == HTTPRequest.RESULT_TIMEOUT:
+		if payload:
+			var partial = "".join(reader._parts) if reader else ""
+			return Store.retry_issue("The model timed out before finishing.",{"partial":partial})
+		return Store.retry_issue("The model timed out.")
+	if res[0] != HTTPRequest.RESULT_SUCCESS:
+		var status = res[1] if res.size()>1 else 0
+		if Feedback.is_transient_error(status,"",failure.error,res[0]):
+			var extra = {"partial":"".join(reader._parts)} if payload and reader and not reader._parts.is_empty() else {}
+			return Store.retry_issue(failure.error,extra)
+		return failure
 	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
 	var doc = JSON.new()
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
-	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"): return doc.data
+	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"):
+		var err = str(doc.data.error).left(300)
+		var out = Store.retry_issue(err) if Feedback.is_transient_error(0,"",err) else {"error":err}
+		out.partial = doc.data.partial
+		return out
 	if res[1] != 200 or doc.data.has("error"):
-		return {"error":str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)}
+		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
+		var transient = (doc.data.get("retryable")==true) if (url.begins_with(BRIDGE) and api_provider) else Feedback.is_transient_error(res[1],"",err)
+		return Store.retry_issue(err) if transient else {"error":err}
 	return doc.data
 
 static func _installed(catalog:Dictionary,model:String) -> String:
@@ -588,7 +605,7 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 	if catalog.has("error"): return catalog
 	model = _installed(catalog,model)
 	if model.is_empty(): return {"error":"Select an installed local Ollama model. Cloud models are excluded."}
-	var body = {"model":model,"stream":text_delta.has_connections(),"format":"json","options":{"temperature":0.15,"num_predict":4096},
+	var body = {"model":model,"stream":text_delta.has_connections(),"format":"json","options":{"temperature":0.15},
 		"messages":[{"role":"system","content":system},{"role":"user","content":query}]}
 	if effort: body.think = effort
 	var response = await _http(OLLAMA+"/api/chat",body)
@@ -670,32 +687,77 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	_busy = false
 	return plan
 
-static func _envelope(doc:Dictionary,role:String) -> Dictionary:
+static func _reply_fields(role:String,scope:Dictionary,w:Dictionary) -> Array:
+	if role=="structures": return ["room","item","commands","command","ops"]
+	if role in Campaign.ROLES: return ["command","ops"]
 	var fields = ["ops"]
-	if role=="structures": fields = ["room","item","commands","command","ops"]
-	elif role in Campaign.ROLES: fields = ["command","ops"]
+	var focus = _target(w,scope,role)
+	if role in Production.TARGETS:
+		match Production.field(role,focus.get("table","")):
+			"mesh": fields.append_array(["parts","profile","size","sides","twist","flutes","points","kind","seed","palette","inks","surfaces","collision","design"])
+			"finish": fields.append_array(["pattern","tint","roughness","metallic","tiles","rotation","mapping","relief","seed","resolution","when"])
+			"rig": fields.append_array(["body","style","height","gait","gesture","stance","skin","hair","feet","reach","width","leg_ratio","detail","accessory","motion"])
+			"expression": fields.append_array(["mood","intensity"])
+			"voice": fields.append_array(["profile","speed","pitch","volume"])
+			"tactics": fields.append_array(["style","squad","fov","speed","memory","interval","reach"])
+			"weapon": fields.append_array(["type","magazine","reserve","reload","range","cooldown","speed","gravity","stun","critical"])
+			"builds": fields.append_array(["budget","step","profiles"])
+		return fields
+	if role=="simulation":
+		match focus.get("table",""):
+			"actors": fields.append_array(["speed","schedule","reaction"])
+			"factions": fields.append_array(["links","drift"])
+			_: fields.append_array(["start","rate","step","navigation","daylight","factions","clearance","streaming"])
+		return fields
+	if not focus.is_empty() and role in ROLES_FOCUSED and not _zone_context(scope,role):
+		if role=="combat":
+			fields.append_array(["name","zone","pos","color","hp","damage","range","drops"] if focus.table=="enemies" else ["name","kind","description","value"])
+		else:
+			for p in CEILING.get(role,[]):
+				for f in FIELDS.get(p,{}).get(focus.table,[]):
+					if f not in fields: fields.append(f)
+	return fields
+
+static func _envelope(doc:Dictionary,role:String,scope:Dictionary={},w:Dictionary={}) -> Dictionary:
+	var fields = _reply_fields(role,scope,w)
 	var known = {}
 	for key in fields:
 		if doc.has(key): known[key] = doc[key]
-	for key in known.keys():
-		if known.size()>1 and not known[key]: known.erase(key)
-	return known if known else doc
+	if known.size()>1 and known.has("ops") and known.ops is Array and known.ops.is_empty():
+		known.erase("ops")
+	for key in ["room","item","commands","command"]:
+		if known.size()>1 and known.has(key) and not known[key]: known.erase(key)
+	if known.is_empty(): return doc
+	# Keep unexpected fields alongside field replies (no ops) so permission checks can report them.
+	if not doc.has("ops") and role not in ["structures"] and role not in Campaign.ROLES and fields.size()>1:
+		return doc
+	return known
 
 static func _compile(plan:Dictionary,w:Dictionary,scope:Dictionary,role:String,text:String,focus:Dictionary,field:String,compact:bool) -> Dictionary:
 	if plan=={"ops":[]} or (role=="structures" and plan=={"commands":[]}): return {"ops":[]}
 	# These roles reply with changed fields, so an empty object has no edits.
 	if plan.is_empty() and (compact or role=="simulation" or role in Production.TARGETS): return {"ops":[]}
 	if role=="structures":
-		if plan.has("ops") and not RoomModel.wants(text,w,scope): return plan
+		if plan.has("ops") and plan.size()==1 and not RoomModel.wants(text,w,scope):
+			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		return structure_plan(plan,w,scope,text)
-	if role in Campaign.ROLES: return Campaign.compile(plan,w,scope,role)
+	if role in Campaign.ROLES:
+		if plan.has("ops") and plan.size()==1:
+			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
+		return Campaign.compile(plan,w,scope,role)
 	if role in Production.TARGETS:
+		if plan.has("ops") and plan.size()==1:
+			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
 		if role=="sculpting" and AssemblyModel.wants(text): return AssemblyModel.plan(plan,w,focus)
 		return Production.plan(plan,w,focus,field,text)
-	if role=="simulation": return _sim_plan(plan,w,focus)
+	if role=="simulation":
+		if plan.has("ops") and plan.size()==1:
+			return {"ops":plan.ops} if plan.ops is Array else {"error":"Expected a JSON object with an ops array."}
+		return _sim_plan(plan,w,focus)
 	if compact and not plan.has("ops"):
 		return {"ops":[{"op":"patch","table":focus.table,"id":focus.id,"value":plan}]}
-	return plan
+	if plan.get("ops") is Array: return {"ops":plan.ops}
+	return {"error":"Expected a JSON object with an ops array."}
 
 
 static func _sim_query(text:String,w:Dictionary,focus:Dictionary) -> String:

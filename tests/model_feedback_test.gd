@@ -284,7 +284,7 @@ func locks():
 	bot.answers=[{"ops":[ITEM,edit,TITLE],"next":"More"},{"ops":[FIX]}]
 	live.clear()
 	var result=await Draft.extend("Plant",w,{},bot,"",{})
-	check(result.get("plan",{}).get("ops")==[ITEM,TITLE] and bot.answers.size()==1 and "Unlock the design of Sign" in str(result.notes) and not live,"A locked design goes to the person and keeps the other edits")
+	check(result.get("plan",{}).get("ops")==[ITEM,TITLE,FIX] and bot.answers.is_empty() and "Unlock the design of Sign" in str(result.notes) and not live,"A locked design goes to the person while keeping other edits and continuing")
 	check(result.world.props.sign==w.props.sign,"The locked design stays unchanged")
 	bot.answers=[{"ops":[edit]},{"ops":[FIX]}]
 	result=await Draft.extend("Change the sign",w,{},bot,"",{})
@@ -300,9 +300,9 @@ func locks():
 	plan=await bot.request("@general Change the sign",w,SIGN,"auto","",review)
 	check(plan.get("ops",[]).size()==1 and "Unlock the design of Sign" in str(review.notes) and bot.answers.size()==1,"Focused editing treats the lock the same way")
 	w.partition={"size":32}
-	bot.answers=[{"ops":[ITEM,TITLE,edit]},{"ops":[]}]
+	bot.answers=[{"ops":[ITEM,TITLE,edit]},{"ops":[FIX]}]
 	result=await Draft.extend("Plant",w,{},bot,"",{})
-	check(result.plan.ops==[ITEM] and bot.answers.size()==1 and "Unlock the design of Sign" in str(result.notes),"A page failure beside a lock still ends at the person")
+	check(result.plan.ops==[ITEM,FIX] and bot.answers.is_empty() and "Unlock the design of Sign" in str(result.notes) and "page rejected" in bot.prompts[-1] and "Unlock" not in bot.prompts[-1],"A page failure beside a lock goes back to the model while the lock stays with the person")
 
 func extra_fields():
 	var w=Store.blank()

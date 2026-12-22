@@ -483,6 +483,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 		locked=true
 		_report("Waiting for local model...",AMBER)
 		host.model.correction.connect(live_stream.correction)
+		host.model.waiting.connect(_model_waiting)
 		_details()
 		if channel==2:
 			parsed=await Words.translate(host.model,text,host.ai_model)
@@ -490,6 +491,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			var ctx=Plan.context(lens,session.selected)
 			if ctx.has("error"):
 				host.model.correction.disconnect(live_stream.correction)
+				host.model.waiting.disconnect(_model_waiting)
 				locked=false
 				_fail(ctx.error)
 				return
@@ -507,6 +509,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			else:result=Plan.propose(lens,session.selected,plan)
 			result.notes=notes
 		host.model.correction.disconnect(live_stream.correction)
+		host.model.waiting.disconnect(_model_waiting)
 		locked=false
 		var stale=lens.check_revision()
 		if stale:_fail(stale);return
@@ -514,7 +517,7 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	if channel==1:
 		if result.has("error"):_fail(result.error);return
 		session.pending=result
-		if review.has("proposal"):session.pending.model_request=review
+		if review.has("proposal"):session.pending.model_request={"text":review.text,"proposal":review.proposal}
 		result={"frame":true,"scene":true}
 	else:
 		if parsed.has("error"):_fail(parsed.error);return
@@ -547,6 +550,11 @@ func _run(text:String,channel=0,review:Dictionary={}):
 	elif result.get("cleared",false):_report("Cleared editor cache.")
 	elif result.get("find",false):_report("Select a match to load it.")
 	else:_report("View updated.",MINT)
+
+func _model_waiting(message:String,_seconds:int):
+	live_stream.set_wait(message)
+	if message:_report(message,AMBER)
+	elif locked:_report("Waiting for local model...",AMBER)
 
 func _create():
 	if source or locked or session.pending:return

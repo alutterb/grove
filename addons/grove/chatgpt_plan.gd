@@ -3,6 +3,8 @@ extends RefCounted
 ## An optional per-editor session for open-source ChatGPT plan usage.
 ## The persisted registration contains no OAuth tokens, prompt or email.
 const P=preload("res://addons/grove/plan_protocol.gd")
+const Store=preload("res://addons/grove/workspace.gd")
+const Feedback=preload("res://addons/grove/model_feedback.gd")
 const REG="user://grove_registration.cfg"
 var _transport=preload("res://addons/grove/model_http.gd").new()
 var enabled=false
@@ -69,7 +71,9 @@ static func problem(status:int)->Dictionary:
 		429:msg="Usage limit reached. Open Manage usage to review your ChatGPT limits."
 		400,404:msg="ChatGPT rejected this request. Recheck the selected model and permissions."
 		500,502,503,504:msg="OpenAI is temporarily unavailable. Your project is unchanged."
-	return {"error":msg+(" (HTTP %d)"%status if status else ""),"http_status":status}
+	var full=msg+(" (HTTP %d)"%status if status else "")
+	if status>=500 and status<600:return Store.retry_issue(full,{"http_status":status})
+	return {"error":full,"http_status":status}
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
@@ -94,14 +98,22 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
-			return {"error":msg,"partial":ended.partial}
+			return Store.retry_issue(msg,{"partial":ended.partial})
+		if Feedback.is_transient_error(status,"",msg,reply[0]):
+			return Store.retry_issue(msg,{"http_status":status})
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
-		var issue=problem(reply[1])
+		var details=P.parse(reply[3].get_string_from_utf8()).get("error",{})
+		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
+		var err_type=details.type.left(100) if details is Dictionary and details.get("type") is String and P.safe(details.type) else ""
+		var issue:Dictionary
+		if reply[1]==429 and (code.to_lower() in ["rate_limit_exceeded","rate_limit_reached","rate_limit_error","too_many_requests","requests_limit_exceeded","tokens_limit_exceeded"] or err_type.to_lower()=="rate_limit_error") and Feedback.is_transient_error(429,code+" "+err_type,""):
+			issue=Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
+		else:
+			issue=problem(reply[1])
 		for h in reply[2]:
 			if h.to_lower().begins_with("x-request-id:"):issue.request_id=h.substr(13).strip_edges().left(100)
-		var details=P.parse(reply[3].get_string_from_utf8()).get("error",{})
-		if details is Dictionary and details.get("code") is String and P.safe(details.code):issue.code=details.code.left(100)
+		if code:issue.code=code
 		return issue
 	if url==P.REVOKE:return {"revoked":true}
 	if reader:return reader.finish()

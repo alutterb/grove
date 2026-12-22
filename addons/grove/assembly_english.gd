@@ -218,11 +218,14 @@ static func _edit(c,target:String,action:String,label:String,value=null):
 		refs.append(c._find(["props"],target))
 	if c.issue: return
 	var edits=0
+	var locked=0
 	for ref in refs:
 		var prop=c._get_record(ref)
 		var original=prop.get("mesh",{})
 		if original.get("locked",false):
-			if group: continue
+			if group:
+				locked+=1
+				continue
 			c._locked("Unlock the design of "+prop.name+" before changing its parts.")
 			return
 		var mesh=original.duplicate(true)
@@ -253,7 +256,11 @@ static func _edit(c,target:String,action:String,label:String,value=null):
 		patch.mesh=mesh
 		c._patch(ref,patch)
 		edits+=1
-	if edits==0: c._fail("The targeted designs are locked or already match this edit.")
+	if edits==0:
+		if locked>0:
+			c._locked("All designs in the collection are locked. Unlock a design before changing its parts." if locked==refs.size() else "The targeted designs are locked or already match this edit.")
+		else:
+			c._fail("The targeted designs already match this edit.")
 
 const LayerSolver=preload("res://addons/grove/assembly_model.gd")
 const SIZES=LayerSolver.SIZES

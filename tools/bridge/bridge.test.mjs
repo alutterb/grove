@@ -4,9 +4,13 @@ import { once } from 'node:events'
 import { serve } from './bridge.mjs'
 import { loadGGUFs } from './gguf.mjs'
 
-test('loopback bridge rejects browser, oversized and unknown requests and keeps system separate', async t => {
+test('loopback bridge rejects browser and unknown requests, allows large prompts, passes real context errors, and keeps system separate', async t => {
   let calls = []
-  const bridge = serve([{name:'demo.gguf',plan:async(prompt,signal,system)=>{calls.push({prompt,system});return '{"texture":"wood"}'}}])
+  const bridge = serve([{name:'demo.gguf',plan:async(prompt,signal,system)=>{
+    if (prompt === 'too-big') throw Object.assign(Error('Prompt (9000 tokens) exceeds the model context size (8192 tokens).'), {context:true})
+    calls.push({prompt,system})
+    return '{"texture":"wood"}'
+  }}])
   bridge.listen(0,'127.0.0.1')
   await once(bridge,'listening')
   t.after(()=>{ bridge.close();bridge.closeAllConnections() })
@@ -18,10 +22,14 @@ test('loopback bridge rejects browser, oversized and unknown requests and keeps 
   assert.equal((await post({},{origin:'https://example.com'})).status,403)
   assert.equal((await post({},{'x-grove-client':''})).status,403)
   assert.equal((await post({model:'other.gguf'})).status,400)
-  assert.equal((await post({prompt:'x'.repeat(264000)})).status,413)
+  const bigPrompt = 'x'.repeat(300000)
+  assert.deepEqual(await (await post({prompt:bigPrompt})).json(),{raw:'{"texture":"wood"}'})
+  const tooBig = await post({prompt:'too-big'})
+  assert.equal(tooBig.status,422)
+  assert.deepEqual(await tooBig.json(),{error:'Prompt (9000 tokens) exceeds the model context size (8192 tokens).'})
   assert.equal((await post({system:'x'.repeat(8001)})).status,400)
   assert.deepEqual(await (await post({})).json(),{raw:'{"texture":"wood"}'})
-  assert.deepEqual(calls,[{prompt:'Use wood.',system:'Materials'}])
+  assert.deepEqual(calls,[{prompt:bigPrompt,system:'Materials'},{prompt:'Use wood.',system:'Materials'}])
 })
 test('duplicate names are rejected before model allocation', async ()=>{
   await assert.rejects(loadGGUFs(['a/foo.gguf','b/foo.gguf'],()=>{throw Error('must not load')}),/unique basename/)
@@ -123,6 +131,42 @@ test('hosted providers stream thinking and reply rows and report their own error
   assert.equal((await post('/api/claude/plan',{prompt,system})).status,200)
   assert.equal(calls.at(-1).prompt,prompt)
   assert.equal(calls.at(-1).system,system)
+})
+
+test('hosted bridge marks only transient errors as retryable', {timeout:5000}, async t => {
+  const cases = [
+    ['rate-limit', Object.assign(Error('Rate limited'), {status:429}), true],
+    ['daily-quota', Object.assign(Error('GenerateRequestsPerDay exceeded'), {status:429}), false],
+    ['usage-limit', Object.assign(Error('Usage limit reached'), {status:429}), false],
+    ['server-503', Object.assign(Error('Service unavailable'), {status:503}), true],
+    ['server-529', Object.assign(Error('Overloaded'), {status:529}), true],
+    ['timeout', Object.assign(Error('Request timed out'), {code:'ETIMEDOUT'}), true],
+    ['auth-401', Object.assign(Error('Unauthorized'), {status:401}), false],
+    ['credits-400', Object.assign(Error('Your credit balance is too low'), {status:400}), false],
+    ['refusal', Error('Claude declined this request. Nothing changed.'), false],
+  ]
+  const claude = {
+    async plan(_model, prompt) {
+      const entry = cases.find(([k]) => k === prompt)
+      throw entry[1]
+    },
+    problem: e => e.message
+  }
+  const bridge = serve([], {claude})
+  bridge.listen(0, '127.0.0.1')
+  await once(bridge, 'listening')
+  t.after(() => { bridge.close(); bridge.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + bridge.address().port
+  const headers = {'x-grove-client':'editor', 'content-type':'application/json'}
+  for (const [kind, err, retryable] of cases) {
+    const res = await fetch(base + '/api/claude/plan', {
+      method:'POST', headers, body:JSON.stringify({model:'claude-opus-5-5', prompt:kind, system:'Writing'})
+    })
+    assert.equal(res.status, 502)
+    const body = await res.json()
+    assert.equal(body.error, err.message, kind)
+    assert.equal(Boolean(body.retryable), retryable, kind)
+  }
 })
 
 test('closing the editor request cancels a silent hosted plan', {timeout:5000}, async t => {

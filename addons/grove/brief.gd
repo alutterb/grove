@@ -326,6 +326,7 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		if answer.has("error"): return answer
 		tasks = answer.tasks
 	var calls = 0
+	var dir_streak = 0
 	while calls<tasks.size():
 		var step = tasks[calls]
 		var scope = Director.scope_for(step,explicit,draft,source,active)
@@ -342,22 +343,19 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		if result.has("error"):
 			if stopped and operations: break
 			if explicit or stopped: return result
-			var problem = Model.Feedback.problem(step,result.error)
-			var feedback = Model.Feedback.feedback(model,[problem],tasks.slice(0,calls),repairs)
+			var feedback = Model.Feedback.feedback(model,[Model.Feedback.problem(step,result.error)],tasks.slice(0,calls),repairs)
 			feedback += "\nReturn every task still to do, in order. Leave out the kept tasks. Your answer replaces the failed task and these queued tasks: "+JSON.stringify(tasks.slice(calls+1))
-			if model is Node:
-				await model.get_tree().process_frame
-				if model.cancelled:
-					if not operations:return {"error":"Cancelled."}
-					repairs.append("Cancelled.")
-					break
+			dir_streak += 1
+			if not await Model.Feedback.wait_retry(model,Model.Feedback.retry_delay(dir_streak-1),"Director task rejected."):
+				if not operations: return {"error":"Cancelled."}
+				repairs.append("Cancelled."); break
 			var answer = await Director.request(model,model_id,text+feedback,draft,active,repairs)
 			if answer.has("error"):
-				if not operations:return answer
-				repairs.append(answer.error)
-				break
+				if not operations: return answer
+				repairs.append(answer.error); break
 			tasks = tasks.slice(0,calls)+answer.tasks
 			continue
+		dir_streak = 0
 		calls+=1
 		draft=result.world
 		operations.append_array(result.accepted)
@@ -365,32 +363,34 @@ func _run_team(text:String,model,model_id:String) -> Dictionary:
 		if stopped: break
 	return _proposal(Explorer.explore(draft))
 
-func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,explicit:bool) -> Dictionary:
+func _worker(model,model_id:String,prompt:String,scope:Dictionary,role:String,explicit:bool,policy:=Callable()) -> Dictionary:
 	var target = {} if scope.get("table")=="project" else scope
 	var follow = ""
 	var calls = 0
+	var streak = 0
 	while true:
-		var review = {"assigned":_assigned.bind(scope,role,explicit)}
+		var review = {"assigned":_assigned.bind(scope,role,explicit),"streak":streak}
 		var plan = await model.request(prompt+follow,draft.duplicate(true),target.duplicate(),role,model_id,review)
 		repairs.append_array(review.get("notes",[]))
 		stopped = review.get("stopped","")
 		if stopped and plan.has("error"): repairs.append(stopped)
-		if plan.has("error"): return plan
+		if plan.has("error"):
+			if Store.is_person(plan) and not Store.person_stops(plan):
+				if str(plan.error) not in repairs: repairs.append(str(plan.error))
+				return {"world":draft,"accepted":[],"calls":calls+review.get("calls",1)}
+			return plan
 		calls+=review.get("calls",1)
 		if plan.get("ops")==[]: return {"world":draft,"accepted":[],"calls":calls}
 		var result = _check_worker(plan,scope,role,explicit)
-		if not result.has("error"):
-			result.calls = calls
-			return result
-		if result.has("person"):
-			stopped = result.error
-			repairs.append(stopped)
+		if not result.has("error") and policy.is_valid():
+			var denied = policy.call(result.world)
+			if denied: result = {"error":denied}
+		if not result.has("error"): result.calls = calls; return result
+		if Store.is_person(result): stopped = result.error; repairs.append(stopped)
 		if stopped: return {"error":stopped}
-		var problems = [Model.Feedback.problem(plan,result.error)]
-		follow = Model.Feedback.feedback(model,problems,[],repairs)
-		if model is Node:
-			await model.get_tree().process_frame
-			if model.cancelled: return {"error":"Cancelled."}
+		follow = Model.Feedback.feedback(model,[Model.Feedback.problem(plan,result.error)],[],repairs)
+		streak += 1
+		if not await Model.Feedback.wait_retry(model,Model.Feedback.retry_delay(streak-1),"Worker edit rejected."): return {"error":"Cancelled."}
 	return {}
 
 func _assigned(op:Dictionary,kept:Array,scope:Dictionary,role:String,explicit:bool) -> String:
@@ -475,7 +475,7 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		result=Store.apply(draft,{"ops":accepted}) if accepted else {"world":draft}
 		if result.has("error"): return result
 		repairs.append_array(decisions)
-	elif not Store.compare(draft,result.world): return {"error":"No changes to the assigned target.","person":true}
+	elif not Store.compare(draft,result.world): return Store.person_issue("No changes to the assigned target.",true)
 	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted

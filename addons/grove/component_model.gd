@@ -5,6 +5,7 @@ extends RefCounted
 const Components=preload("res://runtime/components.gd")
 const Decisions=preload("res://addons/grove/memory_english.gd")
 const Graph=preload("res://addons/grove/graph.gd")
+const Store=preload("res://addons/grove/workspace.gd")
 const CONFIG="res://grove.agents.json"
 const DEFAULT={"provider":"ollama","model":"","system":"You design original interactive game components. Return only a JSON object with numeric formulas.","permissions":["components"]}
 const SECTIONS=["params","state","use","tick","look"]
@@ -144,7 +145,7 @@ static func accept(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
 	var previous=library.get(t.old,{})
 	var defn=_merge(proposal,previous)
 	if defn.has("error"):return defn
-	if t.old and defn==previous:return {"error":"This proposal leaves the component unchanged.","person":true}
+	if t.old and defn==previous:return Store.person_issue("This proposal leaves the component unchanged.",true)
 	var compiled=Components.compile_component(defn)
 	if compiled.has("error"):return {"error":compiled.error}
 	library[id]=defn
@@ -171,7 +172,12 @@ static func request(model:Node,text:String,w:Dictionary,focus:Dictionary,overrid
 	return await preload("res://addons/grove/model_feedback.gd").single(model,cfg,override_name,query,_checked.bind(w,selected),review)
 
 static func _checked(raw:String,w:Dictionary,focus:Dictionary)->Dictionary:
+	var parsed=Store.parse_object(raw)
+	if not parsed.has("error"):
+		var feedback=preload("res://addons/grove/model_feedback.gd")
+		var asked=feedback._json_question(parsed.doc)
+		if asked:return feedback.question(asked)
 	var plan=accept(raw,w,focus)
 	if plan.has("error"):return plan
-	var checked=preload("res://addons/grove/workspace.gd").apply(w,plan)
+	var checked=Store.apply(w,plan)
 	return checked if checked.has("error") else plan

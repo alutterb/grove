@@ -9,6 +9,7 @@ const COLOR_TEXT = "#edf3f1"
 
 var _label:RichTextLabel
 var _problems := PackedStringArray()
+var _wait := ""
 var _thinking := ""
 var _raw := ""
 var _edits := PackedStringArray()
@@ -38,7 +39,12 @@ func attach(label:RichTextLabel):
 
 func clear():
 	_problems.clear()
+	_wait = ""
 	next_reply()
+
+func set_wait(message:String):
+	_wait = message
+	_render()
 
 func correction(messages:Array):
 	_problems.append_array(messages)
@@ -54,7 +60,7 @@ func next_reply():
 	if is_instance_valid(_label):
 		_label.hide()
 		_label.text = ""
-	if _problems: _render()
+	if _problems or _wait: _render()
 
 func add_thinking(delta:String):
 	if not delta: return
@@ -88,10 +94,17 @@ func _render():
 	var groups := Review.proposal(parsed.doc,_before,_focus)
 	if _edits: groups.edits = _edits + groups.edits
 	var markup := format(_thinking,groups,not _raw.strip_edges().is_empty())
+	if _wait:
+		var wait_box := "[color=#efbf7d]Waiting to retry[/color]\n"+_escape(_wait)
+		markup = wait_box + ("\n\n"+markup if markup else "")
 	if _problems:
 		markup = "[color=#efbf7d]Sent back for correction[/color]\n"+_escape("\n".join(_problems))+"\n"+markup
 	if not is_instance_valid(_label): return
-	if markup.is_empty() or _label.text==markup: return
+	if markup.is_empty():
+		_label.text = ""
+		_label.hide()
+		return
+	if _label.text==markup: return
 	_label.text = markup
 	_label.show()
 

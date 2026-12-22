@@ -289,6 +289,21 @@ func _try(job:Dictionary,expanded:Dictionary,generated:=false)->Dictionary:
 	steps.append({"number":job.number,"request":job.request,"commands":commands,"roles":roles,"diff":diff,"depends":[]})
 	return {}
 
+func _blocked_target(role:String,target:Dictionary,number:int)->String:
+	if rules.allow_last: return ""
+	var fields=[]
+	for p in Brief.Model.CEILING.get(role,[]):
+		if p==target.table: return ""
+		for f in Brief.Model.FIELDS.get(p,{}).get(target.table,[]):
+			if f not in fields: fields.append(f)
+	if not fields: return ""
+	var first=""
+	for f in fields:
+		var key=target.table+"."+target.id+"."+f
+		if not rules.writes.has(key): return ""
+		if not first: first=key
+	return "Sentences %d and %d both change %s. Choose one change or say “If edits conflict, use the last one.”"%[rules.writes[first],number,first]
+
 func _delegate(job:Dictionary)->Dictionary:
 	var ref=Policy.resolve(job.target,b.draft,source_focus)
 	if ref.has("error"):return ref
@@ -296,14 +311,17 @@ func _delegate(job:Dictionary)->Dictionary:
 	var target=Brief.Model._target(b.draft,ref,role)
 	if not target:return {"error":"Select a valid target for "+role+"."}
 	if ref.table+"."+ref.id in rules.locked or target.table+"."+target.id in rules.locked:return {"error":"A protected record cannot be delegated."}
+	if rules.additions_only and b.source.get(target.table,{}).has(target.id):return {"error":"The plan would change the protected record "+target.table+"."+target.id+"."}
+	var conflict=_blocked_target(role,target,job.number)
+	if conflict:return {"error":conflict}
 	assisted=true
 	_status("Asking "+role+" about "+job.target+"…")
-	var checked=await b._worker(model,model_id,job.prompt,ref,role,true)
+	var policy=func(world):return rules.check(Store.compare(b.draft,world),job.number,false,b.source)
+	var checked=await b._worker(model,model_id,job.prompt,ref,role,true,policy)
 	if checked.has("error"):return checked
 	live_calls+=checked.calls
 	var diff=Store.compare(b.draft,checked.world)
-	var denied=rules.check(diff,job.number,false,b.source)
-	if denied:return {"error":denied}
+	if not diff:return {}
 	b.operations.append_array(checked.accepted)
 	b.draft=checked.world
 	b._note(role,job.request,checked.accepted.size())

@@ -75,6 +75,7 @@ var level_board
 var floors_button
 var planning_active=false
 var cancel_requested=false
+var retry_notice=""
 var cancel_plan:Button
 const TexturePanel=preload("res://addons/grove/texture_panel.gd")
 var texture_meter=TexturePanel.new()
@@ -349,6 +350,7 @@ func _ready():
 	live_reply.visibility_changed.connect(_layout)
 	model.text_delta.connect(_stream_text)
 	model.correction.connect(live_stream.correction)
+	model.waiting.connect(_model_waiting)
 	model.thinking_delta.connect(_stream_thinking)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
@@ -1059,9 +1061,17 @@ func _plan_example():
 	_notify("Sample loaded. Edit it if needed, then click Plan & test.")
 
 func _waiting():
+	if retry_notice:
+		_notify(retry_notice,AMBER)
+		return
 	var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
 	var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
 	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
+
+func _model_waiting(message:String,_seconds:int):
+	retry_notice = message
+	live_stream.set_wait(message)
+	if busy: _waiting()
 
 func _draft_reply_started(message:String):
 	live_stream.next_reply()
@@ -1072,6 +1082,7 @@ func _draft_reply_started(message:String):
 
 func _cancel_work():
 	cancel_requested=true
+	retry_notice=""
 	cancel_plan.disabled=true
 	request_clock.stop()
 	model.cancel_request()
@@ -1102,6 +1113,7 @@ func _design(s:String):
 	var version=db.revision
 	planning_active=true
 	cancel_requested=false
+	retry_notice=""
 	cancel_plan.disabled=false
 	busy=true
 	_controls()
@@ -1115,6 +1127,7 @@ func _design(s:String):
 		var local=model if _configured_provider() != "" else null
 		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
 	planning_active=false
+	retry_notice=""
 	busy=false
 	_controls()
 	if cancel_requested and answer.has("error"):
@@ -1356,6 +1369,7 @@ func _model_preview(request:Dictionary):
 	var version = previous.get("revision",db.revision)
 	busy = true
 	cancel_requested=false
+	retry_notice=""
 	cancel_plan.disabled=false
 	request_started=Time.get_ticks_msec()
 	_controls()
@@ -1380,6 +1394,7 @@ func _model_preview(request:Dictionary):
 	else:
 		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
 	request_clock.stop()
+	retry_notice=""
 	busy = false
 	_controls()
 	if cancel_requested and plan.has("error"):
@@ -1395,7 +1410,10 @@ func _model_preview(request:Dictionary):
 	_propose(plan,notes,world)
 	if is_same(previous,pending): return
 	# A change the model continued with next has no Revise. Corrections do.
-	if not continued and request.has("proposal"): pending.model_request = request
+	if not continued and request.has("proposal"):
+		var saved_req = {"text":request.text,"proposal":request.proposal}
+		if request.has("component"): saved_req.component = request.component
+		pending.model_request = saved_req
 	# Discard returns to the view before the first proposal, even after inspecting a child.
 	for key in ["old_focus","old_zone","camera"]:
 		if previous.has(key): pending[key] = previous[key]
@@ -1548,7 +1566,9 @@ func _review(offset:=0):
 	ScriptView.review(self,db.world,pending.world)
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
-		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
+		if pending.summary.planning.blocked:
+			var stopped_reason = str(pending.summary.planning.get("stopped",""))
+			_text((stopped_reason+" Plan stopped before playtesting; apply is disabled.") if stopped_reason else "Playtest failed. Fix the plan before applying.",RED,14,2)
 	var game = pending.summary.has("game")
 	if game: _review_game()
 	elif pending.replace: _text("Replaces the whole scene",AMBER,16,2)

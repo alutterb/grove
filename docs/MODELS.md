@@ -104,7 +104,7 @@ For general game builds and edits, Grove sends every project setting and all ten
 
 ## Limits and verification
 
-Ollama requests time out after three minutes. The GGUF bridge accepts up to 6,000 input tokens and stops requests at 175 seconds. If a reply contains an unfamiliar field or a reference to a missing record, Grove keeps it in the preview.
+Grove sets no time, request-size, or reply-length limit on Ollama or GGUF requests. The local model server or GGUF context size decides what fits, and Grove passes its error on when a request exceeds the model's context. If a reply contains an unfamiliar field or a reference to a missing record, Grove keeps it in the preview. Repeated unusable replies and temporary provider or connection errors wait longer between retries (up to a minute) while showing the reason and countdown, and Cancel stops a wait at once.
 
 Run these offline checks from the project root (no real weights or Node packages required for the Godot scripts; Ollama checks use a test double):
 

@@ -36,7 +36,9 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 	work.source = base
 	work.draft = base
 	work.active = focus
-	var replies = await work._replies(text,model,model_id,CONTINUE,request,notify,cancelled)
+	var initial = request.duplicate()
+	request.erase("proposal")
+	var replies = await work._replies(text,model,model_id,CONTINUE,initial,notify,cancelled)
 	if replies is String: return {"error":replies}
 	# Revise starts from the combined edits in the preview.
 	if work.operations and not work.continued: request.proposal = JSON.stringify({"ops":work.operations},"",true,true)
@@ -45,6 +47,12 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 func _notes() -> Array:
 	return repairs+missing.map(func(part): return Model.Feedback.UNBUILT+part)
 
+func _fail_with_notes(message:String) -> String:
+	var lines = [message]
+	for line in repairs:
+		if line not in lines: lines.append(line)
+	return "\n".join(lines)
+
 # Ask until the model sends no note or Cancel is pressed. Returns the number
 # of replies kept, or the first reply's error. A later failure or Cancel keeps
 # the replies before it.
@@ -52,6 +60,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var note = ""
 	var replies = 0
 	var feedback = ""
+	var streak = 0
 	while true:
 		# The prompt box keeps its plain waiting label until a reply asks to continue.
 		if notify.is_valid() and (fresh or replies>0):
@@ -60,23 +69,21 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			# Give Cancel a frame between committing a reply and sending another.
 			await model.get_tree().process_frame
 		if cancelled.is_valid() and cancelled.call():
-			if not operations: return "Cancelled."
+			if not operations: return _fail_with_notes("Cancelled.")
 			repairs.append("Cancelled after reply %d. Grove kept the completed replies."%replies)
 			break
 		var progress = rules
 		if operations: progress+="Records your replies added or changed so far: "+_added()+"\n"
+		if operations and request.has("proposal"):
+			progress+="Original proposal being revised (JSON data): "+str(request.proposal)+"\n"
+			if request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
 		if note: progress+="Your note on what is left: "+note+"\n"
-		if feedback:
-			if operations and request.has("note"): progress+="Revision note: "+JSON.stringify(request.note)+"\n"
-			progress+=feedback+"\n"
+		if feedback: progress+=feedback+"\n"
 		var review = request.duplicate() if not operations else {}
+		review.streak = streak
 		var plan = await model.request(text,draft,active.merged({"game":progress}),"general",model_id,review)
-		if cancelled.is_valid() and cancelled.call():
-			if not operations: return "Cancelled."
-			repairs.append("Cancelled during reply %d. Grove kept the replies before it."%(replies+1))
-			break
 		if plan.has("error"):
-			if not operations: return str(plan.error)
+			if not operations: return _fail_with_notes(str(plan.error))
 			repairs.append("Grove stopped after reply %d. %s"%[replies,plan.error])
 			break
 		replies+=1
@@ -85,7 +92,15 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		feedback = review.get("feedback","")
 		for part in review.get("missing",[]):
 			if part not in missing: missing.append(part)
-		if plan.ops: _take(plan,review)
+		if plan.ops:
+			_take(plan,review)
+			streak = 0
+		else:
+			streak = int(review.get("streak",streak))
+		if cancelled.is_valid() and cancelled.call():
+			if not operations: return _fail_with_notes("Cancelled.")
+			if not review.get("stopped"): repairs.append("Cancelled during reply %d. Grove kept the completed edits."%replies)
+			break
 		if review.get("stopped"): break
 		if review.get("next") is String: note=review.next.strip_edges()
 		elif not feedback: note=""

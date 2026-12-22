@@ -3,6 +3,7 @@ extends RefCounted
 const Model = preload("res://addons/grove/model.gd")
 const WORLD_ROLES = ["structures","simulation","progression","continuity","translation","archivist","economy","diplomacy","partition","atlas"]
 const NEW_ROLES = ["gameplay","quests","level","combat","structures"]
+const META_KEYS = ["summary","notes","explanation","reasoning"]
 
 const DIRECTOR = """Split this design brief into ordered tasks. Respond with JSON only, exactly
 {"tasks":[{"role":"level","target":"new","request":"Create a zone with ID coast and a portal from main to it."},{"role":"textures","target":"props.dock","request":"Give the dock a wood texture."}]}
@@ -37,15 +38,18 @@ Request: %s"""%[prop.get("kind",""),options,text]
 	return answer
 
 static func _tasks(raw:String,focused:bool,allowed:Array,active:Dictionary) -> Dictionary:
-	var doc = Model.Store.parse(raw)
-	if doc.has("error"): return doc
+	var parsed = Model.Store.parse_object(raw)
+	if parsed.has("error"): return parsed
+	var doc:Dictionary = parsed.doc
 	if doc=={"tasks":[]} or (focused and doc.is_empty()):
-		return {"error":"The director finished without any tasks.","person":true}
+		return Model.Store.person_issue("The director finished without any tasks.",true)
 	var tasks = []
 	if focused:
 		for role in doc:
-			if role not in Model.roles(): continue
-			if role not in allowed: return {"error":"Choose a supported role for this prop from "+", ".join(allowed)+"."}
+			if role in META_KEYS: continue
+			if role not in allowed: return {"error":"Choose a supported role for this prop from "+", ".join(allowed)+". Unknown role: "+str(role)+"."}
+			if not doc[role] is String or not doc[role].strip_edges():
+				return {"error":"Supply a non-empty task string for "+role+"."}
 			tasks.append({"role":role,"request":doc[role],"target":"props."+active.id})
 	elif doc.get("tasks") is Array:
 		tasks=doc.tasks

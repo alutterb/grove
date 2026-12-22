@@ -22,7 +22,7 @@ static func _fail(why:String)->Dictionary:
 	return {"error":why+" No changes made."}
 
 static func _person(why:String)->Dictionary:
-	return _fail(why).merged({"person":true})
+	return Model.Store.person_issue(why+" No changes made.",true)
 
 # The model must copy place names, so it cannot replace one from the paragraph.
 static func _taken(why:String,place:String,src:Dictionary)->Dictionary:
@@ -154,6 +154,6 @@ static func translate(text:String,world:Dictionary,focus:Dictionary,model,model_
 	return result
 
 static func _places(raw:String,source:Dictionary,world:Dictionary)->Dictionary:
-	var doc=Model.Store.parse(raw)
-	if doc.has("error"):return doc
-	return _commands(doc,source,world)
+	var parsed=Model.Store.parse_object(raw)
+	if parsed.has("error"):return parsed
+	return _commands(parsed.doc,source,world)
