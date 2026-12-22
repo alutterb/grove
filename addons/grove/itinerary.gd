@@ -110,10 +110,9 @@ static func _route(c,m:RegExMatch) -> Dictionary:
 		else:
 			name=_label(c,name)
 			if not name:return _error("Use a short name and an optional style in parentheses for each stop. Keep other edits in separate sentences.")
-			for k in c.draft.zones:
-				if k==name.to_lower() or c.draft.zones[k].name.to_lower()==name.to_lower():
-					if id:return _error("Ambiguous zone "+name+". Use the exact ID.")
-					id=k
+			var hit=English.Graph.match_id(c.draft.zones,name,true)
+			if hit.has("ambiguous"):return _error("Ambiguous zone "+name+". Use the exact ID.")
+			id=hit.get("id","")
 		if not id:
 			if c._regex(r"^(?:add|build|create|change|put|place|move|rename|remove|delete|set|clear|disable|enable) ").search(name):
 				return _error("Keep route stops and commands in separate sentences.")
@@ -124,7 +123,7 @@ static func _route(c,m:RegExMatch) -> Dictionary:
 		else:
 			# Brief's Link grammar uses unqualified IDs or display names.
 			for k in c.draft.zones:
-				if k!=id and c.draft.zones[k].name.to_lower()==id:
+				if k!=id and c.draft.zones[k].name.to_lower()==id.to_lower():
 					return _error("The name "+id+" overlaps another zone’s ID. Rename one before linking.")
 			name=id
 		if seen.has(id):return _error("List each stop once. Use a separate link or a return step to revisit "+name+".")

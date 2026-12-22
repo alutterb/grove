@@ -90,6 +90,12 @@ func _authoring(w:Dictionary):
 	if minimal:
 		state.reset(minimal)
 		check(minimal.has("simulation") and state.data.flags.get("ready",false),"automatically enable simulation and publish starting trust")
+	var mixed = compile_text(w,"When Pia remembers alarm set Pia_Warned true\nWhen Pia trusts me at least 0 set Pia_Ally true\nGive Pia a goal named Rally with priority 90 when Pia_Ally is true in Main at (2, 2) to rally\nWhen Pia_Ally is true send Pia to Main at (3, 1) to wait")
+	if mixed:
+		var pia = mixed.actors.pia
+		check(pia.mind.witnesses.alarm.flag=="pia_warned" and pia.mind.goals.rally.flag=="pia_ally" and pia.reaction.flag=="pia_ally","flag names ignore capitals")
+		state.reset(mixed)
+		check(state.data.flags.get(pia.reaction.flag,false),"a trust flag triggers the reaction that names it")
 	state.reset(Store.blank())
 	check(not state.data.has("memories"),"legacy save shape unchanged")
 

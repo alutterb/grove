@@ -71,7 +71,7 @@ func open(editor,opts:Dictionary):
 	host=editor
 	previous=get_viewport().gui_get_focus_owner()
 	host.full_screen.hide()
-	world=host._world()
+	world=Check.Graph.Playable.world(host._world())
 	stream=Stage.Settings.resolve(world).streaming
 	var sheet=host._card(self,host.INK,14)
 	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

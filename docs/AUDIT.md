@@ -11,7 +11,7 @@ Use `Audit campaign` to check every quest, ordered goal and region. The audit re
 | `Audit rewards` | A payout replayed twice with equal gains and no net resource cost |
 | `Audit campaign with 2500 states` | The full check with a larger search budget |
 
-A quest or goal accepts a case-insensitive name or an exact ID. Use an ID for duplicate names. A scoped check still explores shared prerequisites across the world. Add `with N states` to any request. The default is 1,500, with a range of 1 to 10,000.
+A quest or goal accepts a name or an ID in any letter case. Use an exact path such as `quests.water` when several match. A scoped check still explores shared prerequisites across the world. Add `with N states` to any request. The default is 1,500, with a range of 1 to 10,000.
 
 ## Automation
 
@@ -23,7 +23,7 @@ godot --headless --no-header --script tools/audit.gd -- --input examples/last_re
 
 The default file is `world/game.json`. Exit status 1 indicates an invalid input or request. Review `truncated`, `findings_clipped` and `findings` even on exit 0. The editor summary abbreviates long traces. The JSON report includes full ordered `steps` and `actions`, plus the first verified completion under each reached `targets` entry. Use `Explorer.replay(w, entry.actions)` to reproduce a witness. The original choice indices remain stable when some responses are hidden.
 
-* `dependencies.needs` lists requirements, costs and ordered events. `providers` indexes declared sources and `zones` lists portal links. A provider can itself be gated or insufficient. `blocked_gate` includes an example unmet condition. `missing_source` checks true flags, quest stages and item sources.
+* `dependencies.needs` lists requirements, costs and ordered events. `providers` indexes declared sources and `zones` lists portal links. A provider can itself be gated or insufficient. `blocked_gate` includes an example unmet condition. `missing_source` checks true flags, quest stages and item sources. Flags and items that a [game script](SCRIPTS.md) can set or give count as declared sources.
 * `unreachable`, `unreachable_stage` and `unreachable_region` refer to the explored logic model. A quest can have several mutually exclusive endings. Each independently reachable ending is valid.
 * `deadlock` means the target is in progress and no successful completion remains in the explored graph. A reverse search starts at **every** completion. Its witness replays the entry into the trapped branch. An optional one-way journey may be intentional. Check return portals, spent keys and mutually exclusive flags.
 * `repeat_reward` is a candidate exploit. The replay checks two iterations from `loop_start` with identical gains in XP, stock, skills or standing. Both restore the zone, conversation, flags, quests, goals, one-shot collections, defeated enemies and build. Decreasing health or a net resource debit disqualifies the loop. Keep intentional farming, or require an unset claim flag and set it in the payout. Two iterations do not prove infinite repetition.

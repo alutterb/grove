@@ -7,6 +7,7 @@ const Studio = preload("res://addons/grove/studio.gd")
 const Store = Studio.Store
 const State = preload("res://runtime/state.gd")
 const Game = preload("res://runtime/game.gd")
+const ScriptView = preload("res://addons/grove/script_view.gd")
 const Pack = preload("res://addons/grove/pack.gd")
 const Migration = preload("res://runtime/migration.gd")
 const REQUEST = "A barrow raid with a party of four. The player switches between them with the number keys, and a hero who falls is gone for good."
@@ -288,23 +289,109 @@ func live(w:Dictionary):
 	g.free()
 	for file in [game_path,game_path+".slot",game_path+".slot.bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
-# A script error stops the game with the script, line and reason, even behind
-# the death panel, and a world file holding an escaping script never boots.
+# A script error stops only that script, shows why in play and in Studio (with
+# Fix with AI), and lets the rest of the game keep running. An escaping script
+# still refuses to boot.
 func stops():
 	var w = Store.blank()
 	w.enemies.wight = {"name":"Wight","zone":"main","pos":[20,-20]}
-	w.scripts = {"probe":{"name":"Probe","source":"var names = []\non fall:\n\tsay(names[0])"}}
+	w.scripts = {
+		"probe":{"name":"Probe","source":"var names = []\non fall:\n\tsay(names[0])"},
+		"pulse":{"name":"Pulse","source":"var ticks = 0\non tick:\n\tticks += 1"}
+	}
 	var game_path = "user://game-scripts-stop-%s.json"%Time.get_ticks_usec()
+	var err_log = "user://game-scripts-errors-%s.json"%Time.get_ticks_usec()
 	check(Store.export_world(w,game_path)=="","Publish a game whose on fall fails")
 	var g = Probe.new()
 	g._world_path = game_path
+	g.script_error_log = err_log
 	root.add_child(g)
 	for i in 4: await physics_frame
 	g.state.hurt(500)
 	g.open_panel("death")
 	for i in 2: await physics_frame
-	check(g.state.data.hp == 0 and "scripts.probe line 3" in g.message,"A failing on fall stops the game behind the death panel · "+g.message)
+	var death_text = "\n".join(g.hud.pop.find_children("*","Label",true,false).map(func(l): return l.text))
+	check(g._active and g.message == "" and g.state.data.hp == 0 and "scripts.probe line 3" in g.hud.message and "scripts.probe line 3" in death_text,"A failing on fall keeps the game running and shows the error · "+g.hud.message)
+	# Restart, verify sibling script still ticks and pause screen shows script errors too.
+	g.state.data.hp = 100
+	g.open_panel("")
+	var before_ticks = g.state.data.scripts.pulse.ticks
+	for i in 6: await physics_frame
+	check(g.state.data.scripts.pulse.ticks > before_ticks,"Other scripts keep running after probe fails")
+	g.open_panel("pause")
+	var pause_text = "\n".join(g.hud.pop.find_children("*","Label",true,false).map(func(l): return l.text))
+	check("SCRIPT ERRORS" in pause_text and "scripts.probe line 3" in pause_text,"Pause menu shows script errors")
+	# The log outlives a load and a restart, and gathers later errors.
+	g.open_panel("")
+	check(g.quicksave(game_path+".slot")=="" and g.quickload(game_path+".slot")=="","Save and load after the error")
+	check("scripts.probe line 3" in ScriptView.play_errors(w,err_log).get("probe",""),"A load keeps the logged error")
+	g._on_command("restart",null)
+	for i in 2: await physics_frame
+	check(g.state.scripts.reports.is_empty() and "scripts.probe line 3" in ScriptView.play_errors(w,err_log).get("probe",""),"A restart keeps the logged error")
+	var other = w.duplicate(true)
+	other.title = "Another world"
+	other.scripts.pulse.source = "var names = []\non start:\n\tsay(names[0])"
+	g.boot(other)
+	check(ScriptView.play_errors(other,err_log).keys()==["pulse"],"Another world starts its own log")
+	g._on_command("restart",null)
+	g.state.hurt(500)
+	for i in 2: await physics_frame
+	check(ScriptView.play_errors(other,err_log).size()==2,"Errors from one run gather in the log")
 	g.free()
+	g = Probe.new()
+	g._world_path = game_path
+	g.script_error_log = err_log
+	root.add_child(g)
+	for i in 2: await physics_frame
+	g.boot(w)
+	g.state.hurt(500)
+	for i in 2: await physics_frame
+	check(ScriptView.play_errors(w,err_log).has("probe"),"A new run logs its own error")
+	g.free()
+	g = Probe.new()
+	g._world_path = game_path
+	g.script_error_log = err_log
+	root.add_child(g)
+	for i in 2: await physics_frame
+	check(ScriptView.play_errors(w,err_log).is_empty(),"A new run clears the last run's log")
+	g.state.hurt(500)
+	for i in 2: await physics_frame
+	g.free()
+	# Studio surfaces the logged play error and routes Fix with AI to the model.
+	var editor = Studio.new()
+	editor.db = Store.new(game_path)
+	editor.model._transport = provider
+	editor.script_error_log = err_log
+	root.add_child(editor)
+	await process_frame
+	editor._set_ai("gguf","party.gguf")
+	editor.check_disk()
+	check("SCRIPT ERRORS FROM LAST PLAY" in editor.info.get_parsed_text() and "scripts.probe line 3" in editor.info.get_parsed_text(),"Zone details show script errors from last play")
+	editor._select("scripts","probe")
+	check("LAST PLAY ERROR" in editor.info.get_parsed_text() and "Fix with AI" in editor.info.get_parsed_text(),"Script details offer Fix with AI")
+	provider.play([{"ops":[{"op":"patch","table":"scripts","id":"probe","value":{"source":"var names = [\"Hero\"]\non fall:\n\tsay(names[0])"}}]}])
+	editor._follow({"fix_script":"probe"})
+	while editor.busy: await process_frame
+	check(editor.pending.has("world") and "scripts.probe line 3" in provider.calls[-1].body.prompt,"Fix with AI sends the play error to the model and previews the fix")
+	editor.free()
+	# A script error from before the request is not sent as a problem with it.
+	var broken = w.duplicate(true)
+	broken.scripts.probe.source = "var names = []\non start:\n\tsay(names[0])"
+	check(Store.export_world(broken,game_path)=="","Publish a game whose on start fails")
+	editor = Studio.new()
+	editor.db = Store.new(game_path)
+	editor.model._transport = provider
+	editor.script_error_log = ""
+	root.add_child(editor)
+	await process_frame
+	editor._set_ai("gguf","party.gguf")
+	provider.play([{"ops":[{"op":"put","table":"props","id":"oak","value":{"name":"Oak","zone":"main","kind":"tree","pos":[4,4]}}]},{"ops":[]}])
+	var asked = provider.calls.size()
+	editor.input.text = "Make the clearing feel older and more wooded."
+	await editor._submit()
+	while editor.busy: await process_frame
+	check(editor.pending.get("world",{}).get("props",{}).has("oak") and provider.calls.size()==asked+1,"An earlier script error asks for no correction · %d calls"%(provider.calls.size()-asked))
+	editor.free()
 	w.scripts = {"thief":{"name":"Thief","source":"on start:\n\tOS.execute(\"rm\", [])"}}
 	var file = FileAccess.open(game_path,FileAccess.WRITE)
 	file.store_string(JSON.stringify(w))
@@ -312,11 +399,12 @@ func stops():
 	check("scripts.thief.source Line 2" in Store.read_world(game_path).get("error",""),"Loading a world file with an escaping script fails its check")
 	g = Probe.new()
 	g._world_path = game_path
+	g.script_error_log = err_log
 	root.add_child(g)
 	await physics_frame
 	check(not g._active and "scripts.thief.source Line 2" in g.message,"An exported game refuses that world at load · "+g.message)
 	g.free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(game_path))
+	for f in [game_path, game_path+".slot", game_path+".slot.bak", err_log]: DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 
 func _key(code:int,physical:=0):
 	for pressed in [true,false]:

@@ -85,6 +85,7 @@ const Settings = preload("res://runtime/settings.gd")
 const State = preload("res://runtime/state.gd")
 const Simulation = preload("res://runtime/simulation.gd")
 var rehearsal
+var _sim_source
 var timeline
 var seconds_shown := 0
 const Migration = preload("res://runtime/migration.gd")
@@ -136,6 +137,8 @@ var active_examples = []
 var history_buttons = []
 var blocked = []
 var row_index = {}
+var script_error_log := ScriptView.ERROR_LOG
+var _last_script_errors := {}
 var outline
 var details
 var upper
@@ -737,6 +740,8 @@ func _follow(meta):
 		_review(meta.review_offset)
 	elif meta is Dictionary and meta.has("edit_script"):
 		ScriptView.edit(self,meta.edit_script)
+	elif meta is Dictionary and meta.has("fix_script"):
+		ScriptView.fix_with_ai(self,meta.fix_script)
 	elif meta is Dictionary and meta.has("table"):
 		_select(meta.table,meta.id)
 		stage.frame_selected()
@@ -842,6 +847,7 @@ func _inspect():
 		if w.has("saves") or w.has("localization") or w.has("lore"): _link("Campaign tools","campaign")
 		if w.has("simulation"): _link("Simulation preview","time")
 		_link("Game systems","modules")
+		ScriptView.show_play_errors(self)
 		if not w.get("goals",{}).is_empty():
 			_text("\nGOALS",MINT,12)
 			for id in w.goals: _link(str(w.goals[id].get("name",id)),{"table":"goals","id":id})
@@ -1506,11 +1512,23 @@ func _preview(w:Dictionary,last={},notes=[],replace=false,summary={},warnings=[]
 			pending.warnings.append("Quest search reached its limit. Some routes remain unverified.")
 	if not replace:
 		pending.warnings.append_array(Placement.warnings(Graph.Playable.world(w),diff))
+		var prior_warnings = {}
+		var prior_ignored = {}
+		if not db.world.is_empty():
+			for warning in Graph.warnings(db.world): prior_warnings[warning] = true
+			for item in Graph.Playable.ignored(db.world): prior_ignored[item.key + "\n" + item.message] = true
 		for warning in Graph.warnings(w):
-			pending.warnings.append(warning)
+			if not prior_warnings.has(warning): pending.warnings.append(warning)
+		for item in Graph.Playable.ignored(w):
+			if not prior_ignored.has(item.key + "\n" + item.message) and not pending.warnings.any(func(line): return line.begins_with(item.message)):
+				pending.warnings.append(item.message)
 		if db.world.has("lore") or w.has("lore"):
 			for warning in Lore.impact(db.world,w):
 				pending.warnings.append(warning)
+	else:
+		for item in Graph.Playable.ignored(w):
+			if not pending.warnings.any(func(line): return line.begins_with(item.message)):
+				pending.warnings.append(item.message)
 	if replace:
 		focus = {}
 		zone = w.start
@@ -1790,6 +1808,12 @@ func check_disk():
 		return
 	if db.revision!="" and FileAccess.get_file_as_string(db.path).sha256_text() != db.revision:
 		_notify("File changed on disk. Open Project -> Reload from disk.",AMBER)
+	var errs = ScriptView.play_errors(db.world, script_error_log)
+	if errs != _last_script_errors:
+		_last_script_errors = errs.duplicate()
+		if not errs.is_empty():
+			_notify("Script error in last play. Select the script or open Zone details to fix.", RED)
+			if pending.is_empty() and not busy and not is_instance_valid(external): _inspect()
 
 func _play():
 	if not pending.is_empty() or not db.failure.is_empty(): return
@@ -2092,20 +2116,22 @@ func _carry():
 ## Rehearse a draft without playing, touching a save or changing the editor revision.
 func _simulate(skip:=0):
 	if busy or request_context: return
-	var w = _world()
+	var raw = _world()
 	_open_right("SIMULATION")
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
-	if not w.has("simulation"):
+	if not raw.has("simulation") or not raw.simulation is Dictionary:
 		_text("\nClock stopped",TEXT,19,2)
 		_text("Commands to start simulation:",SOFT,13)
 		_text("Start the clock at 17:30.\nSet clock rate to 4 minutes per second.\nEnable daylight, navigation and streaming.",TEXT,14,2)
 		return
-	if skip<=0 or not rehearsal or not is_same(w,rehearsal.world):
+	if skip<=0 or not rehearsal or not is_same(raw,_sim_source):
+		_sim_source=raw
 		rehearsal=State.new()
-		rehearsal.reset(w)
+		rehearsal.reset(Graph.Playable.world(raw))
 		timeline=Simulation.new()
 		timeline.setup(rehearsal)
 		seconds_shown=0
+	var w = rehearsal.world
 	var cfg = Settings.resolve(w)
 	var st = cfg.streaming
 	var data = rehearsal.data.sim
@@ -2559,7 +2585,7 @@ func _has_sites(w):
 	return w.zones.values().any(func(area): return area.has("terrain")) or w.props.values().any(func(p): return p.has("building") or p.has("lod"))
 
 func _sites():
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_open_right("TERRAIN & BUILDINGS   /   "+("PREVIEW" if pending else "SAVED"))
 	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
 	var area=w.zones[zone]
@@ -2590,7 +2616,7 @@ func _sites():
 	for feature in land.get("features",[]):
 		var pos=Vector2(feature.pos[0],feature.pos[1])
 		var kind=feature.get("biome",feature.kind)
-		_text("%s   /   %s    %s"%[feature.id.capitalize(),kind.capitalize(),pos],TEXT,14)
+		_text("%s   /   %s    %s"%[str(feature.get("id","")).capitalize(),kind.capitalize(),pos],TEXT,14)
 		_text("Radius %s m   ·   ground %.2f m"%[feature.radius,Terrain.height(area,pos,extent)],SOFT,13)
 	_text("\nCOMMANDS",MINT,12)
 	_text("Set the biome of %s to heath.\nRaise a hill named Crown in %s at (0, -8) by 3 meters with radius 24.\nFlatten a pad named Court in %s at (0, -8) to 3 meters with radius 9.\nBuild a gallery named Loft at (0, -8)."%[area.name,area.name,area.name],TEXT,13,2)
@@ -2599,7 +2625,7 @@ func _has_rules(w):
 	return w.has("exchange") or w.has("diplomacy") or w.actors.values().any(func(a): return a.has("mind")) or w.get("goals",{}).values().any(func(g): return g.has("timer"))
 
 func _rules():
-	var w = _world()
+	var w = Graph.Playable.world(_world())
 	_open_right("WORLD RULES   /   "+("PREVIEW" if pending else "SAVED"))
 	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
 	_text("\n"+w.title,TEXT,20)
@@ -2621,7 +2647,8 @@ func _rules():
 		_link("MEMORY    /    "+actor.name,{"table":"actors","id":id})
 		var mind = actor.mind
 		for event in mind.get("witnesses",{}).values():
-			_text("%s %s    ·    %+d trust" % [event.on.capitalize(),w[preload("res://runtime/goals.gd").TARGETS[event.on]][event.target].name,event.get("change",0)],TEXT,15)
+			var tbl = preload("res://runtime/goals.gd").TARGETS[event.on]
+			_text("%s %s    ·    %+d trust" % [event.on.capitalize(),w.get(tbl,{}).get(event.target,{}).get("name",event.target),event.get("change",0)],TEXT,15)
 		if mind.has("bond"): _text("Trust ≥ %s activates %s" % [mind.bond.minimum,mind.bond.flag],SOFT,13)
 		for task in mind.get("goals",{}).values():
 			_text("Priority %d   ·   %s" % [task.priority,task.activity],SOFT,13)
@@ -2651,7 +2678,7 @@ func _rules():
 	_text("Give Bloom a deadline of 30 seconds.\nSet Iris's witness radius to 8 meters.\nSet the inventory cap of Prism to 2.",SOFT,13)
 
 func _campaign():
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_open_right("CAMPAIGN   /   "+("PREVIEW" if pending else "SAVED"))
 	_link("Review changes" if pending else "Back to details","changes" if pending else "details")
 	_text("\n"+w.title,TEXT,20)
@@ -2677,7 +2704,7 @@ func _campaign():
 	_text("Try \"Name save slot 1 Dawn\" and \"Autosave every 3 minutes\" on separate lines.",SOFT,13,2)
 
 func _facts(query:String="",branch:String="",day:int=-1):
-	var w=_world()
+	var w=Graph.Playable.world(_world())
 	_open_right("WORLD FACTS")
 	_link("Campaign tools","campaign")
 	var hits=Lore.search(w,query,32,branch,day)

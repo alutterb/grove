@@ -5,6 +5,7 @@ const Store=preload("res://addons/grove/focus_store.gd")
 const Plan=preload("res://addons/grove/focus_plan.gd")
 const Words=preload("res://addons/grove/focus_english.gd")
 const Settings=preload("res://runtime/settings.gd")
+const Graph=preload("res://addons/grove/graph.gd")
 const DEFAULTS={"cache":4,"limit":24,"radius":20,"stats":true}
 var store=Store.new()
 var options=DEFAULTS.duplicate()
@@ -40,15 +41,17 @@ func _vec(pos:Array)->Vector2:
 	return Vector2(float(pos[0]),float(pos[1]))
 
 func _target(name:String)->Dictionary:
-	var key=name.strip_edges().to_lower().trim_prefix("props.")
-	if lens.world.props.has(key): return {"id":key}
-	var results=lens.search(key,"",2)
-	if results.total==1:return {"id":results.ids[0]}
-	var exact=[]
-	for id in lens.world.props:
-		if lens.world.props[id].name.to_lower()==key: exact.append(id)
-	if exact.size()==1:return {"id":exact[0]}
-	return {"error":"Several objects match. Choose an object from the list or use its full ID." if results.total>1 else "No object matches “"+name+"”.","find":key}
+	var raw=name.strip_edges()
+	var typed=raw.to_lower().begins_with("props.")
+	var key=raw.substr(6) if typed else raw
+	var hit=Graph.match_id(lens.world.props,key,not typed)
+	if hit.has("id"): return {"id":hit.id}
+	if hit.has("ambiguous"): return {"error":"Several objects match. Choose an object from the list or use its full ID.","find":key.to_lower()}
+	if not typed:
+		var results=lens.search(key.to_lower(),"",2)
+		if results.total==1:return {"id":results.ids[0]}
+		if results.total>1:return {"error":"Several objects match. Choose an object from the list or use its full ID.","find":key.to_lower()}
+	return {"error":"No object matches “"+name+"”.","find":key.to_lower()}
 
 func choose(id:String)->String:
 	if pending:return "Apply or discard the current proposal first."
