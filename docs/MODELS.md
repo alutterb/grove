@@ -92,7 +92,7 @@ Set `agents.textures` to `"provider": "gguf"` and `"model": "artist.gguf"` while
 | General | All ten record tables, including [game scripts](SCRIPTS.md), and project settings, within role permissions |
 | Focus | Editor search, view, and preview controls in [Focused editor](FOCUSED_EDITING.md) |
 
-For general game builds and edits, Grove sends every project setting and all ten record tables, including script source, project memory and settings the model invented. Only the file version, storage format and save migrations stay out of the settings. Imported mesh data, scene paths and embedded surface images stay out of the record descriptions. Larger games need more model context. The model sees the built-in shapes, textures, finishes, moods and character styles as examples and can design other shapes from parts. Specialists still receive context tailored to their task. A valid edit can still break a quest design, so review the diff and check routes with **Project -> Tools -> Check routes** before saving.
+See [Data, usage, and access](CP10-AI.md#data-usage-and-access) for which records a general game build or edit sends. The project settings include any the model invented and leave out the file version, storage format and save migrations. Imported mesh data, scene paths and embedded surface images stay out of the record descriptions. Larger games need more model context. The model sees the built-in shapes, textures, finishes, moods and character styles as examples and can design other shapes from parts. Specialists still receive context tailored to their task. A valid edit can still break a quest design, so review the diff and check routes with **Project -> Tools -> Check routes** before saving.
 
 ## Scoped edits by subsystem
 
