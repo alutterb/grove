@@ -21,8 +21,9 @@ var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
 var api_provider := ""
 # The effort level AI setup picked with the model, or "" for the provider's default.
 var effort := ""
-# Visual review toggle from AI setup (on by default).
+# Visual review toggle from AI setup (on by default, saved across restarts).
 var visual_review := true
+var eyes_prefs_path := "user://grove_eyes.cfg"
 var vision_known := false
 var vision_supported := true
 var _ollama_vision_cache := {}

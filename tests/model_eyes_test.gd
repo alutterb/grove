@@ -72,6 +72,7 @@ class MockTransport extends "res://addons/grove/model_http.gd":
 var checks := 0
 var failures := 0
 var path := "user://model-eyes-test-%s.json" % Time.get_ticks_usec()
+var prefs_path := "user://model-eyes-prefs-%s.cfg" % Time.get_ticks_usec()
 var screen:Studio
 var transport := MockTransport.new()
 var captured_batches := []
@@ -110,6 +111,7 @@ func run():
 
 	screen = Studio.new()
 	screen.db = Store.new(path)
+	screen.model.eyes_prefs_path = prefs_path
 	screen.model._transport = transport
 	screen.model.plan_account._transport = transport
 	screen.model.eyes_capture = _fake_capture
@@ -128,6 +130,7 @@ func run():
 	screen.free()
 	for suffix in ["", ".bak", ".grove-tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(prefs_path))
 	print("Model eyes · %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -171,6 +174,19 @@ func test_planning_and_wire_formats(base:Dictionary):
 	var zone_shots:Array = Eyes.plan_shots(zone_edit, zone_vis).shots
 	check(zone_shots.size() == 2 and zone_shots[0].angle == "arrival" and zone_shots[1].angle == "overview" and zone_shots[0].lighting == "scene" and zone_shots[1].lighting == "scene", "Zone change plans in-scene arrival + overview")
 
+	# Whole-record comparison detects arbitrary future fields (e.g. Stage 1 sculpt/skeleton fields) without a field list.
+	var stage1_edit := base.duplicate(true)
+	stage1_edit.props.lamp.sculpt = {"parts": [{"shape": "dome"}]}
+	var stage1_vis := Eyes.analyze_changes(base, stage1_edit, [{"op": "patch", "table": "props", "id": "lamp", "value": {"sculpt": {"parts": [{"shape": "dome"}]}}}])
+	check(stage1_vis.has_visual and stage1_vis.props == ["lamp"], "Unknown/Stage-1 prop field triggers visual review via whole-record diff")
+	check(Eyes.visual_fingerprint(base) != Eyes.visual_fingerprint(stage1_edit), "Whole-record visual fingerprint reflects Stage-1 fields")
+
+	# On-start hidden actors (such as a player avatar hidden by script) are detected for arrival capture.
+	var scripted := base.duplicate(true)
+	scripted.scripts = {"intro": {"name": "Intro", "source": "on start:\n    hide(\"hana\")\n"}}
+	var start_objs := Eyes._start_objects(Eyes.Playable.world(scripted))
+	check(start_objs.get("actors.hana", {}).get("hidden", false) == true, "Arrival helper detects objects hidden by on-start scripts")
+
 	# Look parser handles named angles, custom [yaw, pitch], zone angles, invalid targets, and 4-view cap.
 	var parsed_one := Eyes.parse_look_request({"target": "props.lamp", "angle": [45, 25]}, base)
 	check(parsed_one.shots.size() == 1 and parsed_one.shots[0].angle == [45.0, 25.0] and parsed_one.errors.is_empty(), "Single custom [yaw, pitch] look request")
@@ -205,9 +221,25 @@ func test_ai_setup_toggle():
 	check(board.visual_toggle != null and board.visual_toggle.button_pressed == true, "AI setup shows plain on/off visual review toggle, on by default")
 	board.visual_toggle.button_pressed = false
 	check(screen.model.visual_review == false, "Turning off AI setup toggle disables visual review")
-	# Off toggle skips all pictures on a visual edit.
+	# Off toggle persists across an editor restart (fresh Studio reading the same prefs file).
 	board.close()
 	await process_frame
+	var restarted := Studio.new()
+	restarted.db = Store.new(path)
+	restarted.model.eyes_prefs_path = prefs_path
+	root.add_child(restarted)
+	await process_frame
+	check(restarted.model.visual_review == false, "Disabled visual review toggle persists after editor restart")
+	restarted._ai_setup()
+	var board2 = restarted.get_node("LaunchTools")
+	check(board2.visual_toggle.button_pressed == false, "Reopened AI setup after restart shows saved off state")
+	board2.visual_toggle.button_pressed = true
+	board2.close()
+	await process_frame
+	restarted.free()
+	check(Eyes.load_enabled(prefs_path) == true, "Re-enabling visual review toggle persists to disk")
+	screen.model.visual_review = false
+	# Off toggle skips all pictures on a visual edit.
 	screen._set_ai("claude", "claude-opus-5-5", "medium", true, true)
 	transport.calls.clear()
 	captured_batches.clear()
@@ -218,6 +250,7 @@ func test_ai_setup_toggle():
 	check(captured_batches.is_empty() and transport.calls.size() == 1, "Toggle off sends zero pictures")
 	screen._discard()
 	screen.model.visual_review = true
+	Eyes.save_enabled(true, prefs_path)
 
 
 func test_single_edit_look_and_fix():

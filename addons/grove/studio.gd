@@ -387,6 +387,7 @@ func _ready():
 	var footer = _box(_card(page,PANEL,5),false,true,false,5)
 	_label(footer,"",SOFT,12,true,note)
 	resized.connect(_layout)
+	model.visual_review = ModelEyes.load_enabled(model.eyes_prefs_path)
 	welcome.install(self)
 	_ai_changed()
 	var meta=PageLens.probe(db.path)

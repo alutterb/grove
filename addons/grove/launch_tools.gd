@@ -79,8 +79,10 @@ func open(editor,page):
 		visual_toggle=host._add(column,CheckBox.new())
 		visual_toggle.text="Send preview pictures to the model"
 		visual_toggle.button_pressed=host.model.visual_review
-		visual_toggle.tooltip_text="Renders modest Grove viewport pictures of visual changes so the model can spot and fix mistakes. Each picture uses input tokens."
-		visual_toggle.toggled.connect(func(on:bool):host.model.visual_review=on)
+		visual_toggle.tooltip_text="Renders modest Grove viewport pictures of visual changes so the model can spot and fix mistakes. Each picture uses input tokens. Saved across editor restarts."
+		visual_toggle.toggled.connect(func(on:bool):
+			host.model.visual_review=on
+			host.ModelEyes.save_enabled(on,host.model.eyes_prefs_path))
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
 	if page==5:

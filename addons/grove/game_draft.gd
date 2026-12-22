@@ -63,7 +63,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 	var streak = 0
 	var reported = {}
 	var cfg = Model._config("general")
-	var eyes = Eyes.new(model,draft,model_id,"general",fresh,live_preview,notify,cancelled)
+	var eyes = Eyes.new(model,draft,model_id,"general",live_preview,notify,cancelled)
 	eyes.revision_note = str(request.get("note",""))
 	var play = Graph.Playable.world(draft)
 	for item in Graph.Playable.ignored(draft,play) + Model.Feedback._script_issues(play): reported[item.key + "\n" + item.message] = true
