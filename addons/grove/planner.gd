@@ -106,7 +106,9 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 	var before=b.draft
 	var first=b.operations.size()
 	var result=b._proposal(Brief.Explorer.explore(b.draft)) if assisted else b._finish()
-	if result.has("error"):return result
+	if result.has("error"):
+		if not b.operations:result.error="\n".join([result.error]+rules.notes)
+		return result
 	var repair_diff=Store.compare(before,result.world)
 	if repair_diff:
 		var commands=[]
@@ -115,7 +117,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 			commands.append("Connect "+op.value.zone+" → "+op.value.to)
 		steps.append({"number":count+1,"request":"Repair return travel","commands":commands,"roles":["level"],"depends":[],"diff":repair_diff})
 	var changes=Store.compare(base,result.world)
-	if changes.is_empty():return {"error":"\n".join(["The project already matches this plan."]+b.repairs)}
+	if changes.is_empty():return {"error":"\n".join(["The project already matches this plan."]+b.repairs+rules.notes)}
 	Policy.dependencies(steps,result.world)
 	var testing=rules.objectives(result.world,changes)
 	if testing.has("error"):return testing
@@ -321,7 +323,7 @@ func _delegate(job:Dictionary)->Dictionary:
 	if checked.has("error"):return checked
 	live_calls+=checked.calls
 	var diff=Store.compare(b.draft,checked.world)
-	if not diff:return {}
+	if not diff:rules.notes.append("Sentence %d made no changes."%job.number)
 	b.operations.append_array(checked.accepted)
 	b.draft=checked.world
 	b._note(role,job.request,checked.accepted.size())

@@ -62,7 +62,8 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
   let raw = ''
   let status = ''
   for await (const event of stream) {
-    if (event.event_type === 'error') throw Error(event.error?.message || 'Gemini request failed.')
+    if (event.event_type === 'error')
+      throw Object.assign(Error(event.error?.message || 'Gemini request failed.'), {code:event.error?.code})
     // The SDK continues long replies itself. Only the last completed event has the final status.
     if (event.event_type === 'interaction.completed') status = event.interaction.status
     if (event.event_type === 'step.start' && event.step.type.endsWith('_call')) {
@@ -77,7 +78,7 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
     }
   }
   if (!status || status === 'incomplete') throw Object.assign(Error('Gemini left the reply incomplete.'), {partial:raw})
-  if (status !== 'completed') throw Error('Gemini stopped before finishing. Nothing changed.')
+  if (status !== 'completed') throw Error('Gemini stopped before finishing.')
   return raw
 }
 

@@ -305,10 +305,10 @@ class Completion:
 		line("")
 		if _incomplete:return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",{"partial":"".join(_parts)})
 		if _issue:
-			if not _refusal and Feedback.is_transient_error(0,_code,_issue):
-				var extra={"partial":"".join(_parts)} if not _parts.is_empty() else {}
-				return Store.retry_issue(_issue,extra)
-			return {"error":_issue}
+			if _refusal:return {"error":_issue}
+			var extra={"partial":"".join(_parts)} if not _parts.is_empty() else {}
+			if Feedback.is_transient_error(0,_code,_issue):return Store.retry_issue(_issue,extra)
+			return {"error":_issue}.merged(extra)
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()
 		# A game draft keeps the edits a reply finished before ChatGPT ended it.

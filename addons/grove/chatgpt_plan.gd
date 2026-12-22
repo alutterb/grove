@@ -107,7 +107,8 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
 		var err_type=details.type.left(100) if details is Dictionary and details.get("type") is String and P.safe(details.type) else ""
 		var issue:Dictionary
-		if reply[1]==429 and (code.to_lower() in ["rate_limit_exceeded","rate_limit_reached","rate_limit_error","too_many_requests","requests_limit_exceeded","tokens_limit_exceeded"] or err_type.to_lower()=="rate_limit_error") and Feedback.is_transient_error(429,code+" "+err_type,""):
+		var reason=str(details.get("message","")) if details is Dictionary else ""
+		if reply[1]==429 and Feedback.is_transient_error(429,code+" "+err_type,reason):
 			issue=Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
 		else:
 			issue=problem(reply[1])

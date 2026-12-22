@@ -137,7 +137,7 @@ func person_only_class_table():
 	var prereq_res = Campaign.compile({"command":"Set Ada's witness radius to 6 meters"},cw_sim,{"table":"actors","id":"ada"},"residents")
 	check(Store.is_person(prereq_res) and Store.person_stops(prereq_res),"Residents prerequisite is stopping person issue")
 	var cmd_q = Campaign.model_commands(["Which zone?"],cw_sim,{})
-	check(Store.is_person(cmd_q) and Store.person_stops(cmd_q),"Campaign question command is stopping person issue")
+	check(cmd_q.has("error") and not Store.is_person(cmd_q),"A question among commands goes back to the model")
 	# Component unchanged, diagnostics preserved on empty failure, and JSON question.
 	var cw = Store.blank()
 	cw.props["sign"] = {"name":"Sign","kind":"sign","zone":"main","pos":[0,0]}
@@ -182,6 +182,9 @@ func transient_error_class_table():
 		[429, "insufficient_quota", "", HTTPRequest.RESULT_SUCCESS, false],
 		[429, "usage_limit_reached", "", HTTPRequest.RESULT_SUCCESS, false],
 		[429, "", "GenerateRequestsPerDay exceeded", HTTPRequest.RESULT_SUCCESS, false],
+		[429, "", "You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generate_content_free_tier_requests, limit: 5. Please retry in 28.6s.", HTTPRequest.RESULT_SUCCESS, true],
+		[429, "", "You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generate_content_free_tier_requests, limit: 0", HTTPRequest.RESULT_SUCCESS, false],
+		[429, "", "", HTTPRequest.RESULT_SUCCESS, true],
 		[408, "", "Request timeout", HTTPRequest.RESULT_SUCCESS, true],
 		[500, "", "Internal error", HTTPRequest.RESULT_SUCCESS, true],
 		[502, "", "Bad gateway", HTTPRequest.RESULT_SUCCESS, true],
@@ -212,5 +215,10 @@ func transient_error_class_table():
 		check(err.has("error") and Store.is_retryable(err),"ChatGPT.problem(%d) is retryable"%status)
 	var sse_refusal = Protocol.completion('data: {"type":"response.refusal.delta","delta":"no"}\n\n')
 	check(sse_refusal.has("error") and not Store.is_retryable(sse_refusal),"ChatGPT SSE refusal is terminal")
+	var text_row = 'data: {"type":"response.output_text.delta","delta":"{}"}\n\n'
+	var sse_unknown = Protocol.completion(text_row+'data: {"type":"response.failed","response":{"error":{"code":"unknown_failure"}}}\n\n')
+	check(sse_unknown.get("partial") == "{}","ChatGPT keeps streamed text after an unrecognized failure")
+	var sse_late_refusal = Protocol.completion(text_row+'data: {"type":"response.refusal.delta","delta":"no"}\n\n')
+	check(sse_late_refusal.has("error") and not sse_late_refusal.has("partial"),"ChatGPT refusal discards streamed text")
 	var sse_server = Protocol.completion('data: {"type":"response.failed","response":{"error":{"code":"server_error"}}}\n\n')
 	check(sse_server.has("error") and Store.is_retryable(sse_server),"ChatGPT SSE server_error is retryable")

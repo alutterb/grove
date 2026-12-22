@@ -8,6 +8,7 @@ const Playable = preload("res://runtime/playable.gd")
 const State = preload("res://runtime/state.gd")
 const FINISHED = "The model finished without changes."
 const UNBUILT = "Not built, Grove cannot express it: "
+const PLAN_USED_UP = r"(?i)insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b"
 
 static func problem(value,message:String) -> Dictionary:
 	return {"edit":value,"message":message}
@@ -35,23 +36,12 @@ static func _asked(raw) -> Dictionary:
 	return question(text) if _is_question(text) else {}
 
 static func _json_question(doc:Dictionary) -> String:
-	if doc.is_empty(): return ""
-	var texts = PackedStringArray()
+	var asked = doc.get("question")
+	if not asked is String: return ""
 	for key in doc:
-		var val = doc[key]
-		if key in ["next","missing"]: return ""
-		if key in ["ops","commands","tasks","places"] and val is Array and val.is_empty(): continue
-		if val is String:
-			if val.strip_edges(): texts.append(val.strip_edges())
-		elif val is Array and not val.is_empty():
-			for item in val:
-				if not item is String or not item.strip_edges(): return ""
-				texts.append(item.strip_edges())
-		else:
-			return ""
-	if texts.is_empty(): return ""
-	var joined = " ".join(texts)
-	return joined if _is_question(joined) else ""
+		if key=="question" or (key in ["ops","commands","tasks","places"] and doc[key] is Array and doc[key].is_empty()): continue
+		return ""
+	return asked.strip_edges()
 
 static func retry_delay(step:int) -> int:
 	if step <= 0: return 0
@@ -63,10 +53,7 @@ static func is_transient_error(status:int,code:String="",message:String="",trans
 		if status in [400,401,403,404,413,415,422]: return false
 		if status == 408 or (status >= 500 and status < 600): return true
 		if status == 429:
-			var info = (code + " " + message).to_lower()
-			for stop in ["insufficient_quota","usage_limit","usage limit","billing","credit","spend_limit","plan_limit","quota_exceeded","per_day","perday","daily","limit: 0"]:
-				if stop in info: return false
-			return true
+			return RegEx.create_from_string(PLAN_USED_UP).search(code+" "+message) == null
 		return false
 	if transport_result in [HTTPRequest.RESULT_CONNECTION_ERROR,HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CANT_RESOLVE,HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR,HTTPRequest.RESULT_TIMEOUT]:
 		return true

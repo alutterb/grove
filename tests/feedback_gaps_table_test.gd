@@ -90,7 +90,9 @@ func run():
 	root.add_child(bot)
 	await reply_failure_table()
 	await envelope_and_director_and_planner()
+	await matching_tasks_continue()
 	await local_timeout_and_limits()
+	await provider_failure_keeps_streamed_edits()
 	await revision_integrity_and_wording_slips()
 	bot.free()
 	print("Feedback gaps table · %d checks, %d failures"%[checks,failures])
@@ -138,6 +140,20 @@ func reply_failure_table():
 			"answers":[{"ops":[],"question":"Which room should I edit?"},{"ops":[ITEM]}],
 			"model_told":"", "model_not_told":"", "person_sees":"Which room should I edit?",
 			"kept":[], "continues":false
+		},
+		{
+			"name":"question-key-beside-other-content",
+			"world":w, "scope":{}, "role":"general",
+			"answers":[{"question":"Which room?","note":"Hall"},{"ops":[ITEM]}],
+			"model_told":"ops array", "model_not_told":"", "person_sees":"ops array",
+			"kept":[ITEM], "continues":true
+		},
+		{
+			"name":"question-in-field-beside-forbidden-field",
+			"world":w, "scope":SIGN, "role":"writing",
+			"answers":[{"text":"Who goes there?","mood":"grim"},{"text":"Who goes there?"}],
+			"model_told":"mood", "model_not_told":"", "person_sees":"mood",
+			"kept":[{"op":"patch","table":"props","id":"sign","value":{"text":"Who goes there?"}}], "continues":true
 		},
 		{
 			"name":"plain-text-question",
@@ -317,6 +333,17 @@ func envelope_and_director_and_planner():
 	var team = await Brief.team("Say hello and make it stone.",w,SIGN,bot)
 	check(team.has("world") and team.world.props.sign.text == "Hello" and team.world.props.sign.texture == "stone","Focused director retries mistyped role and runs both tasks · "+str(team.get("error","")))
 	check("texturs" in bot.prompts[1],"Director is told which role was mistyped")
+	# A question inside sign text is content, so the mistyped role beside it still goes back.
+	bot.prompts.clear()
+	bot.answers = [
+		'{"writing":"Say \\"Who goes there?\\"","texturs":"Make it stone"}',
+		'{"writing":"Say \\"Who goes there?\\"","textures":"Make it stone"}',
+		{"text":"Who goes there?"},
+		{"texture":"stone"}
+	]
+	var guard = await Brief.team('Set the text to "Who goes there?" and make it stone.',w,SIGN,bot)
+	check(guard.has("world") and guard.world.props.sign.text == "Who goes there?" and guard.world.props.sign.texture == "stone","Sign text with a question does not end the Team run · "+str(guard.get("error","")))
+	check(bot.prompts.size() == 4 and "texturs" in bot.prompts[1],"Director corrects a mistyped role beside a question in sign text")
 	# Locked design in one Team task does not abandon remaining tasks.
 	var lw = _locked_world()
 	bot.answers = [{"parts":AssemblyModel.EXAMPLE},{"texture":"rust"}]
@@ -334,6 +361,65 @@ func envelope_and_director_and_planner():
 	bot.answers = [{"text":"Two"}]
 	var person_conflict = await Planner.prepare('Set the text of Sign to "One". For Sign, ask writing to say "Two".',w,{},bot)
 	check(person_conflict.has("error") and "both change props.sign.text" in person_conflict.error and bot.prompts.is_empty(),"Person's own conflicting sentences stop at person without calling specialist")
+
+func matching_tasks_continue():
+	var w = Store.blank()
+	w.props["a"] = {"name":"Ash","kind":"box","zone":"main","pos":[1,1],"texture":"stone","scale":2}
+	w.props["b"] = {"name":"Birch","kind":"box","zone":"main","pos":[4,1]}
+	bot.answers = [{"texture":"stone"},{"texture":"rust"}]
+	var team = await Brief.team("@textures props.a: Make it stone.\n@textures props.b: Make it rust.",w,{},bot)
+	check(team.has("world") and team.world.props.b.texture == "rust" and team.world.props.a == w.props.a,"Team carries on after a task that already matched · "+str(team.get("error","")))
+	check("props.a already matched" in str(team.get("repairs",[])),"Team notes the task that already matched")
+	bot.answers = [{"texture":"stone"},{"texture":"rust"},{"texture":"rust"}]
+	team = await Brief.team("Keep the first proposal for props.a.texture.\n@textures props.a: Make it stone.\n@textures props.a: Make it rust.\n@textures props.b: Make it rust.",w,{},bot)
+	check(bot.answers.is_empty() and "Kept the first proposal for props.a.texture" in str(team),"A matching task still counts as the first proposal · "+str(team).left(300))
+	for reply in [{"scale":2},{},{"ops":[]}]:
+		bot.answers = [reply,{"texture":"rust"}]
+		var plan = await Planner.prepare("Color Birch red. For Ash, ask modeling to scale it to 2. For Birch, ask textures to use rust.",w,{},bot)
+		check(plan.has("world") and plan.world.props.b.texture == "rust" and not plan.planning.blocked and not plan.planning.has("stopped"),"Plan carries on after a sentence without changes "+str(reply)+" · "+str(plan.get("error","")))
+		check("Sentence 2 made no changes." in plan.get("planning",{}).get("notes",[]) and plan.get("planning",{}).get("steps",[]).any(func(step): return step.number == 2),"Plan shows the sentence without changes "+str(reply))
+	bot.answers = [{}]
+	var idle = await Planner.prepare("For Ash, ask modeling to scale it to 3.",w,{},bot)
+	check("Sentence 1 made no changes." in idle.get("error",""),"A plan without any changes names the sentence · "+str(idle))
+
+class BrokenStream extends "res://addons/grove/model_http.gd":
+	var failure := {}
+	var bodies := []
+	func request(_node:Node,_url:String,_headers:PackedStringArray,payload:String,_timeout:int,_limit:int,reader=null) -> Array:
+		bodies.append(Store.parse(payload))
+		if bodies.size() == 1:
+			reader.line(JSON.stringify({"delta":'{"ops":['+JSON.stringify(ITEM)+',{"op":"put"'}))
+			reader.line(JSON.stringify(failure))
+		elif bodies.size() == 2:
+			reader.line(JSON.stringify({"raw":JSON.stringify({"ops":[TITLE]})}))
+		return [HTTPRequest.RESULT_SUCCESS,200,[],PackedByteArray()]
+
+func provider_failure_keeps_streamed_edits():
+	for provider in ["claude","gemini",""]:
+		for failure in [{"error":"Overloaded","retryable":true},{"error":"Internal failure"},{"error":"Dropped","partial":""}]:
+			var hosted = Model.new()
+			var transport = BrokenStream.new()
+			transport.failure = failure
+			hosted._transport = transport
+			hosted.api_provider = provider
+			hosted.clock = func(): return 1000
+			hosted.advance_wait = func(_ms): pass
+			root.add_child(hosted)
+			hosted.text_delta.connect(func(_t): pass)
+			var res = await hosted.request("Build a leaf",Store.blank(),{},"general","demo.gguf",{})
+			check(res.get("ops") == [ITEM,TITLE] and transport.bodies.size() == 2,"Keep edits streamed before a failure · "+provider+" "+str(failure)+" · "+str(res))
+			check('"kept":[{' in transport.bodies[-1].prompt and "Leaf" in transport.bodies[-1].prompt,"Next request carries on from the kept edits · "+provider)
+			hosted.free()
+	var refused = Model.new()
+	var transport = BrokenStream.new()
+	transport.failure = {"error":"Claude declined this request. Nothing changed.","refused":true}
+	refused._transport = transport
+	refused.api_provider = "claude"
+	root.add_child(refused)
+	refused.text_delta.connect(func(_t): pass)
+	var res = await refused.request("Build a leaf",Store.blank(),{},"general","demo",{})
+	check("declined" in res.get("error","") and transport.bodies.size() == 1,"A refusal after streamed text still stops")
+	refused.free()
 
 func local_timeout_and_limits():
 	var real_model = Model.new()

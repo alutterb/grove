@@ -7,25 +7,25 @@ import { loadGGUFs } from './gguf.mjs'
 import * as claude from './claude.mjs'
 import * as gemini from './gemini.mjs'
 
+const planUsedUp = /insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b/i
+
 // Single decision point for transient hosted provider errors vs terminal failures.
 export function isRetryable(error) {
-  if (!error || error.code === 'ERR_MODULE_NOT_FOUND' || error.name === 'CredentialsError') return false
+  if (!error || error.code === 'ERR_MODULE_NOT_FOUND' || error.name === 'CredentialsError' || error.refused) return false
   const msg = String(error.message || '')
-  if (/credit balance|API key|refus|declined|not signed in|ant auth login/i.test(msg)) return false
+  if (/credit balance|API key|not signed in|ant auth login/i.test(msg)) return false
   const status = Number(error.status ?? error.statusCode ?? error.error?.code ?? 0)
   if (status === 400 || status === 401 || status === 403 || status === 404 || status === 422) return false
   if (status === 408 || (status >= 500 && status < 600)) return true
-  if (status === 429) {
-    const info = msg + ' ' + JSON.stringify(error.error || '')
-    return !/insufficient_quota|usage[ _-]?limit|billing|credit|spend[ _-]?limit|plan[ _-]?limit|quota_exceeded|per[ _-]?day|PerDay|daily|limit:\s*0/i.test(info)
-  }
+  const info = [error.type, error.code, msg, JSON.stringify(error.error || '')].join(' ')
+  if (status === 429 || /rate_limit|resource_exhausted/i.test(info)) return !planUsedUp.test(info)
   for (let cause = error; cause; cause = cause.cause) {
     if (['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE',
       'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(cause.code))
       return true
   }
   if (error.name === 'APIConnectionError' || error.name === 'APIConnectionTimeoutError') return true
-  return /gateway[_ ]timeout|service[_ ]unavailable|temporarily unavailable|overloaded|fetch failed|socket hang up/i.test(msg)
+  return /gateway[_ ]timeout|service[_ ]unavailable|temporarily unavailable|overloaded|api_error|internal_error|timeout_error|internal server error|fetch failed|socket hang up/i.test(info)
 }
 
 function serve(models, providers = {}) {
@@ -103,6 +103,7 @@ function serve(models, providers = {}) {
       if (provider) {
         const payload = {error: provider.problem(e)}
         if (isRetryable(e)) payload.retryable = true
+        if (e.refused) payload.refused = true
         return send(502, payload)
       }
       const context = e.context || e.name === 'InsufficientMemoryError' || /context/i.test(e.message || '')

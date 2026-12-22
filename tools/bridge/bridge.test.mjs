@@ -134,16 +134,32 @@ test('hosted providers stream thinking and reply rows and report their own error
 })
 
 test('hosted bridge marks only transient errors as retryable', {timeout:5000}, async t => {
+  const geminiQuota = '429 You exceeded your current quota, please check your plan and billing details. ' +
+    '* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, '
+  const quotaBody = quotaId => ({code:429, status:'RESOURCE_EXHAUSTED', details:[
+    {'@type':'type.googleapis.com/google.rpc.QuotaFailure', violations:[{quotaId}]},
+    {'@type':'type.googleapis.com/google.rpc.RetryInfo', retryDelay:'28s'}]})
   const cases = [
     ['rate-limit', Object.assign(Error('Rate limited'), {status:429}), true],
     ['daily-quota', Object.assign(Error('GenerateRequestsPerDay exceeded'), {status:429}), false],
+    ['gemini-per-minute', Object.assign(Error(geminiQuota + 'limit: 5, model: gemini-helium\nPlease retry in 28.6s.'),
+      {status:429, error:quotaBody('GenerateRequestsPerMinutePerProjectPerModel-FreeTier')}), true],
+    ['gemini-per-day', Object.assign(Error(geminiQuota + 'limit: 50, model: gemini-helium\nPlease retry in 28.6s.'),
+      {status:429, error:quotaBody('GenerateRequestsPerDayPerProjectPerModel-FreeTier')}), false],
+    ['gemini-no-quota', Object.assign(Error(geminiQuota + 'limit: 0, model: gemini-helium'), {status:429}), false],
+    ['insufficient-quota', Object.assign(Error('No quota'), {status:429, error:{error:{type:'insufficient_quota'}}}), false],
+    ['stream-overloaded', Object.assign(Error('Busy'), {type:'overloaded_error'}), true],
+    ['stream-api-error', Object.assign(Error('Unknown'), {type:'api_error'}), true],
+    ['stream-rate-limit', Object.assign(Error('Slow down'), {type:'rate_limit_error'}), true],
+    ['stream-code', Object.assign(Error('Late'), {code:'gateway_timeout'}), true],
+    ['stream-invalid', Object.assign(Error('Bad input'), {type:'invalid_request_error'}), false],
     ['usage-limit', Object.assign(Error('Usage limit reached'), {status:429}), false],
     ['server-503', Object.assign(Error('Service unavailable'), {status:503}), true],
     ['server-529', Object.assign(Error('Overloaded'), {status:529}), true],
     ['timeout', Object.assign(Error('Request timed out'), {code:'ETIMEDOUT'}), true],
     ['auth-401', Object.assign(Error('Unauthorized'), {status:401}), false],
     ['credits-400', Object.assign(Error('Your credit balance is too low'), {status:400}), false],
-    ['refusal', Error('Claude declined this request. Nothing changed.'), false],
+    ['refusal', Object.assign(Error('Claude declined this request. Nothing changed.'), {refused:true}), false],
   ]
   const claude = {
     async plan(_model, prompt) {
@@ -166,6 +182,7 @@ test('hosted bridge marks only transient errors as retryable', {timeout:5000}, a
     const body = await res.json()
     assert.equal(body.error, err.message, kind)
     assert.equal(Boolean(body.retryable), retryable, kind)
+    assert.equal(Boolean(body.refused), kind === 'refusal', kind)
   }
 })
 

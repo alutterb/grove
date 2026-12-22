@@ -482,7 +482,10 @@ func _check_worker(plan:Dictionary,scope:Dictionary,role:String,explicit:bool) -
 		result=Store.apply(draft,{"ops":accepted}) if accepted else {"world":draft}
 		if result.has("error"): return result
 		repairs.append_array(decisions)
-	elif not Store.compare(draft,result.world): return Store.person_issue("No changes to the assigned target.",true)
+	elif not Store.compare(draft,result.world):
+		result={"world":draft}
+		accepted.clear()
+		repairs.append("%s already matched the draft."%(scope.table+"."+scope.id if scope.has("id") else "The world"))
 	if plan.has("room_warnings"):repairs.append_array(Array(plan.room_warnings))
 	claims.merge(own,true)
 	result.accepted=accepted

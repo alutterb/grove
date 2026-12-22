@@ -505,7 +505,8 @@ class LocalReply:
 			var err = str(row.error).left(300)
 			var transient = row.get("retryable")==true or (row.has("partial") and Feedback.is_transient_error(0,"",err))
 			_result = Store.retry_issue(err) if transient else {"error":err}
-			if row.has("partial"): _result.partial = row.partial if row.partial else "".join(_parts)
+			if row.has("partial") or (_parts and row.get("refused")!=true):
+				_result.partial = row.partial if row.get("partial") else "".join(_parts)
 			return
 		var delta
 		if _bridge:
