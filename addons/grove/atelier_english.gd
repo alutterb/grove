@@ -143,7 +143,7 @@ static func _revise(c,label:String,field:String,value):
 			return
 		var name=c._text(collection.get_string(1)) if collection else ""
 		var ids=c.draft.props.keys()
-		if every: ids.sort()
+		ids.sort()
 		for id in ids:
 			var p=c.draft.props[id]
 			if p.get("mesh",{}).get("profile")=="atelier" and (every or _is_member(p,name)):
@@ -188,7 +188,7 @@ static func _revise(c,label:String,field:String,value):
 				else: mesh.erase("inks")
 			"kind","seed":
 				var kind=value if field=="kind" else old.kind
-				var offset=index if every else (int(old.slot)-1 if group else 0)
+				var offset=index if every or (group and int(old.slot)<=0) else (int(old.slot)-1 if group else 0)
 				var number=value+offset if field=="seed" else int(old.get("seed",0))
 				if existing and old.kind==kind and old.seed==number: continue
 				mesh=Atelier.recipe(kind,number,old.palette if existing else "lagoon")

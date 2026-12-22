@@ -8,6 +8,7 @@ const ZONE_STYLES = ["empty", "desert", "industrial", "oasis"]
 
 ## Offline, deterministic authoring for Grove. The calling editor still applies its
 ## permission, scope and whole-graph checks before committing any transaction.
+const Graph = preload("res://addons/grove/graph.gd")
 static func plan(text: String, w: Dictionary, scope: Dictionary = {}) -> Dictionary:
 	var origins=[]
 	var expanded=preload("res://addons/grove/series.gd").expand(text,origins)
@@ -187,13 +188,11 @@ class Compiler:
 		if typed in TABLES:
 			var id = path.get_string(2)
 			if typed in tables:
-				if draft[typed].has(id):
-					return {"table":typed,"id":id}
-				var matches = draft[typed].keys().filter(func(key): return key.to_lower() == id.to_lower())
-				if matches.size() == 1:
-					return {"table":typed,"id":matches[0]}
-				if matches.size() > 1:
-					_fail("Several records match “%s”. Use the exact path, such as %s.%s." % [what,typed,matches[0]])
+				var hit = Graph.match_id(draft[typed], id)
+				if hit.has("id"):
+					return {"table":typed,"id":hit.id}
+				if hit.has("ambiguous"):
+					_fail("Several records match “%s”. Use the exact path, such as %s.%s." % [what,typed,hit.ambiguous[0]])
 					return {}
 			_fail("Unknown or incompatible reference “%s”." % what)
 			return {}
@@ -203,24 +202,25 @@ class Compiler:
 			_fail("Select a suitable record first or name it explicitly.")
 			return {}
 		var explicit_id = what.begins_with("[") and what.ends_with("]")
-		var key = _text(what).to_lower()
-		if explicit_id:
-			key = what.substr(1, what.length() - 2)
+		var key = what.substr(1, what.length() - 2) if explicit_id else _text(what)
 		var candidates = [key]
-		if key.begins_with("the ") and not explicit_id:
+		if key.to_lower().begins_with("the ") and not explicit_id:
 			candidates.append(key.substr(4))
 		for candidate in candidates:
-			var found: Array = []
+			var lower = candidate.to_lower()
+			var exact: Array = []
 			var folded: Array = []
+			var named: Array = []
 			for table in tables:
 				for id in draft[table]:
-					var n = str(draft[table][id].get("name", "")).to_lower()
-					if id == candidate or (not explicit_id and n == candidate):
-						found.append({"table":table, "id":id})
-					elif id.to_lower() == candidate.to_lower():
-						folded.append({"table":table, "id":id})
-			if found.is_empty():
-				found = folded
+					var ref = {"table":table, "id":id}
+					if id == candidate: exact.append(ref)
+					elif id.to_lower() == lower: folded.append(ref)
+					if not explicit_id and str(draft[table][id].get("name", "")).to_lower() == lower:
+						named.append(ref)
+			var found = exact if exact else folded
+			for ref in named:
+				if ref not in found: found.append(ref)
 			if found.size() == 1:
 				return found[0]
 			if found.size() > 1:

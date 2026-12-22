@@ -200,6 +200,26 @@ func run():
 	s._follow("delete")
 	check(not s.pending.is_empty() and s.db.world.props.has("rations") and s.db.revision==rev_before and s.note.text!=note_before,"Delete during a preview keeps the world and shows notice")
 	s._discard()
+	# Single-edit review shows only warnings caused by that edit, not pre-existing ones.
+	var noisy = s.db.world.duplicate(true)
+	noisy.zones.orphan_zone = {"name":"Orphan"}
+	noisy.props.pre_cube = {"name":"PreCube","kind":"bookshelf","zone":"main","pos":[4,4]}
+	noisy.props.cottage = {"name":"Cottage","kind":"house","zone":"main","pos":[-4,4]}
+	check(not Store.export_world(noisy,path) and not s.db.open(),"Save noisy world")
+	s._refresh(true)
+	s._select("props","cottage")
+	s.input.text = "Color it red"
+	s._submit()
+	var small_review = s.info.get_parsed_text()
+	check(not s.pending.is_empty() and "orphan_zone" not in small_review and "pre_cube" not in small_review and "bookshelf" not in small_review,"Small edit hides pre-existing warnings · "+small_review.left(300))
+	s._discard()
+	s._propose({"ops":[{"op":"patch","table":"props","id":"cottage","value":{"kind":"gazebos"}}]})
+	var new_odd = s.info.get_parsed_text()
+	check("gazebos" in new_odd and "plain cube" in new_odd and "pre_cube" not in new_odd,"Single edit surfaces its own newly ignored kind · "+new_odd.left(300))
+	s._discard()
+	s._preview(noisy,{},[],true)
+	check("bookshelf" in s.info.get_parsed_text() and "plain cube" in s.info.get_parsed_text(),"Whole-world preview shows ignored items")
+	s._discard()
 	s.stage.yaw = 0.0
 	s.input.grab_focus()
 	await key(KEY_W,true)

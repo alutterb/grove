@@ -23,6 +23,25 @@ var _catalog = []
 static func is_id(s: String) -> bool:
 	return Playable.is_id(s)
 
+static func match_id(records: Dictionary, typed: String, by_name: bool = false) -> Dictionary:
+	var raw = typed.strip_edges()
+	if raw.is_empty(): return {}
+	if not by_name and records.has(raw): return {"id": raw}
+	var lower = raw.to_lower()
+	var exact = []
+	var folded = []
+	var named = []
+	for key in records:
+		var id = str(key)
+		if id == raw: exact.append(id)
+		elif id.to_lower() == lower: folded.append(id)
+		if by_name and records[key] is Dictionary and str(records[key].get("name", "")).to_lower() == lower: named.append(id)
+	var hits = exact if exact else folded
+	for id in named:
+		if id not in hits: hits.append(id)
+	hits.sort()
+	return {"id": hits[0]} if hits.size() == 1 else ({"ambiguous": hits} if hits.size() > 1 else {})
+
 static func prop_errors(_w:Dictionary,id:String,obj:Dictionary)->PackedStringArray:
 	if not is_id(id): return ["Invalid prop ID."]
 	var mesh = obj.get("mesh")
@@ -300,6 +319,16 @@ static func warnings(w: Dictionary) -> PackedStringArray:
 	var items = {}
 	var flags = {}
 	var needs = []
+	for script in w.get("scripts", {}).values():
+		if not script.has("source"): continue
+		var parsed = ScriptParse.parse(script.source)
+		flags.merge(parsed.get("flags", {}))
+		items.merge(parsed.get("items", {}))
+	for id in w.get("bindings", {}):
+		var comp = w.get("components", {}).get(w.bindings[id].component, {})
+		for event in ["use", "tick"]:
+			for field in comp.get(event, {}):
+				if field.begins_with("flag_"): flags[field.substr(5)] = true
 	for name in w.get("diplomacy",{}).get("pacts",{}):
 		for mode in Diplomacy.MODES: flags[name+"_"+mode] = true
 	for actor in w.actors.values():
@@ -447,28 +476,25 @@ static func warnings(w: Dictionary) -> PackedStringArray:
 			if goal.has("requires"):
 				needs.append(["goals." + id, goal.requires])
 	for fx in rewards:
-		for q in fx.get("quests", {}):
-			active[q + "." + fx.quests[q]] = true
+		for q in fx.get("quests", {}): active[q + "." + fx.quests[q]] = true
 		for item in fx.get("items", {}):
-			if fx.items[item] > 0:
-				items[item] = true
+			if fx.items[item] > 0: items[item] = true
 		for f in fx.get("flags", {}):
-			if fx.flags[f]:
-				flags[f] = true
+			if fx.flags[f]: flags[f] = true
 	for id in w.quests:
 		var quest = w.quests[id]
-		if quest.end.is_empty():
-			out.append("quests.%s has no terminal stage." % id)
+		if quest.end.is_empty(): out.append("quests.%s has no terminal stage." % id)
 		for stage in quest.stages:
-			if not active.has(id + "." + stage):
-				out.append("quests.%s.stages.%s is never set by a reachable choice or objective." % [id, stage])
+			if not active.has(id + "." + stage): out.append("quests.%s.stages.%s is never set by a reachable choice or objective." % [id, stage])
 	for pair in needs:
 		var req = pair[1]
-		for flag in req.get("flags", {}):
-			if req.flags[flag] and not flags.has(flag):
-				out.append("%s needs %s, but no reachable choice or objective sets that flag." % [pair[0], flag])
-		for item in req.get("items", {}):
-			if not items.has(item):
-				out.append("%s needs %s, but no reachable source provides that item." % [pair[0], item])
+		if not flags.has(""):
+			for flag in req.get("flags", {}):
+				if req.flags[flag] and not flags.has(flag):
+					out.append("%s needs %s, but no reachable choice or objective sets that flag." % [pair[0], flag])
+		if not items.has(""):
+			for item in req.get("items", {}):
+				if not items.has(item):
+					out.append("%s needs %s, but no reachable source provides that item." % [pair[0], item])
 	return out
 

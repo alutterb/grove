@@ -11,6 +11,7 @@ const Migration = preload("res://runtime/migration.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Explorer = preload("res://addons/grove/explorer.gd")
 const Graph = preload("res://addons/grove/graph.gd")
+const Feedback = preload("res://addons/grove/model_feedback.gd")
 
 var checks = 0
 var failures = 0
@@ -35,6 +36,7 @@ func run():
 	defeats()
 	problems()
 	undo()
+	alone()
 	saves()
 	damaged()
 	residents()
@@ -129,6 +131,10 @@ func looks():
 
 func health():
 	var state = play("var seen = []\non start:\n\tdamage(\"ilo\", 30)\n\tseen += [health(\"ilo\")]\n\theal(\"ilo\", 12.4)\n\tseen += [health(\"ilo\")]\n\theal(\"ilo\", 500)\n\tseen += [health(\"ilo\")]\n\tdamage(\"door\", 500)\n\tseen += [health(\"door\")]\n\tdamage(\"wolf\", 11)\n\theal(\"wolf\", 1)\n\tseen += [health(\"wolf\")]")
+	var sturdy = valley()
+	sturdy.actors.ilo.hp = 60
+	sturdy.props.door.hp = 20
+	check(state.Playable.ignored(sturdy).is_empty(), "Grove does not call hp on an object or a character ignored · " + str(state.Playable.ignored(sturdy)))
 	check(state.script_error == "" and kept(state).seen == [70.0, 82.0, 100.0, 0.0, 20.0], "damage and heal stay between 0 and full health · " + state.script_error + str(kept(state)))
 	check(state.data.enemy_hp.wolf == 20 and state.interact("door") != "That object is somewhere else.", "Enemies use the health the player fights, and an object at 0 stays")
 
@@ -193,6 +199,8 @@ func problems():
 	check(told.any(func(line): return line == "scripts.probe line 5: No object, character or enemy has the ID \"wofl\"."), "A missing ID is reported with its line · " + str(told))
 	check(told.any(func(line): return line.contains("line 6") and line.contains("No zone has the ID \"attic\"")), "So is a missing zone · " + str(told))
 	check(told.size() == 6, "Each problem is reported once · " + str(told))
+	check(state.scripts.failed.is_empty() and state.scripts.take_errors() == told, "The game shows them and the script goes on · " + str(state.scripts.failed))
+	check(Feedback._script_issues(state.authored).map(func(issue): return issue.message) == told, "The model that wrote the script is told too")
 	for line in ["move(\"ilo\", \"cave\", \"left\", 0)", "turn(\"ilo\", [1])", "set_color(\"ilo\", \"reddish\")", "set_color(\"ilo\", 7)", "damage(\"ilo\", true)", "damage(\"ilo\", -5)", "heal(\"ilo\", \"all\")", "spawn(\"ilo\", \"cave\", 0, {})"]:
 		state = play("on start:\n\t%s" % line)
 		check(state.script_error.begins_with("scripts.probe line 2: ") and state.world.actors == state.authored.actors, line + " is reported · " + state.script_error)
@@ -225,7 +233,24 @@ func undo():
 	state.data = second
 	check(state.world == later, "Going forward shows the later ones")
 	state.reset(state.authored)
-	check(state.data.objects.is_empty() and state.world == world and state.authored.enemies.size() == 1, "A new game starts from the authored world")
+	check(state.data.objects.is_empty() and state.scripts.touched.is_empty() and state.world == world and state.authored.enemies.size() == 1, "A new game starts from the authored world")
+
+# A script that fails takes back only what it did itself, and the others find
+# the game as if it had never run. It makes no difference which one runs first.
+func alone():
+	var bad = "on key \"1\":\n\tmove(\"wolf\", \"main\", 5, 5)\n\tspawn(\"ilo\", \"main\", 1, 1)\n\thide(\"door\")\n\tdamage(\"wolf\", 999)\n\tvar stop = 1 / 0"
+	var good = "var seen = []\non key \"1\":\n\tseen = where(\"wolf\")\n\tmove(\"ilo\", \"main\", 3, 3)\n\tspawn(\"door\", \"main\", 4, 4)\n\tdamage(\"wolf\", 5)"
+	for sources in [[bad, good], [good, bad]]:
+		var w = valley()
+		w.scripts = {"a":{"name":"A","source":sources[0]},"b":{"name":"B","source":sources[1]}}
+		var state = State.new()
+		state.reset(w)
+		state.live["enemies.wolf"] = [7.0, 8.0]
+		state.run_scripts([["key","1"]])
+		var seen = state.data.scripts["b" if sources[0] == bad else "a"].seen
+		var changed = state.data.objects.keys()
+		check(state.scripts.failed.size() == 1 and seen == ["cave",7.0,8.0] and changed == ["actors.ilo","props.door#2"] and state.scripts.touched.keys() == changed, "Only the good script's changes stay · %s %s %s" % [seen, changed, state.scripts.touched])
+		check(state.data.enemy_hp == {"wolf":25} and state.data.dead.is_empty() and state.world.enemies == w.enemies and state.world.props.door.zone == "main" and state.live == {"enemies.wolf":[7.0,8.0]}, "The failed one leaves no trace · %s %s %s" % [state.data.enemy_hp, state.world.enemies, state.live])
 
 func slot() -> String:
 	return "user://script-objects-%d.json" % Time.get_ticks_usec()
@@ -456,6 +481,7 @@ func wander():
 		if name == "undo":
 			if not state.script_error.contains("divides by zero") or state.data != before or state.world != world: bad.append("%d undo" % i)
 			state.script_error = ""
+			state.scripts.failed.clear()
 		elif state.script_error: bad.append("%d %s: %s" % [i, name, state.script_error])
 		else: done += 1
 		if state.world != State.Objects.played(state.authored, state.data.objects): bad.append("%d %s: the world shows something else" % [i, name])

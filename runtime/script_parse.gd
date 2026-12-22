@@ -117,7 +117,7 @@ static func _shown(token:Dictionary) -> String:
 	return token.text
 
 func _program() -> Dictionary:
-	var program = {"vars":[],"funcs":{},"events":[],"refs":[],"calls":{}}
+	var program = {"vars":[],"funcs":{},"events":[],"refs":[],"calls":{},"flags":{},"items":{}}
 	while _peek().kind != "end" and not _issue:
 		var line = _peek().line
 		if _take("var"):
@@ -395,6 +395,10 @@ func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, pr
 				# The ID can be in any of three tables. move and spawn name a zone next.
 				for table in ["actors","enemies","props"]: _refer(program, table, node.args, 0)
 				if node.name in ["move","spawn"]: _refer(program, "zones", node.args, 1)
+			if node.name == "set_flag" and node.args.size() == 2 and not (node.args[1].get("is") == "value" and node.args[1].value is bool and not node.args[1].value):
+				program.flags[node.args[0].value if node.args[0].get("is") == "value" and node.args[0].value is String else ""] = true
+			if node.name == "give" and node.args.size() == 2:
+				program.items[node.args[0].value if node.args[0].get("is") == "value" and node.args[0].value is String else ""] = true
 			for arg in node.args: _check_expression(arg, globals, scope, program)
 		"op":
 			_check_expression(node.left, globals, scope, program)

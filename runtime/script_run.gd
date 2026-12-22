@@ -30,8 +30,9 @@ var moved = false
 # What scripts changed since the game last drew it, as "table.id" to the
 # changed fields.
 var touched = {}
-# Every problem found, by script.
+var failed = {}
 var reports = {}
+var _errors = []
 var _messages = []
 var _queue = []
 var _state
@@ -47,10 +48,12 @@ func setup(w:Dictionary) -> String:
 	keys = {}
 	used = {}
 	listened = {}
+	failed = {}
+	reports = {}
+	_errors = []
 	_messages = []
 	moved = false
 	touched = {}
-	reports = {}
 	var ids = w.get("scripts", {}).keys()
 	ids.sort()
 	for id in ids:
@@ -65,56 +68,113 @@ func setup(w:Dictionary) -> String:
 	return ""
 
 # A new game: each script's variables take their starting values in order,
-# then every on start handler runs.
+# then every on start handler runs. One failing script stops only itself.
 func begin(state) -> String:
 	_open(state)
 	state.data.scripts = {}
+	var first = ""
 	for id in programs:
 		_id = id
+		_steps = 0
 		var values = {}
 		state.data.scripts[id] = values
 		for entry in programs[id].vars:
 			var value = _eval(entry.value, {})
-			if _error: return _error
+			if _error:
+				failed[id] = _error
+				if not first: first = _error
+				_error = ""
+				break
 			values[entry.name] = _stored(value)
-	return fire(state, [["start"]])
+		if failed.has(id):
+			for entry in programs[id].vars:
+				if not values.has(entry.name): values[entry.name] = 0.0
+	var started = fire(state, [["start"]])
+	return first if first else started
 
 # Run the handlers for these events, such as [["interact", "lever"]] or
-# [["tick"]]. All handlers of one call commit together or not at all.
+# [["tick"]]. Each script commits or rolls back on its own so one error
+# never stops other scripts or the game.
 func fire(state, events:Array, dt:=0.0) -> String:
 	_queue = events.filter(func(event): return listened.has(NAMES.get(event[0], "")))
 	if _queue.is_empty(): return ""
-	var before = state.data.duplicate()
-	var drawn = touched.duplicate()
-	state.data.scripts = before.scripts.duplicate(true)
-	for table in ["equipped", "objects", "dead", "enemy_hp"]: state.data[table] = before[table].duplicate()
-	if before.has("sim"):
-		state.data.sim = before.sim.duplicate()
-		state.data.sim.actors = before.sim.actors.duplicate()
 	_open(state)
 	_dt = dt
-	while _queue and not _error:
+	var budget = {}
+	var first = ""
+	while _queue:
 		var event = _queue.pop_front()
-		_run(NAMES[event[0]], event[1] if event.size() > 1 else null)
-	if _error:
-		state.data = before
-		touched = drawn
-	return _error
+		var err = _run(NAMES[event[0]], event[1] if event.size() > 1 else null, event[2] if event.size() > 2 else "", budget)
+		if err and not first: first = err
+	return first
 
-# Every handler for one event. A handler that takes health to 0 runs the
-# on fall handlers when it finishes, unless it is one of them.
-func _run(event:String, target) -> void:
+# Run every live script that listens for one event. A script's own enter, defeat
+# and fall follow-ups run inside its transaction before other scripts see them.
+func _run(event:String, target, skip:String, budget:Dictionary) -> String:
 	# Handlers name the original. They run for its copies too.
 	if Parse.TARGETS.has(event): target = Things.source(_state, Parse.TARGETS[event], target)
+	var first = ""
 	for id in programs:
-		for handler in programs[id].events:
-			if handler.event != event or handler.get("target") != target: continue
-			var alive = _state.data.hp > 0
-			_id = id
-			_calls = 0
-			_block(handler.body, {})
-			if _error: return
-			if alive and _state.data.hp <= 0 and event != "fall": _run("fall", null)
+		if id == skip or failed.has(id): continue
+		if not programs[id].events.any(func(h): return h.event == event and h.get("target") == target): continue
+		var before = _state.data.duplicate()
+		_state.data.scripts = before.scripts.duplicate(true)
+		for table in ["equipped", "objects", "dead", "enemy_hp"]: _state.data[table] = before[table].duplicate()
+		if before.has("goals"): _state.data.goals = before.goals.duplicate()
+		if before.has("sim"):
+			_state.data.sim = before.sim.duplicate()
+			_state.data.sim.actors = before.sim.actors.duplicate()
+		var prev_live = _state.live.duplicate()
+		var prev_touched = touched.duplicate()
+		var prev_moved = moved
+		var prev_messages = _messages.size()
+		var prev_queue = _queue
+		var local = [[event, target]]
+		var emitted = []
+		_queue = local
+		_id = id
+		_steps = int(budget.get(id, 0))
+		_error = ""
+		var idx = 0
+		while idx < local.size() and not _error:
+			var step = local[idx]
+			var ev = NAMES.get(step[0], step[0])
+			var tgt = step[1] if step.size() > 1 else null
+			if idx > 0: emitted.append(step)
+			idx += 1
+			for handler in programs[id].events:
+				if handler.event != ev or handler.get("target") != tgt: continue
+				var alive = _state.data.hp > 0
+				_calls = 0
+				_block(handler.body, {})
+				if _error: break
+				if alive and _state.data.hp <= 0 and ev != "fall": local.append(["fall", null])
+		_queue = prev_queue
+		budget[id] = _steps
+		if _error:
+			_state.data = before
+			_state.live = prev_live
+			touched = prev_touched
+			moved = prev_moved
+			_messages.resize(prev_messages)
+			failed[id] = _error
+			if not first: first = _error
+			_error = ""
+		else:
+			for step in emitted:
+				if step[0] != "fall" or _state.data.hp <= 0: _queue.append([step[0], step[1] if step.size() > 1 else null, id])
+	return first
+
+# The first script stopped since the known failures, as its name, line and reason.
+func new_failure(known:={}) -> String:
+	for id in failed:
+		if not known.has(id): return failed[id]
+	return ""
+
+func take_errors() -> Array:
+	var lines = _errors
+	_errors = []
+	return lines
 
 func take_messages() -> Array:
 	var lines = _messages
@@ -149,19 +209,20 @@ func _open(state) -> void:
 	_error = ""
 	_returned = null
 
+func _report(line:int, reason:String) -> String:
+	var text = "scripts.%s line %d: %s" % [_id, line, reason]
+	var list = reports.get_or_add(_id, [])
+	if text not in list:
+		list.append(text)
+		_errors.append(text)
+	return text
+
 func _fail(line:int, reason:String) -> void:
 	if not _error: _error = _report(line, reason)
 
-# A problem with its line, kept once. The handler goes on.
-func _report(line:int, reason:String) -> String:
-	var problem = "scripts.%s line %d: %s" % [_id, line, reason]
-	var known = reports.get_or_add(_id, [])
-	if problem not in known: known.append(problem)
-	return problem
-
 func _spend(line:int) -> bool:
 	_steps += 1
-	if _steps > STEPS: _fail(line, "ran more than %d steps in one event. Grove stopped the game." % STEPS)
+	if _steps > STEPS: _fail(line, "ran more than %d steps in one event. Grove stopped this script." % STEPS)
 	return not _error
 
 # Returns "", "break", "continue", "return" or "error".
@@ -226,7 +287,7 @@ func _assign(s:Dictionary, locals:Dictionary) -> void:
 	if s.op != "=":
 		var current = _eval(target, locals) if target.is == "name" else _entry(container, key, s.line)
 		if _error: return
-		value = _binary(s.op.left(1), current, value, s.line)
+		value = Helpers.binary(self, s.op.left(1), current, value, s.line)
 		if _error: return
 	value = _stored(value)
 	if target.is == "name":
@@ -285,7 +346,7 @@ func _eval(node:Dictionary, locals:Dictionary):
 			var a = _eval(node.left, locals)
 			var b = _eval(node.right, locals)
 			if _error: return null
-			return _binary(node.op, a, b, node.line)
+			return Helpers.binary(self, node.op, a, b, node.line)
 		"call":
 			var result = _call(node, locals)
 			if result == null and not _error: _fail(node.line, "%s returns no value." % node.name)
@@ -383,49 +444,3 @@ static func _text_of(value) -> String:
 static func _same(a, b) -> bool:
 	var numbers = (a is float or a is int) and (b is float or b is int)
 	return (numbers or typeof(a) == typeof(b)) and a == b
-
-func _binary(op:String, a, b, line:int):
-	var numbers = (a is float or a is int) and (b is float or b is int)
-	match op:
-		"==": return _same(a, b)
-		"!=": return not _same(a, b)
-		"in":
-			if b is Array:
-				for item in b:
-					if _same(a, item): return true
-				return false
-			if b is Dictionary and a is String: return b.has(a)
-			if b is String and a is String: return b.contains(a)
-			_fail(line, "in needs a list, a dictionary or text on its right.")
-		"<", "<=", ">", ">=":
-			if not numbers and not (a is String and b is String):
-				_fail(line, "%s compares two numbers or two texts." % op)
-				return null
-			match op:
-				"<": return a < b
-				"<=": return a <= b
-				">": return a > b
-				">=": return a >= b
-		"+":
-			if numbers: return _number(a + b, line)
-			if a is String and b is String:
-				if a.length() + b.length() > Parse.MAX_TEXT: _fail(line, "Text holds at most %d characters." % Parse.MAX_TEXT)
-				return a + b
-			if a is Array and b is Array:
-				var joined = a + b
-				_check_size(joined, line)
-				return joined
-			_fail(line, "+ joins two numbers, two texts or two lists. Use str(n) to add a number to text.")
-		"-", "*", "/", "%":
-			if not numbers:
-				_fail(line, "%s needs two numbers." % op)
-				return null
-			if op in ["/", "%"] and b == 0:
-				_fail(line, "This divides by zero.")
-				return null
-			match op:
-				"-": return _number(a - b, line)
-				"*": return _number(a * b, line)
-				"/": return _number(float(a) / b, line)
-				"%": return _number(fmod(a, b), line)
-	return null

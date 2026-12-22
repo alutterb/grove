@@ -37,10 +37,14 @@ func world()->Dictionary:
 	var parts = [{"name":"Post","shape":"rod","channel":"trim","start":[0,0,0],"end":[0,1,0],"radius":0.06}]
 	var meshes = {"radio":{"profile":"atelier","kind":"radios"},"pot":{"profile":"urn"},
 		"post":{"profile":"atelier","kind":"assembly","design":{"parts":parts}},
-		"plant":{"profile":"atelier","kind":"plants","collection":"Echo"}}
+		"plant":{"profile":"atelier","kind":"plants","collection":"Echo"},
+		"fern":{"profile":"atelier","kind":"plants","collection":"Echo"}}
 	for id in meshes: w.props[id]={"name":id.capitalize(),"kind":"box","zone":"main","pos":[w.props.size()*3,0],"mesh":meshes[id]}
+	w.props.pot.lod={"near":8.0,"far":24.0}
 	w.actors.ada={"name":"Ada","zone":"main","pos":[0,4],"rig":{"body":"tall","motion":{"clip":"wave"}}}
 	w.actors.ivo={"name":"Ivo","zone":"main","pos":[2,4],"rig":{"body":"compact"}}
+	w.enemies.sentinel={"name":"Sentinel","zone":"main","pos":[-3,0],"mesh":{"profile":"atelier","kind":"radios"}}
+	w.enemies.guard={"name":"Guard","zone":"main","pos":[-6,0],"rig":{"body":"tall","motion":{"clip":"wave"}}}
 	w.dialogue.hello={"text":"Hello.","speaker":"ada","choices":[]}
 	w.zones.main.triangle_limit=1000000
 	return w
@@ -57,10 +61,17 @@ func run():
 	for i in 4: await process_frame
 	var authored = desk.db.world.duplicate(true)
 	var sites = {
-		"asset library":library,"surface view":surfaces,"assets and builds":production,"geometry budgets":geometry,
+		"asset library":library,"surface view":surfaces,"part workshop":part_workshop,
+		"assets and builds":production,"geometry budgets":geometry,"terrain and buildings":terrain_sites,
+		"inspector panels":inspector_panels,"texture atlas":texture_atlas,"world rules":world_rules,
+		"campaign tools":campaign_tools,"world facts":world_facts,"campaign audit":campaign_audit,
+		"routes check":routes_check,"game systems":game_systems,"world partitions":world_partitions,
+		"simulation preview":sim_preview,"floor inspector":floor_inspector,"actor routes":actor_routes,
+		"game checks":game_checks_panel,"continuity board":continuity_panel,"recovery board":recovery_panel,
 		"motion review":motion_review,"zone triangle limit":limits,"generated asset commands":asset_commands,
-		"part and material commands":part_commands,"rig commands":rig_commands,"GLB export":export_assets,
-		"voice study":voice_study,"component preview":component_preview,"Godot zone view":zone_view,"detail specialist":detail
+		"collection seed without slot":collection_seed,"part and material commands":part_commands,
+		"rig commands":rig_commands,"GLB export":export_assets,"voice study":voice_study,
+		"component preview":component_preview,"Godot zone view":zone_view,"detail specialist":detail
 	}
 	for site in sites:
 		errors.seen.clear()
@@ -87,7 +98,7 @@ func library()->bool:
 	desk._asset_library("",0)
 	var board = desk.atelier_board
 	await process_frame
-	var ok = not board.starters and board.rows.map(func(r):return r.id)==["plant","post","radio"] and "Seed 0" in board.palette_label.text
+	var ok = not board.starters and board.rows.map(func(r):return r.id)==["fern","plant","post","radio"] and "Seed 0" in board.palette_label.text
 	board.dismiss()
 	await process_frame
 	return ok
@@ -105,17 +116,124 @@ func surfaces()->bool:
 
 func production()->bool:
 	desk._production()
-	return "4 custom meshes   /   %d triangles"%triangles() in desk.info.get_parsed_text()
+	return "5 custom meshes   /   %d triangles"%triangles() in desk.info.get_parsed_text()
+
+func part_workshop()->bool:
+	desk._asset_library("",0,{"target":"props.post"})
+	var board = desk.atelier_board
+	await process_frame
+	var ok = board != null and board.visible
+	board.dismiss()
+	await process_frame
+	return ok
+
+func terrain_sites()->bool:
+	desk._sites()
+	var text = desk.info.get_parsed_text()
+	return "MESH DETAIL" in text and "Pot" in text and "Switch at 8" in text and "24" in text
+
+func inspector_panels()->bool:
+	for pick in [["props","pot"],["props","radio"],["props","post"],["actors","ada"],["enemies","sentinel"],["enemies","guard"],["zones","main"]]:
+		desk._select(pick[0],pick[1])
+		if desk.info.get_parsed_text().is_empty(): return false
+	return true
+
+func texture_atlas()->bool:
+	desk._textures()
+	return "TEXTURE ATLAS" in desk.heading.text
+
+func world_rules()->bool:
+	desk._rules()
+	return "WORLD RULES" in desk.heading.text
+
+func campaign_tools()->bool:
+	desk._campaign()
+	return "CAMPAIGN" in desk.heading.text
+
+func world_facts()->bool:
+	desk._facts()
+	return "WORLD FACTS" in desk.heading.text
+
+func campaign_audit()->bool:
+	desk._audit()
+	return "CAMPAIGN AUDIT" in desk.heading.text
+
+func routes_check()->bool:
+	desk._test()
+	return "ROUTES" in desk.heading.text
+
+func game_systems()->bool:
+	desk._modules()
+	return "GAME SYSTEMS" in desk.heading.text
+
+func world_partitions()->bool:
+	desk._pages()
+	var ok = "WORLD PARTITIONS" in desk.heading.text
+	desk._inspect()
+	return ok
+
+func sim_preview()->bool:
+	desk._simulate()
+	return "SIMULATION" in desk.heading.text
+
+func floor_inspector()->bool:
+	desk._floors()
+	var board = desk.level_board
+	await process_frame
+	var ok = board != null
+	if board: board.dismiss()
+	await process_frame
+	return ok
+
+func actor_routes()->bool:
+	desk._travel()
+	var board = desk.travel_board
+	await process_frame
+	var ok = board != null
+	if board: board.dismiss()
+	await process_frame
+	return ok
+
+func game_checks_panel()->bool:
+	desk._game_checks()
+	var board = desk.checks_board
+	await process_frame
+	var ok = board != null
+	if board: board.dismiss()
+	await process_frame
+	return ok
+
+func continuity_panel()->bool:
+	desk._continuity("Review continuity.")
+	var board = desk.continuity_board
+	await process_frame
+	var ok = board != null
+	if board: board.dismiss()
+	await process_frame
+	return ok
+
+func recovery_panel()->bool:
+	desk._recovery()
+	var board = desk.get_node_or_null("GroveRecovery")
+	await process_frame
+	var ok = board != null
+	if board: board.dismiss()
+	await process_frame
+	return ok
+
+func collection_seed()->bool:
+	var seeded = edit("Set the seed of the Echo collection to 5.").get("world",{})
+	return not seeded.is_empty() and seeded.props.fern.mesh.seed==5 and seeded.props.plant.mesh.seed==6
 
 func geometry()->bool:
 	desk._geometry()
 	return "%d triangles"%Geometry.report(drawn()).total in desk.info.get_parsed_text() and "Radio" in desk.info.get_parsed_text()
 
 func motion_review()->bool:
-	desk._compare({"ids":["ada","ivo"],"view":"Front"})
+	desk._compare({"ids":["ada","ivo","enemies.guard"],"view":"Front"})
 	var shown = desk.lineup
 	for i in 4: await process_frame
-	var ok = shown.models.size()==2 and shown.find_children("*","Label",true,false).any(func(l):return "Wave" in l.text)
+	var ok = shown.models.size()==3 and shown.find_children("*","Label",true,false).any(func(l):return "Wave" in l.text)
 	shown.dismiss()
 	await process_frame
 	return ok
@@ -124,6 +242,7 @@ func limits()->bool:
 	var w = desk.db.world.duplicate(true)
 	var cost = triangles()
 	for id in w.actors: cost+=Geometry.triangles("actors",w.actors[id],w)
+	for id in w.enemies: cost+=Geometry.triangles("enemies",w.enemies[id],w)
 	w.zones.main.triangle_limit=cost
 	var fits = Limits.full(w)==""
 	w.zones.main.triangle_limit=cost-1
@@ -162,7 +281,7 @@ func export_assets()->bool:
 	var zip = folder+"/assets.zip"
 	var request = Export.parse("Export all assets as GLB with all detail levels.",w)
 	var result = Export.write(w,request,zip)
-	if not check(result.get("instances")==3,"Export every short asset. "+str(result)): return false
+	if not check(result.get("instances")==4,"Export every short asset. "+str(result)): return false
 	var reader = ZIPReader.new()
 	reader.open(zip)
 	var manifest = Store.parse(reader.read_file("manifest.json").get_string_from_utf8())

@@ -96,8 +96,8 @@ static func _health(state, table:String, id:String) -> int:
 	var full = _full(state, table, state.world[table][id])
 	return mini(edit(state, table, id).get("health", full), full)
 
-# fire() has copied every table written here, so an undone event leaves the
-# session as it was. Each entry is replaced, never edited.
+# The runner has copied every table written here, so a script that fails leaves
+# the session as it was. Each entry is replaced, never edited.
 static func _change(r, table:String, id:String, fields:Dictionary) -> void:
 	var key = table + "." + id
 	var state = r._state
@@ -152,7 +152,7 @@ static func _wound(r, id:String, left:int, line:int) -> void:
 	var at = place(state, "enemies", id)
 	var issue = state.progress([["defeat", id]], at[0], at.slice(1), at.slice(1))
 	if issue: r._fail(line, issue)
-	r._queue.append(["defeat", id])
+	r._queue.append(["defeat", source(state, "enemies", id)])
 
 # One record as a session has it: the authored one, or a copy's original, with
 # what scripts changed. A loaded prop of a world of pages has its full record.

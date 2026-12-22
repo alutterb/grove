@@ -75,7 +75,7 @@ Numbers are decimals: `7 / 2` is 3.5 and `int(3.5)` is 3. Lists and dictionaries
 | `say(text)` | A short HUD message |
 | `status(text)` | One HUD line that stays until the script changes it |
 
-`set_hp`, `set_flag`, `add_xp`, `move_to`, `say` and `status` return no value, and neither does a function that reaches its end or a bare `return`. Using such a result, for example in `var x = say("hi")`, stops the game. When a handler takes health to 0 with `set_hp`, the `on fall` handlers run after it finishes. A `set_hp(0)` inside `on fall` does not run `on fall` again.
+`set_hp`, `set_flag`, `add_xp`, `move_to`, `say` and `status` return no value, and neither does a function that reaches its end or a bare `return`. Using such a result, for example in `var x = say("hi")`, stops that script. The rest of the game keeps running. When a handler takes health to 0 with `set_hp`, the `on fall` handlers run after it finishes. A `set_hp(0)` inside `on fall` does not run `on fall` again.
 
 ### Objects, characters and enemies
 
@@ -117,7 +117,7 @@ An enemy keeps fighting from its new place. Other enemies and simulated characte
 
 All of this belongs to one play session. The records in your project never change. Leaving a zone and coming back keeps every change, a save stores them, and a new game starts without them.
 
-When no object, character or enemy has the ID, or no zone does, nothing happens and the handler goes on. Grove records the script, the line and the ID.
+When no object, character or enemy has the ID, or no zone does, nothing happens and the script goes on. Grove shows the script, the line and the ID like any other script error.
 
 ## Limits
 
@@ -127,7 +127,7 @@ Grove parses scripts in model replies, manual edits and loaded worlds. A handler
 - One event may run at most 20,000 steps, and functions call each other at most 16 deep.
 - A list or dictionary holds at most 256 values, counted through nested ones, and nests at most 8 deep. Text holds at most 1,000 characters. Numbers, written or computed, stay between -1,000,000,000,000,000 and 1,000,000,000,000,000.
 
-A script that breaks a limit while running, or makes an error such as reading past the end of a list, stops the game. Grove undoes that event's changes and shows the script, line and reason. Fix the script in Studio and play again.
+A script that breaks a limit while running, or makes an error such as reading past the end of a list, stops only that script. Grove undoes the changes that script made for the event, and the other scripts and the rest of the game keep running. A message shows the script, line and reason, and the pause screen lists every script error. In Studio, select the script to see the error from the last play. Click **Fix with AI** to send it to the model, or edit the script yourself, then play again.
 
 ## Saves and exported games
 

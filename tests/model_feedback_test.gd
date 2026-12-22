@@ -59,6 +59,7 @@ func run():
 	await extra_fields()
 	await director_queue()
 	await corrected_revision()
+	await ignored_feedback()
 	bot.free()
 	print("Model feedback · %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
@@ -137,7 +138,7 @@ func roles():
 		"modeling":[SIGN,{"scale":2}],"level":[{},{"ops":[write]}],"gameplay":[{},{"ops":[ITEM]}],
 		"combat":[enemy,{"hp":42}],"quests":[{},{"ops":[ITEM]}],"animation":[actor,{"patrol":[[1,2],[3,4]]}],
 		"lighting":[{},{"ops":[{"op":"project","value":{"theme":{"mood":"bright"}}}]}],
-		"simulation":[actor,{"speed":2}],"sculpting":[SIGN,{"profile":"urn"}],"surfaces":[SIGN,{"style":"gold"}],
+		"simulation":[actor,{"speed":2}],"sculpting":[SIGN,{"profile":"urn"}],"surfaces":[SIGN,{"pattern":"brass"}],
 		"voices":[actor,{"profile":"warm"}],"acting":[actor,{"mood":"happy"}],"rigging":[actor,{"style":"pilot"}],
 		"progression":[{},{"points":1}],"tactics":[enemy,{"style":"rush"}],
 		"structures":[{},{"commands":["Build a 10 by 8 gallery room named Hall at (0, -8)."]}],
@@ -348,5 +349,34 @@ func corrected_revision():
 	bot.answers=[{"ops":[fern,BAD_SCRIPT]},{"ops":[]}]
 	result=await Draft.extend("Plant",w,{},bot,"",request)
 	check('"name":"Fern"' in bot.prompts[-2] and Store.parse(request.proposal).ops==[fern],"A second Revise uses the preview on screen")
+
+func ignored_feedback():
+	var w=Store.blank()
+	w.props.sign={"name":"Sign","kind":"sign","zone":"main","pos":[1,1]}
+	# Specialist edit with ignored field keeps the edit, reports once, and lets the model leave it.
+	bot.answers=[{"style":"gold"},{}]
+	var review={}
+	var plan=await bot.request("@surfaces Make it gold.",w,SIGN,"auto","",review)
+	check(plan.has("ops") and plan.ops.size()==1 and review.calls==2 and "ignored in play" in bot.prompts[-1],"Report ignored finish once and finish when left alone")
+	# Build with unknown kind, unsupported skill and failing script keeps all authored edits and reports each once.
+	var odd_ops=[
+		{"op":"put","table":"props","id":"shelf","value":{"name":"Shelf","kind":"bookshelf","zone":"main","pos":[2,2]}},
+		{"op":"put","table":"dialogue","id":"hi","value":{"text":"Hi","choices":[{"label":"Lift","requires":{"skills":{"strength":6}}}]}},
+		{"op":"put","table":"scripts","id":"crash","value":{"name":"Crash","source":"var xs = []\non start:\n\tsay(xs[0])"}}
+	]
+	bot.answers=[{"ops":odd_ops},{"ops":[]}]
+	var built=await Draft.prepare("An odd room",bot,"")
+	check(built.has("world") and built.world.props.shelf.kind=="bookshelf" and built.world.dialogue.hi.choices[0].requires.skills.strength==6 and built.world.scripts.has("crash"),"Save odd edits exactly as written")
+	var asked=bot.prompts[-1]
+	check("bookshelf" in asked and "plain cube" in asked and "strength" in asked and "scripts.crash line 3" in asked,"Report ignored cube, skill and script error to the model · "+asked.left(400))
+	check(built.game.replies==2 and not bot.answers,"Model leaving odd items alone still finishes")
+	# Model fixing the reported issues clears them without looping.
+	bot.answers=[{"ops":odd_ops},{"ops":[
+		{"op":"patch","table":"props","id":"shelf","value":{"kind":"box"}},
+		{"op":"patch","table":"dialogue","id":"hi","value":{"choices":[{"label":"Lift","requires":{"skills":{"combat":2}}}]}},
+		{"op":"patch","table":"scripts","id":"crash","value":{"source":"on start:\n\tsay(\"ok\")"}}
+	]}]
+	built=await Draft.prepare("An odd room fixed",bot,"")
+	check(built.has("world") and built.game.replies==2 and not bot.answers and built.world.props.shelf.kind=="box","Model can fix reported items in its follow-up")
 	bot.answers=[{"ops":[ITEM],"next":"More"},{"ops":[FIX]}]
 	check((await Draft.extend("Plant",w,{},bot,"",{})).continued,"A continued change has no Revise")

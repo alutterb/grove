@@ -26,10 +26,14 @@ func follow(key:String,depth:int=5,limit:int=100)->Dictionary:
 	if _issue:return {"error":_issue}
 	var error=_bounds(depth,limit)
 	if error:return {"error":error}
-	var canonical=key.strip_edges().to_lower()
-	if not _nodes.has(canonical):
-		if not _names.has(canonical):return {"error":"Unknown reference. Choose a stable ID such as props.marker, facts.origin or flags.ready."}
-		canonical=_names[canonical]
+	var raw=key.strip_edges()
+	var hit=Graph.match_id(_nodes,raw)
+	if hit.has("ambiguous"):return {"error":"Several records match “%s”. Use the exact record ID."%raw}
+	var canonical=hit.get("id","")
+	if not canonical:
+		var lower=raw.to_lower()
+		if not _names.has(lower):return {"error":"Unknown reference. Choose a stable ID such as props.marker, facts.origin or flags.ready."}
+		canonical=_names[lower]
 		if not canonical:return {"error":"Several records share that name. Use a stable record ID."}
 	var found=_walk([canonical],depth,"current")
 	return _report(canonical,[],found.rows,depth,limit,found.more)
@@ -225,7 +229,7 @@ func _state(w:Dictionary,check):
 		var key="dialogue."+id
 		var line=w.dialogue[id]
 		for i in line.get("variants",[]).size():
-			_conditions(key,line.variants[i].requires,key+".variants[%d].requires"%i,false)
+			_conditions(key,line.variants[i].get("requires",{}),key+".variants[%d].requires"%i,false)
 		for i in line.choices.size():
 			var choice=line.choices[i]
 			var path=key+".choices[%d]"%i

@@ -301,7 +301,8 @@ func _dispatch(before: Dictionary, events: Array, position: Array = []) -> Strin
 		if not error.is_empty():
 			data = before
 			return error
-	return run_scripts(events)
+	run_scripts(events)
+	return ""
 
 ## Goal steps and the residents who witness these events.
 func progress(events: Array, zone: String, pos: Array, position: Array = []) -> String:
@@ -311,13 +312,14 @@ func progress(events: Array, zone: String, pos: Array, position: Array = []) -> 
 		Diplomacy.sync(world,data)
 	return error
 
-## Script handlers for these events. A script error stops the game, so it
-## stays in script_error for the controller to show.
+## Script handlers for these events. A failing script stops only itself;
+## script_error keeps the latest error while other scripts keep running.
 func run_scripts(events: Array, dt: float = 0.0) -> String:
-	if not data.has("scripts") or script_error:
+	if not data.has("scripts") or (script_error and scripts.failed.is_empty()):
 		return script_error
-	script_error = scripts.fire(self, events, dt)
-	return script_error
+	var error = scripts.fire(self, events, dt)
+	if error: script_error = error
+	return error
 
 func talk_to(actor_id: String) -> String:
 	if not world.actors.has(actor_id) or Objects.zone_of(self, "actors", actor_id) != data.zone:
@@ -574,7 +576,7 @@ func _valid_fields(candidate: Dictionary) -> bool:
 		if not (phase is float or phase is int) or not is_finite(phase) or phase < 0 or phase >= COMPONENT_STEP:
 			return false
 	if candidate.has("scripts"):
-		if script_error or not scripts.valid(candidate.scripts): return false
+		if (script_error and scripts.failed.is_empty()) or not scripts.valid(candidate.scripts): return false
 		if not candidate.script_status is String or candidate.script_status.length() > scripts.Parse.MAX_TEXT: return false
 	if candidate.has("build") and not Builds.valid_selection(world,candidate.build):
 		return false
@@ -783,4 +785,9 @@ func load_game(path: String = "user://grove_slot.json") -> String:
 	if result.error.is_empty():
 		data = result.data
 		_save_stamp = maxi(_save_stamp, result.stamp)
+		if not scripts.failed.is_empty():
+			script_error = ""
+			scripts.failed.clear()
+		scripts.reports.clear()
+		scripts.take_errors()
 	return result.error

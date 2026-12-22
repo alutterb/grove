@@ -694,6 +694,10 @@ func menu(kind: String, s, note: String, speaker: String, current: String) -> vo
 		"death":
 			_label("SIGNAL LOST", 16, RED, tracking)
 			_label("You fell in " + zone, 32, PAPER, bold)
+			if not s.scripts.reports.is_empty():
+				_label("SCRIPT ERRORS", 15, RED, tracking)
+				for list in s.scripts.reports.values():
+					for line in list: _label(line, 15, PAPER)
 			if Saves.enabled(w): _button("Named saves and autosaves","slots")
 			_button("[F9]    Load saved game", "load")
 			if FileAccess.file_exists("user://grove_slot.json.bak"):
@@ -702,6 +706,10 @@ func menu(kind: String, s, note: String, speaker: String, current: String) -> vo
 		"pause":
 			_label(zone.to_upper() + "     /     PAUSED", 15, TEAL, tracking)
 			_label(w.title, 33, PAPER, bold)
+			if not s.scripts.reports.is_empty():
+				_label("SCRIPT ERRORS", 15, RED, tracking)
+				for list in s.scripts.reports.values():
+					for line in list: _label(line, 15, PAPER)
 			if d.has("build") and d.build.id!="": _label(builds.summary(s),17,GOLD)
 			if s.data.has("ammo"): _label("R    Reload equipped weapon",16,TEAL)
 			_help(w)
