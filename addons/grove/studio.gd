@@ -775,7 +775,7 @@ func _follow(meta):
 	elif meta=="archive": _sample("sun_archive")
 	elif meta=="arena": _sample("relay_arena")
 	elif meta=="production": _production()
-	elif meta=="lineup": _compare({"ids":[focus.id],"view":"Front"})
+	elif meta=="lineup": _compare({"ids":[focus.id if focus.table=="actors" else focus.table+"."+focus.id],"view":"Front"})
 	elif meta=="geometry": _geometry()
 	elif meta=="performance": _performance({})
 	elif meta=="voice_review": _performance(focus)
@@ -881,7 +881,7 @@ func _inspect():
 			if room and field in ["level","scale","kind"]:continue
 			if obj.has(field):
 				var v = obj[field]
-				if field=="box_size":
+				if field=="box_size" and Graph.Playable.numbers(v,3):
 					_text("Box size (W × H × D)",SOFT,13)
 					_text("%.2f × %.2f × %.2f m"%v,TEXT,13)
 				elif field=="pos":
@@ -2281,20 +2281,26 @@ func _production():
 	_text("Counts custom props. Open Geometry budgets for all models. Export bakes streamed textures and used voice clips.",SOFT,12)
 
 func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
-	if obj.has("mesh"):
-		var spec=obj.mesh
+	var shown=obj
+	if t=="enemies":
+		shown=obj.duplicate(true)
+		Graph.Playable.enemy_art(w,shown)
+	if shown.has("mesh"):
+		var spec=shown.mesh
 		_text("\n"+spec.profile.to_upper()+"   /   "+str(Forge.triangles(spec))+" TRIS",MINT,12)
-		var dims=Forge.size_of(spec)*float(obj.get("scale",1))
+		var dims=Forge.size_of(spec)*float(shown.get("scale",1))
 		_text("%.2f × %.2f × %.2f m"%[dims.x,dims.y,dims.z],TEXT,14)
 		if spec.profile=="atelier":
 			_text(Forge.Atelier.title(spec)+"   /   "+spec.palette.capitalize(),TEXT,14)
-			_text("Seed %d%s"%[int(spec.seed),"    ·    Locked" if spec.locked else ""],SOFT,13)
-			if spec.collection:_text("%s    /    #%d"%[spec.collection,int(spec.slot)],SOFT,13)
+			_text("Seed %d%s"%[int(spec.seed),"    ·    Locked" if spec.get("locked",false) else ""],SOFT,13)
+			if spec.get("collection",""):_text("%s    /    #%d"%[spec.collection,int(spec.get("slot",0))],SOFT,13)
 			if spec.kind=="assembly":
-				_link("Inspect %d named parts"%spec.design.parts.size(),"part_workshop")
+				if t=="props": _link("Inspect %d named parts"%spec.design.parts.size(),"part_workshop")
+				else: _text("%d named parts"%spec.design.parts.size(),SOFT,13)
 			_text("%d material rules    /    %s collision"%[spec.get("surfaces",{}).size(),spec.get("collision",{}).get("mode","box")],SOFT,13)
-			_link("Inspect surfaces and collision","surface_view")
-			_link("Inspect asset library","asset_library")
+			if t=="props":
+				_link("Inspect surfaces and collision","surface_view")
+				_link("Inspect asset library","asset_library")
 		elif spec.profile=="glb":
 			_text(spec.credit,AMBER,13)
 			_text("SHA-256  "+spec.source_sha256.left(16)+"…",SOFT,12)
@@ -2306,9 +2312,9 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 			elif sha!=spec.sha256 and sha!=SceneSync.seen.get(spec.source): _text("The source has edits that are not in the game yet. Grove takes them when you switch to Grove or 3D, save or run.",AMBER,13)
 			elif sha!=spec.sha256: _text("This approved version stays in the game. Grove takes the source's next edit when you switch to Grove or 3D, save or run.",AMBER,13)
 		else: _text("%d sides    %d flutes    %s° twist"%[spec.sides,spec.flutes,str(spec.twist)],SOFT,13)
-	if obj.has("finish"):
-		var spec=obj.finish
-		if w.has("textures"): _link("Inspect texture atlas","texture_atlas")
+	if shown.has("finish"):
+		var spec=shown.finish
+		if t=="props" and w.has("textures"): _link("Inspect texture atlas","texture_atlas")
 		var maps=Finish.maps(spec)
 		_text("\n"+spec.pattern.to_upper()+"   /   "+str(maps.albedo.get_width())+" PX",MINT,12)
 		var sz=clampi(int(info.size.x/5.6),26,52)
@@ -2318,14 +2324,14 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 		_text("\nColor · Normal · Roughness · Metal · AO",SOFT,12)
 		_text("%s    %s×    %s°"%[spec.get("mapping","uv").to_upper(),str(spec.get("tiles",1)),str(spec.get("rotation",0))],TEXT,13)
 		if spec.has("when"): _text("If %s is %s   →   %s"%[spec.when.flag,str(spec.when.value),spec.when.finish.pattern],AMBER,13)
-	if t=="props" and obj.kind not in ["pickup","portal","bridge","building","level"] and not pending:
-		_link("Import GLB on selection...","import")
+	if not pending and _can_attach_scene(t,obj):
+		if t=="props": _link("Import GLB on selection...","import")
 		_link("Use Godot scene on selection...","scene")
-	if obj.has("rig"):
-		var rig=obj.rig
+	if shown.has("rig"):
+		var rig=shown.rig
 		_text("\nRIG   /   "+rig.get("style","traveler").to_upper(),MINT,12)
 		_text(rig.get("body","regular").capitalize()+"   ·   "+rig.get("gait","steady")+" gait",TEXT,13)
-		_text("%d tris   ·   %s detail"%[Geometry.triangles(t,obj,w),rig.get("detail","full")],SOFT,13)
+		_text("%d tris   ·   %s detail"%[Geometry.triangles(t,shown,w),rig.get("detail","full")],SOFT,13)
 		_text("Width %d%%   ·   Legs %d%%"%[roundi(100*rig.get("width",1)),roundi(100*rig.get("leg_ratio",1))],SOFT,13)
 		if rig.has("accessory"): _text(rig.accessory.item.capitalize()+"   ·   "+rig.accessory.socket,SOFT,13)
 		if rig.has("motion"):
@@ -2339,8 +2345,8 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 			_text(clip+"    ",MINT,14,0)
 			info.pop()
 		_text("")
-	if obj.has("expression"):
-		_text("EXPRESSION   /   %s   %d%%"%[obj.expression.mood.to_upper(),roundi(100*obj.expression.get("intensity",1))],AMBER,13)
+	if shown.has("expression") and shown.expression.has("mood"):
+		_text("EXPRESSION   /   %s   %d%%"%[shown.expression.mood.to_upper(),roundi(100*shown.expression.get("intensity",1))],AMBER,13)
 	if (t=="dialogue" and w.actors.get(obj.get("speaker",""),{}).has("rig")) or (t=="actors" and obj.has("rig") and obj.get("dialogue","")):
 		_link("Review performance","voice_review")
 	if obj.has("voice"):
@@ -2397,31 +2403,36 @@ func _choose_glb():
 		if not d.visible: d.queue_free())
 	d.popup_centered_ratio(0.8)
 
+func _can_attach_scene(table:String,obj:Dictionary)->bool:
+	return table in Forge.SceneArt.TABLES and obj.get("kind") not in ["portal","pickup","bridge","building","level"]
+
 func _choose_scene():
 	if pending or busy or request_context: return
-	if focus.get("table")!="props" or db.world.props[focus.id].kind in ["portal","pickup","bridge","building","level"]:
-		_notify("Select a solid prop first. Use + Object to create one.",AMBER)
+	var table=focus.get("table","")
+	var obj=db.world.get(table,{}).get(focus.get("id",""),{})
+	if not _can_attach_scene(table,obj):
+		_notify("Select a solid prop or enemy first. Use + Object to create a prop.",AMBER)
 		return
 	var d=FileDialog.new()
 	d.access=FileDialog.ACCESS_RESOURCES
 	d.filters=PackedStringArray(["*.tscn ; Godot scene"])
 	d.file_mode=FileDialog.FILE_MODE_OPEN_FILE
-	d.title="Show a Godot scene on "+db.world.props[focus.id].name
+	d.title="Show a Godot scene on "+obj.name
 	add_child(d)
-	d.file_selected.connect(_attach_scene.bind(focus.id,db.revision))
+	d.file_selected.connect(_attach_scene.bind(table,focus.id,db.revision))
 	d.visibility_changed.connect(func():
 		if not d.visible: d.queue_free())
 	d.popup_centered_ratio(0.8)
 
-func _attach_scene(path:String,id:String,rev:String):
-	if pending or busy or request_context or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
-		_notify("Selection changed. Select the target prop and try again.",AMBER)
+func _attach_scene(path:String,table:String,id:String,rev:String):
+	if pending or busy or request_context or rev!=db.revision or id!=focus.get("id") or focus.get("table")!=table:
+		_notify("Selection changed. Select the target prop or enemy and try again.",AMBER)
 		return
 	var result=Imported.read_scene(path)
 	if result.has("error"):
 		_failure(result.error)
 		return
-	_propose({"ops":[{"op":"patch","table":"props","id":id,"value":{"mesh":result.mesh}}]})
+	_propose({"ops":[{"op":"patch","table":table,"id":id,"value":{"mesh":result.mesh}}]})
 	if pending: stage.frame_selected()
 
 func _credit_glb(path:String,id:String,rev:String):

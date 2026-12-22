@@ -58,7 +58,7 @@ Add a tree named Willow at (4, 3)
 
 ## What the simulation checks
 
-- Detection and attack reach account for elevation. Configured opponents follow the terrain under their route. The cover search checks reachability and tests physical sight at hover height. A clear view through a window can coexist with a blocked walking path.
+- Detection and attack reach account for elevation. Configured opponents follow the terrain under their route. The cover search checks reachability and tests physical sight at the height of the enemy's center. A clear view through a window can coexist with a blocked walking path.
 - A moving bolt sweeps the segment traversed each tick. A partition or ridge can intercept a fast shot. Blades preserve a precise hit on a visible region before assisting a near miss. The [weapon and tactics settings](TACTICS.md) describe the approximate hit regions, movement rules and limits.
 - A save keeps player position, health, inventory, rounds, remaining enemy health, completed goals, defeats and rewards. Loading rebuilds opponents at their authored starts and clears awareness, projectiles, stun, attack clocks and unfinished reloads. A quickload resumes the persistent outcome, so the next movement or projectile can differ.
 
