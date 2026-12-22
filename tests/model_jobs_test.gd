@@ -1,7 +1,7 @@
 extends SceneTree
 ## Tests Stage 2 part 2 (row 5): concurrent model jobs, out-of-order completion,
 ## fast O(k) clash detection & redo, 2-clash stop with both versions named,
-## per-job cancel & lost connection, rate-limit concurrency step-down, GGUF
+## per-job cancel & lost connection, rate-limit waits, GGUF
 ## serialization, ChatGPT serialized OAuth renew, AI setup setting, and Focused Editor jobs.
 const Studio = preload("res://addons/grove/studio.gd")
 const Store = Studio.Store
@@ -23,7 +23,7 @@ class Gate extends RefCounted:
 # verify peak concurrency, cancel one handle without touching siblings, and
 # release replies in any order!
 class ConcurrentTransport extends "res://addons/grove/model_http.gd":
-	var entries := []   # [{id, url, body, handle, reader, gate, reply, error, status, rate_limited, chunk}]
+	var entries := []   # [{id, url, body, handle, reader, gate, reply, error, status, chunk}]
 	var active := 0
 	var peak := 0
 	var token_calls := 0
@@ -51,7 +51,7 @@ class ConcurrentTransport extends "res://addons/grove/model_http.gd":
 		var entry := {
 			"url": url, "body": body, "handle": handle, "reader": reader,
 			"gate": Gate.new(), "reply": {"ops": []}, "error": "", "status": 200,
-			"retryable": false, "rate_limited": false, "chunk": ""
+			"retryable": false, "chunk": ""
 		}
 		entries.append(entry)
 		if responder.is_valid(): responder.call(entry)
@@ -66,7 +66,6 @@ class ConcurrentTransport extends "res://addons/grove/model_http.gd":
 		if not str(entry.error).is_empty():
 			var err_doc := {"error": str(entry.error)}
 			if entry.retryable: err_doc.retryable = true
-			if entry.rate_limited: err_doc.rate_limited = true
 			var code := int(entry.status) if int(entry.status) != 200 else 502
 			return [HTTPRequest.RESULT_SUCCESS, code, PackedStringArray(), JSON.stringify(err_doc).to_utf8_buffer()]
 		var raw:String = entry.reply if entry.reply is String else JSON.stringify(entry.reply)
@@ -149,6 +148,11 @@ func run():
 	await test_cancel_and_lost_connection()
 	await test_rate_limit_and_gguf_and_chatgpt_renew()
 	await test_focused_concurrent_and_clash()
+	await test_cancel_isolated_by_transport()
+	await test_renewal_survives_exclusive_cancel()
+	await test_review_keeps_other_work()
+	await test_live_preview_leaves_stage()
+	await test_focused_review_create_and_preview()
 	cleanup(folder)
 	print("Model jobs · %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -426,39 +430,36 @@ func test_rate_limit_and_gguf_and_chatgpt_renew():
 	screen.jobs.set_concurrency(3)
 	screen._set_ai("claude", "claude-opus-5-5", "medium", true, false)
 
-	# 1) Provider transient rate limit lowers active_limit calmly instead of failing jobs!
+	# 1) A transient rate limit makes only that job wait; its sibling and the chosen concurrency are untouched.
+	screen.model.advance_wait = Callable()
 	screen._select("props", "lantern")
 	screen.input.text = "Rate limited edit."
 	screen._submit()
-	check(await wait_entries(transport, 1), "Rate-limit test job started")
+	screen._select("props", "crate")
+	screen.input.text = "Sibling edit."
+	screen._submit()
+	check(await wait_entries(transport, 2), "Rate-limit test jobs started")
+	var limited := int(screen.jobs.jobs[0].id)
+	var sibling := int(screen.jobs.jobs[1].id)
 	transport.entries[0].error = "Rate limited"
 	transport.entries[0].status = 502
 	transport.entries[0].retryable = true
-	transport.entries[0].rate_limited = true
 	transport.entries[0].gate.open()
-	check(await wait_entries(transport, 2), "Rate-limited job retried automatically")
-	check(screen.jobs.active_limit == 2 and "lowered to 2" in screen.jobs.rate_limit_note, "Transient rate limit lowered concurrency from 3 to 2 with calm notice")
-	transport.entries[1].reply = {"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"color": "#778899"}}]}
+	for _i in 60:
+		if "Next try" in str(screen.jobs.find(limited).detail): break
+		await process_frame
+	check(screen.jobs.find(limited).status == "running" and strip_text(screen).contains("Rate limited. Next try in"), "Rate-limited job shows its wait reason on its own Jobs line")
+	transport.entries[1].reply = {"ops": [{"op": "patch", "table": "props", "id": "crate", "value": {"color": "#667788"}}]}
 	transport.entries[1].gate.open()
-	for _i in 60:
-		if not screen.pending.is_empty(): break
-		await process_frame
-	check(not screen.pending.is_empty() and screen.pending.world.props.lantern.color == "#778899", "Rate-limited job succeeded after backoff without failing")
-	check(screen.jobs.active_limit == 2, "Rate-limited job completion does not immediately bump active_limit back up")
-	screen._discard()
-
-	# A clean job finishing without a rate limit raises active_limit back up by 1 and clears notice!
-	screen._select("props", "crate")
-	screen.input.text = "Clean edit after limit."
-	screen._submit()
-	check(await wait_entries(transport, 3), "Clean recovery job started")
-	transport.entries[2].reply = {"ops": [{"op": "patch", "table": "props", "id": "crate", "value": {"color": "#667788"}}]}
+	check(await wait_job_status(screen.jobs, sibling, ["ready"]), "Sibling job finishes while the rate-limited job waits")
+	check(transport.entries.size() == 2 and screen.jobs.effective_limit() == 3, "Rate limit leaves the chosen concurrency alone")
+	fake_now[0] += 60000
+	check(await wait_entries(transport, 3), "Rate-limited job retried by itself")
+	transport.entries[2].reply = {"ops": [{"op": "patch", "table": "props", "id": "lantern", "value": {"color": "#778899"}}]}
 	transport.entries[2].gate.open()
-	for _i in 60:
-		if not screen.pending.is_empty(): break
-		await process_frame
-	check(screen.jobs.active_limit == 3 and screen.jobs.rate_limit_note.is_empty(), "Clean job completion recovers active_limit 2 -> 3 and clears strip note")
-	screen._discard()
+	check(await wait_job_status(screen.jobs, limited, ["ready"]), "Rate-limited job succeeded after its wait")
+	screen._discard_job(limited)
+	screen._discard_job(sibling)
 
 	# 2) Local GGUF caps active in-flight calls to 1 and queues extras cleanly!
 	screen.jobs.set_concurrency(3)
@@ -660,4 +661,285 @@ func test_focused_concurrent_and_clash():
 	s._history(true)
 	check(s.db.world.props.lantern.color == "#aaaaaa" and not s.jobs.find(sid1).clash_versions.is_empty(), "Undo rechecked Ready job and surfaced 2nd clash with both versions")
 	s.free()
+	await process_frame
+
+func strip_text(host) -> String:
+	var out := PackedStringArray()
+	for node in host.jobs_box.find_children("*", "Label", true, false): out.append(node.text)
+	return "\n".join(out)
+
+func open_screen(tag:String, w:Dictionary, pictures:=false) -> Array:
+	var path := folder.path_join(tag + ".json")
+	Store.export_world(w, path)
+	var transport := ConcurrentTransport.new()
+	var screen := Studio.new()
+	screen.db = Store.new(path)
+	screen.model._transport = transport
+	root.add_child(screen)
+	await process_frame
+	screen.jobs.prefs_path = folder.path_join(tag + ".cfg")
+	screen.jobs.set_concurrency(3)
+	screen._set_ai("claude", "claude-opus-5-5", "medium", true, pictures)
+	screen.model.visual_review = pictures
+	if pictures:
+		screen.model.eyes_capture = func(_w:Dictionary, shots:Array) -> Dictionary:
+			return {"images": shots.map(func(s): return {"mime_type": "image/jpeg", "data": "AQIDBA==", "width": s.width, "height": s.height}), "errors": []}
+	return [screen, transport]
+
+func submit(host, text:String) -> int:
+	host.input.text = text
+	host._submit()
+	return int(host.jobs.jobs[-1].id)
+
+func answer(entry:Dictionary, table:String, id:String, value:Dictionary, op:="patch"):
+	entry.reply = {"ops": [{"op": op, "table": table, "id": id, "value": value}]}
+	entry.gate.open()
+
+class Lines extends RefCounted:
+	var seen := []
+	func line(value:String): seen.append(value)
+
+# The real transport against a loopback server: cancelling the exclusive request
+# must leave a running job, and every later job, connected.
+func test_cancel_isolated_by_transport():
+	var server := TCPServer.new()
+	server.listen(0, "127.0.0.1")
+	var url := "http://127.0.0.1:%d/plan" % server.get_local_port()
+	var http = preload("res://addons/grove/model_http.gd").new()
+	var node := Node.new()
+	root.add_child(node)
+	var replies := {}
+	var start := func(name:String, handle:Dictionary, stream:bool):
+		http._next_handle = handle
+		replies[name] = await http.request(node, url, PackedStringArray(), "{}", 10, -1, Lines.new() if stream else null)
+	var peers := []
+	var accept := func(count:int):
+		for _i in 300:
+			if server.is_connection_available(): peers.append(server.take_connection())
+			if peers.size() >= count: break
+			await process_frame
+		for _i in 5: await process_frame
+	var respond := func():
+		for peer in peers:
+			peer.poll()
+			if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+				peer.put_data("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n{}\n".to_utf8_buffer())
+	for stream in [true, false]:
+		replies.clear()
+		peers.clear()
+		var job:Dictionary = ModelJobs.make_call()
+		start.call("job", job.http_handle, stream)
+		start.call("exclusive", {}, stream)
+		await accept.call(2)
+		check(peers.size() == 2 and replies.is_empty(), "Exclusive request and job both connected")
+		http.cancel_request()
+		for _i in 5: await process_frame
+		check(replies.has("exclusive") and replies.exclusive[0] == HTTPRequest.RESULT_CONNECTION_ERROR, "Cancel ends the exclusive request")
+		check(not replies.has("job") and not job.http_handle.cancelled, "Cancel leaves the running job connected")
+		start.call("later", ModelJobs.make_call().http_handle, stream)
+		await accept.call(3)
+		respond.call()
+		for _i in 300:
+			if replies.size() == 3: break
+			await process_frame
+		for name in ["job", "later"]:
+			check(replies.has(name) and replies[name][0] == HTTPRequest.RESULT_SUCCESS and replies[name][1] == 200, "The %s request completes after an exclusive cancel" % name)
+	server.stop()
+	node.free()
+
+func test_renewal_survives_exclusive_cancel():
+	var opened:Array = await open_screen("renewal", make_world())
+	var screen = opened[0]
+	var transport:ConcurrentTransport = opened[1]
+	var plan = screen.model.plan_account
+	plan._transport = transport
+	plan.identity = "test"
+	plan._client = "test"
+	plan._access = "old-access"
+	plan._refresh = "rot-refresh"
+	plan._scope = P.SCOPES
+	plan._until = 0
+	plan.selected = "gpt-6.3-astra"
+	plan.catalog = [{"slug": "gpt-6.3-astra"}]
+	plan.enabled = true
+	screen.model.cancelled = false
+	var exclusive := []
+	var ask := func(): exclusive.append(await plan.ask(screen.model, "system", "exclusive"))
+	ask.call()
+	screen._select("props", "lantern")
+	var id := submit(screen, "Paint lantern jade.")
+	screen.model.cancel_request()
+	check(await wait_entries(transport, 1), "Job reaches ChatGPT after the exclusive request is cancelled during renewal")
+	for _i in 5: await process_frame
+	check(transport.token_calls == 1 and transport.entries.size() == 1 and exclusive.size() == 1 and exclusive[0].has("error"), "Cancelled exclusive request never sends its prompt")
+	answer(transport.entries[0], "props", "lantern", {"color": "#00aa77"})
+	check(not screen.jobs.find(id).is_empty() and await wait_job_status(screen.jobs, id, ["ready"]), "Job finishes after the shared renewal")
+	plan.enabled = false
+	screen.free()
+	await process_frame
+
+func test_review_keeps_other_work():
+	var opened:Array = await open_screen("revision", make_world())
+	var screen = opened[0]
+	var transport:ConcurrentTransport = opened[1]
+	screen._select("props", "lantern")
+	var a := submit(screen, "Paint lantern red.")
+	screen._select("props", "crate")
+	var b := submit(screen, "Paint crate blue.")
+	check(await wait_entries(transport, 2), "Jobs A and B in flight")
+	answer(transport.entries[0], "props", "lantern", {"color": "#cc0000"})
+	answer(transport.entries[1], "props", "crate", {"color": "#0000cc"})
+	check(await wait_job_status(screen.jobs, a, ["ready"]) and await wait_job_status(screen.jobs, b, ["ready"]), "Jobs A and B Ready")
+	screen._open_job_review(screen.jobs.find(a))
+	screen._model_preview(screen.pending.model_request.merged({"note": "Darker."}, true))
+	var a2 := int(screen.jobs.jobs[-1].id)
+	check(a2 != b and await wait_entries(transport, 3), "Revision A2 in flight")
+	check(screen.jobs.find(a2).target == {"table": "props", "id": "lantern"}, "Revision keeps the record its source job edited")
+	screen._open_job_review(screen.jobs.find(b))
+	answer(transport.entries[2], "props", "lantern", {"color": "#880000"})
+	check(await wait_job_status(screen.jobs, a2, ["ready"]), "A2 waits while B is under review")
+	screen._open_job_review(screen.jobs.find(a2))
+	check(screen.pending.world.props.lantern.color == "#880000" and screen.jobs.find(a).is_empty(), "Opening A2 replaces the A it revised")
+	check(screen.jobs.find(b).get("status", "") == "ready", "Opening A2 keeps unapplied job B")
+	screen._accept()
+	screen._propose({"ops": [{"op": "patch", "table": "actors", "id": "mara", "value": {"role": "Pilot"}}]})
+	var open_preview = screen.pending
+	screen._open_job_review(screen.jobs.find(b))
+	check(is_same(screen.pending, open_preview) and screen.jobs.find(b).status == "ready", "Review keeps a preview that no job owns")
+	screen._accept()
+	screen._open_job_review(screen.jobs.find(b))
+	screen._accept()
+	check(screen.db.world.props.lantern.color == "#880000" and screen.db.world.props.crate.color == "#0000cc" and screen.db.world.actors.mara.role == "Pilot", "All three results applied")
+	screen.free()
+	await process_frame
+
+func test_live_preview_leaves_stage():
+	var opened:Array = await open_screen("stage", make_world(), true)
+	var screen = opened[0]
+	var transport:ConcurrentTransport = opened[1]
+	for ending in ["ready", "failed", "stopped"]:
+		transport.entries.clear()
+		screen._select("props", "lantern")
+		var id := submit(screen, "Paint lantern %s." % ending)
+		screen.input.text = "Next prompt"
+		check(await wait_entries(transport, 1), "Picture job in flight")
+		answer(transport.entries[0], "props", "lantern", {"color": "#ff00ff"})
+		check(await wait_entries(transport, 2), "Preview pictures sent")
+		check(screen.stage.preview_world.props.lantern.color == "#ff00ff", "Watched job shows its draft on the stage")
+		if ending == "stopped": screen._stop_job(id)
+		elif ending == "failed":
+			var saved := FileAccess.get_file_as_string(screen.db.path)
+			var f := FileAccess.open(screen.db.path, FileAccess.WRITE)
+			f.store_string(saved + "\n")
+			f.close()
+			transport.entries[1].gate.open()
+			await wait_job_status(screen.jobs, id, ["failed", "removed"])
+			f = FileAccess.open(screen.db.path, FileAccess.WRITE)
+			f.store_string(saved)
+			f.close()
+		else: transport.entries[1].gate.open()
+		check(await wait_job_status(screen.jobs, id, ["ready", "failed", "removed"]), "Picture job ends (%s)" % ending)
+		check(screen.pending.is_empty() and is_same(screen.stage.preview_world, screen.db.world), "Stage returns to the saved world (%s)" % ending)
+		if not screen.jobs.find(id).is_empty(): screen._discard_job(id)
+	screen._transform_object("props", "lantern", {"color": "#121212"})
+	check(screen.db.world.props.lantern.color == "#121212", "Hand edits work after the job ends")
+	transport.entries.clear()
+	var id := submit(screen, "Paint lantern while I browse.")
+	check(await wait_entries(transport, 1), "Browsing job in flight")
+	screen._select("props", "crate")
+	answer(transport.entries[0], "props", "lantern", {"color": "#00ffff"})
+	check(await wait_entries(transport, 2), "Browsing job sent pictures")
+	check(screen.stage.zone == "harbor" and is_same(screen.stage.preview_world, screen.db.world), "Job preview does not pull the person away from another object")
+	transport.entries[1].gate.open()
+	for _i in 60:
+		if not screen.jobs.has_active(): break
+		await process_frame
+	check(not screen.jobs.find(id).is_empty(), "Browsing job result kept")
+	screen.free()
+	await process_frame
+
+func test_focused_review_create_and_preview():
+	var w := make_world()
+	w.partition = {"size": 16, "cache": 4, "page_kib": 64, "prefetch": 0}
+	var opened:Array = await open_screen("focus_review", w)
+	var screen = opened[0]
+	var transport:ConcurrentTransport = opened[1]
+	screen._file_command(33)
+	await process_frame
+	var f = screen.focused
+	if not check(f != null, "Entered focused editor for review test"):
+		screen.free()
+		return
+	f.jobs.set_concurrency(3)
+
+	# Creating a record never clashes with an edit applied elsewhere.
+	f._choose("props.lantern")
+	var made := submit(f, "Add a stool beside it.")
+	f._choose("actors.mara")
+	var other := submit(f, "Make Mara a pilot.")
+	check(await wait_entries(transport, 2), "Focused create and edit in flight")
+	answer(transport.entries[1], "actors", "mara", {"role": "Pilot"})
+	check(await wait_job_status(f.jobs, other, ["ready"]), "Focused edit Ready first")
+	f._open_job_review(f.jobs.find(other))
+	await f._accept()
+	f.input.text = "Typing"
+	answer(transport.entries[0], "props", "stool", {"name": "Stool", "zone": "main", "kind": "box", "pos": [3, 3]}, "put")
+	check(await wait_job_status(f.jobs, made, ["ready"]), "Focused create Ready")
+	check(transport.entries.size() == 2 and f.jobs.find(made).clash_redos == 0, "Creating a record is not reported as a clash")
+
+	# A box added by hand has no job, so Review must not replace it.
+	f._create()
+	var box = f.session.pending
+	f._open_job_review(f.jobs.find(made))
+	check(not box.is_empty() and is_same(f.session.pending, box) and f.jobs.find(made).status == "ready", "Focused Review keeps a + Object preview")
+	f._discard()
+	f._open_job_review(f.jobs.find(made))
+	await f._accept()
+	check(f.lens.world.props.has("stool"), "Focused create applied")
+
+	# Opening a revision keeps an unrelated Ready job.
+	transport.entries.clear()
+	f._choose("props.lantern")
+	var a := submit(f, "Paint lantern red.")
+	f._choose("props.crate")
+	var b := submit(f, "Paint crate blue.")
+	check(await wait_entries(transport, 2), "Focused A and B in flight")
+	answer(transport.entries[0], "props", "lantern", {"color": "#cc0000"})
+	answer(transport.entries[1], "props", "crate", {"color": "#0000cc"})
+	check(await wait_job_status(f.jobs, a, ["ready"]) and await wait_job_status(f.jobs, b, ["ready"]), "Focused A and B Ready")
+	f._open_job_review(f.jobs.find(a))
+	var request:Dictionary = f.session.pending.model_request.merged({"note": "Darker."}, true)
+	f._run(request.text, 1, request)
+	var a2 := int(f.jobs.jobs[-1].id)
+	check(a2 != b and await wait_entries(transport, 3), "Focused revision in flight")
+	f._open_job_review(f.jobs.find(b))
+	answer(transport.entries[2], "props", "lantern", {"color": "#880000"})
+	check(await wait_job_status(f.jobs, a2, ["ready"]), "Focused revision waits")
+	f._open_job_review(f.jobs.find(a2))
+	check(f.jobs.find(a).is_empty() and f.jobs.find(b).get("status", "") == "ready", "Focused revision replaces only the job it revised")
+	f._discard()
+	f._discard_job(b)
+
+	# Live previews stay off other views and leave the stage when the job ends.
+	screen._set_ai("claude", "claude-opus-5-5", "medium", true, true)
+	screen.model.visual_review = true
+	screen.model.eyes_capture = func(_w:Dictionary, shots:Array) -> Dictionary:
+		return {"images": shots.map(func(s): return {"mime_type": "image/jpeg", "data": "AQIDBA==", "width": s.width, "height": s.height}), "errors": []}
+	for view in [2, 1]:
+		transport.entries.clear()
+		f.input.text = ""
+		f._choose("props.lantern")
+		f._view(view)
+		var id := submit(f, "Paint lantern pink.")
+		f.input.text = "Next prompt"
+		check(await wait_entries(transport, 1), "Focused picture job in flight")
+		answer(transport.entries[0], "props", "lantern", {"color": "#ff00ff"})
+		check(await wait_entries(transport, 2), "Focused preview pictures sent")
+		check(f.tab == view, "Focused preview keeps the open view")
+		check((f.stage.preview_world.props.lantern.color == "#ff00ff") == (view == 2), "Focused draft shows only in the 3D view")
+		transport.entries[1].gate.open()
+		check(await wait_job_status(f.jobs, id, ["ready"]), "Focused picture job Ready")
+		check(f.stage.preview_world.props.lantern.color != "#ff00ff", "Focused stage returns to the saved record")
+		f._discard_job(id)
+	screen.free()
 	await process_frame

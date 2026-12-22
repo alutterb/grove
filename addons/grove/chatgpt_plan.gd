@@ -87,7 +87,7 @@ static func problem(status:int)->Dictionary:
 static func _rate_limit(body:String="")->Dictionary:
 	var used_up=RegEx.create_from_string("(?i)insufficient_quota|usage_not_included|usage[ _]limit|plan[ _]limit|per[ _-]?day|daily")
 	if used_up.search(body):return problem(429)
-	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429,"rate_limited":true})
+	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429})
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var call_ctx := _next_call
@@ -234,7 +234,7 @@ func _renew(node,call_ctx:Dictionary={})->Dictionary:
 	if not allowed():return problem(403)
 	if _until>int(Time.get_unix_time_from_system())+30:return {}
 	if not _refresh:return problem(401)
-	if not call_ctx.is_empty(): _renew_waiters.append(call_ctx)
+	_renew_waiters.append(call_ctx)
 	if _renewing:
 		var shared = await _renew_done
 		_renew_waiters.erase(call_ctx)
@@ -272,12 +272,17 @@ func test_connection(node)->Dictionary:
 	return result
 
 func cancel_request():
-	if _working:_transport.cancel_request()
+	if not _working:return
+	_transport.cancel_request()
+	_leave_renewal({})
 
 func cancel_call(call_ctx:Dictionary):
 	var handle:Dictionary = call_ctx.get("http_handle",{})
 	if not handle.is_empty() and _transport.has_method("cancel_handle"):
 		_transport.cancel_handle(handle)
+	_leave_renewal(call_ctx)
+
+func _leave_renewal(call_ctx:Dictionary):
 	if _renewing and _renew_waiters.has(call_ctx):
 		_renew_waiters.erase(call_ctx)
 		if _renew_waiters.is_empty() and not _renew_call.is_empty():
@@ -293,7 +298,7 @@ func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary
 	if not selected or not catalog.any(func(r):return r.slug==selected):return {"error":"Choose an available ChatGPT model in AI setup."}
 	_active_asks += 1
 	var result=await _renew(node,call_ctx)
-	if call_ctx.get("cancelled",false):
+	if Feedback._cancelled(node,call_ctx):
 		_active_asks = maxi(0, _active_asks - 1)
 		return {"error":"Cancelled."}
 	if not result.has("error"):

@@ -3,7 +3,6 @@ extends RefCounted
 ## Provider requests. Keep HTTPRequest's result format for HTTP diagnostics.
 ## Only inference with a reader needs incremental access to the response body.
 
-var _buffered:HTTPRequest
 var _cancelled=false
 var _inflight := []
 var _next_handle := {}
@@ -20,10 +19,7 @@ func cancel_handle(handle:Dictionary):
 func cancel_request():
 	_cancelled=true
 	for handle in _inflight.duplicate():
-		cancel_handle(handle)
-	if is_instance_valid(_buffered):
-		_buffered.cancel_request()
-		_buffered.request_completed.emit(HTTPRequest.RESULT_CONNECTION_ERROR,0,PackedStringArray(),PackedByteArray())
+		if handle.get("shared",false): cancel_handle(handle)
 
 func request(node:Node, url:String, headers:PackedStringArray, payload:String, timeout:int, limit:int, reader=null) -> Array:
 	var handle := _next_handle
@@ -49,10 +45,8 @@ func request(node:Node, url:String, headers:PackedStringArray, payload:String, t
 			_inflight.erase(handle)
 			return [HTTPRequest.RESULT_CONNECTION_ERROR]
 		handle.buffered = client
-		if handle.get("shared",false): _buffered = client
 		reply = await client.request_completed
 		handle.buffered = null
-		if _buffered == client: _buffered = null
 		client.queue_free()
 	_inflight.erase(handle)
 	return reply
@@ -87,7 +81,7 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 	var pending := PackedByteArray()
 	var received := 0
 	while is_instance_valid(node) and node.is_inside_tree():
-		if handle.get("cancelled",false) or (_cancelled and handle.get("shared",true)):
+		if handle.get("cancelled",false) or (_cancelled and handle.get("shared",false)):
 			client.close()
 			return failure
 		if timeout>0 and Time.get_ticks_msec()-started>=timeout*1000: return [HTTPRequest.RESULT_TIMEOUT,status]

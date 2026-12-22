@@ -473,8 +473,7 @@ class LocalReply:
 		var row:Dictionary = doc.data
 		if row.has("error"):
 			var err = str(row.error).left(300)
-			var extra := {"rate_limited":true} if row.get("rate_limited")==true else {}
-			_result = Store.retry_issue(err,extra) if row.get("retryable")==true else {"error":err}
+			_result = Store.retry_issue(err) if row.get("retryable")==true else {"error":err}
 			if row.has("partial") or (_parts and row.get("refused")!=true):
 				_result.partial = row.partial if row.get("partial") else "".join(_parts)
 			return
@@ -547,15 +546,13 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
 	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"):
 		var err = str(doc.data.error).left(300)
-		var extra := {"rate_limited":true} if doc.data.get("rate_limited")==true else {}
-		var out = Store.retry_issue(err,extra) if doc.data.get("retryable")==true else {"error":err}
+		var out = Store.retry_issue(err) if doc.data.get("retryable")==true else {"error":err}
 		out.partial = doc.data.partial
 		return out
 	if res[1] != 200 or doc.data.has("error"):
 		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
 		var transient = (doc.data.get("retryable")==true) if url.begins_with(BRIDGE) else Feedback.is_transient_error(res[1])
-		var extra := {"rate_limited":true} if doc.data.get("rate_limited")==true else {}
-		return Store.retry_issue(err,extra) if transient else {"error":err}
+		return Store.retry_issue(err) if transient else {"error":err}
 	return doc.data
 
 static func _installed(catalog:Dictionary,model:String) -> String:
@@ -589,7 +586,7 @@ static func _ollama_user_message(query:String,images:Array) -> Dictionary:
 		text += "\n\nAttached pictures (in order):\n" + "\n".join(captions)
 	return {"role":"user","content":text,"images":raw_images}
 
-func vision_capability(cfg:Dictionary,model_override:String) -> Dictionary:
+func vision_capability(cfg:Dictionary,model_override:String,call_ctx:Dictionary={}) -> Dictionary:
 	var model = model_override.strip_edges()
 	var bridge = cfg.provider == "gguf" if model.is_empty() else model.to_lower().ends_with(".gguf")
 	if model.is_empty(): model = cfg.model.strip_edges()
@@ -601,6 +598,7 @@ func vision_capability(cfg:Dictionary,model_override:String) -> Dictionary:
 		return {"supported":true,"reason":""}
 	if bridge:
 		return {"supported":false,"reason":"Local GGUF models do not accept pictures."}
+	_next_http_call = call_ctx
 	var catalog = await _http(OLLAMA+"/api/tags")
 	if catalog.has("error"):
 		return {"supported":false,"reason":str(catalog.error)}
@@ -608,7 +606,9 @@ func vision_capability(cfg:Dictionary,model_override:String) -> Dictionary:
 	if model.is_empty():
 		return {"supported":false,"reason":"Select an installed local Ollama model."}
 	if not _ollama_vision_cache.has(model):
+		_next_http_call = call_ctx
 		var show = await _http(OLLAMA+"/api/show",{"model":model})
+		if show.has("error"): return {"supported":false,"reason":str(show.error)}
 		var caps = show.get("capabilities")
 		_ollama_vision_cache[model] = caps is Array and "vision" in caps
 	if _ollama_vision_cache[model]:
@@ -651,6 +651,7 @@ func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Arra
 		if not images.is_empty(): return {"error":"Local GGUF models do not accept pictures."}
 		_next_http_call = call_ctx
 		return await _http(BRIDGE+"/api/plan",{"model":model,"prompt":query,"system":system,"stream":want_stream})
+	_next_http_call = call_ctx
 	var catalog = await _http(OLLAMA+"/api/tags")
 	if catalog.has("error"): return catalog
 	model = _installed(catalog,model)

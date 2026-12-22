@@ -189,7 +189,6 @@ test('hosted bridge marks only transient errors as retryable', {timeout:5000}, a
   t.after(() => { bridge.close(); bridge.closeAllConnections() })
   const base = 'http://127.0.0.1:' + bridge.address().port
   const headers = {'x-grove-client':'editor', 'content-type':'application/json'}
-  const rateLimitedKinds = new Set(['rate-limit', 'gemini-per-minute', 'stream-rate-limit'])
   for (const [kind, err, retryable] of cases) {
     const res = await fetch(base + '/api/claude/plan', {
       method:'POST', headers, body:JSON.stringify({model:'claude-opus-5-5', prompt:kind, system:'Writing'})
@@ -198,7 +197,6 @@ test('hosted bridge marks only transient errors as retryable', {timeout:5000}, a
     const body = await res.json()
     assert.equal(body.error, err.message, kind)
     assert.equal(Boolean(body.retryable), retryable, kind)
-    assert.equal(Boolean(body.rate_limited), rateLimitedKinds.has(kind), kind)
     assert.equal(Boolean(body.refused), kind === 'refusal', kind)
   }
 })

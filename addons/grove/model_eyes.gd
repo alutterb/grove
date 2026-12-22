@@ -667,7 +667,7 @@ func _check_ready(cfg:Dictionary) -> bool:
 	if not model or not model.get("visual_review") or not has_cap or not vision_ok: return false
 	if not vision_checked:
 		vision_checked = true
-		var cap:Dictionary = await model.vision_capability(cfg, model_id)
+		var cap:Dictionary = await model.vision_capability(cfg, model_id, call_ctx)
 		if not cap.get("supported", false):
 			vision_ok = false
 			note = "%s Continuing without preview pictures." % str(cap.get("reason", "The selected model does not accept pictures."))

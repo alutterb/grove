@@ -22,11 +22,6 @@ static func _emit_waiting(model,message:String,seconds:int,call_ctx:Dictionary={
 	if fn.is_valid(): fn.call(message,seconds)
 	elif model and model.has_signal("waiting"): model.waiting.emit(message,seconds)
 
-static func _note_rate_limit(reply:Dictionary,call_ctx:Dictionary={}) -> void:
-	if reply.get("rate_limited",false) != true: return
-	var fn:Callable = call_ctx.get("on_rate_limit",Callable())
-	if fn.is_valid(): fn.call(str(reply.get("error","")))
-
 static func feedback(model,problems:Array,kept:Array,notes:Array,call_ctx:Dictionary={}) -> String:
 	var messages = []
 	for issue in problems:
@@ -159,7 +154,6 @@ static func single(model,cfg:Dictionary,id:String,query:String,compile:Callable,
 			break
 		if reply.has("error") and not reply.has("partial"):
 			if Store.is_retryable(reply):
-				_note_rate_limit(reply,call_ctx)
 				streak += 1
 				var why = str(reply.error)
 				if why not in notes: notes.append(why)
@@ -302,7 +296,6 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 		if asked: reply = asked
 		if reply.has("error") and not reply.has("partial"):
 			if not _cancelled(model,call_ctx) and Store.is_retryable(reply):
-				_note_rate_limit(reply,call_ctx)
 				streak += 1
 				var why = str(reply.error)
 				if why not in notes: notes.append(why)

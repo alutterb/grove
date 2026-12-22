@@ -1,6 +1,6 @@
 @tool
 extends RefCounted
-## Concurrent model job queue, O(k) clash detection, rate-limit step-down,
+## Concurrent model job queue, O(k) clash detection,
 ## and plain Jobs strip UI shared by Studio and Focused Editor.
 const Store = preload("res://addons/grove/workspace.gd")
 const RoomGroup = preload("res://addons/grove/room_group.gd")
@@ -17,8 +17,6 @@ class DoneSignal extends RefCounted:
 
 var prefs_path := PREFS
 var max_concurrent := DEFAULT_CONCURRENCY
-var active_limit := DEFAULT_CONCURRENCY
-var rate_limit_note := ""
 var jobs:Array = []
 var watched_id := 0
 var _next_id := 1
@@ -53,7 +51,7 @@ func dispose() -> void:
 	_runner = Callable()
 	_provider_fn = Callable()
 
-static func make_call(on_delta:=Callable(), on_thinking:=Callable(), on_correction:=Callable(), on_waiting:=Callable(), on_visual:=Callable(), on_rate_limit:=Callable()) -> Dictionary:
+static func make_call(on_delta:=Callable(), on_thinking:=Callable(), on_correction:=Callable(), on_waiting:=Callable(), on_visual:=Callable()) -> Dictionary:
 	return {
 		"cancelled": false,
 		"http_handle": {"cancelled": false, "buffered": null},
@@ -61,8 +59,7 @@ static func make_call(on_delta:=Callable(), on_thinking:=Callable(), on_correcti
 		"on_thinking": on_thinking,
 		"on_correction": on_correction,
 		"on_waiting": on_waiting,
-		"on_visual": on_visual,
-		"on_rate_limit": on_rate_limit
+		"on_visual": on_visual
 	}
 
 # ---- Fast O(k) clash detection ----
@@ -168,6 +165,7 @@ static func find_focused_clash(ops:Array, base_record, lens) -> Array:
 	var table := str(first.get("table", ""))
 	var id := str(first.get("id", ""))
 	if table.is_empty() or id.is_empty(): return []
+	var before = null if first.get("op") == "put" else base_record
 	var now = null
 	if table == "props":
 		if lens.world.get("props", {}).has(id):
@@ -175,14 +173,14 @@ static func find_focused_clash(ops:Array, base_record, lens) -> Array:
 			if not fetched.has("error"): now = fetched.record
 	else:
 		now = lens.world.get(table, {}).get(id)
-	if now == base_record: return []
+	if now == before: return []
 	var key := table + "." + id
 	return [{
 		"key": key,
 		"table": table,
 		"id": id,
-		"fields": Array(_diff_fields(base_record, now)),
-		"before": base_record,
+		"fields": Array(_diff_fields(before, now)),
+		"before": before,
 		"saved": now,
 		"proposed": _proposed_for_key(ops, key)
 	}]
@@ -242,13 +240,9 @@ func setup(runner:Callable, provider_fn:Callable, path:String=PREFS) -> void:
 
 func reload_prefs() -> void:
 	max_concurrent = load_concurrency(prefs_path)
-	active_limit = max_concurrent
-	rate_limit_note = ""
 
 func set_concurrency(count:int) -> String:
 	max_concurrent = maxi(1, count)
-	active_limit = max_concurrent
-	rate_limit_note = ""
 	var err := save_concurrency(max_concurrent, prefs_path)
 	pump()
 	changed.emit()
@@ -259,28 +253,7 @@ func effective_limit() -> int:
 		var info = _provider_fn.call()
 		if info is Array and info.size() >= 2 and is_gguf(str(info[0]), str(info[1])):
 			return 1
-	return maxi(1, mini(max_concurrent, active_limit))
-
-func note_rate_limit(_reason:String="") -> void:
-	if active_limit > 1:
-		active_limit -= 1
-		rate_limit_note = "Rate limited by provider — lowered to %d at once for now." % active_limit
-	else:
-		rate_limit_note = "Rate limited by provider — running 1 at a time and waiting to retry."
-	changed.emit()
-
-func note_success() -> void:
-	if active_limit < max_concurrent:
-		active_limit = mini(max_concurrent, active_limit + 1)
-		if active_limit >= max_concurrent:
-			rate_limit_note = ""
-		else:
-			rate_limit_note = "Rate limited by provider — stepped back up to %d at once." % active_limit
-		pump()
-		changed.emit()
-	elif not rate_limit_note.is_empty():
-		rate_limit_note = ""
-		changed.emit()
+	return max_concurrent
 
 func find(id:int) -> Dictionary:
 	for job in jobs:
@@ -336,6 +309,8 @@ func enqueue(spec:Dictionary, live_reply:RichTextLabel=null) -> Dictionary:
 		"prompt": str(spec.get("prompt", "")),
 		"label": str(spec.get("label", make_label(str(spec.get("prompt", ""))))),
 		"target": spec.get("target", {}),
+		"zone": str(spec.get("zone", "")),
+		"staged": {},
 		"selected_ref": str(spec.get("selected_ref", "")),
 		"role": str(spec.get("role", "auto")),
 		"request": spec.get("request", {"text": str(spec.get("prompt", ""))}),
@@ -358,10 +333,10 @@ func enqueue(spec:Dictionary, live_reply:RichTextLabel=null) -> Dictionary:
 		"clash_notes": [],
 		"clash_versions": [],
 		"clash_error": "",
-		"saw_rate_limit": false,
 		"error": "",
 		"empty_finish": false,
 		"revising": bool(spec.get("revising", false)),
+		"revises": int(spec.get("revises", 0)),
 		"previous_pending": spec.get("previous_pending", {}),
 		"live": live,
 		"call_ctx": {},
@@ -398,7 +373,6 @@ func requeue_clash(job:Dictionary, clashes:Array, current_world:Dictionary, curr
 	if not job.revising and job.request is Dictionary: job.request.erase("proposal")
 	job.clash_versions = []
 	job.clash_error = ""
-	job.saw_rate_limit = false
 	job.error = ""
 	job.status = "queued"
 	job.detail = "Clash on %s — redoing" % label
@@ -423,7 +397,6 @@ func retry_failed(id:int, current_world:Dictionary, current_revision:String, cur
 	job.clash_prompt = ""
 	job.clash_versions = []
 	job.clash_error = ""
-	job.saw_rate_limit = false
 	job.status = "queued"
 	job.live.clear()
 	watch(id, live_reply)
@@ -494,13 +467,11 @@ static func render_strip(host, box:VBoxContainer, queue, open_review_id:int, cal
 		box.remove_child(child)
 		child.queue_free()
 	var card:Control = box.get_parent()
-	var hide_single:bool = queue.jobs.size() == 1 and int(queue.jobs[0].id) == open_review_id and queue.rate_limit_note.is_empty()
+	var hide_single:bool = queue.jobs.size() == 1 and int(queue.jobs[0].id) == open_review_id
 	if queue.jobs.is_empty() or hide_single:
 		if is_instance_valid(card): card.hide()
 		return
 	if is_instance_valid(card): card.show()
-	if not queue.rate_limit_note.is_empty():
-		host._label(box, queue.rate_limit_note, host.AMBER, 12, true)
 	if queue.ready_count() > 0:
 		host._label(box, "Ready jobs stay in memory until applied — review before closing.", host.SOFT, 12, true)
 	var active_total:int = queue.active_count()

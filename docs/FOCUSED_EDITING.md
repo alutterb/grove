@@ -49,7 +49,7 @@ Models in Focused editor can look up records (find and read). When **Send previe
 
 You can keep browsing and submit edits on other records while earlier jobs run. The **Jobs** strip above the prompt box lets you **Watch**, **Stop**, **Review**, **Discard**, or **Retry** each job. Ready jobs stay in memory until you apply them.
 
-If another edit changes the same record while a job runs, Grove sends that job back to redo on the current state. After two consecutive clashes it stops and shows both the saved and proposed versions. Provider rate limits calmly lower the concurrency limit.
+If another edit changes the same record while a job runs, Grove sends that job back to redo on the current state. After two consecutive clashes it stops and shows both the saved and proposed versions. A job that hits a temporary provider rate limit waits and tries again by itself while the others carry on.
 
 Set concurrency in **AI setup** (default 3). A local GGUF model runs one job at a time and queues the rest.
 

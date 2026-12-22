@@ -193,7 +193,6 @@ func _ready():
 	job_clock.timeout.connect(_tick_jobs)
 	jobs.setup(_run_job,func():return [host._configured_provider(),host.ai_model],host.jobs.prefs_path)
 	jobs.max_concurrent=host.jobs.max_concurrent
-	jobs.active_limit=host.jobs.active_limit
 	jobs.changed.connect(_sync_jobs)
 	host.model.text_delta.connect(_on_model_delta)
 	host.model.thinking_delta.connect(_on_model_thinking)
@@ -547,7 +546,9 @@ func _view(i:int,frame=false):
 		var view=session.preview()
 		if view.has("error"):
 			# Never display old geometry as the preview for a different selection.
-			if session.pending:session.pending={}
+			if session.pending:
+				session.pending={}
+				_active_job_id=0
 			session.mounted={}
 			stage.reset_scene()
 			_view(1)
@@ -576,18 +577,16 @@ func _waiting_label()->String:
 	var provider=host._configured_provider() if host else ""
 	return "Waiting for "+names.get(provider,"local model")+"..."
 
-func _live_preview(draft:Dictionary,view_zone:String,view_focus:Dictionary):
-	if not locked or host.model.cancelled:return
-	if tab!=2:
-		tab=2
-		for j in 3:
-			var ctl=[atlas,grid,stage][j]
-			ctl.visible=j==2
-			host._style_button(nav[j],j==2)
+func _live_preview(draft:Dictionary,view_zone:String,view_focus:Dictionary,job:Dictionary):
+	if tab!=2 or session.zone!=job.zone or session.selected!=job.selected_ref:return
+	job.staged=draft
 	var target_zone=view_zone if draft.get("zones",{}).has(view_zone) else session.zone
 	stage.render(draft,target_zone,view_focus)
 	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
 		stage.frame_selected()
+
+func _restore_stage(job:Dictionary):
+	if tab==2 and is_same(stage.preview_world,job.staged):_view(2,stage.zone!=session.zone)
 
 func _snapshot_record(selected_ref:String):
 	if selected_ref.is_empty(): return null
@@ -627,17 +626,19 @@ func _run(text:String,channel=0,review:Dictionary={}):
 			channel=0
 	if channel == 1:
 		var revising:bool = not review.is_empty() and not session.pending.is_empty()
-		var target_ref:String = session.selected
+		var target_ref:String = jobs.find(_active_job_id).get("selected_ref", session.selected) if revising else session.selected
 		if not review: review = {"text": text}
 		if not revising: input.clear()
 		var job := jobs.enqueue({
 			"prompt": text,
 			"label": ModelJobs.make_label(text, _record_label(target_ref)),
 			"selected_ref": target_ref,
+			"zone": session.zone,
 			"request": review,
 			"base_revision": lens.revision,
 			"base_record": _snapshot_record(target_ref),
 			"revising": revising,
+			"revises": _active_job_id if revising else 0,
 			"previous_pending": session.pending if revising else {}
 		}, live_reply)
 		_report(_waiting_label(), AMBER)
@@ -701,10 +702,7 @@ func _run_job(job:Dictionary):
 			job.live.set_wait(msg)
 			job.detail = msg if msg else "Working"
 			_sync_jobs(),
-		func(ev:Dictionary): job.live.visual_event(ev),
-		func(reason:String):
-			job.saw_rate_limit = true
-			jobs.note_rate_limit(reason)
+		func(ev:Dictionary): job.live.visual_event(ev)
 	)
 	job.call_ctx = call_ctx
 	if int(job.id) == jobs.watched_id:
@@ -717,7 +715,7 @@ func _run_job(job:Dictionary):
 		host.model, session, str(job.selected_ref), req, host.ai_model,
 		func(draft:Dictionary, view_zone:String, view_focus:Dictionary):
 			if int(job.id) == jobs.watched_id and session.pending.is_empty() and not is_cancelled.call():
-				_live_preview(draft, view_zone, view_focus),
+				_live_preview(draft, view_zone, view_focus, job),
 		func(msg:String):
 			job.detail = msg
 			if int(job.id) == jobs.watched_id: _report(msg, AMBER)
@@ -730,6 +728,7 @@ func _run_job(job:Dictionary):
 	)
 	var was_cancelled:bool = bool(call_ctx.get("cancelled", false))
 	ModelJobs.clear_call(job)
+	_restore_stage(job)
 	if req.has("proposal"): job.request.proposal = req.proposal
 	var result:Dictionary = built.proposal
 	var was_sole:bool = jobs.jobs.size() == 1 and session.pending.is_empty()
@@ -791,7 +790,6 @@ func _run_job(job:Dictionary):
 				return
 	job.status = "ready"
 	if job.clash_versions.is_empty(): job.detail = "Ready"
-	if not job.get("saw_rate_limit", false): jobs.note_success()
 	job.live.detach_label()
 	if int(job.id) == jobs.watched_id:
 		jobs.watched_id = 0
@@ -803,7 +801,7 @@ func _run_job(job:Dictionary):
 	_sync_jobs()
 	if job.revising and is_same(job.previous_pending, session.pending):
 		_open_job_review(job)
-	elif jobs.jobs.size() == 1 and session.pending.is_empty() and input.text.strip_edges().is_empty():
+	elif jobs.jobs.size() == 1 and session.pending.is_empty() and not _exclusive_locked and input.text.strip_edges().is_empty():
 		_open_job_review(job)
 	else:
 		_report("Ready to review · " + job.label, MINT)
@@ -811,6 +809,9 @@ func _run_job(job:Dictionary):
 
 func _open_job_review(job:Dictionary):
 	if job.is_empty() or job.status != "ready": return
+	if _exclusive_locked or (not session.pending.is_empty() and _active_job_id == 0 and not is_same(job.previous_pending, session.pending)):
+		_report("Finish the current preview or request before reviewing another job.", AMBER)
+		return
 	var prop:Dictionary = job.proposal
 	if lens.revision != job.base_revision:
 		var clashes := ModelJobs.find_focused_clash(job.ops, job.base_record, lens)
@@ -835,8 +836,8 @@ func _open_job_review(job:Dictionary):
 	if not job.visual_review.is_empty(): prop.visual_review = job.visual_review
 	if job.request.has("proposal"): prop.model_request = job.request
 	prop.prompt = job.prompt
-	if job.revising and _active_job_id != 0 and _active_job_id != int(job.id):
-		jobs.remove(_active_job_id, live_reply)
+	if jobs.find(int(job.revises)).get("status", "") == "ready":
+		jobs.remove(int(job.revises), live_reply)
 	session.pending = prop
 	_active_job_id = int(job.id)
 	_view(2, true)

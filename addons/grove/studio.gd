@@ -1651,18 +1651,20 @@ func _model_preview(request:Dictionary):
 		return
 	var revising:bool = request.has("proposal") and not pending.is_empty()
 	if not revising and input.text.strip_edges() == str(request.text).strip_edges(): input.clear()
-	var target:Dictionary = pending.get("old_focus",focus).duplicate() if revising else focus.duplicate()
+	var target:Dictionary = jobs.find(_active_job_id).get("target",pending.get("old_focus",focus)).duplicate() if revising else focus.duplicate()
 	var named = Model.named_role(request.text)
 	request_started = Time.get_ticks_msec()
 	var job := jobs.enqueue({
 		"prompt": str(request.text),
 		"label": ModelJobs.make_label(str(request.text), _target_label(target)),
 		"target": target,
+		"zone": zone,
 		"role": named.role,
 		"request": request,
 		"base_revision": pending.get("revision", db.revision) if revising else db.revision,
 		"base_world": db.world,
 		"revising": revising,
+		"revises": _active_job_id if revising else 0,
 		"previous_pending": pending if revising else {}
 	}, live_reply)
 	_waiting()
@@ -1718,10 +1720,18 @@ func _job_notify(message:String, job:Dictionary):
 
 func _job_live_preview(draft:Dictionary, view_zone:String, view_focus:Dictionary, job:Dictionary):
 	if int(job.id) != jobs.watched_id or job.call_ctx.get("cancelled",false) or not pending.is_empty(): return
+	if zone != job.zone or focus != job.target: return
+	job.staged = draft
 	var target_zone = view_zone if draft.get("zones",{}).has(view_zone) else str(draft.get("start",zone))
 	stage.render(draft,target_zone,view_focus)
 	if view_focus and stage.handles.has(view_focus.get("table","")+"."+view_focus.get("id","")):
 		stage.frame_selected()
+
+func _restore_stage(job:Dictionary):
+	if not is_same(stage.preview_world,job.staged): return
+	var moved:bool = stage.zone != zone
+	stage.render(_world(),zone,focus)
+	if moved: stage.home()
 
 func _run_job(job:Dictionary):
 	var want_stream:bool = model.text_delta.has_connections()
@@ -1733,10 +1743,7 @@ func _run_job(job:Dictionary):
 			job.live.set_wait(msg)
 			job.detail = msg if msg else "Working"
 			_waiting(),
-		func(ev:Dictionary): job.live.visual_event(ev),
-		func(reason:String):
-			job.saw_rate_limit = true
-			jobs.note_rate_limit(reason)
+		func(ev:Dictionary): job.live.visual_event(ev)
 	)
 	job.call_ctx = call_ctx
 	if int(job.id) == jobs.watched_id:
@@ -1770,6 +1777,7 @@ func _run_job(job:Dictionary):
 		visual_review = spec.get("visual_review", {})
 	var was_cancelled:bool = bool(call_ctx.get("cancelled", false))
 	ModelJobs.clear_call(job)
+	_restore_stage(job)
 	if req.has("proposal"): job.request.proposal = req.proposal
 	if req.has("draft_id"): job.request.draft_id = req.draft_id
 	var req_notes := Array(req.get("notes", []))
@@ -1843,7 +1851,6 @@ func _run_job(job:Dictionary):
 				return
 	job.status = "ready"
 	if job.clash_versions.is_empty(): job.detail = "Ready"
-	if not job.get("saw_rate_limit", false): jobs.note_success()
 	job.live.detach_label()
 	if int(job.id) == jobs.watched_id:
 		jobs.watched_id = 0
@@ -1855,7 +1862,7 @@ func _run_job(job:Dictionary):
 	_sync_jobs()
 	if job.revising and is_same(job.previous_pending, pending):
 		_open_job_review(job)
-	elif jobs.jobs.size() == 1 and pending.is_empty() and input.text.strip_edges().is_empty():
+	elif jobs.jobs.size() == 1 and pending.is_empty() and not _exclusive_busy and input.text.strip_edges().is_empty():
 		_open_job_review(job)
 	else:
 		_notify("Ready to review · " + job.label, MINT)
@@ -1863,6 +1870,9 @@ func _run_job(job:Dictionary):
 
 func _open_job_review(job:Dictionary):
 	if job.is_empty() or job.status != "ready": return
+	if _exclusive_busy or (not pending.is_empty() and _active_job_id == 0 and not is_same(job.previous_pending, pending)):
+		_notify("Finish the current preview or request before reviewing another job.", AMBER)
+		return
 	var world:Dictionary = job.world
 	if db.revision != job.base_revision:
 		var clashes := ModelJobs.find_clashes(job.ops, job.base_world, db.world)
@@ -1885,14 +1895,15 @@ func _open_job_review(job:Dictionary):
 		job.base_revision = db.revision
 	var previous = job.previous_pending if job.revising else {}
 	var warnings:Array = job.room_warnings + job.clash_versions + job.notes
+	var shown = pending
 	_propose({"ops": job.ops}, warnings, world, job.visual_review, job.draft_id)
-	if job.revising and is_same(previous, pending):
-		jobs.remove(int(job.id), live_reply)
+	if is_same(shown, pending):
+		if job.revising and is_same(previous, pending): jobs.remove(int(job.id), live_reply)
 		return
 	if not pending.is_empty():
 		pending.prompt = job.prompt
-		if job.revising and _active_job_id != 0 and _active_job_id != int(job.id):
-			jobs.remove(_active_job_id, live_reply)
+		if jobs.find(int(job.revises)).get("status", "") == "ready":
+			jobs.remove(int(job.revises), live_reply)
 		_active_job_id = int(job.id)
 		if not job.continued and job.request.has("proposal"):
 			pending.model_request = job.request

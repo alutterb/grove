@@ -79,11 +79,11 @@ A corrected edit still offers **Revise**, which starts from the combined edits i
 
 You can submit another edit while earlier jobs are still running. In **AI setup**, **Model jobs at once** sets how many run together. It defaults to 3, accepts any positive integer, and is saved across restarts. A local GGUF model runs one job at a time and queues the rest.
 
-A **Jobs** strip appears above the prompt box whenever several jobs exist, a job is waiting for review, or concurrency has stepped down. For each job you can **Watch**, **Stop**, **Review**, **Discard**, or **Retry**. A sole finished job opens **Review** automatically only when the prompt box is empty, so typing is never interrupted. Ready jobs stay in memory until you apply them.
+A **Jobs** strip appears above the prompt box whenever several jobs exist or a job is waiting for review. For each job you can **Watch**, **Stop**, **Review**, **Discard**, or **Retry**. A sole finished job opens **Review** automatically only when the prompt box is empty, so typing is never interrupted. Ready jobs stay in memory until you apply them.
 
 If an applied edit changes records another job touched, Grove detects the clash and sends the later job back to redo its work on the current state. After two consecutive clashes it stops and shows both versions in **Review**.
 
-When a provider returns a transient rate limit, Grove calmly steps down the active concurrency and says so in the strip, then raises it back up by one as later jobs finish cleanly.
+When a provider returns a temporary rate limit, only that job waits and tries again. Its line in the strip shows the reason and a countdown while the other jobs carry on.
 
 Grove uses the same English compiler for typed commands and specialist replies, and the same store for editor and model edits. Check the problems listed in the review for edits the model left out. A locked design stays unchanged until you ask to unlock it.
 
