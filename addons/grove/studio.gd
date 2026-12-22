@@ -1147,7 +1147,6 @@ func _show_saved_draft():
 		_link("Back to details","details")
 		return
 	var changed = not str(saved.get("base_revision","")).is_empty() and str(saved.base_revision) != db.revision
-	var unfinished = not str(saved.get("note","")).is_empty() or saved.has("pending_find") or saved.has("pending_read")
 	var title_text = str(saved.draft.get("title","Untitled"))
 	_text(title_text,TEXT,19)
 	var kind_label = "New game draft" if saved.kind == "new" else "Saved edit draft"
@@ -1160,15 +1159,16 @@ func _show_saved_draft():
 	if changed:
 		_text("The project changed since this draft was saved.",AMBER,15,1)
 		_text("Continuing or reviewing uses the saved draft. Applying it will replace those newer edits on disk unless you discard it.",AMBER,13,2)
-	if unfinished: _link("Continue draft","draft_continue")
+	if DraftStore.unfinished(saved): _link("Continue draft","draft_continue")
 	_link("Review draft","draft_review")
 	_link("Discard draft","draft_discard")
 	_link("Back to details","details")
 
 func _discard_saved_draft():
 	if busy: return
+	var own = not pending.is_empty() and DraftStore.may_change(db.path,pending.summary.get("draft_id",""))
 	DraftStore.clear(db.path)
-	if not pending.is_empty():
+	if own:
 		_discard()
 		return
 	_refresh(false)
@@ -1186,10 +1186,10 @@ func _review_saved_draft():
 		warnings.append("The project changed since this draft was saved. Applying replaces those newer edits on disk.")
 	if saved.kind == "new":
 		var summary = {"game":{"replies":int(saved.get("replies",0)),"missing":saved.get("missing",[])},
-			"repairs":saved.get("repairs",[]),"tasks":saved.get("logbook",[]),"routes":{},"visited":0}
+			"repairs":saved.get("repairs",[]),"tasks":saved.get("logbook",[]),"routes":{},"visited":0,"draft_id":saved.id}
 		_preview(saved.draft,{},[],true,summary,warnings)
 	else:
-		_preview(saved.draft,{},[],changed,{},warnings + Array(saved.get("repairs",[])))
+		_preview(saved.draft,{},[],changed,{"draft_id":saved.id},warnings + Array(saved.get("repairs",[])))
 
 func _continue_saved_draft():
 	if busy: return
@@ -1236,7 +1236,7 @@ func _continue_saved_draft():
 		if answer.get("plan",{}).get("ops")==[]:
 			_model_finished(answer.get("notes",[]))
 			return
-		var summary = {}
+		var summary = {"draft_id":saved.id}
 		for field in ["tasks","routes","visited","repairs"]: summary[field] = answer[field]
 		if answer.has("game"): summary.game = answer.game
 		if answer.has("visual_review"): summary.visual_review = answer.visual_review
@@ -1249,8 +1249,8 @@ func _continue_saved_draft():
 			return
 		var notes = warnings + Array(answer.get("notes",[]))
 		var vr = answer.get("visual_review",{})
-		if changed: _preview(answer.world,{},[],true,{"visual_review":vr} if vr else {},notes)
-		else: _propose(plan,notes,answer.get("world",{}),vr)
+		if changed: _preview(answer.world,{},[],true,{"visual_review":vr,"draft_id":saved.id},notes)
+		else: _propose(plan,notes,answer.get("world",{}),vr,saved.id)
 
 func _draft_game():
 	if _configured_provider()=="":
@@ -1267,6 +1267,10 @@ func _design(s:String):
 	var game = _input_mode=="game"
 	if game and _configured_provider()=="":
 		_no_provider_prompt()
+		return
+	if game and DraftStore.exists(db.path):
+		_show_saved_draft()
+		_notify("Continue or discard the saved draft before building a new game.",AMBER)
 		return
 	var version=db.revision
 	planning_active=true
@@ -1546,6 +1550,7 @@ func _model_preview(request:Dictionary):
 	var notes = []
 	var visual_review = {}
 	var continued = false
+	var draft_id = ""
 	var target = previous.get("old_focus",focus)
 	var named = Model.named_role(request.text)
 	if request.has("component"):
@@ -1559,6 +1564,7 @@ func _model_preview(request:Dictionary):
 		notes = built.get("notes",[])
 		visual_review = built.get("visual_review",{})
 		continued = built.get("continued",false)
+		draft_id = built.get("draft_id","")
 	else:
 		var spec = await ModelEyes.run_specialist(model,request,db.world,target,named.role,ai_model,_live_preview,_draft_reply_started,func():return cancel_requested)
 		draft_progress=""
@@ -1583,7 +1589,7 @@ func _model_preview(request:Dictionary):
 		_refresh(false)
 		_model_finished(notes)
 		return
-	_propose(plan,notes,world,visual_review)
+	_propose(plan,notes,world,visual_review,draft_id)
 	if is_same(previous,pending): return
 	# A change the model continued with next has no Revise. Corrections do.
 	if not continued and request.has("proposal"): pending.model_request = request
@@ -1642,7 +1648,7 @@ func _close_external():
 	input.show()
 	_controls()
 
-func _propose(plan:Dictionary,notes:=[],world:={},visual_review:={}):
+func _propose(plan:Dictionary,notes:=[],world:={},visual_review:={},draft_id:=""):
 	var r = {"world":world} if world else Store.apply(db.world,plan)
 	if r.has("error"):
 		_failure(r.error)
@@ -1652,6 +1658,7 @@ func _propose(plan:Dictionary,notes:=[],world:={},visual_review:={}):
 		if e.op in ["put","patch"] and r.world[e.table].has(e.id):
 			last = {"table":e.table,"id":e.id}
 	var summary = {"visual_review":visual_review} if visual_review else {}
+	if draft_id: summary.draft_id = draft_id
 	_preview(r.world,last,[],false,summary,Array(plan.get("room_warnings",[]))+notes)
 
 
@@ -1776,8 +1783,8 @@ func _review(offset:=0):
 	if pending.summary.has("planning"):
 		_link("Review plan and playtests","plan_board")
 		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
-	var saved_draft = DraftStore.load_draft(db.path) if DraftStore.exists(db.path) else {}
-	if not saved_draft.is_empty() and not saved_draft.has("error") and (not str(saved_draft.get("note","")).is_empty() or saved_draft.has("pending_find") or saved_draft.has("pending_read")):
+	var saved_draft = DraftStore.load_draft(db.path) if DraftStore.may_change(db.path,pending.summary.get("draft_id","")) else {}
+	if not saved_draft.has("error") and DraftStore.unfinished(saved_draft):
 		_link("Continue building saved draft","draft_continue")
 	var game = pending.summary.has("game")
 	if game: _review_game()
@@ -1917,7 +1924,7 @@ func _accept():
 	if err:
 		_failure(err)
 		return
-	DraftStore.clear(db.path)
+	DraftStore.finish(db.path,pending.summary.get("draft_id",""))
 	if pending.summary.has("game"): _input_mode=""
 	pending = {}
 	input.clear()
@@ -1941,7 +1948,7 @@ func _discard():
 		_close_external()
 	var camera=pending.get("camera",[])
 	if pending:
-		DraftStore.clear(db.path)
+		DraftStore.finish(db.path,pending.summary.get("draft_id",""))
 		focus = pending.old_focus
 		zone = pending.old_zone
 		pending = {}
@@ -2262,6 +2269,7 @@ func _show_plan(result:Dictionary,replace:bool):
 	if result.has("planning"):summary.planning=result.planning
 	if result.has("game"):summary.game=result.game
 	if result.has("visual_review"):summary.visual_review=result.visual_review
+	if result.has("draft_id"):summary.draft_id=result.draft_id
 	_preview(result.world,{},[],replace,summary)
 
 func _sample(stem:String):

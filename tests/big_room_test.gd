@@ -140,9 +140,18 @@ func test_big_context_and_lookup():
 		"Retained reads keep earlier decision AND refresh edited actor to latest state")
 	# Zone filter & pagination on find.
 	var st = Lookup.new_state()
-	var page1 = Lookup.apply_turn(st, w1, {"table":"props","place":"Sector 55","kind":"crate","limit":5,"offset":0}, null, false)
+	var page1 = Lookup.apply_turn(st, w1, {"table":"props","zone":"Sector 55","kind":"crate","limit":5,"offset":0}, null, false)
 	check('"total":8' in page1.prompt and '"shown":5' in page1.prompt and '"remaining":3' in page1.prompt and '"next_offset":5' in page1.prompt,
-		"Zone/place and kind filters with pagination report total, shown, remaining, next_offset")
+		"Zone and kind filters with pagination report total, shown, remaining, next_offset")
+	var unknown = Lookup.apply_turn(Lookup.new_state(), w1, {"place":"Sector 55","colour":"red"}, {"ref":"actors.mara_far","depth":2}, false)
+	var told = Store.parse(unknown.prompt.split("\n")[-1])
+	check(told.errors.size() == 2 and "place" in told.errors[0] and "colour" in told.errors[0] and "depth" in told.errors[1] and not told.has("find"), "Every unknown lookup field is reported")
+	# A copied request cannot look records up, so it says what is missing instead.
+	var linked = w1.duplicate(true)
+	linked.localization = {"notes":"x".repeat(9000)}
+	var pasted = Model.prompt("Tidy the plaza.", linked, {"table":"zones","id":"main"}, "general")
+	check("Use find" not in pasted and "use find" not in pasted and '"read":' not in pasted, "External request offers no lookup")
+	check("This request leaves out" in pasted and "localization settings" in pasted and "project decision" in pasted.to_lower(), "External request names what it leaves out")
 	var dec_zone = Lookup.apply_turn(Lookup.new_state(), w1, {"table":"decisions","zone":"sector_55"}, null, false)
 	check("decisions.vault_tone" in dec_zone.prompt and "decisions.plaza_light" not in dec_zone.prompt, "Decision find filters by watched record zone")
 	# Nearby unselected big mesh is outlined on large worlds so it doesn't crowd out other nearby records.
@@ -202,6 +211,20 @@ func test_specialist_and_permissions():
 	var plan = await bot.request("@writing Mention the archivist on this sign.", w, {"table":"props","id":"sign_main"}, "auto", "", review)
 	check(plan == {"ops":[{"op":"patch","table":"props","id":"sign_main","value":{"text":"Ask Archivist Mara Vance in Sector 55."}}]} and review.calls == 3,
 		"Specialist @writing uses find and read before editing its permitted target")
+	# A read-only turn keeps the correction and the kept edit, for specialists and builds alike.
+	var good = {"op":"patch","table":"props","id":"sign_main","value":{"color":"#224466"}}
+	var bad = {"op":"patch","table":"props","id":"missing_sign","value":{"color":"#112233"}}
+	for role in ["@level Recolor both signs.", ""]:
+		bot.prompts.clear()
+		bot.queue = [{"ops":[good,bad]}, {"read":"props.sign_main"}, {"read":"actors.mara_far"}, {"ops":[]}]
+		if role:
+			var level_good = {"op":"patch","table":"props","id":"sign_main","value":{"pos":[2,2]}}
+			bot.queue[0] = {"ops":[level_good,bad]}
+			await bot.request(role, w, {}, "auto", "", {})
+		else:
+			await Draft.extend("Recolor both signs.", w, {}, bot, "", {})
+		check(bot.prompts.size() == 4 and "Correct these problems" in bot.prompts[2] and "missing_sign" in bot.prompts[2] and "missing_sign" in bot.prompts[3] and "sign_main" in bot.prompts[3],
+			"Lookup turns keep corrections and kept edits · " + str(bot.prompts.size()))
 	# Permissions still hold: @textures cannot edit actors.mara_far's dialogue even after reading it.
 	bot.queue = [
 		{"read":"actors.mara_far"},
@@ -290,7 +313,7 @@ func test_saved_draft_and_changed_world():
 	await process_frame
 
 	# Now test: saved draft whose world on disk changed since the draft was saved!
-	var stale_draft = {"kind":"extend","base_revision":"0".repeat(64),"prompt":"Old edit.","active":{},
+	var stale_draft = {"id":"earlier","kind":"extend","base_revision":"0".repeat(64),"prompt":"Old edit.","active":{},
 		"draft":base.merged({"title":"Stale Edit"}, true),"operations":[{"op":"project","value":{"title":"Stale Edit"}}],
 		"note":"More edits.","replies":1,"repairs":[],"missing":[],"logbook":[],"lookup_reads":[]}
 	check(DraftStore.save(path, stale_draft) == "", "Write draft from an older project revision")
@@ -301,6 +324,25 @@ func test_saved_draft_and_changed_world():
 	check("project changed since this draft was saved" in s2.info.get_parsed_text().to_lower(),
 		"Changed-world draft warns the person clearly on reopen")
 	check(s2.db.world.title == "Harbor Mystery", "Changed-world draft never overwrites newer work automatically")
+	# Unrelated work leaves the saved draft alone, whether applied, discarded or built by the model.
+	s2.model._transport = transport
+	s2._set_ai("gguf", "local.gguf")
+	var saved_bytes = FileAccess.get_file_as_string(DraftStore.path_for(path))
+	s2._propose({"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"Old Dock"}}]})
+	check("Continue building saved draft" not in s2.info.get_parsed_text(), "Unrelated review does not offer the saved draft")
+	s2._discard()
+	s2._propose({"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"Old Dock"}}]})
+	s2._accept()
+	transport.play([{"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"New Dock"}}]}])
+	await s2._model_preview({"text":"Rename the dock."})
+	check(s2.pending.has("world") and "earlier saved draft" in str(s2.pending.warnings).to_lower(), "A request that cannot be saved says so")
+	s2._accept()
+	check(s2.db.world.zones.dock.name == "New Dock" and FileAccess.get_file_as_string(DraftStore.path_for(path)) == saved_bytes, "Unrelated proposals leave the saved draft untouched")
+	var sent = transport.calls.size()
+	s2._input_mode = "game"
+	await s2._design("Build another game.")
+	check(transport.calls.size() == sent and "SAVED DRAFT" in s2.heading.text, "A new game waits until the saved draft is continued or discarded")
+	s2._input_mode = ""
 	s2._review_saved_draft()
 	check(s2.pending.has("world") and "changed since this draft was saved" in str(s2.pending.warnings).to_lower(),
 		"Reviewing changed-world draft keeps warning visible before Apply")
@@ -319,6 +361,25 @@ func test_saved_draft_and_changed_world():
 	check(not snap_has_draft, "Backup snapshot omits .grove-draft.json")
 	s2._discard()
 	check(not DraftStore.exists(path) and s2.db.world.title == "Harbor Mystery", "Discarding removes stale draft and preserves newer work")
+	transport.play([{"read":"zones.dock"}, {}])
+	await s2._model_preview({"text":"Check the dock name."})
+	check(not DraftStore.exists(path) and "MODEL FINISHED" in s2.heading.text, "A finished request without edits leaves no draft")
+	# Revising a proposal replaces the draft that proposal came from.
+	transport.play([{"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"Pier"}}]}])
+	await s2._model_preview({"text":"Rename the dock."})
+	transport.play([{"read":"zones.dock"}, {"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"Quay"}}]}])
+	await s2._model_preview(s2.pending.model_request.merged({"note":"Call it Quay."}, true))
+	check(DraftStore.load_draft(path).get("draft", {}).get("zones", {}).get("dock", {}).get("name") == "Quay" and s2.pending.world.zones.dock.name == "Quay", "Revise updates its own draft")
+	s2._discard()
+	check(not DraftStore.exists(path), "Discarding a proposal removes its own draft")
+	# An interrupted build remembers the correction it still owes.
+	transport.play([{"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"Pier"}},{"op":"patch","table":"zones","id":"nowhere","value":{"name":"X"}}],"read":"zones.dock"}, {"__error":"Connection lost."}])
+	await s2._model_preview({"text":"Rename both docks."})
+	s2.pending = {}
+	transport.play([{"ops":[]}])
+	await s2._continue_saved_draft()
+	check("nowhere" in JSON.stringify(transport.calls[-1].body), "Continuing a draft resends the outstanding correction")
+	s2._discard()
 	s2.free()
 
 func test_focused_actors_and_enemies():
@@ -371,6 +432,23 @@ func test_focused_actors_and_enemies():
 	check(Parts.read(path).world.enemies.stalker.color != "#aa3322", "Enemy color saved to partitioned world")
 	check(session.travel(true) == "" and Parts.read(path).world.enemies.stalker.color == "#aa3322", "Undo restores previous enemy state")
 	check(session.travel(false) == "" and Parts.read(path).world.enemies.stalker.color != "#aa3322", "Redo reapplies enemy state")
+
+	# Read in the focused editor loads the full page, follows kept edits, and admits when it cannot.
+	var bot = MockModel.new()
+	root.add_child(bot)
+	var ctx = FocusPlan.context(session.lens, "enemies.scout")
+	bot.queue = [
+		{"read":["props.scout","enemies.scout"],"ops":[{"op":"patch","table":"enemies","id":"scout","value":{"hp":77}}]},
+		{"ops":[]}
+	]
+	var review = {"preview":func(plan): return FocusPlan._preview(ctx, plan),
+		"fetch":func(table, id, kept): return FocusPlan.full_record(table, id, kept, ctx)}
+	await bot.request("Match the sign.", ctx.world, ctx.focus.merged({"single_object":true}), "general", "", review)
+	check(not ctx.world.props.scout.has("text") and bot.prompts.size() == 2 and "Keep moving." in bot.prompts[1] and '"hp":77' in bot.prompts[1].split("Lookup results")[-1].split("Grove kept")[0], "Focused read returns the full, current record")
+	var partial = Lookup.apply_turn(Lookup.new_state(), ctx.world, null, "props.scout", false, func(_table, _id): return {"error":"Page missing."})
+	var shown = Store.parse(partial.prompt.split("\n")[-1]).read[0]
+	check(shown.has("outline") and not shown.has("record") and "Page missing." in shown.notice, "An outline is never presented as the full record")
+	bot.free()
 
 	# Create a new actor in focused editing and delete it cleanly.
 	var add_actor = FocusPlan.propose(session.lens, "", {"ops":[{"op":"put","table":"actors","id":"new_npc","value":{"name":"Nora","zone":"main","pos":[1,-1],"role":"Medic"}}]})

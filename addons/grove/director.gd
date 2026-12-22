@@ -12,7 +12,7 @@ Use actual requests, consistent IDs, no examples. Role level creates connected z
 static func request(model,id:String,text:String,source:Dictionary,active:Dictionary,notes:Array) -> Dictionary:
 	var cfg = Model._config("general")
 	var focused = active.get("table")=="props" and source.props.has(active.get("id"))
-	var question = DIRECTOR+"\nWorld data:\n"+Model._context(text,source,active)+"\nDesign brief:\n"+text
+	var question = DIRECTOR+"\nWorld data:\n"+Model._context(text,source,active.merged({"no_lookup":true}))+"\nDesign brief:\n"+text
 	var allowed = ["writing","textures","modeling"]
 	if focused:
 		var prop = source.props[active.id]

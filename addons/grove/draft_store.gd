@@ -19,14 +19,33 @@ static func exists(project_path:String) -> bool:
 	var target = path_for(project_path)
 	return not target.is_empty() and _plain(target) and FileAccess.file_exists(target)
 
+static func _saved_id(project_path:String) -> String:
+	var json = JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path_for(project_path))) != OK or not json.data is Dictionary: return ""
+	return str(json.data.get("id", ""))
+
+## Only a draft's own proposal may replace or remove it. An explicit Discard
+## draft calls clear() instead.
+static func may_change(project_path:String, id:String) -> bool:
+	return not exists(project_path) or (not id.is_empty() and _saved_id(project_path) == id)
+
+static func finish(project_path:String, id:String) -> void:
+	if may_change(project_path, id): clear(project_path)
+
+static func unfinished(saved:Dictionary) -> bool:
+	return not str(saved.get("note", "")).is_empty() or saved.has("pending_find") or saved.has("pending_read") or not saved.get("owed", []).is_empty()
+
 static func save(project_path:String, data:Dictionary) -> String:
 	var target = path_for(project_path)
 	if target.is_empty(): return ""
+	if not may_change(project_path, str(data.get("id", ""))):
+		return "An earlier saved draft is still on disk, so Grove did not save this request as a draft. Continue or discard the earlier draft to save new ones."
 	var temp = ProjectSettings.globalize_path(project_path).simplify_path() + TEMP_SUFFIX
 	if not _plain(target) or not _plain(temp):
 		return "Cannot save draft beside a linked file or directory."
 	var payload = {
 		"version":FORMAT_VERSION,
+		"id":str(data.get("id", "")),
 		"kind":str(data.get("kind", "extend")),
 		"base_revision":str(data.get("base_revision", "")),
 		"prompt":str(data.get("prompt", "")),
@@ -39,6 +58,7 @@ static func save(project_path:String, data:Dictionary) -> String:
 		"missing":data.get("missing", []),
 		"logbook":data.get("logbook", []),
 		"lookup_reads":data.get("lookup_reads", []),
+		"owed":data.get("owed", []),
 		"saved_at":Time.get_datetime_string_from_system(true, true) + " UTC"
 	}
 	if data.has("pending_find") and data.pending_find != null: payload.pending_find = data.pending_find
@@ -66,7 +86,7 @@ static func load_draft(project_path:String) -> Dictionary:
 	var data:Dictionary = json.data
 	if int(data.get("version", 0)) != FORMAT_VERSION or str(data.get("kind", "")) not in ["new", "extend"]:
 		return {"error":"Saved draft format is unrecognized."}
-	if not data.get("draft") is Dictionary or not data.get("operations") is Array or not data.get("prompt") is String:
+	if str(data.get("id", "")).is_empty() or not data.get("owed", []) is Array or not data.get("draft") is Dictionary or not data.get("operations") is Array or not data.get("prompt") is String:
 		return {"error":"Saved draft is incomplete."}
 	var issues = Graph.errors(data.draft)
 	if not issues.is_empty():

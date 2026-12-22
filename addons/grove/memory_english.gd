@@ -148,10 +148,12 @@ static func context(w:Dictionary,text:String,focus:Dictionary)->String:
 		if status.keys.size()>CONTEXT_WATCH_LIMIT:record.total_watches=status.keys.size()
 		if JSON.stringify(result+[record]).length()<=CONTEXT_LIMIT:result.append(record)
 	var omitted=w.memory.size()-result.size()
+	var lookup=not focus.has("no_lookup")
 	if not result:
+		if not lookup:return "%d project %s stored but left out of this request.\n"%[w.memory.size(),"decision is" if w.memory.size()==1 else "decisions are"]
 		return "%d project %s stored; use find with table \"decisions\" and read \"decisions.id\" to inspect them.\n"%[w.memory.size(),"decision is" if w.memory.size()==1 else "decisions are"]
 	var header="Project decisions for reference. Changed or missing links need review. The current request takes priority."
 	if omitted>0:
-		header+=" (%d more %s omitted; use find with table \"decisions\" and read \"decisions.id\" to inspect them.)"%[omitted,"decision is" if omitted==1 else "decisions are"]
+		header+=" (%d more %s omitted%s.)"%[omitted,"decision is" if omitted==1 else "decisions are","; use find with table \"decisions\" and read \"decisions.id\" to inspect them" if lookup else ""]
 	return header+"\n"+JSON.stringify(result)+"\n"
 

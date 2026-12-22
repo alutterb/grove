@@ -339,6 +339,7 @@ static func prompt(text:String,w:Dictionary,scope:Dictionary,role:String="auto")
 		text = named.text
 	var cfg = _config(role)
 	if cfg.has("error"): return cfg.error
+	scope = scope.merged({"no_lookup":true})
 	return cfg.system + "\n" + SYSTEM + "\n\n" + Decisions.context(w,text,scope) + _full(text,w,scope,role,cfg)
 
 const Levels=preload("res://runtime/levels.gd")
@@ -700,7 +701,7 @@ func request(text:String,w:Dictionary,scope:Dictionary,role:String="auto",model_
 	if role=="simulation":
 		if scope.get("table","") not in ["","zones","actors","factions"]: return {"error":"Select a zone, actor or faction."}
 		query = _sim_query(text,w,focus)
-	query = Decisions.context(w,text,focus) + Lookup.GUIDE + "\n" + query
+	query = Decisions.context(w,text,focus) + Lookup.GUIDE + "\n" + (Lookup.OUTLINES + "\n" if review.has("fetch") else "") + query
 	_busy = true
 	cancelled = false
 	var compile = _compile.bind(scope,role,text,focus,field,compact,review.has("proposal"))

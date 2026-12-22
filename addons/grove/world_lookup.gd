@@ -29,10 +29,14 @@ const TABLE_ALIASES = {
 	"goal":"goals", "goals":"goals", "script":"scripts", "scripts":"scripts",
 	"decision":"decisions", "decisions":"decisions", "memory":"decisions"
 }
-const FIND_FIELDS = ["query","table","kind","zone","place","offset","limit"]
+const FIND_FIELDS = ["query","table","kind","zone","offset","limit"]
 const READ_FIELDS = ["ref","offset"]
 
 const GUIDE = 'To search the game or project decisions, include "find" beside or instead of edits: {"find":{"query":"words","table":"zones|actors|props|dialogue|quests|items|factions|enemies|goals|scripts|decisions","zone":"zone_id","kind":"sign","offset":0}} (or an array; all fields optional). To read full records, decisions or omitted project fields, include "read":["actors.id","decisions.id"] (or {"ref":"table.id","offset":0} for a long one). Grove keeps what you read across turns and replies with results so you can carry on.'
+
+# The focused editor opens an index in which other objects are outlines.
+const OUTLINE_FIELDS = "text, description, color, finish, texture and lod"
+const OUTLINES = "Objects other than the selected one are outlines here. They leave out " + OUTLINE_FIELDS + ", and their mesh may be a stand-in. Use read for a full record."
 
 static func new_state() -> Dictionary:
 	return {"reads":[], "finds":[], "dropped_reads":[], "dropped_finds":[], "last_sig":"", "repeat_count":0, "last_rendered":""}
@@ -109,12 +113,13 @@ static func _build_index(w:Dictionary, zone:String, counts:Dictionary, kinds:Dic
 	if other_ids_omitted > 0: idx.other_ids_omitted = other_ids_omitted
 	return idx
 
-static func _brief_nearby(table:String, id:String, rec:Dictionary, big:bool) -> Dictionary:
+static func _brief_nearby(table:String, id:String, rec:Dictionary, big:bool, lookup:bool) -> Dictionary:
 	var pub = Production.public_record(rec)
 	if not big or not pub.get("mesh") is Dictionary: return pub
 	var mesh:Dictionary = pub.mesh
 	if JSON.stringify(mesh, "", true, true).length() <= 1500: return pub
-	var outline = {"profile":mesh.get("profile", ""), "omitted":true, "read":table + "." + id}
+	var outline = {"profile":mesh.get("profile", ""), "omitted":true}
+	if lookup: outline.read = table + "." + id
 	if mesh.has("kind"): outline.kind = mesh.kind
 	var parts = mesh.get("parts")
 	if parts is Dictionary:
@@ -152,6 +157,7 @@ static func context(text:String, w:Dictionary, scope:Dictionary, focus:Dictionar
 	if not focus.is_empty():
 		zone = focus.id if focus.table == "zones" else str(focus.record.get("zone", zone))
 	var build = scope.has("game")
+	var lookup = not scope.has("no_lookup")
 	var want_whole = build and (focus.is_empty() or scope.get("game_reply", 0) > 0)
 	var focus_copy = focus.duplicate()
 	if focus_copy.has("record"): focus_copy.record = Production.public_record(focus_copy.record)
@@ -241,7 +247,7 @@ static func context(text:String, w:Dictionary, scope:Dictionary, focus:Dictionar
 			overflow_nearby.append([item[0], item[1], item[4]])
 
 	for item in local:
-		var row = [item[1], item[2], _brief_nearby(item[1], item[2], item[3], big)]
+		var row = [item[1], item[2], _brief_nearby(item[1], item[2], item[3], big, lookup)]
 		var size = JSON.stringify(row, "", true, build).length()
 		if used + size <= RELEVANT_LIMIT:
 			details.append(row)
@@ -255,6 +261,11 @@ static func context(text:String, w:Dictionary, scope:Dictionary, focus:Dictionar
 	var other_ids = []
 	for row in shown_other:
 		other_ids.append(row if build else [row[0], row[1]])
+
+	var left_out = PackedStringArray()
+	if not remaining.is_empty(): left_out.append("%d records (other_ids lists %d of them by ID)" % [remaining.size(), other_ids.size()])
+	var shapes = details.filter(func(row): return row[2].get("mesh") is Dictionary and row[2].mesh.has("omitted")).size()
+	if shapes: left_out.append("the full shapes of %d nearby objects" % shapes)
 
 	var ctx = {
 		"focus":focus_copy,
@@ -272,13 +283,16 @@ static func context(text:String, w:Dictionary, scope:Dictionary, focus:Dictionar
 		for key in ["saves","localization","spawn_elevation","builds","simulation"]:
 			if not w.has(key): continue
 			if big and JSON.stringify(w[key], "", true, true).length() > PROJECT_FIELD_LIMIT:
-				ctx[key] = {"omitted":true, "read":"project." + key}
+				ctx[key] = {"omitted":true, "read":"project." + key} if lookup else {"omitted":true}
+				left_out.append("the project's %s settings" % key)
 			else:
 				ctx[key] = w[key]
 	if w.has("lore"): ctx.facts = Lore.context(w, text, scope)
 
 	var data = JSON.stringify(ctx, "", true, build)
-	if not remaining.is_empty():
+	if not lookup:
+		if not left_out.is_empty(): data += "\nThis request leaves out " + "; ".join(left_out) + ". You cannot look them up, so work from the data included here."
+	elif not remaining.is_empty():
 		if build and not big:
 			data += "\n" + omitted_note
 		elif big:
@@ -348,34 +362,20 @@ static func _parse_finds(raw_find) -> Dictionary:
 		if not entry is Dictionary:
 			errors.append("Each find entry must be a string or JSON object.")
 			continue
-		var bad_key = ""
-		for k in entry:
-			if str(k) not in FIND_FIELDS:
-				bad_key = str(k)
-				break
-		if bad_key:
-			errors.append("Unknown find field %s. Use %s." % [JSON.stringify(bad_key), ", ".join(FIND_FIELDS)])
+		var unknown = entry.keys().filter(func(k): return str(k) not in FIND_FIELDS)
+		if not unknown.is_empty():
+			errors.append("Unknown find fields %s. Use %s." % [JSON.stringify(unknown), ", ".join(FIND_FIELDS)])
 			continue
 		var query = str(entry.get("query", "")).strip_edges() if entry.get("query", "") is String else ""
 		var raw_table = str(entry.get("table", "")).strip_edges().to_lower() if entry.get("table", "") is String else ""
 		var raw_kind = str(entry.get("kind", "")).strip_edges().to_lower() if entry.get("kind", "") is String else ""
-		var z_val = entry.get("zone", "")
-		var p_val = entry.get("place", "")
-		var raw_zone = ""
-		if z_val is String and not z_val.strip_edges().is_empty():
-			raw_zone = z_val.strip_edges()
-		elif p_val is String:
-			raw_zone = p_val.strip_edges()
+		var raw_zone = str(entry.get("zone", "")).strip_edges() if entry.get("zone", "") is String else ""
 		var table = ""
 		if not raw_table.is_empty():
 			if not TABLE_ALIASES.has(raw_table):
 				errors.append("Unknown find table %s. Choose one of %s or decisions." % [JSON.stringify(raw_table), ", ".join(TABLES)])
 				continue
 			table = TABLE_ALIASES[raw_table]
-		var kind = raw_kind
-		if table.is_empty() and not kind.is_empty() and TABLE_ALIASES.has(kind):
-			table = TABLE_ALIASES[kind]
-			kind = ""
 		var raw_offset = entry.get("offset", 0)
 		if not (raw_offset is int or raw_offset is float) or int(raw_offset) < 0:
 			errors.append("find offset must be a non-negative whole number.")
@@ -384,7 +384,7 @@ static func _parse_finds(raw_find) -> Dictionary:
 		if not (raw_limit is int or raw_limit is float) or int(raw_limit) < 1:
 			errors.append("find limit must be a positive whole number.")
 			continue
-		specs.append({"query":query, "table":table, "kind":kind, "zone":raw_zone,
+		specs.append({"query":query, "table":table, "kind":raw_kind, "zone":raw_zone,
 			"offset":int(raw_offset), "limit":clampi(int(raw_limit), 1, FIND_PAGE_LIMIT)})
 	return {"specs":specs, "errors":errors}
 
@@ -405,13 +405,9 @@ static func _parse_reads(raw_read) -> Dictionary:
 		if not entry is Dictionary:
 			errors.append("Each read entry must be a ref string or {ref, offset} object.")
 			continue
-		var bad_key = ""
-		for k in entry:
-			if str(k) not in READ_FIELDS:
-				bad_key = str(k)
-				break
-		if bad_key:
-			errors.append("Unknown read field %s. Use ref and optional offset." % JSON.stringify(bad_key))
+		var unknown = entry.keys().filter(func(k): return str(k) not in READ_FIELDS)
+		if not unknown.is_empty():
+			errors.append("Unknown read fields %s. Use ref and optional offset." % JSON.stringify(unknown))
 			continue
 		var ref = str(entry.get("ref", "")).strip_edges() if entry.get("ref") is String else ""
 		if ref.is_empty():
@@ -566,7 +562,7 @@ static func _run_find(w:Dictionary, spec:Dictionary, char_budget:int) -> Diction
 	if remaining > 0: out.next_offset = spec.offset + shown.size()
 	return out
 
-static func _read_one(w:Dictionary, ref:String, offset:int, max_chars:int) -> Dictionary:
+static func _read_one(w:Dictionary, ref:String, offset:int, max_chars:int, fetch:Callable) -> Dictionary:
 	var target = ref.strip_edges()
 	var table = ""
 	var id = ""
@@ -589,6 +585,7 @@ static func _read_one(w:Dictionary, ref:String, offset:int, max_chars:int) -> Di
 
 	var canonical_ref = ""
 	var payload = null
+	var notice = ""
 	if table in ["decisions","memory"]:
 		canonical_ref = "decisions." + id
 		var notes = w.get("memory", {})
@@ -615,9 +612,14 @@ static func _read_one(w:Dictionary, ref:String, offset:int, max_chars:int) -> Di
 			return {"ref":target, "error":"Unknown table %s. Use one of %s, decisions, or project." % [table, ", ".join(TABLES)]}
 		canonical_ref = table + "." + id
 		var tbl = w.get(table, {})
-		if not tbl is Dictionary or not tbl.has(id):
+		var record = tbl.get(id) if tbl is Dictionary else null
+		if fetch.is_valid():
+			var full:Dictionary = fetch.call(table, id)
+			if full.has("record"): record = full.record
+			else: notice = "Grove could not load the full record. %s This is an outline without %s, and its mesh may be a stand-in." % [full.get("error", ""), OUTLINE_FIELDS]
+		if not record is Dictionary:
 			return {"ref":canonical_ref, "error":"No record %s." % canonical_ref}
-		payload = Production.public_record(tbl[id])
+		payload = Production.public_record(record)
 
 	var serialized = JSON.stringify(payload, "", true, true)
 	var chunk_cap = maxi(1024, max_chars - 240)
@@ -627,7 +629,9 @@ static func _read_one(w:Dictionary, ref:String, offset:int, max_chars:int) -> Di
 		var rem = serialized.length() - (start + chunk.length())
 		var out = {"ref":canonical_ref, "offset":start, "length":chunk.length(), "total_chars":serialized.length(), "remaining_chars":rem, "chunk":chunk}
 		if rem > 0: out.next_offset = start + chunk.length()
+		if notice: out.notice = notice
 		return out
+	if notice: return {"ref":canonical_ref, "outline":payload, "notice":notice}
 	return {"ref":canonical_ref, "record":payload}
 
 static func _same_read(a:Dictionary, b:Dictionary) -> bool:
@@ -642,7 +646,7 @@ static func _record_dropped(list:Array, item) -> void:
 # Apply one model turn's find/read requests into state, retain earlier reads/finds
 # up to LOOKUP_LIMIT (dropping oldest with notice), refresh every retained read
 # from current w, and return {"prompt":String, "repeated":bool}.
-static func apply_turn(state:Dictionary, w:Dictionary, raw_find, raw_read, had_edits:bool) -> Dictionary:
+static func apply_turn(state:Dictionary, w:Dictionary, raw_find, raw_read, had_edits:bool, fetch:=Callable()) -> Dictionary:
 	var parsed_f = _parse_finds(raw_find)
 	var parsed_r = _parse_reads(raw_read)
 	var turn_errors = parsed_f.errors + parsed_r.errors
@@ -684,15 +688,17 @@ static func apply_turn(state:Dictionary, w:Dictionary, raw_find, raw_read, had_e
 	for fspec in parsed_f.specs:
 		var fk = _find_key(fspec)
 		var res = _run_find(w, fspec, find_budget)
+		if fetch.is_valid() and fspec.table in ["", "props"]:
+			res.notice = "This search covered outlines of the objects, without %s." % OUTLINE_FIELDS
 		state.finds = state.finds.filter(func(e): return e.key != fk)
 		state.finds.append({"key":fk, "query":res.query, "result":res})
 		state.dropped_finds.erase(res.query)
 
-	return {"prompt":render(state, w, turn_errors, repeated, new_read_keys), "repeated":repeated}
+	return {"prompt":render(state, w, turn_errors, repeated, new_read_keys, fetch), "repeated":repeated}
 
 # Render current retained reads (fresh from w!) and finds within LOOKUP_LIMIT,
 # evicting oldest entries with explicit notice if the combined size exceeds budget.
-static func render(state:Dictionary, w:Dictionary, turn_errors:Array=[], repeated:bool=false, new_read_keys:Dictionary={}) -> String:
+static func render(state:Dictionary, w:Dictionary, turn_errors:Array=[], repeated:bool=false, new_read_keys:Dictionary={}, fetch:=Callable()) -> String:
 	var has_content = not state.reads.is_empty() or not state.finds.is_empty() or not turn_errors.is_empty() or not state.dropped_reads.is_empty() or not state.dropped_finds.is_empty()
 	if not has_content:
 		state.last_rendered = ""
@@ -720,7 +726,7 @@ static func render(state:Dictionary, w:Dictionary, turn_errors:Array=[], repeate
 		if room < 1200 and not rendered_reads.is_empty():
 			remaining_refs.append(spec.ref if int(spec.offset) == 0 else spec)
 			continue
-		var entry = _read_one(w, spec.ref, int(spec.offset), room)
+		var entry = _read_one(w, spec.ref, int(spec.offset), room, fetch)
 		var sz = JSON.stringify(entry, "", true, true).length() + 1
 		if used + sz > budget and not rendered_reads.is_empty():
 			remaining_refs.append(spec.ref if int(spec.offset) == 0 else spec)
@@ -751,7 +757,7 @@ static func render(state:Dictionary, w:Dictionary, turn_errors:Array=[], repeate
 		if room < 1200:
 			_record_dropped(state.dropped_reads, spec.ref)
 			continue
-		var entry = _read_one(w, spec.ref, int(spec.offset), room)
+		var entry = _read_one(w, spec.ref, int(spec.offset), room, fetch)
 		var sz = JSON.stringify(entry, "", true, true).length() + 1
 		if used + sz <= budget:
 			used += sz

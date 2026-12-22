@@ -20,7 +20,13 @@ static func feedback(model,problems:Array,kept:Array,notes:Array) -> String:
 	if kept: messages.append("Grove kept %d completed edits."%kept.size())
 	notes.append_array(messages)
 	if model.has_signal("correction"): model.correction.emit(messages)
-	return "\nCorrect these problems and carry on.\n"+JSON.stringify({"problems":problems,"kept":kept},"",true,true)+'\nIf nothing is left to change, return {"ops":[]}.'
+	return outstanding(problems,kept)
+
+static func outstanding(problems:Array,kept:Array) -> String:
+	if not problems and not kept: return ""
+	var ending = '\nIf nothing is left to change, return {"ops":[]}.'
+	if not problems: return "\nGrove kept these edits. Carry on with anything left.\n"+JSON.stringify({"kept":kept},"",true,true)+ending
+	return "\nCorrect these problems and carry on.\n"+JSON.stringify({"problems":problems,"kept":kept},"",true,true)+"\nSkip any problem that a kept edit already fixed."+ending
 
 # A result marked by Store.person_issue goes straight to the person instead of looping.
 static func question(text:String) -> Dictionary:
@@ -248,6 +254,7 @@ static func _script_issues(play:Dictionary) -> Array:
 static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w:Dictionary,scope:Dictionary,role:String,review:Dictionary) -> Dictionary:
 	var game = scope.has("game")
 	var kept = []
+	var owed = review.get("owed",[]).duplicate() if game else []
 	var notes = []
 	var warnings = PackedStringArray()
 	var follow = ""
@@ -369,8 +376,14 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 			notes.append(person)
 			break
 		var has_lookup = review.has("find") or review.has("read")
+		if has_lookup:
+			for issue in issues:
+				if issue not in owed: owed.append(issue)
+		else: owed = issues
+		if game: review.owed = owed
+		if issues: feedback(model,issues,kept,notes)
+		follow = outstanding(owed,kept) if issues or has_lookup else ""
 		if issues:
-			follow = feedback(model,issues,kept,notes)
 			if kept.size()>before:
 				streak = 0
 			elif not has_lookup:
@@ -389,22 +402,18 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				break
 			if kept.size()>before and not has_lookup:
 				await model.get_tree().process_frame
-		else:
-			follow = ""
 		if model.cancelled:
 			review.stopped = "Cancelled."
 			if not kept: return _with_notes({"error":review.stopped},notes,review)
 			notes.append("Cancelled. Grove kept the completed edits.")
 			break
 		if has_lookup and not game:
-			var ans = Lookup.apply_turn(lookup_state,draft,review.get("find"),review.get("read"),kept.size()>before)
+			var ans = Lookup.apply_turn(lookup_state,draft,review.get("find"),review.get("read"),kept.size()>before,review.fetch.bind(kept) if review.has("fetch") else Callable())
 			review.lookup_state = lookup_state
-			if review.has("look") and issues.is_empty():
+			if review.has("look") and owed.is_empty():
 				review.lookup_prompt = ans.prompt
 				break
 			lookup_follow = "\n" + ans.prompt
-			if kept.size()>before and issues.is_empty():
-				follow = "\nGrove kept %d completed edits so far. Carry on with remaining edits, or return {} if nothing else needs changing." % kept.size()
 			if ans.repeated:
 				streak += 1
 				if not await wait_retry(model,retry_delay(streak - 1),"Repeated the same lookup with no changes."):

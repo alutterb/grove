@@ -151,6 +151,7 @@ func exercise(original:Dictionary):
 	file.close()
 	var version=FileAccess.get_sha256(path)
 	check(not screen.db.open(),"Reload original fixture")
+	screen._discard_saved_draft()
 	provider.calls.clear()
 	provider.play([FIRST,SECOND])
 	await screen._submit()

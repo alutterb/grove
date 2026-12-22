@@ -24,6 +24,9 @@ var continued = false
 var visual_review = {}
 var draft_path = ""
 var base_revision = ""
+var draft_id = Crypto.new().generate_random_bytes(16).hex_encode()
+var revising = false
+var owed = []
 
 # Project -> Draft game from prompt...: a new game that replaces the current one.
 static func prepare(text:String,model,model_id:String,notify:=Callable(),cancelled:=Callable(),live_preview:=Callable(),save_path:String="",revision:String="") -> Dictionary:
@@ -46,11 +49,15 @@ static func extend(text:String,base:Dictionary,focus:Dictionary,model,model_id:S
 	work.active = focus
 	work.draft_path = save_path
 	work.base_revision = revision
+	work.revising = request.has("proposal")
+	work.draft_id = request.get("draft_id",work.draft_id)
 	var replies = await work._replies(text,model,model_id,CONTINUE,request,notify,cancelled,live_preview)
 	if replies is String: return {"error":replies}
 	# Revise starts from the combined edits in the preview.
-	if work.operations and not work.continued: request.proposal = JSON.stringify({"ops":work.operations},"",true,true)
-	return {"plan":{"ops":work.operations},"world":work.draft,"continued":work.continued,"notes":work._notes(),"visual_review":work.visual_review}
+	if work.operations and not work.continued:
+		request.proposal = JSON.stringify({"ops":work.operations},"",true,true)
+		request.draft_id = work.draft_id
+	return {"plan":{"ops":work.operations},"world":work.draft,"continued":work.continued,"notes":work._notes(),"visual_review":work.visual_review,"draft_id":work.draft_id}
 
 # Resume a saved draft written by an earlier build session.
 static func resume(saved:Dictionary,base:Dictionary,model,model_id:String,request:Dictionary,notify:=Callable(),cancelled:=Callable(),live_preview:=Callable(),save_path:String="") -> Dictionary:
@@ -64,6 +71,8 @@ static func resume(saved:Dictionary,base:Dictionary,model,model_id:String,reques
 	work.missing = saved.get("missing",[]).duplicate(true)
 	work.logbook = saved.get("logbook",[]).duplicate(true)
 	work.base_revision = str(saved.get("base_revision",""))
+	work.draft_id = str(saved.id)
+	work.owed = saved.get("owed",[]).duplicate(true)
 	work.draft_path = save_path
 	var prior_replies = int(saved.get("replies",0))
 	work.continued = prior_replies > 0
@@ -83,12 +92,13 @@ static func resume(saved:Dictionary,base:Dictionary,model,model_id:String,reques
 		if not work.operations: return {"plan":{"ops":[]},"notes":work._notes(),"visual_review":work.visual_review}
 		return work._game(replies)
 	if work.operations and not work.continued: request.proposal = JSON.stringify({"ops":work.operations},"",true,true)
-	return {"plan":{"ops":work.operations},"world":work.draft,"continued":work.continued,"notes":work._notes(),"visual_review":work.visual_review}
+	return {"plan":{"ops":work.operations},"world":work.draft,"continued":work.continued,"notes":work._notes(),"visual_review":work.visual_review,"draft_id":work.draft_id}
 
 func _persist(text:String,note:String,replies:int,lookup_state:Dictionary,pending_find=null,pending_read=null) -> void:
 	if draft_path.is_empty(): return
-	if operations.is_empty() and note.is_empty() and pending_find == null and pending_read == null: return
+	if operations.is_empty() and (revising or (note.is_empty() and owed.is_empty() and pending_find == null and pending_read == null)): return
 	var err = DraftStore.save(draft_path,{
+		"id":draft_id,
 		"kind":"new" if fresh else "extend",
 		"base_revision":base_revision,
 		"prompt":text,
@@ -101,10 +111,16 @@ func _persist(text:String,note:String,replies:int,lookup_state:Dictionary,pendin
 		"missing":missing,
 		"logbook":logbook,
 		"lookup_reads":lookup_state.reads,
+		"owed":owed,
 		"pending_find":pending_find,
 		"pending_read":pending_read
 	})
 	if err and err not in repairs: repairs.append(err)
+
+func _finished() -> void:
+	if operations.is_empty():
+		if not revising: DraftStore.finish(draft_path,draft_id)
+	elif not fresh and Store.compare(source,draft).is_empty(): DraftStore.finish(draft_path,draft_id)
 
 func _notes() -> Array:
 	return repairs+missing.map(func(part): return Model.Feedback.UNBUILT+part)
@@ -121,7 +137,7 @@ func _fail_with_notes(message:String) -> String:
 func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,notify:=Callable(),cancelled:=Callable(),live_preview:=Callable(),initial_replies:int=0,initial_note:String="",initial_lookup:Dictionary={},initial_lookup_text:String=""):
 	var note = initial_note
 	var replies = initial_replies
-	var feedback = ""
+	var feedback = Model.Feedback.outstanding(owed,[]) if owed else ""
 	var streak = 0
 	var reported = {}
 	var lookup_state:Dictionary = initial_lookup if not initial_lookup.is_empty() else Lookup.new_state()
@@ -157,6 +173,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		var review = request.duplicate() if not operations else {}
 		review.streak = streak
 		review.reported = reported
+		review.owed = owed
 		if not lookup_text.is_empty(): review.lookup_prompt = lookup_text
 		eyes.attach_to_review(review)
 		var before_reply = draft
@@ -167,6 +184,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 				replies+=1
 				if note: continued = true
 				repairs.append_array(review.get("notes",[]))
+				owed = review.owed
 				_take(plan,review)
 				eyes.record_ops(before_reply,draft,plan.ops)
 				_persist(text,note,replies,lookup_state)
@@ -175,16 +193,23 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			break
 		if review.has("visual_error"):
 			eyes.handle_visual_error(str(review.visual_error))
-			if note.is_empty() and feedback.is_empty() and not awaiting_lookup: break
+			if note.is_empty() and feedback.is_empty() and not awaiting_lookup:
+				_finished()
+				break
 			continue
 		if plan.has("error"):
-			if not operations: return _fail_with_notes(str(plan.error))
+			if not operations:
+				if Store.is_person(plan): _finished()
+				return _fail_with_notes(str(plan.error))
 			repairs.append("Grove stopped after reply %d. %s"%[replies,plan.error])
 			break
 		replies+=1
 		if note: continued = true
 		repairs.append_array(review.get("notes",[]))
-		feedback = review.get("feedback","")
+		owed = review.owed
+		var has_lookup = review.has("find") or review.has("read")
+		var reply_feedback = str(review.get("feedback",""))
+		if reply_feedback or not has_lookup: feedback = reply_feedback
 		for part in review.get("missing",[]):
 			if part not in missing: missing.append(part)
 		var had_ops = not plan.ops.is_empty()
@@ -194,7 +219,6 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 			streak = 0
 		else:
 			streak = int(review.get("streak",streak))
-		var has_lookup = review.has("find") or review.has("read")
 		if review.get("next") is String: note=review.next.strip_edges()
 		elif not feedback and not review.get("unfinished"): note=""
 		if has_lookup:
@@ -216,13 +240,14 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		if review.get("stopped"): break
 		if has_lookup:
 			if review.has("look"):
-				await eyes.after_reply(cfg,draft,had_ops,note if note else "lookup",feedback,review.get("look"))
+				await eyes.after_reply(cfg,draft,had_ops,note if note else "lookup",reply_feedback,review.get("look"))
 			continue
 		var step = await eyes.after_reply(cfg,draft,had_ops,note,feedback,review.get("look"))
 		if cancelled.is_valid() and cancelled.call():
 			if operations: repairs.append("Cancelled during visual review. Grove kept the last good preview.")
 			break
 		if step.action == "done" and note.is_empty() and feedback.is_empty():
+			_finished()
 			break
 	visual_review = eyes.summary()
 	return replies
@@ -261,4 +286,4 @@ func _game(replies:int) -> Dictionary:
 	if replay.has("error"): return replay
 	if Store.encode(replay.world)!=Store.encode(draft): return {"error":"The combined replies diverged from the checked game."}
 	return {"plan":{"ops":operations},"world":draft,"tasks":logbook,"repairs":repairs,
-		"routes":report.paths,"visited":report.visited,"game":{"replies":replies,"missing":missing},"visual_review":visual_review}
+		"routes":report.paths,"visited":report.visited,"game":{"replies":replies,"missing":missing},"visual_review":visual_review,"draft_id":draft_id}

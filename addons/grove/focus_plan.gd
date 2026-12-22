@@ -53,6 +53,14 @@ static func context(lens, id:String) -> Dictionary:
 		if issue: return {"error":issue}
 	return {"world":w,"focus":focus,"revision":lens.revision,"lens":lens}
 
+static func full_record(table:String, id:String, kept:Array, ctx:Dictionary) -> Dictionary:
+	if kept:
+		var edits:Dictionary = _preview(ctx,{"ops":kept}).get("edits",{})
+		var key = ref_key(table,id)
+		if edits.has(key): return {"record":edits[key]}
+	if table!="props" or not ctx.world.props.has(id): return {"record":ctx.world.get(table,{}).get(id)}
+	return ctx.lens.fetch(id)
+
 static func english(lens, id:String, text:String) -> Dictionary:
 	if text.length() > 131072:
 		return {"error":"Split this request into smaller batches."}
