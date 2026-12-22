@@ -30,8 +30,13 @@ func run():
 	await textures()
 	await residents()
 	await ways()
-	for file in DirAccess.get_files_at("user://"):
-		if file.begins_with(path.get_file()): DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + file))
+	var folder = ProjectSettings.globalize_path("user://")
+	for name in DirAccess.get_directories_at(folder):
+		if not name.begins_with(path.get_file()): continue
+		for file in DirAccess.get_files_at(folder.path_join(name)): DirAccess.remove_absolute(folder.path_join(name).path_join(file))
+		DirAccess.remove_absolute(folder.path_join(name))
+	for file in DirAccess.get_files_at(folder):
+		if file.begins_with(path.get_file()): DirAccess.remove_absolute(folder.path_join(file))
 	print("Script objects in play · %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
 
