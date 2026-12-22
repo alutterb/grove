@@ -120,6 +120,7 @@ func run():
 
 	await test_ai_setup_toggle()
 	await test_single_edit_look_and_fix()
+	await test_followup_context_stays_focused()
 	await test_model_look_request()
 	await test_repeat_state_and_non_visual()
 	await test_specialist_and_acting()
@@ -283,6 +284,39 @@ func test_single_edit_look_and_fix():
 	check(live_events.any(func(e): return e.get("kind") == "sent") and live_events.any(func(e): return e.get("kind") == "changed"), "Live stream received sent and changed visual events")
 	check(screen.revision.button.visible, "Revise remains available on single edit after visual review")
 	screen._discard()
+
+
+func test_followup_context_stays_focused():
+	# Populate a distant zone with many records; a focused visual follow-up without "next"
+	# must keep the same compact record set as the initial edit instead of dumping the whole game.
+	var big:Dictionary = screen.db.world.duplicate(true)
+	big.zones.far = {"name": "Far Harbor", "style": "industrial"}
+	for i in 25:
+		big.props["far_crate_%d" % i] = {"name": "Far Crate %d" % i, "kind": "crate", "zone": "far", "pos": [i * 2, -4], "text": "Distant cargo payload %d." % i}
+		big.dialogue["far_line_%d" % i] = {"speaker": "hana", "text": "Distant line number %d with extra narrative details." % i, "choices": []}
+	var saved_world:Dictionary = screen.db.world.duplicate(true)
+	screen.db.world = big
+	screen._set_ai("claude", "claude-opus-5-5", "medium", true, true)
+	transport.calls.clear()
+	captured_batches.clear()
+	transport.play([
+		{"ops": [{"op": "patch", "table": "zones", "id": "main", "value": {"style": "industrial"}}]},
+		{"ops": []}
+	])
+	screen._select("zones", "main")
+	screen.input.text = "Switch main to industrial style."
+	await screen._submit()
+	check(transport.calls.size() == 2, "Focused zone edit sends 1 edit reply + 1 visual follow-up")
+	var p0 := str(transport.calls[0].body.get("prompt", ""))
+	var p1 := str(transport.calls[1].body.get("prompt", ""))
+	var ctx0 := Store.parse(p0.get_slice("Project data (relevant_records are [table,id,value]): ", 1).get_slice("\n", 0))
+	var ctx1 := Store.parse(p1.get_slice("Project data (relevant_records are [table,id,value]): ", 1).get_slice("\n", 0))
+	check(not ctx0.get("other_ids", []).is_empty() and not ctx1.get("other_ids", []).is_empty(), "Visual follow-up keeps distant records in other_ids instead of expanding full_records")
+	check(ctx1.get("relevant_records", []).size() == ctx0.get("relevant_records", []).size(), "Visual follow-up carries the same small record count as the focused edit")
+	check("Distant cargo payload 0." not in p1 and "Distant line number 0" not in p1, "Visual follow-up omits unrelated distant zone records")
+	check(p1.length() < p0.length() + 4000, "Visual follow-up prompt stays compact instead of growing to whole-game size")
+	screen._discard()
+	screen.db.world = saved_world
 
 
 func test_model_look_request():

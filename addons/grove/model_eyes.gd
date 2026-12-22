@@ -495,11 +495,20 @@ static func _capture_one(host:Node, capture_stage, vp:SubViewport, studio_rig:Di
 		else:
 			var key := str(shot.angle)
 			var az := float(shot.angle[0]) if (shot.angle is Array and shot.angle.size() >= 2) else (38.0 if key == "pose" else (float(ANGLES[key][0]) if ANGLES.has(key) else 32.0))
-			var el := float(shot.angle[1]) if (shot.angle is Array and shot.angle.size() >= 2) else (12.0 if key == "pose" else (22.0 if key == "surroundings" else (float(ANGLES[key][1]) if ANGLES.has(key) else 16.0)))
+			var el := float(shot.angle[1]) if (shot.angle is Array and shot.angle.size() >= 2) else (12.0 if key == "pose" else (7.0 if key == "surroundings" else (float(ANGLES[key][1]) if ANGLES.has(key) else 16.0)))
 			cam.fov = 40.0 if neutral else 57.0
-			var fill := 0.36 if key == "surroundings" else (0.84 if neutral else 0.76)
-			var dir := _aim_orbit(cam, world_box, facing, az, el, aspect, fill, 4.5 if key == "surroundings" else 0.35, 1e6, playable.zones.get(shot.zone, {}), extent, -1.0 if neutral else 0.35)
-			var dist := cam.position.distance_to(world_box.get_center())
+			var frame_box := world_box
+			var zone_data:Dictionary = playable.zones.get(shot.zone, {})
+			var expanded_floor := false
+			if key == "surroundings":
+				var ground_y := Terrain.height(zone_data, Vector2(world_box.get_center().x, world_box.get_center().z), extent)
+				var floor_y := maxf(ground_y, world_box.position.y - 6.0)
+				if floor_y < frame_box.position.y - 0.05:
+					frame_box = frame_box.expand(Vector3(world_box.get_center().x, floor_y, world_box.get_center().z))
+					expanded_floor = true
+			var fill := 0.55 if expanded_floor else (0.38 if key == "surroundings" else (0.84 if neutral else 0.76))
+			var dir := _aim_orbit(cam, frame_box, facing, az, el, aspect, fill, 4.5 if key == "surroundings" else 0.35, 1e6, zone_data, extent, -1.0 if neutral else 0.35)
+			var dist := cam.position.distance_to(frame_box.get_center())
 			cam.near = clampf(dist * 0.03, 0.02, 0.15)
 			cam.far = maxf(400.0, dist * 12.0 + extent * 3.0)
 			if not neutral: hidden_nodes.append_array(_room_cutaway(capture_stage, playable, shot, dir))

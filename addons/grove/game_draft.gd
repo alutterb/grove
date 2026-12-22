@@ -92,7 +92,8 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 		review.reported = reported
 		eyes.attach_to_review(review)
 		var before_reply = draft
-		var plan = await model.request(text,draft,active.merged({"game":progress,"game_reply":replies}),"general",model_id,review)
+		var expanded := fresh or continued or not note.is_empty()
+		var plan = await model.request(text,draft,active.merged({"game":progress,"game_reply":replies if expanded else 0}),"general",model_id,review)
 		if cancelled.is_valid() and cancelled.call():
 			if review.get("stopped") and plan.get("ops"):
 				replies+=1
