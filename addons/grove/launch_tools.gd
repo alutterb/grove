@@ -16,6 +16,7 @@ var picker
 var effort_picker
 var visual_toggle:CheckBox
 var internet_toggle:CheckBox
+var jobs_spin:SpinBox
 var listed=[]
 var test_btn
 var apply_btn
@@ -27,6 +28,7 @@ var include_device
 var pending=false
 var models=[]
 var _was_editor=true
+var _was_focused=false
 
 static func connect_ai(editor):
 	_open(editor,0)
@@ -35,7 +37,8 @@ static func report(editor):
 	_open(editor,5)
 
 static func _open(editor,page:int):
-	if editor.get_node_or_null("LaunchTools") or editor.busy or editor.focused:return
+	if editor.get_node_or_null("LaunchTools") or editor.busy:return
+	if editor.focused and (editor.focused.locked or editor.focused.jobs.has_active() or not editor.focused.session.pending.is_empty() or page==5):return
 	var panel=load("res://addons/grove/launch_tools.gd").new()
 	panel.name="LaunchTools"
 	editor.add_child(panel)
@@ -56,7 +59,9 @@ func open(editor,page):
 	account=host.model.plan_account
 	previous=get_viewport().gui_get_focus_owner()
 	_was_editor=host.full_screen.visible
+	_was_focused=host.focused!=null and host.focused.visible
 	host.full_screen.hide()
+	if host.focused:host.focused.hide()
 	var root=host._card(self,host.INK,18,true,true)
 	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var sheet=host._box(root,true,true,true,14)
@@ -91,6 +96,20 @@ func open(editor,page):
 		internet_toggle.toggled.connect(func(on:bool):
 			host.model.internet_access=on
 			host.FreeBoard.Sandbox.save_internet_enabled(on,host.model.internet_prefs_path))
+		var jobs_row=host._box(column,false,true)
+		host._label(jobs_row,"Model jobs at once",host.TEXT,14)
+		jobs_spin=host._add(jobs_row,SpinBox.new())
+		jobs_spin.min_value=1
+		jobs_spin.max_value=100
+		jobs_spin.allow_greater=true
+		jobs_spin.step=1
+		jobs_spin.rounded=true
+		jobs_spin.value=host.jobs.max_concurrent
+		jobs_spin.tooltip_text="How many model edits run at once. Higher counts spend your provider plan faster. Local GGUF runs 1 at a time. Saved across editor restarts."
+		jobs_spin.value_changed.connect(func(v:float):
+			host.jobs.set_concurrency(int(v))
+			if host.focused:host.focused.jobs.set_concurrency(int(v)))
+		_label(jobs_row,"Higher counts spend your plan faster. Local GGUF runs 1 at a time.",host.SOFT,12)
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
 	if page==5:
@@ -403,6 +422,9 @@ func close():
 		_status("Cancelling connection check...",host.AMBER)
 		return
 	host.full_screen.visible=_was_editor
+	if host.focused and _was_focused:
+		host.focused.show()
+		host.focused._details()
 	if is_instance_valid(previous) and previous.is_visible_in_tree():previous.grab_focus()
 	host.remove_child(self)
 	queue_free()

@@ -13,6 +13,7 @@ const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
+const ModelJobs = preload("res://addons/grove/model_jobs.gd")
 
 var host
 var project_dir := ""
@@ -29,6 +30,7 @@ var pending_attachments := [] # Array[String] host image paths
 var attach_view_next := false
 var busy := false
 var cancel_requested := false
+var _active_call := {}
 var ask_override: Callable # Optional test hook replacing host.model.ask_free
 
 var _play_handle := {}
@@ -437,7 +439,10 @@ func _on_send() -> void:
 	_prompt_edit.clear()
 	_update_controls()
 	var ask_fn: Callable = ask_override if ask_override.is_valid() else func(sys: String, prompt: String, imgs: Array) -> Dictionary:
-		return await host.model.ask_free(sys, prompt, imgs, host.ai_model)
+		_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+		var res: Dictionary = await host.model.ask_free(sys, prompt, imgs, host.ai_model, {}, _active_call)
+		_active_call = {}
+		return res
 	var turn_opts := {
 		"ask": ask_fn,
 		"selected_item": selected_item,
@@ -494,7 +499,10 @@ func _show_before_after_frame(show_before: bool) -> void:
 
 func _on_stop() -> void:
 	cancel_requested = true
-	if host and host.get("model"): host.model.cancel_request()
+	if host and host.get("model"):
+		if not _active_call.is_empty() and host.model.has_method("cancel_call"):
+			host.model.cancel_call(_active_call)
+		host.model.cancel_request()
 
 func _on_apply(allow_large: bool = false) -> void:
 	if busy or overlay.is_empty(): return

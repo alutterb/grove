@@ -38,6 +38,13 @@ func attach(label:RichTextLabel):
 	_label.scroll_following = true
 	_label.hide()
 
+func bind_label(label:RichTextLabel):
+	_label = label
+	_render()
+
+func detach_label():
+	_label = null
+
 func clear():
 	_problems.clear()
 	_visual.clear()
@@ -90,8 +97,8 @@ func next_reply():
 	_before = {}
 	_focus = {}
 	if is_instance_valid(_label):
-		_label.hide()
 		_label.text = ""
+		_label.hide()
 	if _problems or _wait or _visual: _render()
 
 func add_thinking(delta:String):

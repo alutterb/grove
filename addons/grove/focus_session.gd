@@ -177,25 +177,48 @@ func preview_id()->String:
 	return selected
 
 func preview()->Dictionary:
+	var view=preview_for(pending.get("edits",{}),preview_id())
+	if view.has("error"):return view
+	mounted=view.mounted
+	view.erase("mounted")
+	return view
+
+func preview_for(changes:Dictionary,id:String,center_ref:String="")->Dictionary:
 	var anchor=origin
 	var place=zone
-	var id=preview_id()
 	var sel=Plan.split_ref(id)
-	var changes=pending.get("edits",{})
-	if id!="" and changes.has(id) and changes[id]!=null:
+	var center=sel
+	if center_ref!="":
+		if center_ref.begins_with("zones."):
+			var zid=center_ref.get_slice(".",1)
+			if lens.world.get("zones",{}).has(zid):
+				place=zid
+				anchor=_vec(lens.world.spawn) if zid==lens.world.start else Vector2.ZERO
+				center={"table":"zones","id":zid}
+		else:
+			var parsed=Plan.split_ref(center_ref)
+			if not parsed.has("error") and parsed.get("id",""):
+				center=parsed
+				var ckey=Plan.ref_key(parsed.table,parsed.id)
+				var crec=changes[ckey] if changes.has(ckey) else lens.world.get(parsed.table,{}).get(parsed.id)
+				if crec is Dictionary:
+					anchor=_vec(crec.get("pos",[0,0]))
+					place=str(crec.get("zone",place))
+	elif id!="" and changes.has(id) and changes[id]!=null:
 		anchor=_vec(changes[id].get("pos",[0,0]))
 		place=str(changes[id].get("zone",place))
 	var ids=lens.nearby(place,anchor,float(options.radius),int(options.limit))
-	if sel.get("table")=="props" and sel.get("id","")!="":
-		ids.erase(sel.id)
-		ids.push_front(sel.id)
+	for ref in [sel,center]:
+		if ref.get("table")=="props" and ref.get("id","")!="":
+			ids.erase(ref.id)
+			ids.push_front(ref.id)
 	var keys=[]
 	var local={}
 	for key in ids:
 		if keys.size()+local.size()>=options.limit:break
 		if changes.has(key):
 			if changes[key]!=null:local[key]=changes[key]
-		else:keys.append(key)
+		elif lens.world.props.has(key):keys.append(key)
 	if keys:
 		var got=lens.fetch_many(keys)
 		if got.has("error"):return got
@@ -213,15 +236,14 @@ func preview()->Dictionary:
 			var full=table+"."+str(rid)
 			var rec=changes[full] if changes.has(full) else tbl[rid]
 			if rec==null or str(rec.get("zone",""))!=place:continue
-			if full==id or anchor.distance_squared_to(_vec(rec.get("pos",[0,0])))<=r2:
+			if full==id or full==center_ref or anchor.distance_squared_to(_vec(rec.get("pos",[0,0])))<=r2:
 				near[rid]=rec
 		for full in changes:
 			if str(full).begins_with(table+".") and changes[full]!=null:
 				var rid=str(full).substr(table.length()+1)
 				if str(changes[full].get("zone",""))==place:near[rid]=changes[full]
 		w[table]=near
-	mounted=local
-	return {"world":w,"zone":place,"anchor":anchor,"focus":{"table":sel.table,"id":sel.id} if sel.get("id","") else {}}
+	return {"world":w,"zone":place,"anchor":anchor,"focus":{"table":sel.table,"id":sel.id} if sel.get("id","") else {},"mounted":local}
 
 func add_box()->String:
 	if pending:return "Finish the current proposal."

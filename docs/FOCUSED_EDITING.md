@@ -33,11 +33,21 @@ Clicking **+ Object** in Focused editor previews a new box near your current foc
 | Local view preferences (mode, cache, radius, limit, stats) | Saved per project path in `user://grove-focus.cfg` and excluded from exports and save identities. |
 | Importing a partitioned world of at least 4 MiB | Opens in Focused editor preview; **Cancel** leaves your existing workspace untouched. |
 | Editing one object (including a building or portal), character, or enemy | Focused editor loads the selected record, validates against the index, previews nearby records, and edits that one record. |
-| Editing rooms, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview first. |
+| Editing rooms, terrain, systems, storage, save migration, or exporting standalone builds | Choose **Project -> Full editor** or enter `Use full editing.` Apply or discard any pending preview, and finish or discard any waiting jobs, first. |
 
 ## AI providers in Focused editor
 
-View, search, cache, and mode commands run offline. Edits use offline commands by default, or your configured local model (`Ollama`, `GGUF bridge`, or `grove.agents.json` defaults) if you connected one in **AI setup** before entering Focused editor. As a local model works on an edit, the prompt bar shows the live **Thinking**, **Steps**, and **Edits** summary. You can read the problems sent back for correction or click **Cancel**. Once the preview opens, click **Revise** beside **Discard** and **Apply** to send a follow-up change before saving. Entering Focused editor disconnects ChatGPT, Claude, and Gemini; switch to **Project -> Full editor** to open **AI setup** or reconnect a hosted provider. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
+View, search, cache, and mode commands run offline. Focused editor works with every connected provider: ChatGPT, Claude, Gemini, Ollama, the GGUF bridge, or `grove.agents.json` defaults. Edits (and preview pictures, when enabled in **AI setup**) go to the connected provider. With no provider connected, edits use offline commands.
+
+**Project -> AI setup** and the **AI setup** button (plus **Manage usage** for ChatGPT) are available directly inside Focused editor. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
+
+As a model works on an edit, the prompt bar shows the live **Thinking**, **Steps**, and **Edits** summary. You can read the problems sent back for correction or click **Cancel**. Once the preview opens, click **Revise** beside **Discard** and **Apply** to send a follow-up change before saving.
+
+Models in Focused editor can look up records (find and read). When **Send preview pictures to the model** is enabled, they also receive bounded preview pictures: close-ups, surroundings, and requested views. GGUF and other text-only models continue text-only.
+
+### Several focused edits at once
+
+You can keep browsing and submit edits on other records while earlier jobs run. The **Jobs** strip, clash handling, and **Model jobs at once** setting work as they do in Studio. See [Several model jobs at once](CP10-AI.md#several-model-jobs-at-once).
 
 ## Memory and storage behavior
 
