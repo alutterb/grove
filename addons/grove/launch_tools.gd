@@ -97,7 +97,7 @@ func open(editor,page):
 		jobs_spin.step=1
 		jobs_spin.rounded=true
 		jobs_spin.value=host.jobs.max_concurrent
-		jobs_spin.tooltip_text="How many model edits or build places run at once. Higher counts spend your provider plan faster. Local GGUF runs 1 at a time. Saved across editor restarts."
+		jobs_spin.tooltip_text="How many model edits run at once. Higher counts spend your provider plan faster. Local GGUF runs 1 at a time. Saved across editor restarts."
 		jobs_spin.value_changed.connect(func(v:float):
 			host.jobs.set_concurrency(int(v))
 			if host.focused:host.focused.jobs.set_concurrency(int(v)))

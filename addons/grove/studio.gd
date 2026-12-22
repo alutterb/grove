@@ -1682,6 +1682,7 @@ func _model_preview(request:Dictionary):
 		"base_world": db.world,
 		"revising": revising,
 		"revises": _active_job_id if revising else 0,
+		"input_before": input.text,
 		"previous_pending": pending if revising else {}
 	}, live_reply)
 	_waiting()
@@ -1880,7 +1881,7 @@ func _run_job(job:Dictionary):
 	_sync_jobs()
 	if job.revising and is_same(job.previous_pending, pending):
 		_open_job_review(job)
-	elif jobs.jobs.size() == 1 and pending.is_empty() and not _exclusive_busy and input.text.strip_edges().is_empty():
+	elif jobs.jobs.size() == 1 and pending.is_empty() and not _exclusive_busy and (input.text.strip_edges().is_empty() or input.text == str(job.get("input_before", ""))):
 		_open_job_review(job)
 	else:
 		_notify("Ready to review · " + job.label, MINT)
