@@ -60,7 +60,7 @@ func open(editor,pending:Dictionary):
 	host._button(footer,"Revise brief",revise,false,"Discard this preview and return to the original request")
 	apply_button=host._button(footer,"Apply plan",_apply,true,"Save all reviewed edits as one revision")
 	apply_button.disabled=blocked
-	if blocked:apply_button.tooltip_text=str(plan.stopped) if plan.get("stopped") else "Review the failed checks in Playtests"
+	if blocked:apply_button.tooltip_text="Review the failed checks in Playtests"
 	resized.connect(_layout)
 	_tests=plan.trials.duplicate()
 	if blocked:show_tests()

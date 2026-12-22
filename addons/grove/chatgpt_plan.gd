@@ -78,7 +78,7 @@ static func problem(status:int)->Dictionary:
 static func _rate_limit(body:String="")->Dictionary:
 	var used_up=RegEx.create_from_string("(?i)insufficient_quota|usage_not_included|usage[ _]limit|plan[ _]limit|per[ _-]?day|daily")
 	if used_up.search(body):return problem(429)
-	return Store.retry_issue("ChatGPT rate limit reached. Retrying... (HTTP 429)",{"http_status":429})
+	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429})
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
