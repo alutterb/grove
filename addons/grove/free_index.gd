@@ -548,7 +548,7 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 	# produces duplicate lines, and always link the files that create it.
 	var rt_counts := {} # item_id -> single-run node count
 	var play_max_counts := {} # item_id -> max Play JSONL count
-	var main_rel := proj.main_scene.trim_prefix("res://")
+	var main_rel: String = str(proj.main_scene).trim_prefix("res://")
 	for rt in runtime_items:
 		if not rt is Dictionary: continue
 		var gid := str(rt.get("grove_id", "")).strip_edges()
@@ -560,7 +560,7 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		var slug := slugify(node_nm) if not node_nm.is_empty() else (slugify(nm) if not nm.is_empty() else "")
 		# Skip non-top-level static child sub-nodes (e.g. a player's Mesh child in main.tscn)
 		# that were loaded from the .tscn rather than created dynamically by a script.
-		var check_place := place if not place.is_empty() else proj.main_scene
+		var check_place: String = place if not place.is_empty() else str(proj.main_scene)
 		if gid.is_empty() and sc_path.is_empty() and creator.is_empty() and static_subnodes.has(check_place + "|" + node_nm):
 			continue
 		var target_id := ""
