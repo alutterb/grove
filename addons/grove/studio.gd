@@ -1088,6 +1088,8 @@ func _draft_reply_started(message:String):
 	request_clock.start(1.0)
 
 func _cancel_work():
+	# The pressed button hides when the request ends. Delete must still reach the highlighted row.
+	tree.grab_focus()
 	cancel_requested=true
 	cancel_plan.disabled=true
 	request_clock.stop()

@@ -101,12 +101,22 @@ func pick_during_cancelled_request():
 	check(screen.busy, "The request is running when the bucket row is picked")
 	screen.row_index["props.bucket"].select(0)
 	await get_tree().process_frame
-	screen.cancel_plan.pressed.emit()
-	await get_tree().process_frame
+	await click(screen.cancel_plan)
 	check(not screen.busy and screen.pending.is_empty(), "Cancel ends the request without a preview")
 	check(screen.tree.get_selected() == screen.row_index["props.bucket"], "The bucket row stays highlighted after Cancel")
 	screen.model = original
 	pending_model.queue_free()
+
+func click(button: Button):
+	for pressed in [true, false]:
+		var mouse = InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		mouse.position = button.get_screen_transform() * (button.size / 2)
+		mouse.global_position = mouse.position
+		mouse.pressed = pressed
+		Input.parse_input_event(mouse)
+		await get_tree().process_frame
 
 func press_delete(shift: bool):
 	for pressed in [true, false]:
