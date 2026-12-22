@@ -3,6 +3,8 @@ extends RefCounted
 ## An optional per-editor session for open-source ChatGPT plan usage.
 ## The persisted registration contains no OAuth tokens, prompt or email.
 const P=preload("res://addons/grove/plan_protocol.gd")
+const Store=preload("res://addons/grove/workspace.gd")
+const Feedback=preload("res://addons/grove/model_feedback.gd")
 const REG="user://grove_registration.cfg"
 var _transport=preload("res://addons/grove/model_http.gd").new()
 var enabled=false
@@ -69,7 +71,14 @@ static func problem(status:int)->Dictionary:
 		429:msg="Usage limit reached. Open Manage usage to review your ChatGPT limits."
 		400,404:msg="ChatGPT rejected this request. Recheck the selected model and permissions."
 		500,502,503,504:msg="OpenAI is temporarily unavailable. Your project is unchanged."
-	return {"error":msg+(" (HTTP %d)"%status if status else ""),"http_status":status}
+	var full=msg+(" (HTTP %d)"%status if status else "")
+	if status>=500 and status<600:return Store.retry_issue(full,{"http_status":status})
+	return {"error":full,"http_status":status}
+
+static func _rate_limit(body:String="")->Dictionary:
+	var used_up=RegEx.create_from_string("(?i)insufficient_quota|usage_not_included|usage[ _]limit|plan[ _]limit|per[ _-]?day|daily")
+	if used_up.search(body):return problem(429)
+	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429})
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
@@ -90,18 +99,22 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 			HTTPRequest.RESULT_CANT_RESOLVE:msg="Grove could not resolve the ChatGPT server address."
 			HTTPRequest.RESULT_CANT_CONNECT:msg="Grove could not connect to the ChatGPT server."
 			HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:msg="Grove could not establish a secure connection to ChatGPT."
-		if status and status!=200:msg=problem(status).error+" "+msg
+		if status and status!=200:msg=(_rate_limit() if status==429 else problem(status)).error+" "+msg
 		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
-			return {"error":msg,"partial":ended.partial}
+			return Store.retry_issue(msg,{"partial":ended.partial})
+		if status==429 or Feedback.is_transient_error(status,reply[0]):
+			return Store.retry_issue(msg,{"http_status":status})
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
-		var issue=problem(reply[1])
+		var body=reply[3].get_string_from_utf8()
+		var details=P.parse(body).get("error",{})
+		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
+		var issue=_rate_limit(body) if reply[1]==429 else problem(reply[1])
 		for h in reply[2]:
 			if h.to_lower().begins_with("x-request-id:"):issue.request_id=h.substr(13).strip_edges().left(100)
-		var details=P.parse(reply[3].get_string_from_utf8()).get("error",{})
-		if details is Dictionary and details.get("code") is String and P.safe(details.code):issue.code=details.code.left(100)
+		if code:issue.code=code
 		return issue
 	if url==P.REVOKE:return {"revoked":true}
 	if reader:return reader.finish()

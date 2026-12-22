@@ -160,8 +160,11 @@ func exercise(provider:String,interrupted=false):
 	check(effort_sent(provider)==EFFORT[provider],provider+(" revision" if previous else "")+" sends the saved effort")
 	var kind = "text/event-stream" if provider=="ChatGPT" else "application/x-ndjson"
 	peer.put_data(("HTTP/1.1 200 OK\r\nContent-Type: "+kind+"\r\nTransfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
-	if provider in ["Claude","Gemini"]:
+	if provider in ["Claude","Gemini","Ollama","GGUF"]:
 		check(screen.model._transport.bounds.back()==[0,-1],provider+" has no inference deadline or byte limit")
+	if provider=="Ollama":
+		check(not sent.get("options",{}).has("num_predict"),"Ollama omits the 4096-token num_predict cap")
+	if provider in ["Claude","Gemini"]:
 		var route = "/api/"+provider.to_lower()+"/plan"
 		check(screen.model._transport.urls.back()==screen.model.BRIDGE+route and sent.get("model")==screen.ai_model and sent.get("system"),provider+" plans through the bridge")
 		check(("Waiting for "+provider) in screen.note.text,provider+" names the provider while waiting")
@@ -384,6 +387,9 @@ func exercise_drop_after_completion():
 
 func exercise_transport_errors():
 	configure("ChatGPT")
+	var fake_now = [1000]
+	screen.model.clock = func(): return fake_now[0]
+	screen.model.advance_wait = func(ms): fake_now[0] += ms
 	for failure in ["drop","status"]:
 		screen._submit()
 		var peer = await connection(true)
@@ -394,6 +400,12 @@ func exercise_transport_errors():
 			chunk(peer,"private".to_ascii_buffer())
 			for frame in 10: await process_frame
 			peer.disconnect_from_host()
+			peer = await connection(true)
+			if not peer: return
+			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
+			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
+			chunk(peer,terminal("ChatGPT").to_utf8_buffer())
+			peer.put_data("0\r\n\r\n".to_ascii_buffer())
 		else:
 			peer.put_data((header+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 			chunk(peer,delta("ChatGPT",RAW).to_utf8_buffer())
@@ -410,9 +422,11 @@ func exercise_transport_errors():
 		match failure:
 			"drop": check("dropped" in message,"Explain the lost connection")
 			"status": check("HTTP 429" in message and "dropped" in message and "private" not in message,"Keep the status when the error body cuts off")
-		check(screen.pending.is_empty()==(failure=="status"),"Only a corrected reply reaches preview")
+		check(not screen.pending.is_empty(),"A retry after "+failure+" reaches preview")
 		if screen.pending: screen._discard()
 		peer.disconnect_from_host()
+	screen.model.clock = Time.get_ticks_msec
+	screen.model.advance_wait = Callable()
 
 func start_provider(world:Dictionary,path:String):
 	if not check(server.listen(0,"127.0.0.1")==OK and not Store.export_world(world,path),"Loopback fixture"):
@@ -488,8 +502,30 @@ func run():
 	configure("ChatGPT")
 	screen._select("props","sign")
 	screen.input.text = "@writing Write a line on this sign."
-	await single({"error":{"code":"rate_limit_exceeded","message":"private"}},true,"429 Too Many Requests")
+	await single({"error":{"code":"usage_limit_reached","message":"private"}},true,"429 Too Many Requests")
 	check(not screen.pending and "429" in screen.info.get_parsed_text() and "private" not in screen.info.get_parsed_text(),"Cloud HTTP error stays sanitized")
+	# A temporary rate-limit 429 retries and recovers without leaking provider text.
+	var fake_now = [1000]
+	screen.model.clock = func(): return fake_now[0]
+	screen.model.advance_wait = func(ms): fake_now[0] += ms
+	screen._submit()
+	var rl_peer = await connection(true)
+	if rl_peer:
+		var rl_body = JSON.stringify({"error":{"code":"rate_limit_exceeded","message":"private"}}).to_utf8_buffer()
+		rl_peer.put_data(("HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n"%rl_body.size()).to_ascii_buffer()+rl_body)
+		var retry_peer = await connection(true)
+		rl_peer.disconnect_from_host()
+		if retry_peer:
+			retry_peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
+			chunk(retry_peer,delta("ChatGPT",RAW).to_utf8_buffer())
+			chunk(retry_peer,terminal("ChatGPT").to_utf8_buffer())
+			retry_peer.put_data("0\r\n\r\n".to_ascii_buffer())
+			await completed()
+			retry_peer.disconnect_from_host()
+	screen.model.clock = Time.get_ticks_msec
+	screen.model.advance_wait = Callable()
+	check(screen.pending.get("world")==expected and "private" not in screen.info.get_parsed_text(),"Temporary 429 retries and recovers cleanly")
+	if screen.pending: screen._discard()
 	await exercise_drop_after_completion()
 	await exercise_transport_errors()
 	await exercise_long_draft()

@@ -38,10 +38,11 @@ Request: %s"""%[prop.get("kind",""),options,text]
 	return answer
 
 static func _tasks(raw:String,focused:bool,allowed:Array,active:Dictionary) -> Dictionary:
-	var doc = Model.Store.parse(raw)
-	if doc.has("error"): return doc
+	var parsed = Model.Store.parse_object(raw)
+	if parsed.has("error"): return parsed
+	var doc:Dictionary = parsed.doc
 	if doc=={"tasks":[]} or (focused and doc.is_empty()):
-		return {"error":"The director finished without any tasks.","person":true}
+		return Model.Store.person_issue("The director finished without any tasks.")
 	var tasks = []
 	if focused:
 		for role in doc:

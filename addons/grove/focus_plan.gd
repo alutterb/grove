@@ -86,7 +86,7 @@ static func _preview(ctx:Dictionary, plan:Dictionary) -> Dictionary:
 			next = op.value.duplicate(true)
 		else:
 			var blocked=Store.design_change(next,op.value)
-			if blocked:return {"error":blocked,"person":true}
+			if blocked:return Store.person_issue(blocked)
 			if Store.RoomGroup.children(world,target,op.value):
 				return {"error":"Switch to full editing to move a room with its contents."}
 			Store.merge_record(next,"props",op.value)

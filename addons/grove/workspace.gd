@@ -10,6 +10,9 @@ const WORLD = "res://world/game.json"
 const MAX_BYTES = 16777216
 const LIMIT = 24
 const MANAGED = ["version","format","migrations"]
+const _SIGNAL := &"grove_signal"
+const _PERSON := &"person"
+const _RETRYABLE := &"retryable"
 const REMOVABLE = {"dialogue":["translations","variants","expression"],"actors":["speed","elevation","schedule","reaction","rig","voice","mind","expression"],"goals":["timer"],"factions":["links","drift"],
 	"zones":["terrain","triangle_limit"],"props":["box_size","room_id","texture","solid","mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics","rig","expression","kind","box_size","texture","mesh","finish","lod","building","level"],"items":["weapon"]}
 var path: String
@@ -36,6 +39,31 @@ static func parse(raw:String) -> Dictionary:
 	if not reader.data is Dictionary:
 		return {"error":"Expected a JSON object."}
 	return reader.data
+
+# Keep decoded model JSON separate from Grove's own error/signal dictionaries.
+static func parse_object(raw:String) -> Dictionary:
+	var reader = JSON.new()
+	if reader.parse(raw) != OK:
+		return {"error":"Invalid JSON at line %d. %s" % [reader.get_error_line(),reader.get_error_message()]}
+	if not reader.data is Dictionary:
+		return {"error":"Expected a JSON object."}
+	return {"doc":reader.data}
+
+# Internal result signals use StringName values, which JSON.parse never produces.
+static func person_issue(message:String) -> Dictionary:
+	return {"error":message,_SIGNAL:_PERSON}
+
+static func is_person(result) -> bool:
+	return result is Dictionary and typeof(result.get(_SIGNAL))==TYPE_STRING_NAME and result.get(_SIGNAL)==_PERSON
+
+static func retry_issue(message:String,extra:Dictionary={}) -> Dictionary:
+	var out = extra.duplicate()
+	out.error = message
+	out[_SIGNAL] = _RETRYABLE
+	return out
+
+static func is_retryable(result) -> bool:
+	return result is Dictionary and typeof(result.get(_SIGNAL))==TYPE_STRING_NAME and result.get(_SIGNAL)==_RETRYABLE
 
 static func _load(source:String) -> Dictionary:
 	var loaded=Parts.read(source)
@@ -148,7 +176,7 @@ static func apply_edit(w:Dictionary,edit,number:int) -> Dictionary:
 	else:
 		if tab in Graph.Forge.SceneArt.TABLES:
 			var blocked=design_change(items[id],v)
-			if blocked:return {"error":at+blocked,"person":true}
+			if blocked:return person_issue(at+blocked)
 		if tab=="props":
 			for change in RoomGroup.children(w,id,v):
 				items[change.id].merge(change.value,true)

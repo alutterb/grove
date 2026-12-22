@@ -1,6 +1,7 @@
 @tool
 extends RefCounted
 ## Protocol for the OpenAI open-source client flow. No app secret, cookie or API key.
+const Store=preload("res://addons/grove/workspace.gd")
 const ISSUER="https://auth.openai.com"
 const AUTHORIZE=ISSUER+"/api/accounts/authorize"
 const TOKEN=ISSUER+"/api/accounts/oauth/token"
@@ -190,6 +191,8 @@ class Completion:
 	var _data=PackedStringArray()
 	var _parts=PackedStringArray()
 	var _issue=""
+	var _code=""
+	var _refusal=false
 	var _incomplete=false
 	var _done=false
 	var _ended=false
@@ -225,16 +228,20 @@ class Completion:
 		var item_id=data.get("item_id","")
 		match data.type:
 			"response.refusal.delta","response.refusal.done":
+				_refusal=true
 				_issue="ChatGPT declined the request."
 				return false
 			"error","response.failed","response.cancelled":
 				_issue="ChatGPT stopped the reply."
 				var response=data.get("response",data)
 				if response is Dictionary:
-					var detail=response.get("incomplete_details",response.get("error",response))
-					if detail is Dictionary:
-						var code=detail.get("reason",detail.get("code"))
-						if code is String and code.is_valid_identifier():_issue+=" ("+code.left(100)+")"
+					var detail=response.get("incomplete_details")
+					if not detail is Dictionary:detail=response.get("error")
+					if not detail is Dictionary:detail=response
+					var code=detail.get("reason",detail.get("code"))
+					if code is String and code.is_valid_identifier():
+						_code=code.left(100)
+						_issue+=" ("+_code+")"
 				return false
 			"response.reasoning_summary_part.added":
 				if _done:return false
@@ -296,10 +303,14 @@ class Completion:
 
 	func finish()->Dictionary:
 		line("")
-		if _incomplete:return {"error":_issue if _issue else "ChatGPT left the reply incomplete.","partial":"".join(_parts)}
-		if _issue:return {"error":_issue}
+		if _incomplete:return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",{"partial":"".join(_parts)})
+		if _issue:
+			if _refusal:return {"error":_issue}
+			var extra={"partial":"".join(_parts)} if not _parts.is_empty() else {}
+			if _code.to_lower() in ["server_error","rate_limit_exceeded"]:return Store.retry_issue(_issue,extra)
+			return {"error":_issue}.merged(extra)
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()
 		# A game draft keeps the edits a reply finished before ChatGPT ended it.
-		if not _done or not text:return {"error":"ChatGPT stopped before finishing the reply.","partial":text}
+		if not _done or not text:return Store.retry_issue("ChatGPT stopped before finishing the reply.",{"partial":text})
 		return {"raw":text}

@@ -204,18 +204,15 @@ static func compile(reply:Dictionary,w:Dictionary,focus:Dictionary,role:String)-
 	# English may auto-enable simulation. A specialist cannot authorize that
 	# additional project change on behalf of the simulation specialist.
 	if plan.ops.size()>1 and role in ["diplomacy","residents"] and plan.ops[0].get("value",{}).has("simulation"):
-		return {"error":"Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first.","person":true}
+		return Feedback.Store.person_issue("Use Enable factions in English first." if role=="diplomacy" else "Use Enable simulation in English first.")
 	var error=scope(plan,focus,role)
 	return {"error":error} if error else plan
 
-# Commands from a model are its reply, not the author's lines. Show a question
-# instead of compiling it, and say who wrote a line Grove can't use.
+# Commands from a model are its reply, not the author's lines. Say who wrote a
+# line Grove can't use.
 static func model_commands(lines:Array,w:Dictionary,focus:Dictionary)->Dictionary:
-	for line in lines:
-		if line.strip_edges().ends_with("?"):
-			return Feedback.question(line.strip_edges())
 	var plan=English.plan("\n".join(lines),w,focus)
-	if plan.has("person"): return plan
+	if Feedback.Store.is_person(plan): return plan
 	if plan.has("error"): return {"error":"Grove couldn't use the model's reply as commands.\n"+plan.error}
 	return plan
 

@@ -75,6 +75,7 @@ var level_board
 var floors_button
 var planning_active=false
 var cancel_requested=false
+var retry_notice=""
 var cancel_plan:Button
 const TexturePanel=preload("res://addons/grove/texture_panel.gd")
 var texture_meter=TexturePanel.new()
@@ -352,6 +353,7 @@ func _ready():
 	live_reply.visibility_changed.connect(_layout)
 	model.text_delta.connect(_stream_text)
 	model.correction.connect(live_stream.correction)
+	model.waiting.connect(_model_waiting)
 	model.thinking_delta.connect(_stream_thinking)
 	var tools = _box(bar)
 	ai_label=_label(tools,"",SOFT,12)
@@ -1082,9 +1084,17 @@ func _plan_example():
 	_notify("Sample loaded. Edit it if needed, then click Plan & test.")
 
 func _waiting():
+	if retry_notice:
+		_notify(retry_notice,AMBER)
+		return
 	var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
 	var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
 	_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
+
+func _model_waiting(message:String,_seconds:int):
+	retry_notice = message
+	live_stream.set_wait(message)
+	if busy: _waiting()
 
 func _draft_reply_started(message:String):
 	live_stream.next_reply()
@@ -1097,6 +1107,7 @@ func _cancel_work():
 	# The pressed button hides when the request ends. Delete must still reach the highlighted row.
 	tree.grab_focus()
 	cancel_requested=true
+	retry_notice=""
 	cancel_plan.disabled=true
 	request_clock.stop()
 	model.cancel_request()
@@ -1127,6 +1138,7 @@ func _design(s:String):
 	var version=db.revision
 	planning_active=true
 	cancel_requested=false
+	retry_notice=""
 	cancel_plan.disabled=false
 	busy=true
 	_controls()
@@ -1140,6 +1152,7 @@ func _design(s:String):
 		var local=model if _configured_provider() != "" else null
 		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
 	planning_active=false
+	retry_notice=""
 	busy=false
 	_controls()
 	if cancel_requested and answer.has("error"):
@@ -1381,6 +1394,7 @@ func _model_preview(request:Dictionary):
 	var version = previous.get("revision",db.revision)
 	busy = true
 	cancel_requested=false
+	retry_notice=""
 	cancel_plan.disabled=false
 	request_started=Time.get_ticks_msec()
 	_controls()
@@ -1405,6 +1419,7 @@ func _model_preview(request:Dictionary):
 	else:
 		plan = await model.request(request.text,db.world,target,"auto",ai_model,request)
 	request_clock.stop()
+	retry_notice=""
 	busy = false
 	_controls()
 	if cancel_requested and plan.has("error"):

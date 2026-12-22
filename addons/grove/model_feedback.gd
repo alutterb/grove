@@ -21,15 +21,77 @@ static func feedback(model,problems:Array,kept:Array,notes:Array) -> String:
 	if model.has_signal("correction"): model.correction.emit(messages)
 	return "\nCorrect these problems and carry on.\n"+JSON.stringify({"problems":problems,"kept":kept},"",true,true)+'\nIf nothing is left to change, return {"ops":[]}.'
 
-# A result marked person ends the run. No model reply can settle it.
+# A result marked by Store.person_issue goes straight to the person instead of looping.
 static func question(text:String) -> Dictionary:
-	return {"error":"The model asked “%s” Add the answer to your request and preview again."%text,"person":true}
+	return Store.person_issue("The model asked “%s” Add the answer to your request and preview again."%text)
+
+static func _is_question(text:String) -> bool:
+	return RegEx.create_from_string("(?s)\\w.*\\?[\"'”’)*_]*(?:\\s|$)").search(text.strip_edges()) != null
 
 static func _asked(raw) -> Dictionary:
 	if not raw is String or "{" in raw: return {}
 	var text = raw.strip_edges()
-	if not RegEx.create_from_string("(?s)\\w.*\\?[\"'”’)*_]*(?:\\s|$)").search(text): return {}
-	return question(text)
+	return question(text) if _is_question(text) else {}
+
+static func _json_question(doc:Dictionary) -> String:
+	var asked = doc.get("question")
+	if not asked is String: return ""
+	for key in doc:
+		if key=="question" or (key in ["ops","commands","tasks","places"] and doc[key] is Array and doc[key].is_empty()): continue
+		return ""
+	return asked.strip_edges()
+
+static func retry_delay(step:int) -> int:
+	if step <= 0: return 0
+	return mini(60, 1 << mini(step, 6))
+
+# Single rule for direct HTTP/transport errors in Grove. Hosted providers
+# (Claude, Gemini) are classified by tools/bridge/bridge.mjs via retryable.
+static func is_transient_error(status:int,transport_result:int=HTTPRequest.RESULT_SUCCESS) -> bool:
+	if status > 0 and status != 200:
+		return status == 408 or (status >= 500 and status < 600)
+	return transport_result in [HTTPRequest.RESULT_CONNECTION_ERROR,HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CANT_RESOLVE,HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR,HTTPRequest.RESULT_TIMEOUT]
+
+static func wait_retry(model,seconds:int,reason:String) -> bool:
+	if model is Node and model.cancelled: return false
+	if seconds <= 0:
+		if model is Node and model.is_inside_tree():
+			await model.get_tree().process_frame
+		return not (model is Node and model.cancelled)
+	var now_fn:Callable = model.clock if model and model.get("clock") is Callable and model.clock.is_valid() else Time.get_ticks_msec
+	var deadline:int = int(now_fn.call()) + seconds * 1000
+	var shown := -1
+	while true:
+		if model is Node and model.cancelled:
+			if model.has_signal("waiting"): model.waiting.emit("",0)
+			return false
+		var left_ms:int = deadline - int(now_fn.call())
+		if left_ms <= 0: break
+		var left_s:int = ceili(left_ms / 1000.0)
+		if left_s != shown:
+			shown = left_s
+			if model and model.has_signal("waiting"):
+				var prefix = reason.strip_edges()
+				if prefix and prefix[-1] not in [".","!","?"]: prefix += "."
+				model.waiting.emit("%s Next try in %d s." % [prefix,left_s], left_s)
+		if model and model.get("advance_wait") is Callable and model.advance_wait.is_valid():
+			model.advance_wait.call(left_ms)
+		elif model is Node and model.is_inside_tree():
+			await model.get_tree().process_frame
+		else:
+			break
+	if model and model.has_signal("waiting"): model.waiting.emit("",0)
+	return not (model is Node and model.cancelled)
+
+static func _with_notes(result:Dictionary,notes:Array,review:Dictionary) -> Dictionary:
+	review.notes = notes
+	if not notes: return result
+	var out = result.duplicate()
+	var lines = [str(out.get("error",""))]
+	for item in notes:
+		if item not in lines: lines.append(item)
+	out.error = "\n".join(lines)
+	return out
 
 static func missing_parts(value) -> Array:
 	var parts = []
@@ -41,20 +103,27 @@ static func missing_parts(value) -> Array:
 static func _ending(raw:String) -> Dictionary:
 	var asked = _asked(raw)
 	if asked: return asked
-	var doc = Store.parse(raw)
+	var parsed = Store.parse_object(raw)
+	if parsed.has("error"): return {}
+	var asked_json = _json_question(parsed.doc)
+	if asked_json: return question(asked_json)
+	var doc:Dictionary = parsed.doc.duplicate()
 	var parts = missing_parts(doc.get("missing"))
 	if parts: doc.erase("missing")
 	if doc!={"ops":[]} and not (parts and doc.is_empty()): return {}
 	var lines = [FINISHED]
 	for part in parts: lines.append(UNBUILT+part)
-	return {"error":"\n".join(lines),"person":true}
+	return Store.person_issue("\n".join(lines))
 
 # Component definitions, view controls, destinations and director responses
 # each have their own compiler. None of them accepts arbitrary operations.
 static func single(model,cfg:Dictionary,id:String,query:String,compile:Callable,review:Dictionary) -> Dictionary:
 	if cfg.has("error"): return cfg
+	review.erase("proposal")
+	review.erase("notes")
 	var notes = []
 	var follow = ""
+	var streak = 0
 	if model is Node:
 		if model._busy: return {"error":"Wait for the current model request."}
 		model._busy = true
@@ -66,23 +135,34 @@ static func single(model,cfg:Dictionary,id:String,query:String,compile:Callable,
 			result = {"error":"Cancelled."}
 			break
 		if reply.has("error") and not reply.has("partial"):
+			if Store.is_retryable(reply):
+				streak += 1
+				var why = str(reply.error)
+				if why not in notes: notes.append(why)
+				if not await wait_retry(model,retry_delay(streak),why):
+					result = {"error":"Cancelled."}
+					break
+				continue
 			result = reply
 			break
 		var raw = reply.get("raw",reply.get("partial",""))
 		if not raw is String: raw = ""
 		result = reply if reply.has("partial") else _ending(raw)
 		if not result: result = compile.call(raw)
-		if result.has("person"): break
 		if not result.has("error"):
 			review.proposal = raw
 			break
+		if Store.is_person(result): break
 		follow = feedback(model,[problem(raw,str(result.error))],[],notes)
-		if model is Node:
-			await model.get_tree().process_frame
-			if model.cancelled:
-				result = {"error":"Cancelled."}
-				break
+		streak += 1
+		var empty_drop = reply.has("partial") and raw.strip_edges().is_empty() and Store.is_retryable(reply)
+		var wait_s = retry_delay(streak if empty_drop else streak - 1)
+		var wait_why = str(reply.error) if reply.has("error") else ("%d replies in a row brought no usable edits." % streak)
+		if not await wait_retry(model,wait_s,wait_why):
+			result = {"error":"Cancelled."}
+			break
 	if model is Node: model._busy = false
+	if result.has("error"): return _with_notes(result,notes,review)
 	review.notes = notes
 	return result
 
@@ -109,13 +189,14 @@ static func _decode(reply:Dictionary,game:bool,review:Dictionary,issues:Array) -
 		if not ops: return {}
 		json.data = {"ops":ops}
 	var doc = json.data
+	var full = doc.duplicate()
 	if game:
 		review.next = doc.get("next")
 		doc.erase("next")
 	review.missing = missing_parts(doc.get("missing"))
 	doc.erase("missing")
 	if review.missing and doc.is_empty(): doc = {"ops":[]}
-	return {"doc":doc,"raw":raw}
+	return {"doc":doc,"full":full,"raw":raw}
 
 # The pages failed after a whole reply. Add its edits one at a time to find
 # the cause, with a frame between them for Cancel.
@@ -129,8 +210,8 @@ static func _isolate(model,w:Dictionary,kept:Array,fresh:Array,issues:Array) -> 
 		var next = draft.duplicate(true)
 		var result = Store.apply_edit(next,fresh[i],i+1)
 		if not result: result = model._check_world(next)
-		if result.has("person"):
-			person = result.error
+		if Store.is_person(result):
+			person = str(result.error)
 			continue
 		if result.has("error"):
 			issues.append(problem(fresh[i],result.error))
@@ -159,6 +240,9 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 	var follow = ""
 	var same = ""
 	var proposal = ""
+	var streak = int(review.get("streak",0))
+	for stale_key in ["proposal","stopped","feedback","next","missing","notes","world","streak"]:
+		review.erase(stale_key)
 	var draft = w if review.has("preview") else w.duplicate(true)
 	var reported = review.get("reported") if review.get("reported") is Dictionary else {}
 	if not review.has("reported") and not review.has("preview"):
@@ -173,8 +257,18 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 		var asked = _asked(reply.get("raw"))
 		if asked: reply = asked
 		if reply.has("error") and not reply.has("partial"):
+			if not model.cancelled and Store.is_retryable(reply):
+				streak += 1
+				var why = str(reply.error)
+				if why not in notes: notes.append(why)
+				if not await wait_retry(model,retry_delay(streak),why):
+					review.stopped = "Cancelled."
+					if not kept: return _with_notes({"error":review.stopped},notes,review)
+					notes.append("Cancelled. Grove kept the completed edits.")
+					break
+				continue
 			review.stopped = str(reply.error)
-			if not kept: return reply
+			if not kept: return _with_notes(reply,notes,review)
 			notes.append(review.stopped)
 			break
 		var issues = []
@@ -184,9 +278,11 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 		if decoded and not game:
 			for part in review.missing: notes.append(UNBUILT+part)
 		var before = kept.size()
+		var asked_json = _json_question(decoded.full) if decoded else ""
+		if asked_json: person = str(question(asked_json).error)
 		# Compile related commands together so "it" can refer to a record
 		# created earlier in the reply. On error, check each command in turn.
-		var inputs = [decoded] if decoded else []
+		var inputs = [decoded] if decoded and not asked_json else []
 		while inputs:
 			var entry = inputs.pop_front()
 			var plan = compile.call(entry.doc,draft)
@@ -194,8 +290,8 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				for command in entry.doc.commands:
 					inputs.append({"doc":{"commands":[command]},"raw":command})
 				continue
-			if plan.has("person"):
-				person = plan.error
+			if Store.is_person(plan):
+				person = str(plan.error)
 				continue
 			if plan=={"ops":[]}: continue
 			if not Store.valid_plan(plan):
@@ -210,16 +306,16 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				var result = {}
 				if not issue and review.has("preview"):
 					result = review.preview.call({"ops":kept+[op]})
-					if result.has("unchanged"):
+					if result.get("unchanged",false):
 						if not kept:
-							same = result.error
+							same = str(result.error)
 							continue
 						result = {}
 				elif not issue:
 					result = Store.check_edit(draft,op,i+1)
 					if not result: result = Store.apply_edit(draft,op,i+1)
-				if result.has("person"):
-					person = result.error
+				if Store.is_person(result):
+					person = str(result.error)
 					continue
 				if not issue: issue = result.get("error","")
 				if issue:
@@ -245,27 +341,48 @@ static func edits(model,cfg:Dictionary,id:String,query:String,compile:Callable,w
 				issues.append(problem(item.record,item.message))
 		if person:
 			review.stopped = person
-			if not kept: return {"error":person}
+			if not kept: return _with_notes(Store.person_issue(person),notes,review)
 			for issue in issues: notes.append(issue.message)
 			notes.append(person)
 			break
 		if issues:
 			follow = feedback(model,issues,kept,notes)
+			if kept.size()>before:
+				streak = 0
+			else:
+				streak += 1
+				var empty_drop = reply.has("partial") and str(reply.partial).strip_edges().is_empty() and Store.is_retryable(reply)
+				var wait_s = retry_delay(streak if empty_drop else streak - 1)
+				var wait_why = str(reply.error) if reply.has("error") else ("%d replies in a row brought no usable edits." % streak)
+				if not await wait_retry(model,wait_s,wait_why):
+					review.stopped = "Cancelled."
+					if not kept: return _with_notes({"error":review.stopped},notes,review)
+					notes.append("Cancelled. Grove kept the completed edits.")
+					break
 			if game:
 				review.feedback = follow
+				review.streak = streak
 				break
-			await model.get_tree().process_frame
+			if kept.size()>before:
+				await model.get_tree().process_frame
 		if model.cancelled:
 			review.stopped = "Cancelled."
-			if not kept: return {"error":review.stopped}
+			if not kept: return _with_notes({"error":review.stopped},notes,review)
 			notes.append("Cancelled. Grove kept the completed edits.")
 			break
 		if not issues:
-			if before==0: proposal = reply.raw
+			if kept.size()>before: streak = 0
+			elif game and review.get("next") is String and review.next.strip_edges():
+				streak += 1
+				if not await wait_retry(model,retry_delay(streak - 1),"%d replies in a row brought no usable edits." % streak):
+					review.stopped = "Cancelled."
+					return _with_notes({"error":review.stopped},notes,review)
+			if before==0 and reply.has("raw"): proposal = reply.raw
 			break
-	if same and not kept: return {"error":same}
+	if same and not kept: return _with_notes({"error":same},notes,review)
 	if kept: review.proposal = proposal if proposal else JSON.stringify({"ops":kept},"",true,true)
 	review.notes = notes
+	review.streak = streak
 	if game: review.world = draft
 	var output = {"ops":kept}
 	if warnings: output.room_warnings = warnings

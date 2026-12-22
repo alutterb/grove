@@ -675,9 +675,11 @@ func submit():
 		_say("Waiting for "+names.get(active,"local model")+"...",host.AMBER)
 		review={"text":text,"component":context.duplicate()}
 		host.model.correction.connect(_correction)
+		host.model.waiting.connect(_waiting)
 		plan=await Specialist.request(host.model,text,scene,context,host.ai_model,review)
 		if not is_instance_valid(host) or not is_inside_tree():return
 		host.model.correction.disconnect(_correction)
+		host.model.waiting.disconnect(_waiting)
 		busy=false
 		_mode()
 		if version!=host.db.revision or host.pending or host.db.check_disk():
@@ -720,6 +722,9 @@ func submit():
 
 func _correction(messages:Array):
 	_say("\n".join(messages),host.AMBER)
+
+func _waiting(message:String,_seconds:int):
+	if message:_say(message,host.AMBER)
 
 func dismiss():
 	if busy:

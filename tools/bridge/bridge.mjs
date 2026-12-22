@@ -7,6 +7,27 @@ import { loadGGUFs } from './gguf.mjs'
 import * as claude from './claude.mjs'
 import * as gemini from './gemini.mjs'
 
+const planUsedUp = /insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b/i
+
+// Single decision point for transient hosted provider errors vs terminal failures.
+export function isRetryable(error) {
+  if (!error || error.code === 'ERR_MODULE_NOT_FOUND' || error.name === 'CredentialsError' || error.refused) return false
+  const msg = String(error.message || '')
+  if (/credit balance|API key|not signed in|ant auth login/i.test(msg)) return false
+  const status = Number(error.status ?? error.statusCode ?? error.error?.code ?? 0)
+  if (status === 400 || status === 401 || status === 403 || status === 404 || status === 422) return false
+  if (status === 408 || (status >= 500 && status < 600)) return true
+  const info = [error.type, error.code, msg, JSON.stringify(error.error || '')].join(' ')
+  if (status === 429 || /rate_limit|resource_exhausted/i.test(info)) return !planUsedUp.test(info)
+  for (let cause = error; cause; cause = cause.cause) {
+    if (['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE',
+      'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(cause.code))
+      return true
+  }
+  if (error.name === 'APIConnectionError' || error.name === 'APIConnectionTimeoutError') return true
+  return /gateway[_ ]timeout|service[_ ]unavailable|temporarily unavailable|overloaded|api_error|internal_error|timeout_error|internal server error|fetch failed|socket hang up/i.test(info)
+}
+
 function serve(models, providers = {}) {
   const registry = new Map(models.map(model => [model.name, model]))
   if (registry.size !== models.length) throw Error('Supply unique GGUF filenames.')
@@ -43,10 +64,7 @@ function serve(models, providers = {}) {
     let data
     try {
       const chunks = []
-      let n = 0
       for await (const chunk of req.iterator({destroyOnReturn:false})) {
-        n += chunk.length
-        if (!provider && n > 256 * 1024) return fail(413, 'Request exceeds 256 KiB.')
         chunks.push(chunk)
       }
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -59,7 +77,7 @@ function serve(models, providers = {}) {
       return fail(400, 'Check your model prompt and instructions.')
     const abort = new AbortController()
     res.once('close', () => abort.abort())
-    const signal = provider ? abort.signal : AbortSignal.any([abort.signal, AbortSignal.timeout(175000)])
+    const signal = abort.signal
     // Keep normal JSON errors until the first token. Once streaming, end
     // with exactly one raw result or error record, even if generation fails.
     // Reply text arrives as {delta} rows, reasoning summaries as {thinking} rows.
@@ -80,12 +98,16 @@ function serve(models, providers = {}) {
       // The SDKs wrap the socket error more than one cause deep.
       for (let cause = e; cause; cause = cause.cause) {
         if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(cause.code))
-          return send(200, {error:'The provider connection dropped.', partial:''})
+          return send(200, {error:'The provider connection dropped.', partial:'', retryable:true})
       }
-      if (provider) return fail(502, provider.problem(e))
-      const context = e.message?.includes('local context')
-      fail(422, context ? 'Prompt exceeds 6,000 tokens. Select a single object or shorten the request.' :
-        'Model failed or busy. Retry with a shorter request.')
+      if (provider) {
+        const payload = {error: provider.problem(e)}
+        if (isRetryable(e)) payload.retryable = true
+        if (e.refused) payload.refused = true
+        return send(502, payload)
+      }
+      const context = e.context || e.name === 'InsufficientMemoryError' || /context/i.test(e.message || '')
+      fail(422, context ? e.message : 'Model failed or busy. Retry with a shorter request.')
     }
   })
 }

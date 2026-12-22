@@ -22,6 +22,14 @@ func _model():
 	var model = Model.new()
 	root.add_child(model)
 	model.correction.connect(func(messages): printerr("\n".join(messages)))
+	var last_wait = [""]
+	model.waiting.connect(func(msg,_secs):
+		var head = msg.get_slice(" Next try in ",0)
+		if msg and head != last_wait[0]:
+			last_wait[0] = head
+			printerr(msg)
+		elif not msg:
+			last_wait[0] = "")
 	# A listener makes replies stream, so a dropped connection keeps its finished edits.
 	model.text_delta.connect(func(_text): pass)
 	return model
@@ -121,7 +129,7 @@ func start():
 	elif opts.has("--ops"):
 		if role=="auto": return finish({"error":"Specify the intended --role when providing JSON."})
 		plan = Store.parse(FileAccess.get_file_as_string(opts["--ops"]))
-		if role=="structures":plan=Model.structure_plan(plan,db.world,focus)
+		if role=="structures" and not plan.has("error"):plan=Model.structure_plan(plan,db.world,focus)
 	elif opts.has("--prompt"):
 		var chosen = role
 		if role=="auto":

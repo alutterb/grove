@@ -2,6 +2,7 @@
 extends RefCounted
 ## Focused authoring commands describe editor state. Only the host editor can
 ## decide whether and where to preview the original game-edit clauses.
+const Store=preload("res://addons/grove/workspace.gd")
 const BOUNDS={"cache":64,"radius":2048,"limit":256}
 const UNITS={"cache":"editor pages","radius":"meters","limit":"objects"}
 const MODE_VERBS="(?:use|open|enter|enable|start|switch to|go to) (?:the )?"
@@ -144,7 +145,7 @@ static func translate(model:Node,text:String,model_id:String="")->Dictionary:
 static func _control(raw:String,text:String)->Dictionary:
 	var doc=JSON.new()
 	if doc.parse(raw)==OK and doc.data is Dictionary and doc.data.is_empty():
-		return {"error":CONTROL_ERROR,"person":true}
+		return Store.person_issue(CONTROL_ERROR)
 	if raw.length()>2048 or doc.parse(raw)!=OK or not doc.data is Dictionary or doc.data.size()!=1:
 		return {"error":"Expected one editor control. "+CONTROL_ERROR}
 	var kind=doc.data.keys()[0]
@@ -152,12 +153,12 @@ static func _control(raw:String,text:String)->Dictionary:
 	var op={}
 	if kind in BOUNDS and (value is int or value is float) and is_finite(value) and value==floor(value):
 		if kind=="radius" and RegEx.create_from_string(r"(?i)\b(?:feet|foot|ft|miles?|mi|kilometers?|kilometres?|km|cm|inches|yards?|yd)\b").search(text):
-			return {"error":"Give the preview radius in meters.","person":true}
+			return Store.person_issue("Give the preview radius in meters.")
 		var supplied=RegEx.create_from_string(r"[-+]?\d+(?:\.\d+)?").search_all(text)
 		if supplied.size()!=1 or supplied[0].get_string().to_float()!=value:
 			return {"error":"Use one explicit whole number. The model must preserve that number."}
 		op=_numeric(kind,str(int(value)))
-		if op.has("error"):op.person=true
+		if op.has("error"):return Store.person_issue(op.error)
 	elif kind=="stats" and value is bool:
 		op=_op(kind,value)
 	elif kind in ["find","focus"] and value is String and text.findn(value)>=0:

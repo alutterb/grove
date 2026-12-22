@@ -58,7 +58,7 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
     if (!/^(stream|request) ended without/.test(error.message)) throw error
     throw Object.assign(Error('Claude left the reply incomplete.'), {partial:''})
   })
-  if (message.stop_reason === 'refusal') throw Error('Claude declined this request. Nothing changed.')
+  if (message.stop_reason === 'refusal') throw Object.assign(Error('Claude declined this request. Nothing changed.'), {refused:true})
   const raw = message.content.filter(block => block.type === 'text').map(block => block.text).join('')
   if (message.stop_reason === 'max_tokens') throw Object.assign(Error('Claude reached its output limit.'), {partial:raw})
   return raw

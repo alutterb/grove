@@ -364,5 +364,7 @@ func stops():
 	result = await draft("A lever.",Replies.new([lost]))
 	check(result.has("world") and result.game.missing==["Day and night"],"Missing parts are listed once")
 	check(result.repairs.any(func(note):return "no way to reach goal.pull" in note),"An unreachable goal is a review note, not a failure")
+	result = await draft("A tower.",Replies.new([{"note":"Building a tower."},gem]))
+	check(result.has("world") and result.world.items.has("gem") and "an ops array" in str(result.repairs),"Correct a reply without ops")
 	result = await draft("A tower.",Replies.new([{"question":"How many floors?"},gem]))
-	check(result.world.items.has("gem") and "an ops array" in str(result.repairs),"Correct a reply without ops")
+	check(result.has("error") and "How many floors?" in result.error,"A JSON-only question goes to the person")
