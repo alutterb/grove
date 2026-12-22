@@ -493,6 +493,17 @@ static func _convert(d: Dictionary, link: Dictionary) -> bool:
 				return false
 			updated[destination] = d[field][key]
 		d[field] = updated
+	if d.has("objects"):
+		if not d.objects is Dictionary: return false
+		var changed = {}
+		for key in d.objects:
+			var made = d.objects[key]
+			if not key is String or not made is Dictionary: return false
+			var table = key.get_slice(".", 0)
+			if made.get("zone") is String: made.zone = _to(m, "zones", made.zone)
+			if made.get("copy") is String: made.copy = _to(m, table, made.copy)
+			changed[table + "." + _to(m, table, key.get_slice(".", 1))] = made
+		d.objects = changed
 	for key in link.add_enemies:
 		if d.enemy_hp.has(key) or d.dead.has(key):
 			return false
@@ -531,6 +542,9 @@ static func upgrade(w: Dictionary, current_hash: String, from_hash: String, cand
 		for j in promoted.size():
 			promoted[j] = _to(chain[i].remaps, "actors", promoted[j])
 		promoted.append_array(chain[i].get("sim", {}).get("promote", []))
+	# What scripts did to something this revision removed goes with it.
+	for key in d.get("objects", {}).keys():
+		if not w.get(key.get_slice(".", 0), {}).has(d.objects[key].get("copy", key.get_slice(".", 1))): d.objects.erase(key)
 	for id in promoted:
 		var actor = d.sim.actors.get(id)
 		if not actor is Dictionary or actor.has("elevation") or not w.zones.has(actor.zone):

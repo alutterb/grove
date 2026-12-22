@@ -4,7 +4,10 @@ extends RefCounted
 ## model or the author in a small language shaped like GDScript. This file
 ## turns the text into plain data and checks every name in it. script_run.gd
 ## runs that data. Godot never compiles script text, and a script can name
-## only its own variables and functions, the HELPERS and the GAME functions.
+## only its own variables and functions, the HELPERS, and the GAME and OBJECTS
+## functions.
+
+const Scan = preload("res://runtime/script_scan.gd")
 
 # Grove runs scripts by recursion inside GDScript's own 1,024-call stack,
 # so blocks, expressions and calls stay shallow.
@@ -22,12 +25,18 @@ const EVENTS = ["start","tick","fall","key","use","talk","defeat","enter"]
 const HELPERS = {"len":1,"range":1,"min":2,"max":2,"abs":1,"floor":1,"ceil":1,"round":1,"clamp":3,"str":1,"int":1}
 const GAME = {"hp":0,"xp":0,"zone":0,"dt":0,"flag":1,"item_count":1,"defeated":1,
 	"set_hp":1,"set_flag":2,"give":2,"take":2,"add_xp":1,"move_to":3,"say":1,"status":1}
+# Game functions that act on one object, character or enemy by its ID. A
+# script's own function or variable with the same name comes first, so scripts
+# written before these existed still run.
+const OBJECTS = {"where":1,"health":1,"move":4,"turn":2,"show":1,"hide":1,"set_color":2,"damage":2,"heal":2,"spawn":4}
 const KEYWORDS = ["var","func","on","if","elif","else","for","in","while","break","continue","return","pass","and","or","not","true","false"]
 const COMPARE = ["==","!=","<","<=",">",">=","in"]
 # Game functions whose first argument names a record, checked like any reference.
 const RECORDS = {"item_count":"items","defeated":"enemies","give":"items","take":"items","move_to":"zones"}
 # What the review shows a game function changes.
-const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"items","add_xp":"XP","move_to":"player position","say":"HUD messages","status":"HUD status"}
+const CHANGES = {"set_hp":"health","set_flag":"flags","give":"items","take":"items","add_xp":"XP","move_to":"player position","say":"HUD messages","status":"HUD status",
+	"move":"where things are","turn":"which way things face","show":"what is visible","hide":"what is visible","set_color":"colors",
+	"damage":"health of characters, enemies and objects","heal":"health of characters, enemies and objects","spawn":"new copies"}
 
 const GUIDE = """scripts: name, source. Grove runs the source in its own interpreter, in a language shaped like GDScript with tab or space indentation:
 var count = 0  (top-level vars keep their values and go into saves)
@@ -35,6 +44,7 @@ func name(a, b):  on start:  on tick:  on fall:  on key "1":  on use PROP_ID:  o
 Statements: var, =, +=, -=, list[i] = x, if/elif/else, for x in list, range(n) or a dictionary (its keys in sorted order), while, break, continue, return, pass. Values: numbers, "text", true, false, [lists], {"key": value}. Operators: + - * / % == != < <= > >= and or not, in and not in. List + list joins lists; text + text joins text, use str(n) for numbers.
 Helpers: len, range, min, max, abs, floor, ceil, round, clamp, str, int.
 Game functions, the only way to reach the game: hp(), xp(), zone(), dt() (seconds since the last tick), flag(id), item_count(item_id), defeated(enemy_id), set_hp(0..100), set_flag(id, true), give(item_id, n) and take(item_id, n) return false when they cannot, add_xp(n), move_to(zone_id, x, z), say(text) shows a short message, status(text) sets one HUD line that stays.
+More game functions act on any object, character or enemy by its ID: where(id) gives [zone_id, x, z], also for "player"; health(id); move(id, zone_id, x, z); turn(id, degrees); show(id); hide(id); set_color(id, "#rrggbb"); damage(id, n); heal(id, n); spawn(id, zone_id, x, z) puts a visible copy with full health there, also of something hidden or defeated, and gives the copy's own ID, which works in all of these. If two tables share an ID, write actors.ID, enemies.ID or props.ID. Full health is the record's hp, else 40 for an enemy and 100 for the rest. An enemy at 0 is defeated for good; an object or character at 0 stays until you hide it. on use, on talk and on defeat also run for copies. A character you move stays there, so walk one by moving it a little on every tick. An enemy hunts on from where you put it. These changes belong to the player's game and its saves; the records stay as written.
 on tick runs 20 times a second. on fall runs when health reaches 0; set health above 0 there to keep playing. Keys 1-9 and the letters b c f h k l m n o p q t u v x y z are free. Lists and dictionaries copy when you assign or pass them and hold at most 256 values. There is no . access, no other names and no files, nodes or engine calls.
 """
 
@@ -49,7 +59,7 @@ var _nest = 0
 static func parse(source) -> Dictionary:
 	if not source is String: return {"error":"Write the script source as text."}
 	var parser = new()
-	parser._tokens = parser._scan(source)
+	parser._tokens = Scan.run(parser, source)
 	var program = {} if parser._issue else parser._program()
 	if not parser._issue: parser._check(program)
 	if parser._issue: return {"error":parser._issue}
@@ -65,109 +75,11 @@ static func summary(program:Dictionary) -> Dictionary:
 		if label not in listens: listens.append(label)
 	var changes = []
 	for name in program.calls:
-		if CHANGES.has(name) and CHANGES[name] not in changes: changes.append(CHANGES[name])
+		if CHANGES.has(name) and not program.funcs.has(name) and CHANGES[name] not in changes: changes.append(CHANGES[name])
 	return {"listens":listens,"changes":changes}
 
 func _fail(reason:String, line:int) -> void:
 	if not _issue: _issue = "Line %d: %s" % [line, reason]
-
-# Tokens: {"kind": name|num|str|op|line|indent|dedent|end, "text", "line"}.
-func _scan(text:String) -> Array:
-	var out = []
-	var indents = [0]
-	var depth = 0
-	var line = 1
-	var i = 0
-	var start_of_line = true
-	while i < text.length() and not _issue:
-		var c = text[i]
-		if start_of_line and depth == 0:
-			var width = 0
-			while i < text.length() and text[i] in [" ","\t"]:
-				width += 4 if text[i] == "\t" else 1
-				i += 1
-			if i >= text.length(): break
-			if text[i] in ["\n","\r","#"]:
-				while i < text.length() and text[i] != "\n": i += 1
-				i += 1
-				line += 1
-				continue
-			start_of_line = false
-			if width > indents.back():
-				indents.append(width)
-				out.append({"kind":"indent","text":"","line":line})
-			while width < indents.back():
-				indents.pop_back()
-				out.append({"kind":"dedent","text":"","line":line})
-			if width != indents.back(): _fail("This indentation matches no block above it.", line)
-			continue
-		if c in [" ","\t","\r"]:
-			i += 1
-		elif c == "#":
-			while i < text.length() and text[i] != "\n": i += 1
-		elif c == "\n":
-			if depth == 0:
-				out.append({"kind":"line","text":"","line":line})
-				start_of_line = true
-			line += 1
-			i += 1
-		elif _digit(c):
-			var begin = i
-			while i < text.length() and (_digit(text[i]) or text[i] == "."): i += 1
-			var number = text.substr(begin, i-begin)
-			if number.length() > 20 or not number.is_valid_float() or number.ends_with("."):
-				_fail("Write numbers as digits with an optional decimal part.", line)
-			elif number.to_float() > LIMIT: _fail("Write numbers up to %d." % int(LIMIT), line)
-			out.append({"kind":"num","text":number,"line":line})
-		elif _letter(c):
-			var begin = i
-			while i < text.length() and (_letter(text[i]) or _digit(text[i])): i += 1
-			out.append({"kind":"name","text":text.substr(begin, i-begin),"line":line})
-		elif c == "\"" or c == "'":
-			i = _string(text, i, line, out)
-		else:
-			var pair = text.substr(i, 2)
-			if pair in ["==","!=","<=",">=","+=","-="]:
-				out.append({"kind":"op","text":pair,"line":line})
-				i += 2
-				continue
-			if c == ".": _fail("Grove scripts have no . access. Use the game functions instead.", line)
-			elif c not in "+-*/%<>=()[]{},:": _fail("Grove scripts cannot use the character %s." % c, line)
-			if c in "([{": depth += 1
-			if c in ")]}": depth = maxi(0, depth-1)
-			out.append({"kind":"op","text":c,"line":line})
-			i += 1
-	if out and out.back().kind != "line": out.append({"kind":"line","text":"","line":line})
-	for n in indents.size()-1: out.append({"kind":"dedent","text":"","line":line})
-	out.append({"kind":"end","text":"","line":line})
-	return out
-
-func _string(text:String, i:int, line:int, out:Array) -> int:
-	var quote = text[i]
-	var value = ""
-	i += 1
-	while i < text.length() and text[i] != quote:
-		if text[i] == "\n": break
-		if text[i] == "\\" and i+1 < text.length():
-			i += 1
-			match text[i]:
-				"n": value += "\n"
-				"t": value += "\t"
-				"\\", "\"", "'": value += text[i]
-				_: _fail("Use only \\n, \\t, \\\\ and quote escapes in text.", line)
-		else:
-			value += text[i]
-		i += 1
-	if i >= text.length() or text[i] != quote: _fail("Close this text with a matching quote.", line)
-	if value.length() > MAX_TEXT: _fail("Keep text under %d characters." % MAX_TEXT, line)
-	out.append({"kind":"str","text":value,"line":line})
-	return i + 1
-
-static func _digit(c:String) -> bool:
-	return c >= "0" and c <= "9"
-
-static func _letter(c:String) -> bool:
-	return (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or c == "_"
 
 func _peek() -> Dictionary:
 	return _tokens[_at]
@@ -462,13 +374,17 @@ func _check_block(body:Array, globals:Dictionary, scope:Dictionary, program:Dict
 				_check_expression(statement.test, globals, scope, program)
 				_check_block(statement.body, globals, scope, program)
 
+func _refer(program:Dictionary, table:String, args:Array, at:int) -> void:
+	if at < args.size() and args[at].get("is") == "value" and args[at].value is String:
+		program.refs.append([table, args[at].value.trim_prefix(table + ".")])
+
 func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, program:Dictionary) -> void:
 	match node.get("is"):
 		"name":
 			if not scope.has(node.name) and not globals.has(node.name):
 				_fail("Unknown name %s. A script can use only its own variables, its functions, the helpers and the game functions." % node.name, node.line)
 		"call":
-			var arity = program.funcs[node.name].params.size() if program.funcs.has(node.name) else HELPERS.get(node.name, GAME.get(node.name, -1))
+			var arity = program.funcs[node.name].params.size() if program.funcs.has(node.name) else HELPERS.get(node.name, GAME.get(node.name, OBJECTS.get(node.name, -1)))
 			if arity < 0:
 				_fail("Unknown function %s. A script can call only its own functions, the helpers and the game functions." % node.name, node.line)
 			elif node.args.size() != arity:
@@ -476,6 +392,10 @@ func _check_expression(node:Dictionary, globals:Dictionary, scope:Dictionary, pr
 			program.calls[node.name] = true
 			if RECORDS.has(node.name) and node.args and node.args[0].get("is") == "value" and node.args[0].value is String:
 				program.refs.append([RECORDS[node.name], node.args[0].value])
+			if OBJECTS.has(node.name) and not program.funcs.has(node.name):
+				# The ID can be in any of three tables. move and spawn name a zone next.
+				for table in ["actors","enemies","props"]: _refer(program, table, node.args, 0)
+				if node.name in ["move","spawn"]: _refer(program, "zones", node.args, 1)
 			if node.name == "set_flag" and node.args.size() == 2 and not (node.args[1].get("is") == "value" and node.args[1].value is bool and not node.args[1].value):
 				program.flags[node.args[0].value if node.args[0].get("is") == "value" and node.args[0].value is String else ""] = true
 			if node.name == "give" and node.args.size() == 2:

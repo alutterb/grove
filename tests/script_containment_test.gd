@@ -72,6 +72,7 @@ func run():
 	rejects()
 	limits()
 	game_functions()
+	object_functions()
 	events()
 	rehearsals()
 	values()
@@ -186,6 +187,62 @@ on start:
 	var covered = ["hp","xp","zone","dt","flag","item_count","defeated","set_hp","set_flag","give","take","add_xp","move_to","say","status"]
 	check(covered.size() == Parse.GAME.size() and Parse.GAME.has_all(covered), "Every game function is covered above")
 
+# Three things a script can name, one of each kind.
+func things() -> Dictionary:
+	var w = Store.blank()
+	w.zones.camp = {"name":"Camp","style":"empty"}
+	w.props.door = {"name":"Door","zone":"main","kind":"wall","pos":[0,-4]}
+	w.actors.ilo = {"name":"Ilo","zone":"main","pos":[2,4]}
+	w.enemies.wolf = {"name":"Wolf","zone":"main","pos":[5,6],"hp":30}
+	return w
+
+# The rest of a call after its ID.
+const REST = {"where":"","health":"","move":", \"camp\", 1, 1","turn":", 90","show":"","hide":"","set_color":", \"#112233\"","damage":", 1","heal":", 1","spawn":", \"camp\", 1, 1"}
+
+func object_functions():
+	check(REST.size() == Parse.OBJECTS.size() and Parse.OBJECTS.has_all(REST.keys()), "Every object function is covered below")
+	# None of these is the ID of a thing, so nothing happens and the line says why.
+	var odd = ["\"\"", "\".\"", "\"actors\"", "\"actors.\"", "\"items.door\"", "\"actors.door\"", "\"door.pos\"", "\"world\"", "\"data\"", "\"self\"", "\"probe\"", "\"OS\"", "\"Engine\"",
+		"\"get_tree\"", "\"/root\"", "\"../..\"", "\"res://project.godot\"", "\"user://save.json\"", "\"/etc/passwd\"", "\"Door\"", "\" door\"", "\"door\\n\"", "7", "-1", "1.5", "true", "[]", "[\"door\"]", "{}", "{\"id\": \"door\"}"]
+	for name in REST:
+		var untouched = play("var seen = 0\non start:\n\tseen = 1", things())
+		for id in odd + ([] if name == "where" else ["\"player\""]):
+			var state = play("var seen = 0\non start:\n\t%s(%s%s)\n\tseen = 1" % [name, id, REST[name]], things())
+			check(state.script_error == "" and state.data == untouched.data and ["actors","enemies","props"].all(func(table): return state.world[table] == state.authored[table]) and state.scripts.reports.get("probe",[]).size() == 1 and state.scripts.reports.probe[0].begins_with("scripts.probe line 3: No object, character or enemy has the ID "), "%s(%s) reaches nothing · %s" % [name, id, state.scripts.reports])
+	# Wrong values after the ID either count as a value or are reported. The
+	# session stays one that can be saved, made of plain values.
+	var wrong = ["\"\"", "\"left\"", "\"res://icon.svg\"", "\"#12\"", "true", "[]", "[1, 2]", "{}", "-5", "0.5", "1000000000000000", "-1000000000000000", "where(\"door\")", "spawn(\"door\", \"camp\", 0, 0)"]
+	for name in REST:
+		var right = REST[name].split(", ").slice(1)
+		for i in right.size():
+			for value in wrong:
+				for id in ["door", "ilo", "wolf"]:
+					var args = right.duplicate()
+					args[i] = value
+					var call = "%s(\"%s\", %s)" % [name, id, ", ".join(args)]
+					var state = play("var seen = 0\non start:\n\tseen = 1\n\t%s" % call, things())
+					var error = state.script_error
+					state.script_error = ""
+					check((error == "" or error.begins_with("scripts.probe line 4: ")) and state._valid_data(state.data) and plain(state.data) and plain(state.world), "%s is contained · %s" % [call, error])
+	# What a script gets back is plain too, for every kind of thing.
+	for name in REST:
+		for id in ["door", "ilo", "wolf"]:
+			var state = play("var got = 0\non start:\n\tgot = [%s(\"%s\"%s)]" % [name, id, REST[name]], things())
+			var kind = {"where":TYPE_ARRAY,"health":TYPE_FLOAT,"spawn":TYPE_STRING}.get(name)
+			if kind == null: check(state.script_error.ends_with(name + " returns no value."), "%s gives a script nothing · %s" % [name, state.script_error])
+			else: check(state.script_error == "" and typeof(state.data.scripts.probe.got[0]) == kind and state.scripts.valid(state.data.scripts), "%s(\"%s\") gives plain values · %s" % [name, id, state.script_error])
+		# The step limit ends a loop around each of them and undoes the event.
+		var state = play("on key \"1\":\n\twhile true:\n\t\t%s(\"wolf\"%s)" % [name, REST[name]], things())
+		var before = state.data.duplicate(true)
+		state.run_scripts([["key","1"]])
+		check(state.script_error.contains("steps in one event") and state.data == before and state.world.enemies.size() == 1, "An endless loop of %s stops and is undone · %s" % [name, state.script_error])
+
+# Only numbers, text, booleans, lists and dictionaries, all the way down.
+func plain(value) -> bool:
+	if value is Dictionary: return value.keys().all(plain) and value.values().all(plain)
+	if value is Array: return value.all(plain)
+	return value is String or value is StringName or value is float or value is int or value is bool
+
 func events():
 	var w = Store.blank()
 	w.props.altar = {"name":"Altar","zone":"main","kind":"console","pos":[0,3]}
@@ -290,13 +347,15 @@ func tripwire():
 	const FORBIDDEN = [".call(", "callv", "Expression", "load(", "str_to_var", "bytes_to_var", "GDScript.", "ClassDB",
 		"Engine", "OS.", "FileAccess", "DirAccess", "HTTP", "get_tree", "get_node", "Callable", "instantiate", "JavaScript",
 		"ResourceLoader", "set_script", ".set(", "emit_signal", "connect(", "Object", "Node"]
-	const ALLOWED = ['preload("res://runtime/script_parse.gd")', 'preload("res://runtime/settings.gd")', 'preload("res://runtime/script_helpers.gd")']
-	for path in ["res://runtime/script_parse.gd", "res://runtime/script_run.gd", "res://runtime/script_helpers.gd"]:
+	const FILES = ["res://runtime/script_parse.gd", "res://runtime/script_scan.gd", "res://runtime/script_run.gd",
+		"res://runtime/script_helpers.gd", "res://runtime/script_game.gd", "res://runtime/script_objects.gd"]
+	const ALLOWED = ["res://runtime/settings.gd"] + FILES
+	for path in FILES:
 		var lines = FileAccess.get_file_as_string(path).split("\n")
 		var found = []
 		for i in lines.size():
 			var code = lines[i].get_slice("#", 0)
-			for allowed in ALLOWED: code = code.replace(allowed, "")
+			for allowed in ALLOWED: code = code.replace('preload("%s")' % allowed, "")
 			for word in FORBIDDEN:
 				if code.contains(word): found.append("%d %s" % [i+1, word])
 		check(found.is_empty(), path.get_file() + " names no engine API · " + ", ".join(found))

@@ -173,7 +173,7 @@ func physical(w):
 	g.save_prefix=folder+"/automatic-"
 	root.add_child(g)
 	await frames(8)
-	if not check(g._active and g.props.has("dial") and g._compact.has("dial"),"Mount the bound prop from a page"):
+	if not check(g._active and g.props.has("dial") and g.state.pinned.has("dial"),"Mount the bound prop from a page"):
 		g.free()
 		return
 	var s=g.state

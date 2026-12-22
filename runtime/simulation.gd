@@ -7,6 +7,7 @@ const Altitude = preload("res://runtime/altitude.gd")
 const Residents = preload("res://runtime/residents.gd")
 const Settings = preload("res://runtime/settings.gd")
 const Nav = preload("res://runtime/navigation.gd")
+const Objects = preload("res://runtime/script_objects.gd")
 const DAY = 1440.0
 const PLAYER_GAP = 0.85
 const BODY_HEIGHT = 1.82
@@ -76,7 +77,8 @@ func setup(state) -> void:
 		return
 	var sim = state.data.sim
 	for id in sim.actors:
-		var spec = state.world.actors[id]
+		# The authored home, also while a script hides this person.
+		var spec = state.authored.actors.get(id, state.world.actors[id])
 		var actor = sim.actors[id]
 		var options = spec.get("mind",{}).get("goals",{})
 		if not options and not spec.has("reaction") and not spec.get("schedule", []) and not spec.get("patrol", []):
@@ -190,6 +192,8 @@ func tick(dt: float, near: Dictionary, player: Vector2, player_y = null) -> void
 	for i in _movers.size():
 		var index = (_first + i) % _movers.size()
 		var m = _movers[index]
+		# Someone a script placed stays there.
+		if Objects.edit(_state, "actors", m.id).has("pos"): continue
 		var active = near.has(m.id)
 		var actor = m.actor
 		var triggered = m.reaction and _triggered(m)
