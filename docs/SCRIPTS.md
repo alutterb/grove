@@ -96,7 +96,7 @@ Only `where`, `health` and `spawn` return a value. Full health is the record's `
 
 A copy is visible and has full health, even when the original is hidden or defeated. A script can hide one enemy at the start and copy it for every wave, or hide a pickup and copy it where an enemy falls.
 
-`on use`, `on talk` and `on defeat` name the original and run for its copies as well. A goal counts only the original. A copy of a character has no patrol, schedule or memory, and a copy of an object has no [component](COMPONENTS.md) or trading station.
+`on use`, `on talk` and `on defeat` name the original and run for its copies as well. A goal counts only the original. A copy of a character has no patrol, schedule or memory, and a copy of an object has no [component](COMPONENTS.md) or trading station. The compass does not point through a copied portal, or one that a script moved to another zone.
 
 A character stays where a script puts them. A short move is drawn as walking and a long one as a jump, so a companion takes a small step on every tick:
 

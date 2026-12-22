@@ -437,9 +437,7 @@ func residents():
 	await press(g, KEY_3)
 	for i in 60: await physics_frame
 	check(g.actors.ilo.position.distance_to(Vector3(-6,0,0)) < 0.1 and wrong(g).is_empty(), "A placed person stays there · " + str(wrong(g)))
-	await press(g, KEY_5)
-	await press(g, KEY_9)
-	await press(g, KEY_6)
+	for key in [KEY_5, KEY_9, KEY_6]: await press(g, key)
 	check(g.state.data.zone == "cave" and g.actors.has("ilo") and wrong(g).is_empty(), "Someone brought to the player's zone appears · " + str(wrong(g)))
 	g.free()
 
@@ -448,17 +446,16 @@ func residents():
 func ways():
 	var w = valley()
 	w.simulation = {"start":600,"rate":1.0,"navigation":true}
-	for id in ["sign","gate","back"]: w.props.erase(id)
-	w.spawn = [0,8]
+	for id in ["gate","back"]: w.props.erase(id)
+	w.spawn = [4,4.8]
 	# A yard around the wolf and Ilo, 12 by 12 metres, open to the south.
 	w.props.door = {"name":"Door","zone":"main","kind":"box","pos":[30,30],"box_size":[12,3,0.4]}
 	for side in [["north",[0,-14],[12.4,3,0.4]],["west",[-6,-8],[0.4,3,12]],["east",[6,-8],[0.4,3,12]]]:
 		w.props[side[0]] = {"name":side[0],"zone":"main","kind":"box","pos":side[1],"box_size":side[2]}
-	w.actors.ilo.pos = [2,-10]
-	w.actors.ilo.schedule = [{"at":0,"zone":"main","pos":[10,4],"activity":"Out"}]
+	w.actors.ilo.merge({"pos":[2,-10],"schedule":[{"at":0,"zone":"main","pos":[10,4],"activity":"Out"}]}, true)
 	w.enemies.wolf = {"name":"Wolf","zone":"main","pos":[-2,-8],"hp":30,"range":40,"tactics":{"style":"rush","memory":60}}
 	for leave in ["", "\n\tmove_to(\"cave\", 0, 0)"]:
-		var g = await boot(w, "on key \"1\":\n\tmove(\"door\", \"main\", 0, -2)\non key \"2\":\n\thide(\"door\")" + leave)
+		var g = await boot(w, "on key \"1\":\n\tmove(\"door\", \"main\", 0, -2)\non key \"2\":\n\thide(\"door\")" + leave + "\non use sign:\n\tmove(\"door\", \"main\", 30, 30)\n\tspawn(\"door\", \"main\", 34, 34)")
 		await press(g, KEY_1)
 		for i in 480: await physics_frame
 		check(g.enemies.wolf.position.z < -2 and g.state.data.sim.actors.ilo.pos[1] < -2, "Nobody passes the closed door · %s %s" % [g.enemies.wolf.position, g.state.data.sim.actors.ilo.pos])
@@ -467,6 +464,9 @@ func ways():
 		for i in 480: await physics_frame
 		check((leave or g.enemies.wolf.position.z > -2) and g.state.data.sim.actors.ilo.pos[1] > -2, "The open door lets them out%s · %s %s" % [", also once the player has left" if leave else "", g.enemies.keys(), g.state.data.sim.actors.ilo.pos])
 		check(g.quickload(path + ".way") == "" and wrong(g).is_empty(), "Load it")
+		for i in 2: await physics_frame
+		g.interact_id("sign")
+		check(g.panel == "note" and g.state.world.props.size() == 6 and g.quickload(path + ".way") == "" and g.panel == "" and wrong(g).is_empty(), "Load it again while a note hides what a script just did")
 		for i in 480: await physics_frame
 		check(g.enemies.wolf.position.z < -2 and g.state.data.sim.actors.ilo.pos[1] < -2, "The door is closed again after loading · %s %s" % [g.enemies.wolf.position, g.state.data.sim.actors.ilo.pos])
 		g.free()

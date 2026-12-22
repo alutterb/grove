@@ -789,5 +789,6 @@ func load_game(path: String = "user://grove_slot.json") -> String:
 			script_error = ""
 			scripts.failed.clear()
 		scripts.reports.clear()
+		scripts.touched = {}
 		scripts.take_errors()
 	return result.error
