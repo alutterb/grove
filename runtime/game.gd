@@ -397,7 +397,8 @@ func _mount(table: String, id: String, prepared: Dictionary = {}) -> void:
 		"enemies":
 			if d.dead.has(id):
 				return
-			model = art.drone(source)
+			model = art.enemy(source,w.items)
+			if source.get("finish",{}).has("when"): art.finish.apply(model,source.finish,d.flags)
 			model.set_meta("cooldown", prepared.get("cooldown", 0.8))
 			if prepared.has("pos"):
 				pos = [prepared.pos.x, prepared.pos.y]
@@ -415,6 +416,8 @@ func _mount(table: String, id: String, prepared: Dictionary = {}) -> void:
 	if table=="actors" and sim and d.sim.actors[id].has("elevation"):
 		model.position.y = d.sim.actors[id].elevation
 	region.add_child(model)
+	if table=="enemies" and not model.has_node("Rotorcraft"):
+		model.set_meta("hit_box",Art.local_box(model))
 	if table=="props" and texture_stream and source.has("finish"):
 		texture_stream.mount(id,model,source.finish)
 	if table == "props" and d.has("components") and d.components.has(id):
@@ -842,12 +845,14 @@ func _life(dt: float) -> void:
 			model.set_meta("stun",maxf(0,stun-dt))
 			model.set_meta("cooldown",cd)
 			art.animate(model, elapsed, false, false)
+			art.rig.contacts(model,props)
 			continue
 		if def.has("tactics"):
 			var motion:bool=tactics.enemy(self,id,dt,cd)
 			art.animate(model, elapsed, motion, false)
+			art.rig.contacts(model,props)
 			continue
-		var alert: bool = gap.length() < float(def.get("range", 10.0)) and _sight(model.position + Vector3.UP * 1.22, camera.global_position)
+		var alert: bool = gap.length() < float(def.get("range", 10.0)) and _sight(Tactics.target_point(model), camera.global_position)
 		var moving := false
 		if alert:
 			_face(model, gap, dt)
@@ -865,6 +870,7 @@ func _life(dt: float) -> void:
 					return
 		model.set_meta("cooldown", cd)
 		art.animate(model, elapsed, moving, false)
+		art.rig.contacts(model,props)
 
 func _prop_aim(def: Dictionary) -> float:
 	var scale_factor = float(def.get("scale",1))
@@ -889,12 +895,11 @@ func _target() -> void:
 			var model: Node3D = group[id]
 			var def: Dictionary = state.world[table][id]
 			var kind: String = def.get("kind", "")
-			var aim := 1.35
+			var origin = model.global_position + Vector3.UP * 1.35
 			if table == "enemies":
-				aim = 1.22
+				origin = Tactics.target_point(model)
 			elif table == "props":
-				aim = _prop_aim(def)
-			var origin = model.global_position + Vector3.UP * aim
+				origin = model.global_position + Vector3.UP * _prop_aim(def)
 			var line = origin - cam
 			var dist = model.position.distance_to(player.position) if _landscape.has("terrain") or state.data.has("elevation") or (table=="actors" and sim and state.data.sim.actors[id].has("elevation")) else Vector2(line.x, line.z).length()
 			var enemy = table == "enemies"
@@ -905,7 +910,8 @@ func _target() -> void:
 				bearings.append([bearing, "enemy" if enemy else ("actor" if table == "actors" else kind)])
 			if dist > (maxf(19.0, _attack_range()) if enemy else 9.0):
 				continue
-			var alignment := forward.dot(line.normalized())
+			var aim = Tactics.aim_point(model, cam, forward) - cam if enemy else line
+			var alignment := forward.dot(aim.normalized())
 			var threshold = 0.68 if dist < 1.8 else 0.925
 			if enemy and dist > 3:
 				threshold = 0.982
@@ -990,7 +996,7 @@ func _route(step: Dictionary, routes: Dictionary) -> Dictionary:
 	return {"table": "props", "id": routes[dest]}
 
 func _update_header() -> void:
-	if not texture_stream:art.finish.sync(self)
+	art.finish.sync(self)
 	var active := ""
 	var latest := ""
 	for id in state.data.quests:
@@ -1058,7 +1064,7 @@ func attack_id(id: String) -> void:
 		return
 	var model: Node3D = enemies[id]
 	var distance = (player.position - model.position).length()
-	if distance > _attack_range() or not _sight(camera.global_position, model.global_position + Vector3.UP * 1.22, model):
+	if distance > _attack_range() or not _sight(camera.global_position, Tactics.target_point(model), model):
 		hud.tell("Move closer or find a clear shot.", 1.4)
 		return
 	if Tactics.weapon(state):
@@ -1081,7 +1087,7 @@ func _land_attack(id:String,damage:int) -> String:
 			message += "   +%d %s" % [enemy.drops[item], state.world.items[item].name]
 		hud.tell(message)
 		enemies.erase(id)
-		fx.burst(model.position + Vector3.UP * 1.22, region)
+		fx.burst(Tactics.target_point(model), region)
 		model.free()
 		_update_header()
 	if not state.scripts._errors.is_empty(): _after_scripts()

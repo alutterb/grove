@@ -4,6 +4,7 @@ extends RefCounted
 # Grove • original, data-driven mesh kit. Each rigid section is baked
 # into one mesh with a surface per material. No PrimitiveMesh nodes per detail.
 const LOD = preload("res://runtime/lod.gd")
+const Playable = preload("res://runtime/playable.gd")
 const Terrain = preload("res://runtime/terrain.gd")
 const Levels=preload("res://runtime/levels.gd")
 const Architecture = preload("res://runtime/architecture.gd")
@@ -1111,6 +1112,33 @@ func actor(def: Dictionary) -> Node3D:
 	_head(head,variation,skin,hair,c)
 	animate(n,0.0,false,false)
 	return _finish(n)
+
+func enemy(def:Dictionary,items:Dictionary,preview:=false)->Node3D:
+	match Playable.enemy_body(def):
+		"actors": return actor(def)
+		"enemies": return drone(def)
+	var model=prop(def,items.get(def.get("item",""),{}),preview)
+	# Scenery colliders would block the enemy's own sight and shots.
+	for body in model.find_children("*","StaticBody3D",true,false):
+		body.free()
+	return model
+
+static func local_box(node:Node3D) -> AABB:
+	var bounds = AABB()
+	var first = true
+	for child in node.find_children("*","MeshInstance3D",true,false):
+		# Transparent contact shadows extend beyond the pickable geometry.
+		if child.mesh and not (child.mesh is PlaneMesh and child.get_parent()==node):
+			var frame = Transform3D.IDENTITY
+			var at:Node = child
+			while at != null and at != node:
+				if at is Node3D: frame = at.transform * frame
+				at = at.get_parent()
+			var b = frame * child.get_aabb()
+			bounds = b if first else bounds.merge(b)
+			first = false
+	if first: return AABB(Vector3(-0.4,0.2,-0.4),Vector3(0.8,1.4,0.8))
+	return bounds.grow(0.055)
 
 func drone(def: Dictionary) -> Node3D:
 	var n = Node3D.new()

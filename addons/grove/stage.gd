@@ -155,15 +155,15 @@ func render(w:Dictionary,place:String,focus:Dictionary,minute:float=-1):
 			match tag.get_slice(".",0):
 				"props": model = art.prop(obj,w.items.get(obj.get("item",""),{}),true,textures!=null)
 				"actors": model = art.actor(obj)
-				"enemies": model = art.drone(obj)
-			var y=float(obj.elevation) if obj.has("elevation") else Terrain.height(terrain_zone,Vector2(obj.pos[0],obj.pos[1]),extent)
+				"enemies": model = art.enemy(obj,w.items,true)
+			var y=float(obj.elevation) if tag.get_slice(".",0)!="enemies" and obj.has("elevation") else Terrain.height(terrain_zone,Vector2(obj.pos[0],obj.pos[1]),extent)
 			model.position = Vector3(obj.pos[0],y,obj.pos[1])
 			model.rotation.y = deg_to_rad(float(obj.get("yaw",0)))
 			model.scale = Vector3.ONE * float(obj.get("scale",1))
 			land.add_child(model)
-			if textures and obj.has("finish"):
+			if textures and tag.begins_with("props.") and obj.has("finish"):
 				textures.mount(tag.trim_prefix("props."),model,obj.finish)
-			var local = _local_box(model)
+			var local = Art.local_box(model)
 			handles[tag] = {"node":model,"box":model.transform*local,"local":local,"shell":obj.get("kind") in ["building","level"],"actor":not tag.begins_with("props.")}
 			if obj.get("level",{}).get("shape")=="room":handles[tag].room=obj.level
 		if changing: home()
@@ -197,18 +197,6 @@ func _grid():
 	var grid = MeshInstance3D.new()
 	grid.mesh = lines
 	land.add_child(grid)
-
-func _local_box(node:Node3D) -> AABB:
-	var bounds = AABB()
-	var inverse=node.global_transform.affine_inverse()
-	var first = true
-	for child in node.find_children("*","MeshInstance3D",true,false):
-		# Transparent contact shadows extend beyond the pickable geometry.
-		if child.mesh and not child.mesh is PlaneMesh:
-			var b = (inverse*child.global_transform) * child.get_aabb()
-			bounds = b if first else bounds.merge(b)
-			first = false
-	return bounds.grow(0.055)
 
 func _process(delta:float):
 	if not is_visible_in_tree() or not land: return

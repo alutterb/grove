@@ -5,6 +5,7 @@ extends RefCounted
 ## LODs, shadow decals, environment, effects, physics and occluder resources.
 ## Use validated, expanded records. Partition routing stubs change mesh profiles.
 const Art=preload("res://runtime/art.gd")
+const Playable=preload("res://runtime/playable.gd")
 const Levels=preload("res://runtime/levels.gd")
 const Architecture=preload("res://runtime/architecture.gd")
 const Forge=preload("res://runtime/forge.gd")
@@ -60,6 +61,10 @@ class KitCount extends Art:
 		pass
 
 static func triangles(table:String,record:Dictionary,w:Dictionary)->int:
+	if table=="enemies":
+		record=record.duplicate(true)
+		Playable.enemy_art(w,record)
+		table=Playable.enemy_body(record)
 	var key=table
 	var item={}
 	match table:

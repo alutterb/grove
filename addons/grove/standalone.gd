@@ -158,13 +158,14 @@ static func _save(path:String,message:String)->bool:
 
 static func _credits(world:Dictionary)->String:
 	var lines=PackedStringArray(["Credits supplied with imported meshes and materials",""])
-	for id in world.props:
-		var mesh=world.props[id].get("mesh",{})
-		if not mesh is Dictionary: continue
-		if mesh.has("credit"): lines.append(id+" — "+mesh.credit)
-		for channel in mesh.get("surfaces",{}):
-			var surface=mesh.surfaces[channel]
-			if surface.has("credit"): lines.append(id+" ("+channel+") — "+surface.credit)
+	for table in Pack.SceneArt.TABLES:
+		for id in world.get(table,{}):
+			var mesh=world[table][id].get("mesh",{})
+			if not mesh is Dictionary: continue
+			if mesh.has("credit"): lines.append(id+" — "+mesh.credit)
+			for channel in mesh.get("surfaces",{}):
+				var surface=mesh.surfaces[channel]
+				if surface.has("credit"): lines.append(id+" ("+channel+") — "+surface.credit)
 	if lines.size()==2: lines.append("No imported mesh or material credits recorded.")
 	return "\n".join(lines)+"\n"
 
