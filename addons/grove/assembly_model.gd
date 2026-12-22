@@ -30,6 +30,9 @@ static func _spec(focus:Dictionary,parts:Array)->Dictionary:
 	m.design={"title":focus.record.name.left(80),"parts":parts}
 	return m
 
+static func example_mesh()->Dictionary:
+	return _spec({"record":{"name":"Post"}},EXAMPLE)
+
 static func query(text:String,w:Dictionary,focus:Dictionary,external:bool=false)->String:
 	var issue=error(focus)
 	if issue:return issue

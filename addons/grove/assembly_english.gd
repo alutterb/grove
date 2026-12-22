@@ -5,6 +5,7 @@ extends RefCounted
 const Atelier=preload("res://runtime/atelier.gd")
 const Family=preload("res://addons/grove/atelier_english.gd")
 const LOD=preload("res://runtime/lod.gd")
+const Playable=preload("res://runtime/playable.gd")
 const SHAPE="(box|ball|sphere|rod|ring)"
 const CHANNEL="(body|trim|accent|dark|light)"
 const AXIS="([xyz])"
@@ -296,7 +297,7 @@ static func parse(c,s:String)->bool:
 			if c.get("single_object")==true:
 				c._fail("Use full editing to copy a design between objects.")
 				return true
-			var source=c._get_record(c._find(["props"],refresh.get_string(1))).get("mesh",{})
+			var source=Playable.mesh_defaults(c._get_record(c._find(["props"],refresh.get_string(1))).get("mesh",{}))
 			if source.get("kind")!="assembly": c._fail("Choose a custom design as the source.")
 			else: _edit(c,refresh.get_string(2),"copy",source.design.title,source)
 			return true

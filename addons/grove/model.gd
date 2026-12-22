@@ -208,6 +208,8 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 	var zone = w.get("start","")
 	if not focus.is_empty():
 		zone = focus.id if focus.table=="zones" else focus.record.get("zone",zone)
+	var build = scope.has("game")
+	var details = []
 	var short = text.to_lower()
 	var explicit = []
 	var local = []
@@ -218,37 +220,40 @@ static func _context(text:String,w:Dictionary,scope:Dictionary) -> String:
 	for t in TABLES:
 		for key in w.get(t,{}):
 			var r = w[t][key]
-			var label = str(r.get("name",""))
 			var row = [t,key,Production.public_record(r)]
+			if build:
+				details.append(row)
+				continue
+			var label = str(r.get("name",""))
 			var named = short.contains(str(key).replace("_"," ")) or short.contains(str(key)) or (not label.is_empty() and short.contains(label.to_lower()))
 			if named or focus_json.contains('"' + str(key) + '"'):
-				if scope.has("game") or explicit.size() < 40: explicit.append(row)
+				if explicit.size() < 40: explicit.append(row)
 				else: more_ids.append([t,key])
 			elif r.get("zone","") == zone or (t == "zones" and key == zone):
-				if scope.has("game") or local.size() < 40: local.append(row)
+				if local.size() < 40: local.append(row)
 				else: nearby_ids.append([t,key])
 			else: more_ids.append([t,key])
-	var details = []
 	var used = 0
 	for r in explicit + local:
 		var size = JSON.stringify(r).length()
-		if not scope.has("game") and size + used > 8200:
+		if size + used > 8200:
 			nearby_ids.append([r[0],r[1]])
 			continue
 		details.append(r)
 		used += size
-	var context = {
-		"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
-		"spawn":w.get("spawn",[]),"modules":w.get("modules","automatic"),"focus":focus,"active_zone":zone,
-		"relevant_records":details,"other_ids":nearby_ids+more_ids
-	}
-	if not scope.has("game"): context.other_ids=context.other_ids.slice(0,80)
+	var context = {"focus":focus,"active_zone":zone,"relevant_records":details,"other_ids":nearby_ids+more_ids}
+	if build:
+		context.project={"modules":"automatic"}
+		for key in w:
+			if key not in TABLES and key not in Store.MANAGED: context.project[key]=w[key]
+	else:
+		context.other_ids=context.other_ids.slice(0,80)
+		context.merge({"title":w.get("title",""),"theme":w.get("theme",{}),"start":w.get("start",""),
+			"spawn":w.get("spawn",[]),"modules":w.get("modules","automatic")})
+		for key in ["saves","localization","spawn_elevation","builds","simulation"]:
+			if w.has(key): context[key]=w[key]
 	if w.has("lore"): context.facts=Lore.context(w,text,scope)
-	for key in ["saves","localization","spawn_elevation"]:
-		if w.has(key): context[key]=w[key]
-	if w.has("builds"): context.builds=w.builds
-	if w.has("simulation"): context.simulation = w.simulation
-	return JSON.stringify(context)
+	return JSON.stringify(context,"",true,build)
 
 
 # Both local and pasted plans use the same command compiler. Return ordinary
@@ -350,7 +355,8 @@ Permissions: %s.
 		var key=Production.field(role,scope.get("table",""))
 		if key: task+="Edit the nested "+key+" field. Include all existing settings within that field. "+Production.SCHEMA[key]+"\n"
 	elif role=="general":
-		task+="Optional fields on actors: rig, voice. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
+		task+="Optional fields on actors: rig, voice. Actors and dialogue: expression. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
+		task+=Production.build_guide()
 		if scope.get("single_object",false)==true:
 			task+=("Change only %s/%s, or create one new prop.\n" % [focus.table,focus.id]) if focus else "Create one new prop.\n"
 		if "scripts" in cfg.permissions and not scope.get("single_object",false): task+=ScriptParse.GUIDE
@@ -381,8 +387,9 @@ static func _floors(text:String,w:Dictionary,focus:Dictionary)->String:
 	var named=[]
 	var local=[]
 	for id in w.get("props",{}):
-		var p=w.props[id]
-		if p.get("kind")!="level":continue
+		if w.props[id].get("kind")!="level":continue
+		var p=Store.Graph.Playable.prop(w,id,w.props[id])
+		if p.kind!="level":continue
 		var mentioned=words.contains(id) or words.contains(p.name.to_lower())
 		if not mentioned and (local.size()>=24 or p.zone!=zone):continue
 		var y=Levels.height_at(p,Vector2(p.pos[0],p.pos[1]))
