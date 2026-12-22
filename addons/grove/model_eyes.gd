@@ -864,16 +864,21 @@ static func run_specialist(model, request:Dictionary, base:Dictionary, target:Di
 	if not state.room_warnings.is_empty(): out_plan.room_warnings = state.room_warnings
 	return {"plan": out_plan, "world": state.draft, "notes": all_notes, "visual_review": eyes.summary()}
 
-static func _focused_ctx(lens, base_ctx:Dictionary, edits:Dictionary, selected_ref:String) -> Dictionary:
+static func _with_edits(world:Dictionary, edits:Dictionary) -> Dictionary:
 	var FocusPlan = preload("res://addons/grove/focus_plan.gd")
-	var w:Dictionary = base_ctx.world.duplicate()
-	var focus := {}
+	var w:Dictionary = world.duplicate()
 	for key in edits:
 		var ref := FocusPlan.split_ref(str(key))
 		if ref.has("error") or ref.id.is_empty(): continue
 		w[ref.table] = w.get(ref.table, {}).duplicate()
 		if edits[key] == null: w[ref.table].erase(ref.id)
 		else: w[ref.table][ref.id] = edits[key].duplicate(true)
+	return w
+
+static func _focused_ctx(lens, base_ctx:Dictionary, edits:Dictionary, selected_ref:String) -> Dictionary:
+	var FocusPlan = preload("res://addons/grove/focus_plan.gd")
+	var w := _with_edits(base_ctx.world, edits)
+	var focus := {}
 	var sel := FocusPlan.split_ref(selected_ref)
 	if not sel.has("error") and not sel.id.is_empty() and w.get(sel.table, {}).has(sel.id):
 		focus = {"table": sel.table, "id": sel.id}
@@ -911,11 +916,12 @@ static func run_focused(model, session, selected:String, request:Dictionary, mod
 	if not can_picture:
 		return {"proposal": proposal, "ops": all_ops, "notes": all_notes, "visual_review": {}}
 
-	var before_view:Dictionary = session.preview_for({}, selected)
-	var after_view:Dictionary = session.preview_for(proposal.edits, proposal.selected)
-	if before_view.has("error") or after_view.has("error"):
+	# Compare one fixed neighbourhood with and without this job's edits, so only
+	# those edits choose the pictures, wherever the person browses meanwhile.
+	var before_view:Dictionary = session.preview_for({}, selected, selected)
+	if before_view.has("error"):
 		return {"proposal": proposal, "ops": all_ops, "notes": all_notes, "visual_review": {}}
-	var state := {"all_ops": all_ops, "proposal": proposal, "draft": after_view.world}
+	var state := {"all_ops": all_ops, "proposal": proposal, "draft": _with_edits(before_view.world, proposal.edits)}
 	var eyes := new(model, before_view.world, model_id, live_preview, notify, cancelled, call_opts.get("_call", {}).get("on_visual", Callable()), call_opts.get("_call", {}))
 	eyes.revision_note = str(request.get("note", ""))
 	eyes.target_index = session.lens.world
@@ -945,13 +951,9 @@ static func run_focused(model, session, selected:String, request:Dictionary, mod
 			if not stopped_cancel and not next_prop.get("unchanged", false):
 				eyes.handle_visual_error(str(next_prop.error))
 			return false
-		var next_view:Dictionary = session.preview_for(next_prop.edits, next_prop.selected)
-		if next_view.has("error"):
-			if not stopped_cancel: eyes.handle_visual_error(str(next_view.error))
-			return false
 		state.all_ops = combined
 		state.proposal = next_prop
-		state.draft = next_view.world
+		state.draft = _with_edits(before_view.world, next_prop.edits)
 		eyes.target_index = session.lens.world
 		eyes.record_ops(before_reply, state.draft, follow.ops)
 		request.proposal = JSON.stringify({"ops": state.all_ops}, "", true, true)

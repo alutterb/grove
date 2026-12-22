@@ -153,6 +153,7 @@ func run():
 	await test_review_keeps_other_work()
 	await test_live_preview_leaves_stage()
 	await test_focused_review_create_and_preview()
+	await test_focused_pictures_ignore_browsing()
 	cleanup(folder)
 	print("Model jobs · %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
@@ -963,6 +964,58 @@ func test_focused_review_create_and_preview():
 		transport.entries[1].gate.open()
 		check(await wait_job_status(f.jobs, id, ["ready"]), "Focused picture job Ready")
 		check(f.stage.preview_world.props.lantern.color != "#ff00ff", "Focused stage returns to the saved record")
+		f._discard_job(id)
+	screen.free()
+	await process_frame
+
+# Pictures show the record the job edited, wherever the person browses meanwhile.
+func test_focused_pictures_ignore_browsing():
+	var w := make_world()
+	w.partition = {"size": 16, "cache": 4, "page_kib": 64, "prefetch": 0}
+	w.props.bench = {"name": "Bench", "zone": "main", "kind": "box", "pos": [4, 2]}
+	w.props.sign = {"name": "Sign", "zone": "main", "kind": "box", "pos": [40, 40]}
+	var opened:Array = await open_screen("focus_pictures", w, true)
+	var screen = opened[0]
+	var transport:ConcurrentTransport = opened[1]
+	var shown := {}
+	screen.model.eyes_capture = func(world:Dictionary, shots:Array) -> Dictionary:
+		for s in shots: shown[s.target] = world
+		return {"images": shots.map(func(s): return {"mime_type": "image/jpeg", "data": "AQIDBA==", "width": s.width, "height": s.height}), "errors": []}
+	screen._file_command(33)
+	await process_frame
+	var f = screen.focused
+	if not check(f != null, "Entered focused editor for picture test"):
+		screen.free()
+		return
+	# [edited record, record browsed to, op, table, id, value, expected picture target]
+	for c in [
+		["props.lantern", "props.lantern", "patch", "props", "lantern", {"color": "#ff00ff"}, "props.lantern"],
+		["props.lantern", "props.crate", "patch", "props", "lantern", {"color": "#ff00ff"}, "props.lantern"],
+		["props.lantern", "props.sign", "patch", "props", "lantern", {"color": "#ff00ff"}, "props.lantern"],
+		["actors.mara", "props.crate", "patch", "actors", "mara", {"color": "#ff00ff"}, "actors.mara"],
+		["props.lantern", "props.lantern", "patch", "props", "lantern", {"pos": [38.0, 38.0]}, "props.lantern"],
+		["props.lantern", "props.crate", "put", "props", "stool", {"name": "Stool", "zone": "main", "kind": "box", "pos": [3.0, 3.0]}, "props.stool"],
+		["props.lantern", "props.crate", "remove", "props", "lantern", {}, "zones.main"],
+	]:
+		var label := "%s %s.%s while viewing %s" % [c[2], c[3], c[4], c[1]]
+		transport.entries.clear()
+		shown.clear()
+		f._choose(c[0])
+		var id := submit(f, "Change it.")
+		f.input.text = "Next prompt"
+		check(await wait_entries(transport, 1), "Picture job in flight: " + label)
+		f._choose(c[1])
+		var op := {"op": c[2], "table": c[3], "id": c[4]}
+		if c[2] != "remove": op.value = c[5]
+		transport.entries[0].reply = {"ops": [op]}
+		transport.entries[0].gate.open()
+		check(await wait_entries(transport, 2), "Pictures sent: " + label)
+		check(shown.keys() == [c[6]], "Pictures show only %s: %s (got %s)" % [c[6], label, shown.keys()])
+		if c[2] != "remove" and shown.has(c[6]):
+			var drawn:Dictionary = shown[c[6]].get(c[3], {}).get(c[4], {})
+			check(c[5].keys().all(func(k): return drawn.get(k) == c[5][k]), "Pictures include the edit: " + label)
+		if transport.entries.size() > 1: transport.entries[1].gate.open()
+		check(await wait_job_status(f.jobs, id, ["ready"]), "Picture job Ready: " + label)
 		f._discard_job(id)
 	screen.free()
 	await process_frame
