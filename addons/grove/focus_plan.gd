@@ -1,6 +1,6 @@
 @tool
 extends RefCounted
-## Preview a single object against an indexed revision. Only the changed
+## Preview a single object, character or enemy against an indexed revision. Only the changed
 ## record crosses the publication boundary. Never serialize this context.
 const English = preload("res://addons/grove/english.gd")
 const Brief = preload("res://addons/grove/brief.gd")

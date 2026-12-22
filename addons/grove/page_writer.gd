@@ -1,6 +1,6 @@
 @tool
 extends RefCounted
-## Compile a reviewed set of whole prop replacements against an immutable
+## Compile a reviewed set of whole prop, actor or enemy replacements against an immutable
 ## revision. The caller publishes under the normal write lock. Nothing here
 ## modifies the current manifest, backup, or immutable pages.
 const Parts=preload("res://runtime/partitions.gd")
