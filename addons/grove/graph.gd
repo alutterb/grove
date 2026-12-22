@@ -60,9 +60,9 @@ static func errors(w: Dictionary) -> PackedStringArray:
 			var obj=w[table][id]
 			var path=table+"."+id
 			if not obj is Dictionary: return [path+" needs a record."]
-			if table=="props":
+			if table in Forge.SceneArt.TABLES:
 				var issues=prop_errors(w,id,obj)
-				if issues: return issues
+				if issues: return PackedStringArray([table+issues[0].trim_prefix("props")])
 			if table=="scripts" and obj.has("source"):
 				var program=ScriptParse.parse(obj.source)
 				if program.has("error"): return [path+".source "+program.error]
@@ -124,10 +124,10 @@ func _scan(w:Dictionary):
 				_conditions(o.get("requires"),p+".requires")
 			if table=="enemies" and o.get("drops") is Dictionary:
 				for item in o.drops: _edge("items",item,p+".drops."+item)
+			if table in ["actors","enemies"] and o.get("rig") is Dictionary and o.rig.get("reach") is Dictionary:
+				_edge("props",o.rig.reach.get("prop"),p+".rig.reach.prop")
 			if table=="actors":
 				_edge("factions",o.get("faction"),p+".faction")
-				if o.get("rig") is Dictionary and o.rig.get("reach") is Dictionary:
-					_edge("props",o.rig.reach.get("prop"),p+".rig.reach.prop")
 				if o.get("schedule") is Array:
 					for i in o.schedule.size():
 						if o.schedule[i] is Dictionary: _edge("zones",o.schedule[i].get("zone"),p+".schedule[%d].zone"%i)

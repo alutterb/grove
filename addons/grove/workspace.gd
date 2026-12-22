@@ -16,7 +16,7 @@ const _PERSON_NOTE := &"person_note"
 const _RETRYABLE := &"retryable"
 const _UNCHANGED := &"unchanged"
 const REMOVABLE = {"dialogue":["translations","variants","expression"],"actors":["speed","elevation","schedule","reaction","rig","voice","mind","expression"],"goals":["timer"],"factions":["links","drift"],
-	"zones":["terrain","triangle_limit"],"props":["box_size","room_id","texture","solid","mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics"],"items":["weapon"]}
+	"zones":["terrain","triangle_limit"],"props":["box_size","room_id","texture","solid","mesh","finish","lod","elevation","arrival_elevation","level"],"enemies":["tactics","rig","expression","kind","box_size","texture","mesh","finish","lod","building","level"],"items":["weapon"]}
 var path: String
 var world: Dictionary = {}
 var history: Array = []
@@ -185,9 +185,10 @@ static func apply_edit(w:Dictionary,edit,number:int) -> Dictionary:
 			for child in RoomGroup.members(w,id):items[child].erase("room_id")
 		items.erase(id)
 	else:
-		if tab=="props":
+		if tab in Graph.Forge.SceneArt.TABLES:
 			var blocked=design_change(items[id],v)
 			if blocked:return person_issue(at+blocked,false)
+		if tab=="props":
 			for change in RoomGroup.children(w,id,v):
 				items[change.id].merge(change.value,true)
 		merge_record(items[id],tab,v)

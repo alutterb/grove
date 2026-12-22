@@ -341,7 +341,7 @@ zones: name, style, description.
 actors, props and enemies: name, zone ID, pos [x,z], color "#rrggbb". +x right, -z forward.
 actors: role, patrol (ordered [x,z] terrain or [x,z,y] absolute elevation points), elevation in meters, faction ID, dialogue opening ID, speed, schedule [{at:minute,zone:id,pos:[x,z],activity:string}], reaction {flag:id,value:bool,zone:id,pos:[x,z],activity:string}. Simulation handles elevated travel.
 props: kind (e.g. sign), texture (e.g. stone), scale, yaw in degrees, text, requires, dialogue ID. Portals use to (destination zone ID) and arrival [x,z]. Pickups use item ID and count.
-enemies: hp, damage, range and drops {item_id:count}.
+enemies: hp, damage, range, drops {item_id:count}, scale, yaw, and optional actor or prop look fields (default drone).
 items: name, kind (e.g. weapon), value, description.
 factions: name, links {other_id:percentage}, drift per hour.
 goals: name, steps [{on:event,target:ID,label:string}], requires, effects paid once at completion. Examples include interact with a prop, enter a zone, collect a pickup, talk to an actor and defeat an enemy.
@@ -357,7 +357,7 @@ Permissions: %s.
 		var key=Production.field(role,scope.get("table",""))
 		if key: task+="Edit the nested "+key+" field. Include all existing settings within that field. "+Production.SCHEMA[key]+"\n"
 	elif role=="general":
-		task+="Optional fields on actors: rig, voice. Actors and dialogue: expression. Props: mesh, finish. Enemies: tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
+		task+="Optional fields on actors: rig, voice. Actors, enemies and dialogue: expression. Props and enemies: mesh, finish. Enemies: rig, tactics. Weapon items: weapon. Project: builds. "+JSON.stringify(Production.SCHEMA)+"\n"
 		task+=Production.build_guide()
 		if scope.get("single_object",false)==true:
 			task+=("Change only %s/%s, or create one new prop.\n" % [focus.table,focus.id]) if focus else "Create one new prop.\n"

@@ -1,15 +1,27 @@
 @tool
 extends RefCounted
-## A prop's visual asset made in Godot's editor. Grove keeps placement,
+## A prop or enemy's visual asset made in Godot's editor. Grove keeps placement,
 ## collision and gameplay. Godot owns the meshes and materials.
 ## The game loads only a pinned copy named by its SHA-256. Every copy is
 ## checked before Godot parses it, because loading a scene runs the static
 ## initializer of any script the scene refers to.
+const TABLES=["props","enemies"]
 const DIRECTORY="res://world/assets"
 const MAX_BYTES=8*1024*1024
 const NODES=["Node3D","MeshInstance3D"]
 const RESOURCES=["StandardMaterial3D","ORMMaterial3D","ArrayMesh","BoxMesh","CapsuleMesh","CylinderMesh","PlaneMesh","PrismMesh","QuadMesh","SphereMesh","TorusMesh","Image","ImageTexture"]
 const LOCAL="Keep the scene self-contained. It refers to another file or object. In Godot, make each resource local to the scene."
+
+# Keep the table as part of the address. An enemy and a prop can share an ID.
+static func references(world:Dictionary)->Array:
+	var result=[]
+	for table in TABLES:
+		for id in world.get(table,{}):
+			var record=world[table][id]
+			var mesh=record.get("mesh") if record is Dictionary else null
+			if mesh is Dictionary and mesh.get("profile")=="scene":
+				result.append({"table":table,"id":id,"mesh":mesh})
+	return result
 
 static func path(sha:String)->String:
 	return DIRECTORY.path_join(sha+".tscn")

@@ -61,7 +61,10 @@ func open(editor,w:Dictionary,ids:Array,direction:="Front"):
 	var close=host._button(top,"Done",dismiss,true)
 	var strip=host._box(body,false,true,true,12)
 	for i in ids.size():
-		var p:Dictionary=w.actors[ids[i]]
+		var ref:String=ids[i]
+		var table=ref.get_slice(".",0) if "." in ref else "actors"
+		var record_id=ref.get_slice(".",1) if "." in ref else ref
+		var p:Dictionary=w[table][record_id]
 		var r:Dictionary=p.rig
 		var accent=ACCENTS[i]
 		var n=Rig.triangles(p)

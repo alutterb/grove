@@ -44,7 +44,7 @@ Add a pickup named Armory at (0, 4) for Arc
 | `Give Scout flank tactics` | Move laterally while closing the distance. Reverse sides at blocked approaches. |
 | `Give Scout rush tactics` | Pursue a sighting and close to short range. |
 | `Remove Scout from its squad` | Stop sharing sightings. |
-| `Clear Scout's tactics` | Return to the original close-range drone behavior. |
+| `Clear Scout's tactics` | Return to the original close-range enemy behavior. |
 | `Make Arc a pulse weapon` | Immediate, aimed segment. Physical barriers stop it. |
 | `Make Arc a bolt weapon` | Fire a moving projectile. Adjust speed and gravity independently. A moving target may evade the shot. |
 | `Make Arc a blade weapon` | Short, assisted strike at the visible selected target. No ammo. Switching to blade clears ballistic, magazine and range overrides. |
@@ -56,7 +56,7 @@ The ranges below describe the English commands. Grove stores model-supplied weap
 
 | Control | Allowed range | Default |
 | --- | --- | --- |
-| Drone detection range | 1–30 m | 10 m |
+| Enemy detection range | 1–30 m | 10 m |
 | Field of view | 15–360° | 180° |
 | Pursuit speed | 0.2–8 m/s | 1.96 m/s |
 | Sighting memory | 0.2–30 s | 4 s |
@@ -72,9 +72,21 @@ The ranges below describe the English commands. Grove stores model-supplied weap
 
 Enemy profiles live in `enemies.<id>.tactics`, with fields such as `style`, `squad`, `speed`, `memory`, `interval`, `fov` and `reach`. The existing enemy `range` controls detection. Perception requires line of sight, range and facing. Squad members in the zone can investigate a shared position until its timestamp expires. A hit alerts the victim. Attackers still need their own sighting to shoot. Movement uses the planar scene navigator and its authored clearance. Keep navigation on for obstacle detours. Units can overlap one another.
 
-Weapon profiles live in `items.<id>.weapon` on weapon items with fields such as `type`, `magazine`, `reserve`, `reload`, `range`, `cooldown`, `speed`, `gravity`, `stun` and `critical`. The front lens is a critical region, the hull takes normal damage and rotors take 75% rounded damage with double stun. The model uses approximate spherical hit regions. A stun suspends movement and firing. Ammunition is per item ID. A shot consumes a round even if it misses. Configured ranged weapons have a finite supply, and another copy of the same item shares that supply.
+Weapon profiles live in `items.<id>.weapon` on weapon items with fields such as `type`, `magazine`, `reserve`, `reload`, `range`, `cooldown`, `speed`, `gravity`, `stun` and `critical`. On a drone, the front lens is a critical region, the hull takes normal damage and rotors take 75% rounded damage with double stun, using approximate spherical hit regions. An enemy with [another look](#change-how-an-enemy-looks) has one hit region, its bounding box, which takes normal damage and stun. A stun suspends movement and firing. Ammunition is per item ID. A shot consumes a round even if it misses. Configured ranged weapons have a finite supply, and another copy of the same item shares that supply.
 
 Player saves include loaded and reserve rounds, health, defeated enemies and encounter rewards. An approved migration requires compatible ammunition capacities. A negative magazine or reserve in project data plays as unlimited. Menus pause combat. Changing zone or loading a save clears projectiles, awareness, stun and unfinished reloads. Offscreen enemies outside the streaming window stop fighting. There is a simultaneous limit of 96 projectiles and at most 16 new navigation or cover searches in each tick.
+
+## Change how an enemy looks
+
+An enemy is a drone unless its record in `enemies.<id>` has a look. A connected model can set these fields, or you can [attach a Godot scene](FORGE.md#show-a-godot-scene-on-a-prop) to the selected enemy.
+
+| Look | Fields |
+| --- | --- |
+| Character | `kind` set to `actor`, or a `rig`, with an optional `expression` |
+| Object | A prop `kind` or `box_size`, with optional `texture` and `finish` |
+| Custom shape or Godot scene | `mesh`, which replaces any other look. A custom shape can also have a `finish`. |
+
+`scale` and `yaw` work with every look. `color` tints every look except a Godot scene, which keeps its own materials. Enemies always follow the ground, so `elevation` has no effect.
 
 ## Compare your builds
 

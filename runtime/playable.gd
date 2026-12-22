@@ -25,6 +25,9 @@ static func is_id(s)->bool:
 	# Godot replaces these characters in node names. A dot also separates table and ID.
 	return (s is String or s is StringName) and not String(s).is_empty() and String(s).validate_node_name()==String(s)
 
+static func is_color(v)->bool:
+	return v is String and Color.from_string(v,Color(-1,0,0)).r>=0
+
 static func whole(n, low:float=-LIMIT, high:float=LIMIT)->bool:
 	return _number(n) and n>=low and n<=high and floor(n)==n
 
@@ -117,9 +120,13 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 	_effects(w,p)
 	if not numbers(p.get("arrival"),2): p.erase("arrival")
 	else: _inside(w,p.arrival)
-	if not numbers(p.get("box_size"),3) or p.box_size.any(func(v):return v<=0): p.erase("box_size")
 	if p.kind=="portal" and not w.zones.has(p.get("to")): p.kind=""
 	if p.kind=="pickup" and not w.items.has(p.get("item")): p.kind=""
+	_prop_art(p)
+	return p
+
+static func _prop_art(p:Dictionary):
+	if not numbers(p.get("box_size"),3) or p.box_size.any(func(v):return v<=0): p.erase("box_size")
 	if p.get("mesh") is Dictionary: p.mesh=mesh_defaults(p.mesh)
 	if not _mesh(p.get("mesh")):
 		p.erase("mesh")
@@ -129,21 +136,27 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 	if not lod is Dictionary or not _number(lod.get("near")) or not _number(lod.get("far")) or p.get("mesh",{}).get("profile") in ["glb","scene"]:
 		p.erase("lod")
 	if p.get("color") is String and COLORS.has(p.color): p.color=COLORS[p.color]
-	if p.has("color") and (not p.color is String or not Color.html_is_valid(p.color)): p.erase("color")
-	if p.kind=="level":
+	if p.has("color") and not is_color(p.color): p.erase("color")
+	var kind=p.get("kind","")
+	if kind=="level":
 		if not p.get("level") is Dictionary or p.level.get("shape") not in Levels.SHAPES:
 			p.kind=""
+			kind=""
 		else:
 			p.merge({"elevation":0})
 			_numeric(p.level,["width","depth","rise"])
 			p.level.merge({"width":10,"depth":8,"rise":4})
-			if p.level.width<=0 or p.level.depth<=0 or p.level.rise<=0: p.kind=""
+			if p.level.width<=0 or p.level.depth<=0 or p.level.rise<=0:
+				p.kind=""
+				kind=""
 			if not p.level.get("doors") is Array: p.level.erase("doors")
 			for field in ["floor_finish","wall_finish"]:
 				if not Levels.Kit.TINTS.has(p.level.get(field)): p.level.erase(field)
-	if p.kind!="level": p.erase("level")
-	if p.kind=="building" and not p.get("building") is Dictionary: p.kind=""
-	if p.kind!="building": p.erase("building")
+	if kind!="level": p.erase("level")
+	if kind=="building" and not p.get("building") is Dictionary:
+		p.kind=""
+		kind=""
+	if kind!="building": p.erase("building")
 	else:
 		_numeric(p.building,["width","depth","height","door_width"])
 		if not p.building.get("doors") is Array: p.building.erase("doors")
@@ -156,11 +169,11 @@ static func prop(w:Dictionary,id:String,p:Dictionary)->Dictionary:
 			if spec.get(axis,0)>Forge.MAX_TRIANGLES:
 				p.erase(field)
 				p.kind=""
+				kind=""
 				break
-	var modeled=p.has("mesh") and p.kind not in ["level","building"]
-	if modeled or (p.kind!="box" and (Navigation.SIZE.has(p.kind) or p.kind in ["portal","pickup","bridge","level","building"])): p.erase("box_size")
+	var modeled=p.has("mesh") and kind not in ["level","building"]
+	if modeled or (kind!="box" and (Navigation.SIZE.has(kind) or kind in ["portal","pickup","bridge","level","building"])): p.erase("box_size")
 	if not modeled: p.erase("solid")
-	return p
 
 static func mind(spec:Dictionary):
 	_numeric(spec,["trust","radius"])
@@ -256,6 +269,9 @@ static func _actor(w:Dictionary,a:Dictionary):
 	else: a.erase("mind")
 	_expression(a)
 	if not a.get("voice") is Dictionary: a.erase("voice")
+	_rig(w,a)
+
+static func _rig(w:Dictionary,a:Dictionary):
 	var rig=a.get("rig")
 	if not rig is Dictionary:
 		a.erase("rig")
@@ -263,13 +279,42 @@ static func _actor(w:Dictionary,a:Dictionary):
 	_numeric(rig,["width","leg_ratio","height"])
 	for k in Rig.ENUM:
 		if rig.has(k) and rig[k] not in Rig.ENUM[k]: rig.erase(k)
+	for field in ["skin","hair"]:
+		if rig.has(field) and not is_color(rig[field]): rig.erase(field)
 	var reach=rig.get("reach")
-	if not reach is Dictionary or not w.props.has(reach.get("prop")) or not reach.has_all(["hand","height"]): rig.erase("reach")
+	if not reach is Dictionary or not w.get("props",{}).has(reach.get("prop")) or not reach.has("hand") or not _number(reach.get("height")): rig.erase("reach")
 	var accessory=rig.get("accessory")
-	if not accessory is Dictionary or not Rig.SOCKETS.has(accessory.get("socket")) or not Rig.SLOTS.has(accessory.get("item")) or not accessory.get("color") is String or not Color.html_is_valid(accessory.color): rig.erase("accessory")
+	if not accessory is Dictionary or not Rig.SOCKETS.has(accessory.get("socket")) or not Rig.SLOTS.has(accessory.get("item")) or not is_color(accessory.get("color")): rig.erase("accessory")
 	rig=rig_defaults(rig)
 	a.rig=rig
 	if rig.has("motion") and Rig.Retarget.validate(rig.motion): rig.erase("motion")
+
+# Drawing, triangle accounting and play cleanup share this choice. A mesh
+# replaces the visible body, just as it replaces a prop's kit mesh.
+static func enemy_body(def:Dictionary)->String:
+	if def.has("mesh"): return "props"
+	if def.has("rig") or def.get("kind")=="actor": return "actors"
+	if def.has("box_size"): return "props"
+	var kind=def.get("kind","")
+	if kind=="" or kind=="drone": return "enemies"
+	return "props"
+
+# Enemy art has no prop interactions, patrols or schedules.
+static func enemy_art(w:Dictionary,o:Dictionary):
+	_rig(w,o)
+	_expression(o)
+	if o.has("kind") and not o.kind is String: o.erase("kind")
+	if o.has("kind") or o.has("mesh") or o.has("box_size") or o.has("finish") or o.has("lod") or o.has("level") or o.has("building"):
+		_prop_art(o)
+	if o.get("color") is String and COLORS.has(o.color): o.color=COLORS[o.color]
+	if o.has("color") and not is_color(o.color): o.erase("color")
+	var body=enemy_body(o)
+	if body!="props":
+		for field in ["finish","lod","box_size","solid","building","level"]: o.erase(field)
+	if body!="actors":
+		o.erase("rig")
+		o.erase("expression")
+	o.erase("elevation")
 
 static func _expression(o:Dictionary):
 	if not o.get("expression") is Dictionary:
@@ -357,6 +402,7 @@ static func world(source:Dictionary)->Dictionary:
 						_numeric(o.weapon,["magazine","reserve","reload","range","speed","gravity","critical","cooldown","stun"])
 						for key in ["magazine","reserve"]: _count(o.weapon,key)
 				"enemies":
+					enemy_art(w,o)
 					if o.has("hp"): o.hp=clampf(o.hp,1,LIMIT)
 					if o.get("tactics") is Dictionary: _numeric(o.tactics,["speed","fov","reach","memory","interval"])
 					if o.get("drops") is Dictionary:

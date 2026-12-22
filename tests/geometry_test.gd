@@ -23,7 +23,7 @@ func _actual(table:String,obj:Dictionary,w:Dictionary)->int:
 	match table:
 		"actors": model=art.actor(obj)
 		"props": model=art.prop(obj,w.get("items",{}).get(obj.get("item",""),{}))
-		"enemies": model=art.drone(obj)
+		"enemies": model=art.enemy(obj,w.get("items",{}))
 	var total=0
 	for node in model.find_children("*","MeshInstance3D",true,false):
 		if node.mesh is PlaneMesh or node.visibility_range_begin>0: continue
@@ -68,6 +68,10 @@ func _props():
 
 func _figures():
 	_compare("enemies",{"color":"#ff4422"})
+	_compare("enemies",{"kind":"actor","name":"Guard"})
+	_compare("enemies",{"name":"Stalker","rig":{"body":"tall","style":"pilot","detail":"simple"}})
+	_compare("enemies",{"kind":"crate","texture":"rust"})
+	_compare("enemies",{"mesh":Forge.recipe("vase")})
 	for actor_name in ["A","B","C","D","E"]:
 		_compare("actors",{"name":actor_name})
 	for style in Rig.ENUM.style:

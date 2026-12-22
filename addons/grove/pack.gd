@@ -86,14 +86,13 @@ static func _write(pack:PCKPacker,world:Dictionary,config:String,compiled:Dictio
 # game runs before it loads one.
 static func _add_scenes(world:Dictionary,pack:PCKPacker)->String:
 	var done={}
-	for id in world.props:
-		var mesh=world.props[id].get("mesh",{})
-		if not mesh is Dictionary or mesh.get("profile")!="scene": continue
+	for ref in SceneArt.references(world):
+		var mesh=ref.mesh
 		if preload("res://runtime/forge.gd").validate(mesh) or done.has(mesh.sha256): continue
 		var art=SceneArt.instance(mesh)
-		if art.has("error"): return "props.%s: %s"%[id,art.error]
+		if art.has("error"): return "%s.%s: %s"%[ref.table,ref.id,art.error]
 		art.node.free()
 		var file=SceneArt.path(mesh.sha256)
-		if pack.add_file(file,file)!=OK: return "Could not pack the Godot scene on props.%s."%id
+		if pack.add_file(file,file)!=OK: return "Could not pack the Godot scene on %s.%s."%[ref.table,ref.id]
 		done[mesh.sha256]=true
 	return ""

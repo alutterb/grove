@@ -54,6 +54,7 @@ static func build_guide()->String:
 	}
 	var guide = "Grove built-ins: "+JSON.stringify(builtins)+"\n"
 	guide += """These are examples of what Grove recognizes. Other values are accepted. Unrecognized prop kinds look like boxes by default. Anything else can be built from parts.
+Enemies can use the same looks: kind "actor" with optional rig and expression, or prop kind, texture, box_size, finish and mesh (profiles, custom parts, or an attached Godot scene), plus scale and yaw; without a look an enemy is a drone.
 A mesh needs a profile. Grove scales it to size [width,height,depth]. Size, sides, twist and flutes have defaults. A custom profile also needs two or more points [[radius,height],...]. An atelier mesh needs a kind. Its size, seed and palette have defaults. Kind assembly also needs design.parts. Each part needs a name, shape, channel and the fields listed for its shape. Positions and sizes are [x,y,z], Y up. Rods can have a tip radius. Parts can use anchor (earlier part name), rotate [degrees,degrees,degrees], bevel, detail, vary, copies and step or orbit {axis,at}. Mesh inks map channels to colors and surfaces map channels or part:NAME to coatings. Mesh collision {mode:"fitted",level,exclude} fits the geometry.
 Finish mapping can be uv or triplanar. A finish can change with when {flag,value,finish}. Rig motion needs a clip. Its hand, speed, amount and source {body,height,width,leg_ratio} have defaults.
 """
