@@ -58,6 +58,7 @@ static func save(project_path:String, data:Dictionary) -> String:
 		"missing":data.get("missing", []),
 		"logbook":data.get("logbook", []),
 		"lookup_reads":data.get("lookup_reads", []),
+		"lookup_finds":data.get("lookup_finds", []),
 		"owed":data.get("owed", []),
 		"saved_at":Time.get_datetime_string_from_system(true, true) + " UTC"
 	}

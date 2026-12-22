@@ -456,19 +456,37 @@ static func _decision_in_zone(w:Dictionary, watch:Dictionary, zone_id:String) ->
 		if rec is Dictionary and str(rec.get("zone", "")) == zone_id: return true
 	return false
 
-static func _record_summary(table:String, id:String, rec:Dictionary) -> Dictionary:
+# The stretch of these texts that shows the most query words, or the start.
+static func _snippet(texts:Array, tokens:PackedStringArray, limit:int) -> String:
+	var best = ""
+	var best_hits = -1
+	for raw in texts:
+		if not raw is String or raw.is_empty(): continue
+		var flat = raw.replace("\n", " ")
+		var lower = flat.to_lower()
+		var starts = [0]
+		for tok in tokens:
+			var at = lower.find(tok)
+			if at >= 0: starts.append(clampi(at - limit / 3, 0, maxi(0, flat.length() - limit)))
+		for start in starts:
+			var part = lower.substr(start, limit)
+			var hits = Array(tokens).filter(func(tok): return tok in part).size()
+			if hits > best_hits:
+				best_hits = hits
+				best = ("…" if start > 0 else "") + flat.substr(start, limit)
+	return best
+
+static func _record_summary(table:String, id:String, rec:Dictionary, tokens:PackedStringArray) -> Dictionary:
 	var row = {"ref":table + "." + id}
 	if rec.get("name") is String and not rec.name.is_empty(): row.name = rec.name
 	if rec.get("zone") is String and not rec.zone.is_empty(): row.zone = rec.zone
 	if rec.get("pos") is Array and rec.pos.size() >= 2: row.pos = rec.pos
 	for f in ["kind","role","style","speaker"]:
 		if rec.get(f) is String and not rec[f].is_empty(): row[f] = rec[f]
-	for f in ["text","description"]:
-		if rec.get(f) is String and not rec[f].is_empty():
-			row.snippet = rec[f].replace("\n", " ").left(140)
-			break
-	if table == "scripts" and rec.get("source") is String and not rec.source.is_empty():
-		row.snippet = rec.source.replace("\n", " ").left(140)
+	var texts = [rec.get("text"), rec.get("description")]
+	if table == "scripts": texts.push_front(rec.get("source"))
+	var snippet = _snippet(texts, tokens, 140)
+	if snippet: row.snippet = snippet
 	return row
 
 static func _run_find(w:Dictionary, spec:Dictionary, char_budget:int) -> Dictionary:
@@ -505,7 +523,7 @@ static func _run_find(w:Dictionary, spec:Dictionary, char_budget:int) -> Diction
 				var body = (text + " " + " ".join(st.keys) + " " + st.kind).to_lower()
 				var sc = _score_text(tokens, needle, ref, id, id, body)
 				if sc < 0: continue
-				var row = {"ref":ref, "status":st.kind, "watches":st.keys.slice(0, 6), "snippet":text.replace("\n", " ").left(160)}
+				var row = {"ref":ref, "status":st.kind, "watches":st.keys.slice(0, 6), "snippet":_snippet([text], tokens, 160)}
 				if text.length() > 160: row.total_chars = text.length()
 				scored.append([sc, ref, row])
 			continue
@@ -544,7 +562,7 @@ static func _run_find(w:Dictionary, spec:Dictionary, char_budget:int) -> Diction
 				var body = JSON.stringify(Production.public_record(rec), "", false).to_lower()
 				sc = _score_text(tokens, needle, ref, id, title, body)
 				if sc < 0: continue
-			scored.append([sc, ref, _record_summary(t, id, rec)])
+			scored.append([sc, ref, _record_summary(t, id, rec, tokens)])
 
 	scored.sort_custom(func(a, b): return a[0] > b[0] if a[0] != b[0] else a[1] < b[1])
 	var total = scored.size()

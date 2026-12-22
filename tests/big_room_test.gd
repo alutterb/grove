@@ -34,6 +34,7 @@ class MockTransport extends "res://addons/grove/model_http.gd":
 	func play(items:Array):
 		queue = items.duplicate()
 	func request(node:Node, url:String, _headers:PackedStringArray, payload:String, _timeout:int, _limit:int, reader=null) -> Array:
+		_cancelled = false
 		var body = Store.parse(payload) if payload else {}
 		calls.append({"url":url, "body":body})
 		var next = queue.pop_front() if not queue.is_empty() else {"ops":[]}
@@ -152,6 +153,12 @@ func test_big_context_and_lookup():
 	var pasted = Model.prompt("Tidy the plaza.", linked, {"table":"zones","id":"main"}, "general")
 	check("Use find" not in pasted and "use find" not in pasted and '"read":' not in pasted, "External request offers no lookup")
 	check("This request leaves out" in pasted and "localization settings" in pasted and "project decision" in pasted.to_lower(), "External request names what it leaves out")
+	# A match deep in a long text is shown, in whichever field holds it.
+	var deep = Store.blank()
+	deep.props.log = {"name":"Log","zone":"main","kind":"sign","pos":[1,1],"text":"Quiet day. ".repeat(60),"description":"Dry page. ".repeat(60) + "The brass key opens the sluice." + " Dry page.".repeat(60)}
+	deep.memory = {"rule":{"text":"Padding words. ".repeat(60) + "Never flood the brass vault.","watch":{}}}
+	var seen = Store.parse(Lookup.apply_turn(Lookup.new_state(), deep, {"query":"brass"}, null, false).prompt.split("\n")[-1]).find[0].matches
+	check(seen.size() == 2 and seen.all(func(row): return "brass" in row.snippet and row.snippet.length() <= 161), "Find snippets show the text around the matched words")
 	var dec_zone = Lookup.apply_turn(Lookup.new_state(), w1, {"table":"decisions","zone":"sector_55"}, null, false)
 	check("decisions.vault_tone" in dec_zone.prompt and "decisions.plaza_light" not in dec_zone.prompt, "Decision find filters by watched record zone")
 	# Nearby unselected big mesh is outlined on large worlds so it doesn't crowd out other nearby records.
@@ -364,6 +371,28 @@ func test_saved_draft_and_changed_world():
 	transport.play([{"read":"zones.dock"}, {}])
 	await s2._model_preview({"text":"Check the dock name."})
 	check(not DraftStore.exists(path) and "MODEL FINISHED" in s2.heading.text, "A finished request without edits leaves no draft")
+	transport.play([{"next":"Rename the dock.","ops":[]}, {}])
+	await s2._model_preview({"text":"Plan the dock."})
+	check(not DraftStore.exists(path), "A draft goes once its only note is done")
+	# Lookups alone never leave a draft, however the request ends.
+	transport.play([{"read":"zones.dock"}, {"__error":"Connection lost."}])
+	await s2._model_preview({"text":"Rename the dock."})
+	check(not DraftStore.exists(path) and s2.pending.is_empty(), "A lookup followed by a lost connection leaves no draft")
+	transport.play([{"read":"zones.dock"}, {"read":"zones.main"}])
+	var before_cancel = transport.calls.size()
+	s2._model_preview({"text":"Rename the dock."})
+	while transport.calls.size() < before_cancel + 2: await process_frame
+	s2.cancel_plan.pressed.emit()
+	while s2.busy: await process_frame
+	check(not DraftStore.exists(path) and s2.pending.is_empty(), "Cancelling after a lookup leaves no draft")
+	# Earlier find results come back when a draft continues.
+	transport.play([{"next":"Rename the dock.","find":{"query":"dock","table":"zones"}}, {"read":"zones.main"}, {"__error":"Connection lost."}])
+	await s2._model_preview({"text":"Rename the dock."})
+	check(DraftStore.exists(path), "A note keeps the draft")
+	transport.play([{}])
+	await s2._continue_saved_draft()
+	var resumed:String = transport.calls[-1].body.prompt
+	check('"matches":[' in resumed and "zones.dock" in resumed.split("Lookup results")[-1] and not DraftStore.exists(path), "Continuing a draft restores its earlier find results")
 	# Revising a proposal replaces the draft that proposal came from.
 	transport.play([{"ops":[{"op":"patch","table":"zones","id":"dock","value":{"name":"Pier"}}]}])
 	await s2._model_preview({"text":"Rename the dock."})

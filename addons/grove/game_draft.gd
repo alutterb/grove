@@ -80,10 +80,13 @@ static func resume(saved:Dictionary,base:Dictionary,model,model_id:String,reques
 	for item in saved.get("lookup_reads",[]):
 		if item is Dictionary and item.get("ref") is String:
 			lookup_state.reads.append({"ref":item.ref,"offset":int(item.get("offset",0))})
+	for item in saved.get("lookup_finds",[]):
+		if item is Dictionary and item.get("key") is String and item.get("query") is Dictionary and item.get("result") is Dictionary:
+			lookup_state.finds.append(item)
 	var lookup_text = ""
 	if saved.has("pending_find") or saved.has("pending_read"):
 		lookup_text = Lookup.apply_turn(lookup_state,work.draft,saved.get("pending_find"),saved.get("pending_read"),false).prompt
-	elif not lookup_state.reads.is_empty():
+	else:
 		lookup_text = Lookup.render(lookup_state,work.draft)
 	var rules = (GAME + CONTINUE) if work.fresh else CONTINUE
 	var replies = await work._replies(str(saved.get("prompt","")),model,model_id,rules,request,notify,cancelled,live_preview,prior_replies,str(saved.get("note","")),lookup_state,lookup_text)
@@ -96,7 +99,10 @@ static func resume(saved:Dictionary,base:Dictionary,model,model_id:String,reques
 
 func _persist(text:String,note:String,replies:int,lookup_state:Dictionary,pending_find=null,pending_read=null) -> void:
 	if draft_path.is_empty(): return
-	if operations.is_empty() and (revising or (note.is_empty() and owed.is_empty() and pending_find == null and pending_read == null)): return
+	if operations.is_empty() and revising: return
+	if operations.is_empty() and note.is_empty():
+		DraftStore.finish(draft_path,draft_id)
+		return
 	var err = DraftStore.save(draft_path,{
 		"id":draft_id,
 		"kind":"new" if fresh else "extend",
@@ -111,6 +117,7 @@ func _persist(text:String,note:String,replies:int,lookup_state:Dictionary,pendin
 		"missing":missing,
 		"logbook":logbook,
 		"lookup_reads":lookup_state.reads,
+		"lookup_finds":lookup_state.finds,
 		"owed":owed,
 		"pending_find":pending_find,
 		"pending_read":pending_read
@@ -118,9 +125,7 @@ func _persist(text:String,note:String,replies:int,lookup_state:Dictionary,pendin
 	if err and err not in repairs: repairs.append(err)
 
 func _finished() -> void:
-	if operations.is_empty():
-		if not revising: DraftStore.finish(draft_path,draft_id)
-	elif not fresh and Store.compare(source,draft).is_empty(): DraftStore.finish(draft_path,draft_id)
+	if operations and not fresh and Store.compare(source,draft).is_empty(): DraftStore.finish(draft_path,draft_id)
 
 func _notes() -> Array:
 	return repairs+missing.map(func(part): return Model.Feedback.UNBUILT+part)
@@ -198,9 +203,7 @@ func _replies(text:String,model,model_id:String,rules:String,request:Dictionary,
 				break
 			continue
 		if plan.has("error"):
-			if not operations:
-				if Store.is_person(plan): _finished()
-				return _fail_with_notes(str(plan.error))
+			if not operations: return _fail_with_notes(str(plan.error))
 			repairs.append("Grove stopped after reply %d. %s"%[replies,plan.error])
 			break
 		replies+=1
