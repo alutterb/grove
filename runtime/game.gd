@@ -38,6 +38,8 @@ var _slot_origin=""
 var _line_speaker=""
 var _line_expression={}
 const Tactics = preload("res://runtime/tactics.gd")
+const Objects = preload("res://runtime/script_objects.gd")
+const ObjectScene = preload("res://runtime/object_scene.gd")
 const SLOT = "user://grove_slot.json"
 const REACH = 4.65
 const EYE = 1.64
@@ -84,9 +86,6 @@ var _world_path := "res://world/game.json"
 var _active := false
 var _zone_index := {}
 var _options := {}
-# While a model is live, its full record is pinned in state.world.props.
-# Only its compact routing record needs retaining for the next eviction.
-var _compact := {}
 var _pages
 var partition_error := ""
 var _error_layer: CanvasLayer
@@ -162,7 +161,7 @@ func _enabled(feature: String) -> bool:
 func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 	# Restart the same disk revision even if the editor published a newer
 	# manifest while this game was running. New content requires a new boot.
-	var same: bool = is_same(w, state.world)
+	var same: bool = is_same(w, state.authored)
 	var restart: bool = _pages != null and same and not storage.has("pages")
 	var fingerprint: String = state._world_hash if same else ""
 	_close_stream()
@@ -222,7 +221,6 @@ func boot(w: Dictionary, storage: Dictionary = {}) -> void:
 	if stopped:
 		_world_error(stopped)
 		return
-	for id in state.scripts.used: _triggers[id] = true
 	saves.reset(state,save_prefix)
 	hud.language=Locales.current(w)
 	hud.languages=Locales.available(w)
@@ -296,27 +294,30 @@ func _close_pages() -> void:
 		_pages = null
 
 func _unpin_all() -> void:
-	for id in _compact:
-		state.world.props[id] = _compact[id]
-	_compact.clear()
+	for id in state.pinned.keys(): _unpin(id)
+
+func _unpin(id: String) -> void:
+	if state.pinned.erase(id): Objects.refresh(state, "props." + id)
 
 func partition_stats() -> Dictionary:
 	var report: Dictionary = _pages.stats() if _pages else {}
 	report["enabled"] = _pages != null
-	report["pinned"] = _compact.size()
+	report["pinned"] = state.pinned.size()
 	report["error"] = partition_error
 	return report
 
-func _pin_record(id: String, compact: Dictionary) -> Dictionary:
-	var record: Dictionary = _pages.fetch(id)
+func _pin_record(id: String) -> Dictionary:
+	# A copy shares the page of its original.
+	var origin: String = Objects.source(state, "props", id)
+	var record: Dictionary = _pages.fetch(origin)
 	var reason: String = _pages.failure
 	if not reason:
 		# The routing index has already passed the whole-graph check. Validate
 		# the remaining fields once per mount, never an entire graph per prop.
-		var issues = Graph.prop_errors(state.world, id, record)
+		var issues = Graph.prop_errors(state.world, origin, record)
 		if not issues.is_empty():
 			reason = issues[0]
-		elif Graph.Playable.prop(state.world,id,Parts.project_prop(record)) != compact:
+		elif Graph.Playable.prop(state.world,origin,Parts.project_prop(record)) != state.authored.props[origin]:
 			reason = "The object does not match its routing record."
 	if reason:
 		partition_error = "Cannot load props.%s in %s. %s" % [id, state.data.zone, reason]
@@ -328,10 +329,9 @@ func _pin_record(id: String, compact: Dictionary) -> Dictionary:
 		speech.stop_line()
 		_world_error(partition_error)
 		return {}
-	_compact[id] = compact
-	record=Graph.Playable.prop(state.world,id,record)
-	state.world.props[id] = record
-	return record
+	state.pinned[id] = Graph.Playable.prop(state.world,origin,record)
+	Objects.refresh(state, "props." + id)
+	return state.world.props[id]
 
 func stream_stats() -> Dictionary:
 	var mounted := props.size() + actors.size() + enemies.size()
@@ -342,7 +342,8 @@ func stream_stats() -> Dictionary:
 		"peak_mounts": 0, "cell_x": 0, "cell_z": 0}
 
 func _mount(table: String, id: String, prepared: Dictionary = {}) -> void:
-	if partition_error: return
+	# Scripts can have loaded, moved or hidden it since it was queued.
+	if partition_error or get(table).has(id) or Objects.zone_of(state, table, id) != state.data.zone: return
 	var w = state.world
 	var d = state.data
 	var source: Dictionary = w[table][id]
@@ -353,10 +354,11 @@ func _mount(table: String, id: String, prepared: Dictionary = {}) -> void:
 			if d.taken.has(id):
 				return
 			if _pages:
-				source = _pin_record(id, source)
+				source = _pin_record(id)
 				if partition_error: return
 			model = art.prop(source, w.items.get(source.get("item", ""), {}),false,texture_stream!=null)
 			if not texture_stream and source.get("finish",{}).has("when"): art.finish.apply(model,source.finish,d.flags)
+			if state.scripts.used.has(id): _triggers[id] = true
 			if source.kind in ["portal", "pickup"] or source.get("text", "") != "" or source.get("dialogue", "") != "" or _triggers.has(id):
 				_options[id] = model
 		"actors":
@@ -407,14 +409,14 @@ func _unmount(table: String, id: String) -> void:
 	if table == "props":
 		_options.erase(id)
 		if texture_stream:texture_stream.unmount(id)
-		if _compact.has(id):
-			state.world.props[id] = _compact[id]
-			_compact.erase(id)
+		_unpin(id)
 	group[id].free()
 	group.erase(id)
 
 func rebuild_zone() -> void:
 	tactics.reset()
+	state.live.clear()
+	ObjectScene.sync(self, true)
 	hud.ammo_text = tactics.ammo_text(state)
 	# A portal, restart or successful load replaces the whole region.
 	# Continuous movement inside it only changes individual instances.
@@ -436,9 +438,10 @@ func rebuild_zone() -> void:
 	if not _owns_viewport:
 		_initial_occlusion = get_viewport().use_occlusion_culling
 		_owns_viewport = true
+	var local: Dictionary = ObjectScene.local(self)
 	var building_sites = []
 	var cull = false
-	for id in _zone_index[d.zone].props:
+	for id in local.props:
 		var prop = w.props[id]
 		if prop.kind in ["building", "level"]:
 			building_sites.append(Art.footprint(prop))
@@ -454,7 +457,6 @@ func rebuild_zone() -> void:
 		var cfg=TextureStream.Settings.config(w)
 		texture_stream=TextureStream.new(cfg,TILE_DIR)
 		_show_textures=cfg.monitor
-	var local: Dictionary = _zone_index[d.zone]
 	if _pages: _pages.tick(d.zone, Vector2(d.pos[0], d.pos[1]))
 	if _simulation.streaming.enabled:
 		stream = Stream.new()
@@ -633,6 +635,7 @@ func _after_scripts() -> void:
 	if state.scripts.moved:
 		state.scripts.moved = false
 		rebuild_zone()
+	else: ObjectScene.sync(self)
 	if state.data.hp <= 0:
 		open_panel("death")
 	hud.field.queue_redraw()
@@ -782,7 +785,10 @@ func _life(dt: float) -> void:
 		var route: Array = state.world.actors[id].get("patrol", [])
 		var gap = foot - model.position
 		var moving := false
-		if sim:
+		var made: Dictionary = Objects.edit(state, "actors", id)
+		if made.has("pos"):
+			moving = ObjectScene.walk(self, id, model, gap, dt)
+		elif sim:
 			var live=state.data.sim.actors[id]
 			var next_pos := _surface(live.pos)
 			if live.has("elevation"):next_pos.y=live.elevation
@@ -809,12 +815,15 @@ func _life(dt: float) -> void:
 				model.position += next.normalized() * dt * 1.12
 				_ground_model(model)
 				_face(model, next, dt)
+				state.live["actors." + id] = [model.position.x, model.position.z]
+		if made.has("yaw") and not moving: model.rotation.y = deg_to_rad(made.yaw)
 		if model.has_meta("grove_rig"): model.set_meta("grove_guard",attack_clock>0.0 and gap.length()<6)
 		art.animate(model, elapsed, moving, false)
 		if model.has_meta("grove_rig"): art.rig.contacts(model,props)
 	for id in enemies:
 		var model: Node3D = enemies[id]
 		var def = state.world.enemies[id]
+		state.live["enemies." + id] = [model.position.x, model.position.z]
 		var gap = foot - model.position
 		var cd: float = maxf(0.0, model.get_meta("cooldown") - dt)
 		var stun:float=model.get_meta("stun",0.0)
@@ -945,6 +954,7 @@ func _routes() -> Dictionary:
 		index += 1
 		for id in _portals[z]:
 			var p = state.world.props[id]
+			if p.zone != z: continue
 			if first_hop.has(p.to) or not state.meets(p.get("requires", {})):
 				continue
 			first_hop[p.to] = id if z == origin else first_hop[z]
@@ -962,7 +972,7 @@ func _route(step: Dictionary, routes: Dictionary) -> Dictionary:
 			return {}
 		if table == "enemies" and state.data.dead.has(step.target):
 			return {}
-		dest = state.data.sim.actors[step.target].zone if sim and table == "actors" else record.zone
+		dest = Objects.zone_of(state, table, step.target)
 		if dest == state.data.zone:
 			return {"table": table, "id": step.target}
 	if not routes.has(dest):
@@ -1054,17 +1064,21 @@ func _land_attack(id:String,damage:int) -> String:
 	var model:Node3D=enemies[id]
 	var err=state.attack(id,damage,[model.position.x,model.position.z])
 	if err!="": return err
-	if state.data.dead.has(id):
-		var enemy = state.world.enemies[id]
-		var message = enemy.name + " down"
-		for item in enemy.get("drops", {}):
-			message += "   +%d %s" % [enemy.drops[item], state.world.items[item].name]
-		hud.tell(message)
-		enemies.erase(id)
-		fx.burst(model.position + Vector3.UP * 1.22, region)
-		model.free()
-		_update_header()
+	if state.data.dead.has(id): _defeated(id)
 	return ""
+
+# The player's final blow and a script's look the same.
+func _defeated(id:String) -> void:
+	var model:Node3D=enemies[id]
+	var enemy = state.world.enemies[id]
+	var message = enemy.name + " down"
+	for item in enemy.get("drops", {}):
+		message += "   +%d %s" % [enemy.drops[item], state.world.items[item].name]
+	hud.tell(message)
+	enemies.erase(id)
+	fx.burst(model.position + Vector3.UP * 1.22, region)
+	model.free()
+	_update_header()
 
 func interact_id(id: String, table: String = "") -> void:
 	if panel != "":
@@ -1286,7 +1300,7 @@ func _on_command(command: String, parameter) -> void:
 			if panel=="pause" and hud.languages.size()>1:
 				hud.language=hud.languages[(hud.languages.find(hud.language)+1)%hud.languages.size()]
 				open_panel("pause")
-		"restart": boot(state.world)
+		"restart": boot(state.authored)
 		"hints": _toggle_hints()
 		"choose": choose(parameter)
 		"use": use_item(parameter)

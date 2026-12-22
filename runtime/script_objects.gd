@@ -98,10 +98,14 @@ static func _health(state, table:String, id:String) -> int:
 # session as it was. Each entry is replaced, never edited.
 static func _change(r, table:String, id:String, fields:Dictionary) -> void:
 	var key = table + "." + id
-	var objects = r._state.data.objects
-	objects[key] = objects.get(key, {}).merged(fields, true)
-	r.touched[key] = r.touched.get(key, {}).merged(fields, true)
 	var state = r._state
+	var old = state.world[table].get(id, {})
+	var changed = r.touched.get(key, {}).duplicate()
+	for field in fields:
+		if old.get(field) != fields[field]: changed[field] = true
+	r.touched[key] = changed
+	var objects = state.data.objects
+	objects[key] = objects.get(key, {}).merged(fields, true)
 	if not refresh(state, key): return
 	state._index_levels()
 	# The player's zone gained its first raised floor or lost its last one.
@@ -144,17 +148,20 @@ static func _wound(r, id:String, left:int, line:int) -> void:
 	state.data.enemy_hp[id] = left
 	if left > 0: return
 	var at = place(state, "enemies", id)
-	var issue = state.progress([["defeat", id]], at[0], at.slice(1))
+	var issue = state.progress([["defeat", id]], at[0], at.slice(1), at.slice(1))
 	if issue: r._fail(line, issue)
 	r._queue.append(["defeat", id])
 
 # One record as a session has it: the authored one, or a copy's original, with
-# what scripts changed.
-static func _record(authored:Dictionary, objects:Dictionary, key:String) -> Dictionary:
+# what scripts changed. A loaded prop of a world of pages has its full record.
+static func _record(authored:Dictionary, objects:Dictionary, key:String, pinned := {}) -> Dictionary:
 	var table = key.get_slice(".", 0)
+	var id = key.get_slice(".", 1)
 	var made = objects.get(key, {})
-	var record = authored[table].get(made.get("copy", key.get_slice(".", 1)), {})
-	if made.is_empty() or record.is_empty(): return record
+	var record = authored[table].get(made.get("copy", id), {})
+	if record.is_empty(): return record
+	if table == "props": record = pinned.get(id, record)
+	if made.is_empty(): return record
 	record = record.merged(made, true)
 	if made.has("copy") and table == "actors":
 		for field in ROUTINE: record.erase(field)
@@ -174,7 +181,7 @@ static func refresh(state, key:String) -> bool:
 	var records = state.world[key.get_slice(".", 0)]
 	var id = key.get_slice(".", 1)
 	var old = records.get(id, {})
-	var record = _record(state.authored, state.data.get("objects", {}), key)
+	var record = _record(state.authored, state.data.get("objects", {}), key, state.pinned)
 	if record.is_empty(): records.erase(id)
 	else: records[id] = record
 	if state.scripts.used.has(record.get("copy")): state.scripts.used[id] = true

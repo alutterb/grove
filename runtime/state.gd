@@ -43,6 +43,9 @@ var data: Dictionary:
 		if data.has("objects"): Objects.show(self, before)
 # Where the game's own movement took enemies and patrols, "table.id" to [x, z].
 var live := {}
+# In a world of pages, the full record of each loaded prop. The rest have a
+# compact routing record.
+var pinned := {}
 var _world_hash: String
 var _save_stamp := 0
 var _state_keys: Array

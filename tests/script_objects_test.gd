@@ -24,6 +24,7 @@ func check(ok:bool,label:String) -> bool:
 
 func run():
 	names()
+	words()
 	reads()
 	places()
 	looks()
@@ -67,6 +68,19 @@ func names():
 	var state = play("var health = 7\nvar seen = []\nfunc heal(n):\n\treturn n + 1\nfunc spawn():\n\treturn \"mine\"\non start:\n\tvar move = 3\n\tseen = [heal(1), spawn(), health, move, health(\"wolf\")]")
 	check(state.script_error == "" and kept(state).seen == [2.0, "mine", 7.0, 3.0, 30.0], "A script's own names win over the object functions · " + state.script_error)
 	check(Parse.parse("on start:\n\thide()").get("error","").contains("hide takes 1 argument"), "Checked argument count")
+
+# What the model is told, what the review shows and what a rename can find.
+func words():
+	for name in Parse.OBJECTS:
+		var args = {"where":"id","health":"id","move":"id, zone_id, x, z","turn":"id, degrees","show":"id","hide":"id","set_color":"id, \"#rrggbb\"","damage":"id, n","heal":"id, n","spawn":"id, zone_id, x, z"}[name]
+		check("%s(%s)" % [name, args] in Parse.GUIDE, "The guide explains " + name)
+		var call = "%s(\"door\"%s)" % [name, {1:"",2:", 1",4:", \"cave\", 1, 1"}[Parse.OBJECTS[name]]]
+		var program = Parse.parse("on key \"1\":\n\t" + call)
+		check(Parse.summary(program).changes.size() == int(name not in ["where","health"]), "The review says what %s changes · %s" % [name, Parse.summary(program).changes])
+		for table in ["actors","enemies","props"]: check([table, "door"] in program.refs, "%s is a use of the thing it names" % call)
+		check((["zones", "cave"] in program.refs) == (name in ["move","spawn"]), "%s is a use of its zone" % call)
+		check(Parse.summary(Parse.parse("func %s(a):\n\tpass\non key \"1\":\n\t%s(1)" % [name, name])).changes.is_empty(), "A script's own %s changes nothing" % name)
+	check(["enemies", "wolf"] in Parse.parse("on start:\n\thide(\"enemies.wolf\")").refs, "An ID with its table is a use too")
 
 func reads():
 	var w = valley()

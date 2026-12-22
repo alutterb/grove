@@ -62,7 +62,8 @@ func mount(id:String,model:Node3D,spec:Dictionary)->void:
 		_errors+=1
 		_last_error=invalid
 		return
-	# Props are fixed in region space. Replacing or moving a prop remounts it.
+	# Props are fixed in region space, unless a script moves them. Replacing a
+	# prop remounts it.
 	var pos=Vector2(model.position.x,model.position.z)
 	var base=spec.duplicate(true)
 	var condition=base.get("when",{})
@@ -85,6 +86,17 @@ func unmount(id:String)->void:
 	_grid[cell].erase(id)
 	if _grid[cell].is_empty(): _grid.erase(cell)
 	_models.erase(id)
+	_dirty=true
+
+# A script moved this prop. Its surface stays bound.
+func move(id:String)->void:
+	if not _models.has(id):return
+	var entry=_models[id]
+	var cell=_cell(entry.pos)
+	_grid[cell].erase(id)
+	if _grid[cell].is_empty(): _grid.erase(cell)
+	entry.pos=Vector2(entry.node.position.x,entry.node.position.z)
+	_grid.get_or_add(_cell(entry.pos),{})[id]=true
 	_dirty=true
 
 func _resolve(entry:Dictionary)->Dictionary:

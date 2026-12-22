@@ -122,7 +122,7 @@ static func observe(state, events:Array, origin_zone:String, origin_pos:Array, p
 			"talk":event_y=sim.actors[event[1]].get("elevation")
 		for id in records:
 			var actor = sim.actors[id]
-			if actor.zone!=zone: continue
+			if state.Objects.zone_of(state,"actors",id)!=zone: continue
 			var mind = state.world.actors[id].mind
 			var here=Vector2(actor.pos[0],actor.pos[1])
 			var dist2=point.distance_squared_to(here)

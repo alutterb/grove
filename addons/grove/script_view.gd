@@ -15,7 +15,7 @@ static func review(host, before:Dictionary, after:Dictionary) -> void:
 	var removed = old.keys().filter(func(id): return not draft.has(id))
 	if changed.is_empty() and removed.is_empty(): return
 	host._text("SCRIPTS", host.AMBER, 12)
-	host._text("Read this code before you apply. Grove runs it in its own interpreter, where it can only read and change game state: health, flags, items, XP, the player's position and HUD text. Check routes never presses script keys or runs ticks and falls.", host.SOFT, 13, 2)
+	host._text("Read this code before you apply. Grove runs it in its own interpreter, where it can only read and change the running game: health, flags, items, XP, the player's position and HUD text, and where objects, characters and enemies are, how they look, their health and copies of them. Your project stays as you wrote it. Check routes never presses script keys or runs ticks and falls.", host.SOFT, 13, 2)
 	for id in changed:
 		_show(host, draft[id], "new" if not old.has(id) else "changed")
 	for id in removed:

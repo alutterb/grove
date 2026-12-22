@@ -194,13 +194,13 @@ func _invalid_payloads(w: Dictionary):
 		page.record.merge(bad,true)
 		g.partition_error = ""
 		g._active = true
-		var returned = g._pin_record("vessel",compact)
+		var returned = g._pin_record("vessel")
 		if bad.has("mesh") or bad.has("pos"):
 			check(returned.is_empty() and not g._active,"Reject index mismatch")
 		else:
 			check(not returned.is_empty() and g._active,"Load custom presentation fields")
-			g.state.world.props.vessel=compact
-			g._compact.erase("vessel")
+			g._unpin("vessel")
+			check(g.state.world.props.vessel==compact,"Return to the routing record")
 
 	g.free()
 

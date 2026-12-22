@@ -5,6 +5,7 @@ extends RefCounted
 ## The worker cannot hold a reference to the game or any of its resources.
 
 const Nav = preload("res://runtime/navigation.gd")
+const Objects = preload("res://runtime/script_objects.gd")
 
 class Preparation:
 	var buckets: Dictionary
@@ -152,7 +153,7 @@ func _shift(game, pos: Vector2) -> void:
 	for id in game.enemies.keys():
 		var node: Node3D = game.enemies[id]
 		var here := Vector2(node.position.x, node.position.z)
-		if not _near(here):
+		if not _near(here) and not _held(game, "enemies", id):
 			_store_enemy(id, here, node.get_meta("cooldown"))
 			game._unmount("enemies", id)
 			_evictions += 1
@@ -167,7 +168,7 @@ func _shift(game, pos: Vector2) -> void:
 			if not game.enemies.has(pose.id) and not game.state.data.dead.has(pose.id):
 				_waiting.append(pose)
 	for id in game.props.keys():
-		if not wanted.has(id):
+		if not wanted.has(id) and not _held(game, "props", id):
 			game._unmount("props", id)
 			_evictions += 1
 	for id in wanted:
@@ -176,6 +177,11 @@ func _shift(game, pos: Vector2) -> void:
 	# Near colliders first. pop_back() keeps each subsequent removal O(1).
 	_waiting.sort_custom(func(a, b):
 		return pos.distance_to(a.pos) - a.bound > pos.distance_to(b.pos) - b.bound)
+
+# What a script changed stays loaded while the player is in its zone. The
+# cells here know only where it was when the player came in.
+func _held(game, table: String, id: String) -> bool:
+	return not Objects.edit(game.state, table, id).is_empty()
 
 func _near(pos:Vector2)->bool:
 	var delta=_cell(pos)-_center
@@ -186,7 +192,7 @@ func _reconcile_actors(game, ids: Dictionary) -> void:
 	for id in ids:
 		var actor: Dictionary = data.sim.actors[id]
 		var here := _point(actor.pos)
-		if actor.zone == data.zone and _near(here):
+		if Objects.zone_of(game.state, "actors", id) == data.zone and (_near(here) or _held(game, "actors", id)):
 			if not game.actors.has(id):
 				_incoming[id] = here
 		else:

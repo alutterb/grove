@@ -85,6 +85,7 @@ func fire(state, events:Array, dt:=0.0) -> String:
 	_queue = events.filter(func(event): return listened.has(NAMES.get(event[0], "")))
 	if _queue.is_empty(): return ""
 	var before = state.data.duplicate()
+	var drawn = touched.duplicate()
 	state.data.scripts = before.scripts.duplicate(true)
 	for table in ["equipped", "objects", "dead", "enemy_hp"]: state.data[table] = before[table].duplicate()
 	if before.has("sim"):
@@ -95,7 +96,9 @@ func fire(state, events:Array, dt:=0.0) -> String:
 	while _queue and not _error:
 		var event = _queue.pop_front()
 		_run(NAMES[event[0]], event[1] if event.size() > 1 else null)
-	if _error: state.data = before
+	if _error:
+		state.data = before
+		touched = drawn
 	return _error
 
 # Every handler for one event. A handler that takes health to 0 runs the
