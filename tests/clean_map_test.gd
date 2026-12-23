@@ -135,6 +135,9 @@ func load_stage(idx: int) -> void:
 	add_child(st)
 	current_stage = st
 	# Batched primitive multimeshes with generated hex names (should collapse!)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color.MAGENTA
 	for tag in ["box_143541", "box_2a9b0c", "ball_665324", "post_d5924e"]:
 		var mm := MultiMeshInstance3D.new()
 		mm.name = tag
@@ -145,6 +148,7 @@ func load_stage(idx: int) -> void:
 		for k in 3:
 			m.set_instance_transform(k, Transform3D(Basis(), Vector3(float(k - 1) * 2.0, 0.5, -2.0)))
 		mm.multimesh = m
+		mm.material_override = paint
 		st.add_child(mm)
 	# Loose nearby unnamed primitives
 	var lb1 := MeshInstance3D.new()
@@ -866,6 +870,22 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	if w_rect.size() == 4:
 		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.5))
 		_check(str(pick0.get("id", "")) == "char_watchman" and board.selected_item == "char_watchman", "Clicking Watchman on Level 0 selects char_watchman")
+
+	# The right-most batched block stands clear of other items: clicking it selects the scenery.
+	var batch_id := ""
+	for id in board._clean_map_data().items:
+		var bit: Dictionary = board._clean_map_data().items[id]
+		if str(bit.kind) == "batched_scenery" and str(bit.level_id) == "level_courtyard" and str(bit.status) == "present": batch_id = str(id)
+	var pic := Image.new(); pic.load_png_from_buffer(board.last_view.png_bytes)
+	var block_px := Vector2(-1, -1)
+	for x in range(pic.get_width() - 1, -1, -1):
+		for y in pic.get_height():
+			var c := pic.get_pixel(x, y)
+			if c.r > 0.8 and c.g < 0.2 and c.b > 0.8: block_px = Vector2(x - 6, y + 6); break
+		if block_px.x >= 0.0: break
+	_check(not batch_id.is_empty() and block_px.x >= 0.0, "The Courtyard picture shows a batched block")
+	_check(str(board.pick_view_pixel(block_px).get("id", "")) == batch_id and board.selected_item == batch_id, "Clicking a batched block selects its scenery item (got %s at %s)" % [board.selected_item, block_px])
+	_check(str(board.pick_view_pixel(Vector2(2, 2)).get("id", "")) != batch_id, "Clicking away from every block does not select the scenery")
 
 	# Switch to Level 1 (Vault) and click Archivist
 	var sw1: Dictionary = await board.select_level_by_id("level_vault")

@@ -901,12 +901,13 @@ static func pick_item(items: Array, pixel: Vector2) -> Dictionary:
 	var best_area := INF
 	for it in items:
 		if not it is Dictionary: continue
-		var r = it.get("screen_rect")
-		if not r is Array or r.size() < 4: continue
-		var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
-		if rect.has_point(pixel):
-			var area := rect.size.x * rect.size.y
-			if area < best_area:
-				best_area = area
-				best = it
+		for r in it.get("instance_rects", [it.get("screen_rect")]):
+			if not r is Array or r.size() < 4: continue
+			var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+			if rect.has_point(pixel):
+				var area := rect.size.x * rect.size.y
+				if area < best_area:
+					best_area = area
+					best = it
+					if it.has("instance_rects"): best = it.merged({"screen_rect": r})
 	return best

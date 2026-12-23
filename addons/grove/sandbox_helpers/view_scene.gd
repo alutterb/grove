@@ -13,6 +13,7 @@ var _level_error := ""
 var _hide_ui := false
 var _pick_targets_path := ""
 var _pick_targets := []
+const MAX_BLOCK_RECTS := 4096
 var _model_file := ""
 var _out_png := ""
 var _out_json := ""
@@ -387,6 +388,45 @@ func _collect_items(scene_root: Node) -> Array:
 					"aabb_max": [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)]
 				})
 	return out
+
+# Generated names such as @MultiMeshInstance3D@23 get a new number on every load.
+func _leaf_key(path: String) -> String:
+	var leaf := path.get_file()
+	return "@" + leaf.get_slice("@", 1) if leaf.begins_with("@") else leaf
+
+# One click target per batched item, with a rectangle for each block of it on screen.
+func _collect_batched_targets(scene_root: Node, cam: Camera3D) -> Array:
+	var by_path := {}
+	var by_leaf := {}
+	var targets := []
+	for pt in _pick_targets:
+		if not pt is Dictionary or not pt.get("nodes") is Array: continue
+		var target := {"id": str(pt.id), "explicit_id": true, "clean_map_target": true, "backdrop": true, "name": str(pt.name), "type": str(pt.kind), "path": "", "has_bounds": false, "instance_rects": []}
+		targets.append(target)
+		for np in pt.nodes:
+			by_path[str(np)] = target
+			# A parent's name can change between loads; a leaf name shared by two items is ambiguous.
+			var key := _leaf_key(str(np))
+			by_leaf[key] = target if not by_leaf.has(key) or is_same(by_leaf[key], target) else {}
+	if targets.is_empty() or scene_root == null: return []
+	for node in scene_root.find_children("*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = node.multimesh
+		if mm == null or mm.mesh == null or mm.transform_format != MultiMesh.TRANSFORM_3D or not node.is_visible_in_tree(): continue
+		var path := str(scene_root.get_path_to(node))
+		var target: Dictionary = by_path.get(path, by_leaf.get(_leaf_key(path), {}))
+		if target.is_empty(): continue
+		var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
+		var boxes := []
+		if count > MAX_BLOCK_RECTS:
+			boxes.append(node.global_transform * node.get_aabb())
+		else:
+			var mesh_box := mm.mesh.get_aabb()
+			for i in count: boxes.append(node.global_transform * mm.get_instance_transform(i) * mesh_box)
+		var blocks := boxes.map(func(b: AABB): return {"has_bounds": true, "aabb_min": [b.position.x, b.position.y, b.position.z], "aabb_max": [b.end.x, b.end.y, b.end.z]})
+		_project_boxes(cam, blocks)
+		for block in blocks:
+			if block.has("screen_rect"): target.instance_rects.append(block.screen_rect)
+	return targets.filter(func(t): return not t.instance_rects.is_empty())
 
 func _match_item_id(it: Dictionary, want: String) -> bool:
 	if want.is_empty(): return false
@@ -1143,6 +1183,7 @@ func _process(_dt: float) -> bool:
 		var items := _collect_items(sc)
 		var cam := _setup_orbit_camera(sc, items)
 		_project_boxes(cam, items)
+		items.append_array(_collect_batched_targets(sc, cam))
 		var png_ok := false
 		if not _out_png.is_empty():
 			png_ok = _save_png(_out_png)

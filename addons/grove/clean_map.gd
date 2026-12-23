@@ -1019,6 +1019,9 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": _is_backdrop_node(spot)}
 			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max
 			out.append(rec)
+		elif str(it.kind) == "batched_scenery":
+			# The probe runs without a renderer and cannot read block positions, so the view finds the blocks by node.
+			out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "backdrop": true, "nodes": it.nodes})
 	var width := func(t: Dictionary) -> float: return maxf(float(t.aabb_max[0]) - float(t.aabb_min[0]), float(t.aabb_max[2]) - float(t.aabb_min[2])) if t.has("aabb_min") else 0.0
 	out.sort_custom(func(a, b): return width.call(a) > width.call(b))
 	return out
