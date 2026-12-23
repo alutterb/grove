@@ -747,9 +747,23 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var seq_dir := out_dir.path_join("seq")
 	DirAccess.make_dir_recursive_absolute(seq_dir)
+	# Clear stale outputs from a reused watcher cache folder while preserving .cache/.
+	if bool(opts.get("clear_outputs", false)):
+		for old_f in ["view.png", "view.json", "view.gbytes"]:
+			var fp := out_dir.path_join(old_f)
+			if FileAccess.file_exists(fp) and not BoxIO.is_symlink(fp):
+				DirAccess.remove_absolute(fp)
+		if not BoxIO.is_symlink(seq_dir):
+			var sd_old := DirAccess.open(seq_dir)
+			if sd_old:
+				for fn in sd_old.get_files():
+					var sp := seq_dir.path_join(fn)
+					if not BoxIO.is_symlink(sp):
+						DirAccess.remove_absolute(sp)
+	var flight_frames := maxi(0, int(opts.get("flight_frames", 0)))
 	var frames := maxi(2, int(opts.get("frames", 8)))
+	var skip_main_png := bool(opts.get("skip_main_png", false))
 	var uargs := [
-		"--out-png", "/home/sandbox/view.png",
 		"--out-json", "/home/sandbox/view.json",
 		"--out-bytes", "/home/sandbox/view.gbytes",
 		"--out-seq-dir", "/home/sandbox/seq",
@@ -758,14 +772,48 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"--dist", str(float(opts.get("dist", 0.0))),
 		"--frames", str(frames)
 	]
+	if not skip_main_png:
+		uargs.append_array(["--out-png", "/home/sandbox/view.png"])
+	if flight_frames >= 2:
+		uargs.append_array(["--flight-frames", str(flight_frames)])
+	if not str(opts.get("seq_format", "")).is_empty():
+		uargs.append_array(["--seq-format", str(opts.seq_format)])
 	if not str(opts.get("scene", "")).is_empty():
 		uargs.append_array(["--scene", str(opts.scene)])
+	if not str(opts.get("model_file", "")).is_empty():
+		uargs.append_array(["--model-file", str(opts.model_file)])
 	if not str(opts.get("target", "")).is_empty():
 		uargs.append_array(["--target", str(opts.target)])
+	for target_item in opts.get("target_items", []):
+		uargs.append_array(["--target-item", str(target_item)])
+	for target_scene in opts.get("target_scenes", []):
+		uargs.append_array(["--target-scene", str(target_scene)])
+	if not str(opts.get("target_script", "")).is_empty():
+		uargs.append_array(["--target-script", str(opts.target_script)])
+	if not str(opts.get("highlight_id", "")).is_empty():
+		uargs.append_array(["--highlight-id", str(opts.highlight_id)])
+	if opts.get("target_pos") is Array and opts.target_pos.size() >= 3:
+		uargs.append_array(["--target-pos", "%s,%s,%s" % [str(opts.target_pos[0]), str(opts.target_pos[1]), str(opts.target_pos[2])]])
+	if opts.get("from_pos") is Array and opts.from_pos.size() >= 3:
+		uargs.append_array(["--from-pos", "%s,%s,%s" % [str(opts.from_pos[0]), str(opts.from_pos[1]), str(opts.from_pos[2])]])
+	if opts.get("from_look") is Array and opts.from_look.size() >= 3:
+		uargs.append_array(["--from-look", "%s,%s,%s" % [str(opts.from_look[0]), str(opts.from_look[1]), str(opts.from_look[2])]])
+	if opts.get("manual_orbit", false):
+		uargs.append("--manual-orbit")
 	if int(opts.get("seq_every", 0)) > 0:
 		uargs.append_array(["--seq-every", str(int(opts.seq_every))])
 
-	var argv := ["godot", "--path", "/work", "--quit-after", str(frames + 3), "--script", "/opt/grove/helpers/view_scene.gd", "--"]
+	var total_quit := (flight_frames + 4) if flight_frames >= 2 else (frames + 3)
+	var argv := ["godot", "--path", "/work"]
+	var ren_method := str(opts.get("rendering_method", "")).strip_edges()
+	if not ren_method.is_empty():
+		argv.append_array(["--rendering-method", ren_method])
+	var res_str := str(opts.get("resolution", "")).strip_edges()
+	if not res_str.is_empty():
+		argv.append_array(["--windowed", "--resolution", res_str])
+	if int(opts.get("max_fps", 0)) > 0:
+		argv.append_array(["--max-fps", str(int(opts.max_fps))])
+	argv.append_array(["--quit-after", str(total_quit), "--script", "/opt/grove/helpers/view_scene.gd", "--"])
 	argv.append_array(uargs)
 	var run_opts := {
 		"argv": argv,
@@ -777,6 +825,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"cancelled": cancelled,
 		"use_cgroup": true
 	}
+	if int(opts.get("nice_level", 0)) > 0:
+		run_opts.nice_level = int(opts.nice_level)
 	if opts.has("overlay_upper") and opts.has("overlay_work"):
 		run_opts.base_dir = opts.base_dir
 		run_opts.overlay_upper = opts.overlay_upper
@@ -790,7 +840,7 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "output": str(res.get("output", "")), "png_path": "", "png_bytes": PackedByteArray(), "meta": {}, "items": [], "runtime_items": [], "sequence": [], "sequence_images": []}
 	# Read ALL outputs AFTER the box exits strictly through BoxIO: never follow
 	# symlinks, never read non-regular files, and verify every picture decodes!
-	var img_r := BoxIO.read_verified_image(out_dir, "view.png")
+	var img_r := BoxIO.read_verified_image(out_dir, "view.png") if not skip_main_png else {"ok": false}
 	var png_bytes: PackedByteArray = img_r.bytes if img_r.ok else PackedByteArray()
 	var meta := {}
 	var gb_r := BoxIO.read_regular_bytes(out_dir, "view.gbytes")
@@ -814,12 +864,15 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 				if vr_img.ok:
 					seq_paths.append(vr_img.abs)
 					seq_images.append(vr_img)
+	var has_img := (not png_bytes.is_empty()) or (skip_main_png and not seq_images.is_empty())
+	var out_path := str(img_r.abs) if img_r.ok else (str(seq_images[-1].abs) if not seq_images.is_empty() else "")
 	return {
-		"ok": res.ok and not png_bytes.is_empty(),
+		"ok": (res.ok or (flight_frames >= 2 and not seq_images.is_empty() and not meta.is_empty())) and has_img,
 		"cancelled": false,
-		"error": res.error if not res.ok else ("" if not png_bytes.is_empty() else "Editor view produced no valid image."),
+		"timed_out": "timed out" in str(res.get("error", "")).to_lower(),
+		"error": res.error if not res.ok else ("" if has_img else "Editor view produced no valid image."),
 		"output": res.output,
-		"png_path": str(img_r.abs) if img_r.ok else "",
+		"png_path": out_path,
 		"png_bytes": png_bytes,
 		"meta": meta,
 		"items": meta.get("items", []),

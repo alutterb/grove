@@ -4,15 +4,31 @@ extends SceneTree
 ## plain JSON picking boxes + runtime-spawned items + optional var_to_bytes(false)
 ## plain geometry summary so Grove's host editor never calls ResourceLoader.load.
 
+const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
+
 var _scene_path := ""
+var _model_file := ""
 var _out_png := ""
 var _out_json := ""
 var _out_bytes := ""
 var _out_seq_dir := ""
+var _seq_format := "png"
 var _yaw_deg := 32.0
 var _pitch_deg := 22.0
 var _dist := 0.0
 var _target_id := ""
+var _target_items := []
+var _target_scenes := []
+var _target_script := ""
+var _highlight_id := ""
+var _has_target_pos := false
+var _target_pos := Vector3.ZERO
+var _has_from_pos := false
+var _from_pos := Vector3.ZERO
+var _has_from_look := false
+var _from_look := Vector3.ZERO
+var _flight_frames := 0
+var _manual_orbit := false
 var _frames := 8
 var _seq_every := 0
 
@@ -27,6 +43,24 @@ var _creator_by_id := {} # instance_id -> "res://Script.gd:line"
 var _orbit_cam: Camera3D
 var _fill_light: DirectionalLight3D
 var _shot_paths := []
+var _flight_meta := []
+var _flight_from_pos := Vector3.ZERO
+var _flight_from_look := Vector3.ZERO
+var _flight_to_pos := Vector3.ZERO
+var _flight_to_look := Vector3.ZERO
+var _flight_center := Vector3.ZERO
+var _flight_dist := 6.0
+var _flight_same_spot := false
+var _flight_target_item := {}
+var _flight_items_cache := []
+var _final_cam_pos := Vector3.ZERO
+var _final_cam_look := Vector3.ZERO
+var _final_yaw_deg := 32.0
+var _final_pitch_deg := 22.0
+var _has_game_cam := false
+var _game_cam_pos := Vector3.ZERO
+var _game_cam_look := Vector3.ZERO
+var _standalone_root: Node3D
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -36,18 +70,61 @@ func _init() -> void:
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match k:
 			"--scene": _scene_path = v; i += 1
+			"--model-file": _model_file = v; i += 1
 			"--out-png": _out_png = v; i += 1
 			"--out-json": _out_json = v; i += 1
 			"--out-bytes": _out_bytes = v; i += 1
 			"--out-seq-dir": _out_seq_dir = v; i += 1
+			"--seq-format": _seq_format = v.to_lower(); i += 1
 			"--seq-every": _seq_every = maxi(1, int(v)); i += 1
+			"--flight-frames": _flight_frames = maxi(0, int(v)); i += 1
 			"--yaw": _yaw_deg = float(v); i += 1
 			"--pitch": _pitch_deg = float(v); i += 1
 			"--dist": _dist = float(v); i += 1
 			"--target": _target_id = v; i += 1
+			"--target-item": _target_items.append(v); i += 1
+			"--target-scene": _target_scenes.append(v); i += 1
+			"--target-script": _target_script = v; i += 1
+			"--highlight-id": _highlight_id = v; i += 1
+			"--target-pos":
+				var tp := _parse_vec3(v)
+				if tp.ok: _has_target_pos = true; _target_pos = tp.vec
+				i += 1
+			"--from-pos":
+				var fp := _parse_vec3(v)
+				if fp.ok: _has_from_pos = true; _from_pos = fp.vec
+				i += 1
+			"--from-look":
+				var fl := _parse_vec3(v)
+				if fl.ok: _has_from_look = true; _from_look = fl.vec
+				i += 1
 			"--frames": _frames = maxi(2, int(v)); i += 1
+			"--manual-orbit": _manual_orbit = true
 		i += 1
+	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
+		_seq_format = "png"
 	node_added.connect(_on_node_added)
+
+func _parse_vec3(raw: String) -> Dictionary:
+	var parts := raw.split(",")
+	if parts.size() < 3:
+		return {"ok": false, "vec": Vector3.ZERO}
+	return {"ok": true, "vec": Vector3(float(parts[0]), float(parts[1]), float(parts[2]))}
+
+func _slug(raw: String) -> String:
+	var out := ""
+	var prev_u := true
+	var low := raw.to_lower()
+	for i in low.length():
+		var c := low.unicode_at(i)
+		var alnum := (c >= 97 and c <= 122) or (c >= 48 and c <= 57)
+		if alnum:
+			out += char(c)
+			prev_u = false
+		elif not prev_u:
+			out += "_"
+			prev_u = true
+	return out.trim_suffix("_")
 
 func _on_node_added(node: Node) -> void:
 	if not _started or node == root or node == current_scene or node == _orbit_cam or node == _fill_light:
@@ -115,6 +192,7 @@ func _collect_items(scene_root: Node) -> Array:
 			if is_named_item:
 				var ab := _node_aabb(cur)
 				var pos: Vector3 = cur.global_position
+				var scr: Script = cur.get_script()
 				var item := {
 					"id": gid if not gid.is_empty() else str(cur.name),
 					"explicit_id": not gid.is_empty(),
@@ -123,6 +201,7 @@ func _collect_items(scene_root: Node) -> Array:
 					"scene": str(cur.scene_file_path),
 					"place": str(scene_root.scene_file_path),
 					"path": str(scene_root.get_path_to(cur)),
+					"script": str(scr.resource_path) if scr != null else "",
 					"creator": str(_creator_by_id.get(cur.get_instance_id(), "")),
 					"pos": [snappedf(pos.x, 0.001), snappedf(pos.y, 0.001), snappedf(pos.z, 0.001)],
 					"animations": _node_anims(cur),
@@ -165,25 +244,288 @@ func _collect_items(scene_root: Node) -> Array:
 				})
 	return out
 
-func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
+func _match_item_id(it: Dictionary, want: String) -> bool:
+	if want.is_empty(): return false
+	var id := str(it.get("id", ""))
+	var path := str(it.get("path", ""))
+	var nm := str(it.get("name", ""))
+	if id == want or path == want or nm == want: return true
+	var ws := _slug(want)
+	return not ws.is_empty() and (_slug(id) == ws or _slug(nm) == ws)
+
+func _match_item_script(it: Dictionary, want_script: String) -> bool:
+	if want_script.is_empty(): return false
+	var clean := want_script.trim_prefix("res://")
+	var sc := str(it.get("script", "")).trim_prefix("res://")
+	var cr := str(it.get("creator", "")).trim_prefix("res://").get_slice(":", 0)
+	var sn := str(it.get("scene", "")).trim_prefix("res://")
+	if sc == clean or cr == clean or sn == clean:
+		return true
+	var folder := clean.get_base_dir()
+	if not folder.is_empty() and folder != "." and folder.begins_with("items/"):
+		return sc.begins_with(folder + "/") or cr.begins_with(folder + "/") or sn.begins_with(folder + "/")
+	return false
+
+func _is_backdrop_box(sz: Vector3) -> bool:
+	return maxf(sz.x, sz.z) > 28.0 or (maxf(sz.x, sz.z) > 22.0 and sz.y < 1.2)
+
+func _find_game_camera(scene_root: Node) -> Camera3D:
+	var existing := root.get_camera_3d()
+	if existing != null and existing != _orbit_cam and is_instance_valid(existing):
+		return existing
+	if scene_root != null:
+		for c in scene_root.find_children("*", "Camera3D", true, false):
+			if c is Camera3D and c != _orbit_cam:
+				return c
+	return null
+
+func _capture_initial_game_cam(scene_root: Node) -> void:
+	if _has_game_cam: return
+	var gcam := _find_game_camera(scene_root)
+	if gcam == null: return
+	_has_game_cam = true
+	_game_cam_pos = gcam.global_position
+	var fwd := -gcam.global_transform.basis.z.normalized()
+	if fwd.length_squared() < 0.01:
+		fwd = Vector3.FORWARD
+	_game_cam_look = _game_cam_pos + fwd * 8.0
+
+func _find_node_for_item(scene_root: Node, it: Dictionary) -> Node:
+	if scene_root == null or it.is_empty(): return null
+	var want_id := str(it.get("id", ""))
+	var want_nm := str(it.get("name", ""))
+	var stack := [scene_root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur != scene_root and cur is Node3D and cur != _orbit_cam and cur != _fill_light:
+			var gid := _node_gid(cur)
+			if (not want_id.is_empty() and (gid == want_id or str(cur.name) == want_id)) or (not want_nm.is_empty() and str(cur.name) == want_nm):
+				return cur
+		for ch in cur.get_children():
+			stack.append(ch)
+	return null
+
+func _collect_occluders(scene_root: Node, exclude_node: Node) -> Array:
+	var boxes := []
+	if scene_root == null: return boxes
+	var stack := [scene_root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur == exclude_node or cur == _orbit_cam or cur == _fill_light:
+			continue
+		if cur is MeshInstance3D and cur.mesh != null and cur.is_visible_in_tree():
+			var b: AABB = cur.global_transform * cur.get_aabb()
+			var sz := b.size
+			if sz.length() >= 0.45 and maxf(sz.x, sz.z) <= 22.0 and not (sz.y < 0.35 and maxf(sz.x, sz.z) > 6.0):
+				boxes.append(b)
+		for ch in cur.get_children():
+			stack.append(ch)
+	return boxes
+
+func _ray_hits_aabb(origin: Vector3, dir: Vector3, max_t: float, box: AABB) -> bool:
+	var tmin := 0.12
+	var tmax := max_t - 0.25
+	if tmax <= tmin: return false
+	for axis in 3:
+		var o := origin[axis]
+		var d := dir[axis]
+		var bmin := box.position[axis]
+		var bmax := box.end[axis]
+		if absf(d) < 0.00001:
+			if o < bmin or o > bmax: return false
+		else:
+			var inv := 1.0 / d
+			var t1 := (bmin - o) * inv
+			var t2 := (bmax - o) * inv
+			if t1 > t2:
+				var tmp := t1; t1 = t2; t2 = tmp
+			tmin = maxf(tmin, t1)
+			tmax = minf(tmax, t2)
+			if tmax < tmin: return false
+	return true
+
+func _choose_visible_camera(scene_root: Node, center: Vector3, dist: float, exclude_node: Node, pref_yaw_deg: float, pref_pitch_deg: float, keep_dist: bool) -> Dictionary:
+	var pitch_deg := clampf(pref_pitch_deg, -55.0, 78.0)
+	if _manual_orbit:
+		var yr := deg_to_rad(pref_yaw_deg)
+		var pr := deg_to_rad(pitch_deg)
+		var pos := center + Vector3(sin(yr) * cos(pr), sin(pr), cos(yr) * cos(pr)) * dist
+		return {"pos": pos, "yaw": pref_yaw_deg, "pitch": pitch_deg}
+
+	# Prefer viewing from the game camera's open/front side when one exists.
+	var base_yaw := pref_yaw_deg
+	if _has_game_cam:
+		var to_gcam := _game_cam_pos - center
+		to_gcam.y = 0.0
+		if to_gcam.length_squared() > 0.04:
+			base_yaw = rad_to_deg(atan2(to_gcam.x, to_gcam.z))
+			pitch_deg = clampf(maxf(pitch_deg, 14.0), 10.0, 32.0)
+
+	var occs := _collect_occluders(scene_root, exclude_node)
+	var space: PhysicsDirectSpaceState3D = root.get_world_3d().direct_space_state if root.get_world_3d() != null else null
+	var gcam_dist := _game_cam_pos.distance_to(center) if _has_game_cam else 0.0
+	var best_pos := center + Vector3(0.0, 1.5, dist)
+	var best_yaw := base_yaw
+	var best_pitch := pitch_deg
+	var best_score := INF
+	for off_deg in [0.0, 26.0, -26.0, 55.0, -55.0, 90.0, -90.0, 130.0, -130.0, 180.0]:
+		var cand_yaw := fmod(base_yaw + off_deg + 360.0, 360.0)
+		var eff_dist := dist
+		if not keep_dist and _has_game_cam and absf(off_deg) <= 30.0 and gcam_dist >= 2.2:
+			eff_dist = minf(dist, gcam_dist * 0.96)
+		for p_try in [pitch_deg, minf(pitch_deg + 14.0, 48.0)]:
+			var yr := deg_to_rad(cand_yaw)
+			var pr := deg_to_rad(p_try)
+			var cand_pos := center + Vector3(sin(yr) * cos(pr), sin(pr), cos(yr) * cos(pr)) * eff_dist
+			var to_c := center - cand_pos
+			var seg_len := to_c.length()
+			if seg_len < 0.2: continue
+			var dir := to_c / seg_len
+			var hits := 0
+			var inside := 0
+			for b in occs:
+				var ab: AABB = b
+				if ab.grow(0.18).has_point(cand_pos):
+					inside += 1
+				elif _ray_hits_aabb(cand_pos, dir, seg_len, ab):
+					hits += 1
+			if space != null:
+				var q := PhysicsRayQueryParameters3D.create(center + Vector3(0.0, 0.25, 0.0), cand_pos)
+				if not space.intersect_ray(q).is_empty():
+					hits += 2
+			var score := float(inside) * 5000.0 + float(hits) * 1000.0 + absf(off_deg) * 0.4 + absf(p_try - pitch_deg) * 1.5
+			if score < best_score:
+				best_score = score
+				best_pos = cand_pos
+				best_yaw = cand_yaw
+				best_pitch = p_try
+			if hits == 0 and inside == 0 and absf(off_deg) <= 26.0 and p_try == pitch_deg:
+				return {"pos": best_pos, "yaw": best_yaw, "pitch": best_pitch}
+	return {"pos": best_pos, "yaw": best_yaw, "pitch": best_pitch}
+
+func _sync_angles_from_pose(pos: Vector3, look: Vector3) -> void:
+	var rel := pos - look
+	var horiz := Vector2(rel.x, rel.z).length()
+	if rel.length_squared() > 0.001:
+		_final_yaw_deg = fmod(rad_to_deg(atan2(rel.x, rel.z)) + 360.0, 360.0)
+		_final_pitch_deg = clampf(rad_to_deg(atan2(rel.y, maxf(horiz, 0.001))), -55.0, 80.0)
+
+func _close_up_dist(box: AABB) -> float:
+	return maxf(box.size.length() * 0.65, 1.6) * 2.15
+
+# The box around all target items, or only the first named one when they are too far apart.
+func _target_items_box(items: Array) -> Dictionary:
+	var box := AABB()
+	var first_box := AABB()
+	var matched := []
+	for want in _target_items:
+		for it in items:
+			if not it.get("has_bounds", false) or not (it.id == want or it.path == want) or it in matched: continue
+			var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+			var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+			if _is_backdrop_box(hi - lo):
+				_has_target_pos = false
+				continue
+			var b := AABB(lo, hi - lo)
+			if matched.is_empty(): first_box = b
+			box = b if matched.is_empty() else box.merge(b)
+			matched.append(it)
+	if matched.size() > 1 and _close_up_dist(box) > MAX_GROUP_DIST:
+		return {"box": first_box, "matched": [matched[0]]}
+	return {"box": box, "matched": matched}
+
+# An untagged item placed inside another item's scene is not a listed item, so find its live node
+# by the edited script, then by scene file: the item's own, then the one that contains it.
+func _find_nested_target(scene_root: Node, items: Array) -> Dictionary:
+	if scene_root == null: return {}
+	var nodes := scene_root.find_children("*", "Node3D", true, false)
+	var files := _target_scenes.duplicate()
+	# Listed items that run the script are framed together by _find_focus_box instead.
+	if not _target_script.is_empty() and not items.any(func(it): return str(it.get("script", "")) == _target_script):
+		files.push_front(_target_script)
+	for file in files:
+		for node in nodes:
+			var scr: Script = node.get_script()
+			if str(node.scene_file_path) != file and (scr == null or scr.resource_path != file): continue
+			var ab := _node_aabb(node)
+			if not ab.found or _is_backdrop_box(ab.box.size): continue
+			var lo: Vector3 = ab.box.position
+			var hi: Vector3 = ab.box.end
+			return {"id": str(node.name), "name": str(node.name), "has_bounds": true, "aabb_min": [lo.x, lo.y, lo.z], "aabb_max": [hi.x, hi.y, hi.z]}
+	return {}
+
+func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 	var box := AABB()
 	var found := false
-	if not _target_id.is_empty():
+	var matched_item := {}
+	var is_whole_scene := true
+	var group := _target_items_box(items)
+	if not group.matched.is_empty():
+		box = group.box
+		found = true
+		matched_item = group.matched[0] if group.matched.size() == 1 else {}
+		is_whole_scene = false
+	if not found and not _target_id.is_empty():
 		for it in items:
-			if (it.id == _target_id or it.path == _target_id) and it.has_bounds:
+			if (str(it.get("id", "")) == _target_id or str(it.get("path", "")) == _target_id) and it.get("has_bounds", false):
 				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+				if _is_backdrop_box(hi - lo):
+					_has_target_pos = false
+					continue
 				box = AABB(lo, hi - lo)
 				found = true
+				matched_item = it
+				is_whole_scene = false
 				break
+		if not found:
+			for it in items:
+				if _match_item_id(it, _target_id) and it.get("has_bounds", false):
+					var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+					var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+					if _is_backdrop_box(hi - lo):
+						_has_target_pos = false
+						continue
+					box = AABB(lo, hi - lo)
+					found = true
+					matched_item = it
+					is_whole_scene = false
+					break
+	if not found:
+		var nested := _find_nested_target(scene_root, items)
+		if not nested.is_empty():
+			var lo := Vector3(nested.aabb_min[0], nested.aabb_min[1], nested.aabb_min[2])
+			box = AABB(lo, Vector3(nested.aabb_max[0], nested.aabb_max[1], nested.aabb_max[2]) - lo)
+			found = true
+			matched_item = nested
+			is_whole_scene = false
+	if not found and not _target_script.is_empty():
+		for it in items:
+			if not it.get("has_bounds", false): continue
+			if _match_item_script(it, _target_script):
+				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+				var sz := hi - lo
+				if _is_backdrop_box(sz):
+					_has_target_pos = false
+					continue
+				var b := AABB(lo, sz)
+				box = b if not found else box.merge(b)
+				matched_item = {} if found else it
+				found = true
+				is_whole_scene = false
+	if not found and _has_target_pos:
+		box = AABB(_target_pos - Vector3(1.5, 0.5, 1.5), Vector3(3.0, 2.5, 3.0))
+		found = true
+		is_whole_scene = false
 	if not found:
 		for it in items:
 			if not it.get("has_bounds", false): continue
 			var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 			var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
 			var sz := hi - lo
-			# Skip huge flat ground/ocean backdrops during whole-scene auto-framing when other items exist.
-			if maxf(sz.x, sz.z) > 30.0 and sz.y < 1.0: continue
+			# Skip huge ground/ocean backdrops during whole-scene auto-framing when foreground items exist.
+			if _is_backdrop_box(sz): continue
 			var b := AABB(lo, sz)
 			box = b if not found else box.merge(b)
 			found = true
@@ -194,26 +536,179 @@ func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
 			found = true
 	if not found:
 		box = AABB(Vector3(-4, 0, -4), Vector3(8, 3, 8))
-	var center := box.get_center()
-	var radius := maxf(box.size.length() * 0.65, 2.2)
-	var d := _dist if _dist > 0.0 else clampf(radius * 1.45, 2.5, 45.0)
-	var yaw := deg_to_rad(_yaw_deg)
-	var pitch := deg_to_rad(clampf(_pitch_deg, -60.0, 82.0))
-	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * d
+	return {"box": box, "item": matched_item, "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
+
+func _ensure_orbit_camera(scene_root: Node) -> Camera3D:
+	var existing := root.get_camera_3d()
 	if _orbit_cam == null:
 		_orbit_cam = Camera3D.new()
 		_orbit_cam.name = "_GroveOrbitCam"
 		_orbit_cam.fov = 52.0
 		_orbit_cam.far = 500.0
+		if existing != null and existing != _orbit_cam and existing.environment != null:
+			_orbit_cam.environment = existing.environment
+		elif scene_root != null:
+			for c in scene_root.find_children("*", "Camera3D", true, false):
+				if c is Camera3D and c.environment != null:
+					_orbit_cam.environment = c.environment
+					break
 		root.add_child(_orbit_cam)
-	_orbit_cam.position = center + offset
-	_orbit_cam.look_at(center, Vector3.UP)
 	_orbit_cam.current = true
 	return _orbit_cam
 
+func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
+	var focus := _find_focus_box(scene_root, items)
+	var box: AABB = focus.box
+	var center := box.get_center()
+	var radius := maxf(box.size.length() * 0.65, 2.2)
+	var d := _dist if _dist > 0.0 else clampf(radius * 1.45, 2.5, 45.0)
+	_flight_dist = d
+	var yaw := deg_to_rad(_yaw_deg)
+	var pitch := deg_to_rad(clampf(_pitch_deg, -60.0, 82.0))
+	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * d
+	var cam := _ensure_orbit_camera(scene_root)
+	cam.position = center + offset
+	cam.look_at(center, Vector3.UP)
+	cam.current = true
+	_final_cam_pos = cam.position
+	_final_cam_look = center
+	_sync_angles_from_pose(cam.position, center)
+	return cam
+
+func _prepare_flight(scene_root: Node, items: Array) -> void:
+	_capture_initial_game_cam(scene_root)
+	var focus := _find_focus_box(scene_root, items)
+	var box: AABB = focus.box
+	var is_whole := bool(focus.get("whole_scene", false))
+	_flight_target_item = focus.item
+	if is_whole and not _manual_orbit and _has_game_cam:
+		_flight_to_pos = _game_cam_pos
+		_flight_to_look = _game_cam_look
+		_flight_center = _game_cam_look
+		_flight_dist = clampf(_game_cam_pos.distance_to(_game_cam_look), 2.5, 24.0)
+	else:
+		var center := box.get_center()
+		var radius := maxf(box.size.length() * 0.65, 1.6)
+		var d := _dist if _dist > 0.0 else (clampf(_close_up_dist(box), 2.6, MAX_GROUP_DIST if focus.group else 14.0) if not is_whole else clampf(radius * 1.45, 2.8, 32.0))
+		var ex_node := _find_node_for_item(scene_root, _flight_target_item)
+		var chosen := _choose_visible_camera(scene_root, center, d, ex_node, _yaw_deg, _pitch_deg, focus.group)
+		_flight_center = center
+		_flight_dist = d
+		_flight_to_look = center
+		_flight_to_pos = chosen.pos
+	_sync_angles_from_pose(_flight_to_pos, _flight_to_look)
+
+	if _has_from_pos and _has_from_look:
+		_flight_from_pos = _from_pos
+		_flight_from_look = _from_look
+		_flight_same_spot = _flight_from_pos.distance_to(_flight_to_pos) < 0.35 and _flight_from_look.distance_to(_flight_to_look) < 0.35
+	else:
+		# First reveal: start slightly angled/wider on the same visible side, then glide smoothly in.
+		var rel := _flight_to_pos - _flight_to_look
+		var start_rel := rel.rotated(Vector3.UP, deg_to_rad(-16.0)) * 1.18 + Vector3(0.0, minf(rel.length() * 0.08, 0.9), 0.0)
+		_flight_from_look = _flight_to_look
+		_flight_from_pos = _flight_to_look + start_rel
+		_flight_same_spot = false
+	_ensure_orbit_camera(scene_root)
+
+func _apply_flight_camera(u_raw: float) -> Camera3D:
+	var u := clampf(u_raw, 0.0, 1.0)
+	var e := u * u * (3.0 - 2.0 * u)
+	var pos: Vector3
+	var look: Vector3
+	if _flight_same_spot:
+		# Subtle gentle showcase arc when the same item is refined in place.
+		var sweep := deg_to_rad(14.0) * sin(u * PI)
+		var rel := _flight_to_pos - _flight_to_look
+		pos = _flight_to_look + rel.rotated(Vector3.UP, sweep)
+		look = _flight_to_look
+	else:
+		pos = _flight_from_pos.lerp(_flight_to_pos, e)
+		look = _flight_from_look.lerp(_flight_to_look, e)
+		var chord := _flight_from_pos.distance_to(_flight_to_pos)
+		if chord > 1.0:
+			var lift := minf(chord * 0.14, 4.0) * sin(u * PI)
+			pos.y += lift
+	if _orbit_cam == null:
+		return null
+	if pos.distance_to(look) < 0.05:
+		pos = look + Vector3(0.0, 1.5, 3.0)
+	_orbit_cam.position = pos
+	var up := Vector3.UP if absf((look - pos).normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
+	_orbit_cam.look_at(look, up)
+	_orbit_cam.current = true
+	_final_cam_pos = pos
+	_final_cam_look = look
+	_sync_angles_from_pose(pos, look)
+	return _orbit_cam
+
+func _unproject_scale() -> Vector2:
+	var img_sz := Vector2(root.size)
+	var vis_sz := root.get_visible_rect().size
+	if vis_sz.x <= 0.0 or vis_sz.y <= 0.0:
+		return Vector2.ONE
+	return Vector2(img_sz.x / vis_sz.x, img_sz.y / vis_sz.y)
+
+func _project_one_box(cam: Camera3D, lo: Vector3, hi: Vector3) -> Array:
+	if cam == null: return []
+	var img_sz := Vector2(root.size)
+	var sc := _unproject_scale()
+	var b := AABB(lo, hi - lo)
+	var min2 := Vector2(INF, INF)
+	var max2 := Vector2(-INF, -INF)
+	var visible_pt := false
+	for c in 8:
+		var pt := b.get_endpoint(c)
+		if cam.is_position_behind(pt): continue
+		var p2 := cam.unproject_position(pt) * sc
+		min2 = min2.min(p2)
+		max2 = max2.max(p2)
+		visible_pt = true
+	if visible_pt:
+		min2 = min2.clamp(Vector2.ZERO, img_sz)
+		max2 = max2.clamp(Vector2.ZERO, img_sz)
+		var rw := max2.x - min2.x
+		var rh := max2.y - min2.y
+		if rw >= 8.0 and rh >= 8.0 and (rw < img_sz.x * 0.92 or rh < img_sz.y * 0.92):
+			return [roundi(min2.x), roundi(min2.y), roundi(rw), roundi(rh)]
+	return []
+
+func _project_highlight(cam: Camera3D, items: Array) -> Array:
+	var group := _target_items_box(items)
+	if not group.matched.is_empty():
+		return _project_one_box(cam, group.box.position, group.box.end)
+	var want := _highlight_id if not _highlight_id.is_empty() else _target_id
+	if not want.is_empty():
+		for it in items:
+			if _match_item_id(it, want) and it.get("has_bounds", false):
+				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+				if _is_backdrop_box(hi - lo): continue
+				return _project_one_box(cam, lo, hi)
+	if not _flight_target_item.is_empty() and _flight_target_item.get("has_bounds", false):
+		var it := _flight_target_item
+		return _project_one_box(cam, Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2]), Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2]))
+	if not _target_script.is_empty():
+		var merged := AABB()
+		var got := false
+		for it in items:
+			if not it.get("has_bounds", false): continue
+			if _match_item_script(it, _target_script):
+				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+				var sz := hi - lo
+				if _is_backdrop_box(sz): continue
+				var b := AABB(lo, sz)
+				merged = b if not got else merged.merge(b)
+				got = true
+		if got:
+			return _project_one_box(cam, merged.position, merged.end)
+	return []
+
 func _project_boxes(cam: Camera3D, items: Array) -> void:
 	if cam == null: return
-	var sz := Vector2(root.size)
+	var img_sz := Vector2(root.size)
+	var sc := _unproject_scale()
 	for it in items:
 		if not it.has_bounds: continue
 		var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
@@ -225,17 +720,17 @@ func _project_boxes(cam: Camera3D, items: Array) -> void:
 		for c in 8:
 			var pt := b.get_endpoint(c)
 			if cam.is_position_behind(pt): continue
-			var p2 := cam.unproject_position(pt)
+			var p2 := cam.unproject_position(pt) * sc
 			min2 = min2.min(p2)
 			max2 = max2.max(p2)
 			visible_pt = true
 		if visible_pt:
-			min2 = min2.clamp(Vector2.ZERO, sz)
-			max2 = max2.clamp(Vector2.ZERO, sz)
+			min2 = min2.clamp(Vector2.ZERO, img_sz)
+			max2 = max2.clamp(Vector2.ZERO, img_sz)
 			if max2.x > min2.x and max2.y > min2.y:
 				it.screen_rect = [roundi(min2.x), roundi(min2.y), roundi(max2.x - min2.x), roundi(max2.y - min2.y)]
 
-func _save_png(path: String) -> bool:
+func _save_frame(path: String, fmt: String = "png") -> bool:
 	# A busy display may skip frames while _process keeps running, so draw the current
 	# camera now instead of saving an older frame. No swap: that could wait on the display.
 	if _orbit_cam != null: _orbit_cam.force_update_transform()
@@ -244,7 +739,140 @@ func _save_png(path: String) -> bool:
 	if tex == null: return false
 	var img := tex.get_image()
 	if img == null or img.is_empty(): return false
+	if fmt == "jpg" or fmt == "jpeg":
+		return img.save_jpg(path, 0.82) == OK
+	if fmt == "webp":
+		return img.save_webp(path, true, 0.80) == OK
 	return img.save_png(path) == OK
+
+func _save_png(path: String) -> bool:
+	return _save_frame(path, "png")
+
+func _load_standalone_model(path: String) -> bool:
+	var abs_p := ProjectSettings.globalize_path(path)
+	if not FileAccess.file_exists(abs_p):
+		return false
+	var ext := abs_p.get_extension().to_lower()
+	var holder := Node3D.new()
+	holder.name = abs_p.get_file().get_basename()
+	if ext in ["glb", "gltf"]:
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_file(abs_p, state) != OK:
+			holder.free()
+			return false
+		var gen := doc.generate_scene(state)
+		if gen == null:
+			holder.free()
+			return false
+		holder.add_child(gen)
+	elif ext == "obj":
+		var mesh := _load_obj_mesh(abs_p)
+		if mesh == null:
+			holder.free()
+			return false
+		var mi := MeshInstance3D.new()
+		mi.name = holder.name
+		mi.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.78, 0.82, 0.86)
+		mat.roughness = 0.55
+		mi.material_override = mat
+		holder.add_child(mi)
+	else:
+		holder.free()
+		return false
+	var env_node := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.09, 0.12, 0.15)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.90, 0.96)
+	env.ambient_light_energy = 0.55
+	env_node.environment = env
+	holder.add_child(env_node)
+	_standalone_root = holder
+	root.add_child(holder)
+	return true
+
+func _load_obj_mesh(abs_p: String) -> ArrayMesh:
+	var f := FileAccess.open(abs_p, FileAccess.READ)
+	if f == null: return null
+	var verts := PackedVector3Array()
+	var tris := PackedVector3Array()
+	while not f.eof_reached():
+		var ln := f.get_line().strip_edges()
+		if ln.begins_with("v "):
+			var p := ln.split(" ", false)
+			if p.size() >= 4:
+				verts.append(Vector3(float(p[1]), float(p[2]), float(p[3])))
+		elif ln.begins_with("f "):
+			var p := ln.split(" ", false)
+			if p.size() >= 4:
+				var idx := []
+				for j in range(1, p.size()):
+					var raw_i := int(p[j].get_slice("/", 0))
+					var vi := raw_i - 1 if raw_i > 0 else verts.size() + raw_i
+					if vi >= 0 and vi < verts.size(): idx.append(vi)
+				for j in range(1, idx.size() - 1):
+					tris.append(verts[idx[0]])
+					tris.append(verts[idx[j]])
+					tris.append(verts[idx[j + 1]])
+		if tris.size() >= 600000:
+			break
+	f.close()
+	if tris.is_empty(): return null
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in tris:
+		st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+func _active_scene() -> Node:
+	return _standalone_root if _standalone_root != null else current_scene
+
+func _write_payload(items: Array, png_ok: bool) -> void:
+	var elapsed_ms := maxi(1, Time.get_ticks_msec() - _start_msec)
+	var avg_ms := snappedf(float(elapsed_ms) / float(maxi(1, _step)), 0.1)
+	var fps := snappedf(Engine.get_frames_per_second() if Engine.get_frames_per_second() > 0.0 else (1000.0 / maxf(avg_ms, 0.1)), 0.1)
+	var tris := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var adapter := RenderingServer.get_video_adapter_name()
+	var alow := adapter.to_lower()
+	var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
+	var sc := _active_scene()
+	var sc_path := _model_file if _standalone_root != null else (str(sc.scene_file_path) if sc else _scene_path)
+	var payload := {
+		"ok": true,
+		"scene": sc_path,
+		"frame": _step,
+		"width": root.size.x,
+		"height": root.size.y,
+		"png_ok": png_ok,
+		"camera": {
+			"yaw": snappedf(_final_yaw_deg, 0.1), "pitch": snappedf(_final_pitch_deg, 0.1), "dist": _dist if _dist > 0.0 else snappedf(_flight_dist, 0.01),
+			"pos": [snappedf(_final_cam_pos.x, 0.001), snappedf(_final_cam_pos.y, 0.001), snappedf(_final_cam_pos.z, 0.001)],
+			"look": [snappedf(_final_cam_look.x, 0.001), snappedf(_final_cam_look.y, 0.001), snappedf(_final_cam_look.z, 0.001)],
+			"target": _target_id, "highlight_id": _highlight_id
+		},
+		"perf": {"fps": fps, "frame_ms": avg_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
+		"items": items,
+		"runtime_items": _runtime_items,
+		"sequence": _shot_paths,
+		"flight_frames": _flight_meta
+	}
+	if not _out_json.is_empty():
+		var jf := FileAccess.open(_out_json, FileAccess.WRITE)
+		if jf:
+			jf.store_string(JSON.stringify(payload, "  "))
+			jf.close()
+	if not _out_bytes.is_empty():
+		# Pure data only (no Objects) so host decodes safely with bytes_to_var(raw, false).
+		var bf := FileAccess.open(_out_bytes, FileAccess.WRITE)
+		if bf:
+			bf.store_buffer(var_to_bytes(payload))
+			bf.close()
 
 func _process(_dt: float) -> bool:
 	if _quitting:
@@ -252,6 +880,12 @@ func _process(_dt: float) -> bool:
 	if not _started:
 		_started = true
 		_start_msec = Time.get_ticks_msec()
+		if not _model_file.is_empty():
+			if not _load_standalone_model(_model_file):
+				printerr("GROVE_VIEW_ERROR: could not load standalone model %s." % _model_file)
+				quit(3)
+				return true
+			return false
 		var target := _scene_path if not _scene_path.is_empty() else str(ProjectSettings.get_setting("application/run/main_scene", ""))
 		if target.is_empty():
 			printerr("GROVE_VIEW_ERROR: no scene specified and no main_scene configured.")
@@ -265,66 +899,76 @@ func _process(_dt: float) -> bool:
 		return false
 
 	_step += 1
-	if not _cam_ready and current_scene != null:
+	var sc := _active_scene()
+	if not _cam_ready and sc != null:
 		_cam_ready = true
-		if current_scene.find_children("*", "Light3D", true, false).is_empty():
+		if sc.find_children("*", "Light3D", true, false).is_empty():
 			_fill_light = DirectionalLight3D.new()
 			_fill_light.name = "_GrovePreviewLight"
 			_fill_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
 			_fill_light.light_energy = 1.15
 			root.add_child(_fill_light)
-		var items_init := _collect_items(current_scene)
-		_setup_orbit_camera(current_scene, items_init)
+		var items_init := _collect_items(sc)
+		if _flight_frames >= 2:
+			_flight_items_cache = items_init
+			_prepare_flight(sc, items_init)
+			_apply_flight_camera(0.0)
+		else:
+			_setup_orbit_camera(sc, items_init)
 
-	if _step == _frames - 1:
-		var items_pre := _collect_items(current_scene)
-		_setup_orbit_camera(current_scene, items_pre)
+	# Flight mode: smoothly glide camera across _flight_frames frames, saving each frame to seq/.
+	if _flight_frames >= 2 and _cam_ready and sc != null:
+		var f_idx := _step - 1 # 1.._flight_frames (capture after frame 1 renders pose 0)
+		if f_idx >= 1 and f_idx <= _flight_frames:
+			if f_idx == 1 or f_idx == _flight_frames:
+				_flight_items_cache = _collect_items(sc)
+			var items_now: Array = _flight_items_cache
+			var hrect := _project_highlight(_orbit_cam, items_now)
+			if not _out_seq_dir.is_empty():
+				var fn := "frame_%03d.%s" % [f_idx, _seq_format]
+				var sp := _out_seq_dir.path_join(fn)
+				if _save_frame(sp, _seq_format):
+					_shot_paths.append(sp)
+					_flight_meta.append({
+						"file": fn,
+						"highlight_rect": hrect,
+						"cam_pos": [snappedf(_final_cam_pos.x, 0.001), snappedf(_final_cam_pos.y, 0.001), snappedf(_final_cam_pos.z, 0.001)],
+						"cam_look": [snappedf(_final_cam_look.x, 0.001), snappedf(_final_cam_look.y, 0.001), snappedf(_final_cam_look.z, 0.001)]
+					})
+			if f_idx < _flight_frames:
+				_apply_flight_camera(float(f_idx) / float(maxi(1, _flight_frames - 1)))
+				# Checkpoint metadata periodically in case a game script quits early.
+				if f_idx == 2 or (f_idx % 5) == 0:
+					_project_boxes(_orbit_cam, items_now)
+					_write_payload(items_now, false)
+				return false
+			_project_boxes(_orbit_cam, items_now)
+			var png_ok := false
+			if not _out_png.is_empty():
+				png_ok = _save_png(_out_png)
+			_write_payload(items_now, png_ok)
+			_quitting = true
+			return false
+		return false
+
+	if _step == _frames - 1 and sc != null:
+		var items_pre := _collect_items(sc)
+		_setup_orbit_camera(sc, items_pre)
 		return false
 
 	if _seq_every > 0 and not _out_seq_dir.is_empty() and _step < _frames and (_step % _seq_every) == 0:
 		_shot_idx += 1
-		var sp := _out_seq_dir.path_join("frame_%03d.png" % _shot_idx)
-		if _save_png(sp): _shot_paths.append(sp)
+		var sp := _out_seq_dir.path_join("frame_%03d.%s" % [_shot_idx, _seq_format])
+		if _save_frame(sp, _seq_format): _shot_paths.append(sp)
 
 	if _step >= _frames:
-		var items := _collect_items(current_scene)
-		var cam := _setup_orbit_camera(current_scene, items)
+		var items := _collect_items(sc)
+		var cam := _setup_orbit_camera(sc, items)
 		_project_boxes(cam, items)
 		var png_ok := false
 		if not _out_png.is_empty():
 			png_ok = _save_png(_out_png)
-		var elapsed_ms := maxi(1, Time.get_ticks_msec() - _start_msec)
-		var avg_ms := snappedf(float(elapsed_ms) / float(maxi(1, _step)), 0.1)
-		var fps := snappedf(Engine.get_frames_per_second() if Engine.get_frames_per_second() > 0.0 else (1000.0 / maxf(avg_ms, 0.1)), 0.1)
-		var tris := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
-		var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-		var adapter := RenderingServer.get_video_adapter_name()
-		var alow := adapter.to_lower()
-		var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
-		var payload := {
-			"ok": true,
-			"scene": str(current_scene.scene_file_path) if current_scene else _scene_path,
-			"frame": _step,
-			"width": root.size.x,
-			"height": root.size.y,
-			"png_ok": png_ok,
-			"camera": {"yaw": _yaw_deg, "pitch": _pitch_deg, "dist": _dist, "target": _target_id},
-			"perf": {"fps": fps, "frame_ms": avg_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
-			"items": items,
-			"runtime_items": _runtime_items,
-			"sequence": _shot_paths
-		}
-		if not _out_json.is_empty():
-			var jf := FileAccess.open(_out_json, FileAccess.WRITE)
-			if jf:
-				jf.store_string(JSON.stringify(payload, "  "))
-				jf.close()
-		if not _out_bytes.is_empty():
-			# Pure data only (no Objects) so host decodes safely with bytes_to_var(raw, false).
-			var bf := FileAccess.open(_out_bytes, FileAccess.WRITE)
-			if bf:
-				bf.store_buffer(var_to_bytes(payload))
-				bf.close()
+		_write_payload(items, png_ok)
 		# Let --quit-after end Main::iteration cleanly at the frame boundary (avoids Mesa Wayland EGL quit deadlock).
 		_quitting = true
 		return false

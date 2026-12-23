@@ -1017,6 +1017,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var cancelled: Callable = opts.get("cancelled", Callable())
 	var notify: Callable = opts.get("notify", Callable())
 	var on_chat: Callable = opts.get("on_chat", Callable())
+	var on_step: Callable = opts.get("on_step", Callable())
 	var wait_fn: Callable = opts.get("wait_fn", Callable())
 	var want_internet := bool(opts.get("internet", Sandbox.load_internet_enabled()))
 	var pasta_bin := str(opts.get("pasta_bin", Sandbox.PASTA))
@@ -1211,6 +1212,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 					if exec_cut.cancelled:
 						stop_display.call()
 						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
+					if on_step.is_valid():
+						on_step.call({"step": step_count, "tool_calls": kept_calls, "results": exec_cut.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_cut.finished)})
 					if exec_cut.finished:
 						asked_user = bool(exec_cut.asked_user)
 						if not str(exec_cut.message).is_empty(): last_message = str(exec_cut.message)
@@ -1268,6 +1271,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if exec_res.cancelled:
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
+		if on_step.is_valid():
+			on_step.call({"step": step_count, "tool_calls": tool_calls, "results": exec_res.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_res.finished)})
 		if not str(exec_res.message).is_empty():
 			last_message = str(exec_res.message)
 			if native_tools:

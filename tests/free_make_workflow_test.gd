@@ -718,6 +718,9 @@ func _click_item(fb, node_name: String) -> void:
 		ev.pressed = true
 		ev.position = Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) * scale + (fb._view_rect.size - tex * scale) * 0.5
 		fb._on_view_click(ev)
+		var up: InputEventMouseButton = ev.duplicate()
+		up.pressed = false
+		fb._on_view_click(up)
 
 # Clicking a plain named node selects its indexed item, and unapplied work
 # survives Close (even mid-build) until Discard is confirmed.
