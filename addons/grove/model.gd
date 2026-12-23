@@ -22,6 +22,7 @@ var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
 var api_provider := ""
 # The effort level AI setup picked with the model, or "" for the provider's default.
 var effort := ""
+var efforts := []
 # Optional metadata supplied by the provider catalog (context window, USD/1M pricing).
 var context_limit := 0
 var pricing := {}
@@ -699,6 +700,7 @@ func ask_free(system:String,query:String,images:Array=[],model_override:String="
 func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Array,system_override:String="",free_text:bool=false) -> Dictionary:
 	var call_ctx := _next_call
 	_next_call = {}
+	var call_effort := str(call_ctx.get("effort",effort))
 	var model = model_override.strip_edges()
 	var bridge = cfg.provider == "gguf" if model.is_empty() else model.to_lower().ends_with(".gguf")
 	if model.is_empty(): model = cfg.model.strip_edges()
@@ -706,10 +708,10 @@ func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Arra
 	var want_stream:bool = call_ctx.get("on_delta",Callable()).is_valid() if not call_ctx.is_empty() else text_delta.has_connections()
 	if plan_account.enabled:
 		plan_account._next_call = call_ctx
-		return await plan_account.ask(self,system,query,effort,images)
+		return await plan_account.ask(self,system,query,call_effort,images)
 	if api_provider:
 		var hosted = {"model":model,"prompt":query,"system":system,"stream":want_stream}
-		if effort: hosted.effort = effort
+		if call_effort: hosted.effort = call_effort
 		var wire = _wire_images(images)
 		if not wire.is_empty(): hosted.images = wire
 		_next_http_call = call_ctx
@@ -727,7 +729,7 @@ func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Arra
 	var body = {"model":model,"stream":want_stream,"options":{"temperature":0.25 if free_text else 0.15},
 		"messages":[{"role":"system","content":system},_ollama_user_message(query,images)]}
 	if not free_text: body.format = "json"
-	if effort: body.think = effort
+	if call_effort: body.think = call_effort
 	_next_http_call = call_ctx
 	var response = await _http(OLLAMA+"/api/chat",body)
 	if response.has("error"): return response

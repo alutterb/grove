@@ -2456,11 +2456,12 @@ func _configured_provider()->String:
 	if ai_backend in ["ollama","gguf","local","claude","gemini","venice"]: return ai_backend
 	return ""
 
-func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true,context_limit:int=0,pricing:Dictionary={}):
+func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true,context_limit:int=0,pricing:Dictionary={},efforts:Array=[]):
 	ai_backend = backend
 	ai_model = chosen_model
 	model.api_provider = backend if backend in ["claude","gemini","venice"] else ""
 	model.effort = effort
+	model.efforts = efforts
 	model.vision_known = vision_known
 	model.vision_supported = vision_supported
 	model.context_limit = context_limit

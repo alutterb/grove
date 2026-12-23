@@ -375,10 +375,10 @@ func _use():
 		if not account.allowed():return
 		account.selected=choice
 		account.enabled=true
-		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort,vision_known,vision_ok,ctx_limit,{})
+		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort,vision_known,vision_ok,ctx_limit,{},row.get("efforts",[]))
 	else:
 		account.enabled=false
-		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort,vision_known,vision_ok,ctx_limit,pricing)
+		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort,vision_known,vision_ok,ctx_limit,pricing,row.get("efforts",[]))
 
 func _defaults():
 	if pending:return
@@ -390,8 +390,8 @@ func _offline():
 	account.enabled=false
 	_finish("","","AI disconnected.")
 
-func _finish(backend:String,chosen_model:String,text:String,effort:="",vision_known:bool=false,vision_ok:bool=true,ctx_limit:int=0,pricing:Dictionary={}):
-	host._set_ai(backend,chosen_model,effort,vision_known,vision_ok,ctx_limit,pricing)
+func _finish(backend:String,chosen_model:String,text:String,effort:="",vision_known:bool=false,vision_ok:bool=true,ctx_limit:int=0,pricing:Dictionary={},efforts:Array=[]):
+	host._set_ai(backend,chosen_model,effort,vision_known,vision_ok,ctx_limit,pricing,efforts)
 	close()
 	host._notify(text,host.MINT)
 

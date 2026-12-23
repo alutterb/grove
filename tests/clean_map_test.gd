@@ -1,0 +1,1024 @@
+extends SceneTree
+## Tests for CleanMap & multi-level 3D view picker:
+## - Hard line 1: zero changes to building-model tools/prompts/whole-game snapshot
+## - Hard line 2: clean_map.json lives outside game/; corrupt/missing/symlink maps never break game
+## - Guardrail 3: level-call renders refuse writable overlay mounts; probes run read-only
+## - 3 distinct games: (A) code-built multi-level game, (B) mostly scene-based harbor game,
+##   (C) 3D scooter racing game (plus optional read-only check of keep-run4/horror4 if present)
+## - Stable IDs across edits/re-runs, gone preservation without ID reuse, user renames win
+## - Pass-2 stand-in callable: accepts valid verified levels/names/items/merges; rejects wrong ones
+## - Play-visited scenes stay out of the model packet + selected-item chat context + diff scoping
+## - Names go to a model only after a sent turn or a click on Name items
+## - FreeBoard UI: grouped tree, Rename, level picker switching 2 levels + clicking items, async on_step
+
+const BoxIO = preload("res://addons/grove/box_io.gd")
+const Sandbox = preload("res://addons/grove/sandbox.gd")
+const Needs = preload("res://tests/sandbox_needs.gd")
+const Index = preload("res://addons/grove/free_index.gd")
+const FreeMake = preload("res://addons/grove/free_make.gd")
+const FreeWatch = preload("res://addons/grove/free_watch.gd")
+const CleanMap = preload("res://addons/grove/clean_map.gd")
+const FreeBoard = preload("res://addons/grove/free_board.gd")
+const Studio = preload("res://addons/grove/studio.gd")
+
+var checks := 0
+var failures := 0
+
+func _check(cond: bool, msg: String) -> void:
+	checks += 1
+	if not cond:
+		failures += 1
+		printerr("FAILED: ", msg)
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	if Needs.skip("clean_map_test"):
+		quit(0)
+		return
+	var host := Node.new()
+	root.add_child(host)
+	var tmp := OS.get_temp_dir().path_join("grove-clean-map-test-%d" % OS.get_process_id())
+	Sandbox.remove_tree(tmp)
+	DirAccess.make_dir_recursive_absolute(tmp)
+
+	await test_hard_lines_and_safety(host, tmp)
+	await test_three_games_and_pass2(host, tmp)
+	await test_stable_ids_gone_and_renames(host, tmp)
+	await test_names_survive_plain_refreshes(host, tmp)
+	await test_cancel_rename_and_switch(host, tmp)
+	await test_code_shapes_backdrops_and_shared_names(host, tmp)
+	await test_play_visits_chat_context_and_overlay(host, tmp)
+	await test_free_board_levels_picking_and_async(host, tmp)
+
+	Sandbox.remove_tree(tmp)
+	host.queue_free()
+	await process_frame
+	if failures == 0:
+		print("PASS clean_map_test: %d checks, 0 failures" % checks)
+		quit(0)
+	else:
+		printerr("FAILED clean_map_test: %d checks, %d failures" % [checks, failures])
+		quit(1)
+
+static func _write_text(p: String, txt: String) -> void:
+	DirAccess.make_dir_recursive_absolute(p.get_base_dir())
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	f.store_string(txt)
+	f.close()
+
+static func _write_wav(p: String) -> void:
+	DirAccess.make_dir_recursive_absolute(p.get_base_dir())
+	var b := PackedByteArray(); b.resize(44 + 64)
+	for i in 4: b[i] = "RIFF".to_ascii_buffer()[i]
+	b.encode_u32(4, 100)
+	for i in 8: b[8 + i] = "WAVEfmt ".to_ascii_buffer()[i]
+	b.encode_u32(16, 16); b.encode_u16(20, 1); b.encode_u16(22, 1)
+	b.encode_u32(24, 8000); b.encode_u32(28, 8000); b.encode_u16(32, 1); b.encode_u16(34, 8)
+	for i in 4: b[36 + i] = "data".to_ascii_buffer()[i]
+	b.encode_u32(40, 64)
+	var f := FileAccess.open(p, FileAccess.WRITE); f.store_buffer(b); f.close()
+
+func _dir_digest(root_dir: String) -> String:
+	var entries := Index.effective_files(root_dir)
+	var lines := PackedStringArray()
+	for e in entries:
+		var r := BoxIO.read_regular_bytes(str(e.root), str(e.rel))
+		var h := HashingContext.new(); h.start(HashingContext.HASH_SHA256)
+		if r.ok: h.update(r.bytes)
+		lines.append("%s|%s" % [str(e.rel), h.finish().hex_encode()])
+	lines.sort()
+	return "\n".join(lines)
+
+func _build_code_game(proj: String) -> void:
+	Sandbox.remove_tree(proj)
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), """config_version=5
+[application]
+config/name="Tower of Echoes"
+run/main_scene="res://main.tscn"
+""")
+	_write_text(g.path_join("main.tscn"), """[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://game.gd" id="1"]
+[node name="TowerRoot" type="Node3D"]
+script = ExtResource("1")
+""")
+	_write_text(g.path_join("game.gd"), """extends Node3D
+
+var current_stage: Node3D
+var cur_idx := 0
+
+func _ready() -> void:
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-45, 30, 0)
+	add_child(sun)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 4.0, 9.5)
+	add_child(cam)
+	cam.look_at(Vector3(0, 1.0, 0))
+	var ui := CanvasLayer.new()
+	ui.name = "TitleOverlay"
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.05, 0.08, 1.0)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(bg)
+	add_child(ui)
+	load_stage(0)
+
+func load_stage(idx: int) -> void:
+	cur_idx = idx
+	if current_stage != null:
+		current_stage.queue_free()
+	var st := Node3D.new()
+	st.name = ["Courtyard", "Vault", "Belfry"][clampi(idx, 0, 2)]
+	add_child(st)
+	current_stage = st
+	# Batched primitive multimeshes with generated hex names (should collapse!)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color.MAGENTA
+	for tag in ["box_143541", "box_2a9b0c", "ball_665324", "post_d5924e"]:
+		var mm := MultiMeshInstance3D.new()
+		mm.name = tag
+		var m := MultiMesh.new()
+		m.transform_format = MultiMesh.TRANSFORM_3D
+		m.mesh = BoxMesh.new()
+		m.instance_count = 3
+		for k in 3:
+			m.set_instance_transform(k, Transform3D(Basis(), Vector3(float(k - 1) * 2.0, 0.5, -2.0)))
+		mm.multimesh = m
+		mm.material_override = paint
+		st.add_child(mm)
+	# Loose nearby unnamed primitives
+	var lb1 := MeshInstance3D.new()
+	lb1.name = "box_8801"
+	lb1.mesh = BoxMesh.new()
+	lb1.position = Vector3(-3.0, 0.5, 0.0)
+	st.add_child(lb1)
+	var lb2 := MeshInstance3D.new()
+	lb2.name = "cyl_8802"
+	lb2.mesh = CylinderMesh.new()
+	lb2.position = Vector3(-2.6, 1.1, 0.2)
+	st.add_child(lb2)
+	# Far unnamed shape (for testing far-merge rejection)
+	var far_b := MeshInstance3D.new()
+	far_b.name = "box_9909"
+	far_b.mesh = BoxMesh.new()
+	far_b.position = Vector3(12.0, 0.5, -10.0)
+	st.add_child(far_b)
+	# Named actor per stage
+	var actor := CharacterBody3D.new()
+	actor.name = ["Watchman", "Archivist", "Bellkeeper"][clampi(idx, 0, 2)]
+	actor.position = Vector3(0.0, 0.8, 0.0)
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Body"
+	mesh.mesh = CapsuleMesh.new()
+	actor.add_child(mesh)
+	st.add_child(actor)
+	var sign := Label3D.new()
+	sign.name = "ZoneSign"
+	sign.text = ["West Gate", "Inner Crypt", "Bell Loft"][clampi(idx, 0, 2)]
+	sign.position = Vector3(0.0, 2.5, -1.0)
+	st.add_child(sign)
+""")
+	_write_text(g.path_join("story.gd"), """extends RefCounted
+
+func talk_watchman() -> Array:
+	var lines := [
+		"The iron gate closes at midnight.",
+		"Bring the lantern key from the vault.",
+		"Mind the bells upstairs."
+	]
+	return lines
+
+func talk_archivist() -> Array:
+	var lines := [
+		"Every ledger here is counted twice.",
+		"Sign the registry before descending."
+	]
+	return lines
+""")
+	_write_text(g.path_join("combat.gd"), """extends RefCounted
+
+const FOES := {
+	"bellkeeper": {"hp": 120, "atk": 18, "move": "Toll Strike"},
+	"warden": {"hp": 90, "atk": 14, "move": "Chain Sweep"}
+}
+
+func run_round(foe_id: String, dmg: int) -> int:
+	var base: Dictionary = FOES.get(foe_id, {})
+	var hp := int(base.get("hp", 50))
+	return maxi(0, hp - dmg)
+""")
+	_write_wav(g.path_join("audio/chime.wav"))
+	# Scratch dot-folder scene that MUST be ignored (Guardrail 2)
+	_write_text(g.path_join(".build/scratch_probe.tscn"), "[gd_scene format=3]\n[node name=\"Scratch\" type=\"Node3D\"]\n")
+	_write_text(g.path_join("grove.relations.json"), JSON.stringify({"items": {"story": {"kind": "narrative", "files": ["story.gd"]}}}, "  "))
+
+func _build_scene_game(proj: String) -> void:
+	Sandbox.remove_tree(proj)
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), """config_version=5
+[application]
+config/name="Lantern Harbor"
+run/main_scene="res://levels/harbor_pier.tscn"
+""")
+	_write_text(g.path_join("items/crate/crate.tscn"), """[gd_scene format=3]
+[sub_resource type="BoxMesh" id="1"]
+[node name="CargoCrate" type="Node3D"]
+metadata/grove_id = "cargo_crate"
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("1")
+""")
+	_write_text(g.path_join("levels/harbor_pier.tscn"), """[gd_scene load_steps=5 format=3]
+[ext_resource type="PackedScene" path="res://items/crate/crate.tscn" id="1"]
+[sub_resource type="BoxMesh" id="2"]
+[sub_resource type="CylinderMesh" id="3"]
+[sub_resource type="SphereMesh" id="4"]
+[node name="HarborPier" type="Node3D"]
+[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="HarborMaster" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0,2)
+[node name="Body" type="MeshInstance3D" parent="HarborMaster"]
+mesh = SubResource("3")
+[node name="PierZone" type="Node3D" parent="."]
+[node name="PierSign" type="Label3D" parent="PierZone"]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 4,2,0)
+text = "South Pier"
+[node name="CargoCrate1" parent="PierZone" instance=ExtResource("1")]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 3,0,0)
+[node name="CargoCrate2" parent="PierZone" instance=ExtResource("1")]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 5,0,0)
+[node name="box_11a2b3" type="MeshInstance3D" parent="PierZone"]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 4.2,0.5,1.0)
+mesh = SubResource("2")
+[node name="cyl_44c5d6" type="MeshInstance3D" parent="PierZone"]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 4.5,1.0,1.2)
+mesh = SubResource("3")
+[node name="FerryBoat" type="Node3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, -8,0,0)
+[node name="Hull" type="MeshInstance3D" parent="FerryBoat"]
+mesh = SubResource("2")
+""")
+	_write_text(g.path_join("levels/lantern_tavern.tscn"), """[gd_scene load_steps=3 format=3]
+[sub_resource type="BoxMesh" id="1"]
+[sub_resource type="CylinderMesh" id="2"]
+[node name="LanternTavern" type="Node3D"]
+[node name="Innkeeper" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0,-3)
+[node name="Mesh" type="MeshInstance3D" parent="Innkeeper"]
+mesh = SubResource("2")
+[node name="BarHall" type="Node3D" parent="."]
+[node name="BarCounter" type="MeshInstance3D" parent="BarHall"]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0.5,-2)
+mesh = SubResource("1")
+[node name="HearthTable1" type="MeshInstance3D" parent="BarHall"]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, -3,0.4,1)
+mesh = SubResource("1")
+[node name="HearthTable2" type="MeshInstance3D" parent="BarHall"]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 3,0.4,1)
+mesh = SubResource("1")
+""")
+	_write_text(g.path_join("ui/hud.tscn"), "[gd_scene format=3]\n[node name=\"HarborHUD\" type=\"CanvasLayer\"]\n")
+	_write_text(g.path_join("scripts/harbor_flow.gd"), """extends Node
+
+func talk_to_innkeeper() -> Array:
+	var lines := [
+		"Welcome out of the fog.",
+		"The lighthouse keeper left a parcel.",
+		"Take the stairs before high tide."
+	]
+	return lines
+""")
+	_write_wav(g.path_join("audio/foghorn.wav"))
+	_write_text(g.path_join("grove.relations.json"), JSON.stringify({"items": {"cargo_crate": {"kind": "prop", "name": "Harbor Crate", "files": ["items/crate/crate.tscn"], "relations": {"near": "pier"}}}}, "  "))
+
+func _build_scooter_game(proj: String) -> void:
+	Sandbox.remove_tree(proj)
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), """config_version=5
+[application]
+config/name="Coastal Scooter Dash"
+run/main_scene="res://tracks/coastal_loop.tscn"
+""")
+	_write_text(g.path_join("tracks/coastal_loop.tscn"), """[gd_scene load_steps=4 format=3]
+[ext_resource type="Script" path="res://scripts/race_rules.gd" id="1"]
+[sub_resource type="BoxMesh" id="2"]
+[sub_resource type="CylinderMesh" id="3"]
+[node name="CoastalLoop" type="Node3D"]
+script = ExtResource("1")
+[node name="RiderScooter" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0.4,0)
+[node name="Frame" type="MeshInstance3D" parent="RiderScooter"]
+mesh = SubResource("2")
+[node name="FrontWheel" type="MeshInstance3D" parent="RiderScooter"]
+mesh = SubResource("3")
+[node name="RearWheel" type="MeshInstance3D" parent="RiderScooter"]
+mesh = SubResource("3")
+[node name="BoostPad1" type="Area3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0,-8)
+[node name="PadMesh" type="MeshInstance3D" parent="BoostPad1"]
+mesh = SubResource("2")
+[node name="BoostPad2" type="Area3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 6,0,-16)
+[node name="PadMesh" type="MeshInstance3D" parent="BoostPad2"]
+mesh = SubResource("2")
+[node name="box_991100" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, -4,0.5,-5)
+mesh = SubResource("2")
+[node name="box_991101" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, -4,0.5,-6.2)
+mesh = SubResource("2")
+""")
+	_write_text(g.path_join("tracks/city_sprint.tscn"), """[gd_scene load_steps=2 format=3]
+[sub_resource type="BoxMesh" id="1"]
+[node name="CitySprint" type="Node3D"]
+[node name="RivalScooter" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 2,0.4,-4)
+[node name="Body" type="MeshInstance3D" parent="RivalScooter"]
+mesh = SubResource("1")
+[node name="FinishArch" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,3,-30)
+mesh = SubResource("1")
+""")
+	_write_text(g.path_join("ui/race_hud.tscn"), "[gd_scene format=3]\n[node name=\"RaceHUD\" type=\"Control\"]\n")
+	_write_text(g.path_join("scripts/race_rules.gd"), """extends Node3D
+
+var lap := 1
+
+func update_lap_timer(dt: float) -> void:
+	var elapsed := dt
+	if lap > 3:
+		print("Done ", elapsed)
+	else:
+		elapsed += 0.01
+""")
+	_write_wav(g.path_join("audio/scooter_motor.wav"))
+
+func test_hard_lines_and_safety(host: Node, tmp: String) -> void:
+	# 1) Hard line 1: Zero change to building-model tools, prompts, and whole-game snapshot.
+	var tool_names: Array = FreeMake.TOOLS.map(func(t): return str(t.name))
+	_check(tool_names == ["run", "write_file", "view_images", "ask_user", "finish"], "FreeMake.TOOLS unchanged")
+	var turn_proj := tmp.path_join("prompt_proj")
+	_build_scene_game(turn_proj)
+	var sent := []
+	for with_map in [false, true]:
+		if with_map:
+			await CleanMap.build_clean_map(host, turn_proj)
+			_check(FileAccess.file_exists(CleanMap.map_path(turn_proj)), "Prompt comparison runs with a clean map present")
+		FreeMake.save_chat(turn_proj, [])
+		var seen := {}
+		var turn_ov := FreeMake.open_overlay(turn_proj, "prompt_ov")
+		await FreeMake.run_turn(host, turn_proj, turn_ov, "Hello", {"ask_tools": func(sys: String, turns: Array, tools: Array) -> Dictionary:
+			if seen.is_empty(): seen.merge({"system": sys, "turns": turns.duplicate(true), "tools": tools.duplicate(true)})
+			return {"text": "", "tool_calls": [{"id": "q", "name": "ask_user", "arguments": {"question": "Which level first?"}}]}
+		})
+		FreeMake.discard_overlay(turn_ov)
+		for row in seen.get("turns", []): row.erase("at")
+		sent.append(JSON.stringify(seen))
+	_check(sent[0].contains("Hello") and sent[0] == sent[1], "Emitted system prompt, tools and messages are identical with and without a clean map")
+	var sample_idx := {"files": ["main.tscn", "game.gd"], "items": {"hero": {"id": "hero", "name": "Hero", "kind": "actor", "files": ["hero.gd"], "relations": {}}}}
+	var snap_plain := FreeMake._workspace_snapshot(sample_idx, "")
+	var snap_with_unused_ctx := FreeMake._workspace_snapshot(sample_idx, "", {"id": "fight_1", "name": "Fight 1", "files": ["combat.gd"]})
+	_check(snap_plain == snap_with_unused_ctx, "Whole-game _workspace_snapshot(idx, \"\") is byte-for-byte identical even if context passed")
+
+	# 2) Hard line 2: clean_map.json lives strictly beside game/, never inside game/.
+	var proj := tmp.path_join("safety_proj")
+	_build_scene_game(proj)
+	var gdir := proj.path_join("game")
+	var before_digest := _dir_digest(gdir)
+	_check(CleanMap.map_path(proj) == FreeMake.layout(proj).clean_map, "clean_map.json path matches FreeMake.layout().clean_map")
+	_check(not CleanMap.map_path(proj).begins_with(gdir), "clean_map.json is outside game/")
+
+	# Missing, corrupt, wrong-version, and symlink clean_map.json all degrade safely
+	var l_miss := CleanMap.load_map(proj)
+	_check(not l_miss.ok and l_miss.map.items.is_empty(), "Missing clean_map.json returns safe empty map")
+	_write_text(CleanMap.map_path(proj), "{corrupt json")
+	var l_bad := CleanMap.load_map(proj)
+	_check(not l_bad.ok and l_bad.map.items.is_empty(), "Corrupt clean_map.json degrades safely")
+	_write_text(CleanMap.map_path(proj), "{\"version\":999,\"items\":{},\"levels\":[]}")
+	var l_ver := CleanMap.load_map(proj)
+	_check(not l_ver.ok, "Wrong-version clean_map.json rejected safely")
+	DirAccess.remove_absolute(CleanMap.map_path(proj))
+	OS.execute("/usr/bin/ln", ["-s", "/etc/passwd", CleanMap.map_path(proj)])
+	var l_sym := CleanMap.load_map(proj)
+	_check(not l_sym.ok, "Symlink clean_map.json refused safely via BoxIO")
+	OS.execute("/usr/bin/rm", ["-f", CleanMap.map_path(proj)])
+
+	var res := await CleanMap.build_clean_map(host, proj, "")
+	_check(res.ok, "build_clean_map succeeds after cleaning bad map")
+	_check(FileAccess.file_exists(CleanMap.map_path(proj)), "clean_map.json written beside game/")
+	_check(_dir_digest(gdir) == before_digest, "game/ directory is byte-for-byte untouched by build_clean_map")
+
+	# 3) Guardrail 3: render_view refuses writable overlay mount with --level-call
+	var ov := FreeMake.open_overlay(proj, "ro_guard_ov")
+	var refused := await Index.render_view(host, {
+		"base_dir": gdir, "overlay_upper": ov.upper, "overlay_work": ov.work,
+		"level_call": "load_stage:int:1"
+	})
+	_check(not refused.ok and "read-only" in str(refused.error).to_lower(), "Index.render_view refuses writable overlay with --level-call")
+	FreeMake.discard_overlay(ov)
+
+func test_three_games_and_pass2(host: Node, tmp: String) -> void:
+	# Game A: Code-built multi-level game (Pass 1 offline + Pass 2 stand-in with good & bad answers)
+	var pa := tmp.path_join("game_code")
+	_build_code_game(pa)
+	var ra1 := await CleanMap.build_clean_map(host, pa, "")
+	_check(ra1.ok, "Game A Pass 1 builds cleanly")
+	var sa1 := CleanMap.summarize_counts(ra1.map)
+	_check(int(sa1.made_up) == 0, "Game A Pass 1 has 0 made-up names (got %d)" % int(sa1.made_up))
+	_check(int(sa1.levels) == 1, "Game A Pass 1 without model finds only scene level (no regex loader hunting)")
+	_check(not ra1.map.items.keys().any(func(k): return "scratch" in str(k).to_lower()), "Game A ignores .build/ scratch scene")
+	var has_collapsed_mm := false
+	for id in ra1.map.items:
+		var it: Dictionary = ra1.map.items[id]
+		if str(it.kind) == "batched_scenery" and it.parts.size() == 4:
+			has_collapsed_mm = true
+	_check(has_collapsed_mm, "Game A collapses 4 batched hex MultiMesh primitives into 1 expandable scenery item")
+
+	# Find the two unclear loose-shape clusters on Courtyard for merge / far-merge testing
+	var near_cluster_id := ""
+	var far_cluster_id := ""
+	for id in ra1.map.items:
+		var it: Dictionary = ra1.map.items[id]
+		if str(it.kind) == "composite_prop":
+			if it.parts.size() == 2: near_cluster_id = str(id)
+			elif it.parts.size() == 1: far_cluster_id = str(id)
+	_check(not near_cluster_id.is_empty() and not far_cluster_id.is_empty(), "Game A clusters nearby loose shapes (2) separately from far shape (1)")
+
+	# Pass 2 stand-in: error fallback & invalid JSON fallback must preserve Pass-1 honest names
+	DirAccess.remove_absolute(CleanMap.map_path(pa))
+	var ra_err := await CleanMap.build_clean_map(host, pa, "", {
+		"ask_fn": func(_s, _p, _i): return {"error": "simulated network outage"}
+	})
+	_check(ra_err.ok and str(ra_err.map.model_status) == "fallback_after_error" and CleanMap.summarize_counts(ra_err.map).made_up == 0, "Pass 2 error falls back cleanly to Pass 1")
+	DirAccess.remove_absolute(CleanMap.map_path(pa))
+	var ra_badj := await CleanMap.build_clean_map(host, pa, "", {
+		"ask_fn": func(_s, _p, _i): return {"raw": "not json at all {{{{"}
+	})
+	_check(ra_badj.ok and str(ra_badj.map.model_status) == "fallback_invalid_reply", "Pass 2 invalid JSON falls back cleanly to Pass 1")
+
+	# Pass 2 stand-in with valid code levels + valid items + 6 intentionally wrong/hallucinated entries!
+	DirAccess.remove_absolute(CleanMap.map_path(pa))
+	var captured_packet := {"prompt": "", "img_count": 0}
+	var tiny_img := Image.create(16, 16, false, Image.FORMAT_RGBA8); tiny_img.fill(Color.STEEL_BLUE)
+	var shown_ids := func(prompt: String) -> Dictionary:
+		var out := {"near": "", "far": "", "level": ""}
+		for it in JSON.parse_string(prompt.get_slice("Pass-1 items: ", 1).get_slice("\nCode:", 0)):
+			if str(it.kind) == "composite_prop": out["near" if int(it.parts_n) == 2 else "far"] = str(it.id)
+		out.level = str(JSON.parse_string(prompt.get_slice("\nLevels: ", 1).get_slice("\nPass-1 items:", 0))[0].id)
+		return out
+	var shown_near := {"id": ""}
+	var ra_reuse := await CleanMap.build_clean_map(host, pa, "", {
+		"ask_fn": func(_s, prompt, _i):
+			var ids: Dictionary = shown_ids.call(prompt); shown_near.id = ids.near
+			return {"raw": JSON.stringify({
+				"levels": [{"name": "Courtyard", "method": "load_stage", "arg": 0, "arg_type": "int", "scene": "res://main.tscn"}],
+				"items": [{"id": ids.near, "name": "Lantern Stand", "category": "prop", "level_id": ids.level, "lines": [{"file": "story.gd", "start": 3, "end": 10}]}]
+			})}
+	})
+	var reused: Array = ra_reuse.map.items.values().filter(func(it): return str(it.name) == "Lantern Stand")
+	_check(reused.size() == 1 and str(reused[0].id) == "prop_courtyard_box_structure_m1_0_0" and str(shown_near.id) != "prop_courtyard_box_structure_m1_0_0" and not ra_reuse.map.items.has(shown_near.id), "An item entry that reuses a shown ID updates the rebuilt item instead of adding a second one")
+	var spot := func(map: Dictionary, id: String) -> Array:
+		return CleanMap.level_pick_targets(map, str(map.items[id].level_id)).filter(func(t): return str(t.id) == id).map(func(t): return [t.pos, t.aabb_min, t.aabb_max])
+	_check(not reused.is_empty() and spot.call(ra_reuse.map, str(reused[0].id)) == spot.call(ra1.map, near_cluster_id), "An item renamed under its shown ID stays clickable at the same place")
+
+	# The same reuse on a map whose levels are already known, then a plain refresh.
+	var listed: Dictionary = ra_reuse.map.items[str(reused[0].id)]; var stand_id := str(listed.id); var batch_id := ""
+	for id in ra_reuse.map.items:
+		if str(ra_reuse.map.items[id].kind) == "batched_scenery": batch_id = str(id)
+	var again := await CleanMap.build_clean_map(host, pa, "", {"ask_fn": func(_s, _p, _i): return {"raw": JSON.stringify({"items": [
+		{"id": stand_id, "name": "Lantern Stand", "category": "nonsense", "level_id": "level_nowhere", "place": "West Gate", "pos": [50, 0, 50], "nodes": ["Courtyard/DoesNotExist"], "lines": [{"file": "story.gd", "start": 3, "end": 10}, {"file": "story.gd", "start": 500, "end": 510}]},
+		{"id": batch_id, "name": "Cobblestones", "category": "prop", "kind": "stone_floor"}
+	]})}})
+	var refreshed := await CleanMap.build_clean_map(host, pa)
+	for map in [again.map, refreshed.map]:
+		var it: Dictionary = map.items[stand_id]
+		_check(str(it.name) == "Lantern Stand" and str(it.category) == "prop" and str(it.level_id) == str(listed.level_id) and str(it.place_id).ends_with("west_gate"), "A reused ID takes the valid new facts and keeps its level")
+		_check(it.parts.size() == 2 and it.nodes.size() == 2 and spot.call(map, stand_id) == spot.call(ra1.map, near_cluster_id), "A reused ID keeps its nodes, parts, bounds and click target")
+		_check("game.gd" in it.files and "story.gd" in it.files and it.lines.map(func(sp): return [str(sp.file), int(sp.start), int(sp.end)]) == [["story.gd", 3, 10]], "A reused ID keeps its files and gains only the verified lines")
+		_check(str(map.items[batch_id].name) == "Cobblestones" and CleanMap.level_pick_targets(map, str(map.items[batch_id].level_id)).any(func(t): return str(t.id) == batch_id), "Batched scenery named under its own ID stays clickable")
+		_check(map.items.size() == ra_reuse.map.items.size() and not map.items.values().any(func(i): return str(i.status) == "gone"), "Reusing listed IDs adds nothing and marks nothing as gone")
+
+	DirAccess.remove_absolute(CleanMap.map_path(pa))
+	var stand_in := func(_sys: String, prompt: String, imgs: Array) -> Dictionary:
+		captured_packet.prompt = prompt
+		var ids: Dictionary = shown_ids.call(prompt)
+		captured_packet.img_count = imgs.size()
+		return {"raw": JSON.stringify({
+			"levels": [
+				{"name": "Courtyard", "method": "load_stage", "arg": 0, "arg_type": "int", "scene": "res://main.tscn"},
+				{"name": "Vault", "method": "load_stage", "arg": 1, "arg_type": "int", "scene": "res://main.tscn"},
+				{"name": "Belfry", "method": "load_stage", "arg": 2, "arg_type": "int", "scene": "res://main.tscn"},
+				{"name": "Phantom Floor", "method": "no_such_loader", "arg": 9, "arg_type": "int", "scene": "res://main.tscn"}
+			],
+			"names": {
+				ids.near: {"name": "Lantern [b]Stand[/b]\n", "category": "prop", "place": "West Gate"},
+				"hallucinated_id_42": {"name": "Ghost"},
+				"char_watchman": {"name": "Overwritten Clear Item"},
+				ids.far: {"name": "box_999999"}
+			},
+			"items": [
+				{"id": "fight_bellkeeper", "name": "Bellkeeper Duel", "category": "fight", "level_id": ids.level, "lines": [{"file": "combat.gd", "start": 3, "end": 6}], "pos": [0.0, 0.8, 0.0]},
+				{"id": "conv_watchman", "name": "Watchman Greeting", "category": "conversation", "level_id": ids.level, "lines": [{"file": "story.gd", "start": 3, "end": 10}], "replaces": ["func_story_talk_watchman"]},
+				{"id": "bad_oob_lines", "name": "Out Of Range", "category": "conversation", "lines": [{"file": "story.gd", "start": 500, "end": 510}]},
+				{"id": "bad_missing_file", "name": "Missing Script", "category": "fight", "lines": [{"file": "nope.gd", "start": 1, "end": 2}]},
+				{"id": "bad_missing_node", "name": "Fake Node", "category": "prop", "nodes": ["Courtyard/DoesNotExist"]}
+			],
+			"merges": [
+				{"ids": [ids.near, ids.far], "name": "Too Far Merge"}
+			]
+		})}
+	var ra2 := await CleanMap.build_clean_map(host, pa, "", {
+		"ask_fn": stand_in, "model_label": "stand-in:mock", "level_png_bytes": tiny_img.save_png_to_buffer()
+	})
+	_check(ra2.ok and str(ra2.map.model_status) == "refined", "Game A Pass 2 stand-in succeeds")
+	_check(captured_packet.img_count == 1 and "story.gd" in captured_packet.prompt, "Pass 2 receives verified render picture and code excerpts")
+	_check(ra2.map.levels.size() == 3, "Pass 2 keeps 3 sandbox-verified levels and drops Phantom Floor (got %d)" % ra2.map.levels.size())
+	_check(ra2.map.items.has("fight_bellkeeper") and ra2.map.items.has("conv_watchman"), "Pass 2 accepts verified fight and conversation items")
+	_check(not ra2.map.items.has("func_story_talk_watchman"), "Verified conversation cleanly replaced raw function item")
+	_check(not ra2.map.items.has("bad_oob_lines") and not ra2.map.items.has("bad_missing_file") and not ra2.map.items.has("bad_missing_node") and not ra2.map.items.has("hallucinated_id_42"), "Pass 2 rejects out-of-range lines, missing file, missing node, and unknown ID")
+	_check(str(ra2.map.items.char_watchman.name) == "Watchman", "Pass 2 does not overwrite already-clear character")
+	_check(str(ra2.map.items.fight_bellkeeper.level_id) == "level_courtyard", "A level ID the model was shown follows the rebuilt levels")
+	var stand_item: Dictionary = ra2.map.items.get("prop_courtyard_box_structure_m1_0_0", {})
+	_check(str(stand_item.get("name", "")) == "Lantern bStand/b", "Names given to shown IDs reach the rebuilt items, and Pass 2 strips brackets and control chars from labels")
+	_check(ra2.map.items.has("prop_courtyard_box_structure_6_0_m5"), "Far-apart merge (>6m) and made-up name 'box_999999' rejected")
+	_check(ra2.pass2.get("rejected", []).size() >= 6, "Pass 2 recorded all rejected wrong entries (got %d)" % ra2.pass2.get("rejected", []).size())
+
+	# Game B: Mostly scene-based multi-level game (Lantern Harbor)
+	var pb := tmp.path_join("game_scenes")
+	_build_scene_game(pb)
+	var rb := await CleanMap.build_clean_map(host, pb, "")
+	var sb := CleanMap.summarize_counts(rb.map)
+	_check(rb.ok and int(sb.levels) == 2 and int(sb.made_up) == 0, "Game B (scenes) finds 2 levels and 0 made-up names")
+	_check(rb.map.items.has("cargo_crate") and rb.map.items.cargo_crate.parts.size() == 2, "Game B collapses repeated CargoCrate instances with relations")
+	_check(rb.map.items.has("harbormaster") and rb.map.items.has("innkeeper"), "Game B finds scene characters")
+	_check(rb.map.items.has("screen_hud") and str(rb.map.items.screen_hud.name) == "HUD", "Game B finds UI screen with proper HUD capitalization")
+	_check(rb.map.items.has("sound_foghorn"), "Game B finds sound file")
+	_check(not rb.map.items.has("prop_harbor_pier_pier_zone") and not rb.map.items.has("prop_lantern_tavern_bar_hall"), "Game B uses container Node3Ds as Places, not dummy Props")
+
+	# Game C: 3D Scooter Race (Coastal Scooter Dash)
+	var pc := tmp.path_join("game_scooter")
+	_build_scooter_game(pc)
+	var rc := await CleanMap.build_clean_map(host, pc, "")
+	var sc := CleanMap.summarize_counts(rc.map)
+	_check(rc.ok and int(sc.levels) == 2 and int(sc.made_up) == 0, "Game C (scooter race) finds 2 tracks and 0 made-up names")
+	_check(rc.map.items.has("riderscooter") and rc.map.items.riderscooter.parts.size() == 3, "Game C collapses RiderScooter's 3 sub-parts (Frame, FrontWheel, RearWheel)")
+	_check(rc.map.items.has("prop_coastal_loop_boost_pad") and rc.map.items.prop_coastal_loop_boost_pad.parts.size() == 2, "Game C groups repeated BoostPad instances")
+	_check(rc.map.items.has("screen_race_hud") and str(rc.map.items.screen_race_hud.name) == "Race HUD", "Game C finds Race HUD")
+
+func test_stable_ids_gone_and_renames(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("stable_proj")
+	_build_scene_game(proj)
+	var r1 := await CleanMap.build_clean_map(host, proj, "")
+	var m1: Dictionary = r1.map
+	var ferry_id := "ferryboat"
+	var talk_id := "func_harbor_flow_talk_to_innkeeper"
+	_check(m1.items.has(ferry_id) and m1.items.has(talk_id), "Initial map contains FerryBoat and talk_to_innkeeper")
+
+	# User renames FerryBoat and talk_to_innkeeper
+	var rn1 := CleanMap.apply_user_rename(m1, ferry_id, "Old Salt Ferry")
+	var rn2 := CleanMap.apply_user_rename(m1, talk_id, "Innkeeper Rumors")
+	_check(rn1.ok and rn2.ok, "User renames succeed")
+	CleanMap.save_map(proj, m1)
+
+	# Edit 1: shift script lines down by 15 lines & add a new prop -> IDs and user renames MUST hold!
+	var g := proj.path_join("game")
+	_write_text(g.path_join("scripts/harbor_flow.gd"), "extends Node\n" + "\n".repeat(15) + """func talk_to_innkeeper() -> Array:
+	var lines := [
+		"Welcome out of the fog.",
+		"The lighthouse keeper left a parcel.",
+		"Take the stairs before high tide."
+	]
+	return lines
+""")
+	var r2 := await CleanMap.build_clean_map(host, proj, "", {
+		"ask_fn": func(_s, _p, _i): return {"raw": JSON.stringify({"names": {talk_id: {"name": "Model Try Overwrite"}}})}
+	})
+	_check(r2.ok and r2.map.items.has(talk_id), "Function keeps exact same ID after line shift")
+	_check(int(r2.map.items[talk_id].lines[0].start) >= 16, "Line range updated cleanly after edit")
+	_check(str(r2.map.items[talk_id].name) == "Innkeeper Rumors", "User rename wins over both rebuild and Pass 2 model reply")
+
+	# Edit 2: delete FerryBoat and add a brand-new Kayak at a different spot -> FerryBoat stays GONE, ID never reused!
+	var pier_txt := FileAccess.get_file_as_string(g.path_join("levels/harbor_pier.tscn"))
+	var cut := pier_txt.find("[node name=\"FerryBoat\"")
+	_write_text(g.path_join("levels/harbor_pier.tscn"), pier_txt.substr(0, cut) + """[node name="Kayak" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 10,0,-8)
+mesh = SubResource("2")
+""")
+	var r3 := await CleanMap.build_clean_map(host, proj, "")
+	_check(r3.ok and r3.map.items.has(ferry_id), "Deleted item stays in map")
+	_check(str(r3.map.items[ferry_id].status) == "gone", "Deleted item is marked status=gone")
+	_check(str(r3.map.items[ferry_id].name) == "Old Salt Ferry", "Gone item keeps user rename")
+	_check(r3.map.items.has("kayak") and str(r3.map.items.kayak.status) == "present", "New item gets its own fresh ID, never reusing FerryBoat's gone ID")
+
+func test_names_survive_plain_refreshes(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("carry_proj")
+	_build_code_game(proj)
+	var first := await CleanMap.build_clean_map(host, proj)
+	var near := ""; var far := ""; var batch := ""
+	for id in first.map.items:
+		if str(first.map.items[id].kind) == "batched_scenery": batch = str(id)
+		if str(first.map.items[id].kind) == "composite_prop":
+			if first.map.items[id].parts.size() == 2: near = str(id)
+			else: far = str(id)
+	var saved: Dictionary = first.map
+	CleanMap.apply_user_rename(saved, far, "Old Anvil"); CleanMap.apply_user_rename(saved, batch, "Cobblestones"); CleanMap.save_map(proj, saved)
+	var level_doc := func(names: Array) -> Array:
+		return names.map(func(n): return {"name": n, "method": "load_stage", "arg": ["Courtyard", "Vault", "Belfry"].find(n), "arg_type": "int", "scene": "res://main.tscn"})
+	var named := await CleanMap.build_clean_map(host, proj, "", {"ask_fn": func(_s, _p, _i): return {"raw": JSON.stringify({
+		"levels": level_doc.call(["Courtyard", "Vault"]),
+		"names": {near: {"name": "Lantern Stand", "category": "prop"}, "func_combat_run_round": {"name": "Combat Round", "category": "fight"}},
+		"items": [{"id": "conv_watchman", "name": "Watchman Greeting", "category": "conversation", "lines": [{"file": "story.gd", "start": 3, "end": 9}], "replaces": ["func_story_talk_watchman"]}]
+	})}})
+	_check(str(named.map.items[near].name) == "Lantern Stand" and str(named.map.items[far].name) == "Old Anvil", "IDs, model names and user names survive the move from the main scene to code levels")
+	_check(not named.map.items.has("func_story_talk_watchman"), "A replaced function is not left behind as gone")
+	_check(not named.map.items.values().any(func(it): return str(it.status) == "gone"), "Naming a game whose files did not change marks nothing as gone")
+	_check(str(named.map.items[batch].status) == "present" and str(named.map.items[batch].name) == "Cobblestones" and str(named.map.items[batch].level_id) == "level_courtyard", "Batched scenery keeps its ID and user name when its level is loaded again")
+
+	# A plain refresh after an unrelated edit and a line shift keeps everything Pass 2 found.
+	var story := proj.path_join("game/story.gd")
+	_write_text(story, FileAccess.get_file_as_string(story).replace("extends RefCounted\n", "extends RefCounted\n\n\n\n"))
+	var plain := await CleanMap.build_clean_map(host, proj)
+	var conv: Dictionary = plain.map.items.get("conv_watchman", {})
+	_check(plain.map.levels.size() == 2 and str(conv.get("status", "")) == "present" and int(conv.lines[0].start) == 6, "A plain refresh keeps levels and conversations and follows moved lines")
+	_check(str(plain.map.items.func_combat_run_round.name) == "Combat Round" and str(plain.map.items.func_combat_run_round.category) == "fight", "A plain refresh keeps model names and categories")
+	_check(str(plain.map.items[near].name) == "Lantern Stand" and not plain.map.items.has("func_story_talk_watchman"), "A plain refresh does not bring back raw names or replaced functions")
+
+	# A later answer with only the new level adds it to the known ones.
+	var grown := await CleanMap.build_clean_map(host, proj, "", {"ask_fn": func(_s, _p, _i): return {"raw": JSON.stringify({"levels": level_doc.call(["Belfry"])})}})
+	_check(grown.map.levels.map(func(lv): return str(lv.id)) == ["level_courtyard", "level_vault", "level_belfry"], "New code levels join the known ones")
+
+	# A build step that breaks the script keeps the levels and their items.
+	var game_gd := proj.path_join("game/game.gd"); var good := FileAccess.get_file_as_string(game_gd)
+	_write_text(game_gd, good + "\nfunc broken(:\n")
+	var broken := await CleanMap.build_clean_map(host, proj)
+	_check(broken.map.levels.size() == 3 and str(broken.map.items.char_watchman.status) == "present", "A briefly broken game keeps its known levels and items")
+	_write_text(game_gd, good)
+	DirAccess.remove_absolute(story)
+	var cut := await CleanMap.build_clean_map(host, proj)
+	_check(cut.map.levels.size() == 3 and str(cut.map.items.conv_watchman.status) == "gone", "A conversation whose file is deleted is gone")
+
+func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("race_proj")
+	_build_scene_game(proj)
+	await CleanMap.build_clean_map(host, proj)
+	var saved := FileAccess.get_file_as_string(CleanMap.map_path(proj))
+	for stop_at in ["probe", "reply"]:
+		var state := {"stop": false, "checks": 0, "asked": false}
+		var res := await CleanMap.build_clean_map(host, proj, "", {
+			"cancelled": func():
+				state.checks += 1
+				return state.stop or (stop_at == "probe" and state.checks > 2),
+			"ask_fn": func(_s, _p, _i): state.asked = true; state.stop = true; return {"raw": "{}"}
+		})
+		_check(not res.ok and state.asked == (stop_at == "reply") and FileAccess.get_file_as_string(CleanMap.map_path(proj)) == saved, "A refresh stopped at the %s saves nothing" % stop_at)
+
+	# A rename saved while the model is answering wins.
+	var renamed := await CleanMap.build_clean_map(host, proj, "", {"ask_fn": func(_s, _p, _i):
+		var m: Dictionary = CleanMap.load_map(proj).map
+		CleanMap.apply_user_rename(m, "ferryboat", "Night Ferry"); CleanMap.save_map(proj, m)
+		return {"raw": "{}"}
+	})
+	_check(str(renamed.map.items.ferryboat.name) == "Night Ferry" and str(CleanMap.load_map(proj).map.items.ferryboat.name) == "Night Ferry", "A rename made during a refresh is kept")
+
+	# Switching projects mid-refresh never shows or saves the old project's map.
+	var other := tmp.path_join("race_other")
+	_build_scooter_game(other)
+	await CleanMap.build_clean_map(host, other)
+	var other_saved := FileAccess.get_file_as_string(CleanMap.map_path(other))
+	var cm := CleanMap.new(); var board := Node.new(); root.add_child(board)
+	cm.attach(board, proj)
+	cm.request_refresh(true)
+	while not cm._running: await process_frame
+	cm.attach(board, other)
+	while cm.is_busy(): await process_frame
+	_check(str(cm.current_map.title) == "Coastal Scooter Dash" and FileAccess.get_file_as_string(CleanMap.map_path(other)) == other_saved, "A refresh of the previous project is dropped")
+	cm.dispose(); board.free()
+
+func test_code_shapes_backdrops_and_shared_names(host: Node, tmp: String) -> void:
+	for real_name in ["rock_face", "wall_facade", "shop_facade"]:
+		_check(not CleanMap.is_made_up_name(real_name), "%s is a real name" % real_name)
+	_check(CleanMap.is_made_up_name("box_143541") and CleanMap.is_made_up_name("wall_2a9b0c"), "Names with a hash are made up")
+
+	var proj := tmp.path_join("shapes_proj")
+	_build_scooter_game(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), FileAccess.get_file_as_string(g.path_join("project.godot")) + "[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	_write_text(g.path_join("boss.gd"), "extends CharacterBody3D\n")
+	_write_text(g.path_join("tracks/coastal_loop.tscn"), """[gd_scene load_steps=5 format=3]
+[ext_resource type="Script" path="res://scripts/course.gd" id="1"]
+[ext_resource type="Script" path="res://boss.gd" id="2"]
+[sub_resource type="BoxMesh" id="3"]
+[sub_resource type="BoxMesh" id="4"]
+size = Vector3(90, 0.2, 90)
+[node name="CoastalLoop" type="Node3D"]
+script = ExtResource("1")
+[node name="Cam" type="Camera3D" parent="."]
+transform = Transform3D(1,0,0, 0,0.8,0.6, 0,-0.6,0.8, 0,7,9)
+[node name="CoastRoad" type="MeshInstance3D" parent="."]
+mesh = SubResource("4")
+[node name="TrafficCone" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0.6,0)
+mesh = SubResource("3")
+[node name="Rival" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 3,0.6,0)
+[node name="Champion" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, -3,0.6,0)
+script = ExtResource("2")
+""")
+	_write_text(g.path_join("scripts/course.gd"), """extends Node3D
+func _ready() -> void:
+	var crate := MeshInstance3D.new()
+	crate.mesh = BoxMesh.new()
+	crate.position = Vector3(-20, 0.5, -12)
+	add_child(crate)
+	var water := MeshInstance3D.new()
+	var plane := PlaneMesh.new(); plane.size = Vector2(200, 200)
+	water.mesh = plane
+	water.position = Vector3(-20, -1, -12)
+	add_child(water)
+""")
+	_write_text(g.path_join("tracks/city_sprint.tscn"), """[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://boss.gd" id="1"]
+[node name="CitySprint" type="Node3D"]
+[node name="Rival" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 7,0,0)
+[node name="Champion" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 9,0,0)
+script = ExtResource("1")
+""")
+	var res := await CleanMap.build_clean_map(host, proj)
+	var shapes: Array = res.map.items.values().filter(func(it): return str(it.kind) == "composite_prop")
+	_check(shapes.size() == 2 and shapes.all(func(it): return it.nodes.size() == 1 and not str(it.name).begins_with("@")), "Unnamed code shapes are listed, with the big one apart from the crate inside it (got %s)" % str(shapes.map(func(it): return [it.name, it.nodes])))
+	var again := await CleanMap.build_clean_map(host, proj)
+	_check(again.map.items.values().all(func(it): return str(it.status) == "present"), "Unnamed code shapes keep their IDs on a refresh")
+	var rivals: Array = res.map.items.values().filter(func(it): return str(it.name) == "Rival")
+	_check(rivals.size() == 2 and str(rivals[0].level_id) != str(rivals[1].level_id), "Unrelated characters with one name stay separate per level")
+	var champions: Array = res.map.items.values().filter(func(it): return str(it.name) == "Champion")
+	var city := CleanMap.level_pick_targets(res.map, "level_city_sprint").filter(func(t): return str(t.name) == "Champion")
+	_check(champions.size() == 1 and city.size() == 1 and float(city[0].pos[0]) == 9.0, "A character sharing its script is one item, clickable where it stands in each level")
+
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, proj)
+	while board._clean_map.is_busy(): await process_frame
+	var shown: Dictionary = await board.select_level_by_id("level_coastal_loop")
+	_check(shown.ok, "Track renders (%s)" % str(board.last_view.get("error", "")))
+	var road := {}; var cone := {}
+	for it in board.last_view.get("items", []):
+		if not bool(it.get("clean_map_target", false)): continue
+		if str(it.name) == "Coast Road": road = it
+		if str(it.name) == "Traffic Cone": cone = it
+	_check(road.has("screen_rect") and cone.has("screen_rect"), "The large road and the small cone are both click targets")
+	if road.has("screen_rect") and cone.has("screen_rect"):
+		var cr: Array = cone.screen_rect; var mid := Vector2(float(cr[0]) + float(cr[2]) * 0.5, float(cr[1]) + float(cr[3]) * 0.5)
+		_check(str(board.pick_view_pixel(mid).get("name", "")) == "Traffic Cone", "The road does not cover the cone")
+		_check(str(board.pick_view_pixel(Vector2(float(road.screen_rect[0]) + 4.0, float(road.screen_rect[1]) + float(road.screen_rect[3]) - 4.0)).get("name", "")) == "Coast Road", "Clicking bare road selects the road")
+		cone.screen_rect = road.screen_rect.duplicate(); road.screen_rect = [int(mid.x) - 5, int(mid.y) - 5, 10, 10]
+		_check(str(board.pick_view_pixel(mid).get("name", "")) == "Traffic Cone", "A backdrop gives way even when its box looks smaller")
+	board.close_board(); studio.queue_free()
+	await process_frame
+
+func test_play_visits_chat_context_and_overlay(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("play_ctx_proj")
+	_build_code_game(proj)
+	var dirs := FreeMake.layout(proj)
+	# A scene only Play reached, and a scripted actor that must not become a level.
+	_write_text(dirs.game.path_join("bonus/cellar.tscn"), "[gd_scene load_steps=2 format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\n[node name=\"SecretCellar\" type=\"Node3D\"]\n[node name=\"WineRack\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"1\")\n")
+	_write_text(dirs.game.path_join("hero.gd"), "extends CharacterBody3D\n")
+	_write_text(dirs.game.path_join("game.gd"), FileAccess.get_file_as_string(dirs.game.path_join("game.gd")) + """
+var _ticks := 0
+func _process(_dt: float) -> void:
+	_ticks += 1
+	if _ticks == 3:
+		var hero := CharacterBody3D.new(); hero.name = "Hero"; hero.set_script(load("res://hero.gd")); add_child(hero)
+	if _ticks == 6: get_tree().change_scene_to_file("res://bonus/" + "cellar" + ".tscn")
+""")
+	var played := await Sandbox.run_command(host, {"game_ro_dir": dirs.game, "home_dir": dirs.saves, "timeout_ms": 30000, "argv": ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/play_boot.gd", "--", "--max-frames", "20"]})
+	var pout := FreeMake.inspect_play_outputs(proj)
+	_check(pout.visited_levels.map(func(v): return str(v.scene)) == ["res://main.tscn", "res://bonus/cellar.tscn"], "Play records scene changes only (got %s, exit %s)" % [str(pout.visited_levels), str(played.get("exit_code"))])
+	_check(pout.runtime_items.any(func(r): return str(r.name) == "Hero"), "A scripted actor is a runtime item, not a level")
+
+	var packet := {"prompt": ""}
+	var res := await CleanMap.build_clean_map(host, proj, "", {"play_outputs": pout, "ask_fn": func(_s, p, _i): packet.prompt = p; return {"raw": "{}"}})
+	var secret_lv := {}
+	for lv in res.map.levels:
+		if str(lv.name) == "Secret Cellar": secret_lv = lv
+	_check(not secret_lv.is_empty() and str(secret_lv.scene) == "res://bonus/cellar.tscn" and res.map.items.values().any(func(it): return str(it.name) == "Wine Rack"), "A scene reached in Play is a level with items")
+	_check(not packet.prompt.is_empty() and "Cellar" not in packet.prompt.get_slice("\nCode:", 0) and "Wine Rack" not in packet.prompt, "Levels known only from Play are not sent to the model")
+	var rack_id := str(res.map.items.values().filter(func(it): return str(it.name) == "Wine Rack")[0].id)
+	_check(str(CleanMap.item_chat_context(res.map, rack_id).level).is_empty(), "Chat context leaves out a level name known only from Play")
+
+	# Selected-item chat context & overlay diff scoping for a CleanMap item NOT in raw idx.items
+	var ctx := CleanMap.item_chat_context(res.map, "func_story_talk_watchman")
+	_check(not ctx.is_empty() and ctx.lines.size() == 1 and str(ctx.lines[0].file) == "story.gd", "item_chat_context includes exact file and line range")
+	var raw_idx := Index.index_project(dirs.game)
+	_check(not raw_idx.items.has("func_story_talk_watchman"), "CleanMap function item is not in raw idx.items")
+	var snap := FreeMake._workspace_snapshot(raw_idx, "func_story_talk_watchman", ctx)
+	_check("story.gd:3-9" in snap or "story.gd:3-10" in snap, "_workspace_snapshot injects exact lines for selected CleanMap item")
+	var ov := FreeMake.open_overlay(proj, "ctx_ov")
+	BoxIO.write_regular_text(ov.upper, "story.gd", "extends RefCounted\n# edited\n")
+	BoxIO.write_regular_text(ov.upper, "combat.gd", "extends RefCounted\n# other\n")
+	var diff := FreeMake.diff_overlay(proj, ov, "func_story_talk_watchman", raw_idx, ctx)
+	_check("story.gd" in diff.selected_changed and "combat.gd" in diff.other_changed, "diff_overlay scopes selected CleanMap item's files cleanly")
+
+	# Unapplied overlay CleanMap build never writes into game/ or overlay/upper/
+	var g_before := _dir_digest(dirs.game)
+	var u_before := _dir_digest(ov.upper)
+	var r_ov := await CleanMap.build_clean_map(host, proj, ov.upper)
+	_check(r_ov.ok and _dir_digest(dirs.game) == g_before and _dir_digest(ov.upper) == u_before, "CleanMap on unapplied overlay writes nothing into game/ or overlay/upper/")
+	FreeMake.discard_overlay(ov)
+
+func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("board_proj")
+	_build_code_game(proj)
+	var dirs := FreeMake.layout(proj)
+	var studio = Studio.new()
+	root.add_child(studio)
+	var board = FreeBoard.new()
+	var p2_calls := {"n": 0}
+	board.clean_map_naming_override = func(_sys: String, _prompt: String, _imgs: Array) -> Dictionary:
+		p2_calls.n += 1
+		return {"raw": JSON.stringify({
+			"levels": [
+				{"name": "Courtyard", "method": "load_stage", "arg": 0, "arg_type": "int", "scene": "res://main.tscn"},
+				{"name": "Vault", "method": "load_stage", "arg": 1, "arg_type": "int", "scene": "res://main.tscn"}
+			],
+			"items": [
+				{"id": "conv_watchman", "name": "Watchman Greeting", "category": "conversation", "level_id": "level_courtyard", "lines": [{"file": "story.gd", "start": 3, "end": 10}], "replaces": ["func_story_talk_watchman"]}
+			]
+		})}
+	root.add_child(board)
+	board.open(studio, proj)
+	# Wait for background low-priority CleanMap attach refresh to complete
+	var deadline := Time.get_ticks_msec() + 30000
+	while (board._clean_map.is_busy() or board._clean_map.current_map.is_empty() or board._view_busy) and Time.get_ticks_msec() < deadline:
+		await process_frame
+
+	_check(board._has_clean_map(), "FreeBoard populated CleanMap asynchronously on open")
+	var settle := func() -> void:
+		var until := Time.get_ticks_msec() + 30000
+		await process_frame
+		while (board._clean_map.is_busy() or board._view_busy) and Time.get_ticks_msec() < until: await process_frame
+	await settle.call()
+	_check(p2_calls.n == 0, "Opening a project asks no model")
+	_check("your local model" in board._name_items_btn.tooltip_text or "AI setup" in board._name_items_btn.tooltip_text, "Name items says where data goes")
+	board._name_items_btn.pressed.emit()
+	await settle.call()
+	_check(p2_calls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Name items asks the model once")
+	_check(board._level_pick.visible and board._level_pick.item_count == 2, "Level picker shows Courtyard and Vault (got %d)" % board._level_pick.item_count)
+
+	# A click is ignored while a render runs, so the picker and picture always agree.
+	var before_level: String = board._selected_level_id
+	board._view_busy = true
+	var ignored: Dictionary = await board.select_level_by_id("level_vault")
+	board._view_busy = false
+	_check(not ignored.ok and board._selected_level_id == before_level, "Choosing a level during a render changes nothing")
+
+	# Switch to Level 0 (Courtyard) and click Watchman
+	var sw0: Dictionary = await board.select_level_by_id("level_courtyard")
+	_check(sw0.ok and not board.last_view.png_bytes.is_empty(), "FreeBoard renders Courtyard inside closed read-only bwrap")
+	var w_rect := []
+	for it in board.last_view.get("items", []):
+		if it is Dictionary and str(it.get("id", "")) == "char_watchman" and it.get("screen_rect") is Array:
+			w_rect = it.screen_rect; break
+	_check(w_rect.size() == 4, "Courtyard render projects clickable screen_rect for Watchman")
+	if w_rect.size() == 4:
+		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.5))
+		_check(str(pick0.get("id", "")) == "char_watchman" and board.selected_item == "char_watchman", "Clicking Watchman on Level 0 selects char_watchman")
+
+	# The right-most batched block stands clear of other items: clicking it selects the scenery.
+	var batch_id := ""
+	for id in board._clean_map_data().items:
+		var bit: Dictionary = board._clean_map_data().items[id]
+		if str(bit.kind) == "batched_scenery" and str(bit.level_id) == "level_courtyard" and str(bit.status) == "present": batch_id = str(id)
+	var pic := Image.new(); pic.load_png_from_buffer(board.last_view.png_bytes)
+	var block_px := Vector2(-1, -1)
+	for x in range(pic.get_width() - 1, -1, -1):
+		for y in pic.get_height():
+			var c := pic.get_pixel(x, y)
+			if c.r > 0.8 and c.g < 0.2 and c.b > 0.8: block_px = Vector2(x - 6, y + 6); break
+		if block_px.x >= 0.0: break
+	_check(not batch_id.is_empty() and block_px.x >= 0.0, "The Courtyard picture shows a batched block")
+	_check(str(board.pick_view_pixel(block_px).get("id", "")) == batch_id and board.selected_item == batch_id, "Clicking a batched block selects its scenery item (got %s at %s)" % [board.selected_item, block_px])
+	_check(str(board.pick_view_pixel(Vector2(2, 2)).get("id", "")) != batch_id, "Clicking away from every block does not select the scenery")
+
+	# Switch to Level 1 (Vault) and click Archivist
+	var sw1: Dictionary = await board.select_level_by_id("level_vault")
+	_check(sw1.ok and not board.last_view.png_bytes.is_empty(), "FreeBoard renders Vault inside closed read-only bwrap")
+	var a_rect := []
+	for it in board.last_view.get("items", []):
+		if it is Dictionary and str(it.get("id", "")) == "char_archivist" and it.get("screen_rect") is Array:
+			a_rect = it.screen_rect; break
+	_check(a_rect.size() == 4, "Vault render projects clickable screen_rect for Archivist")
+	if a_rect.size() == 4:
+		var pick1: Dictionary = board.pick_view_pixel(Vector2(float(a_rect[0]) + float(a_rect[2]) * 0.5, float(a_rect[1]) + float(a_rect[3]) * 0.5))
+		_check(str(pick1.get("id", "")) == "char_archivist" and board.selected_item == "char_archivist", "Clicking Archivist on Level 1 selects char_archivist")
+
+	# Turning the camera on a level changes the rendered angle; choosing a level resets it.
+	var cam_before: Dictionary = board.last_view.meta.camera
+	board._orbit(10.0, 5.0, 0.0)
+	await settle.call()
+	var cam_after: Dictionary = board.last_view.meta.camera
+	_check(absf(angle_difference(deg_to_rad(float(cam_before.yaw) + 10.0), deg_to_rad(float(cam_after.yaw)))) < 0.01 and absf(float(cam_after.pitch) - clampf(float(cam_before.pitch) + 5.0, -55.0, 80.0)) < 0.3, "A small turn on a level starts from the angle on screen (yaw %s to %s)" % [cam_before.yaw, cam_after.yaw])
+
+	# A picture whose level was replaced by a newer map can still be clicked.
+	board.last_view.level_id = "level_replaced"
+	board.last_view.items = [{"id": "char_archivist", "name": "Archivist", "screen_rect": [10, 10, 20, 20]}]
+	_check(str(board.pick_view_pixel(Vector2(15, 15)).get("id", "")) == "char_archivist", "A picture of a replaced level still selects known items")
+
+	# An object the map does not know says so instead of selecting a made-up ID.
+	var kept: String = board.selected_item
+	board.last_view.items = [{"id": "@MeshInstance3D@99", "name": "@MeshInstance3D@99", "path": "@MeshInstance3D@99", "screen_rect": [10, 10, 20, 20]}]
+	_check(board.pick_view_pixel(Vector2(15, 15)).is_empty() and board.selected_item == kept, "Clicking an untracked object selects nothing")
+
+	# A map update while an item of another level is selected leaves the chosen level alone.
+	await board.select_level_by_id("level_courtyard")
+	board._clean_map.map_updated.emit(board._clean_map_data())
+	await settle.call()
+	_check(board.selected_item == "char_archivist" and board._selected_level_id == "level_courtyard" and str(board._level_pick.get_selected_metadata()) == "level_courtyard" and str(board.last_view.get("level_id", "")) == "level_courtyard", "A map update keeps the chosen level when the selected item is in another (got %s)" % board._selected_level_id)
+
+	# Non-blocking on_step returns immediately (< 50 ms), skips Pass 2 while busy=true,
+	# and upgrades to Pass 2 once busy=false without re-snapshotting on main thread.
+	var ov := FreeMake.open_overlay(proj, "async_ov")
+	BoxIO.write_regular_text(ov.upper, "story.gd", FileAccess.get_file_as_string(dirs.game.path_join("story.gd")) + "\n# touch\n")
+	p2_calls.n = 0
+	board.busy = true
+	var t0 := Time.get_ticks_msec()
+	board._clean_map.on_step({"project_dir": proj, "overlay": ov, "step": 1})
+	var step_ms := Time.get_ticks_msec() - t0
+	_check(step_ms < 250, "on_step returns immediately without blocking build (took %d ms)" % step_ms)
+	var d_busy := Time.get_ticks_msec() + 20000
+	while board._clean_map.is_busy() and Time.get_ticks_msec() < d_busy:
+		await process_frame
+	_check(p2_calls.n == 0 and str(board._clean_map.current_map.model_status) == "not_asked", "A refresh during a build asks no model (calls=%d)" % p2_calls.n)
+	board.busy = false
+	FreeMake.discard_overlay(ov)
+	await settle.call()
+
+	# A sent turn names once; Stop, Apply, Undo and Redo never do.
+	board.ask_override = func(_sys: String, _prompt: String, _imgs: Array) -> Dictionary:
+		return {"raw": "=== FILE: notes.gd ===\nextends Node\n=== END FILE ==="} if board.overlay.is_empty() or not FileAccess.file_exists(str(board.overlay.upper).path_join("notes.gd")) else {"raw": "Added notes."}
+	board._prompt_edit.text = "Add notes"
+	await board._on_send()
+	await settle.call()
+	_check(p2_calls.n == 1, "A finished turn asks for names once (calls=%d)" % p2_calls.n)
+	await board._on_apply()
+	await settle.call()
+	_check(board.overlay.is_empty() and p2_calls.n == 1, "Apply asks no model")
+	await board._on_undo()
+	await settle.call()
+	_check(p2_calls.n == 1 and board._clean_map_data().levels.size() == 2 and str(board._clean_map_data().items.conv_watchman.status) == "present", "Undo asks no model and keeps known levels and conversations")
+	await board._on_redo()
+	await settle.call()
+	_check(p2_calls.n == 1, "Redo asks no model")
+	board._clean_map.request_refresh(true)
+	board._on_stop()
+	await settle.call()
+	_check(p2_calls.n == 1 and str(board._clean_map_data().source_fingerprint) == CleanMap._compute_fingerprint(FreeWatch.scan_workspace_mtimes(dirs.game)), "Stop leaves an up-to-date map without asking a model")
+
+	# Passing pre-built snap_dir to build_clean_map reuses it without re-snapshotting; silent call_ctx passed to model.ask_free
+	var snap_test := tmp.path_join("pre_snap")
+	var sr := FreeWatch.make_readonly_snapshot(dirs.game, "", dirs.godot_cache, snap_test)
+	_check(sr.ok, "Pre-built snapshot created")
+	_write_text(snap_test.path_join("sentinel_reuse.txt"), "kept")
+	var spy_script := GDScript.new()
+	spy_script.source_code = """extends Node
+var efforts := ["low", "high"]
+var captured_ctx := {}
+var captured_model := ""
+func vision_capability(_cfg: Dictionary, _m: String) -> Dictionary: return {"supported": true}
+func ask_free(_sys: String, _q: String, _imgs: Array = [], m: String = "", _cfg: Dictionary = {}, call_ctx: Dictionary = {}) -> Dictionary:
+	captured_ctx = call_ctx.duplicate(true); captured_model = m
+	return {"raw": "{}"}
+"""
+	spy_script.reload()
+	var spy_model := Node.new(); spy_model.set_script(spy_script)
+	var fake_mhost := Node.new(); fake_mhost.set_script(GDScript.new())
+	var fh_script := GDScript.new()
+	fh_script.source_code = "extends Node\nvar model: Node\nvar ai_model := \"big-model\"\n"
+	fh_script.reload()
+	fake_mhost.set_script(fh_script); fake_mhost.set("model", spy_model)
+	root.add_child(fake_mhost); fake_mhost.add_child(spy_model)
+	var r_snap := await CleanMap.build_clean_map(host, proj, "", {
+		"snap_dir": snap_test, "skip_sandbox_probe": true, "no_save": true,
+		"ask_fn": CleanMap.naming_ask(fake_mhost)
+	})
+	_check(r_snap.ok and FileAccess.file_exists(snap_test.path_join("sentinel_reuse.txt")), "build_clean_map reuses caller-supplied snap_dir without re-snapshotting")
+	var got_ctx: Dictionary = spy_model.get("captured_ctx")
+	_check(str(got_ctx.get("effort", "")) == "low" and str(spy_model.get("captured_model")) == "big-model", "Naming uses the chosen model at its lowest effort")
+	fake_mhost.queue_free()
+	Sandbox.remove_tree(snap_test)
+
+	board._clean_map.cancel()
+	board.close_board()
+	studio.queue_free()
+	await process_frame
