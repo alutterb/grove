@@ -73,7 +73,7 @@ func _build(text:String,base:Dictionary,focus:Dictionary,host:Node)->Dictionary:
 			job.role=call.get_string(2).to_lower()
 			job.prompt=call.get_string(3)
 			if job.role not in WORKERS:return _error(count,"Select a record specialist such as writing, textures or acting.")
-			if not model:return _error(count,"Choose Plan + local AI for specialist requests.")
+			if not model:return _error(count,"Add --local <model> for specialist requests.")
 			if workers.size()>=8:return _error(count,"Use up to eight local specialist tasks per request.")
 			workers.append(job)
 		else:rows.append(job)

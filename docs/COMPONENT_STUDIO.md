@@ -46,21 +46,25 @@ A model edit to a component shared by several objects normally creates a separat
 
 > Give this sphere rings of blue light that drift toward the sky. Keep the charge mechanic and its tests.
 
-**External** lets you use the same request with a different model. Choose **Prepare request** and inspect the context before copying it. It can contain theme notes, relevant decisions and the selected definition. The lab never sends the copied text to an external service. Paste a JSON reply below and click **Review reply**. **Edit request** returns to the original description.
+To use a reply from a different model, save its JSON as `answer.json` and preview it from the project directory.
 
-For a repeatable exercise, skip the model and use these two sample replies. The first breaks the saved counter tests.
+```sh
+godot --headless --script tools/direct.gd -- --mode component --select props.luna --input answer.json
+```
+
+For a repeatable exercise, skip the model and save these two sample replies as `answer.json` in turn. The first breaks the saved counter tests.
 
 ```json
 {"id":"prism","use":{"count":"0"}}
 ```
 
-The lab shows the failed expectation in the preview. You can apply the edit or discard it. For this example, discard it, reopen the original request and try this second reply.
+The preview reports the failed expectation. Nothing is saved. Replace the file with this second reply and run the command again.
 
 ```json
 {"id":"prism","look":{"red":"0.18 + 0.17*sin(y*30-time*4)","green":"0.5+0.48*sin(y*30-time*4)","blue":"0.95","glow":"0.25 + count / goal"}}
 ```
 
-The new proposal adds moving rings to Luna. **Changes** shows the new definition and the updated attachment. The name is `prism_copy` if that ID was unused. Sol retains the original definition. You can review these changes before accepting them.
+The new proposal adds moving rings to Luna. `changes` shows the new definition and the updated attachment. The name is `prism_copy` if that ID was unused. Sol retains the original definition. You can review these changes before accepting them.
 
 ## What the trial measures
 

@@ -497,7 +497,7 @@ func _input(event: InputEvent):
 		if row and row != focus:
 			_select(row.table, row.id)
 		if not row or row != focus:
-			_notify("Select an object in the World tree to delete.", AMBER)
+			_notify("Select an object in the Scene tree to delete.", AMBER)
 			return
 	_delete_selected()
 
