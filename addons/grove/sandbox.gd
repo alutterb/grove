@@ -741,6 +741,21 @@ static func start_private_display(host: Node = null, watch_pid: int = 0, cancell
 		"tmp_dir": tmp_disp
 	}
 
+static func is_display_alive(disp: Dictionary) -> bool:
+	if disp.is_empty() or not bool(disp.get("ok", false)): return false
+	var pid := int(disp.get("pid", -1))
+	if pid <= 0 or not OS.is_process_running(pid): return false
+	var wp = disp.get("wayland_proxy", {})
+	if wp is Dictionary:
+		var wpid := int(wp.get("pid", -1))
+		if wpid > 0 and not OS.is_process_running(wpid): return false
+	var raw_sock := str(disp.get("raw_wayland_socket", disp.get("wayland_socket", "")))
+	if raw_sock.is_empty(): return false
+	var probe := StreamPeerUDS.new()
+	var ok := probe.connect_to_host(raw_sock) == OK
+	if ok: probe.disconnect_from_host()
+	return ok
+
 static func stop_private_display(disp: Dictionary) -> void:
 	if disp.is_empty(): return
 	if disp.get("wayland_proxy") is Dictionary:
@@ -1006,7 +1021,7 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	var err_msg := ""
 	if was_cancelled: err_msg = "Stopped by user."
 	elif disk_full: err_msg = "Process stopped: free disk space fell below the %s safety floor." % _fmt_gib(min_free_disk)
-	elif timed_out: err_msg = "Command timed out."
+	elif timed_out: err_msg = "Command timed out after %d s." % maxi(1, roundi(float(timeout_ms) / 1000.0))
 	elif oom: err_msg = "Process stopped: hit the sandbox memory ceiling (%s)." % _fmt_gib(mem_bytes)
 	elif exit_code != 0: err_msg = "Exited with code %d." % exit_code
 	return {

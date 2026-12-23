@@ -81,12 +81,33 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
   return raw
 }
 
+function pushUser(messages, content) {
+  const blocks = Array.isArray(content) ? content : (content ? [{ type: 'text', text: content }] : [])
+  if (!blocks.length) return
+  const prev = messages.at(-1)
+  if (prev && prev.role === 'user') {
+    prev.content = (Array.isArray(prev.content) ? prev.content : [{ type: 'text', text: prev.content }]).concat(blocks)
+  } else {
+    messages.push({ role: 'user', content: blocks.length === 1 && blocks[0].type === 'text' ? blocks[0].text : blocks })
+  }
+}
+
 function claudeMessages(turns) {
   const messages = []
   let prevWasClaude = false
+  let hasCompaction = false
   for (const turn of turns) {
     if (!turn || typeof turn !== 'object') continue
-    if (turn.role === 'user') {
+    if (turn.role === 'compaction') {
+      if (turn.provider === 'claude' && Array.isArray(turn.raw_items) && turn.raw_items.length > 0) {
+        messages.push({ role: 'assistant', content: turn.raw_items })
+        hasCompaction = true
+      } else {
+        const text = String(turn.text || '').trim()
+        if (text) messages.push({ role: 'assistant', content: text })
+      }
+      prevWasClaude = false
+    } else if (turn.role === 'user') {
       const text = String(turn.text || '')
       const images = Array.isArray(turn.images) ? turn.images : []
       if (images.length > 0) {
@@ -96,14 +117,15 @@ function claudeMessages(turns) {
           content.push({ type: 'image', source: { type: 'base64', media_type: img.mime_type, data: img.data } })
         }
         if (text) content.push({ type: 'text', text })
-        messages.push({ role: 'user', content })
+        pushUser(messages, content)
       } else if (text) {
-        messages.push({ role: 'user', content: text })
+        pushUser(messages, text)
       }
       prevWasClaude = false
     } else if (turn.role === 'assistant') {
       if (turn.provider === 'claude' && Array.isArray(turn.raw_items) && turn.raw_items.length > 0) {
         messages.push({ role: 'assistant', content: turn.raw_items })
+        if (turn.raw_items.some(b => b?.type === 'compaction')) hasCompaction = true
         prevWasClaude = true
       } else {
         const text = String(turn.text || '').trim()
@@ -129,18 +151,25 @@ function claudeMessages(turns) {
           if (r.is_error) block.is_error = true
           return block
         })
-        messages.push({ role: 'user', content })
+        pushUser(messages, content)
       } else {
         const lines = results.map(r => `[${r.name || 'tool'}] ${r.output || ''}`).join('\n')
-        messages.push({ role: 'user', content: lines })
+        pushUser(messages, lines)
       }
       prevWasClaude = false
     }
   }
-  return messages
+  return { messages, hasCompaction }
 }
 
-function summarizeBlocks(blocks, incomplete = false) {
+function extractUsage(u) {
+  if (!u || typeof u !== 'object') return undefined
+  const input_tokens = Number(u.input_tokens || 0) + Number(u.cache_creation_input_tokens || 0) + Number(u.cache_read_input_tokens || 0)
+  const output_tokens = Number(u.output_tokens || 0)
+  return input_tokens > 0 || output_tokens > 0 ? { input_tokens, output_tokens } : undefined
+}
+
+function summarizeBlocks(blocks, incomplete = false, usage = undefined, context_limit = 0) {
   const messages = []
   const tool_calls = []
   for (const b of blocks) {
@@ -151,22 +180,29 @@ function summarizeBlocks(blocks, incomplete = false) {
       tool_calls.push({ id: String(b.id || ''), name: String(b.name || ''), arguments: b.input && typeof b.input === 'object' ? b.input : {} })
     }
   }
-  return { provider: 'claude', raw_items: blocks, messages, tool_calls, incomplete }
+  const out = { provider: 'claude', raw_items: blocks, messages, tool_calls, incomplete }
+  if (usage) out.usage = usage
+  if (context_limit > 0) out.context_limit = context_limit
+  return out
 }
 
 // Native multi-turn tool-calling turn with adaptive thinking.
-// Echoes prior Claude thinking/redacted_thinking blocks (with signatures) unchanged
-// and preserves every finished block if the connection cuts mid-reply.
+// Echoes prior Claude thinking/redacted_thinking/compaction blocks (with signatures)
+// unchanged, reports real token usage + model max_input_tokens, and preserves every
+// finished block if the connection cuts mid-reply.
 export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort) {
   const api = await client(signal)
   const info = await api.models.retrieve(model, {}, { signal }).asResponse()
-  const { max_tokens } = await info.json()
+  const modelMeta = await info.json()
+  const max_tokens = modelMeta.max_tokens
+  const context_limit = Number(modelMeta.max_input_tokens || 0)
+  const built = claudeMessages(turns)
   const request = {
     model,
     max_tokens,
     system,
     thinking: { type: 'adaptive', display: 'summarized' },
-    messages: claudeMessages(turns)
+    messages: built.messages
   }
   if (Array.isArray(tools) && tools.length > 0) {
     request.tools = tools.map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }))
@@ -174,12 +210,15 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
   if (effort) request.output_config = { effort }
   const openBlocks = new Map()
   const completedBlocks = []
-  const stream = api.messages.stream(request, { signal })
+  const stream = built.hasCompaction
+    ? api.beta.messages.stream({ ...request, betas: ['compact-2026-09-04'] }, { signal })
+    : api.messages.stream(request, { signal })
   stream.on('streamEvent', event => {
     if (event.type === 'content_block_start') {
       const b = event.content_block
       if (b.type === 'thinking') openBlocks.set(event.index, { type: 'thinking', thinking: b.thinking || '', signature: b.signature || '' })
       else if (b.type === 'redacted_thinking') openBlocks.set(event.index, { type: 'redacted_thinking', data: b.data || '' })
+      else if (b.type === 'compaction') openBlocks.set(event.index, { ...b, type: 'compaction', content: b.content || '' })
       else if (b.type === 'text') openBlocks.set(event.index, { type: 'text', text: b.text || '' })
       else if (b.type === 'tool_use') {
         openBlocks.set(event.index, { type: 'tool_use', id: b.id || '', name: b.name || '', _json: '', input: b.input && typeof b.input === 'object' ? b.input : {} })
@@ -194,7 +233,12 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
         if (cur && cur.type === 'thinking') cur.thinking += d.thinking || ''
         if (d.thinking) onThinking?.(d.thinking)
       } else if (d.type === 'signature_delta') {
-        if (cur && cur.type === 'thinking') cur.signature += d.signature || ''
+        if (cur && (cur.type === 'thinking' || cur.type === 'compaction')) cur.signature = (cur.signature || '') + (d.signature || '')
+      } else if (d.type === 'compaction_delta') {
+        if (cur && cur.type === 'compaction') {
+          if (typeof d.content === 'string') cur.content += d.content
+          if (typeof d.encrypted_content === 'string') cur.encrypted_content = d.encrypted_content
+        }
       } else if (d.type === 'text_delta') {
         if (cur && cur.type === 'text') cur.text += d.text || ''
         if (d.text) onTextChunk?.(d.text)
@@ -209,6 +253,8 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
         if (cur.signature) completedBlocks.push({ type: 'thinking', thinking: cur.thinking, signature: cur.signature })
       } else if (cur.type === 'redacted_thinking') {
         if (cur.data) completedBlocks.push({ type: 'redacted_thinking', data: cur.data })
+      } else if (cur.type === 'compaction') {
+        completedBlocks.push(cur)
       } else if (cur.type === 'text') {
         completedBlocks.push({ type: 'text', text: cur.text })
       } else if (cur.type === 'tool_use') {
@@ -224,7 +270,7 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
   try {
     message = await stream.finalMessage()
   } catch (error) {
-    const partialTurn = summarizeBlocks(completedBlocks, true)
+    const partialTurn = summarizeBlocks(completedBlocks, true, undefined, context_limit)
     if (/^(stream|request) ended without/.test(error.message || '')) {
       throw Object.assign(Error('Claude left the reply incomplete.'), { retryable: true, turn: partialTurn })
     }
@@ -236,11 +282,41 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
     if (completedBlocks.length > 0) error.turn = partialTurn
     throw error
   }
+  const usage = extractUsage(message.usage)
   if (message.stop_reason === 'refusal') throw Object.assign(Error('Claude declined this request. Nothing changed.'), { refused: true })
   if (message.stop_reason === 'max_tokens') {
-    throw Object.assign(Error('Claude reached its output limit.'), { retryable: true, turn: summarizeBlocks(completedBlocks, true) })
+    throw Object.assign(Error('Claude reached its output limit.'), { retryable: true, turn: summarizeBlocks(completedBlocks, true, usage, context_limit) })
   }
-  return summarizeBlocks(Array.isArray(message.content) ? message.content : completedBlocks, false)
+  return summarizeBlocks(Array.isArray(message.content) ? message.content : completedBlocks, false, usage, context_limit)
+}
+
+// On-demand server-side compaction (compact-2026-09-04): summarizes older turns
+// into a signed compaction block sent first in subsequent requests.
+export async function compact(model, turns, tools, signal, system, instructions = '') {
+  const api = await client(signal)
+  const info = await api.models.retrieve(model, {}, { signal }).asResponse()
+  const { max_tokens } = await info.json()
+  const built = claudeMessages(turns)
+  const req = {
+    betas: ['compact-2026-09-04'],
+    model,
+    max_tokens,
+    system,
+    messages: built.messages,
+    compaction: instructions ? { type: 'summarize', instructions } : { type: 'summarize' }
+  }
+  if (Array.isArray(tools) && tools.length > 0) {
+    req.tools = tools.map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }))
+  }
+  const message = await api.beta.messages.create(req, { signal })
+  const blocks = Array.isArray(message.content) ? message.content.filter(b => b?.type === 'compaction' && b.content) : []
+  if (!blocks.length) throw Error('Claude compaction returned no summary block.')
+  return {
+    provider: 'claude',
+    raw_items: blocks,
+    summary: blocks.map(b => String(b.content || '')).join('\n').trim(),
+    usage: extractUsage(message.usage)
+  }
 }
 
 export function problem(error) {

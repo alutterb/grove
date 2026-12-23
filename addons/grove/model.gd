@@ -478,6 +478,8 @@ class LocalReply:
 		if row.has("error"):
 			var err = str(row.error).left(300)
 			_result = Store.retry_issue(err) if row.get("retryable")==true else {"error":err}
+			for ek in ["http_status","context_too_long","detail","unsupported"]:
+				if row.has(ek): _result[ek] = row[ek]
 			if row.get("turn") is Dictionary:
 				for k in row.turn:
 					_result[k] = row.turn[k]
@@ -567,7 +569,12 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if res[1] != 200 or doc.data.has("error"):
 		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
 		var transient = (doc.data.get("retryable")==true) if url.begins_with(BRIDGE) else Feedback.is_transient_error(res[1])
-		return Store.retry_issue(err) if transient else {"error":err}
+		var out = Store.retry_issue(err) if transient else {"error":err}
+		var st = int(doc.data.get("http_status", res[1]))
+		if st > 0: out.http_status = st
+		for ek in ["context_too_long","detail","unsupported"]:
+			if doc.data.has(ek): out[ek] = doc.data[ek]
+		return out
 	return doc.data
 
 static func _installed(catalog:Dictionary,model:String) -> String:
@@ -660,6 +667,19 @@ func ask_free_tools(system:String,turns:Array,tools:Array,model_override:String=
 		if _next_http_call == call_ctx: _next_http_call = {}
 		return res
 	return {"error":"Current provider does not support native tool calls."}
+
+func compact_free_tools(system:String,turns:Array,tools:Array,model_override:String="",call_ctx:Dictionary={}) -> Dictionary:
+	var model := model_override.strip_edges()
+	if plan_account.enabled:
+		plan_account._next_call = call_ctx
+		return await plan_account.compact_tools(self,system,turns)
+	if api_provider == "claude":
+		_next_http_call = call_ctx
+		var res := await _http(BRIDGE+"/api/claude/compact",{"model":model,"system":system,"turns":turns,"tools":tools})
+		if _next_http_call == call_ctx: _next_http_call = {}
+		if res.has("error"): return res.merged({"ok":false})
+		return res
+	return {"ok":false,"unsupported":true}
 
 func ask_free(system:String,query:String,images:Array=[],model_override:String="",cfg_override:Dictionary={},call_ctx:Dictionary={}) -> Dictionary:
 	var cfg: Dictionary = cfg_override if not cfg_override.is_empty() else _config("general")

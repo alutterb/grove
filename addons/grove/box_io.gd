@@ -283,14 +283,26 @@ static func copy_regular_file(src_root: String, src_rel: String, dst_root: Strin
 		rf.close()
 		return {"ok": false, "error": "Could not open temporary file for %s." % str(dc.rel)}
 	var total := 0
+	var write_err := OK
 	while not rf.eof_reached():
 		var chunk := rf.get_buffer(1048576)
 		if chunk.is_empty(): break
 		wf.store_buffer(chunk)
+		write_err = wf.get_error()
+		if write_err != OK: break
 		total += chunk.size()
+	var read_err := rf.get_error()
 	rf.close()
 	wf.flush()
+	if write_err == OK: write_err = wf.get_error()
+	var written_pos := wf.get_position()
 	wf.close()
+	var vf := FileAccess.open(tmp, FileAccess.READ)
+	var actual_sz := vf.get_length() if vf != null else -1
+	if vf != null: vf.close()
+	if write_err != OK or (read_err != OK and read_err != ERR_FILE_EOF) or written_pos != total or actual_sz != total:
+		DirAccess.remove_absolute(tmp)
+		return {"ok": false, "error": "Write failed (disk full or I/O error) copying %s: wrote %d of %d bytes." % [str(dc.rel), actual_sz, total]}
 	if is_symlink(target):
 		DirAccess.remove_absolute(tmp)
 		return {"ok": false, "error": "Refused to overwrite symlink: %s" % str(dc.rel)}
@@ -299,8 +311,9 @@ static func copy_regular_file(src_root: String, src_rel: String, dst_root: Strin
 		return {"ok": false, "error": "Could not commit file %s." % str(dc.rel)}
 	return {"ok": true, "rel": str(dc.rel), "abs": target, "bytes": total}
 
-# Write a host-owned file safely: refuses if target or parent is a symlink and
-# writes via sibling temp file + atomic rename.
+# Write a host-owned file safely: refuses if target or parent is a symlink,
+# verifies full write + flush (never renaming a half-written temp file on full disk),
+# and commits via sibling temp file + atomic rename.
 static func write_host_file_safe(abs_path: String, data: PackedByteArray) -> Dictionary:
 	var target := abs_path.simplify_path()
 	if target.is_empty():
@@ -315,8 +328,17 @@ static func write_host_file_safe(abs_path: String, data: PackedByteArray) -> Dic
 	if f == null:
 		return {"ok": false, "error": "Could not open temporary file for %s." % target}
 	f.store_buffer(data)
+	var err1 := f.get_error()
 	f.flush()
+	var err2 := f.get_error()
+	var pos := f.get_position()
 	f.close()
+	var vf := FileAccess.open(tmp, FileAccess.READ)
+	var actual_sz := vf.get_length() if vf != null else -1
+	if vf != null: vf.close()
+	if err1 != OK or err2 != OK or pos != data.size() or actual_sz != data.size():
+		DirAccess.remove_absolute(tmp)
+		return {"ok": false, "error": "Write failed (disk full or I/O error) for %s: wrote %d of %d bytes." % [target.get_file(), actual_sz, data.size()]}
 	if is_symlink(target):
 		DirAccess.remove_absolute(tmp)
 		return {"ok": false, "error": "Refused to overwrite symlink: %s" % target}
@@ -324,6 +346,41 @@ static func write_host_file_safe(abs_path: String, data: PackedByteArray) -> Dic
 		DirAccess.remove_absolute(tmp)
 		return {"ok": false, "error": "Could not commit file %s." % target}
 	return {"ok": true, "abs": target, "bytes": data.size()}
+
+# Append one complete line atomically-sized to a host-owned append-only log (e.g. JSONL).
+# Refuses symlinks and verifies flush + byte count so disk-full failures are reported cleanly.
+static func append_host_line_safe(abs_path: String, line_bytes: PackedByteArray) -> Dictionary:
+	var target := abs_path.simplify_path()
+	if target.is_empty():
+		return {"ok": false, "error": "Empty target path."}
+	var parent := target.get_base_dir()
+	if DirAccess.make_dir_recursive_absolute(parent) != OK:
+		return {"ok": false, "error": "Could not create directory %s." % parent}
+	if is_symlink(parent) or is_symlink(target):
+		return {"ok": false, "error": "Refused to append through symlink: %s" % target}
+	var existed := FileAccess.file_exists(target)
+	var f := FileAccess.open(target, FileAccess.READ_WRITE if existed else FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "error": "Could not open %s for append." % target}
+	var orig_len := f.get_length() if existed else 0
+	var payload := line_bytes
+	if existed and orig_len > 0:
+		f.seek(orig_len - 1)
+		if f.get_8() != 10:
+			payload = PackedByteArray([10]) + line_bytes
+	if existed: f.seek_end(0)
+	f.store_buffer(payload)
+	var err1 := f.get_error()
+	f.flush()
+	var err2 := f.get_error()
+	var end_pos := f.get_position()
+	f.close()
+	var vf := FileAccess.open(target, FileAccess.READ)
+	var actual_sz := vf.get_length() if vf != null else -1
+	if vf != null: vf.close()
+	if err1 != OK or err2 != OK or end_pos != orig_len + payload.size() or actual_sz != orig_len + payload.size():
+		return {"ok": false, "error": "Append failed (disk full or I/O error) for %s." % target.get_file()}
+	return {"ok": true, "abs": target, "bytes": payload.size()}
 
 # Display untrusted text from a model or sandboxed program in a RichTextLabel
 # without ever evaluating BBCode / [img] tags (Godot's append_text parses [img]

@@ -169,6 +169,10 @@ static func models(doc:Dictionary)->Array:
 			if m is Dictionary and m.get("visibility")=="list" and m.get("slug") is String and m.slug and m.get("display_name") is String:
 				var row={"slug":m.slug,"label":m.display_name}
 				row.merge(EFFORTS.get(m.slug,{}))
+				for ck in ["context_length","context_window","max_input_tokens"]:
+					if typeof(m.get(ck)) in [TYPE_INT,TYPE_FLOAT] and int(m[ck])>0:
+						row.context_limit=int(m[ck])
+						break
 				out.append(row)
 	return out
 
@@ -192,15 +196,22 @@ static func request(model:String,instruction:String,prompt:String,effort:="",ima
 		if effort!="none":body.reasoning.summary="auto"
 	return body
 
-# Build a multi-turn Responses API request with native function tools and
-# encrypted reasoning preservation (store: false, include: ["reasoning.encrypted_content"]).
-static func request_tools(model:String,instruction:String,turns:Array,tools:Array,effort:="")->Dictionary:
+static func _build_input_items(turns:Array)->Array:
 	var input_items := []
 	var prev_was_openai := false
 	for turn in turns:
 		if not turn is Dictionary: continue
 		var role := str(turn.get("role", ""))
-		if role == "user":
+		if role == "compaction":
+			if str(turn.get("provider", "")) == "openai" and turn.get("raw_items") is Array and not turn.raw_items.is_empty():
+				for raw_item in turn.raw_items:
+					input_items.append(raw_item)
+			else:
+				var ctext := str(turn.get("text", "")).strip_edges()
+				if not ctext.is_empty():
+					input_items.append({"role": "assistant", "content": ctext})
+			prev_was_openai = false
+		elif role == "user":
 			var text := str(turn.get("text", ""))
 			var images: Array = turn.get("images", []) if turn.get("images") is Array else []
 			var content: Variant = text
@@ -257,12 +268,38 @@ static func request_tools(model:String,instruction:String,turns:Array,tools:Arra
 				if not lines.is_empty():
 					input_items.append({"role": "user", "content": "\n".join(lines)})
 			prev_was_openai = false
+	return input_items
+
+# Build a POST /v1/responses/compact payload for server-side Responses API compaction.
+static func compact_request(model:String,instruction:String,turns:Array)->Dictionary:
+	return {"model":model,"instructions":instruction,"input":_build_input_items(turns)}
+
+# Build a multi-turn Responses API request with native function tools and
+# encrypted reasoning preservation (store: false, include: ["reasoning.encrypted_content"]).
+static func request_tools(model:String,instruction:String,turns:Array,tools:Array,effort:="")->Dictionary:
+	var input_items := _build_input_items(turns)
 	var api_tools := []
 	for t in tools:
 		if not t is Dictionary: continue
 		var params: Dictionary = t.get("parameters", {"type": "object", "properties": {}}).duplicate(true)
 		if not params.has("additionalProperties"):
 			params["additionalProperties"] = false
+		# OpenAI strict:true requires every property in `required`; wrap optional
+		# properties as nullable so Claude/Gemini keep clean optional types.
+		var props: Dictionary = params.get("properties", {}) if params.get("properties") is Dictionary else {}
+		var req: Array = params.get("required", []).duplicate() if params.get("required") is Array else []
+		for pk in props.keys():
+			if not (pk in req):
+				var orig: Dictionary = props[pk] if props[pk] is Dictionary else {}
+				var desc := str(orig.get("description", ""))
+				var base := orig.duplicate(true)
+				base.erase("description")
+				var wrapped := {"anyOf": [base, {"type": "null"}]}
+				if not desc.is_empty(): wrapped.description = desc
+				props[pk] = wrapped
+				req.append(pk)
+		params["properties"] = props
+		params["required"] = req
 		api_tools.append({
 			"type": "function",
 			"name": str(t.get("name", "")),
@@ -313,6 +350,7 @@ class Completion:
 	var _completed_messages=[]
 	var _done_items=[]
 	var _completed_output=[]
+	var _usage={}
 	var _last_tool_id=""
 
 	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable()):
@@ -350,7 +388,7 @@ class Completion:
 					var detail=response.get("incomplete_details")
 					if not detail is Dictionary:detail=response.get("error")
 					if not detail is Dictionary:detail=response
-					var code=detail.get("reason",detail.get("code"))
+					var code=detail.get("reason",detail.get("code",detail.get("type")))
 					if code is String and code.is_valid_identifier():
 						_code=code.left(100)
 						_issue+=" ("+_code+")"
@@ -455,6 +493,13 @@ class Completion:
 					_completed_messages=msgs
 				if not raw_out.is_empty():
 					_completed_output=raw_out
+				var usage=response.get("usage")
+				if usage is Dictionary:
+					var inp=int(usage.get("input_tokens",0))
+					var outp=int(usage.get("output_tokens",0))
+					var tot=int(usage.get("total_tokens",inp+outp))
+					if inp>0 or outp>0:
+						_usage={"input_tokens":inp,"output_tokens":outp,"total_tokens":tot}
 				_done=true
 		# A tool can send both an output item and progress events for the same call.
 		# Show its name once. Arguments and results never enter the proposal.
@@ -530,16 +575,22 @@ class Completion:
 			common.provider="openai"
 			common.raw_items=raw_items
 		if not tool_calls.is_empty(): common.tool_calls=tool_calls
+		if not _usage.is_empty(): common.usage=_usage.duplicate()
 		if _incomplete:
 			var inc_extra=common.duplicate(true)
 			inc_extra.partial="".join(_parts)
 			inc_extra.incomplete=true
 			return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",inc_extra)
 		if _issue:
-			if _refusal:return {"error":_issue}
+			if _refusal:return {"error":_issue,"refused":true}
 			var extra=common.duplicate(true)
 			if not _parts.is_empty(): extra.partial="".join(_parts)
-			if _code.to_lower() in ["server_error","rate_limit_exceeded"]:return Store.retry_issue(_issue,extra)
+			if _code: extra.code=_code
+			var cl=_code.to_lower()
+			var permanent=cl in ["insufficient_quota","usage_limit_reached","invalid_api_key","authentication_error","permission_error","billing_hard_limit_reached","context_length_exceeded"]
+			if cl=="context_length_exceeded": extra.context_too_long=true
+			if not permanent and (cl.is_empty() or cl in ["server_error","rate_limit_exceeded","server_is_overloaded","overloaded","service_unavailable","internal_error","timeout","api_error","model_overloaded"]):
+				return Store.retry_issue(_issue,extra)
 			return {"error":_issue}.merged(extra)
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()

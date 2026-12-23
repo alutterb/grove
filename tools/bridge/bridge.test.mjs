@@ -320,3 +320,49 @@ test('hosted bridge streams native tool turns and preserves finished turn on cut
   assert.equal(cutRows.at(-1).retryable, true)
   assert.equal(cutRows.at(-1).turn.raw_items[0].signature, 'sig_cut')
 })
+
+test('hosted bridge serves /compact and tags http_status + context_too_long on 400 errors', {timeout:5000}, async t => {
+  const claude = {
+    async compact(model, turns) {
+      return { provider: 'claude', raw_items: [{ type: 'compaction', content: 'S', signature: 'sig_b' }], summary: 'S', count: turns.length, model }
+    },
+    async chat() {
+      throw Object.assign(Error('prompt is too long: 210000 tokens > 200000 maximum'), { status: 400 })
+    },
+    problem: e => e.message
+  }
+  const gemini = {
+    async chat() { throw Object.assign(Error('Invalid image payload'), { status: 400 }) },
+    problem: e => e.message
+  }
+  const server = serve([], { claude, gemini })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + server.address().port
+  const headers = { 'x-grove-client': 'editor', 'content-type': 'application/json' }
+  const cOk = await fetch(base + '/api/claude/compact', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }] })
+  })
+  assert.equal(cOk.status, 200)
+  const cJson = await cOk.json()
+  assert.equal(cJson.ok, true)
+  assert.equal(cJson.raw_items[0].signature, 'sig_b')
+  const gUnsup = await fetch(base + '/api/gemini/compact', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'gemini-helium', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }] })
+  })
+  assert.equal(gUnsup.status, 404)
+  assert.equal((await gUnsup.json()).unsupported, true)
+  const tooLong = await fetch(base + '/api/claude/plan', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }], tools: [] })
+  })
+  const tlJson = await tooLong.json()
+  assert.equal(tlJson.http_status, 400)
+  assert.equal(tlJson.context_too_long, true)
+  const bad400 = await fetch(base + '/api/gemini/plan', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'gemini-helium', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }], tools: [] })
+  })
+  const bJson = await bad400.json()
+  assert.equal(bJson.http_status, 400)
+  assert.equal(Boolean(bJson.context_too_long), false)
+})

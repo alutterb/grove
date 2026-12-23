@@ -471,6 +471,11 @@ func _on_send() -> void:
 			var res: Dictionary = await host.model.ask_free_tools(sys, turns, tools, host.ai_model, _active_call)
 			_active_call = {}
 			return res
+		turn_opts.compact_tools = func(sys: String, turns: Array, tools: Array) -> Dictionary:
+			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			var res: Dictionary = await host.model.compact_free_tools(sys, turns, tools, host.ai_model, _active_call)
+			_active_call = {}
+			return res
 	else:
 		turn_opts.ask = ask_override if ask_override.is_valid() else func(sys: String, prompt: String, imgs: Array) -> Dictionary:
 			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)

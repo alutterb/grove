@@ -80,9 +80,10 @@ static func problem(status:int)->Dictionary:
 		403:msg="This workspace or plan does not allow this request. Review plan access in AI setup."
 		429:msg="Usage limit reached. Open Manage usage to review your ChatGPT limits."
 		400,404:msg="ChatGPT rejected this request. Recheck the selected model and permissions."
+		408,409:msg="OpenAI reported a temporary request conflict or timeout. Your project is unchanged."
 		500,502,503,504:msg="OpenAI is temporarily unavailable. Your project is unchanged."
 	var full=msg+(" (HTTP %d)"%status if status else "")
-	if status>=500 and status<600:return Store.retry_issue(full,{"http_status":status})
+	if status in [408,409] or (status>=500 and status<600):return Store.retry_issue(full,{"http_status":status})
 	return {"error":full,"http_status":status}
 
 static func _rate_limit(body:String="")->Dictionary:
@@ -90,10 +91,13 @@ static func _rate_limit(body:String="")->Dictionary:
 	if used_up.search(body):return problem(429)
 	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429})
 
+static func _is_length_error(code:String,body:String)->bool:
+	return RegEx.create_from_string("(?i)context[_ ]length[_ ]exceeded|maximum context length|too many tokens|prompt is too long|input is too long|exceeds.*context|token limit").search(code+" "+body)!=null
+
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var call_ctx := _next_call
 	_next_call = {}
-	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses"]
+	var api=url in [P.RESOURCE+"/models",P.RESOURCE+"/responses",P.RESOURCE+"/responses/compact"]
 	if not api and not url in [P.JWKS,P.TOKEN,P.REVOKE]:return {"error":"Grove blocked an unknown ChatGPT address."}
 	if api!=bool(bearer.length()) or "\n" in bearer or "\r" in bearer:return problem(401)
 	var headers=PackedStringArray()
@@ -129,12 +133,18 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
 		var body=reply[3].get_string_from_utf8()
-		var details=P.parse(body).get("error",{})
+		var parsed=P.parse(body)
+		var details=parsed.get("error",{})
 		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
+		var detail_msg=""
+		if details is Dictionary and details.get("message") is String: detail_msg=details.message.strip_edges().left(240)
+		elif parsed.get("detail") is String: detail_msg=parsed.detail.strip_edges().left(240)
 		var issue=_rate_limit(body) if reply[1]==429 else problem(reply[1])
 		for h in reply[2]:
 			if h.to_lower().begins_with("x-request-id:"):issue.request_id=h.substr(13).strip_edges().left(100)
 		if code:issue.code=code
+		if detail_msg:issue.detail=detail_msg
+		if _is_length_error(code,detail_msg if detail_msg else body):issue.context_too_long=true
 		return issue
 	if url==P.REVOKE:return {"revoked":true}
 	if reader:return reader.finish()
@@ -234,9 +244,9 @@ func _tokens(doc:Dictionary,validate_only=false)->bool:
 	_until=int(Time.get_unix_time_from_system())+int(lifetime)
 	return true
 
-func _renew(node,call_ctx:Dictionary={})->Dictionary:
+func _renew(node,call_ctx:Dictionary={},force:bool=false)->Dictionary:
 	if not allowed():return problem(403)
-	if _until>int(Time.get_unix_time_from_system())+30:return {}
+	if not force and _until>int(Time.get_unix_time_from_system())+30:return {}
 	if not _refresh:return problem(401)
 	_renew_waiters.append(call_ctx)
 	if _renewing:
@@ -307,8 +317,14 @@ func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary
 		return {"error":"Cancelled."}
 	if not result.has("error"):
 		var body=P.request(selected,system,query,effort,images)
+		var payload=ModelHTTP.json_body(body)
 		_next_call = call_ctx
-		result=await _send(node,P.RESOURCE+"/responses",ModelHTTP.json_body(body),_access)
+		result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+		if result.get("http_status")==401 and not _refresh.is_empty() and not Feedback._cancelled(node,call_ctx):
+			var renewed=await _renew(node,call_ctx,true)
+			if not renewed.has("error") and not Feedback._cancelled(node,call_ctx):
+				_next_call = call_ctx
+				result=await _send(node,P.RESOURCE+"/responses",payload,_access)
 	_active_asks = maxi(0, _active_asks - 1)
 	return result
 
@@ -325,8 +341,46 @@ func ask_tools(node,system:String,turns:Array,tools:Array,effort:="")->Dictionar
 		return {"error":"Cancelled."}
 	if not result.has("error"):
 		var body=P.request_tools(selected,system,turns,tools,effort)
+		var payload=ModelHTTP.json_body(body)
 		_next_call = call_ctx
-		result=await _send(node,P.RESOURCE+"/responses",ModelHTTP.json_body(body),_access)
+		result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+		if result.get("http_status")==401 and not _refresh.is_empty() and not Feedback._cancelled(node,call_ctx):
+			var renewed=await _renew(node,call_ctx,true)
+			if not renewed.has("error") and not Feedback._cancelled(node,call_ctx):
+				_next_call = call_ctx
+				result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+		if not result.has("error"):
+			for row in catalog:
+				if row is Dictionary and row.get("slug")==selected and int(row.get("context_limit",0))>0:
+					result.context_limit=int(row.context_limit)
+					break
+	_active_asks = maxi(0, _active_asks - 1)
+	return result
+
+func compact_tools(node,system:String,turns:Array)->Dictionary:
+	var call_ctx := _next_call
+	_next_call = {}
+	if not enabled or not allowed():return {"ok":false,"error":"Connect a ChatGPT plan in AI setup before compacting."}
+	if _account_busy:return {"ok":false,"error":"Wait for the active account operation."}
+	if not selected or not catalog.any(func(r):return r.slug==selected):return {"ok":false,"error":"Choose an available ChatGPT model in AI setup."}
+	_active_asks += 1
+	var result=await _renew(node,call_ctx)
+	if Feedback._cancelled(node,call_ctx):
+		_active_asks = maxi(0, _active_asks - 1)
+		return {"ok":false,"error":"Cancelled."}
+	if not result.has("error"):
+		var body=P.compact_request(selected,system,turns)
+		_next_call = call_ctx
+		var data=await _send(node,P.RESOURCE+"/responses/compact",ModelHTTP.json_body(body),_access)
+		if data.has("error"):
+			result = data.merged({"ok":false})
+		elif data.get("output") is Array and not data.output.is_empty():
+			result = {"ok":true,"provider":"openai","raw_items":data.output,"summary":"Compacted earlier conversation."}
+			if data.get("usage") is Dictionary: result.usage = data.usage
+		else:
+			result = {"ok":false,"error":"Compaction returned no output items."}
+	else:
+		result = result.merged({"ok":false})
 	_active_asks = maxi(0, _active_asks - 1)
 	return result
 

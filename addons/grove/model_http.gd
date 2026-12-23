@@ -3,9 +3,11 @@ extends RefCounted
 ## Provider requests. Keep HTTPRequest's result format for HTTP diagnostics.
 ## Only inference with a reader needs incremental access to the response body.
 
+const DEFAULT_STREAM_IDLE_MS := 600000 # 10 min idle limit (covers quiet max thinking, bounds silent hangs)
 var _cancelled=false
 var _inflight := []
 var _next_handle := {}
+var stream_idle_ms := DEFAULT_STREAM_IDLE_MS
 static var _json_ctrl_re: RegEx
 
 # RFC 8259 JSON body serializer for every provider request.
@@ -105,6 +107,8 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 	var failure := [HTTPRequest.RESULT_CONNECTION_ERROR,0]
 	if client.connect_to_host(host[0],port,tls)!=OK: return [HTTPRequest.RESULT_CANT_CONNECT]
 	var started := Time.get_ticks_msec()
+	var last_activity := started
+	var idle_ms := int(handle.get("idle_timeout_ms", stream_idle_ms))
 	var sent := false
 	var status := 0
 	var streaming := false
@@ -116,7 +120,13 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 		if handle.get("cancelled",false) or (_cancelled and handle.get("shared",false)):
 			client.close()
 			return failure
-		if timeout>0 and Time.get_ticks_msec()-started>=timeout*1000: return [HTTPRequest.RESULT_TIMEOUT,status]
+		var now := Time.get_ticks_msec()
+		if timeout>0 and now-started>=timeout*1000:
+			client.close()
+			return [HTTPRequest.RESULT_TIMEOUT,status]
+		if idle_ms>0 and now-last_activity>=idle_ms:
+			client.close()
+			return [HTTPRequest.RESULT_CONNECTION_ERROR,status]
 		if client.poll()!=OK:
 			match client.get_status():
 				HTTPClient.STATUS_CANT_RESOLVE: return [HTTPRequest.RESULT_CANT_RESOLVE]
@@ -126,10 +136,12 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 		if client.get_status()==HTTPClient.STATUS_CONNECTED and not sent:
 			if client.request(HTTPClient.METHOD_POST,"/"+parts[3],headers,payload)!=OK: return failure
 			sent = true
+			last_activity = Time.get_ticks_msec()
 		if not status and client.has_response():
 			status = client.get_response_code()
 			failure[1] = status
 			fields = client.get_response_headers()
+			last_activity = Time.get_ticks_msec()
 			streaming = status==200
 			# Older local servers can ignore stream=true and send a single JSON document.
 			for field in fields:
@@ -143,6 +155,7 @@ func _stream(node:Node, url:String, headers:PackedStringArray, payload:String, t
 		while client.get_status()==HTTPClient.STATUS_BODY and budget>0:
 			var chunk := client.read_response_body_chunk()
 			if chunk.is_empty(): break
+			last_activity = Time.get_ticks_msec()
 			received += chunk.size()
 			if limit>=0 and received>limit: return [HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED,status]
 			budget -= chunk.size()

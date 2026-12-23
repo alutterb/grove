@@ -98,7 +98,11 @@ function geminiSteps(turns) {
   let prevWasGemini = false
   for (const turn of turns) {
     if (!turn || typeof turn !== 'object') continue
-    if (turn.role === 'user') {
+    if (turn.role === 'compaction') {
+      const text = String(turn.text || '').trim()
+      if (text) steps.push({ type: 'model_output', content: [{ type: 'text', text }] })
+      prevWasGemini = false
+    } else if (turn.role === 'user') {
       const content = []
       const text = String(turn.text || '')
       if (text) content.push({ type: 'text', text })
@@ -146,7 +150,7 @@ function geminiSteps(turns) {
   return steps
 }
 
-function summarizeSteps(steps, incomplete = false) {
+function summarizeSteps(steps, incomplete = false, usage = undefined) {
   const messages = []
   const tool_calls = []
   for (const s of steps) {
@@ -158,7 +162,9 @@ function summarizeSteps(steps, incomplete = false) {
       tool_calls.push({ id: String(s.id || ''), name: String(s.name || ''), arguments: s.arguments && typeof s.arguments === 'object' ? s.arguments : {} })
     }
   }
-  return { provider: 'gemini', raw_items: steps, messages, tool_calls, incomplete }
+  const out = { provider: 'gemini', raw_items: steps, messages, tool_calls, incomplete }
+  if (usage) out.usage = usage
+  return out
 }
 
 // Native multi-turn tool-calling turn over Google's Interactions API.
@@ -182,14 +188,21 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
   const openSteps = new Map()
   const completedSteps = []
   let finalSteps = null
+  let usage = undefined
   let status = ''
   try {
     for await (const event of stream) {
       if (event.event_type === 'error') {
-        throw Object.assign(Error(event.error?.message || 'Gemini request failed.'), { code: event.error?.code })
+        throw Object.assign(Error(event.error?.message || 'Gemini request failed.'), { code: event.error?.code, status: event.error?.status || 400 })
       }
       if (event.event_type === 'interaction.completed') {
         status = event.interaction?.status || ''
+        const u = event.interaction?.usage
+        if (u && typeof u === 'object') {
+          const input_tokens = Number(u.total_input_tokens || u.initial_input_tokens || 0)
+          const output_tokens = Number(u.total_output_tokens || 0)
+          if (input_tokens > 0 || output_tokens > 0) usage = { input_tokens, output_tokens }
+        }
         if (Array.isArray(event.interaction?.steps) && event.interaction.steps.length >= completedSteps.length) {
           finalSteps = event.interaction.steps
         }
@@ -262,12 +275,12 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
     throw error
   }
   if (!status || status === 'incomplete') {
-    throw Object.assign(Error('Gemini left the reply incomplete.'), { retryable: true, turn: summarizeSteps(completedSteps, true) })
+    throw Object.assign(Error('Gemini left the reply incomplete.'), { retryable: true, turn: summarizeSteps(completedSteps, true, usage) })
   }
   if (status !== 'completed' && status !== 'requires_action') {
     throw Error('Gemini stopped before finishing.')
   }
-  return summarizeSteps(finalSteps || completedSteps, false)
+  return summarizeSteps(finalSteps || completedSteps, false, usage)
 }
 
 export function problem(error) {

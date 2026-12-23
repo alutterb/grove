@@ -8,6 +8,13 @@ import * as claude from './claude.mjs'
 import * as gemini from './gemini.mjs'
 
 const planUsedUp = /insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b/i
+const lengthExceeded = /context[_ ]length[_ ]exceeded|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window/i
+
+export function isContextTooLong(error) {
+  if (!error) return false
+  const info = [error.code, error.type, error.message, JSON.stringify(error.error || '')].join(' ')
+  return lengthExceeded.test(info)
+}
 
 // Single decision point for transient hosted provider errors vs terminal failures.
 export function isRetryable(error) {
@@ -68,7 +75,7 @@ function serve(models, providers = {}) {
         req.headers['x-grove-client'] !== 'editor')
       return fail(403, 'Use the local Grove editor.')
     // /api/models and /api/plan serve GGUF files; /api/claude/... and /api/gemini/... the hosted providers.
-    const [, name, action] = req.url.match(/^\/api\/(?:(claude|gemini)\/)?(models|plan)$/) || []
+    const [, name, action] = req.url.match(/^\/api\/(?:(claude|gemini)\/)?(models|plan|compact)$/) || []
     const provider = providers[name]
     if (!action || (name && !provider)) return fail(404, 'Unknown request.')
     if (req.method === 'GET' && action === 'models') {
@@ -76,7 +83,9 @@ function serve(models, providers = {}) {
       try { return send(200,{models:await provider.models()}) }
       catch (e) { return fail(502, provider.problem(e)) }
     }
-    if (req.method !== 'POST' || action !== 'plan') return fail(404, 'Unknown request.')
+    if (req.method !== 'POST' || (action !== 'plan' && action !== 'compact')) return fail(404, 'Unknown request.')
+    if (action === 'compact' && (!provider || typeof provider.compact !== 'function'))
+      return send(404, { error: 'Provider does not offer server-side compaction.', unsupported: true })
     if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''))
       return fail(415, 'Send JSON.')
     let data
@@ -87,8 +96,8 @@ function serve(models, providers = {}) {
       }
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch { return fail(400, 'Invalid JSON.') }
-    const {model, prompt, system, turns, tools} = data || {}
-    const isChat = Boolean(provider && Array.isArray(turns))
+    const {model, prompt, system, turns, tools, instructions} = data || {}
+    const isChat = Boolean(provider && (action === 'compact' || Array.isArray(turns)))
     if (!provider && !registry.has(model)) return fail(400, 'Unknown model. Use the filename of a loaded GGUF.')
     if (provider && (typeof model !== 'string' || !model.trim())) return fail(400, 'Choose a model.')
     if (typeof system !== 'string' || !system.trim() || (!provider && system.length > 8000))
@@ -126,6 +135,10 @@ function serve(models, providers = {}) {
     const onTextChunk = data.stream === true ? delta => { if (delta) write({delta}) } : undefined
     const onThinking = data.stream === true ? thinking => { if (thinking) write({thinking}) } : undefined
     try {
+      if (action === 'compact') {
+        const compacted = await provider.compact(model, turns, tools || [], signal, system, typeof instructions === 'string' ? instructions : '')
+        return send(200, { ok: true, ...compacted })
+      }
       if (isChat) {
         const turn = await provider.chat(model, turns, tools || [], signal, system, onTextChunk, onThinking, data.effort)
         send(200, {turn})
@@ -148,7 +161,10 @@ function serve(models, providers = {}) {
           return send(200, {error:'The provider connection dropped.', partial:'', retryable:true})
       }
       if (provider) {
+        const status = Number(e.status ?? e.statusCode ?? e.error?.code ?? 0)
         const payload = {error: provider.problem(e)}
+        if (status) payload.http_status = status
+        if (isContextTooLong(e)) payload.context_too_long = true
         if (isRetryable(e)) payload.retryable = true
         if (e.refused) payload.refused = true
         return send(502, payload)

@@ -12,16 +12,26 @@ const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Feedback = preload("res://addons/grove/model_feedback.gd")
+const ModelHTTP = preload("res://addons/grove/model_http.gd")
 
 const MAX_CONTEXT_CHARS := 400000
 const MAX_CONTEXT_IMAGES := 8
 const KEEP_RECENT_TURNS := 4
+const KEEP_RECENT_GROUPS := 3
+const DEFAULT_CONTEXT_TOKENS := 200000
+const COMPACT_TRIGGER_RATIO := 0.75
+const DEFAULT_RUN_TIMEOUT_S := 300
+const MAX_RUN_TIMEOUT_S := 1800
+const VERIFY_IMPORT_TIMEOUT_MS := 180000
+const VERIFY_BOOT_TIMEOUT_MS := 60000
+const MAX_UNKNOWN_RETRIES := 6
 const MAX_APPLY_TOTAL_BYTES := 256 * 1024 * 1024 # 256 MiB soft confirm cap per Apply
+const SUMMARY_PROMPT := "The conversation is nearing the context limit. Write a concise, factual working summary of everything completed and learned so far: the game plan, files created or changed, key decisions, visual and runtime findings, and exact next steps. Do not call any tools; reply with the summary text only."
 
 const TOOLS := [
 	{
 		"name": "run",
-		"description": "Run a program inside /work (argv array, no shell; use [\"bash\",\"-lc\",\"...\"] when you want a shell). Programs see only /work, get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set automatically for non-headless commands), and public internet when enabled. Full output is returned; long output is saved read-only under .grove_logs/.",
+		"description": "Run a program inside /work (argv array, no shell; use [\"bash\",\"-lc\",\"...\"] when you want a shell). Programs see only /work, get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set automatically for non-headless commands), and public internet when enabled. Full output is returned; long output is saved read-only under .grove_logs/. Optional timeout_s defaults to 300 s (raise for long builds or downloads).",
 		"parameters": {
 			"type": "object",
 			"properties": {
@@ -29,6 +39,10 @@ const TOOLS := [
 					"type": "array",
 					"items": {"type": "string"},
 					"description": "Executable and arguments, e.g. [\"godot\",\"--headless\",\"--import\"] or [\"python3\",\"build.py\"]."
+				},
+				"timeout_s": {
+					"type": "integer",
+					"description": "Optional time limit in seconds (default 300, max 1800)."
 				}
 			},
 			"required": ["argv"]
@@ -120,14 +134,15 @@ static func layout(project_dir: String) -> Dictionary:
 		"root": root, "game": root.path_join("game"), "godot_cache": root.path_join("godot_cache"),
 		"logs": root.path_join("logs"), "overlays": root.path_join("overlays"),
 		"history": root.path_join("history"), "chat": root.path_join("chat"),
-		"chat_ref": root.path_join("chat/ref"), "saves": root.path_join("saves"),
+		"chat_ref": root.path_join("chat/ref"), "chat_views": root.path_join("chat/views"),
+		"saves": root.path_join("saves"),
 		"downloads": root.path_join("downloads.json"), "revisions": root.path_join("revisions.json"),
 		"tools_py": OS.get_user_data_dir().path_join("grove-tools/py")
 	}
 
 static func init_project(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
-	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "chat_ref", "saves", "tools_py"]:
+	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "chat_ref", "chat_views", "saves", "tools_py"]:
 		if DirAccess.make_dir_recursive_absolute(dirs[key]) != OK:
 			return {"ok": false, "error": "Could not create project folder %s." % dirs[key]}
 	DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join(".godot"))
@@ -194,22 +209,70 @@ static func attach_reference_pictures(project_dir: String, host_paths: Array) ->
 		})
 	return {"ok": errors.is_empty(), "attached": attached, "errors": errors}
 
-static func load_chat(project_dir: String) -> Array:
+# Append-only JSONL conversation log (chat/thread.jsonl): no 16 MiB cap, O(1)
+# append, a full disk or crash loses at most a truncated last line, and an
+# existing unreadable file is NEVER treated as an empty conversation.
+static func load_chat_result(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
-	var r := BoxIO.read_plain_json(dirs.chat, "thread.json")
-	return r.data if (r.ok and r.data is Array) else []
+	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
+	var legacy_path: String = str(dirs.chat).path_join("thread.json")
+	if FileAccess.file_exists(jsonl_path) or BoxIO.is_symlink(jsonl_path):
+		if BoxIO.is_symlink(jsonl_path):
+			return {"ok": false, "error": "Refused symlink conversation file: thread.jsonl", "rows": []}
+		var f := FileAccess.open(jsonl_path, FileAccess.READ)
+		if f == null:
+			return {"ok": false, "error": "Could not read conversation file chat/thread.jsonl.", "rows": []}
+		var file_len := f.get_length()
+		var rows := []
+		var bad_lines := 0
+		while not f.eof_reached():
+			var ln := f.get_line().strip_edges()
+			if ln.is_empty(): continue
+			var j := JSON.new()
+			if j.parse(ln) == OK and j.data is Dictionary:
+				rows.append(j.data)
+			else:
+				bad_lines += 1
+		f.close()
+		if file_len > 0 and rows.is_empty() and bad_lines > 0:
+			return {"ok": false, "error": "Conversation file chat/thread.jsonl is corrupted or unreadable.", "rows": []}
+		return {"ok": true, "rows": rows, "dropped_bad_lines": bad_lines}
+	if FileAccess.file_exists(legacy_path) or BoxIO.is_symlink(legacy_path):
+		var r := BoxIO.read_plain_json(dirs.chat, "thread.json")
+		if not r.ok or not r.data is Array:
+			return {"ok": false, "error": str(r.get("error", "Could not read legacy chat/thread.json.")), "rows": []}
+		return {"ok": true, "rows": r.data, "legacy": true}
+	return {"ok": true, "rows": []}
 
-static func save_chat(project_dir: String, rows: Array) -> void:
+static func load_chat(project_dir: String) -> Array:
+	var r := load_chat_result(project_dir)
+	return r.rows if r.get("ok", false) else []
+
+static func save_chat(project_dir: String, rows: Array) -> Dictionary:
 	var dirs := layout(project_dir)
 	DirAccess.make_dir_recursive_absolute(dirs.chat)
-	BoxIO.write_host_file_safe(str(dirs.chat).path_join("thread.json"), (JSON.stringify(rows, "  ") + "\n").to_utf8_buffer())
+	var lines := PackedStringArray()
+	for row in rows:
+		if row is Dictionary:
+			lines.append(ModelHTTP.json_body(row))
+	var payload := ("\n".join(lines) + ("\n" if not lines.is_empty() else "")).to_utf8_buffer()
+	return BoxIO.write_host_file_safe(str(dirs.chat).path_join("thread.jsonl"), payload)
 
-static func append_chat(project_dir: String, entry: Dictionary) -> void:
-	var rows := load_chat(project_dir)
+static func append_chat(project_dir: String, entry: Dictionary) -> Dictionary:
+	var dirs := layout(project_dir)
+	DirAccess.make_dir_recursive_absolute(dirs.chat)
+	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
+	var legacy_path: String = str(dirs.chat).path_join("thread.json")
+	if not FileAccess.file_exists(jsonl_path) and (FileAccess.file_exists(legacy_path) or BoxIO.is_symlink(legacy_path)):
+		var cur := load_chat_result(project_dir)
+		if not cur.get("ok", false): return cur
+		if not cur.rows.is_empty():
+			var mig := save_chat(project_dir, cur.rows)
+			if not mig.get("ok", false): return mig
 	var clean := entry.duplicate(true)
 	clean.at = Time.get_datetime_string_from_system(true, true) + "Z"
-	rows.append(clean)
-	save_chat(project_dir, rows)
+	var line_bytes := (ModelHTTP.json_body(clean) + "\n").to_utf8_buffer()
+	return BoxIO.append_host_line_safe(jsonl_path, line_bytes)
 
 static func _workspace_snapshot(idx: Dictionary, selected_item: String) -> String:
 	var parts := PackedStringArray(["Project files (%d): %s" % [idx.files.size(), ", ".join(idx.files.slice(0, 120))]])
@@ -243,7 +306,7 @@ static func _load_image_from_overlay(dirs: Dictionary, upper_dir: String, rel: S
 		if BoxIO.is_regular_non_symlink(str(chk.abs)):
 			var vr := BoxIO.read_verified_image(root_dir, clean)
 			if not vr.ok: return vr
-			return {"ok": true, "root": root_dir, "rel": vr.rel, "abs": vr.abs, "width": vr.width, "height": vr.height, "image": {"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": "Image from /work: " + vr.rel}}
+			return {"ok": true, "root": root_dir, "rel": vr.rel, "abs": vr.abs, "bytes": vr.bytes, "width": vr.width, "height": vr.height, "image": {"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": "Image from /work: " + vr.rel}}
 	return {"ok": false, "error": "Picture not found or not a regular image in /work: %s" % clean}
 
 static func _write_work_file(upper_dir: String, rel: String, content: String) -> Dictionary:
@@ -253,7 +316,7 @@ static func _write_work_file(upper_dir: String, rel: String, content: String) ->
 		return {"ok": false, "error": "Skipped %s: Grove manages %s/." % [clean, top]}
 	return BoxIO.write_regular_text(upper_dir, clean, content)
 
-static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, raw_cmd: Array, state: Dictionary, ctx: Dictionary) -> Dictionary:
+static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, raw_cmd: Array, state: Dictionary, ctx: Dictionary, timeout_ms: int = -1) -> Dictionary:
 	if raw_cmd.is_empty(): return {"ok": false, "exit_code": -1, "error": "Empty argv.", "output": ""}
 	state.cmd_seq = int(state.cmd_seq) + 1
 	var argv := []
@@ -267,6 +330,7 @@ static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, 
 		if _is_cancelled(ctx.cancelled):
 			return {"ok": false, "exit_code": -1, "cancelled": true, "error": "Stopped by user.", "output": ""}
 	var log_name := "cmd_%03d.log" % int(state.cmd_seq)
+	var eff_timeout := timeout_ms if timeout_ms > 0 else int(ctx.get("default_run_timeout_ms", DEFAULT_RUN_TIMEOUT_S * 1000))
 	if ctx.notify.is_valid(): ctx.notify.call("Running %s..." % " ".join(argv.slice(0, 4)))
 	var rr := await Sandbox.run_command(host, {
 		"argv": argv, "base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
@@ -274,7 +338,7 @@ static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, 
 		"wayland_socket": wsock, "gpu": not wsock.is_empty(),
 		"internet": ctx.want_internet, "pasta_bin": ctx.pasta_bin, "nft_bin": ctx.nft_bin,
 		"log_path": str(ctx.logs_dir).path_join(log_name), "log_rel": ".grove_logs/" + log_name,
-		"cancelled": ctx.cancelled, "bwrap_bin": ctx.bwrap_bin
+		"timeout_ms": eff_timeout, "cancelled": ctx.cancelled, "bwrap_bin": ctx.bwrap_bin
 	})
 	if not rr.get("cancelled", false):
 		Fetch.record_command_if_download(dirs.downloads, argv, int(rr.exit_code))
@@ -283,6 +347,16 @@ static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, 
 static func is_retryable_reply(reply: Dictionary) -> bool:
 	if not reply is Dictionary or not reply.has("error"): return false
 	return Store.is_retryable(reply) or reply.get("retryable") == true or reply.has("partial") or reply.get("incomplete") == true
+
+# Only a refused sign-in, a used-up plan, an explicit refusal, or missing local setup ends a build.
+static func _is_fatal_stop(reply: Dictionary) -> bool:
+	if not reply is Dictionary or not reply.has("error"): return false
+	if is_retryable_reply(reply): return false
+	if bool(reply.get("refused", false)): return true
+	var status := int(reply.get("http_status", 0))
+	if status in [401, 403, 429]: return true
+	var msg := str(reply.get("error", "")).to_lower()
+	return ("sign in" in msg or "connect a chatgpt plan" in msg or "api key" in msg or "usage limit" in msg or "credit balance" in msg or "insufficient_quota" in msg or "declined" in msg or "bubblewrap" in msg)
 
 static func _wait_for_retry(host: Node, seconds: int, reason: String, cancelled: Callable, notify: Callable, wait_fn: Callable = Callable()) -> bool:
 	if _is_cancelled(cancelled): return false
@@ -318,12 +392,19 @@ static func _finish_early(project_dir: String, dirs: Dictionary, overlay: Dictio
 		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count
 	}
 
-# Build provider-ready turns from thread.json: keeps native assistant raw_items
-# (reasoning/signatures + tool calls) UNCHANGED, keeps reference pictures on
-# user turns always, and attaches up to MAX_CONTEXT_IMAGES newest tool images.
+# Build provider-ready turns from thread.json: starts at the latest compaction
+# row if present, keeps native assistant raw_items (reasoning/signatures + tool
+# calls) UNCHANGED, keeps reference pictures on user turns always, and attaches
+# up to MAX_CONTEXT_IMAGES newest tool images.
 static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) -> Array:
+	var start_idx := 0
+	for i in rows.size():
+		if rows[i] is Dictionary and str(rows[i].get("role", "")) == "compaction":
+			start_idx = i
+	var active_rows: Array = rows.slice(start_idx) if start_idx > 0 else rows
+
 	var total_work_imgs := 0
-	for row in rows:
+	for row in active_rows:
 		if not row is Dictionary or str(row.get("role", "")) != "tool_results": continue
 		for res in row.get("results", []):
 			if not res is Dictionary: continue
@@ -335,11 +416,15 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 
 	var turns := []
 	var used_fallback := false
-	for row in rows:
+	for row in active_rows:
 		if not row is Dictionary: continue
 		var role := str(row.get("role", ""))
 		if role == "status": continue
-		if role == "user":
+		if role == "compaction":
+			var c := {"role": "compaction", "provider": str(row.get("provider", "")), "text": str(row.get("text", ""))}
+			if row.get("raw_items") is Array and not row.raw_items.is_empty(): c.raw_items = row.raw_items
+			turns.append(c)
+		elif role == "user":
 			var imgs := []
 			var seen := {}
 			for ref in row.get("image_refs", []):
@@ -382,6 +467,186 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 			var txt := str(row.get("text", "")).strip_edges()
 			if not txt.is_empty(): turns.append({"role": "user", "text": "Previous work result:\n" + txt})
 	return turns
+
+static func _is_context_too_long(reply: Dictionary) -> bool:
+	if bool(reply.get("context_too_long", false)): return true
+	var info := "%s %s %s" % [str(reply.get("code", "")), str(reply.get("detail", "")), str(reply.get("error", ""))]
+	return RegEx.create_from_string("(?i)context[_ ]length[_ ]exceeded|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window").search(info) != null
+
+static func _default_context_limit(provider: String) -> int:
+	if provider == "gemini": return 1000000
+	return DEFAULT_CONTEXT_TOKENS
+
+# Split thread.json into older vs recent turns along atomic turn boundaries so
+# compaction NEVER cuts between an assistant tool call and its tool_results.
+static func _split_for_compaction(rows: Array, keep_recent: int = KEEP_RECENT_GROUPS) -> Dictionary:
+	var orig_text := ""
+	var orig_display := ""
+	var orig_refs := []
+	var seen_refs := {}
+	var work := []
+	for row in rows:
+		if not row is Dictionary: continue
+		var role := str(row.get("role", ""))
+		if role == "status": continue
+		if orig_text.is_empty():
+			if not str(row.get("orig_text", "")).is_empty():
+				orig_text = str(row.orig_text)
+				orig_display = str(row.get("orig_display", orig_text))
+			elif role == "user":
+				orig_text = str(row.get("display_text", row.get("text", "")))
+				orig_display = orig_text
+		for ref in row.get("image_refs", []):
+			if ref is Dictionary and str(ref.get("kind", "")) == "reference" and ref.has("root") and ref.has("rel"):
+				var rk := str(ref.root) + "::" + str(ref.rel)
+				if not seen_refs.has(rk):
+					seen_refs[rk] = true
+					orig_refs.append(ref)
+		work.append(row)
+
+	var groups := []
+	var i := 0
+	while i < work.size():
+		var cur: Dictionary = work[i]
+		if str(cur.get("role", "")) == "assistant" and i + 1 < work.size() and str(work[i + 1].get("role", "")) == "tool_results":
+			groups.append([cur, work[i + 1]])
+			i += 2
+		else:
+			groups.append([cur])
+			i += 1
+	if groups.size() <= 1:
+		return {"can_compact": false}
+	var keep_g := clampi(keep_recent, 1, groups.size() - 1)
+	var split_g := groups.size() - keep_g
+	var older := []
+	var has_history := false
+	for gi in split_g:
+		for r in groups[gi]:
+			older.append(r)
+			if str(r.get("role", "")) in ["assistant", "compaction", "tool_results"]:
+				has_history = true
+	if not has_history:
+		return {"can_compact": false}
+	var recent := []
+	for gi in range(split_g, groups.size()):
+		for r in groups[gi]:
+			recent.append(r)
+	return {
+		"can_compact": true, "older": older, "recent": recent,
+		"orig_text": orig_text, "orig_display": orig_display, "orig_refs": orig_refs
+	}
+
+static func _compact_native_chat(project_dir: String, caller: Callable, compact_fn: Callable, sys_prompt: String, ctx: Dictionary, keep_recent: int = KEEP_RECENT_GROUPS) -> bool:
+	var rows := load_chat(project_dir)
+	var split := _split_for_compaction(rows, keep_recent)
+	if not bool(split.get("can_compact", false)): return false
+	if ctx.notify.is_valid(): ctx.notify.call("Compacting earlier conversation steps...")
+	var older_wire := _build_wire_turns(split.older)
+	if older_wire.is_empty(): return false
+	var cur_idx := Index.index_project(ctx.dirs.game, ctx.overlay.upper)
+	var orig_text: String = str(split.orig_text)
+	var orig_display: String = str(split.orig_display)
+	var orig_user_row := {
+		"role": "user", "orig_prompt": true, "item": ctx.selected_item,
+		"orig_text": orig_text, "orig_display": orig_display,
+		"text": orig_text + "\n\nCurrent workspace state:\n" + _workspace_snapshot(cur_idx, ctx.selected_item),
+		"display_text": orig_display, "image_refs": split.orig_refs,
+		"at": Time.get_datetime_string_from_system(true, true) + "Z"
+	}
+
+	# 1) Try provider-native compaction first (OpenAI /responses/compact or Claude compact-2026-09-04).
+	if compact_fn.is_valid():
+		var cr: Dictionary = await compact_fn.call(sys_prompt, older_wire, TOOLS)
+		if _is_cancelled(ctx.cancelled): return false
+		if cr.get("ok", false) and cr.get("raw_items") is Array and not cr.raw_items.is_empty():
+			var c_row := {
+				"role": "compaction", "summary": true,
+				"provider": str(cr.get("provider", "")),
+				"raw_items": cr.raw_items,
+				"text": str(cr.get("summary", "Compacted earlier conversation.")),
+				"display_text": "Compacted %d earlier conversation entries." % split.older.size(),
+				"orig_text": orig_text, "orig_display": orig_display,
+				"image_refs": split.orig_refs,
+				"at": Time.get_datetime_string_from_system(true, true) + "Z"
+			}
+			var compacted := [c_row, orig_user_row]
+			compacted.append_array(split.recent)
+			save_chat(project_dir, compacted)
+			if ctx.on_chat.is_valid(): ctx.on_chat.call()
+			return true
+
+	# 2) Fallback: ask the model itself to write a working summary and continue
+	# with original prompt + reference pictures + summary + newest complete steps.
+	var sum_wire := older_wire.duplicate()
+	sum_wire.append({"role": "user", "text": SUMMARY_PROMPT})
+	var sum_reply: Dictionary = await caller.call(sys_prompt, sum_wire, [])
+	if _is_cancelled(ctx.cancelled): return false
+	if sum_reply.has("error") and _is_context_too_long(sum_reply) and split.older.size() > 2:
+		# Older slice itself exceeded context window: summarize its newer half along an atomic boundary.
+		var half_split := _split_for_compaction(split.older, maxi(1, int(split.older.size() / 4)))
+		var sub_older: Array = half_split.recent if bool(half_split.get("can_compact", false)) else split.older.slice(int(split.older.size() / 2))
+		while not sub_older.is_empty() and str(sub_older[0].get("role", "")) == "tool_results":
+			sub_older.pop_front()
+		if not sub_older.is_empty():
+			var retry_wire := _build_wire_turns(sub_older)
+			retry_wire.append({"role": "user", "text": SUMMARY_PROMPT})
+			sum_reply = await caller.call(sys_prompt, retry_wire, [])
+			if _is_cancelled(ctx.cancelled): return false
+	if sum_reply.has("error"): return false
+	var sum_text := _visible_reply_text(sum_reply)
+	if sum_text.is_empty(): return false
+	var compacted := [
+		orig_user_row,
+		{
+			"role": "assistant", "summary": true, "provider": "",
+			"text": sum_text, "display_text": sum_text,
+			"at": Time.get_datetime_string_from_system(true, true) + "Z"
+		}
+	]
+	if not split.recent.is_empty() and str(split.recent[0].get("role", "")) == "assistant":
+		compacted.append({
+			"role": "user", "text": "Continue from your summary and recent steps below.",
+			"display_text": "", "at": Time.get_datetime_string_from_system(true, true) + "Z"
+		})
+	compacted.append_array(split.recent)
+	save_chat(project_dir, compacted)
+	if ctx.on_chat.is_valid(): ctx.on_chat.call()
+	return true
+
+# Replace the newest tool_results payload in thread.json after an HTTP 400 so
+# the conversation is never poisoned, tell the model what was refused, and let
+# the loop try once before giving up.
+static func _replace_newest_tool_result_on_400(project_dir: String, why: String) -> bool:
+	var rows := load_chat(project_dir)
+	var target_idx := -1
+	for i in range(rows.size() - 1, -1, -1):
+		if not rows[i] is Dictionary: continue
+		var role := str(rows[i].get("role", ""))
+		if role == "status": continue
+		if role == "tool_results":
+			target_idx = i
+		break
+	if target_idx < 0 or bool(rows[target_idx].get("_replaced_400", false)):
+		return false
+	var log_re := RegEx.create_from_string("\\.grove_logs/[A-Za-z0-9._-]+")
+	var row: Dictionary = rows[target_idx]
+	var new_results := []
+	for res in row.get("results", []):
+		if not res is Dictionary: continue
+		var orig_out := str(res.get("output", ""))
+		var lm := log_re.search(orig_out)
+		var file_hint := (" (" + lm.get_string() + ")") if lm != null else ""
+		new_results.append({
+			"call_id": str(res.get("call_id", "")),
+			"name": str(res.get("name", "")),
+			"is_error": true,
+			"output": "Output could not be sent, see file%s. The provider refused the request (HTTP 400: %s). Adjust your input and continue." % [file_hint, why]
+		})
+	row.results = new_results
+	row._replaced_400 = true
+	rows[target_idx] = row
+	save_chat(project_dir, rows)
+	return true
 
 static func _visible_reply_text(reply: Dictionary) -> String:
 	var parts := PackedStringArray()
@@ -661,7 +926,11 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var ensure_display := func() -> String:
 		if _is_cancelled(cancelled): return ""
 		var cur: Dictionary = disp_box["active"]
-		if not cur.is_empty() and cur.get("ok", false): return str(cur.wayland_socket)
+		if not cur.is_empty() and Sandbox.is_display_alive(cur):
+			return str(cur.wayland_socket)
+		if not cur.is_empty():
+			Sandbox.stop_private_display(cur)
+			disp_box["active"] = {}
 		var started := await Sandbox.start_private_display(host, 0, cancelled)
 		if _is_cancelled(cancelled):
 			if not started.is_empty(): Sandbox.stop_private_display(started)
@@ -679,9 +948,13 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		"cancelled": cancelled, "notify": notify, "on_chat": on_chat, "wait_fn": wait_fn,
 		"ensure_display": ensure_display, "stop_display": stop_display,
 		"max_ctx": int(opts.get("max_context_chars", MAX_CONTEXT_CHARS)),
+		"default_run_timeout_ms": int(opts.get("default_run_timeout_ms", DEFAULT_RUN_TIMEOUT_S * 1000)),
+		"verify_import_timeout_ms": int(opts.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
+		"verify_boot_timeout_ms": int(opts.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
 		"skip_auto_check": bool(opts.get("skip_auto_check", false))
 	}
 	var native_tools := ask_tools_fn.is_valid()
+	var compact_fn: Callable = opts.get("compact_tools", Callable())
 	var caller: Callable = ask_tools_fn if native_tools else _make_text_adapter(project_dir, ask_fn, ctx)
 	var shown_for_user := []
 	var runtime_items := []
@@ -689,7 +962,16 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var asked_user := false
 	var step_count := 0
 	var retry_streak := 0
-	var cmd_state := {"cmd_seq": 0, "ensure_display": ensure_display}
+	var unknown_err_streak := 0
+	var length_compact_streak := 0
+	var last_input_tokens := 0
+	var forced_token_limit := int(opts.get("max_context_tokens", 0))
+	var provider_token_limit := 0
+	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display}
+
+	var chat_chk := load_chat_result(project_dir)
+	if not chat_chk.get("ok", false):
+		return {"ok": false, "error": str(chat_chk.get("error", "Could not read conversation history."))}
 
 	if notify.is_valid(): notify.call("Inspecting workspace...")
 	var init_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin})
@@ -698,10 +980,13 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 	var user_display := user_text + (("\n" + "\n".join(extra_notes)) if not extra_notes.is_empty() else "")
 	var user_body := (user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item)) if native_tools else user_display
-	append_chat(project_dir, {
-		"role": "user", "text": user_body, "display_text": user_display,
+	var ap_u := append_chat(project_dir, {
+		"role": "user", "orig_text": user_display, "orig_display": user_display,
+		"text": user_body, "display_text": user_display,
 		"item": selected_item, "image_refs": initial_img_refs
 	})
+	if not ap_u.get("ok", false):
+		return {"ok": false, "error": str(ap_u.get("error", "Could not write conversation history."))}
 	if on_chat.is_valid(): on_chat.call()
 	var sys_prompt := TOOLS_SYSTEM_TEMPLATE % [tools_summary, internet_note]
 
@@ -709,6 +994,14 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if _is_cancelled(cancelled):
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
+		if native_tools and last_input_tokens > 0:
+			var eff_limit := forced_token_limit if forced_token_limit > 0 else (provider_token_limit if provider_token_limit > 0 else DEFAULT_CONTEXT_TOKENS)
+			if eff_limit > 0 and last_input_tokens >= int(float(eff_limit) * COMPACT_TRIGGER_RATIO):
+				if await _compact_native_chat(project_dir, caller, compact_fn, sys_prompt, ctx, KEEP_RECENT_GROUPS):
+					last_input_tokens = 0
+				if _is_cancelled(cancelled):
+					stop_display.call()
+					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		step_count += 1
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
 		var wire_turns := _build_wire_turns(load_chat(project_dir), initial_extra_images)
@@ -719,9 +1012,32 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 		if reply.has("error"):
 			var err_text := str(reply.error).strip_edges()
-			if not is_retryable_reply(reply):
+			var why_detail := str(reply.get("detail", err_text)).strip_edges()
+			if native_tools and _is_context_too_long(reply) and length_compact_streak < 2:
+				length_compact_streak += 1
+				var keep_g := KEEP_RECENT_GROUPS if length_compact_streak == 1 else 1
+				if await _compact_native_chat(project_dir, caller, compact_fn, sys_prompt, ctx, keep_g):
+					last_input_tokens = 0
+					var c_note := "Conversation reached the model context limit; compacted earlier steps and continuing."
+					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": c_note, "display_text": c_note})
+					if on_chat.is_valid(): on_chat.call()
+					continue
+			if int(reply.get("http_status", 0)) == 400 or _is_context_too_long(reply):
+				if _replace_newest_tool_result_on_400(project_dir, why_detail):
+					var r400_note := "Provider refused the request (HTTP 400: %s). Replaced the newest tool output with a short note (see file) and retrying once." % why_detail
+					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": r400_note, "display_text": r400_note})
+					if on_chat.is_valid(): on_chat.call()
+					continue
 				stop_display.call()
 				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, false, err_text)
+			if _is_fatal_stop(reply):
+				stop_display.call()
+				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, false, err_text)
+			if not is_retryable_reply(reply):
+				unknown_err_streak += 1
+				if unknown_err_streak > MAX_UNKNOWN_RETRIES:
+					stop_display.call()
+					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, false, err_text)
 			# Keep every finished item (reasoning, text, finished tool calls) from a cut reply.
 			var kept_items: Array = reply.get("raw_items", []) if reply.get("raw_items") is Array else []
 			var kept_calls: Array = reply.get("tool_calls", []) if reply.get("tool_calls") is Array else []
@@ -760,6 +1076,15 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			continue
 
 		retry_streak = 0
+		unknown_err_streak = 0
+		length_compact_streak = 0
+		var usage: Dictionary = reply.get("usage", {}) if reply.get("usage") is Dictionary else {}
+		if int(usage.get("input_tokens", 0)) > 0:
+			last_input_tokens = int(usage.get("input_tokens", 0))
+		if int(reply.get("context_limit", 0)) > 0:
+			provider_token_limit = int(reply.get("context_limit", 0))
+		elif provider_token_limit == 0 and not str(reply.get("provider", "")).is_empty():
+			provider_token_limit = _default_context_limit(str(reply.get("provider", "")))
 		var raw_items: Array = reply.get("raw_items", []) if reply.get("raw_items") is Array else []
 		var tool_calls: Array = reply.get("tool_calls", []) if reply.get("tool_calls") is Array else []
 		var vis_txt := _visible_reply_text(reply)
@@ -822,7 +1147,11 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if not raw_argv is Array or raw_argv.is_empty():
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "run requires a non-empty argv array."})
 				continue
-			var rr := await _run_sandbox_cmd(host, dirs, overlay, raw_argv, cmd_state, ctx)
+			var req_t := args.get("timeout_s")
+			var run_timeout_ms := -1
+			if typeof(req_t) in [TYPE_INT, TYPE_FLOAT] and int(req_t) > 0:
+				run_timeout_ms = clampi(int(req_t), 1, MAX_RUN_TIMEOUT_S) * 1000
+			var rr := await _run_sandbox_cmd(host, dirs, overlay, raw_argv, cmd_state, ctx, run_timeout_ms)
 			if rr.get("cancelled", false) or _is_cancelled(cancelled):
 				return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
 			var hdr := "$ %s -> exit %d%s" % [" ".join(raw_argv), int(rr.exit_code), (" (" + str(rr.error) + ")") if not rr.ok else ""]
@@ -844,8 +1173,24 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			for rel in paths:
 				var im := _load_image_from_overlay(dirs, overlay.upper, str(rel))
 				if im.ok:
-					img_refs.append({"root": str(im.root), "rel": str(im.rel), "label": str(im.image.label)})
-					shown_for_user.append({"path": str(im.abs), "label": str(im.image.label)})
+					var ref_root := str(im.root)
+					var ref_rel := str(im.rel)
+					var ref_abs := str(im.abs)
+					# Snapshot viewed /work pictures into chat/views/ so later edits or
+					# deletions never mutate what the model saw at this step.
+					if ref_root != str(dirs.chat_ref) and im.get("bytes") is PackedByteArray and not im.bytes.is_empty():
+						cmd_state.view_seq = int(cmd_state.get("view_seq", 0)) + 1
+						var ext := ref_rel.get_extension().to_lower()
+						var stem := Index.slugify(ref_rel.get_file().get_basename()).left(32)
+						var snap_name := "v_%d_%04d_%s.%s" % [Time.get_unix_time_from_system(), int(cmd_state.view_seq), stem, ext]
+						DirAccess.make_dir_recursive_absolute(dirs.chat_views)
+						var sw := BoxIO.write_regular_bytes(dirs.chat_views, snap_name, im.bytes)
+						if sw.ok:
+							ref_root = str(dirs.chat_views)
+							ref_rel = str(sw.rel)
+							ref_abs = str(sw.abs)
+					img_refs.append({"root": ref_root, "rel": ref_rel, "label": str(im.image.label)})
+					shown_for_user.append({"path": ref_abs, "label": str(im.image.label)})
 					lines.append("Loaded %s (%dx%d)." % [str(im.rel), int(im.width), int(im.height)])
 				else:
 					any_err = true
@@ -864,7 +1209,10 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 				finished = true; end_msg = str(args.get("summary", "")).strip_edges()
 				continue
 			if ctx.notify.is_valid(): ctx.notify.call("Importing and starting project in sandbox...")
-			var chk := await verify_project(host, project_dir, overlay, cancelled)
+			var chk := await verify_project(host, project_dir, overlay, cancelled, {
+				"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
+				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS))
+			})
 			if chk.get("cancelled", false) or _is_cancelled(cancelled):
 				return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
 			if chk.get("runtime_items") is Array and not chk.runtime_items.is_empty():
@@ -895,8 +1243,9 @@ static func sync_game_imports(host: Node, project_dir: String, cancelled: Callab
 		"godot_cache_rw": true, "tools_py_dir": dirs.tools_py, "cancelled": cancelled
 	})
 
-# Run godot --headless --import + boot check inside bwrap.
-static func verify_project(host: Node, project_dir: String, overlay: Dictionary, cancelled: Callable = Callable()) -> Dictionary:
+# Run godot --headless --import + boot check inside bwrap (with generous timeouts
+# so a game that hangs in _ready() returns an error to the model instead of hanging).
+static func verify_project(host: Node, project_dir: String, overlay: Dictionary, cancelled: Callable = Callable(), vopts: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
 	var idx := Index.index_project(dirs.game, overlay.upper)
 	var errors := []
@@ -905,19 +1254,21 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	if not FileAccess.file_exists(str(overlay.upper).path_join("project.godot")) and not FileAccess.file_exists(str(dirs.game).path_join("project.godot")):
 		return {"ok": false, "errors": ["Missing project.godot."], "missing": idx.missing, "runtime_items": []}
 	var logs_dir: String = str(overlay.get("logs", str(overlay.dir).path_join("logs")))
+	var imp_timeout := int(vopts.get("import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS))
+	var boot_timeout := int(vopts.get("boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS))
 	var imp := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--import"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "timeout_ms": imp_timeout, "cancelled": cancelled
 	})
 	if imp.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	if not imp.ok:
-		errors.append("Godot import failed (exit %d):\n%s" % [imp.exit_code, imp.output.right(4000)])
+		errors.append("Godot import failed (exit %d%s):\n%s" % [imp.exit_code, (", " + str(imp.error)) if not str(imp.get("error", "")).is_empty() else "", imp.output.right(4000)])
 	var boot := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/check_project.gd"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "timeout_ms": boot_timeout, "cancelled": cancelled
 	})
 	if boot.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
@@ -930,7 +1281,7 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 				if not parsed.get("ok", false): errors.append(str(parsed.get("error", "Boot check failed.")))
 				rt = parsed.get("runtime_items", [])
 	if not boot.ok or check_re.search(boot.output) != null:
-		errors.append("Project boot errors (exit %d):\n%s" % [boot.exit_code, boot.output.right(4000)])
+		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", boot.output.right(4000)])
 	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt}
 
 # Split overlay changes into Selected item files vs Other changed files,
