@@ -51,7 +51,7 @@ var preview_file := ""
 var preview_images := [] # Array[Dictionary] {rel, root, label}
 var preview_audio_files := [] # Array[Dictionary] {rel, root, name}
 
-var last_good_view := {} # {step, texture, items, camera, label, highlight_id, target_items, target_scenes, scene, model_file, snapshot_dir}
+var last_good_view := {} # {step, texture, items, camera, label, highlight_id, target_items, target_scenes, target_script, scene, model_file, snapshot_dir}
 var last_view_result := {} # Compatible with FreeBoard.last_view for click picking / Send view
 var latest_focus := {}
 var view_yaw := 24.0
@@ -1054,7 +1054,7 @@ func request_manual_orbit(yaw: float, pitch: float, dist: float, target: String 
 		"target_id": orbit_target,
 		"target_items": last_good_view.get("target_items", []) if target.is_empty() else [],
 		"target_scenes": last_good_view.get("target_scenes", []) if target.is_empty() else [],
-		"target_script": "",
+		"target_script": str(last_good_view.get("target_script", "")) if target.is_empty() else "",
 		"target_pos": orbit_pos,
 		"yaw": yaw,
 		"pitch": pitch,
@@ -1247,6 +1247,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"highlight_id": str(job.get("target_id", "")),
 		"target_items": job.get("target_items", []),
 		"target_scenes": job.get("target_scenes", []),
+		"target_script": str(job.get("target_script", "")),
 		"scene": str(job.get("scene", "")),
 		"model_file": str(job.get("model_file", "")),
 		"snapshot_dir": snap_dir

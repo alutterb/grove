@@ -290,10 +290,10 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	var palm := "[gd_scene format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\nsize = Vector3(1, %s, 1)\n[node name=\"Palm\" type=\"Node3D\"]\n[node name=\"Trunk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 2, 0)\nmesh = SubResource(\"1\")\n[node name=\"Leaves\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 4, 0)\nmesh = SubResource(\"1\")\n"
 	var with_palm := main_tscn.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/palm/palm.tscn\" id=\"9\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Palm\" parent=\".\" instance=ExtResource(\"9\")]\nposition = Vector3(-12, 0, 6)\n"
 	BoxIO.write_regular_text(fb.overlay.upper, "items/palm/palm.tscn", palm % "2")
-	_edit(fb, proj, 10, "scenes/main.tscn", with_palm)
+	_edit(fb, proj, 9, "scenes/main.tscn", with_palm)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · Palm" or w.current_label == "Added · Palm", "New untagged item is named, not its inner part (got %s)" % w.current_label)
-	_edit(fb, proj, 11, "items/palm/palm.tscn", palm % "3")
+	_edit(fb, proj, 10, "items/palm/palm.tscn", palm % "3")
 	_check(w.latest_focus.target_pos == [-12.0, 0.0, 6.0], "Target position is the placed item's (got %s)" % str(w.latest_focus.target_pos))
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · Palm" and _look(fb).distance_to(Vector3(-12, 3, 6)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item scene focuses and highlights that item (got %s at %s)" % [w.current_label, _look(fb)])
@@ -303,9 +303,9 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	var village := "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"res://items/hut/hut.tscn\" id=\"1\"]\n[sub_resource type=\"BoxMesh\" id=\"2\"]\n[node name=\"Village\" type=\"Node3D\"]\n[node name=\"Hut\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector3(5, 0, 0)\n[node name=\"Well\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(-5, 0.5, 0)\nmesh = SubResource(\"2\")\n"
 	BoxIO.write_regular_text(fb.overlay.upper, "items/hut/hut.tscn", hut % "2")
 	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village)
-	_edit(fb, proj, 12, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/village/village.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Village\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(14, 0, -14)\n")
+	_edit(fb, proj, 11, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/village/village.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Village\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(14, 0, -14)\n")
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 13, "items/hut/hut.tscn", hut % "2.5")
+	_edit(fb, proj, 12, "items/hut/hut.tscn", hut % "2.5")
 	await _wait_watch_idle(fb)
 	var hut_at := Vector3(19, 1, -14)
 	_check(w.current_label == "Editing · Hut" and _look(fb).distance_to(hut_at) < 1.0 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item nested in another item's scene focuses and highlights it (got %s at %s)" % [w.current_label, _look(fb)])
@@ -314,13 +314,31 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	_check(_look(fb).distance_to(hut_at) < 1.0 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Turning the view keeps the nested item in focus (got %s)" % _look(fb))
 	w.resume_following()
 	await _wait_watch_idle(fb)
-	# A nested part with no scene of its own falls back to the placed item that contains it.
-	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village.replace("[sub_resource", "[ext_resource type=\"Script\" path=\"res://items/water/well.gd\" id=\"3\"]\n[sub_resource") + "script = ExtResource(\"3\")\n")
-	_edit(fb, proj, 14, "items/water/well.gd", "extends MeshInstance3D\n")
+	# A nested script whose node shows nothing falls back to the placed item that contains it.
+	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village.replace("[sub_resource", "[ext_resource type=\"Script\" path=\"res://items/bell/bell.gd\" id=\"3\"]\n[sub_resource") + "[node name=\"Bell\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"3\")\n")
+	_edit(fb, proj, 13, "items/bell/bell.gd", "extends Node3D\n")
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 15, "items/water/well.gd", "extends MeshInstance3D\nvar depth := 3\n")
+	_edit(fb, proj, 14, "items/bell/bell.gd", "extends Node3D\nvar rings := 3\n")
 	await _wait_watch_idle(fb)
-	_check(w.current_label == "Editing · Well" and _look(fb).distance_to(Vector3(14.5, 1, -14)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing a nested part without its own scene shows the item around it (got %s at %s)" % [w.current_label, _look(fb)])
+	_check(w.current_label == "Editing · Bell" and _look(fb).distance_to(Vector3(14.5, 1, -14)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing a nested part that shows nothing shows the item around it (got %s at %s)" % [w.current_label, _look(fb)])
+
+	# Script-only edits inside a zone too wide to frame go to the node that runs the script, also after a drag.
+	var farm := "extends Node3D\nfunc _ready():\n\tfor i in 2:\n\t\tvar barn := MeshInstance3D.new()\n\t\tbarn.name = \"Barn%%d\" %% i\n\t\tbarn.mesh = BoxMesh.new()\n\t\tbarn.position = Vector3(i * 3 - 1.5, %s, 0)\n\t\tadd_child(barn)\n"
+	BoxIO.write_regular_text(fb.overlay.upper, "items/farm/farm.gd", farm % "0.5")
+	BoxIO.write_regular_text(fb.overlay.upper, "items/farm/farm.tscn", "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://items/farm/farm.gd\" id=\"1\"]\n[node name=\"Farm\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	BoxIO.write_regular_text(fb.overlay.upper, "items/shrine/shrine.gd", "extends MeshInstance3D\n")
+	BoxIO.write_regular_text(fb.overlay.upper, "zones/yard.tscn", "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"res://items/farm/farm.tscn\" id=\"1\"]\n[ext_resource type=\"Script\" path=\"res://items/shrine/shrine.gd\" id=\"2\"]\n[sub_resource type=\"PlaneMesh\" id=\"3\"]\nsize = Vector2(40, 40)\n[sub_resource type=\"BoxMesh\" id=\"4\"]\n[node name=\"Yard\" type=\"Node3D\"]\n[node name=\"Floor\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"3\")\n[node name=\"Farm\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector3(-10, 0, 0)\n[node name=\"Shrine\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(12, 0.5, 0)\nmesh = SubResource(\"4\")\nscript = ExtResource(\"2\")\n")
+	_edit(fb, proj, 15, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://zones/yard.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Yard\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(0, 0, -10)\n")
+	await _wait_watch_idle(fb)
+	for c in [[16, "Farm", "items/farm/farm.gd", farm % "0.6", Vector3(-10, 0.6, -10)], [17, "Shrine", "items/shrine/shrine.gd", "extends MeshInstance3D\nvar glow := 2\n", Vector3(12, 0.5, -10)]]:
+		_edit(fb, proj, c[0], c[2], c[3])
+		await _wait_watch_idle(fb)
+		_check(w.current_label == "Editing · " + c[1] and _look(fb).distance_to(c[4]) < 0.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing only the script of a nested %s focuses and highlights it (got %s at %s)" % [c[1], w.current_label, _look(fb)])
+		w.request_manual_orbit(70.0, 25.0, 0.0)
+		await _wait_watch_idle(fb)
+		_check(_look(fb).distance_to(c[4]) < 0.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Turning the view keeps the nested %s in focus and highlighted (got %s)" % [c[1], _look(fb)])
+		w.resume_following()
+		await _wait_watch_idle(fb)
 
 	# Several new items: framed together when they fit, otherwise the first named one is shown.
 	var gates := func(at: float) -> String:
@@ -328,14 +346,14 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 		for g in [["NorthGate", -at], ["SouthGate", at]]:
 			out += "[node name=\"%s\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(%s, 1.2, %s)\nmesh = SubResource(\"2\")\n" % [g[0], g[1], g[1]]
 		return out
-	_edit(fb, proj, 16, "scenes/main.tscn", gates.call(4.5))
+	_edit(fb, proj, 18, "scenes/main.tscn", gates.call(4.5))
 	await _wait_watch_idle(fb)
 	var shown := {}
 	for it in w.last_good_view.items:
 		if it.has("screen_rect"): shown[str(it.id)] = it.screen_rect
 	var inside := func(r: Array) -> bool: return r.size() == 4 and r[0] > 0 and r[1] > 0 and r[0] + r[2] < 832 and r[1] + r[3] < 468
 	_check(inside.call(shown.get("NorthGate", [])) and inside.call(shown.get("SouthGate", [])), "Two items about 13 m apart are both fully in the picture (got %s, %s)" % [shown.get("NorthGate"), shown.get("SouthGate")])
-	_edit(fb, proj, 17, "scenes/main.tscn", gates.call(16.0))
+	_edit(fb, proj, 19, "scenes/main.tscn", gates.call(16.0))
 	await _wait_watch_idle(fb)
 	var rect: Array = w._flight_frames_meta[-1].highlight_rect
 	_check(w.current_label == "Editing · NorthGate" and _look(fb).distance_to(Vector3(-16, 1.2, -16)) < 1.0 and inside.call(rect), "Items too far apart to frame show and highlight the first named one (got %s at %s, highlight %s)" % [w.current_label, _look(fb), rect])

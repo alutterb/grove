@@ -435,13 +435,18 @@ func _target_items_box(items: Array) -> Dictionary:
 	return {"box": box, "matched": matched}
 
 # An untagged item placed inside another item's scene is not a listed item, so find its live node
-# by scene file. Scenes are tried in order: the item's own, then the one that contains it.
-func _find_nested_target(scene_root: Node) -> Dictionary:
+# by the edited script, then by scene file: the item's own, then the one that contains it.
+func _find_nested_target(scene_root: Node, items: Array) -> Dictionary:
 	if scene_root == null: return {}
 	var nodes := scene_root.find_children("*", "Node3D", true, false)
-	for scene in _target_scenes:
+	var files := _target_scenes.duplicate()
+	# Listed items that run the script are framed together by _find_focus_box instead.
+	if not _target_script.is_empty() and not items.any(func(it): return str(it.get("script", "")) == _target_script):
+		files.push_front(_target_script)
+	for file in files:
 		for node in nodes:
-			if str(node.scene_file_path) != scene: continue
+			var scr: Script = node.get_script()
+			if str(node.scene_file_path) != file and (scr == null or scr.resource_path != file): continue
 			var ab := _node_aabb(node)
 			if not ab.found or _is_backdrop_box(ab.box.size): continue
 			var lo: Vector3 = ab.box.position
@@ -487,7 +492,7 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 					is_whole_scene = false
 					break
 	if not found:
-		var nested := _find_nested_target(scene_root)
+		var nested := _find_nested_target(scene_root, items)
 		if not nested.is_empty():
 			var lo := Vector3(nested.aabb_min[0], nested.aabb_min[1], nested.aabb_min[2])
 			box = AABB(lo, Vector3(nested.aabb_max[0], nested.aabb_max[1], nested.aabb_max[2]) - lo)
