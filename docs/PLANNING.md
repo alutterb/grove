@@ -1,22 +1,21 @@
 # Plan and test a revision
 
-A plan starts with the world already open in Grove. It has one approval, one disk write and one Undo, no matter how many instructions it contains. Every proposed change is visible before you apply it. Plans do not replace your project with an example.
+A plan starts with the world already open in Grove. It has one approval and one disk write, no matter how many instructions it contains. Every proposed change is visible before you apply it. Plans do not replace your project with an example.
 
 Once a plan is applied, protect the trip in future revisions by adding `Complete Return Signal within 60 seconds.` to [Game checks](CHECKS_STUDIO.md). Plan tests protect the current draft. Saved checks can run again after later edits and on the [Git worker](GIT_CI.md).
 
 ## Start on the empty sky
 
-1. Open `project.godot` in desktop Godot 4.8 and choose the **Grove** tab. If you are in the focused object editor, enter `Use full editing.`
-2. Choose **Project → Plan & test · Return Signal**. This only fills the text box. Edit names, colors, locations or the time limit to change the proposal.
-3. Click **Plan & test**. Grove checks the rules, then launches a private Godot player. The project stays editable after you choose **Revise** or **Discard**.
-4. In **Plan**, select sentence 1. Its instructions depend on two objects, so the planner builds the route and objects first. In **Playtests**, choose **Return Signal** to inspect actual interactions. Select **All changes** to inspect the exact records.
-5. **View in 3D** closes the board without committing. **Review plan and playtests** brings it back. **Apply** saves the tested version. **Undo** rolls back the entire revision.
+Plans run from the [command line](#command-line). Save or discard any open preview in Grove first.
+
+1. Edit names, colors, locations or the time limit in `examples/return_signal.plan.txt` to change the proposal, or keep it as it is.
+2. From the project directory, run `godot --headless --no-header --script tools/direct.gd -- --mode plan --input examples/return_signal.plan.txt`. Grove checks the rules, then launches a private Godot player. Nothing is saved.
+3. Read the JSON. `design.planning` holds the tasks and playtests, `design.repairs` lists repairs, and `changes` lists the exact records.
+4. To save the tested version, run the same command with `--apply` and the `preview` token from the JSON. If Grove is already open, choose **Project -> Reload from disk**.
 
 The [editable request](../examples/return_signal.plan.txt) starts with the goal. Grove interprets “light” and “activate” as interactions. If you want a change of material, dialogue, a reward or another consequence, describe that separately.
 
 > To complete Return Signal, light Sol, activate Pulse and return to Main. Build a one-way route from Main through Grove (oasis) to Pier (industrial). Place a gold lantern called Sol in Grove. Put a teal console called Pulse in Pier. Give Pulse a metal texture. Add a sign named Post in Main at (-2, 2). Set the text of Post to "Follow the light. Bring the signal home." Test Return Signal within 60 seconds.
-
-![Godot plan review showing the requested goal](measurements/05J-goal.webp)
 
 The outward path initially strands the player. The preview proposes two return passages on the new links, verifies the required sequence and reports the proposed repair. Add **Do not add return paths.** to forbid that repair. Grove will then stop if it cannot reach the objective.
 
@@ -41,7 +40,7 @@ Protections, priorities, tests and repair permissions apply for this request onl
 
 ### Try a delivery instead
 
-On a blank project, choose **Plan & test** and enter this paragraph.
+On a blank project, save this paragraph to a text file and pass it to `--mode plan` with `--input`.
 
 > Please plan a one way path from Main via North Port (factory) to Amber Bay (sandy). Station an actor called Nova in Main at (1, 2). Make Nova say "Supply run?". Add a key named Sea Glass. Leave 2 Sea Glass in a pickup called Cache in Amber Bay. For the quest Refill, bring 2 Sea Glass to Nova for 12 XP. Have the player enter North Port, then pick up Cache and report to Nova to complete Delivery.
 
@@ -49,18 +48,16 @@ The quest creates acceptance and hand-in choices. Completion consumes the two re
 
 ### Try a time limit that fails
 
-Replace `60 seconds` with `1 second` in Return Signal. The abstract goal still has a route. The player exhausts the time budget and Apply is disabled. Choose **Revise** to change the request. Grove will not invent extra time. A physical blockage can trigger at most two relocation attempts when you explicitly name a new prop. A timed failure, unsupported action, moving actor or missing page will not trigger a move.
-
-![A failed one-second rehearsal blocks Apply](measurements/05J-blocked.webp)
+Replace `60 seconds` with `1 second` in Return Signal. The abstract goal still has a route. The player exhausts the time budget and nothing can be applied. Edit the request and run it again. Grove will not invent extra time. A physical blockage can trigger at most two relocation attempts when you explicitly name a new prop. A timed failure, unsupported action, moving actor or missing page will not trigger a move.
 
 ## Local model assistance
 
-Choose **Plan + local AI** with a [local bridge](MODELS.md) running. No model weights or account are required for **Plan & test**. Structured sentences still use the offline compiler. Local inference is available for two specific tasks.
+Add `--local` and a configured model name to `--mode plan` with a [local bridge](MODELS.md) running. No model weights or account are required without `--local`. Structured sentences still use the offline compiler. Local inference is available for two specific tasks.
 
 1. **Interpret a tour.** A short paragraph naming two to eight places and one supported interaction in each can use the local destination extractor. The model supplies a place name for each interaction. Grove retains the quoted dialogue locally. Compare the proposed names and order with your paragraph.
 2. **Delegate named edits.** For example, use `For Dial, ask textures to Set texture to rust.` Each specialist works on its assigned record. Review the wording of generated dialogue before applying.
 
-Grove asks the model to correct invalid destinations or edits before you review the plan. The live view shows each problem. If a trip title or a place name you wrote is already in use, or a place has no name, Grove tells you instead. The review keeps the messages beside the plan notes. Click **Cancel** to stop.
+Grove asks the model to correct invalid destinations or edits before you review the plan. The terminal shows each problem. If a trip title or a place name you wrote is already in use, or a place has no name, Grove tells you instead.
 
 Examples for separate blank projects follow.
 
@@ -68,14 +65,14 @@ Examples for separate blank projects follow.
 
 > Build a route from Main through Alcove to Port. Place a sign named Post in Alcove. Put a console called Dial in Port. For Post, ask writing to Set the text to "A city of bells.". For Dial, ask textures to Set texture to rust. To complete Chimes, read Post, activate Dial and return to Main.
 
-Review every task. Model-generated instructions cannot override protection or test settings. Longer open-ended designs, simultaneous free-form plot and level changes, and fidelity to arbitrary instructions remain experimental. Use the existing **AI team** mode for other kinds of work. Local models can vary even with identical prompts.
+Review every task. Model-generated instructions cannot override protection or test settings. Longer open-ended designs, simultaneous free-form plot and level changes, and fidelity to arbitrary instructions remain experimental. Use `--mode team` for other kinds of work. Local models can vary even with identical prompts.
 
 ## Verification boundaries
 
 - Each paragraph may contain up to 64 sentences and 16,000 characters, eight named model jobs and four physical objectives. At most 256 sentence attempts are made. Split longer designs into reviewed revisions. Keep a quote on one line.
-- Offline plans check routes and replay the actions. A missing route or exhausted search budget stops the offline plan. Playtests run in a temporary game. A failed playtest disables Apply.
-- Each physical test runs the desktop Godot player without a display, using real keyboard input, physics, collision checks and interactions. The default limit is 90 simulated seconds with a permitted range of 1–120, up to 80 logical actions and a separate 90-second wall limit per player process. **Cancel test** asks the current operation to stop. If you cancel during a specialist request or the provider reports a sign-in or usage error, you can review the completed edits. Apply stays disabled on an untested plan.
-- Each trial has its own temporary game and save area. The proof is checked against the draft, objective, engine and trace. Physical success does not prove visual quality, balanced difficulty, arbitrary combat, every route or target-device frame rates. Unsupported actions and failed movement block Apply in this mode. A blocked proposal may still be inspected.
+- Offline plans check routes and replay the actions. A missing route or exhausted search budget stops the offline plan. Playtests run in a temporary game. A failed playtest blocks `--apply`.
+- Each physical test runs the desktop Godot player without a display, using real keyboard input, physics, collision checks and interactions. The default limit is 90 simulated seconds with a permitted range of 1–120, up to 80 logical actions and a separate 90-second wall limit per player process. If the provider reports a sign-in or usage error, the plan stops and nothing is saved.
+- Each trial has its own temporary game and save area. The proof is checked against the draft, objective, engine and trace. Physical success does not prove visual quality, balanced difficulty, arbitrary combat, every route or target-device frame rates. Unsupported actions and failed movement block `--apply` in this mode. A blocked proposal may still be inspected.
 - Full editing holds the complete world in memory. Large projects can pause during compilation. For one prop in a large project, [focused editing](FOCUSED_EDITING.md) has lower memory requirements. Save migration is a separate reviewed edit.
 
 ## Command line

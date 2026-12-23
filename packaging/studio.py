@@ -44,7 +44,7 @@ def verified(path, expected):
 def project_files():
     # Include only the authoring environment. Start from a clean release tree.
     paths = {ROOT / name for name in [
-        *NOTICES, "SUPPORT.md", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
+        *NOTICES, "README.md", "SUPPORT.md", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
         "main.tscn", "studio.tscn", "project.godot", "grove.agents.json",
         "world/game.json", "world/checks.txt", "docs/checkpoints.json",
         "docs/CP10-Guide.html", "docs/PHRASES.md", "docs/INSTALL.md",
@@ -118,7 +118,7 @@ The Godot 4.8 editor and a matching game export template are included.
 No account or administrator access needed. No model weights included.
 
 Read Files/Project/docs/INSTALL.md for installation and backup details.
-Open Files/Project/docs/CP10-Guide.html in your browser for a walkthrough.
+Open Files/Project/README.md in a text viewer or browser for a walkthrough.
 """
             write(z, "START HERE.txt", guide.encode())
             for notice in NOTICES:
