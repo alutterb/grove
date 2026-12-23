@@ -4,7 +4,7 @@ extends RefCounted
 ## Hard lines: (1) zero changes to building-model prompts/tools, (2) never writes
 ## into game/ or overlay/upper/ (clean_map.json lives beside game/), (3) runs at
 ## nice 19 from a read-only snapshot, (4) Pass 1 gathers only general facts Grove
-## sees for sure; Pass 2 asks one small-model question verified against real facts.
+## sees for sure; Pass 2 asks the selected model one question, verified against real facts.
 
 signal map_updated(map_data: Dictionary)
 
@@ -716,7 +716,7 @@ static func apply_user_rename(map_data: Dictionary, item_id: String, new_name: S
 	var it: Dictionary = map_data.items[item_id]; it.user_name = clean; it.name = clean; it.unclear = false
 	return {"ok": true, "id": item_id, "name": clean}
 
-# --- Pass 2: One Small-Model Question (Strictly Verified Against Real Facts) ---
+# --- Pass 2: One Model Question (Strictly Verified Against Real Facts) ---
 
 static func naming_ask(host: Node) -> Callable:
 	return func(sys: String, prompt: String, imgs: Array) -> Dictionary:
