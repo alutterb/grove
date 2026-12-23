@@ -314,6 +314,16 @@ test('Gemini Interactions native tool loop preserves thought signatures, functio
         ['step.delta', {event_type:'step.delta', index:2, delta:{type:'arguments_delta', arguments:'{"path":"broken'}}]
       ]))
     }
+    if (request.body.model.startsWith('error-after-step')) {
+      const error = request.body.model.endsWith('safety')
+        ? {code:'blocked', message:'Response blocked due to SAFETY'} : {code:'internal_error', message:'Try later'}
+      return res.end(sse([
+        ['step.start', {event_type:'step.start', index:0, step:{type:'thought'}}],
+        ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_signature', signature:'gsig_e'}}],
+        ['step.stop', {event_type:'step.stop', index:0}],
+        ['error', {event_type:'error', error}]
+      ]))
+    }
     if (callNum === 1) {
       return res.end(sse([
         ['interaction.created', {event_type:'interaction.created', interaction:{id:'i1', status:'in_progress', model:request.body.model}}],
@@ -374,6 +384,15 @@ test('Gemini Interactions native tool loop preserves thought signatures, functio
   assert.equal(cutLast.turn.raw_items[0].signature, 'gsig_cut')
   assert.equal(cutLast.turn.tool_calls.length, 1)
   assert.equal(cutLast.turn.tool_calls[0].id, 'fc_ok')
+  const safety = (await postChat('error-after-step-safety', [{role:'user', text:'Go.'}])).at(-1)
+  assert.equal(safety.refused, true)
+  assert.equal(safety.policy_refusal, true)
+  assert.equal(safety.turn, undefined)
+  assert.equal(safety.retryable, undefined)
+  const transient = (await postChat('error-after-step-transient', [{role:'user', text:'Go.'}])).at(-1)
+  assert.equal(transient.retryable, true)
+  assert.equal(transient.http_status, undefined)
+  assert.equal(transient.turn.raw_items[0].signature, 'gsig_e')
   delete process.env.GEMINI_API_KEY
 })
 

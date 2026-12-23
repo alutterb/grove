@@ -207,7 +207,6 @@ func test_native_tool_loop_60_plus_steps_and_reasoning(host: Node, tmp: String) 
 		"ask_tools": ask_tools,
 		"attachments": [ref_pic],
 		"internet": false,
-		"skip_default_python": true,
 		"tools_summary": "godot (4.8), python3",
 		"wait_fn": func(_s: int, _r: String) -> bool: return true
 	})
@@ -230,7 +229,7 @@ func test_native_tool_loop_60_plus_steps_and_reasoning(host: Node, tmp: String) 
 	var r_ask := await FreeMake.run_turn(host, ask_proj, ask_ov, "Add weather?", {
 		"ask_tools": func(_s: String, _wt: Array, _tl: Array) -> Dictionary:
 			return {"provider": "mock", "raw_items": [{"type": "thinking", "signature": "sig_ask"}], "messages": [], "tool_calls": [{"id": "qa1", "name": "ask_user", "arguments": {"question": "Rain or snow?"}}]},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r_ask.ok and r_ask.get("asked_user", false) and r_ask.message == "Rain or snow?", "019: ask_user ends turn cleanly with question for user")
 	FreeMake.discard_overlay(ask_ov)

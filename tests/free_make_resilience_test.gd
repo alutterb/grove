@@ -4,6 +4,7 @@ extends SceneTree
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
+const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
 const Model = preload("res://addons/grove/model.gd")
 const Store = preload("res://addons/grove/workspace.gd")
@@ -34,6 +35,10 @@ func _run() -> void:
 	await test_024_policy_refusal_pauses_verbatim(host, tmp)
 	await test_025_venice_and_astra_mid_build_switching(host, tmp)
 	await test_022_long_build_resilience(host, tmp)
+	await test_stop_answers_every_tool_call(host, tmp)
+	await test_hanging_project_never_blocks_index(host, tmp)
+	await test_missing_pictures_are_reported(host, tmp)
+	test_active_overlay_survives_reopen(tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -56,13 +61,14 @@ class FakePlanTransport:
 		if reader and spec.has("sse"):
 			for ln in str(spec.sse).split("
 "):
-				reader.line(ln.trim_suffix(""))
+				reader.line(ln.trim_suffix("
+"))
 		return [int(spec.get("result", HTTPRequest.RESULT_SUCCESS)), int(spec.get("status", 200)), PackedStringArray(), str(spec.get("body", "")).to_utf8_buffer()]
 
 # 021.msg #2: Long-build compaction (provider-native OpenAI /responses/compact +
 # model-written summary fallback) triggered by real token usage AND length
 # refusals over 60+ steps without ever cutting between a tool call and its result,
-# plus HTTP 400 recovery that replaces the newest tool result without poisoning thread.json.
+# plus HTTP 400 recovery that replaces the newest tool result without poisoning thread.jsonl.
 func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> void:
 	var valid_gd := "extends Node3D\nfunc _ready() -> void:\n\tpass\n"
 	var valid_tscn := "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://scenes/main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n"
@@ -169,7 +175,7 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 		"ask_tools": ask_62,
 		"attachments": [ref_pic],
 		"max_context_tokens": 1000,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(ra.ok and sta.step == 62, "021 #2A: 62-step build completed cleanly under 1000-token limit (steps=%d, err=%s)" % [sta.step, str(ra.get("error", ""))])
 	_check(sta.summary_calls >= 5 and sta.reactive_fired and sta.saw_summary_after_compact, "021 #2A: compaction triggered proactively on real token usage AND reactively on length refusal (compactions=%d)" % sta.summary_calls)
@@ -230,14 +236,14 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 			if stb.native_compacted == 1:
 				return {"ok": false, "http_status": 401, "operation_unauthorized": true, "error": "This ChatPass credential is not authorized for the requested operation"}
 			return {"ok": true, "provider": "openai", "raw_items": cmp_out, "summary": "Compacted via provider."},
-		"max_context_tokens": 1000, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"max_context_tokens": 1000, "internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(rb.ok and stb.summary_fallback and stb.native_compacted >= 2 and stb.saw_encrypted_cmp, "023 + 021 #2B: 401 from compact_tools falls back to model summary without ending build, and supported compact_tools echoes compaction item")
 	FreeMake.discard_overlay(ov_b)
 
 	# C) HTTP 400 refusal recovery: keeps everything, tells model what was refused,
 	#    replaces newest tool result with 'Output could not be sent, see file' (preserving log file),
-	#    retries once, and never poisons thread.json!
+	#    retries once, and never poisons thread.jsonl!
 	var proj_c := tmp.path_join("recover_400_proj")
 	var ov_c := FreeMake.open_overlay(proj_c, "recover_400_ov")
 	var stc := {"n": 0, "saw_400_note": false, "saw_log_path": false}
@@ -263,7 +269,7 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 		return {"provider": "mock", "raw_items": [], "messages": ["Adjusted and finished."], "tool_calls": [{"id": "r3", "name": "finish", "arguments": {"summary": "Recovered from 400."}}]}
 	var rc := await FreeMake.run_turn(host, proj_c, ov_c, "Build with 400 recovery.", {
 		"ask_tools": ask_400,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8), python3"
+		"internet": false, "tools_summary": "godot (4.8), python3"
 	})
 	_check(rc.ok and stc.saw_400_note and stc.saw_log_path, "021 #2C: HTTP 400 replaced newest tool result with 'Output could not be sent, see file (.grove_logs/...)' + refusal reason and recovered on retry")
 	FreeMake.discard_overlay(ov_c)
@@ -279,7 +285,7 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 		return {"error": "Bad Request (HTTP 400)", "http_status": 400, "detail": "Still refused"}
 	var rc2 := await FreeMake.run_turn(host, proj_c2, ov_c2, "Trigger double 400.", {
 		"ask_tools": ask_d400,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(not rc2.ok and stc2.n == 3 and FileAccess.file_exists(str(ov_c2.upper).path_join("kept_400.gd")), "021 #2C2: double HTTP 400 retries exactly once (3 calls total) and keeps all overlay files")
 	var ask_d400_next := func(_s: String, wt: Array, _tl: Array) -> Dictionary:
@@ -291,7 +297,7 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 		return {"provider": "mock", "raw_items": [], "messages": [], "tool_calls": [{"id": "d_ok", "name": "ask_user", "arguments": {"question": "Back on track?"}}]}
 	var rc2_next := await FreeMake.run_turn(host, proj_c2, ov_c2, "Continue after 400.", {
 		"ask_tools": ask_d400_next,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(rc2_next.ok and rc2_next.get("asked_user", false), "021 #2C2: follow-up turn on same project succeeds without being poisoned by prior 400")
 	FreeMake.discard_overlay(ov_c2)
@@ -338,7 +344,7 @@ func test_024_policy_refusal_pauses_verbatim(host: Node, tmp: String) -> void:
 	var res := await FreeMake.run_turn(host, proj, ov, "Build dark horror scene.", {
 		"ask_tools": ask_refusal,
 		"wait_fn": func(_sec: int, _why: String) -> bool: st.waits += 1; return true,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(not res.ok and res.get("paused_refusal", false) and not res.get("cancelled", false), "024: run_turn pauses cleanly with paused_refusal=true")
 	_check(st.calls == 2 and st.waits == 0, "024: policy refusal is NEVER resent automatically (calls=%d, waits=%d)" % [st.calls, st.waits])
@@ -354,7 +360,7 @@ func test_024_policy_refusal_pauses_verbatim(host: Node, tmp: String) -> void:
 	var res2 := await FreeMake.run_turn(host, proj, ov, "Make it a cozy foggy lighthouse instead.", {
 		"ask_tools": func(_s: String, _wt: Array, _tl: Array) -> Dictionary:
 			return {"provider": "openai", "raw_items": [], "messages": [], "tool_calls": [{"id": "go1", "name": "ask_user", "arguments": {"question": "Warm lantern glow?"}}]},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(res2.ok and res2.get("asked_user", false), "024: user can adjust prompt and continue cleanly after paused refusal")
 	FreeMake.discard_overlay(ov)
@@ -390,7 +396,7 @@ func test_025_venice_and_astra_mid_build_switching(host: Node, tmp: String) -> v
 				"messages": ["Hallway is ready."],
 				"tool_calls": [{"id": "call_astra_2", "name": "finish", "arguments": {"summary": "Hall ready.", "_skip_verify": true}}]
 			},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r1.ok and FileAccess.file_exists(str(ov.upper).path_join("scenes/hall.gd")), "025: Turn 1 (Astra) wrote scenes/hall.gd on the shared project")
 
@@ -437,7 +443,7 @@ func test_025_venice_and_astra_mid_build_switching(host: Node, tmp: String) -> v
 				"cost": {"usd": 0.00071, "diem": 0.0, "total_usd": 0.00071, "estimated": false},
 				"context_limit": 1000000
 			},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r2.ok and FileAccess.file_exists(str(ov.upper).path_join("scenes/horror_entity.gd")), "025: Turn 2 (Venice) wrote scenes/horror_entity.gd on the same project")
 	_check(st2.saw_astra_plain and st2.saw_astra_call and st2.saw_astra_result, "025: Venice received Astra's plain message, write_file tool call, and tool result")
@@ -474,7 +480,7 @@ func test_025_venice_and_astra_mid_build_switching(host: Node, tmp: String) -> v
 				"messages": ["Lighting wired around the horror entity."],
 				"tool_calls": [{"id": "call_astra_3", "name": "finish", "arguments": {"summary": "Lighting wired.", "_skip_verify": true}}]
 			},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r3.ok and st3.saw_own_encrypted and not st3.leaked_venice_reasoning, "025: Turn 3 (back to Astra) echoes Astra's own encrypted reasoning and sends ZERO Venice reasoning_content")
 	_check(st3.saw_venice_msg and st3.saw_venice_fc and st3.saw_venice_out, "025: Turn 3 (back to Astra) receives Venice's plain message, tool call, and tool result cleanly")
@@ -527,7 +533,7 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 	_check(not bad_chk.ok, "022 #1/6: unreadable thread.jsonl returns ok=false instead of silent empty []")
 	var r_bad := await FreeMake.run_turn(host, p_bad, ov_bad, "Should not wipe.", {
 		"ask_tools": func(_s: String, _wt: Array, _tl: Array) -> Dictionary: return {"provider": "mock", "raw_items": [], "messages": [], "tool_calls": []},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(not r_bad.ok and "corrupted" in str(r_bad.get("error", "")).to_lower(), "022 #1/6: run_turn refuses to wipe unreadable conversation")
 	FreeMake.discard_overlay(ov_bad)
@@ -615,7 +621,7 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 	var r4 := await FreeMake.run_turn(host, p4, ov4, "Test timeouts.", {
 		"ask_tools": ask_t4,
 		"verify_boot_timeout_ms": 2000,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r4.ok and st4.saw_run_timeout and st4.saw_boot_timeout, "022 #4: run timeout_s killed sleep 30 AND finish boot timeout caught infinite _ready() loop and let model fix it")
 	FreeMake.discard_overlay(ov4)
@@ -653,7 +659,7 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 			st5.step2_is_blue = (seen_imgs[1] == b64_blue)
 		return {"provider": "mock", "raw_items": [], "messages": [], "tool_calls": [{"id": "v4", "name": "ask_user", "arguments": {"question": "Compare red vs blue?"}}]}
 	var r5 := await FreeMake.run_turn(host, p5, ov5, "Compare before and after.", {
-		"ask_tools": ask_v5, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"ask_tools": ask_v5, "internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r5.ok and st5.step1_still_red_after_repaint_and_delete and st5.step2_is_blue, "022 #5: viewed pictures frozen in chat/views/ stay immutable across repaint and deletion")
 	FreeMake.discard_overlay(ov5)
@@ -674,3 +680,104 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 			await process_frame
 		_check(not Sandbox.is_display_alive(disp), "022 #8: killed private display reports is_display_alive=false so ensure_display restarts it")
 		Sandbox.stop_private_display(disp)
+
+func _unanswered(rows: Array) -> Array:
+	var open_ids := {}
+	for item in PlanProtocol._build_input_items(FreeMake._build_wire_turns(rows)):
+		if item.get("type") == "function_call": open_ids[item.call_id] = true
+		elif item.get("type") == "function_call_output": open_ids.erase(item.call_id)
+	return open_ids.keys()
+
+# Stop during a tool call saves a result for every call, and a chat cut off by a
+# crash before results were written is still sent with every call answered.
+func test_stop_answers_every_tool_call(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("stop_calls_proj")
+	var ov := FreeMake.open_overlay(proj, "stop_calls")
+	var argvs := [["/usr/bin/echo", "first done"], ["/usr/bin/sleep", "60"], ["/usr/bin/echo", "never"]]
+	var stop := {"at": 0}
+	var ask := func(_s: String, _t: Array, _tl: Array) -> Dictionary:
+		var raw := []
+		var calls := []
+		for i in argvs.size():
+			raw.append({"type": "function_call", "call_id": "c%d" % i, "name": "run", "arguments": JSON.stringify({"argv": argvs[i]})})
+			calls.append({"id": "c%d" % i, "name": "run", "arguments": {"argv": argvs[i]}})
+		return {"provider": "openai", "raw_items": raw, "messages": [], "tool_calls": calls}
+	var r := await FreeMake.run_turn(host, proj, ov, "Go.", {
+		"ask_tools": ask, "internet": false, "tools_summary": "godot (4.8)",
+		"notify": func(m: String): if "sleep" in m: stop.at = Time.get_ticks_msec() + 500,
+		"cancelled": func() -> bool: return stop.at > 0 and Time.get_ticks_msec() > stop.at
+	})
+	_check(r.get("cancelled", false), "stop calls: turn stopped")
+	var rows := FreeMake.load_chat(proj)
+	var res_rows := rows.filter(func(x): return x.role == "tool_results")
+	_check(res_rows.size() == 1 and res_rows[0].results.map(func(x): return x.call_id) == ["c0", "c1", "c2"], "stop calls: saved one result per call")
+	if res_rows.size() == 1 and res_rows[0].results.size() == 3:
+		var saved: Array = res_rows[0].results
+		_check("first done" in saved[0].output and not saved[0].is_error, "stop calls: completed output kept")
+		_check("Stopped by user" in saved[1].output and "Cancelled by user before execution" in saved[2].output, "stop calls: interrupted and skipped calls are marked")
+	rows.append({"role": "user", "text": "continue"})
+	_check(_unanswered(rows).is_empty(), "stop calls: next request answers every call")
+	_check(_unanswered(rows.filter(func(x): return x.role != "tool_results")).is_empty(), "stop calls: chat with lost results is still answered")
+	FreeMake.discard_overlay(ov)
+
+func test_hanging_project_never_blocks_index(host: Node, tmp: String) -> void:
+	var game := tmp.path_join("hang_game")
+	DirAccess.make_dir_recursive_absolute(game)
+	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
+	BoxIO.write_regular_text(game, "main.gd", "extends Node3D\nfunc _ready():\n\twhile true: pass\n")
+	BoxIO.write_regular_text(game, "main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n[node name=\"Lamp\" type=\"Node3D\" parent=\".\"]\n")
+	var t0 := Time.get_ticks_msec()
+	var idx := await Index.index_project_sandboxed(host, game, "", [], {"timeout_ms": 3000})
+	var took := Time.get_ticks_msec() - t0
+	_check(took >= 3000 and took < 20000 and not idx.cancelled and idx.items.has("lamp"), "index: endless _ready() times out and still lists scene items")
+
+# Rejected reference pictures and tool pictures over the limit are named, never dropped silently.
+func test_missing_pictures_are_reported(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("pics_proj")
+	var ov := FreeMake.open_overlay(proj, "pics")
+	var bad := tmp.path_join("fake_face.jpg")
+	BoxIO.write_host_file_safe(bad, "not a jpeg".to_utf8_buffer())
+	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var paths := []
+	for i in 12:
+		paths.append("walk_%02d.png" % i)
+		BoxIO.write_regular_bytes(ov.upper, paths[i], img.save_png_to_buffer())
+	var st := {"turns": [], "status": []}
+	var ask := func(_s: String, turns: Array, _tl: Array) -> Dictionary:
+		st.turns.append(turns)
+		if st.turns.size() == 1: return {"provider": "mock", "tool_calls": [{"id": "v", "name": "view_images", "arguments": {"paths": paths}}]}
+		return {"provider": "mock", "tool_calls": [{"id": "q", "name": "ask_user", "arguments": {"question": "ok?"}}]}
+	var opts := {
+		"ask_tools": ask, "attachments": [bad], "internet": false, "tools_summary": "godot (4.8)",
+		"notify": func(m: String): st.status.append(m)
+	}
+	_check((await FreeMake.run_turn(host, proj, ov, "Match this face.", opts)).ok, "pictures: turn finished")
+	var shown := str(FreeMake.load_chat(proj)[0].display_text)
+	_check("fake_face.jpg" in shown and "rejected" in shown, "pictures: chat names the rejected reference picture")
+	_check(st.status.any(func(m): return "fake_face.jpg" in m), "pictures: status names the rejected reference picture")
+	_check("fake_face.jpg" in str(st.turns[0][-1].text), "pictures: model is told about the rejected reference picture")
+	var res: Dictionary = st.turns[1][-1].results[0]
+	_check(res.images.size() == FreeMake.MAX_CONTEXT_IMAGES, "pictures: newest pictures sent")
+	for i in 12:
+		_check((("Picture not sent: Image from /work: " + paths[i]) in str(res.output)) == (i < 4), "pictures: %s reported correctly" % paths[i])
+	var prompts := []
+	await FreeMake.run_turn(host, proj, ov, "Again.", {
+		"ask": func(_s: String, p: String, _i: Array) -> Dictionary: prompts.append(p); return {"raw": "ok"},
+		"skip_auto_check": true, "internet": false, "tools_summary": "godot (4.8)"
+	})
+	_check("Picture not sent: Image from /work: walk_00.png" in str(prompts[0]), "pictures: text-only models get the same note")
+	FreeMake.discard_overlay(ov)
+
+func test_active_overlay_survives_reopen(tmp: String) -> void:
+	var proj := tmp.path_join("resume_proj")
+	_check(FreeMake.resume_overlay(proj).is_empty(), "resume: nothing to resume in a new project")
+	var ov := FreeMake.open_overlay(proj)
+	BoxIO.write_regular_text(ov.upper, "a.txt", "mine")
+	var other := FreeMake.open_overlay(proj, "other")
+	BoxIO.write_regular_text(other.upper, "a.txt", "theirs")
+	_check(FreeMake.apply_overlay(proj, other, "Other").ok and FreeMake.resume_overlay(proj).get("id", "") == ov.id, "resume: applying another overlay keeps the active one")
+	var again := FreeMake.open_overlay(proj)
+	_check(again.id == ov.id and FileAccess.get_file_as_string(str(again.upper).path_join("a.txt")) == "mine", "resume: same unapplied files after reopening")
+	_check(FreeMake.apply_overlay(proj, again, "Mine").get("clash", false), "resume: clash detection keeps the original starting revision")
+	FreeMake.discard_overlay(again)
+	_check(FreeMake.resume_overlay(proj).is_empty() and not DirAccess.dir_exists_absolute(ov.dir), "resume: discard clears the active overlay")

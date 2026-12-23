@@ -29,6 +29,7 @@ var attach_view_next := false
 var busy := false
 var _view_busy := false
 var cancel_requested := false
+var _closing := false
 var _active_call := {}
 var ask_override: Callable # Optional test hook replacing host.model.ask_free
 var ask_tools_override: Callable # Optional test hook replacing host.model.ask_free_tools
@@ -166,6 +167,7 @@ func open(editor, dir_path: String = "") -> void:
 		_set_status(str(init_res.error), host.RED)
 	else:
 		_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
+		overlay = FreeMake.resume_overlay(project_dir)
 		var av := Sandbox.available()
 		if not av.ok:
 			_set_status(av.error, host.RED)
@@ -181,13 +183,15 @@ func _process(_dt: float) -> void:
 		_finish_play()
 
 func close_board() -> void:
+	if _closing: return
+	_closing = true
 	if busy or _view_busy:
 		_on_stop()
+		_set_status("Stopping before closing. Unapplied changes are kept.", host.AMBER)
+	while busy or _view_busy:
+		await get_tree().process_frame
 	if not _play_handle.is_empty():
 		_finish_play()
-	if not overlay.is_empty():
-		FreeMake.discard_overlay(overlay)
-		overlay = {}
 	if host and host.get("free_board") == self:
 		host.free_board = null
 	queue_free()
@@ -205,11 +209,9 @@ func _choose_project_dir() -> void:
 	d.title = "Choose free-made game folder"
 	add_child(d)
 	d.dir_selected.connect(func(p):
-		if not overlay.is_empty():
-			FreeMake.discard_overlay(overlay)
-			overlay = {}
 		project_dir = p
 		FreeMake.init_project(project_dir)
+		overlay = FreeMake.resume_overlay(project_dir)
 		selected_item = ""
 		last_view = {}
 		_refresh_all()
@@ -325,7 +327,7 @@ func _render_chat() -> void:
 	var chunks := PackedStringArray()
 	for row in rows:
 		var role := str(row.get("role", ""))
-		if role in ["tool", "tool_results"]: continue
+		if role == "tool_results": continue
 		var shown := str(row.get("display_text", row.get("text", ""))).strip_edges()
 		if shown.is_empty(): continue
 		var who := "Summary" if bool(row.get("summary", false)) else ("You" if role == "user" else ("Grove" if role == "status" else "Model"))
@@ -415,7 +417,7 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 	_set_status("Rendering safe 3D view inside bwrap...")
 	var ropts := {
 		"out_dir": dirs.root.path_join("views/latest"),
-		"target": selected_item,
+		"target": Index.view_target(index_data, selected_item),
 		"yaw": view_yaw,
 		"pitch": view_pitch,
 		"dist": view_dist,
@@ -470,7 +472,11 @@ func _on_view_click(event: InputEvent) -> void:
 	if local.x < 0 or local.y < 0 or local.x > tex_sz.x or local.y > tex_sz.y: return
 	var picked := Index.pick_item(last_view.get("items", []), local)
 	if not picked.is_empty():
-		selected_item = str(picked.get("id", ""))
+		var item_id := Index.resolve_view_item(index_data, picked)
+		if item_id.is_empty():
+			_set_status("%s is not a tracked item yet." % str(picked.get("name", "")), host.AMBER)
+			return
+		selected_item = item_id
 		_populate_tree()
 		_render_details()
 		_set_status("Selected %s (%s)." % [str(picked.get("name", selected_item)), selected_item], host.MINT)
@@ -596,6 +602,17 @@ func _on_apply(allow_large: bool = false) -> void:
 		_set_status("Saved revision %d (preview stopped)." % int(res.rev), host.AMBER)
 
 func _on_discard() -> void:
+	if busy or _view_busy or overlay.is_empty(): return
+	var dlg := ConfirmationDialog.new()
+	dlg.title = "Discard unapplied changes?"
+	dlg.ok_button_text = "Discard changes"
+	dlg.dialog_text = "This permanently deletes every unapplied change to this game. Your applied game and chat stay."
+	add_child(dlg)
+	dlg.confirmed.connect(_discard_confirmed)
+	dlg.visibility_changed.connect(func(): if not dlg.visible: dlg.queue_free())
+	dlg.popup_centered(Vector2i(460, 160))
+
+func _discard_confirmed() -> void:
 	if busy or _view_busy or overlay.is_empty(): return
 	FreeMake.discard_overlay(overlay)
 	overlay = {}
@@ -729,7 +746,7 @@ func _open_export_confirm() -> void:
 		fd.dir_selected.connect(func(parent_dir):
 			var dest: String = parent_dir.path_join(Index.slugify(str(index_data.get("title", "grove_game"))) + "_export")
 			var exp := FreeMake.export_game(project_dir, dest, true)
-			if exp.ok: _set_status("Exported to %s (with ASSET_CREDITS.txt and Play-Sandboxed.sh)." % exp.path, host.MINT)
+			if exp.ok: _set_status("Exported to %s (with ASSET_CREDITS.txt and PLAY_NOTICE.txt)." % exp.path, host.MINT)
 			else: _set_status(str(exp.error), host.RED)
 		)
 		fd.visibility_changed.connect(func(): if not fd.visible: fd.queue_free())

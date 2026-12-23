@@ -51,6 +51,7 @@ func _run() -> void:
 	await test_stop_cancellation_races_and_preview(host, tmp)
 	await test_interim_messages_kept_in_chat_and_summary(host, tmp)
 	await test_model_and_studio_ui(tmp)
+	await test_board_selection_and_kept_changes(tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -122,7 +123,6 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 
 	var r1 := await FreeMake.run_turn(host, proj, ov1, "Build a tiny 3D test game.", {
 		"ask": mock_build,
-		"skip_default_python": true,
 		"tools_summary": "godot (4.8), python3 (stdlib)"
 	})
 	_check(r1.ok, "initial multi-step run_turn succeeded: " + str(r1.get("error", "")))
@@ -143,11 +143,11 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 		return {"raw": "Answered after summary."}
 	var ov_sum := FreeMake.open_overlay(proj, "ov_sum")
 	var r_sum := await FreeMake.run_turn(host, proj, ov_sum, "Quick question: what did we build?", {
-		"ask": compact_ask, "skip_default_python": true, "tools_summary": "godot (4.8)", "max_context_chars": 200
+		"ask": compact_ask, "tools_summary": "godot (4.8)", "max_context_chars": 200
 	})
 	_check(r_sum.ok and compact_called.ok, "point 7a: long conversation triggers model-written summary instead of silent drop")
 	var after_chat := FreeMake.load_chat(proj)
-	_check(not after_chat.is_empty() and bool(after_chat[0].get("summary", false)) and "MODEL_SUMMARY" in str(after_chat[0].get("text", "")), "point 7a: model-written summary persisted at head of thread.json")
+	_check(not after_chat.is_empty() and bool(after_chat[0].get("summary", false)) and "MODEL_SUMMARY" in str(after_chat[0].get("text", "")), "point 7a: model-written summary persisted at head of thread.jsonl")
 	FreeMake.discard_overlay(ov_sum)
 
 	# 2) Run-first sandboxed indexer discovers binary Hero.scn (animations + sibling sculpt.py) AND procedural Terrace (creator RoomBuilder.gd)!
@@ -221,7 +221,6 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 	var r2 := await FreeMake.run_turn(host, proj, ov_a, "Make the beacon taller.", {
 		"ask": edit_beacon,
 		"selected_item": "beacon",
-		"skip_default_python": true,
 		"tools_summary": "godot (4.8)",
 		"sent_view": {"png_bytes": tiny_img.save_png_to_buffer(), "scene": "res://scenes/main.tscn", "frame": 6, "camera": {"yaw": 20, "pitch": 15, "target": "beacon"}}
 	})
@@ -250,7 +249,9 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 	var exp_gate := FreeMake.export_game(proj, tmp.path_join("exported_game"), false)
 	_check(exp_gate.get("needs_confirm", false) and exp_gate.scripts.size() >= 3 and "bubblewrap" in str(exp_gate.warning).to_lower(), "export refuses without confirmation and lists scripts + warning")
 	var exp_ok := FreeMake.export_game(proj, tmp.path_join("exported_game"), true)
-	_check(exp_ok.ok and FileAccess.file_exists(tmp.path_join("exported_game/ASSET_CREDITS.txt")) and FileAccess.file_exists(tmp.path_join("exported_game/Play-Sandboxed.sh")), "confirmed export writes game, ASSET_CREDITS.txt, and Play-Sandboxed.sh")
+	var exp_files := Array(DirAccess.get_files_at(tmp.path_join("exported_game")))
+	exp_files.sort()
+	_check(exp_ok.ok and exp_files == ["ASSET_CREDITS.txt", "PLAY_NOTICE.txt"] and FileAccess.file_exists(tmp.path_join("exported_game/game/project.godot")), "confirmed export writes an ordinary Godot project with credits and notice only (got %s)" % str(exp_files))
 
 # 014.msg #1: Automatic recovery from dropped/cut replies (keeping finished files),
 # temporary rate limits (429 retryable), and 5xx server errors; fatal stop on
@@ -297,7 +298,6 @@ func _ready():
 	var r := await FreeMake.run_turn(host, proj, ov, "Build a horror game.", {
 		"ask": ask_drop,
 		"internet": false,
-		"skip_default_python": true,
 		"tools_summary": "godot (4.8)",
 		"wait_fn": wait_cb,
 		"on_chat": func(): st.chat_events += 1
@@ -328,7 +328,7 @@ func _ready():
 				return {"raw": "Built step 1.\n=== FILE: scenes/kept.gd ===\nextends Node\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"ok\"]]}\n=== END ACTIONS ==="}
 			return fatal_case.reply
 		var fr := await FreeMake.run_turn(host, fproj, fov, "Build.", {
-			"ask": ask_fatal, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)",
+			"ask": ask_fatal, "internet": false, "tools_summary": "godot (4.8)",
 			"wait_fn": func(_sec: int, _w: String) -> bool: fst.waits += 1; return true
 		})
 		_check(not fr.ok and not fr.get("cancelled", false) and fst.waits == 0, "014 #1 (%s): non-retryable fatal error stops immediately with 0 retries" % str(fatal_case.name))
@@ -343,7 +343,7 @@ func _ready():
 		return Store.retry_issue("Dropped.", {"partial": "=== FILE: scenes/saved_before_stop.gd ===\nextends Node\n=== END FILE ===\n=== FILE: scenes/half.gd ===\npartial"})
 	var cr := await FreeMake.run_turn(host, cproj, cov, "Build.", {
 		"ask": ask_stop,
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)",
+		"internet": false, "tools_summary": "godot (4.8)",
 		"cancelled": func(): return cst.stop,
 		"wait_fn": func(_sec: int, _w: String) -> bool: cst.stop = true; return false
 	})
@@ -412,12 +412,12 @@ transform = Transform3D(1,0,0,0,1,0,0,0,1, 3,0,0)
 		return {"raw": "Yard ready."}
 
 	var r := await FreeMake.run_turn(host, proj, ov, "Build a yard with ground, player, and 6 posts.", {
-		"ask": ask_scene, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"ask": ask_scene, "internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r.ok, "014 #2: dedup yard run_turn succeeded: " + str(r.get("error", "")))
 	# Also render the view twice and re-index to prove counts never grow across repeated views/boot probes!
-	var rv1 := await Index.render_view(host, {"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "out_dir": str(ov.out).path_join("v1"), "scene": "scenes/main.tscn", "frames": 4})
-	var rv2 := await Index.render_view(host, {"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "out_dir": str(ov.out).path_join("v2"), "scene": "scenes/main.tscn", "frames": 4, "yaw": 90.0})
+	var rv1 := await Index.render_view(host, {"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "out_dir": str(ov.out).path_join("v1"), "frames": 4})
+	var rv2 := await Index.render_view(host, {"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "out_dir": str(ov.out).path_join("v2"), "frames": 4, "yaw": 90.0})
 	var merged_idx := await Index.index_project_sandboxed(host, ov.dirs.game, ov.upper, rv1.get("runtime_items", []) + rv2.get("runtime_items", []), {"overlay_work": ov.work})
 	var items: Dictionary = merged_idx.items
 	var ground_matches := items.keys().filter(func(k): return "ground" in str(k))
@@ -464,7 +464,6 @@ func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
 			st1.checks += 1
 			return st1.checks >= 4,
 		"internet": false,
-		"skip_default_python": true,
 		"tools_summary": "godot (4.8)"
 	})
 	_check(not r1.ok and r1.get("cancelled", false), "016 #1a: Stop during initial index_project_sandboxed cancels cleanly")
@@ -595,7 +594,6 @@ func test_interim_messages_kept_in_chat_and_summary(host: Node, tmp: String) -> 
 	var r := await FreeMake.run_turn(host, proj, ov, "Build the haunted abbey.", {
 		"ask": ask_fn,
 		"internet": false,
-		"skip_default_python": true,
 		"skip_auto_check": true,
 		"tools_summary": "godot (4.8)",
 		"max_context_chars": 950,
@@ -695,6 +693,90 @@ func test_model_and_studio_ui(tmp: String) -> void:
 		await process_frame
 	_check(Sandbox.load_internet_enabled(net_prefs) == true, "013.msg: re-enabling 'Internet access' persists ON state")
 	restarted.queue_free()
+	await process_frame
+
+func _wait_idle(fb) -> void:
+	var dl := Time.get_ticks_msec() + 60000
+	while is_instance_valid(fb) and (fb.busy or fb._view_busy) and Time.get_ticks_msec() < dl:
+		await process_frame
+
+func _click_item(fb, node_name: String) -> void:
+	for it in fb.last_view.get("items", []):
+		if str(it.name) != node_name: continue
+		var r: Array = it.screen_rect
+		var tex: Vector2 = fb._view_rect.texture.get_size()
+		var scale := minf(fb._view_rect.size.x / tex.x, fb._view_rect.size.y / tex.y)
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = true
+		ev.position = Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) * scale + (fb._view_rect.size - tex * scale) * 0.5
+		fb._on_view_click(ev)
+
+# Clicking a plain named node selects its indexed item, and unapplied work
+# survives Close (even mid-build) until Discard is confirmed.
+func test_board_selection_and_kept_changes(tmp: String) -> void:
+	var proj := tmp.path_join("board_keep_proj")
+	var dirs: Dictionary = FreeMake.init_project(proj).dirs
+	BoxIO.write_regular_text(dirs.game, "project.godot", "config_version=5\n[application]\nconfig/name=\"Lamps\"\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(dirs.game, "main.tscn", "[gd_scene load_steps=2 format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\n[node name=\"RedLamp\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"1\")\ntransform = Transform3D(1,0,0,0,1,0,0,0,1,-3,0,0)\n[node name=\"Redlamp\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"1\")\ntransform = Transform3D(1,0,0,0,1,0,0,0,1,3,0,0)\n")
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	fb._refresh_view()
+	await _wait_idle(fb)
+	_check(fb.last_view.get("ok", false), "board: 3D view rendered: " + str(fb.last_view.get("error", "")))
+	for pair in [["RedLamp", "redlamp"], ["Redlamp", "redlamp_2"]]:
+		_click_item(fb, pair[0])
+		_check(fb.selected_item == pair[1] and fb.index_data.items.has(pair[1]), "board: clicking %s selects indexed item %s (got %s)" % [pair[0], pair[1], fb.selected_item])
+		var row: TreeItem = fb._item_tree.get_selected()
+		_check(row != null and str(row.get_metadata(0)) == pair[1], "board: tree row highlighted for %s" % pair[1])
+		_check(("(%s)" % pair[1]) in fb._details_lbl.get_parsed_text(), "board: Details shows %s" % pair[1])
+		_check(("Selected item to focus on: %s " % pair[1]) in FreeMake._workspace_snapshot(fb.index_data, fb.selected_item), "board: model is told %s is selected" % pair[1])
+	var wide: Dictionary = fb.last_view
+	fb._refresh_view()
+	await _wait_idle(fb)
+	var width_of := func(v: Dictionary) -> float:
+		for it in v.get("items", []):
+			if str(it.name) == "Redlamp" and it.has("screen_rect"): return float(it.screen_rect[2])
+		return 0.0
+	_check(width_of.call(fb.last_view) > width_of.call(wide), "board: refreshing with a selected item frames that item")
+
+	# Close mid-build: stops first, then frees; the overlay and its files stay.
+	var st := {"n": 0}
+	fb.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
+		st.n += 1
+		if st.n == 1: return {"raw": "=== FILE: notes/kept.txt ===\nkept\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/sleep\",\"60\"]]}\n=== END ACTIONS ==="}
+		return {"raw": "unexpected"}
+	fb._prompt_edit.text = "Build."
+	fb._on_send()
+	var kept_path: String = str(fb.overlay.upper).path_join("notes/kept.txt")
+	var oid: String = fb.overlay.id
+	var dl := Time.get_ticks_msec() + 60000
+	while not FileAccess.file_exists(kept_path) and Time.get_ticks_msec() < dl:
+		await process_frame
+	fb.close_board()
+	_check(is_instance_valid(fb) and fb.busy, "board: Close waits for the running build to stop")
+	dl = Time.get_ticks_msec() + 20000
+	while studio.free_board != null and Time.get_ticks_msec() < dl:
+		await process_frame
+	_check(studio.free_board == null and st.n == 1, "board: Close finished after stopping the build")
+	_check(FileAccess.file_exists(kept_path), "board: Close mid-build keeps unapplied files")
+
+	studio._free_make(proj)
+	await process_frame
+	fb = studio.free_board
+	_check(fb.overlay.get("id", "") == oid and "notes/kept.txt" in fb._details_lbl.get_parsed_text() and not fb._apply_btn.disabled, "board: reopening shows the same unapplied changes")
+	fb._on_discard()
+	_check(FileAccess.file_exists(kept_path) and not fb.overlay.is_empty(), "board: Discard asks before deleting")
+	for child in fb.get_children():
+		if child is ConfirmationDialog: child.confirmed.emit()
+	_check(not DirAccess.dir_exists_absolute(kept_path.get_base_dir()) and fb.overlay.is_empty() and FreeMake.resume_overlay(proj).is_empty(), "board: confirmed Discard deletes unapplied changes")
+	await _wait_idle(fb)
+	fb.close_board()
+	studio.queue_free()
 	await process_frame
 
 func _fixture_game_reply() -> String:

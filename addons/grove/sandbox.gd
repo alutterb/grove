@@ -373,7 +373,7 @@ static func _gpu_sysfs_info() -> Dictionary:
 					break
 	if not FileAccess.file_exists(dev_file):
 		return {}
-	var majmin := FileAccess.get_file_as_string(dev_file).strip_edges()
+	var majmin := _read_proc_text(dev_file, 64).strip_edges()
 	if majmin.is_empty():
 		return {}
 	var dc := DirAccess.open("/sys/dev/char")
@@ -440,12 +440,6 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 			"--ro-bind", str(pasta_net.resolv), "/etc/resolv.conf",
 			"--ro-bind", str(pasta_net.hosts), "/etc/hosts"
 		])
-	var tools_py := str(opts.get("tools_py_dir", ""))
-	if not tools_py.is_empty() and DirAccess.dir_exists_absolute(tools_py):
-		args.append_array(["--ro-bind", tools_py, "/opt/grove/py"])
-	for pair in opts.get("extra_rw_binds", []):
-		if pair is Array and pair.size() == 2:
-			args.append_array(["--bind", str(pair[0]), str(pair[1])])
 	var wayland_sock := str(opts.get("wayland_socket", ""))
 	var want_gpu := bool(opts.get("gpu", false)) or not wayland_sock.is_empty()
 	if want_gpu:
@@ -527,7 +521,6 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	var chdir := str(opts.get("chdir", mount_target))
 	args.append_array([
 		"--chdir", chdir,
-		"--setenv", "PATH", "/opt/grove:/usr/bin:/bin",
 		"--setenv", "HOME", home_mount,
 		"--setenv", "XDG_DATA_HOME", home_mount + "/.data",
 		"--setenv", "XDG_CONFIG_HOME", home_mount + "/.config",
@@ -535,8 +528,17 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 		"--setenv", "PYTHONDONTWRITEBYTECODE", "1",
 		"--setenv", "SDL_AUDIODRIVER", "dummy"
 	])
-	if not tools_py.is_empty() and DirAccess.dir_exists_absolute(tools_py):
-		args.append_array(["--setenv", "PYTHONPATH", "/opt/grove/py"])
+	if mount_target == "/work":
+		# Packages the model installs into /work/.pylibs live in the project overlay,
+		# so later commands and reopened builds can import them.
+		args.append_array([
+			"--setenv", "PATH", "/work/.pylibs/bin:/opt/grove:/usr/bin:/bin",
+			"--setenv", "PYTHONPATH", "/work/.pylibs",
+			"--setenv", "PYTHONUSERBASE", "/work/.pylibs",
+			"--setenv", "PIP_BREAK_SYSTEM_PACKAGES", "1"
+		])
+	else:
+		args.append_array(["--setenv", "PATH", "/opt/grove:/usr/bin:/bin"])
 	return args
 
 static func _normalize_argv(raw_argv: Array, has_display: bool) -> PackedStringArray:
@@ -767,7 +769,7 @@ static func stop_private_display(disp: Dictionary) -> void:
 	if not tmp_dir.is_empty():
 		var lp_file := tmp_dir.path_join("leader.pid")
 		if FileAccess.file_exists(lp_file):
-			var lpid := FileAccess.get_file_as_string(lp_file).strip_edges()
+			var lpid := _read_proc_text(lp_file, 64).strip_edges()
 			if lpid.is_valid_int() and int(lpid) > 0:
 				OS.execute("/usr/bin/kill", ["-9", "--", "-" + lpid])
 				OS.execute("/usr/bin/kill", ["-9", lpid])
@@ -1038,7 +1040,7 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	}
 
 # Probe what tools and Python packages actually work inside the closed box.
-static func probe_tools(host: Node, tools_py_dir: String = "", internet_enabled: bool = true, pasta_bin: String = PASTA, nft_bin: String = NFT, cancelled: Callable = Callable()) -> Dictionary:
+static func probe_tools(host: Node, internet_enabled: bool = true, pasta_bin: String = PASTA, nft_bin: String = NFT, cancelled: Callable = Callable()) -> Dictionary:
 	var av := available()
 	if not av.ok:
 		return {"ok": false, "error": av.error, "summary": av.error}
@@ -1053,7 +1055,6 @@ static func probe_tools(host: Node, tools_py_dir: String = "", internet_enabled:
 	var py_res := await run_command(host, {
 		"argv": [PYTHON, "-c", py_code],
 		"work_dir": tmp,
-		"tools_py_dir": tools_py_dir,
 		"use_cgroup": false,
 		"timeout_ms": 15000,
 		"cancelled": cancelled

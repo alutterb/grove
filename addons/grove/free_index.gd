@@ -10,6 +10,7 @@ extends RefCounted
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 
+const PROBE_TIMEOUT_MS := 60000 # a project script that never returns must not hang Grove
 const GENERIC_NODE_RE := "^(Node|Node2D|Node3D|MeshInstance3D|StaticBody3D|CharacterBody3D|RigidBody3D|Area3D|CollisionShape3D|CSGBox3D|CSGSphere3D)[0-9]+$"
 const SKIP_AUTO_TYPES := ["Camera3D", "DirectionalLight3D", "OmniLight3D", "SpotLight3D", "WorldEnvironment", "CollisionShape3D", "AnimationPlayer", "AudioStreamPlayer", "AudioStreamPlayer3D", "Timer", "CanvasLayer", "Control", "Label", "Button", "VBoxContainer", "HBoxContainer", "PanelContainer", "ColorRect"]
 
@@ -291,6 +292,7 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 		var base_run := {
 			"home_dir": out_dir,
 			"use_cgroup": true,
+			"timeout_ms": int(opts.get("timeout_ms", PROBE_TIMEOUT_MS)),
 			"cancelled": cancelled,
 			"bwrap_bin": str(opts.get("bwrap_bin", Sandbox.BWRAP))
 		}
@@ -392,6 +394,7 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 	var by_scene := {} # "res://..." -> id
 	var by_slug := {} # slug -> id
 	var by_place_slug := {} # "res://place|slug" -> id
+	var by_node := {} # "res://place|node/path" -> id
 	var static_subnodes := {} # "res://place|node_name" -> true (non-top-level inline children already inside a .tscn)
 	var main_root_script := ""
 	var generic_re := RegEx.create_from_string(GENERIC_NODE_RE)
@@ -479,6 +482,7 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 					var srel := str(n.script).trim_prefix("res://")
 					if srel not in items[rid].files: items[rid].files.append(srel)
 				by_scene[res_path] = rid
+				by_node[res_path + "|."] = rid
 				by_slug[slugify(rid)] = rid
 				if not str(n.name).is_empty() and not by_slug.has(slugify(str(n.name))):
 					by_slug[slugify(str(n.name))] = rid
@@ -528,6 +532,8 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 				if srel not in items[item_id].files: items[item_id].files.append(srel)
 			if items[item_id].files.is_empty():
 				items[item_id].files.append(e.rel)
+			var parent_path := str(n.get("parent", ""))
+			by_node[res_path + "|" + (str(n.name) if parent_path == "." else parent_path + "/" + str(n.name))] = item_id
 			var nslug := slugify(str(n.name))
 			if not nslug.is_empty():
 				by_place_slug[res_path + "|" + nslug] = item_id
@@ -567,8 +573,8 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		it.files = expanded
 
 	# 3) Merge runtime-spawned items observed inside the sandbox.
-	# Match runtime nodes back to existing static scene items by grove_id,
-	# instanced scene, or (place +) node name slug so one real item never
+	# Match runtime nodes back to existing static scene items by grove_id, node
+	# path, instanced scene, or (place +) node name slug so one real item never
 	# produces duplicate lines, and always link the files that create it.
 	var rt_counts := {} # item_id -> single-run node count
 	var play_max_counts := {} # item_id -> max Play JSONL count
@@ -587,9 +593,12 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		var check_place: String = place if not place.is_empty() else str(proj.main_scene)
 		if gid.is_empty() and sc_path.is_empty() and creator.is_empty() and static_subnodes.has(check_place + "|" + node_nm):
 			continue
+		var node_path := str(rt.get("path", ""))
 		var target_id := ""
 		if not gid.is_empty() and items.has(gid):
 			target_id = gid
+		elif not node_path.is_empty() and by_node.has(place + "|" + node_path):
+			target_id = str(by_node[place + "|" + node_path])
 		elif not sc_path.is_empty() and by_scene.has(sc_path):
 			target_id = str(by_scene[sc_path])
 		elif not place.is_empty() and not slug.is_empty() and by_place_slug.has(place + "|" + slug):
@@ -641,6 +650,7 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 			if not sc_path.is_empty() and not by_scene.has(sc_path): by_scene[sc_path] = target_id
 			if not slug.is_empty() and not by_slug.has(slug): by_slug[slug] = target_id
 			if not place.is_empty() and not slug.is_empty(): by_place_slug[place + "|" + slug] = target_id
+		if not node_path.is_empty(): by_node[place + "|" + node_path] = target_id
 
 		if rt.has("count"):
 			play_max_counts[target_id] = maxi(int(play_max_counts.get(target_id, 0)), int(rt.count))
@@ -700,8 +710,28 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		"files": entries.map(func(e): return e.rel),
 		"items": items,
 		"scenes": scenes.keys(),
-		"missing": missing
+		"missing": missing,
+		"by_node": by_node,
+		"by_scene": by_scene
 	}
+
+# The tracked item id for one item reported by the 3D view, or "" if untracked.
+static func resolve_view_item(index: Dictionary, view_item: Dictionary) -> String:
+	var items: Dictionary = index.get("items", {})
+	if view_item.get("explicit_id", false) and items.has(view_item.id): return str(view_item.id)
+	var by_node: Dictionary = index.get("by_node", {})
+	var node_key := "%s|%s" % [str(view_item.get("place", "")), str(view_item.get("path", ""))]
+	if by_node.has(node_key): return str(by_node[node_key])
+	return str(index.get("by_scene", {}).get(str(view_item.get("scene", "")), ""))
+
+# What the 3D view can find a tracked item by: its node path in the main scene,
+# or its own id (an explicit grove_id).
+static func view_target(index: Dictionary, item_id: String) -> String:
+	var prefix := str(index.get("main_scene", "")) + "|"
+	var by_node: Dictionary = index.get("by_node", {})
+	for key in by_node:
+		if by_node[key] == item_id and str(key).begins_with(prefix): return str(key).trim_prefix(prefix)
+	return item_id
 
 # Render a safe editor view inside bwrap (private headless Wayland + renderD128).
 # Host receives only plain PNG bytes + JSON/var_to_bytes(false) picking table.
@@ -726,20 +756,10 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"--dist", str(float(opts.get("dist", 0.0))),
 		"--frames", str(frames)
 	]
-	if not str(opts.get("scene", "")).is_empty():
-		uargs.append_array(["--scene", str(opts.scene)])
 	if not str(opts.get("target", "")).is_empty():
 		uargs.append_array(["--target", str(opts.target)])
-	if not str(opts.get("anim", "")).is_empty():
-		uargs.append_array(["--anim", str(opts.anim)])
-	if float(opts.get("time_sec", -1.0)) >= 0.0:
-		uargs.append_array(["--time-sec", str(float(opts.time_sec))])
-	if opts.get("use_game_cam", false):
-		uargs.append("--use-game-cam")
 	if int(opts.get("seq_every", 0)) > 0:
 		uargs.append_array(["--seq-every", str(int(opts.seq_every))])
-	for inp in opts.get("inputs", []):
-		uargs.append_array(["--input", str(inp)])
 
 	var argv := ["godot", "--path", "/work", "--quit-after", str(frames + 3), "--script", "/opt/grove/helpers/view_scene.gd", "--"]
 	argv.append_array(uargs)
@@ -749,6 +769,7 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"wayland_socket": str(opts.get("wayland_socket", "")),
 		"gpu": true,
 		"home_dir": out_dir,
+		"timeout_ms": int(opts.get("timeout_ms", PROBE_TIMEOUT_MS)),
 		"cancelled": cancelled,
 		"use_cgroup": true
 	}

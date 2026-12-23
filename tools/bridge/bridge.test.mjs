@@ -644,3 +644,25 @@ test('Venice provider: catalog pricing, no Venice system prompt, streaming reaso
   assert.equal(cutRows.at(-1).turn.tool_calls[0].id, 'vc_cut')
   assert.equal(cutRows.at(-1).turn.raw_items[0].reasoning_content, 'Part thought')
 })
+
+test('errors that carry a finished turn keep status, refusal and length flags', {timeout:5000}, async t => {
+  const turn = { provider: 'claude', raw_items: [{ type: 'text', text: 'Hi' }], messages: ['Hi'], tool_calls: [], incomplete: true }
+  const cases = {
+    refused: [Object.assign(Error('Response blocked due to SAFETY'), { refused: true, retryable: true, turn }), { refused: true, policy_refusal: true }],
+    long: [Object.assign(Error('prompt is too long'), { status: 400, turn }), { http_status: 400, context_too_long: true }],
+    quota: [Object.assign(Error('Usage limit reached'), { status: 429, turn }), { http_status: 429 }],
+    busy: [Object.assign(Error('Busy'), { status: 529, turn }), { http_status: 529, retryable: true }]
+  }
+  const claude = { async chat(_model, turns) { throw cases[turns[0].text][0] }, problem: e => e.message }
+  const server = serve([], { claude })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  for (const [text, [error, flags]] of Object.entries(cases)) {
+    const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/claude/plan', {
+      method: 'POST', headers: { 'x-grove-client': 'editor', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text }], tools: [] })
+    })
+    assert.deepEqual(await res.json(), { error: error.message, turn, ...flags }, text)
+  }
+})

@@ -1,11 +1,9 @@
 extends SceneTree
 ## Runs inside the closed bwrap box on a private headless Wayland display.
-## Loads a scene (or boots main_scene for N frames, with optional scripted input),
-## renders a PNG from either an orbit camera or the game's own camera, and writes
+## Boots main_scene for N frames, renders a PNG from an orbit camera, and writes
 ## plain JSON picking boxes + runtime-spawned items + optional var_to_bytes(false)
 ## plain geometry summary so Grove's host editor never calls ResourceLoader.load.
 
-var _scene_path := ""
 var _out_png := ""
 var _out_json := ""
 var _out_bytes := ""
@@ -16,10 +14,6 @@ var _dist := 0.0
 var _target_id := ""
 var _frames := 8
 var _seq_every := 0
-var _use_game_cam := false
-var _anim_name := ""
-var _time_sec := -1.0
-var _inputs := [] # [{"key": String, "from": int, "to": int}]
 
 var _started := false
 var _cam_ready := false
@@ -31,7 +25,6 @@ var _runtime_items := []
 var _creator_by_id := {} # instance_id -> "res://Script.gd:line"
 var _orbit_cam: Camera3D
 var _fill_light: DirectionalLight3D
-var _held_keys := {}
 var _shot_paths := []
 
 func _init() -> void:
@@ -41,7 +34,6 @@ func _init() -> void:
 		var k := args[i]
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match k:
-			"--scene": _scene_path = v; i += 1
 			"--out-png": _out_png = v; i += 1
 			"--out-json": _out_json = v; i += 1
 			"--out-bytes": _out_bytes = v; i += 1
@@ -52,15 +44,6 @@ func _init() -> void:
 			"--dist": _dist = float(v); i += 1
 			"--target": _target_id = v; i += 1
 			"--frames": _frames = maxi(2, int(v)); i += 1
-			"--anim": _anim_name = v; i += 1
-			"--time-sec": _time_sec = float(v); i += 1
-			"--use-game-cam": _use_game_cam = true
-			"--input":
-				# Format: KEY:start_frame:end_frame (e.g. W:2:15 or E:10:12)
-				var parts := v.split(":")
-				if parts.size() >= 3:
-					_inputs.append({"key": parts[0].to_upper(), "from": int(parts[1]), "to": int(parts[2])})
-				i += 1
 		i += 1
 	node_added.connect(_on_node_added)
 
@@ -88,40 +71,6 @@ func _on_node_added(node: Node) -> void:
 		"creator": creator,
 		"frame": _step
 	})
-
-func _key_code(name: String) -> int:
-	if name == "SPACE": return KEY_SPACE
-	if name == "ENTER" or name == "RETURN": return KEY_ENTER
-	if name == "ESC" or name == "ESCAPE": return KEY_ESCAPE
-	if name == "UP": return KEY_UP
-	if name == "DOWN": return KEY_DOWN
-	if name == "LEFT": return KEY_LEFT
-	if name == "RIGHT": return KEY_RIGHT
-	if name == "SHIFT": return KEY_SHIFT
-	var code := OS.find_keycode_from_string(name)
-	return code if code != KEY_NONE else 0
-
-func _drive_inputs(frame: int) -> void:
-	var want := {}
-	for spec in _inputs:
-		if frame >= spec.from and frame <= spec.to:
-			want[spec.key] = true
-	for k in want:
-		if not _held_keys.has(k):
-			var ev := InputEventKey.new()
-			ev.keycode = _key_code(k)
-			ev.physical_keycode = ev.keycode
-			ev.pressed = true
-			Input.parse_input_event(ev)
-			_held_keys[k] = true
-	for k in _held_keys.keys():
-		if not want.has(k):
-			var ev := InputEventKey.new()
-			ev.keycode = _key_code(k)
-			ev.physical_keycode = ev.keycode
-			ev.pressed = false
-			Input.parse_input_event(ev)
-			_held_keys.erase(k)
 
 func _node_aabb(node: Node3D) -> Dictionary:
 	var box := AABB()
@@ -170,6 +119,8 @@ func _collect_items(scene_root: Node) -> Array:
 					"name": str(cur.get_meta("display_name", cur.name)) if cur.has_meta("display_name") else str(cur.name),
 					"type": cur.get_class(),
 					"scene": str(cur.scene_file_path),
+					"place": str(scene_root.scene_file_path),
+					"path": str(scene_root.get_path_to(cur)),
 					"creator": str(_creator_by_id.get(cur.get_instance_id(), "")),
 					"pos": [snappedf(pos.x, 0.001), snappedf(pos.y, 0.001), snappedf(pos.z, 0.001)],
 					"animations": _node_anims(cur),
@@ -202,6 +153,8 @@ func _collect_items(scene_root: Node) -> Array:
 					"name": str(scene_root.get_meta("display_name", scene_root.name)) if scene_root.has_meta("display_name") else str(scene_root.name),
 					"type": scene_root.get_class(),
 					"scene": str(scene_root.scene_file_path),
+					"place": str(scene_root.scene_file_path),
+					"path": ".",
 					"pos": [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)],
 					"animations": _node_anims(scene_root),
 					"has_bounds": true,
@@ -211,15 +164,11 @@ func _collect_items(scene_root: Node) -> Array:
 	return out
 
 func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
-	if _use_game_cam:
-		var existing := root.get_camera_3d()
-		if existing != null:
-			return existing
 	var box := AABB()
 	var found := false
 	if not _target_id.is_empty():
 		for it in items:
-			if (it.id == _target_id or it.name == _target_id) and it.has_bounds:
+			if (it.id == _target_id or it.path == _target_id) and it.has_bounds:
 				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
 				box = AABB(lo, hi - lo)
@@ -297,9 +246,9 @@ func _process(_dt: float) -> bool:
 	if not _started:
 		_started = true
 		_start_msec = Time.get_ticks_msec()
-		var target := _scene_path if not _scene_path.is_empty() else str(ProjectSettings.get_setting("application/run/main_scene", ""))
+		var target := str(ProjectSettings.get_setting("application/run/main_scene", ""))
 		if target.is_empty():
-			printerr("GROVE_VIEW_ERROR: no scene specified and no main_scene configured.")
+			printerr("GROVE_VIEW_ERROR: no main_scene configured.")
 			quit(2)
 			return true
 		var err := change_scene_to_file(target)
@@ -312,14 +261,7 @@ func _process(_dt: float) -> bool:
 	_step += 1
 	if not _cam_ready and current_scene != null:
 		_cam_ready = true
-		if not _anim_name.is_empty():
-			for ap in current_scene.find_children("*", "AnimationPlayer", true, false):
-				if ap is AnimationPlayer and ap.has_animation(_anim_name):
-					ap.play(_anim_name)
-					if _time_sec >= 0.0:
-						ap.seek(_time_sec, true)
-						ap.pause()
-		if not _use_game_cam and current_scene.find_children("*", "Light3D", true, false).is_empty():
+		if current_scene.find_children("*", "Light3D", true, false).is_empty():
 			_fill_light = DirectionalLight3D.new()
 			_fill_light.name = "_GrovePreviewLight"
 			_fill_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
@@ -327,7 +269,6 @@ func _process(_dt: float) -> bool:
 			root.add_child(_fill_light)
 		var items_init := _collect_items(current_scene)
 		_setup_orbit_camera(current_scene, items_init)
-	_drive_inputs(_step)
 
 	if _step == _frames - 1:
 		var items_pre := _collect_items(current_scene)
@@ -356,12 +297,12 @@ func _process(_dt: float) -> bool:
 		var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
 		var payload := {
 			"ok": true,
-			"scene": str(current_scene.scene_file_path) if current_scene else _scene_path,
+			"scene": str(current_scene.scene_file_path) if current_scene else "",
 			"frame": _step,
 			"width": root.size.x,
 			"height": root.size.y,
 			"png_ok": png_ok,
-			"camera": {"yaw": _yaw_deg, "pitch": _pitch_deg, "dist": _dist, "target": _target_id, "anim": _anim_name, "time_sec": _time_sec, "use_game_cam": _use_game_cam},
+			"camera": {"yaw": _yaw_deg, "pitch": _pitch_deg, "dist": _dist, "target": _target_id},
 			"perf": {"fps": fps, "frame_ms": avg_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
 			"items": items,
 			"runtime_items": _runtime_items,

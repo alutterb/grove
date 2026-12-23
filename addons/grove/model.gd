@@ -564,6 +564,8 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if res[1]==200 and doc.data.has("error") and (doc.data.has("partial") or doc.data.has("turn")):
 		var err = str(doc.data.error).left(300)
 		var out = Store.retry_issue(err) if doc.data.get("retryable")==true else {"error":err}
+		for ek in ["http_status","context_too_long","refused","policy_refusal"]:
+			if doc.data.has(ek): out[ek] = doc.data[ek]
 		if doc.data.has("partial"): out.partial = doc.data.partial
 		if doc.data.get("turn") is Dictionary:
 			for k in doc.data.turn:

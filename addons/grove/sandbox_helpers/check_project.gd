@@ -91,6 +91,7 @@ func _on_node_added(node: Node) -> void:
 		"script": str(scr.resource_path) if scr != null else "",
 		"creator": creator,
 		"place": str(current_scene.scene_file_path) if current_scene else "",
+		"path": str(current_scene.get_path_to(node)) if current_scene and current_scene.is_ancestor_of(node) else "",
 		"animations": _node_anims(node)
 	}
 	if node is Node3D:

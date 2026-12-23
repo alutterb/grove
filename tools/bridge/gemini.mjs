@@ -213,7 +213,7 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
         const msg = event.error?.message || 'Gemini request failed.'
         const code = event.error?.code
         const isPolicy = /safety|prohibited_content|blocklist|recitation|policy|content[_ ]filter/i.test(`${code || ''} ${msg}`)
-        throw Object.assign(Error(msg), { code, status: event.error?.status || 400, ...(isPolicy ? { refused: true, policy_refusal: true } : {}) })
+        throw Object.assign(Error(msg), { code, status: event.error?.status ?? code, ...(isPolicy ? { refused: true, policy_refusal: true } : {}) })
       }
       if (event.event_type === 'interaction.completed') {
         status = event.interaction?.status || ''
@@ -286,6 +286,7 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
       }
     }
   } catch (error) {
+    if (error?.refused) throw error
     const partialTurn = summarizeSteps(completedSteps, true)
     for (let cause = error; cause; cause = cause.cause) {
       if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(cause.code)) {

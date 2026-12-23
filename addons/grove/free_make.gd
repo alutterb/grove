@@ -26,6 +26,7 @@ const VERIFY_IMPORT_TIMEOUT_MS := 180000
 const VERIFY_BOOT_TIMEOUT_MS := 60000
 const MAX_UNKNOWN_RETRIES := 6
 const MAX_APPLY_TOTAL_BYTES := 256 * 1024 * 1024 # 256 MiB soft confirm cap per Apply
+const UNANSWERED_CALL := "Stopped before this finished; no result was recorded."
 const SUMMARY_PROMPT := "The conversation is nearing the context limit. Write a concise, factual working summary of everything completed and learned so far: the game plan, files created or changed, key decisions, visual and runtime findings, and exact next steps. Do not call any tools; reply with the summary text only."
 
 const TOOLS := [
@@ -137,12 +138,12 @@ static func layout(project_dir: String) -> Dictionary:
 		"chat_ref": root.path_join("chat/ref"), "chat_views": root.path_join("chat/views"),
 		"saves": root.path_join("saves"),
 		"downloads": root.path_join("downloads.json"), "revisions": root.path_join("revisions.json"),
-		"tools_py": OS.get_user_data_dir().path_join("grove-tools/py")
+		"active_overlay": root.path_join("active_overlay.json")
 	}
 
 static func init_project(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
-	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "chat_ref", "chat_views", "saves", "tools_py"]:
+	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "chat_ref", "chat_views", "saves"]:
 		if DirAccess.make_dir_recursive_absolute(dirs[key]) != OK:
 			return {"ok": false, "error": "Could not create project folder %s." % dirs[key]}
 	DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join(".godot"))
@@ -159,11 +160,7 @@ static func _load_revisions(path: String) -> Dictionary:
 static func _save_revisions(path: String, data: Dictionary) -> void:
 	BoxIO.write_host_file_safe(path, (JSON.stringify(data, "  ") + "\n").to_utf8_buffer())
 
-static func open_overlay(project_dir: String, job_id: String = "") -> Dictionary:
-	var init := init_project(project_dir)
-	if not init.ok: return init
-	var dirs: Dictionary = init.dirs
-	var oid := job_id if not job_id.is_empty() else ("job-%d-%s" % [Time.get_unix_time_from_system(), Crypto.new().generate_random_bytes(4).hex_encode()])
+static func _overlay_at(dirs: Dictionary, oid: String, start_rev: int) -> Dictionary:
 	var odir: String = str(dirs.overlays).path_join(oid)
 	var upper := odir.path_join("upper")
 	var work := odir.path_join("work")
@@ -173,11 +170,40 @@ static func open_overlay(project_dir: String, job_id: String = "") -> Dictionary
 		DirAccess.make_dir_recursive_absolute(d)
 	return {
 		"ok": true, "id": oid, "dir": odir, "upper": upper, "work": work, "out": out_dir,
-		"logs": logs_dir, "start_rev": int(_load_revisions(dirs.revisions).get("rev", 0)), "dirs": dirs
+		"logs": logs_dir, "start_rev": start_rev, "dirs": dirs
 	}
 
+# Without a job_id this is the project's one active overlay: it is recorded in
+# active_overlay.json and reattached until it is applied or discarded.
+static func open_overlay(project_dir: String, job_id: String = "") -> Dictionary:
+	var init := init_project(project_dir)
+	if not init.ok: return init
+	var dirs: Dictionary = init.dirs
+	var start_rev := int(_load_revisions(dirs.revisions).get("rev", 0))
+	if not job_id.is_empty(): return _overlay_at(dirs, job_id, start_rev)
+	var kept := resume_overlay(project_dir)
+	if not kept.is_empty(): return kept
+	var ov := _overlay_at(dirs, "job-%d-%s" % [Time.get_unix_time_from_system(), Crypto.new().generate_random_bytes(4).hex_encode()], start_rev)
+	var wr := BoxIO.write_host_file_safe(dirs.active_overlay, (JSON.stringify({"id": ov.id, "start_rev": start_rev}) + "\n").to_utf8_buffer())
+	if not wr.ok:
+		Sandbox.remove_tree(ov.dir)
+		return wr
+	return ov
+
+# The project's recorded unapplied overlay, or {} when there is none.
+static func resume_overlay(project_dir: String) -> Dictionary:
+	var dirs := layout(project_dir)
+	var r := BoxIO.read_plain_json(dirs.root, str(dirs.active_overlay).get_file())
+	if not r.ok or not r.data is Dictionary: return {}
+	var oid := str(r.data.get("id", ""))
+	if not BoxIO.is_safe_name_segment(oid) or not DirAccess.dir_exists_absolute(str(dirs.overlays).path_join(oid).path_join("upper")): return {}
+	return _overlay_at(dirs, oid, int(r.data.get("start_rev", 0)))
+
 static func discard_overlay(overlay: Dictionary) -> void:
-	if overlay.has("dir"): Sandbox.remove_tree(str(overlay.dir))
+	if not overlay.has("dir"): return
+	if str(resume_overlay(overlay.dirs.root).get("id", "")) == str(overlay.id):
+		DirAccess.remove_absolute(overlay.dirs.active_overlay)
+	Sandbox.remove_tree(str(overlay.dir))
 
 # Copy host reference pictures into Grove's private chat/ref/ folder (verified
 # via BoxIO, read-only at /work/.grove_ref/, never applied or exported).
@@ -190,7 +216,7 @@ static func attach_reference_pictures(project_dir: String, host_paths: Array) ->
 		var p := str(raw).strip_edges()
 		if p.is_empty(): continue
 		var vr := BoxIO.read_verified_image(p.get_base_dir(), p.get_file())
-		if not vr.ok: errors.append(str(vr.error)); continue
+		if not vr.ok: errors.append("%s: %s" % [p.get_file(), str(vr.error)]); continue
 		var ext := p.get_extension().to_lower()
 		var stem := Index.slugify(p.get_file().get_basename())
 		var safe_name := stem + "." + ext
@@ -201,7 +227,7 @@ static func attach_reference_pictures(project_dir: String, host_paths: Array) ->
 			safe_name = "%s_%d.%s" % [stem, idx, ext]
 			idx += 1
 		var wr := BoxIO.write_regular_bytes(dirs.chat_ref, safe_name, vr.bytes)
-		if not wr.ok: errors.append(str(wr.error)); continue
+		if not wr.ok: errors.append("%s: %s" % [p.get_file(), str(wr.error)]); continue
 		attached.append({
 			"kind": "reference", "rel": wr.rel, "root": str(dirs.chat_ref),
 			"label": "Reference picture: .grove_ref/" + wr.rel,
@@ -215,7 +241,6 @@ static func attach_reference_pictures(project_dir: String, host_paths: Array) ->
 static func load_chat_result(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
 	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
-	var legacy_path: String = str(dirs.chat).path_join("thread.json")
 	if FileAccess.file_exists(jsonl_path) or BoxIO.is_symlink(jsonl_path):
 		if BoxIO.is_symlink(jsonl_path):
 			return {"ok": false, "error": "Refused symlink conversation file: thread.jsonl", "rows": []}
@@ -237,11 +262,6 @@ static func load_chat_result(project_dir: String) -> Dictionary:
 		if file_len > 0 and rows.is_empty() and bad_lines > 0:
 			return {"ok": false, "error": "Conversation file chat/thread.jsonl is corrupted or unreadable.", "rows": []}
 		return {"ok": true, "rows": rows, "dropped_bad_lines": bad_lines}
-	if FileAccess.file_exists(legacy_path) or BoxIO.is_symlink(legacy_path):
-		var r := BoxIO.read_plain_json(dirs.chat, "thread.json")
-		if not r.ok or not r.data is Array:
-			return {"ok": false, "error": str(r.get("error", "Could not read legacy chat/thread.json.")), "rows": []}
-		return {"ok": true, "rows": r.data, "legacy": true}
 	return {"ok": true, "rows": []}
 
 static func load_chat(project_dir: String) -> Array:
@@ -262,13 +282,6 @@ static func append_chat(project_dir: String, entry: Dictionary) -> Dictionary:
 	var dirs := layout(project_dir)
 	DirAccess.make_dir_recursive_absolute(dirs.chat)
 	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
-	var legacy_path: String = str(dirs.chat).path_join("thread.json")
-	if not FileAccess.file_exists(jsonl_path) and (FileAccess.file_exists(legacy_path) or BoxIO.is_symlink(legacy_path)):
-		var cur := load_chat_result(project_dir)
-		if not cur.get("ok", false): return cur
-		if not cur.rows.is_empty():
-			var mig := save_chat(project_dir, cur.rows)
-			if not mig.get("ok", false): return mig
 	var clean := entry.duplicate(true)
 	clean.at = Time.get_datetime_string_from_system(true, true) + "Z"
 	var line_bytes := (ModelHTTP.json_body(clean) + "\n").to_utf8_buffer()
@@ -334,7 +347,7 @@ static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, 
 	if ctx.notify.is_valid(): ctx.notify.call("Running %s..." % " ".join(argv.slice(0, 4)))
 	var rr := await Sandbox.run_command(host, {
 		"argv": argv, "base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": ctx.logs_dir, "ref_ro_dir": dirs.chat_ref, "tools_py_dir": dirs.tools_py,
+		"logs_ro_dir": ctx.logs_dir, "ref_ro_dir": dirs.chat_ref,
 		"wayland_socket": wsock, "gpu": not wsock.is_empty(),
 		"internet": ctx.want_internet, "pasta_bin": ctx.pasta_bin, "nft_bin": ctx.nft_bin,
 		"log_path": str(ctx.logs_dir).path_join(log_name), "log_rel": ".grove_logs/" + log_name,
@@ -376,10 +389,11 @@ static func _pause_for_refusal(project_dir: String, dirs: Dictionary, overlay: D
 # Only a refused sign-in, a used-up plan, an explicit refusal, or missing local setup ends a build.
 static func _is_fatal_stop(reply: Dictionary) -> bool:
 	if not reply is Dictionary or not reply.has("error"): return false
-	if is_retryable_reply(reply): return false
+	if Store.is_retryable(reply) or reply.get("retryable") == true: return false
 	if bool(reply.get("refused", false)): return true
 	var status := int(reply.get("http_status", 0))
 	if status in [401, 402, 403, 429]: return true
+	if is_retryable_reply(reply): return false
 	var msg := str(reply.get("error", "")).to_lower()
 	return ("sign in" in msg or "connect a chatgpt plan" in msg or "api key" in msg or "venice_api_key" in msg or "usage limit" in msg or "credit balance" in msg or "insufficient usd" in msg or "spend limit" in msg or "insufficient_quota" in msg or "declined" in msg or "bubblewrap" in msg)
 
@@ -446,7 +460,7 @@ static func _add_venice_row(acc: Dictionary, prov: String, usage: Variant, cost:
 			acc.cost_usd = float(acc.cost_usd) + c
 			acc.has_venice = true
 
-# Cumulative Venice token usage and approximate USD cost across this build
+# Cumulative Venice token usage and approximate USD cost across this project
 # (preserving totals carried across compaction rows in thread.jsonl).
 static func summarize_venice_usage(rows: Array) -> Dictionary:
 	var acc := {"calls": 0, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "cost_usd": 0.0, "has_venice": false}
@@ -471,16 +485,29 @@ static func format_venice_usage(u: Dictionary) -> String:
 	var tot := int(u.get("total_tokens", inp + outp))
 	var usd := float(u.get("cost_usd", 0.0))
 	if tot <= 0 and usd <= 0.0:
-		return "Venice this build: 0 tok · ~$0.00"
+		return "Venice project total: 0 tok · ~$0.00"
 	var breakdown := "%s in" % _fmt_int(inp)
 	if cached > 0: breakdown += ", %s cached" % _fmt_int(cached)
 	breakdown += ", %s out" % _fmt_int(outp)
-	return "Venice this build: %s tok (%s) · ~%s" % [_fmt_int(tot), breakdown, _fmt_usd(usd)]
+	return "Venice project total: %s tok (%s) · ~%s" % [_fmt_int(tot), breakdown, _fmt_usd(usd)]
 
-# Build provider-ready turns from thread.json: starts at the latest compaction
+# One error result for every tool call that has no matching entry in results, so
+# providers never receive an unanswered function_call/tool_use.
+static func _missing_results(tool_calls: Array, results: Array, note: String) -> Array:
+	var answered := {}
+	for res in results:
+		if res is Dictionary: answered[str(res.get("call_id", ""))] = true
+	var out := []
+	for tc in tool_calls:
+		if tc is Dictionary and not answered.has(str(tc.get("id", ""))):
+			out.append({"call_id": str(tc.get("id", "")), "name": str(tc.get("name", "")), "is_error": true, "output": note})
+	return out
+
+# Build provider-ready turns from thread.jsonl: starts at the latest compaction
 # row if present, keeps native assistant raw_items (reasoning/signatures + tool
-# calls) UNCHANGED, keeps reference pictures on user turns always, and attaches
-# up to MAX_CONTEXT_IMAGES newest tool images.
+# calls) UNCHANGED, answers every tool call, keeps reference pictures on user
+# turns always, and attaches up to MAX_CONTEXT_IMAGES newest tool images (every
+# picture left out is named in the text next to it).
 static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) -> Array:
 	var start_idx := 0
 	for i in rows.size():
@@ -501,16 +528,21 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 
 	var turns := []
 	var used_fallback := false
+	var pending_calls := []
 	for row in active_rows:
 		if not row is Dictionary: continue
 		var role := str(row.get("role", ""))
 		if role == "status": continue
+		if role != "tool_results" and not pending_calls.is_empty():
+			turns.append({"role": "tool_results", "results": _missing_results(pending_calls, [], UNANSWERED_CALL)})
+			pending_calls = []
 		if role == "compaction":
 			var c := {"role": "compaction", "provider": str(row.get("provider", "")), "text": str(row.get("text", ""))}
 			if row.get("raw_items") is Array and not row.raw_items.is_empty(): c.raw_items = row.raw_items
 			turns.append(c)
 		elif role == "user":
 			var imgs := []
+			var notes := []
 			var seen := {}
 			for ref in row.get("image_refs", []):
 				if not (ref is Dictionary and ref.has("root") and ref.has("rel")): continue
@@ -520,39 +552,52 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 				if vr.ok:
 					seen[key] = true
 					imgs.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": str(ref.get("label", ref.rel))})
+				else:
+					notes.append("[Picture not sent: %s could not be read.]" % str(ref.get("label", ref.rel)))
 			if not used_fallback and not fallback_extra_images.is_empty():
 				used_fallback = true
 				imgs.append_array(fallback_extra_images)
-			var u := {"role": "user", "text": str(row.get("text", ""))}
+			var u := {"role": "user", "text": "\n".join([str(row.get("text", ""))] + notes)}
+			if not notes.is_empty(): u.picture_notes = notes
 			if not imgs.is_empty(): u.images = imgs
 			turns.append(u)
 		elif role == "assistant":
 			var a := {"role": "assistant", "provider": str(row.get("provider", "")), "text": str(row.get("text", ""))}
 			if not str(row.get("model", "")).is_empty(): a.model = str(row.model)
 			if row.get("raw_items") is Array and not row.raw_items.is_empty(): a.raw_items = row.raw_items
-			if row.get("tool_calls") is Array and not row.tool_calls.is_empty(): a.tool_calls = row.tool_calls
+			if row.get("tool_calls") is Array and not row.tool_calls.is_empty():
+				a.tool_calls = row.tool_calls
+				pending_calls = row.tool_calls
 			turns.append(a)
 		elif role == "tool_results":
 			var out_results := []
 			for res in row.get("results", []):
 				if not res is Dictionary: continue
 				var r_imgs := []
+				var notes := []
 				for ref in res.get("image_refs", []):
 					if not (ref is Dictionary and ref.has("root") and ref.has("rel")): continue
 					var cur_idx := work_img_idx
 					work_img_idx += 1
-					if cur_idx < keep_from: continue
+					var lbl := str(ref.get("label", ref.rel))
+					if cur_idx < keep_from:
+						notes.append("[Picture not sent: %s. Only the newest %d tool pictures are included; call view_images again (at most %d at a time) to see it.]" % [lbl, MAX_CONTEXT_IMAGES, MAX_CONTEXT_IMAGES])
+						continue
 					var vr := BoxIO.read_verified_image(str(ref.root), str(ref.rel))
 					if vr.ok:
-						r_imgs.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": str(ref.get("label", ref.rel))})
-				var rec := {"call_id": str(res.get("call_id", "")), "name": str(res.get("name", "")), "output": str(res.get("output", "")), "is_error": bool(res.get("is_error", false))}
+						r_imgs.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": lbl})
+					else:
+						notes.append("[Picture not sent: %s could not be read.]" % lbl)
+				var rec := {"call_id": str(res.get("call_id", "")), "name": str(res.get("name", "")), "output": "\n".join([str(res.get("output", ""))] + notes), "is_error": bool(res.get("is_error", false))}
+				if not notes.is_empty(): rec.picture_notes = notes
 				if not r_imgs.is_empty(): rec.images = r_imgs
 				out_results.append(rec)
+			out_results.append_array(_missing_results(pending_calls, out_results, UNANSWERED_CALL))
+			pending_calls = []
 			if not out_results.is_empty():
 				turns.append({"role": "tool_results", "results": out_results})
-		elif role == "tool":
-			var txt := str(row.get("text", "")).strip_edges()
-			if not txt.is_empty(): turns.append({"role": "user", "text": "Previous work result:\n" + txt})
+	if not pending_calls.is_empty():
+		turns.append({"role": "tool_results", "results": _missing_results(pending_calls, [], UNANSWERED_CALL)})
 	return turns
 
 static func _is_context_too_long(reply: Dictionary) -> bool:
@@ -564,7 +609,7 @@ static func _default_context_limit(provider: String) -> int:
 	if provider in ["gemini", "venice"]: return 1000000
 	return DEFAULT_CONTEXT_TOKENS
 
-# Split thread.json into older vs recent turns along atomic turn boundaries so
+# Split thread.jsonl into older vs recent turns along atomic turn boundaries so
 # compaction NEVER cuts between an assistant tool call and its tool_results.
 static func _split_for_compaction(rows: Array, keep_recent: int = KEEP_RECENT_GROUPS) -> Dictionary:
 	var orig_text := ""
@@ -703,7 +748,7 @@ static func _compact_native_chat(project_dir: String, caller: Callable, compact_
 	if ctx.on_chat.is_valid(): ctx.on_chat.call()
 	return true
 
-# Replace the newest tool_results payload in thread.json after an HTTP 400 so
+# Replace the newest tool_results payload in thread.jsonl after an HTTP 400 so
 # the conversation is never poisoned, tell the model what was refused, and let
 # the loop try once before giving up.
 static func _replace_newest_tool_result_on_400(project_dir: String, why: String) -> bool:
@@ -812,7 +857,7 @@ static func _format_transcript(rows: Array) -> String:
 			lines.append("[Work result]\n" + "\n".join(tr_lines))
 			continue
 		var who := "Summary (written by model)" if bool(row.get("summary", false)) else (
-			"User" if role == "user" else ("Assistant" if role == "assistant" else ("Grove" if role == "status" else "Work result")))
+			"User" if role == "user" else ("Assistant" if role == "assistant" else "Grove"))
 		var tag := (" [on " + str(row.item) + "]") if not str(row.get("item", "")).is_empty() else ""
 		lines.append("[%s%s]\n%s" % [who, tag, str(row.get("text", ""))])
 	return "\n\n".join(lines)
@@ -876,15 +921,19 @@ static func _make_text_adapter(project_dir: String, ask_fn: Callable, ctx: Dicti
 		var idx := Index.index_project(dirs.game, overlay.upper)
 		var prompt := (GUIDE_TEMPLATE % [ctx.tools_summary, ctx.internet_note]) + "\n\n" + _workspace_snapshot(idx, ctx.selected_item) + "\n\n" + _format_transcript(rows)
 		var imgs := []
+		var notes := []
 		var seen := {}
 		for t in wire_turns:
+			notes.append_array(t.get("picture_notes", []))
 			for im in t.get("images", []):
 				var k := str(im.get("label", "")) + str(im.get("data", "")).left(32)
 				if not seen.has(k): seen[k] = true; imgs.append(im)
 			for r in t.get("results", []):
+				notes.append_array(r.get("picture_notes", []))
 				for im in r.get("images", []):
 					var k := str(im.get("label", "")) + str(im.get("data", "")).left(32)
 					if not seen.has(k): seen[k] = true; imgs.append(im)
+		if not notes.is_empty(): prompt += "\n\n" + "\n".join(notes)
 		var reply: Dictionary = await ask_fn.call(SYSTEM_PROMPT, prompt, imgs)
 		if reply.has("error"):
 			var out_err := reply.duplicate(true)
@@ -983,14 +1032,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
 	var tools_summary := str(opts.get("tools_summary", ""))
 	if tools_summary.is_empty():
-		if want_internet and not opts.get("skip_default_python", false):
-			if notify.is_valid(): notify.call("Checking Python scientific tools (numpy, scipy)...")
-			var fopts: Dictionary = opts.get("fetch_opts", {}).duplicate()
-			fopts.internet = want_internet; fopts.pasta_bin = pasta_bin; fopts.nft_bin = nft_bin; fopts.cancelled = cancelled
-			await Fetch.ensure_python_packages(host, Fetch.DEFAULT_PYTHON_PACKAGES, dirs.tools_py, dirs.downloads, fopts)
-			if _is_cancelled(cancelled):
-				return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
-		var probed := await Sandbox.probe_tools(host, dirs.tools_py, want_internet, pasta_bin, nft_bin, cancelled)
+		var probed := await Sandbox.probe_tools(host, want_internet, pasta_bin, nft_bin, cancelled)
 		if probed.get("cancelled", false) or _is_cancelled(cancelled):
 			return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
 		tools_summary = str(probed.get("summary", "godot, python3"))
@@ -998,7 +1040,13 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var initial_img_refs := []
 	var initial_extra_images := []
 	var extra_notes := PackedStringArray()
-	for a in attach_reference_pictures(project_dir, opts.get("attachments", [])).attached:
+	var refs := attach_reference_pictures(project_dir, opts.get("attachments", []))
+	var ref_errors := ""
+	for e in refs.errors:
+		var ref_note := "Reference picture rejected and not sent to the model: %s" % str(e)
+		extra_notes.append(ref_note)
+		ref_errors += " " + ref_note
+	for a in refs.attached:
 		initial_img_refs.append({"kind": "reference", "root": a.root, "rel": a.rel, "label": a.label})
 		extra_notes.append("Attached reference picture available read-only at .grove_ref/%s." % a.rel)
 	if opts.has("sent_view") and opts.sent_view is Dictionary:
@@ -1064,7 +1112,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	if not chat_chk.get("ok", false):
 		return {"ok": false, "error": str(chat_chk.get("error", "Could not read conversation history."))}
 
-	if notify.is_valid(): notify.call("Inspecting workspace...")
+	if notify.is_valid(): notify.call("Inspecting workspace..." + ref_errors)
 	var init_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin})
 	if init_idx.get("cancelled", false) or _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, 0, on_chat, true, "Stopped by user.")
@@ -1152,10 +1200,10 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				append_chat(project_dir, cut_row)
 				if not kept_calls.is_empty():
 					var exec_cut := await _execute_tool_calls(host, project_dir, kept_calls, cmd_state, ctx, runtime_items, shown_for_user)
+					append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_cut.results})
 					if exec_cut.cancelled:
 						stop_display.call()
 						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
-					append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_cut.results})
 					if exec_cut.finished:
 						asked_user = bool(exec_cut.asked_user)
 						if not str(exec_cut.message).is_empty(): last_message = str(exec_cut.message)
@@ -1209,10 +1257,10 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			continue
 
 		var exec_res := await _execute_tool_calls(host, project_dir, tool_calls, cmd_state, ctx, runtime_items, shown_for_user)
+		append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_res.results})
 		if exec_res.cancelled:
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
-		append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_res.results})
 		if not str(exec_res.message).is_empty():
 			last_message = str(exec_res.message)
 			if native_tools:
@@ -1244,8 +1292,7 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 	var asked_user := false
 	var end_msg := ""
 	for tc in tool_calls:
-		if _is_cancelled(cancelled):
-			return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
+		if _is_cancelled(cancelled): break
 		if not tc is Dictionary: continue
 		var cid := str(tc.get("id", ""))
 		var name := str(tc.get("name", ""))
@@ -1260,8 +1307,6 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if typeof(req_t) in [TYPE_INT, TYPE_FLOAT] and int(req_t) > 0:
 				run_timeout_ms = clampi(int(req_t), 1, MAX_RUN_TIMEOUT_S) * 1000
 			var rr := await _run_sandbox_cmd(host, dirs, overlay, raw_argv, cmd_state, ctx, run_timeout_ms)
-			if rr.get("cancelled", false) or _is_cancelled(cancelled):
-				return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
 			var hdr := "$ %s -> exit %d%s" % [" ".join(raw_argv), int(rr.exit_code), (" (" + str(rr.error) + ")") if not rr.ok else ""]
 			var body := str(rr.get("output", "")).strip_edges()
 			results.append({"call_id": cid, "name": name, "is_error": not rr.ok, "output": hdr + (("\n" + body) if not body.is_empty() else "")})
@@ -1321,8 +1366,9 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 				"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
 				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS))
 			})
-			if chk.get("cancelled", false) or _is_cancelled(cancelled):
-				return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
+			if chk.get("cancelled", false):
+				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Stopped by user during the import and start check."})
+				break
 			if chk.get("runtime_items") is Array and not chk.runtime_items.is_empty():
 				runtime_items.clear(); runtime_items.append_array(chk.runtime_items)
 			if not chk.ok:
@@ -1334,6 +1380,9 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			results.append({"call_id": cid, "name": name, "is_error": true, "output": str(args.get("error", "Format error."))})
 		else:
 			results.append({"call_id": cid, "name": name, "is_error": true, "output": "Unknown tool '%s'. Available tools: run, write_file, view_images, ask_user, finish." % name})
+	if _is_cancelled(cancelled):
+		results.append_array(_missing_results(tool_calls, results, "Cancelled by user before execution."))
+		return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
 	return {"cancelled": false, "results": results, "finished": finished, "asked_user": asked_user, "message": end_msg}
 
 # Refresh Godot's .godot import cache outside game/ (mounting game/ read-only)
@@ -1348,7 +1397,7 @@ static func sync_game_imports(host: Node, project_dir: String, cancelled: Callab
 	return await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--import"],
 		"game_ro_dir": dirs.game, "godot_cache_dir": dirs.godot_cache,
-		"godot_cache_rw": true, "tools_py_dir": dirs.tools_py, "cancelled": cancelled
+		"godot_cache_rw": true, "timeout_ms": VERIFY_IMPORT_TIMEOUT_MS, "cancelled": cancelled
 	})
 
 # Run godot --headless --import + boot check inside bwrap (with generous timeouts
@@ -1367,7 +1416,7 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var imp := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--import"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "timeout_ms": imp_timeout, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "timeout_ms": imp_timeout, "cancelled": cancelled
 	})
 	if imp.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
@@ -1376,7 +1425,7 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var boot := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/check_project.gd"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "tools_py_dir": dirs.tools_py, "timeout_ms": boot_timeout, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "timeout_ms": boot_timeout, "cancelled": cancelled
 	})
 	if boot.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
@@ -1618,7 +1667,7 @@ static func export_game(project_dir: String, dest_dir: String, confirmed: bool =
 	for e in files:
 		if str(e.rel).ends_with(".gd"): scripts.append(e.rel)
 	var downloads := Fetch.load_ledger(dirs.downloads)
-	var warning := "An exported game runs outside Grove's bubblewrap sandbox: players execute the model's GDScript (%d scripts) with normal OS permissions (files and network). Review the script list and downloaded assets (%d items) before sharing. On Linux, Play-Sandboxed.sh is included to run with bwrap; Windows and macOS players do not get bwrap automatically." % [scripts.size(), downloads.size()]
+	var warning := "An exported game runs outside Grove's bubblewrap sandbox: players execute the model's GDScript (%d scripts) with normal OS permissions (files and network). Review the script list and downloaded assets (%d items) before sharing." % [scripts.size(), downloads.size()]
 	if not confirmed:
 		return {"ok": false, "needs_confirm": true, "warning": warning, "scripts": scripts, "downloads": downloads}
 	var out := ProjectSettings.globalize_path(dest_dir).simplify_path()
@@ -1630,103 +1679,6 @@ static func export_game(project_dir: String, dest_dir: String, confirmed: bool =
 		BoxIO.copy_regular_file(str(e.root), str(e.rel), game_out, str(e.rel))
 	BoxIO.write_host_file_safe(out.path_join("ASSET_CREDITS.txt"), Fetch.credits_text(dirs.downloads).to_utf8_buffer())
 	BoxIO.write_host_file_safe(out.path_join("PLAY_NOTICE.txt"), (warning + "\n\nScripts included:\n" + ("\n".join(scripts) if not scripts.is_empty() else "(none)") + "\n").to_utf8_buffer())
-	var wf := BoxIO.read_regular_bytes(Sandbox.helpers_dir(), "wayland_filter.txt")
-	if not wf.ok:
-		Sandbox.remove_tree(out)
-		return {"ok": false, "error": "Could not bundle Wayland clipboard filter: " + str(wf.error)}
-	BoxIO.write_host_file_safe(out.path_join("wayland_filter.txt"), wf.bytes)
-	BoxIO.write_host_file_safe(out.path_join("empty.txt"), PackedByteArray())
-	var sh_path := out.path_join("Play-Sandboxed.sh")
-	var sh := """#!/usr/bin/env bash
-set -euo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"
-GODOT="${GODOT:-$(command -v godot || true)}"
-BWRAP_BIN="$(command -v bwrap || true)"
-PY_BIN="$(command -v python3 || true)"
-if [ -z "$GODOT" ] || [ ! -x "$GODOT" ]; then
-  echo "Godot binary not found (set GODOT=/path/to/godot)." >&2
-  exit 1
-fi
-if [ -z "$BWRAP_BIN" ] || [ ! -x "$BWRAP_BIN" ]; then
-  echo "bubblewrap (bwrap) is required for sandboxed play." >&2
-  exit 1
-fi
-if [ -z "$PY_BIN" ] || [ ! -x "$PY_BIN" ] || [ ! -f "$HERE/wayland_filter.txt" ]; then
-  echo "python3 and bundled wayland_filter.txt are required for sandboxed play." >&2
-  exit 1
-fi
-SAVE="$HERE/saves"
-mkdir -p "$SAVE"
-if [ -z "${WAYLAND_DISPLAY:-}" ] || [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-  echo "Wayland session required for sandboxed play (refusing X11)." >&2
-  exit 1
-fi
-WSOCK="$WAYLAND_DISPLAY"; [[ "$WSOCK" == /* ]] || WSOCK="$XDG_RUNTIME_DIR/$WSOCK"
-if [ ! -S "$WSOCK" ]; then
-  echo "Wayland socket not found: $WSOCK" >&2
-  exit 1
-fi
-SOCK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/grove-play-XXXXXX")"
-chmod 700 "$SOCK_DIR"
-WL_PID=""
-cleanup() {
-  if [ -n "$WL_PID" ] && kill -0 "$WL_PID" 2>/dev/null; then
-    kill -TERM "$WL_PID" 2>/dev/null || true
-    wait "$WL_PID" 2>/dev/null || true
-  fi
-  rm -rf "$SOCK_DIR"
-}
-trap cleanup EXIT INT TERM
-env -i PATH=/usr/bin:/bin "$PY_BIN" -I "$HERE/wayland_filter.txt" "$SOCK_DIR/wl.sock" "$WSOCK" &
-WL_PID=$!
-for _ in $(seq 1 300); do
-  [ -S "$SOCK_DIR/wl.sock" ] && break
-  kill -0 "$WL_PID" 2>/dev/null || break
-  sleep 0.01
-done
-if [ ! -S "$SOCK_DIR/wl.sock" ]; then
-  echo "Wayland clipboard filter failed to start." >&2
-  exit 1
-fi
-GPU_ARGS=()
-RNODE=""
-for cand in /dev/dri/renderD128 /dev/dri/renderD*; do
-  if [ -e "$cand" ] && [ -r "/sys/class/drm/$(basename "$cand")/dev" ]; then
-    RNODE="$cand"
-    break
-  fi
-done
-if [ -n "$RNODE" ]; then
-  RNAME="$(basename "$RNODE")"
-  MAJMIN="$(cat "/sys/class/drm/$RNAME/dev")"
-  LINK_TGT="$(readlink "/sys/dev/char/$MAJMIN")"
-  PCI_DEV="$(realpath "/sys/class/drm/$RNAME/device")"
-  GPU_ARGS+=(--dir /dev/dri --dev-bind "$RNODE" "$RNODE" --dir /sys/dev/char --symlink "$LINK_TGT" "/sys/dev/char/$MAJMIN" --ro-bind "$PCI_DEV" "$PCI_DEV")
-  for cdir in "$PCI_DEV"/drm/card*; do
-    [ -d "$cdir" ] && GPU_ARGS+=(--tmpfs "$cdir")
-  done
-fi
-EMPTY_ARGS=()
-[ -f "$HERE/empty.txt" ] && EMPTY_ARGS=(--ro-bind "$HERE/empty.txt" /proc/cmdline)
-# Runs offline (--unshare-all) with Grove's bundled default-deny Wayland clipboard filter.
-rc=0
-env -i PATH=/usr/bin:/bin "$BWRAP_BIN" --unshare-all --unshare-user --disable-userns \\
-  --hostname grove --die-with-parent --new-session --clearenv \\
-  --proc /proc --dev /dev --tmpfs /tmp \\
-  "${EMPTY_ARGS[@]}" \\
-  --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\
-  --ro-bind-try /etc/alternatives /etc/alternatives --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \\
-  --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /etc/glvnd /etc/glvnd --ro-bind-try /etc/vulkan /etc/vulkan \\
-  "${GPU_ARGS[@]}" \\
-  --ro-bind "$GODOT" /opt/grove/godot --ro-bind "$HERE/game" /game --bind "$SAVE" /home/player \\
-  --dir /run/user/1000 --ro-bind "$SOCK_DIR/wl.sock" /run/user/1000/wayland-0 \\
-  --chdir /game --setenv PATH /opt/grove:/usr/bin:/bin --setenv HOME /home/player \\
-  --setenv XDG_RUNTIME_DIR /run/user/1000 --setenv WAYLAND_DISPLAY wayland-0 \\
-  -- /opt/grove/godot --path /game --display-driver wayland --accessibility-driver dummy --audio-driver Dummy "$@" || rc=$?
-exit "$rc"
-"""
-	BoxIO.write_host_file_safe(sh_path, sh.to_utf8_buffer())
-	OS.execute("/usr/bin/chmod", ["+x", sh_path])
 	return {"ok": true, "path": out, "scripts": scripts, "downloads": downloads}
 
 # Read Play's log (stored strictly outside saves/) and save file listing through

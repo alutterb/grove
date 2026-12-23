@@ -44,6 +44,17 @@ export function isRetryable(error) {
   return /gateway[_ ]timeout|service[_ ]unavailable|temporarily unavailable|overloaded|api_error|internal_error|timeout_error|internal server error|fetch failed|socket hang up/i.test(info)
 }
 
+// Status, refusal, length and retry flags Grove acts on, for every provider error reply.
+function errorFlags(error) {
+  const flags = {}
+  const status = Number(error.status ?? error.statusCode ?? error.error?.code ?? 0)
+  if (status) flags.http_status = status
+  if (isPolicyRefusal(error)) return { ...flags, refused: true, policy_refusal: true }
+  if (isContextTooLong(error)) flags.context_too_long = true
+  if (error.retryable || isRetryable(error)) flags.retryable = true
+  return flags
+}
+
 const validImageMime = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const validBase64 = /^[A-Za-z0-9+/]+={0,2}$/
 
@@ -159,9 +170,7 @@ function serve(models, providers = {}) {
       }
     } catch (e) {
       if (e?.turn && typeof e.turn === 'object') {
-        const payload = {error: e.message || 'The reply was interrupted.', turn: e.turn}
-        if (e.retryable || isRetryable(e)) payload.retryable = true
-        return send(200, payload)
+        return send(200, {error: e.message || 'The reply was interrupted.', turn: e.turn, ...errorFlags(e)})
       }
       if (typeof e.partial === 'string') return send(200, {error:e.message, partial:e.partial})
       // The SDKs wrap the socket error more than one cause deep.
@@ -170,15 +179,8 @@ function serve(models, providers = {}) {
           return send(200, {error:'The provider connection dropped.', partial:'', retryable:true})
       }
       if (provider) {
-        const status = Number(e.status ?? e.statusCode ?? e.error?.code ?? 0)
-        const refused = isPolicyRefusal(e)
-        const payload = {error: refused ? String(e.message || provider.problem(e)) : provider.problem(e)}
-        if (status) payload.http_status = status
-        if (refused) { payload.refused = true; payload.policy_refusal = true }
-        else {
-          if (isContextTooLong(e)) payload.context_too_long = true
-          if (isRetryable(e)) payload.retryable = true
-        }
+        const flags = errorFlags(e)
+        const payload = {error: flags.refused ? String(e.message || provider.problem(e)) : provider.problem(e), ...flags}
         return send(502, payload)
       }
       const context = e.context || e.name === 'InsufficientMemoryError' || /context/i.test(e.message || '')

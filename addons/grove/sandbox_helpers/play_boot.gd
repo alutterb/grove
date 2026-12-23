@@ -18,8 +18,6 @@ var _seen_runtime := {}
 var _log_file: FileAccess
 var _max_frames := 0
 var _frame_count := 0
-var _shot_frame := 0
-var _shot_path := ""
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -28,10 +26,6 @@ func _init() -> void:
 		match args[i]:
 			"--max-frames":
 				if i + 1 < args.size(): _max_frames = int(args[i + 1]); i += 1
-			"--shot-frame":
-				if i + 1 < args.size(): _shot_frame = int(args[i + 1]); i += 1
-			"--shot-path":
-				if i + 1 < args.size(): _shot_path = args[i + 1]; i += 1
 		i += 1
 	_ensure_capture()
 	_connect_audio()
@@ -145,12 +139,6 @@ func _process(_dt: float) -> bool:
 			return true
 	_frame_count += 1
 	_pump_audio()
-	if _shot_frame > 0 and _frame_count == _shot_frame and not _shot_path.is_empty():
-		var tex := root.get_texture()
-		if tex:
-			var img := tex.get_image()
-			if img and not img.is_empty():
-				img.save_png(_shot_path)
 	if _max_frames > 0 and _frame_count >= _max_frames:
 		var perf := {
 			"fps": snappedf(Engine.get_frames_per_second(), 0.1),

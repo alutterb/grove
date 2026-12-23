@@ -84,7 +84,7 @@ func _run() -> void:
 	await test_public_internet_boundary_and_toggle(host, tmp)
 	await test_play_wayland_proxy_and_internet_positions(host, tmp)
 	await test_public_lan_prefixes_blocked(host, tmp)
-	await test_exported_play_sandboxed_clipboard_filter(host, tmp)
+	await test_model_installed_packages_persist(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -302,14 +302,13 @@ func _ready():
 
 	var res := await FreeMake.run_turn(host, proj, ov, "render and show", {
 		"ask": ask_atk2,
-		"skip_default_python": true,
 		"tools_summary": "godot (4.8)"
 	})
 	_check(res.ok, "attack 2 run_turn completed")
 	# Also run Index.render_view directly to prove symlinked seq/a.png & disguised seq/fake.png are rejected!
 	var rv_atk := await Index.render_view(host, {
 		"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
-		"out_dir": str(ov.out).path_join("atk2_view"), "scene": "main.tscn", "frames": 4, "seq_every": 2
+		"out_dir": str(ov.out).path_join("atk2_view"), "frames": 4, "seq_every": 2
 	})
 	for simg in rv_atk.get("sequence_images", []):
 		if "SECRET_EXFIL_PAYLOAD" in str(simg.bytes.get_string_from_utf8()) or "DISGUISED_TEXT_NOT_A_PNG" in str(simg.bytes.get_string_from_utf8()):
@@ -493,6 +492,7 @@ func test_attack_sysfs_hardware_leak_and_real_gpu(host: Node, tmp: String) -> vo
 	# Finding 6: Reset cache and prove _gpu_sysfs_info resolves cleanly via DirAccess.read_link (no subprocesses).
 	Sandbox._gpu_sysfs = {}
 	var ginfo := Sandbox._gpu_sysfs_info()
+	_check(not FileAccess.file_exists("/sys/class/drm/renderD128/dev") or not ginfo.is_empty(), "GPU sysfs info resolves from the short sysfs dev file")
 	var py_sys := """
 import glob, json, os, socket
 pci_dirs = sorted(os.listdir('/sys/devices/pci0000:00')) if os.path.isdir('/sys/devices/pci0000:00') else []
@@ -566,7 +566,7 @@ echo "WL_ENV=$WAYLAND_DISPLAY"
 				if "ADAPTER_LINE=" in line: gpu_out.adapter = line.get_slice("ADAPTER_LINE=", 1).strip_edges()
 			return {"raw": "Checked Vulkan GPU from shell script."}
 		var gr := await FreeMake.run_turn(host, gproj, gov, "check gpu via shell script", {
-			"ask": ask_gpu, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+			"ask": ask_gpu, "internet": false, "tools_summary": "godot (4.8)"
 		})
 		_check(gr.ok and gpu_out.saw_wayland, "point 7c: non-godot shell script received private WAYLAND_DISPLAY")
 		_check(not gpu_out.adapter.is_empty() and not ("llvmpipe" in gpu_out.adapter.to_lower()), "finding 6 / 7b: game's own Vulkan renderer runs on real GPU, not llvmpipe (got %s)" % gpu_out.adapter)
@@ -667,7 +667,7 @@ func test_private_reference_pictures_never_leave(host: Node, tmp: String) -> voi
 		seen.box_write_blocked = "REF_RO_BLOCKED" in prompt
 		return {"raw": "Done."}
 	var r1 := await FreeMake.run_turn(host, proj, ov1, "Match my face.", {
-		"ask": ask1, "attachments": [face_host], "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"ask": ask1, "attachments": [face_host], "internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r1.ok and seen.box_read_ok and seen.box_write_blocked, "finding 2: reference picture is readable and strictly read-only at /work/.grove_ref/")
 	_check(not ("private_face.png" in str(r1.diff)), "finding 2: reference picture never enters overlay diff")
@@ -722,7 +722,7 @@ func test_private_display_lifecycle_no_leaks(host: Node, tmp: String) -> void:
 		turn_st.during_count = _count_mutter_tag(my_tag) - before_n
 		return {"raw": "Done."}
 	var r := await FreeMake.run_turn(host, proj, ov, "run 3 cmds + shot", {
-		"ask": ask_multi, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"ask": ask_multi, "internet": false, "tools_summary": "godot (4.8)"
 	})
 	OS.delay_msec(100)
 	var after_turn := _count_mutter_tag(my_tag)
@@ -943,7 +943,7 @@ print(json.dumps({
 	if srv_proc.get("stdio") is FileAccess and srv_proc.stdio.is_open(): srv_proc.stdio.close()
 	if srv_proc.get("stderr") is FileAccess and srv_proc.stderr.is_open(): srv_proc.stderr.close()
 
-	# Plain download ledger + ensure_python_packages offline skip.
+	# Plain download ledger.
 	var ledger := tmp.path_join("downloads.json")
 	Fetch.record_command_if_download(ledger, ["cat", "scenes/main.gd"], 0)
 	_check(Fetch.load_ledger(ledger).is_empty(), "non-download command not recorded in downloads.json")
@@ -952,8 +952,6 @@ print(json.dumps({
 	var lrows := Fetch.load_ledger(ledger)
 	_check(lrows.size() == 2 and "https://example.org/asset.png" in lrows[0].urls, "download commands recorded cleanly in downloads.json")
 	_check("https://example.org/asset.png" in Fetch.credits_text(ledger) and "trimesh" in Fetch.credits_text(ledger), "credits_text formats recorded downloads")
-	var skip_py := await Fetch.ensure_python_packages(host, ["nonexistent_grove_pkg_xyz"], tmp.path_join("empty_py"), ledger, {"internet": false})
-	_check(skip_py.get("skipped_offline", false), "ensure_python_packages skips cleanly when internet is OFF")
 
 	# Model prompt accurately reflects BOTH Internet ON and Internet OFF positions.
 	var pdir := tmp.path_join("toggle_proj")
@@ -961,14 +959,14 @@ print(json.dumps({
 	var seen_prompts := {"on": "", "off": ""}
 	var r_on := await FreeMake.run_turn(host, pdir, ov_on, "Check network.", {
 		"ask": func(_s: String, pr: String, _i: Array) -> Dictionary: seen_prompts.on = pr; return {"raw": "ok"},
-		"internet": true, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": true, "tools_summary": "godot (4.8)"
 	})
 	_check(r_on.ok and "Public internet allowed" in seen_prompts.on, "Internet ON tells model it has public internet")
 	FreeMake.discard_overlay(ov_on)
 	var ov_off := FreeMake.open_overlay(pdir, "ov_net_off")
 	var r_off := await FreeMake.run_turn(host, pdir, ov_off, "Check network.", {
 		"ask": func(_s: String, pr: String, _i: Array) -> Dictionary: seen_prompts.off = pr; return {"raw": "ok"},
-		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+		"internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r_off.ok and "No network (Internet access is turned off" in seen_prompts.off, "Internet OFF tells model network is turned off")
 	FreeMake.discard_overlay(ov_off)
@@ -1198,98 +1196,37 @@ print(json.dumps({
 				_check(not doc.v4_lan.connected and not ("TimeoutError" in str(doc.v4_lan.err)) and int(doc.v4_lan.ms) < 2000, "016 #2: public IPv4 LAN neighbor rejected by nft (%s)" % str(doc.v4_lan))
 		Sandbox.remove_tree(net_dir)
 
-# 016.msg #3: Standalone exported Play-Sandboxed.sh bundles and runs wayland_filter.txt,
-# scrubs host env with env -i, hides /proc/cmdline & clipboard globals, and cleans up its filter.
-func test_exported_play_sandboxed_clipboard_filter(host: Node, tmp: String) -> void:
-	var proj := tmp.path_join("exp_filter_proj")
-	FreeMake.init_project(proj)
-	var dirs := FreeMake.layout(proj)
-	BoxIO.write_regular_text(dirs.game, "project.godot", "config_version=5\n[application]\nconfig/name=\"ExportFilterTest\"\nrun/main_scene=\"res://scenes/main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
-	BoxIO.write_regular_text(dirs.game, "scenes/main.gd", "extends Node3D\nfunc _ready():\n\tprint(\"EXPORT_GODOT_OK\")\n")
-	BoxIO.write_regular_text(dirs.game, "scenes/main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://scenes/main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
-
-	var exp_dir := tmp.path_join("exported_filter_game")
-	var exp := FreeMake.export_game(proj, exp_dir, true)
-	_check(exp.ok, "016 #3: export_game succeeded: " + str(exp.get("error", "")))
-	var sh_path := exp_dir.path_join("Play-Sandboxed.sh")
-	var wf_path := exp_dir.path_join("wayland_filter.txt")
-	_check(FileAccess.file_exists(sh_path) and FileAccess.file_exists(wf_path) and FileAccess.file_exists(exp_dir.path_join("empty.txt")), "016 #3: export bundles Play-Sandboxed.sh, wayland_filter.txt, and empty.txt")
-	var sh_text := FileAccess.get_file_as_string(sh_path)
-	_check("wayland_filter.txt" in sh_text and "env -i" in sh_text and not ("--ro-bind \"$WSOCK\" /run/user/1000/wayland-0" in sh_text), "016 #3: Play-Sandboxed.sh runs bundled wayland_filter.txt + env -i and never binds raw WSOCK")
-	var syn := BoxIO.exec_capture("/usr/bin/bash", PackedStringArray(["-n", sh_path]), 4096)
-	_check(syn.ok, "016 #3: Play-Sandboxed.sh passes bash -n syntax check")
-
-	var disp := await Sandbox.start_private_display(host)
-	_check(disp.ok, "016 #3: private mutter display started for standalone Play-Sandboxed.sh test")
-	if disp.ok:
-		var raw_sock := str(disp.raw_wayland_socket)
-		# Probe 1: pass a tiny Python probe as GODOT to inspect Play-Sandboxed.sh's EXACT bwrap + wayland_filter.txt!
-		var probe_bin := tmp.path_join("fake_godot_probe.py")
-		var probe_src := """#!/usr/bin/env python3
-import json, os, socket, struct
-sock_path = os.path.join(os.environ['XDG_RUNTIME_DIR'], os.environ['WAYLAND_DISPLAY'])
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.connect(sock_path)
-s.settimeout(0.8)
-s.sendall(struct.pack('<III', 1, (12 << 16) | 1, 2))
-s.sendall(struct.pack('<III', 1, (12 << 16) | 0, 3))
-buf = bytearray()
-globals_seen = []
-done = False
-while not done:
-    try:
-        chunk = s.recv(65536)
-        if not chunk: break
-        buf.extend(chunk)
-    except socket.timeout:
-        break
-    off = 0
-    while off + 8 <= len(buf):
-        oid, sop = struct.unpack_from('<II', buf, off)
-        op, sz = sop & 0xFFFF, sop >> 16
-        if sz < 8 or off + sz > len(buf): break
-        msg = buf[off:off+sz]; off += sz
-        if oid == 2 and op == 0 and sz >= 20:
-            slen = struct.unpack_from('<I', msg, 12)[0]
-            globals_seen.append(bytes(msg[16:16+slen-1]).decode('utf-8', 'replace'))
-        elif oid == 3 and op == 0:
-            done = True
-    del buf[:off]
-s.close()
-p1 = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
-cmdl = open('/proc/cmdline', 'r').read()
-print(json.dumps({
-    'hostname': socket.gethostname(),
-    'cmdline_empty': (cmdl == ''),
-    'p1_has_secret': ('GROVE_EXPORT_SECRET' in p1 or 'leaked' in p1),
-    'has_compositor': ('wl_compositor' in globals_seen),
-    'has_clipboard': ('wl_data_device_manager' in globals_seen),
-    'has_primary_sel': ('zwp_primary_selection_device_manager_v1' in globals_seen)
-}))
+# Packages the model installs itself (pip --target or --user) stay importable in
+# later commands, after the project is reopened, and after Apply.
+func test_model_installed_packages_persist(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("pylibs_proj")
+	var ov := FreeMake.open_overlay(proj)
+	var box := func(cur: Dictionary, argv: Array) -> Dictionary:
+		return await Sandbox.run_command(host, {
+			"argv": argv, "base_dir": cur.dirs.game, "overlay_upper": cur.upper, "overlay_work": cur.work, "use_cgroup": false, "internet": true
+		})
+	var mk := """
+import zipfile
+for name in ('grove_target_pkg', 'grove_user_pkg'):
+    info = name + '-1.0.dist-info/'
+    with zipfile.ZipFile('/work/' + name + '-1.0-py3-none-any.whl', 'w') as z:
+        z.writestr(name + '.py', 'def main():\\n    print("ran " + __name__)\\n')
+        z.writestr(info + 'METADATA', 'Metadata-Version: 2.1\\nName: ' + name + '\\nVersion: 1.0\\n')
+        z.writestr(info + 'WHEEL', 'Wheel-Version: 1.0\\nGenerator: t\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')
+        z.writestr(info + 'entry_points.txt', '[console_scripts]\\n' + name + '=' + name + ':main\\n')
+        z.writestr(info + 'RECORD', '')
 """
-		BoxIO.write_host_file_safe(probe_bin, probe_src.to_utf8_buffer())
-		OS.execute("/usr/bin/chmod", ["+x", probe_bin])
-		var pr := BoxIO.exec_capture("/usr/bin/env", PackedStringArray([
-			"GODOT=" + probe_bin,
-			"WAYLAND_DISPLAY=" + raw_sock.get_file(),
-			"XDG_RUNTIME_DIR=" + raw_sock.get_base_dir(),
-			"GROVE_EXPORT_SECRET=leaked",
-			sh_path
-		]), 16384)
-		_check(pr.ok, "016 #3: standalone Play-Sandboxed.sh executed Wayland filter probe cleanly (rc=%d)" % int(pr.exit_code))
-		var pdoc = JSON.parse_string(str(pr.output).strip_edges()) if pr.ok else null
-		_check(pdoc is Dictionary and pdoc.get("has_compositor", false), "016 #3: Play-Sandboxed.sh exposes wl_compositor through bundled filter")
-		_check(pdoc is Dictionary and not pdoc.get("has_clipboard", true) and not pdoc.get("has_primary_sel", true), "016 #3: Play-Sandboxed.sh strips wl_data_device_manager and zwp_primary_selection_device_manager_v1")
-		_check(pdoc is Dictionary and pdoc.get("hostname", "") == "grove" and pdoc.get("cmdline_empty", false) and not pdoc.get("p1_has_secret", true), "016 #3: Play-Sandboxed.sh sets hostname=grove, empty /proc/cmdline, and scrubbed /proc/1/environ")
-		_check(not _proc_exists_with_tag(wf_path), "016 #3: Play-Sandboxed.sh cleans up its wayland_filter.txt process on exit")
-
-		# Probe 2: launch real Godot via Play-Sandboxed.sh on the private display!
-		var gr := BoxIO.exec_capture("/usr/bin/env", PackedStringArray([
-			"GODOT=" + Sandbox.godot_binary(),
-			"WAYLAND_DISPLAY=" + raw_sock.get_file(),
-			"XDG_RUNTIME_DIR=" + raw_sock.get_base_dir(),
-			sh_path, "--quit-after", "6"
-		]), 16384)
-		_check(gr.ok and "EXPORT_GODOT_OK" in str(gr.output), "016 #3: real Godot game boots cleanly inside standalone Play-Sandboxed.sh (rc=%d)" % int(gr.exit_code))
-		_check(not _proc_exists_with_tag(wf_path), "016 #3: no wayland_filter.txt process left after real Godot exits Play-Sandboxed.sh")
-		Sandbox.stop_private_display(disp)
+	_check((await box.call(ov, [Sandbox.PYTHON, "-c", mk])).ok, "pylibs: built local wheels")
+	var t: Dictionary = await box.call(ov, ["python3", "-m", "pip", "install", "--no-index", "--target", "/work/.pylibs", "/work/grove_target_pkg-1.0-py3-none-any.whl"])
+	_check(t.ok, "pylibs: pip install --target works: " + str(t.output).right(300))
+	var u: Dictionary = await box.call(ov, ["python3", "-m", "pip", "install", "--no-index", "--user", "/work/grove_user_pkg-1.0-py3-none-any.whl"])
+	_check(u.ok, "pylibs: pip install --user works: " + str(u.output).right(300))
+	var use := ["python3", "-c", "import grove_target_pkg, grove_user_pkg; print('BOTH_OK')"]
+	_check("BOTH_OK" in str((await box.call(ov, use)).output), "pylibs: both packages import in the next command")
+	_check((await box.call(ov, ["bash", "-c", "grove_user_pkg"])).ok, "pylibs: installed console script is on PATH")
+	var again := FreeMake.open_overlay(proj)
+	_check(again.id == ov.id and "BOTH_OK" in str((await box.call(again, use)).output), "pylibs: both packages import after reopening the project")
+	_check(FreeMake.apply_overlay(proj, again, "Packages").ok, "pylibs: apply succeeded")
+	var fresh := FreeMake.open_overlay(proj)
+	_check(fresh.id != ov.id and "BOTH_OK" in str((await box.call(fresh, use)).output), "pylibs: both packages import after Apply")
+	FreeMake.discard_overlay(fresh)
