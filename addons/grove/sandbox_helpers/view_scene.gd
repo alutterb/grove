@@ -236,6 +236,10 @@ func _project_boxes(cam: Camera3D, items: Array) -> void:
 				it.screen_rect = [roundi(min2.x), roundi(min2.y), roundi(max2.x - min2.x), roundi(max2.y - min2.y)]
 
 func _save_png(path: String) -> bool:
+	# A busy display may skip frames while _process keeps running, so draw the current
+	# camera now instead of saving an older frame. No swap: that could wait on the display.
+	if _orbit_cam != null: _orbit_cam.force_update_transform()
+	RenderingServer.force_draw(false)
 	var tex := root.get_texture()
 	if tex == null: return false
 	var img := tex.get_image()

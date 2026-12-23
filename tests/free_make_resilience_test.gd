@@ -42,6 +42,7 @@ func _run() -> void:
 	await test_early_stop_keeps_message(host, tmp)
 	await test_sent_views_stay_separate(host, tmp)
 	await test_standalone_scene_view(host, tmp)
+	await test_view_is_current_when_display_stops_drawing(host, tmp)
 	await test_frozen_vulkan_game_is_stopped(host, tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -851,6 +852,42 @@ func test_standalone_scene_view(host: Node, tmp: String) -> void:
 	var rv := await Index.render_view(host, {"game_dir": game, "out_dir": tmp.path_join("standalone_view"), "scene": "res://hero.tscn", "frames": 6, "seq_every": 2})
 	_check(rv.ok and rv.meta.get("scene", "") == "res://hero.tscn" and rv.items.any(func(it): return it.name == "Hero"), "scene view: one scene renders before the project has a main scene: " + str(rv.error))
 	_check(rv.sequence.size() == 2 and rv.sequence_images.size() == 2, "scene view: picture sequence is returned")
+
+# On a busy computer the display may accept only the first frame, drawn from the
+# game's own camera. The picture must still show the requested angle.
+func test_view_is_current_when_display_stops_drawing(host: Node, tmp: String) -> void:
+	var game := tmp.path_join("stale_game")
+	DirAccess.make_dir_recursive_absolute(game)
+	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(game, "main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	BoxIO.write_regular_text(game, "main.gd", """extends Node3D
+func _ready():
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color.RED
+	var hero := MeshInstance3D.new()
+	hero.name = "Hero"
+	hero.mesh = BoxMesh.new()
+	hero.material_override = mat
+	add_child(hero)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 0, 50)
+	cam.rotation_degrees.y = 180 # looks away from Hero
+	add_child(cam)
+	cam.current = true
+	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
+""")
+	var rv := await Index.render_view(host, {"game_dir": game, "out_dir": tmp.path_join("stale_view"), "frames": 6, "seq_every": 2})
+	var heroes: Array = rv.items.filter(func(it): return it.name == "Hero" and it.has("screen_rect"))
+	_check(rv.ok and heroes.size() == 1 and rv.sequence_images.size() == 2, "stale view: rendered with Hero's click box: " + str(rv.error))
+	if heroes.size() != 1: return
+	var r: Array = heroes[0].screen_rect
+	for bytes in [rv.png_bytes] + rv.sequence_images.map(func(x): return x.bytes):
+		var img := Image.new()
+		img.load_png_from_buffer(bytes)
+		var c := img.get_pixel(r[0] + r[2] / 2, r[1] + r[3] / 2)
+		_check(c.r > 0.8 and c.g < 0.2 and c.b < 0.2, "stale view: Hero is drawn inside its click box, got %s" % c)
 
 # A program named godot stuck in a graphics driver wait is stopped alone; one that
 # only sleeps for longer, and the rest of the command, keep running.
