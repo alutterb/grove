@@ -172,9 +172,10 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	_check(c_moved.target_id == "beacon" and c_moved.target_items == ["Beacon", "Market"] and c_moved.label == "Editing · Beacon", "Several moved items are framed together and the first is named (got %s)" % str(c_moved.target_items))
 	BoxIO.write_regular_text(ov.upper, "scenes/main.tscn", str(main_before.text))
 
+	var before5 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
 	BoxIO.write_regular_bytes(ov.upper, "items/sound/chime.wav", wav)
 	var after5 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
-	var c5 := FreeWatch.classify_step(proj, ov.upper, FreeWatch.diff_mtimes(after4b, after5), [], idx3, after5, true, "beacon")
+	var c5 := FreeWatch.classify_step(proj, ov.upper, FreeWatch.diff_mtimes(before5, after5), [], idx3, after5, true, "beacon")
 	_check(c5.kind == "audio" and "chime.wav" in c5.label, "Audio file classified as Sound preview with Play button")
 
 	# Read-only snapshot refuses symlinks and keeps regular files intact.
@@ -297,20 +298,44 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · Palm" and _look(fb).distance_to(Vector3(-12, 3, 6)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item scene focuses and highlights that item (got %s at %s)" % [w.current_label, _look(fb)])
 
+	# An untagged item inside another item's scene is focused at its real place, also after a drag.
+	var hut := "[gd_scene format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\nsize = Vector3(2, %s, 2)\n[node name=\"Hut\" type=\"Node3D\"]\n[node name=\"Walls\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 1, 0)\nmesh = SubResource(\"1\")\n"
+	var village := "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"res://items/hut/hut.tscn\" id=\"1\"]\n[sub_resource type=\"BoxMesh\" id=\"2\"]\n[node name=\"Village\" type=\"Node3D\"]\n[node name=\"Hut\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector3(5, 0, 0)\n[node name=\"Well\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(-5, 0.5, 0)\nmesh = SubResource(\"2\")\n"
+	BoxIO.write_regular_text(fb.overlay.upper, "items/hut/hut.tscn", hut % "2")
+	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village)
+	_edit(fb, proj, 12, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/village/village.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Village\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(14, 0, -14)\n")
+	await _wait_watch_idle(fb)
+	_edit(fb, proj, 13, "items/hut/hut.tscn", hut % "2.5")
+	await _wait_watch_idle(fb)
+	var hut_at := Vector3(19, 1, -14)
+	_check(w.current_label == "Editing · Hut" and _look(fb).distance_to(hut_at) < 1.0 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item nested in another item's scene focuses and highlights it (got %s at %s)" % [w.current_label, _look(fb)])
+	w.request_manual_orbit(70.0, 25.0, 0.0)
+	await _wait_watch_idle(fb)
+	_check(_look(fb).distance_to(hut_at) < 1.0 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Turning the view keeps the nested item in focus (got %s)" % _look(fb))
+	w.resume_following()
+	await _wait_watch_idle(fb)
+	# A nested part with no scene of its own falls back to the placed item that contains it.
+	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village.replace("[sub_resource", "[ext_resource type=\"Script\" path=\"res://items/water/well.gd\" id=\"3\"]\n[sub_resource") + "script = ExtResource(\"3\")\n")
+	_edit(fb, proj, 14, "items/water/well.gd", "extends MeshInstance3D\n")
+	await _wait_watch_idle(fb)
+	_edit(fb, proj, 15, "items/water/well.gd", "extends MeshInstance3D\nvar depth := 3\n")
+	await _wait_watch_idle(fb)
+	_check(w.current_label == "Editing · Well" and _look(fb).distance_to(Vector3(14.5, 1, -14)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing a nested part without its own scene shows the item around it (got %s at %s)" % [w.current_label, _look(fb)])
+
 	# Several new items: framed together when they fit, otherwise the first named one is shown.
 	var gates := func(at: float) -> String:
 		var out := with_palm
 		for g in [["NorthGate", -at], ["SouthGate", at]]:
 			out += "[node name=\"%s\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(%s, 1.2, %s)\nmesh = SubResource(\"2\")\n" % [g[0], g[1], g[1]]
 		return out
-	_edit(fb, proj, 12, "scenes/main.tscn", gates.call(4.5))
+	_edit(fb, proj, 16, "scenes/main.tscn", gates.call(4.5))
 	await _wait_watch_idle(fb)
 	var shown := {}
 	for it in w.last_good_view.items:
 		if it.has("screen_rect"): shown[str(it.id)] = it.screen_rect
 	var inside := func(r: Array) -> bool: return r.size() == 4 and r[0] > 0 and r[1] > 0 and r[0] + r[2] < 832 and r[1] + r[3] < 468
 	_check(inside.call(shown.get("NorthGate", [])) and inside.call(shown.get("SouthGate", [])), "Two items about 13 m apart are both fully in the picture (got %s, %s)" % [shown.get("NorthGate"), shown.get("SouthGate")])
-	_edit(fb, proj, 13, "scenes/main.tscn", gates.call(16.0))
+	_edit(fb, proj, 17, "scenes/main.tscn", gates.call(16.0))
 	await _wait_watch_idle(fb)
 	var rect: Array = w._flight_frames_meta[-1].highlight_rect
 	_check(w.current_label == "Editing · NorthGate" and _look(fb).distance_to(Vector3(-16, 1.2, -16)) < 1.0 and inside.call(rect), "Items too far apart to frame show and highlight the first named one (got %s at %s, highlight %s)" % [w.current_label, _look(fb), rect])

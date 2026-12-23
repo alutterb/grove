@@ -51,7 +51,7 @@ var preview_file := ""
 var preview_images := [] # Array[Dictionary] {rel, root, label}
 var preview_audio_files := [] # Array[Dictionary] {rel, root, name}
 
-var last_good_view := {} # {step, texture, items, camera, label, highlight_id, target_items, scene, model_file, snapshot_dir}
+var last_good_view := {} # {step, texture, items, camera, label, highlight_id, target_items, target_scenes, scene, model_file, snapshot_dir}
 var last_view_result := {} # Compatible with FreeBoard.last_view for click picking / Send view
 var latest_focus := {}
 var view_yaw := 24.0
@@ -414,6 +414,11 @@ static func changed_main_items(before: Dictionary, after: Dictionary) -> Array:
 # Positions inside other scenes are local to them, so only main-scene ones are world positions.
 static func _world_pos(item: Dictionary, idx: Dictionary) -> Variant:
 	return item.get("pos") if str(item.get("place", "")) == str(idx.get("main_scene", "")) else null
+
+# Scene files that show an item: its own, then the one it is placed in.
+static func _target_scenes(idx: Dictionary, item_id: String) -> Array:
+	var item: Dictionary = idx.get("items", {}).get(item_id, {})
+	return [str(item.get("scene", "")), str(item.get("place", ""))].filter(func(s): return not s.is_empty())
 
 static func _focus_target(focus_rel: String, main_rel: String, idx: Dictionary, changed_items: Array) -> Dictionary:
 	var whole_world := focus_rel == main_rel or focus_rel == "project.godot"
@@ -968,6 +973,7 @@ func on_step(ev: Dictionary) -> void:
 	var plan := classify_step(proj, upper, diff, ev.get("tool_calls", []), idx, after_mtimes, has_good, _last_rendered_target, _last_step_broken, changed_items)
 	plan.step = int(ev.get("step", stats.steps_seen))
 	plan.file_map = after_mtimes
+	plan.target_scenes = _target_scenes(idx, str(plan.get("target_id", "")))
 	if str(plan.get("kind", "none")) == "none":
 		stats.renders_skipped = int(stats.renders_skipped) + 1
 		return
@@ -1008,6 +1014,7 @@ func _apply_plan(plan: Dictionary) -> void:
 			"model_file": str(plan.get("model_file", "")),
 			"target_id": str(plan.get("target_id", "")),
 			"target_items": plan.get("target_items", []),
+			"target_scenes": plan.get("target_scenes", []),
 			"target_script": str(plan.get("target_script", "")),
 			"target_pos": plan.get("target_pos"),
 			"flight_frames": FLIGHT_FRAMES,
@@ -1046,6 +1053,7 @@ func request_manual_orbit(yaw: float, pitch: float, dist: float, target: String 
 		"model_file": model_f,
 		"target_id": orbit_target,
 		"target_items": last_good_view.get("target_items", []) if target.is_empty() else [],
+		"target_scenes": last_good_view.get("target_scenes", []) if target.is_empty() else [],
 		"target_script": "",
 		"target_pos": orbit_pos,
 		"yaw": yaw,
@@ -1152,6 +1160,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"dist": float(job.get("dist", 0.0)),
 		"target": str(job.get("target_id", "")),
 		"target_items": job.get("target_items", []),
+		"target_scenes": job.get("target_scenes", []),
 		"target_script": str(job.get("target_script", "")),
 		"highlight_id": str(job.get("target_id", "")),
 		"scene": str(job.get("scene", "")),
@@ -1237,6 +1246,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"label": str(job.get("label", "")),
 		"highlight_id": str(job.get("target_id", "")),
 		"target_items": job.get("target_items", []),
+		"target_scenes": job.get("target_scenes", []),
 		"scene": str(job.get("scene", "")),
 		"model_file": str(job.get("model_file", "")),
 		"snapshot_dir": snap_dir

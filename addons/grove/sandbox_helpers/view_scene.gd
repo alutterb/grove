@@ -18,6 +18,7 @@ var _pitch_deg := 22.0
 var _dist := 0.0
 var _target_id := ""
 var _target_items := []
+var _target_scenes := []
 var _target_script := ""
 var _highlight_id := ""
 var _has_target_pos := false
@@ -82,6 +83,7 @@ func _init() -> void:
 			"--dist": _dist = float(v); i += 1
 			"--target": _target_id = v; i += 1
 			"--target-item": _target_items.append(v); i += 1
+			"--target-scene": _target_scenes.append(v); i += 1
 			"--target-script": _target_script = v; i += 1
 			"--highlight-id": _highlight_id = v; i += 1
 			"--target-pos":
@@ -432,6 +434,21 @@ func _target_items_box(items: Array) -> Dictionary:
 		return {"box": first_box, "matched": [matched[0]]}
 	return {"box": box, "matched": matched}
 
+# An untagged item placed inside another item's scene is not a listed item, so find its live node
+# by scene file. Scenes are tried in order: the item's own, then the one that contains it.
+func _find_nested_target(scene_root: Node) -> Dictionary:
+	if scene_root == null: return {}
+	var nodes := scene_root.find_children("*", "Node3D", true, false)
+	for scene in _target_scenes:
+		for node in nodes:
+			if str(node.scene_file_path) != scene: continue
+			var ab := _node_aabb(node)
+			if not ab.found or _is_backdrop_box(ab.box.size): continue
+			var lo: Vector3 = ab.box.position
+			var hi: Vector3 = ab.box.end
+			return {"id": str(node.name), "name": str(node.name), "has_bounds": true, "aabb_min": [lo.x, lo.y, lo.z], "aabb_max": [hi.x, hi.y, hi.z]}
+	return {}
+
 func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 	var box := AABB()
 	var found := false
@@ -469,6 +486,14 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 					matched_item = it
 					is_whole_scene = false
 					break
+	if not found:
+		var nested := _find_nested_target(scene_root)
+		if not nested.is_empty():
+			var lo := Vector3(nested.aabb_min[0], nested.aabb_min[1], nested.aabb_min[2])
+			box = AABB(lo, Vector3(nested.aabb_max[0], nested.aabb_max[1], nested.aabb_max[2]) - lo)
+			found = true
+			matched_item = nested
+			is_whole_scene = false
 	if not found and not _target_script.is_empty():
 		for it in items:
 			if not it.get("has_bounds", false): continue
