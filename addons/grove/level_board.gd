@@ -141,7 +141,7 @@ func open(studio,options:Dictionary={}):
 	var command=host._box(host._card(frame,host.PANEL,10,true),true,true,false,5)
 	hint=host._label(command,"",host.SOFT,13,true)
 	var line=host._box(command)
-	host._label(line,"ENGLISH",host.MINT,12)
+	host._label(line,"COMMAND",host.MINT,12)
 	edit=_field(line,"Build a 10 by 8 room named Hall at (0, -6) at elevation 0.")
 	edit.text_submitted.connect(func(_s):preview())
 	example=host._button(line,"Try an edit",suggest)

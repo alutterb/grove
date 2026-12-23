@@ -3,6 +3,7 @@ extends "res://tests/walk_test.gd"
 ## inputs drive movement, interaction and travel. Save paths are disposable.
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 const Parts=preload("res://runtime/partitions.gd")
 var capture="--capture" in OS.get_cmdline_user_args()
 var folder=slot+"-world"
@@ -33,7 +34,8 @@ func _run():
 	root.add_child(desk)
 	desk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await _hold(62)
-	desk._file_command(31)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/sky_post.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	if not _verify(not desk.pending.is_empty(),"Compile travel brief"):return
 	desk.stage.home()
 	await _hold(105)
@@ -44,7 +46,6 @@ func _run():
 	desk._accept()
 	if not _verify(desk.db.check_disk()=="" and desk.stage.limited,"On-disk project and bounded editor preview"):return
 	var first=desk.db.revision
-	desk._reset_input_mode()
 	desk.input.text="Set partition size to 8 meters.\nCache 5 world pages."
 	await _hold(128)
 	await desk._submit()
@@ -132,7 +133,7 @@ func _run():
 	bad.store_string("{")
 	bad.close()
 	desk._file_command(4)
-	desk._file_command(5)
+	desk._load_file(path+".bak")
 	if not _verify(desk.pending.has("backup"),"Require a reviewed backup on recovery"):return
 	desk._accept()
 	if not _verify(not desk.db.failure and desk.db.world.title=="Sky Post","Recover the reviewed revision"):return

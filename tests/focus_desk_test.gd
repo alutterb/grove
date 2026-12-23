@@ -111,7 +111,8 @@ func _run():
 	await f._run("Use full editing.")
 	await process_frame
 	if not expect(desk.focused==null and desk.db.world.props.object_1.name=="Beam","Return to full mode"):return await _end()
-	desk._file_command(31)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/sky_post.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	desk._accept()
 	desk._file_command(33)
 	await process_frame

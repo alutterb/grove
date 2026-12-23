@@ -158,7 +158,7 @@ func exercise():
 	board=screen.continuity_board
 	if not check(board and board.report.get("kind")=="pending","Inspect before Apply"):return
 	if not pick(board,"dialogue.greeting"):return
-	check(board.status.text=="DRAFT" and screen.pending.world.dialogue.greeting.text.contains("Eastport"),"No automatic repair")
+	check(board.status.text=="PREVIEW" and screen.pending.world.dialogue.greeting.text.contains("Eastport"),"No automatic repair")
 	await hold("impact",45)
 	board.buttons.audit.emit_signal("pressed")
 	check(board.report.get("kind")=="audit" and board.report.get("total",0)>0,"Check stale source")
@@ -208,7 +208,6 @@ func exercise():
 	await hold("crossing",56)
 	board.dismiss()
 	screen._file_command(4)
-	screen._input_mode="brief"
 	board=await send("Recall project memory.")
 	if not check(board and board.report.total==2 and board.report.rows[0].kind=="current","Decision retained after reopen"):return
 	await hold("reopen",35)

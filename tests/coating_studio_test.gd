@@ -183,7 +183,7 @@ func exercise():
 	await screen._submit()
 	if not check(screen.pending and screen.pending.world.props.orbit.mesh.collision.level==2,"Fitted collision proposal"):return
 	screen._accept()
-	screen._file_command(43)
+	screen._asset_library("",0,{"target":"","surface":true})
 	board=screen.atelier_board
 	if not check(board and pick(board.coat_target,"part:blades"),"Open from Project menu"):return
 	if not draft(board,"Exclude part"):return

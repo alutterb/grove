@@ -4,6 +4,7 @@ extends SceneTree
 ## --script tests/lineup_test.gd -- --capture
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 const Geometry=preload("res://addons/grove/geometry.gd")
 const Lineup=preload("res://addons/grove/lineup.gd")
 var checks=0
@@ -58,7 +59,8 @@ func say(words:String,before:=30):
 
 func trial():
 	mark("brief")
-	desk._file_command(34)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/first_light.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	if not check(desk.pending.get("world",{}).get("title")=="First Light","First Light from English"):return
 	check(not desk.db.world.actors,"No autosave")
 	desk.stage.pivot=Vector3.UP

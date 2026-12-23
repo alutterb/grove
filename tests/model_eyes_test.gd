@@ -504,7 +504,6 @@ func test_whole_game_checkpoints():
 	check(transport.calls.size() == 6 and "Finish harbor." in str(transport.calls[4].body.get("prompt", "")), "{} at a checkpoint keeps the note on what is left")
 	check(transport.calls.size() == 6 and transport.calls[5].body.get("images", []).size() == 2 and "zones.harbor" in transport.calls[5].body.images[0].label, "End of build still pictures harbor after a view of main")
 	screen._discard()
-	screen._reset_input_mode()
 
 
 func test_providers_and_graceful_fallback():

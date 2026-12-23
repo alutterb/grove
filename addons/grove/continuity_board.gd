@@ -44,13 +44,13 @@ func open(editor,text:String,result:Dictionary={}):
 	var bar=host._box(frame,false,true,false,12)
 	host._label(bar,"GROVE",host.MINT,16)
 	host._label(bar,"/ Continuity",host.TEXT,20,true)
-	status=host._label(bar,"DRAFT" if host.pending else "SAVED",host.AMBER if host.pending else host.MINT,13)
+	status=host._label(bar,"PREVIEW" if host.pending else "SAVED",host.AMBER if host.pending else host.MINT,13)
 	host._button(bar,"Back to review" if host.pending else "Back",dismiss,false,"Esc")
 	var tools=host._box(frame)
 	go_back=host._button(tools,"Previous",_back)
 	command=host._add(tools,LineEdit.new(),true)
 	host._entry(command)
-	command.accessibility_name="English continuity query"
+	command.accessibility_name="Continuity query"
 	command.placeholder_text="Trace impact of props.ledger up to 5 steps."
 	command.clear_button_enabled=true
 	command.text_submitted.connect(run)
@@ -249,7 +249,7 @@ func select(index:int):
 	_wrap(details,key,host.TEXT,22)
 	_wrap(details,row.reason,_tint(row),15)
 	if path.size()>1:
-		var side={"before":"    /    SAVED","after":"    /    DRAFT","both":"    /    BOTH VERSIONS"}.get(row.get("version",""),"")
+		var side={"before":"    /    SAVED","after":"    /    PREVIEW","both":"    /    BOTH VERSIONS"}.get(row.get("version",""),"")
 		host._label(details,"LINKED RECORDS"+side,host.SOFT,12,true)
 		var chain=host._box(details,true,true,false,3)
 		for i in path.size():
@@ -271,7 +271,7 @@ func select(index:int):
 	if host.pending and old and _excerpt(old)!=_excerpt(obj):
 		_quote("SAVED",_excerpt(old),host.SOFT)
 	var content=_excerpt(obj)
-	if content and (group!="memory" or report.get("kind") in ["pending","impact"]):_quote("DRAFT" if host.pending else "SAVED",content,host.TEXT)
+	if content and (group!="memory" or report.get("kind") in ["pending","impact"]):_quote("PREVIEW" if host.pending else "SAVED",content,host.TEXT)
 	if group=="facts" and obj:
 		_wrap(details,"Source   "+obj.source,host.SOFT,13)
 		_wrap(details,"Branch   "+str(obj.branch),host.SOFT,13)

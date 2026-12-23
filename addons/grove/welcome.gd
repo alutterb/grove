@@ -23,14 +23,6 @@ const TASKS=[
 	["docs","Docs","_guide_docs"],
 	["support","Support","_support"],
 ]
-const DARK=Color("0c151a")
-const BOARD=Color("17242a")
-const STROKE=Color("2e4248")
-const MUTED=Color("a7bec6")
-const LEAF=Color("91ebbf")
-const WHITE=Color("f3f8f6")
-const GOLD=Color("ffc685")
-const ALERT=Color("ffa18c")
 
 var host
 var marker="user://studio-welcome-v1"
@@ -108,8 +100,8 @@ func start(in_application=false):
 	show_guide()
 
 func show_guide():
-	if visible or host.busy or host.request_context or host.pending or host.focused or not host.full_screen.visible:return
-	if host.travel_board or host.level_board or host.component_board or host.continuity_board or host.checks_board or host.atelier_board or host.plan_board or host.lineup or host.performance:return
+	if visible or host.busy or is_instance_valid(host.external) or host.pending or host.focused or not host.full_screen.visible:return
+	if host.travel_board or host.level_board or host.component_board or host.continuity_board or host.checks_board or host.atelier_board or host.lineup or host.performance:return
 	host.preview_voice.stop_line()
 	_initial_focus=get_viewport().gui_get_focus_owner()
 	if _initial_focus:_initial_focus.release_focus()
@@ -172,17 +164,17 @@ func _text(parent,text:String,point:int,color:Color,wrap=false)->Label:
 
 func _card(parent,fill:Color,pad:int,wide=true,tall=false):
 	var card=host._add(parent,PanelContainer.new(),wide,tall)
-	card.add_theme_stylebox_override("panel",host._skin(fill,12,pad,pad,STROKE))
+	card.add_theme_stylebox_override("panel",host._skin(fill,12,pad,pad,host.LINE))
 	return card
 
 func _action(parent,text:String,callback:Callable,accent=false)->Button:
 	var b=host._button(parent,text,callback,accent)
-	host._font(b,15,host.INK if accent else WHITE)
+	host._font(b,15,host.INK if accent else host.TEXT)
 	b.custom_minimum_size.y=44
 	return b
 
 func _build():
-	var background=host._card(self,DARK,0)
+	var background=host._card(self,host.INK,0)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll=host._add(background,ScrollContainer.new(),true,true)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -190,26 +182,26 @@ func _build():
 	var margins=host._add(scroll,MarginContainer.new(),true,true)
 	page=host._box(margins,true,true,true,21)
 	var top=host._box(page,false,true,false,12)
-	top.add_child(Icon.new("grove",LEAF,31))
-	_text(top,"GROVE",19,LEAF)
-	_text(top,"/ Guide",17,WHITE)
+	top.add_child(Icon.new("grove",host.MINT,31))
+	_text(top,"GROVE",16,host.MINT)
+	_text(top,"/ Guide",20,host.TEXT)
 	host._add(top,Control.new(),true)
 	progress=host._box(top,false,false,false,9)
 	host._add(top,Control.new(),true)
 	exit_button=_action(top,"Open editor",close)
 	body=host._add(page,BoxContainer.new(),true,true)
-	var card=_card(body,BOARD,26,true,true)
+	var card=_card(body,host.PANEL,26,true,true)
 	card.size_flags_stretch_ratio=0.86
 	form=host._box(card,true,true,true,13)
-	caption=_text(form,"",13,LEAF,true)
-	title=_text(form,"",32,WHITE,true)
+	caption=_text(form,"",13,host.MINT,true)
+	title=_text(form,"",32,host.TEXT,true)
 	var strong=FontVariation.new()
 	strong.base_font=ThemeDB.fallback_font
 	strong.variation_embolden=0.42
 	title.add_theme_font_override("font",strong)
-	instruction=_text(form,"",16,MUTED,true)
+	instruction=_text(form,"",16,host.SOFT,true)
 	pick_row=host._box(form,false,true,false,12)
-	_text(pick_row,"Object",14,MUTED)
+	_text(pick_row,"Object",14,host.SOFT)
 	target=host._add(pick_row,OptionButton.new(),true)
 	host._style_button(target)
 	target.fit_to_longest_item=false
@@ -217,38 +209,38 @@ func _build():
 	target.item_selected.connect(_choose)
 	target.accessibility_name="Object to edit"
 	prompt_bar=host._box(form,false,true,false,6)
-	draft=_text(prompt_bar,"",13,LEAF,true)
+	draft=_text(prompt_bar,"",13,host.MINT,true)
 	restore=host._button(prompt_bar,"Reset text",_restore,false,"Reset to the sample lines.")
 	source=host._add(form,TextEdit.new(),true,true)
 	source.custom_minimum_size.y=198
 	source.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
-	source.accessibility_name="English instructions for the guide"
+	source.accessibility_name="Offline commands for the guide"
 	host._entry(source)
 	source.add_theme_constant_override("line_spacing",5)
 	source.add_theme_font_size_override("font_size",16)
-	source.add_theme_stylebox_override("normal",host._skin(DARK,7,13,12,STROKE))
-	source.add_theme_stylebox_override("focus",host._skin(DARK,7,13,12,LEAF))
-	source.add_theme_stylebox_override("read_only",host._skin(DARK,7,13,12,STROKE))
-	source.add_theme_color_override("font_readonly_color",WHITE)
+	source.add_theme_stylebox_override("normal",host._skin(host.INK,7,13,12,host.LINE))
+	source.add_theme_stylebox_override("focus",host._skin(host.INK,7,13,12,host.MINT))
+	source.add_theme_stylebox_override("read_only",host._skin(host.INK,7,13,12,host.LINE))
+	source.add_theme_color_override("font_readonly_color",host.TEXT)
 	source.text_changed.connect(_changed)
 	examples=host._box(form,false,true,false,7)
 	inline_actions=host._box(form,true,true,true,10)
-	status=_text(form,"",14,MUTED,true)
+	status=_text(form,"",14,host.SOFT,true)
 	controls=host._box(form,false,true,false,10)
 	primary=_action(controls,"Preview scene",_next,true)
 	primary.size_flags_horizontal=SIZE_EXPAND_FILL
 	secondary=_action(controls,"Discard",_back)
-	var preview=_card(body,BOARD,10,true,true)
+	var preview=_card(body,host.PANEL,10,true,true)
 	preview.size_flags_stretch_ratio=1.14
 	viewer=host._box(preview,true,true,true,9)
 	var display=host._box(viewer,false,true,false,10)
-	view_label=host._label(display,"",WHITE,15,true)
+	view_label=host._label(display,"",host.TEXT,15,true)
 	switch_view=host._button(display,"Show saved",_compare)
 	host._button(display,"Reset view",_frame)
 	stage=host._add(viewer,Stage.new(),true,true)
 	stage.custom_minimum_size=Vector2(60,318)
 	stage.picked.connect(_picked)
-	tracking=_text(viewer,"",13,MUTED,true)
+	tracking=_text(viewer,"",13,host.SOFT,true)
 	actions=host._add(page,GridContainer.new(),true)
 	actions.add_theme_constant_override("h_separation",11)
 	actions.add_theme_constant_override("v_separation",9)
@@ -264,8 +256,8 @@ func _build():
 		center.mouse_filter=MOUSE_FILTER_IGNORE
 		var row=host._box(center,false,false,false,10)
 		row.mouse_filter=MOUSE_FILTER_IGNORE
-		row.add_child(Icon.new(item[0],LEAF))
-		var label=_text(row,item[1],15,WHITE)
+		row.add_child(Icon.new(item[0],host.MINT))
+		var label=_text(row,item[1],15,host.TEXT)
 		label.mouse_filter=MOUSE_FILTER_IGNORE
 
 func _arrange():
@@ -283,7 +275,7 @@ func _arrange():
 	page.add_theme_constant_override("separation",gap)
 	body.vertical=_small
 	body.add_theme_constant_override("separation",gap)
-	form.get_parent().add_theme_stylebox_override("panel",host._skin(BOARD,12,16 if _compact else 26,16 if _compact else 25,STROKE))
+	form.get_parent().add_theme_stylebox_override("panel",host._skin(host.PANEL,12,16 if _compact else 26,16 if _compact else 25,host.LINE))
 	form.add_theme_constant_override("separation",7 if dense else (9 if _compact else 13))
 	for item in tools.values():item.custom_minimum_size.y=43 if dense else 53
 	for button in [primary,secondary,exit_button]:button.custom_minimum_size.y=38 if dense else 44
@@ -305,10 +297,10 @@ func _steps():
 	_clear(progress)
 	progress.visible=not _small and not inspection
 	for i in 3:
-		var tint=LEAF if i<=step else MUTED
+		var tint=host.MINT if i<=step else host.SOFT
 		if i:
 			var line=ColorRect.new()
-			line.color=STROKE
+			line.color=host.LINE
 			line.custom_minimum_size=Vector2(30,2)
 			line.size_flags_vertical=SIZE_SHRINK_CENTER
 			progress.add_child(line)
@@ -316,10 +308,10 @@ func _steps():
 		_text(progress,["Scene","Object","Play"][i],15,tint)
 
 
-func _message(text:String,color=MUTED):
+func _message(text:String,color=null):
 	status.text=text.left(330)
 	status.tooltip_text=text
-	status.add_theme_color_override("font_color",color)
+	status.add_theme_color_override("font_color",host.SOFT if color==null else color)
 
 func _refresh():
 	var review=not own_preview.is_empty()
@@ -376,22 +368,22 @@ func _refresh():
 			caption.text="Current scene" if inspection else "Step 3 of 3"
 			title.text="Current scene" if inspection else "Play your scene"
 			instruction.text="Open the editor or play the saved scene." if inspection else "Saved. Press Play to test it."
-			var project_panel=_card(inline_actions,DARK,16,true,false)
+			var project_panel=_card(inline_actions,host.INK,16,true,false)
 			var summary=host._box(project_panel,true,true,false,8)
-			_text(summary,game.title,22,WHITE,true)
+			_text(summary,game.title,22,host.TEXT,true)
 			var place=game.zones.get(host.zone,game.zones[game.start]).name
 			var records="%d object%s  /  %d character%s"%[game.props.size(),"" if game.props.size()==1 else "s",game.actors.size(),"" if game.actors.size()==1 else "s"]
-			_text(summary,place+"  /  "+records,14,MUTED,true)
+			_text(summary,place+"  /  "+records,14,host.SOFT,true)
 			var goals=game.get("goals",{})
 			var steps=goals.get("first_light",{}).get("steps",[])
 			var first=steps[0] if steps else {}
 			if first.get("target")=="beacon" and first.get("on")=="interact" and game.props.has("beacon"):
-				_text(inline_actions,"Find "+game.props.beacon.name+" and press E to complete "+goals.first_light.name+".",16,LEAF,true)
+				_text(inline_actions,"Find "+game.props.beacon.name+" and press E to complete "+goals.first_light.name+".",16,host.MINT,true)
 			for binding in [["W A S D","Move"],["Mouse","Look around"],["Left / Right","Turn"],["Page Up / Down","Tilt the camera"],["E","Interact"],["F5 / F9","Save / Load"]]:
 				var row=host._box(inline_actions,false,true,false,12)
-				var key=_text(row,binding[0],15,WHITE)
+				var key=_text(row,binding[0],15,host.TEXT)
 				key.custom_minimum_size.x=128
-				_text(row,binding[1],15,MUTED,true)
+				_text(row,binding[1],15,host.SOFT,true)
 			_message("Export packages the saved scene. Backups restore earlier versions.")
 			primary.text="Play game"
 			secondary.text="Edit object" if game.props else "Add object"
@@ -400,7 +392,7 @@ func _refresh():
 				title.text="Check backups"
 				instruction.text="Grove could not load this file. Open Backups to restore an earlier version."
 				_clear(inline_actions)
-				_message(host.db.failure,ALERT)
+				_message(host.db.failure,host.RED)
 				primary.text="Open backups"
 				secondary.hide()
 	if review:
@@ -417,11 +409,11 @@ func _refresh():
 		secondary.text="Discard"
 		var remove=Array(names).filter(func(s):return s.begins_with("Remove"))
 		if remove:
-			_message("Removes records. Open Review in editor for details.\n"+", ".join(remove),GOLD)
+			_message("Removes records. Open Review in editor for details.\n"+", ".join(remove),host.AMBER)
 		elif own_preview.warnings:
-			_message("Open Review in editor for details. "+str(own_preview.warnings[0]),GOLD)
+			_message("Open Review in editor for details. "+str(own_preview.warnings[0]),host.AMBER)
 		else:
-			_message("Click Apply to save, or Discard to edit.",GOLD)
+			_message("Click Apply to save, or Discard to edit.",host.AMBER)
 	else:instruction.tooltip_text=""
 	_render()
 	scroll.scroll_vertical=0
@@ -525,7 +517,7 @@ func _sample(text:String):
 	_render()
 
 func _presets(name_of_group:String,options:Array):
-	_text(examples,name_of_group,14,MUTED)
+	_text(examples,name_of_group,14,host.SOFT)
 	for item in options:
 		var b=host._button(examples,item,_preset.bind(item.to_lower()))
 		b.tooltip_text="Update the sample text."
@@ -552,17 +544,17 @@ func _changed():
 func _preview():
 	if not visible or host.pending or host.busy or own_preview or step>1:return
 	if not source.text.strip_edges():
-		_message("Enter a command first, such as Add a blue lantern at (1, 1).",GOLD)
+		_message("Enter a command first, such as Add a blue lantern at (1, 1).",host.AMBER)
 		return
 	if revision!=host.db.revision or project!=host.db.path:
-		_message("Scene changed on disk. Reopen the guide to preview.",GOLD)
+		_message("Scene changed on disk. Reopen the guide to preview.",host.AMBER)
 		return
 	typed=source.text
 	var scope=focus if step==1 else {}
 	var plan=English.plan(typed,host.db.world,scope)
 	var result=Store.apply(host.db.world,plan)
 	if result.has("error"):
-		_message(result.error,ALERT)
+		_message(result.error,host.RED)
 		return
 	var last=scope if scope and result.world.props.has(scope.id) else {}
 	if not last:
@@ -571,7 +563,7 @@ func _preview():
 				last={"table":"props","id":op.id}
 	host._preview(result.world,last)
 	if not host.pending:
-		_message(host.note.text.strip_edges(),GOLD)
+		_message(host.note.text.strip_edges(),host.AMBER)
 		return
 	own_preview=host.pending
 	_refresh()
@@ -591,7 +583,7 @@ func _accept():
 	var text=host.input.text
 	host._accept()
 	if host.pending:
-		_message(host.note.tooltip_text if host.note.tooltip_text else host.note.text,ALERT)
+		_message(host.note.tooltip_text if host.note.tooltip_text else host.note.text,host.RED)
 		return
 	if text:host.input.text=text
 	own_preview={}

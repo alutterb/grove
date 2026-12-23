@@ -178,14 +178,9 @@ func exercise():
 	s._preview(shifted)
 	check("Object 2 overlaps room Art Classroom" in s.info.get_parsed_text(),"Warn before moving a box into a room")
 	s._discard()
-	s._prepare_external("Turn this cube into a research lab.","structures")
-	s.external.find_child("Reply",true,false).text=JSON.stringify({"room":{"type":"lab","items":[{"kind":"desk"},{"kind":"box","name":"Mast","size":[1,6,1]},{"kind":"chair"}]}})
-	s.focus={"table":"props","id":id}
-	s._receive()
-	check(not s.pending and not s.request_context.is_empty(),"Reject stale model response")
-	s.focus={"table":"props","id":second}
-	s._receive()
-	if check(s.pending.has("world"),"External response compiled "+s.note.text):
+	var lab_plan=Studio.Model.structure_plan({"room":{"type":"lab","items":[{"kind":"desk"},{"kind":"box","name":"Mast","size":[1,6,1]},{"kind":"chair"}]}},s.db.world,{"table":"props","id":second},"Turn this cube into a research lab.")
+	s._propose(lab_plan)
+	if check(s.pending.has("world"),"Structure response compiled "+s.note.text):
 		check(Group.members(s.pending.world,second).size()==3 and Group.members(s.pending.world,id)==members,"Distinct second room")
 		check("Mast" in JSON.stringify(s.pending.world),"Keep tall furnishings")
 		check("overlaps room Art Classroom" in s.info.get_parsed_text(),"Warn before applying overlapping rooms")

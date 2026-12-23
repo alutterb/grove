@@ -69,9 +69,9 @@ func open(editor,page):
 	var root=host._card(self,host.INK,18,true,true)
 	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var sheet=host._box(root,true,true,true,14)
-	var top=host._box(sheet,false,true)
-	host._label(top,"GROVE  /",host.MINT,15)
-	host._label(top,"Bug report" if page==REPORT_PAGE else "AI setup",host.TEXT,21,true)
+	var top=host._box(sheet,false,true,false,12)
+	host._label(top,"GROVE",host.MINT,16)
+	host._label(top,"/ Bug report" if page==REPORT_PAGE else "/ AI setup",host.TEXT,20,true)
 	leave_btn=host._button(top,"Back to editor",close)
 	var scroll=host._add(sheet,ScrollContainer.new(),true,true)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -87,6 +87,7 @@ func open(editor,page):
 		host._add(nav,Control.new(),true)
 		tabs.append(host._button(nav,"No AI (offline)",_offline))
 		visual_toggle=host._add(column,CheckBox.new())
+		host._font(visual_toggle,14,host.TEXT)
 		visual_toggle.text="Send preview pictures to the model"
 		visual_toggle.button_pressed=host.model.visual_review
 		visual_toggle.tooltip_text="Renders modest Grove viewport pictures of visual changes so the model can spot and fix mistakes. Each picture uses input tokens. Saved across editor restarts."
@@ -94,6 +95,7 @@ func open(editor,page):
 			host.model.visual_review=on
 			host.ModelEyes.save_enabled(on,host.model.eyes_prefs_path))
 		internet_toggle=host._add(column,CheckBox.new())
+		host._font(internet_toggle,14,host.TEXT)
 		internet_toggle.text="Internet access"
 		internet_toggle.button_pressed=host.model.internet_access
 		internet_toggle.tooltip_text="Allows sandboxed builds and Play to reach the public internet through an isolated network (host and local network stay closed). Turn off for completely offline sandboxes. Saved across editor restarts."
@@ -103,6 +105,7 @@ func open(editor,page):
 		var jobs_row=host._box(column,false,true)
 		host._label(jobs_row,"Model jobs at once",host.TEXT,14)
 		jobs_spin=host._add(jobs_row,SpinBox.new())
+		host._entry(jobs_spin.get_line_edit())
 		jobs_spin.min_value=1
 		jobs_spin.max_value=100
 		jobs_spin.allow_greater=true
@@ -399,7 +402,7 @@ static func diagnostic(detail:String,device:bool)->String:
 	var extra=""
 	if device:
 		extra="\nSystem · "+OS.get_name()+" / "+Engine.get_architecture_name()+"\nDisplay · "+DisplayServer.get_name()+" / "+RenderingServer.get_current_rendering_method()+"\n"
-	return "Grove Studio CP10 · Godot "+Engine.get_version_info().string+"\n"+extra+"\n"+detail.strip_edges()+"\n"
+	return "Grove Studio · Godot "+Engine.get_version_info().string+"\n"+extra+"\n"+detail.strip_edges()+"\n"
 
 func _feedback():
 	var p=_section()
@@ -412,6 +415,7 @@ func _feedback():
 	notes.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
 	notes.text_changed.connect(_refresh_report)
 	include_device=host._add(p,CheckBox.new())
+	host._font(include_device,14,host.TEXT)
 	include_device.text="Include OS, CPU architecture, and renderer"
 	include_device.toggled.connect(func(_v):_refresh_report())
 	var b=_section()

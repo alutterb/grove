@@ -63,7 +63,7 @@ static func inspect(host, record:Dictionary, id:String) -> void:
 
 # Edits start from the applied world, like every other edit in Studio.
 static func _editable(host) -> bool:
-	return not (host.busy or host.pending or host.request_context or host.focused)
+	return not (host.busy or host.pending or is_instance_valid(host.external) or host.focused)
 
 static func _show(host, record:Dictionary, state:String) -> void:
 	var src = str(record.get("source", ""))
@@ -103,6 +103,7 @@ static func edit(host, id:String) -> void:
 	host._button(buttons, "Preview edit", func(): _preview(host, id, code.text), true)
 	host._button(buttons, "Cancel", host._close_external)
 	host.input.hide()
+	host._controls()
 
 static func _preview(host, id:String, source:String) -> void:
 	var plan = {"ops":[{"op":"patch","table":"scripts","id":id,"value":{"source":source}}]}

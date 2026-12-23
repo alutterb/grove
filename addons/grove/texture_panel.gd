@@ -44,7 +44,7 @@ func refresh():
 	pressure.tooltip_text=stat.last_error
 
 func display(desk,w:Dictionary,offset:int):
-	if desk.pending: desk._link("Back to changes","changes")
+	desk._link("Back to changes" if desk.pending else "Back to details","changes" if desk.pending else "details")
 	var tiles=Bake.inventory(w)
 	var cfg=Bake.Settings.config(w)
 	var refs=0
@@ -80,4 +80,3 @@ func display(desk,w:Dictionary,offset:int):
 	if end<tiles.size(): desk._link("More tiles",{"texture_offset":end})
 	desk._text("\nCounts both atlas banks, including mipmaps and empty slots. Excludes driver memory and other assets.",desk.SOFT,12,2)
 	desk._text("Try \"Set the texture budget to 2 MiB.\" or \"Show texture stats.\"",desk.TEXT,13,2)
-	desk._link("Back to details","details")

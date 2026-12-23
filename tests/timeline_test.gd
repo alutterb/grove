@@ -1,6 +1,7 @@
 extends SceneTree
 const Store = preload("res://addons/grove/workspace.gd")
 const Studio = preload("res://addons/grove/studio.gd")
+const Brief = preload("res://addons/grove/brief.gd")
 var checks=0
 var failures=0
 func _init(): call_deferred("run")
@@ -23,7 +24,8 @@ func run():
 	await process_frame
 	s._file_command(14)
 	expect("Clock stopped" in s.info.get_parsed_text(),"blank sky")
-	s._follow("tides")
+	var tides=Brief.compile(FileAccess.get_file_as_string("res://examples/tidewatch.brief.txt"),Store.blank())
+	s._preview(tides.world,{},[],true)
 	expect(s.pending.world.title=="Tidewatch" and s.pending.world.simulation.streaming.enabled,"compiled sample")
 	var pose=s.stage.handles["actors.lio"].node.position
 	var rev=s.db.revision
@@ -48,14 +50,14 @@ func run():
 	s._follow("skip:5")
 	s._follow("details")
 	expect(s.stage.handles["actors.lio"].node.position==pose and s.db.world.actors.lio.pos==[4.0,0.0],"return to original pose")
-	s._reset_input_mode()
 	s.input.text="Set clock rate to 3 minutes per second."
 	s._submit()
 	expect(s.pending.world.simulation.rate==3 and s.pending.world.simulation.streaming.enabled,"one-field proposal")
 	s._accept()
 	s._history(true)
 	expect(s.db.world.simulation.rate==6,"undo restores clock")
-	s._file_command(16)
+	var winds=Brief.compile(FileAccess.get_file_as_string("res://examples/crosswinds.brief.txt"),Store.blank())
+	s._preview(winds.world,{},[],true)
 	s._follow("time")
 	s._follow("skip:30")
 	expect(s.rehearsal.data.rep.get("leeward")==3 and "Leeward" in s.info.get_parsed_text(),"hourly drift")
