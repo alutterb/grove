@@ -1,5 +1,6 @@
 extends SceneTree
 const P=preload("res://addons/grove/plan_protocol.gd")
+const ModelHTTP=preload("res://addons/grove/model_http.gd")
 const Plan=preload("res://addons/grove/chatgpt_plan.gd")
 const Fixture=preload("res://tests/plan_fixture.gd")
 const Model=preload("res://addons/grove/model.gd")
@@ -125,6 +126,14 @@ func _run():
 	check(not plan._register(original.host,"unit_client",second),"Cannot overwrite a different account")
 	check((await plan.sign_in(m,false,"absent")).has("error") and not plan.connected(),"Missing selection does not open browser")
 	check(plan._register(original.host,original.client,original.key) and plan.registration().profiles.second_client==second,"Switch without losing account")
+	var ctrl_bytes := PackedByteArray()
+	for ci in range(1, 32): ctrl_bytes.append(ci)
+	ctrl_bytes.append(127)
+	var jb := ModelHTTP.json_body({"c": ctrl_bytes.get_string_from_utf8(), "esc": "\\v", "esc2": "\\\\v"})
+	var no_raw_ctrl := true
+	for cb in jb.to_utf8_buffer():
+		if cb < 32 or cb == 127: no_raw_ctrl = false
+	check(no_raw_ctrl and "\\u001b" in jb and "\\u000b" in jb and "\\u007f" in jb and "\\\"esc\\\":\\\"\\\\v\\\"" not in jb and "\"esc\":\"\\\\v\"" in jb, "ModelHTTP.json_body escapes control chars and \\v cleanly")
 	DirAccess.remove_absolute(path)
 	m.free()
 	print("ChatGPT plan protocol · %d checks, %d failures"%[checks,failures])

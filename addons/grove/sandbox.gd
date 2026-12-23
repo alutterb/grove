@@ -100,6 +100,20 @@ static func godot_binary() -> String:
 		return exe.simplify_path()
 	return "/usr/bin/godot"
 
+static func _decode_output_bytes(buf: PackedByteArray) -> String:
+	if buf.is_empty(): return ""
+	var z := buf.find(0)
+	if z < 0: return buf.get_string_from_utf8()
+	var parts := PackedStringArray()
+	var start := 0
+	while z >= 0:
+		if z > start: parts.append(buf.slice(start, z).get_string_from_utf8())
+		parts.append("\ufffd")
+		start = z + 1
+		z = buf.find(0, start)
+	if start < buf.size(): parts.append(buf.slice(start).get_string_from_utf8())
+	return "".join(parts)
+
 static func _read_proc_text(path: String, max_bytes: int = 8192) -> String:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null: return ""
@@ -958,8 +972,8 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 		log_file.close()
 	var exit_code := -1 if (was_cancelled or timed_out or disk_full) else OS.get_process_exit_code(pid)
 
-	var head_str: String = state.head.get_string_from_utf8()
-	var tail_str: String = state.tail.get_string_from_utf8()
+	var head_str: String = _decode_output_bytes(state.head)
+	var tail_str: String = _decode_output_bytes(state.tail)
 	var total_bytes: int = int(state.total_bytes)
 	var truncated: bool = total_bytes > (state.head.size() + state.tail.size())
 	var shown := ""
@@ -1364,7 +1378,7 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 		_active_play_pids.erase(save_dir)
 	if handle.has("log_state"):
 		var raw_bytes: PackedByteArray = handle.log_state.get("tail", PackedByteArray())
-		text = raw_bytes.get_string_from_utf8()
+		text = _decode_output_bytes(raw_bytes)
 		# Never write to a log_path inside save_dir or through any symlink!
 		var unsafe_lp := lp.is_empty() or BoxIO.is_symlink(lp) or (not save_dir.is_empty() and (lp == save_dir or lp.begins_with(save_dir + "/")))
 		if not unsafe_lp and handle.get("log_file") == null:

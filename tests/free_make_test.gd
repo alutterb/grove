@@ -13,6 +13,7 @@ const Studio = preload("res://addons/grove/studio.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const ChatGPTPlan = preload("res://addons/grove/chatgpt_plan.gd")
 const PlanProtocol = preload("res://addons/grove/plan_protocol.gd")
+const ModelHTTP = preload("res://addons/grove/model_http.gd")
 
 var checks := 0
 var failures := 0
@@ -92,6 +93,7 @@ func _run() -> void:
 	await test_interim_messages_kept_in_chat_and_summary(host, tmp)
 	await test_native_tool_loop_60_plus_steps_and_reasoning(host, tmp)
 	await test_openai_responses_native_tools_and_encrypted_reasoning(host, tmp)
+	await test_json_body_control_chars_and_broken_utf8(host, tmp)
 	await test_model_and_studio_ui(tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -2216,6 +2218,72 @@ func test_openai_responses_native_tools_and_encrypted_reasoning(host: Node, _tmp
 	var a2 := await plan.ask_tools(dummy_node, "Sys", [{"role": "user", "text": "Continue."}], FreeMake.TOOLS, "high")
 	_check(a2.has("error") and Store.is_retryable(a2) and a2.get("raw_items", []).size() == 2 and a2.get("tool_calls", []).size() == 1 and str(a2.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_CUT", "020: ChatGPTPlan.ask_tools on RESULT_CONNECTION_ERROR preserves finished reasoning + tool_calls")
 	dummy_node.queue_free()
+
+# 021.msg #1: Every JSON request body escapes control characters (0..31, 127,
+# Godot's invalid \v) as \u00XX and handles NUL + broken UTF-8 from program output
+# across ChatGPT ask/ask_tools, Claude/Gemini bridge, and Ollama/GGUF paths.
+func test_json_body_control_chars_and_broken_utf8(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("ctrl_json_proj")
+	var ov := FreeMake.open_overlay(proj, "ctrl_ov")
+	var dirs: Dictionary = ov.dirs
+	var py_emit := "import sys; sys.stdout.buffer.write(b'START' + bytes(range(32)) + b'\\x7f\\x80\\xc0\\xaf\\xe0\\x80\\x80\\xed\\xa0\\x80\\xff\\xfe\\\\v\\\\\\\\v\\x1b[31mRED\\x1b[0mEND')"
+	var cmd := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", py_emit],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(cmd.ok and "START" in str(cmd.output) and "END" in str(cmd.output), "021 #1: program output containing NUL (0), 1..31, 127, and broken UTF-8 preserved without NUL truncation")
+	var dirty := str(cmd.output)
+	var direct := ModelHTTP.json_body({"out": dirty})
+
+	# Check all provider request-body paths: ChatGPT old ask, ChatGPT ask_tools, bridge (Claude/Gemini), and Ollama.
+	var plan := ChatGPTPlan.new()
+	var ft_plan := FakePlanTransport.new()
+	plan._transport = ft_plan
+	plan.enabled = true; plan._client = "cli_c"; plan.identity = "ChatGPT · c"; plan._access = "tok_c"
+	plan._scope = PlanProtocol.SCOPES; plan._until = int(Time.get_unix_time_from_system()) + 3600
+	plan.catalog = [{"slug": "gpt-6.3-astra", "label": "GPT-6.3 Astra"}]; plan.selected = "gpt-6.3-astra"
+	var ok_sse := "data: " + JSON.stringify({"type": "response.completed", "response": {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}]}}) + "\n\ndata: [DONE]\n\n"
+	ft_plan.responses = [
+		{"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "sse": ok_sse},
+		{"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "sse": ok_sse}
+	]
+	var mnode := Model.new()
+	var ft_http := FakePlanTransport.new()
+	mnode._transport = ft_http
+	host.add_child(mnode)
+	await plan.ask(mnode, "Sys", dirty)
+	await plan.ask_tools(mnode, "Sys", [{"role": "user", "text": dirty}], FreeMake.TOOLS)
+	ft_http.responses = [
+		{"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "body": "{\"turn\":{\"provider\":\"claude\",\"raw_items\":[],\"messages\":[\"ok\"],\"tool_calls\":[]}}"},
+		{"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "body": "{\"message\":{\"content\":\"ok\"}}"}
+	]
+	mnode.api_provider = "claude"
+	await mnode.ask_free_tools("Sys", [{"role": "user", "text": dirty}], FreeMake.TOOLS, "claude-opus-5-6")
+	await mnode._http(Model.OLLAMA + "/api/chat", {"model": "local", "messages": [{"role": "user", "content": dirty}]})
+	mnode.queue_free()
+
+	var payloads := [direct, str(ft_plan.calls[0].payload), str(ft_plan.calls[1].payload), str(ft_http.calls[0].payload), str(ft_http.calls[1].payload)]
+	var all_clean := true
+	for p in payloads:
+		var pb := str(p).to_utf8_buffer()
+		for b in pb:
+			if b < 32 or b == 127:
+				all_clean = false
+				break
+		if not ("\\u001b" in str(p)) or not ("\\u000b" in str(p)) or not ("\\u007f" in str(p)):
+			all_clean = false
+	_check(all_clean, "021 #1: every provider request body escapes 0..31, 127, and \\v as \\u00XX with zero raw control bytes")
+
+	# Strict RFC 8259 check with Python's json.loads across every single serialized payload!
+	var check_file := tmp.path_join("ctrl_payloads.txt")
+	var f := FileAccess.open(check_file, FileAccess.WRITE)
+	for p in payloads: f.store_line(str(p))
+	f.close()
+	var py_verify := "import json, sys\nfor idx, line in enumerate(open(sys.argv[1], 'r', encoding='utf-8')):\n  raw = line.rstrip('\\n')\n  assert all(32 <= ord(c) != 127 for c in raw), f'raw ctrl in {idx}'\n  doc = json.loads(raw)\n  s = json.dumps(doc)\n  assert 'START' in s and 'END' in s, f'missing bounds in {idx}'\n  val = doc['out'] if 'out' in doc else (doc['input'][0]['content'] if 'input' in doc else (doc['turns'][0]['text'] if 'turns' in doc else doc['messages'][0]['content']))\n  for ch in range(1, 32): assert chr(ch) in val, f'missing ctrl {ch} in {idx}'\n  assert chr(127) in val and '\\ufffd' in val and '\\\\v' in val and '\\\\\\\\v' in val, f'mismatch in {idx}'\nprint('STRICT_JSON_OK')\n"
+	var pout := []
+	var prc := OS.execute(Sandbox.PYTHON, ["-c", py_verify, check_file], pout, true)
+	_check(prc == 0 and "STRICT_JSON_OK" in "\n".join(pout), "021 #1: strict RFC 8259 Python json.loads verified all 5 payloads round-trip 1..31, 127, \\\\v, and broken UTF-8: " + "\n".join(pout))
+	FreeMake.discard_overlay(ov)
 
 func test_model_and_studio_ui(tmp: String) -> void:
 	var mm := MockModel.new()

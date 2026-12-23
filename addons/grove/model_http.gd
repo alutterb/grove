@@ -6,6 +6,38 @@ extends RefCounted
 var _cancelled=false
 var _inflight := []
 var _next_handle := {}
+static var _json_ctrl_re: RegEx
+
+# RFC 8259 JSON body serializer for every provider request.
+# Godot's JSON.stringify leaves control chars (< 32, 127) raw and emits
+# non-standard \v for U+000B, which strict JSON parsers reject with HTTP 400.
+static func json_body(value:Variant) -> String:
+	var raw := JSON.stringify(value)
+	if _json_ctrl_re == null:
+		_json_ctrl_re = RegEx.create_from_string("\\\\+v|[\\x01-\\x1f\\x7f]")
+	var matches := _json_ctrl_re.search_all(raw)
+	if matches.is_empty():
+		return raw
+	var parts := PackedStringArray()
+	var pos := 0
+	for m in matches:
+		var start := m.get_start()
+		var end := m.get_end()
+		if start > pos:
+			parts.append(raw.substr(pos, start - pos))
+		var tok := m.get_string()
+		if tok.ends_with("v") and tok.begins_with("\\"):
+			var bs := tok.length() - 1
+			if bs % 2 == 1:
+				parts.append("\\".repeat(bs - 1) + "\\u000b")
+			else:
+				parts.append(tok)
+		else:
+			parts.append("\\u%04x" % tok.unicode_at(0))
+		pos = end
+	if pos < raw.length():
+		parts.append(raw.substr(pos))
+	return "".join(parts)
 
 func cancel_handle(handle:Dictionary):
 	if handle.is_empty(): return

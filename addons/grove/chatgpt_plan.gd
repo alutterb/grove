@@ -6,7 +6,8 @@ const P=preload("res://addons/grove/plan_protocol.gd")
 const Store=preload("res://addons/grove/workspace.gd")
 const Feedback=preload("res://addons/grove/model_feedback.gd")
 const REG="user://grove_registration.cfg"
-var _transport=preload("res://addons/grove/model_http.gd").new()
+const ModelHTTP=preload("res://addons/grove/model_http.gd")
+var _transport=ModelHTTP.new()
 var enabled=false
 var selected=""
 var catalog=[]
@@ -307,7 +308,7 @@ func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary
 	if not result.has("error"):
 		var body=P.request(selected,system,query,effort,images)
 		_next_call = call_ctx
-		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+		result=await _send(node,P.RESOURCE+"/responses",ModelHTTP.json_body(body),_access)
 	_active_asks = maxi(0, _active_asks - 1)
 	return result
 
@@ -325,7 +326,7 @@ func ask_tools(node,system:String,turns:Array,tools:Array,effort:="")->Dictionar
 	if not result.has("error"):
 		var body=P.request_tools(selected,system,turns,tools,effort)
 		_next_call = call_ctx
-		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+		result=await _send(node,P.RESOURCE+"/responses",ModelHTTP.json_body(body),_access)
 	_active_asks = maxi(0, _active_asks - 1)
 	return result
 
@@ -335,7 +336,7 @@ func probe(node,slug:String)->Dictionary:
 	var reply=await _renew(node)
 	if not reply.has("error"):
 		var body=P.request(slug,"Reply in plain JSON only.",'Return exactly {"ready":true}')
-		reply=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+		reply=await _send(node,P.RESOURCE+"/responses",ModelHTTP.json_body(body),_access)
 	_working=false
 	if reply.has("error"):return reply
 	if P.parse(reply.get("raw",""))!={"ready":true}:return {"error":"The model responded, but the test expected a JSON object. Try another model."}

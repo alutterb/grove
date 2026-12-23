@@ -15,7 +15,8 @@ var cancelled = false
 var clock:Callable = Time.get_ticks_msec
 var advance_wait:Callable
 
-var _transport = preload("res://addons/grove/model_http.gd").new()
+const ModelHTTP = preload("res://addons/grove/model_http.gd")
+var _transport = ModelHTTP.new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
 # "claude" or "gemini" when AI setup picks that provider. Its requests go through the bridge.
 var api_provider := ""
@@ -527,7 +528,7 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var on_delta:Callable = call_ctx.get("on_delta",Callable())
 	var on_thinking:Callable = call_ctx.get("on_thinking",Callable())
 	var reader = LocalReply.new(url.begins_with(BRIDGE),on_delta if on_delta.is_valid() else text_delta.emit,on_thinking if on_thinking.is_valid() else thinking_delta.emit) if body.get("stream",false) else null
-	var payload = "" if body.is_empty() else JSON.stringify(body)
+	var payload = "" if body.is_empty() else ModelHTTP.json_body(body)
 	var inference = url.ends_with("/api/chat") or url.ends_with("/plan")
 	var timeout = 0 if inference else 6
 	var limit = -1 if inference else 2097152
