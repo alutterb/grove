@@ -1182,6 +1182,9 @@ func _flush_chat_render(allow_follow: bool = true) -> void:
 	_chat_scroll_gen += 1
 	var gen := _chat_scroll_gen
 	_stream.render_into(_chat_log, _chat_rows)
+	# Lay the text out now, while scroll signals are ignored. Left to the next draw,
+	# the bar regrows line by line and each signal looks like a return to the bottom.
+	_chat_log.get_content_height()
 	_apply_chat_scroll(gen, stick, saved_scroll)
 	call_deferred("_apply_chat_scroll", gen, stick, saved_scroll)
 

@@ -398,6 +398,34 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 			fb._flush_chat_render()
 			await process_frame
 		_check(vsb.value < 5.0, "Scrolling up is NOT pulled back down by new streaming deltas (scroll=%s, max=%s)" % [str(vsb.value), str(vsb.max_value - vsb.page)])
+		# Scrolling part of the way up holds too, by wheel or by scrollbar, while
+		# every redraw lays the text out again.
+		for how in ["wheel", "scrollbar"]:
+			vsb.value = vsb.max_value - vsb.page
+			for f in 3:
+				await process_frame
+			var bottom: float = vsb.value
+			if how == "wheel":
+				for notch in 3:
+					var wheel := InputEventMouseButton.new()
+					wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+					wheel.pressed = true
+					wheel.factor = 1.0
+					wheel.position = fb._chat_log.get_global_rect().get_center()
+					wheel.global_position = wheel.position
+					fb._chat_log.get_viewport().push_input(wheel, true)
+			else:
+				vsb.value -= vsb.page * 0.5
+			var held: float = vsb.value
+			_check(held > 20.0 and held < bottom - 20.0, "The %s case starts part of the way up (at %s of %s)" % [how, held, bottom])
+			var worst := 0.0
+			for j in 15:
+				fb._on_stream_thinking("Partway %s delta %d.\n" % [how, j])
+				fb._flush_chat_render()
+				for f in 3:
+					await process_frame
+					worst = maxf(worst, absf(vsb.value - held))
+			_check(worst < 2.0, "Scrolling part way up by %s holds while text streams (moved %s from %s, bottom %s)" % [how, worst, held, vsb.max_value - vsb.page])
 		# Scroll back to bottom -> resumes auto-follow
 		vsb.value = vsb.max_value - vsb.page
 		await process_frame
