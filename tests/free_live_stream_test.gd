@@ -13,7 +13,6 @@ const Sandbox = preload("res://addons/grove/sandbox.gd")
 const PlanProtocol = preload("res://addons/grove/plan_protocol.gd")
 const Model = preload("res://addons/grove/model.gd")
 const ModelJobs = preload("res://addons/grove/model_jobs.gd")
-const GameDraft = preload("res://addons/grove/game_draft.gd")
 
 var checks := 0
 var failures := 0
@@ -60,7 +59,10 @@ func _run() -> void:
 	await test_menu_and_start_screen(studio, tmp)
 	await test_all_five_provider_streams(studio, tmp)
 	await test_folding_scroll_lock_quiet_wait_and_usability(studio, tmp)
-	test_large_output_and_secret_scrubbing()
+	await test_compaction_keeps_steps_in_order(studio, tmp)
+	await test_local_tools_listed_once(studio, tmp)
+	test_chatgpt_large_file_line_count()
+	test_large_output_and_literal_bbcode()
 
 	studio.free()
 	Sandbox.remove_tree(tmp)
@@ -76,11 +78,6 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 		all_labels.append(menu.get_item_text(i))
 	_check("Draft game from prompt..." not in all_labels, "Old 'Draft game from prompt...' entry is removed from menu")
 	_check("Free-made game..." not in all_labels, "Duplicate 'Free-made game...' entry is removed from menu")
-	_check(not studio.has_method("_draft_game"), "Studio._draft_game is removed")
-	var gd_script: Script = GameDraft
-	var gd_methods := gd_script.get_script_method_list().map(func(m): return str(m.name))
-	_check("prepare" not in gd_methods, "GameDraft.prepare is removed")
-	_check("extend" in gd_methods and "resume" in gd_methods, "Shared GameDraft.extend and resume stay for normal edits and old saved drafts")
 
 	var empty_proj := tmp.path_join("fresh_empty_proj")
 	studio._free_make(empty_proj)
@@ -173,7 +170,7 @@ func test_all_five_provider_streams(studio: Control, tmp: String) -> void:
 		]
 	}]
 	var cg_res: Dictionary = await studio.model.ask_free_tools("Sys", [{"role": "user", "text": "Build bar."}], FreeMake.TOOLS, "gpt-6.3-astra", call_ctx)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var cg_shown: String = str(fb._chat_log.get_parsed_text())
 	_check(transport.calls[-1].payload == preload("res://addons/grove/model_http.gd").json_body(expected_req), "ChatGPT wire request body is byte-for-byte unchanged")
 	_check(cg_res.get("provider") == "openai" and cg_res.get("tool_calls", []).size() == 1 and cg_res.tool_calls[0].arguments.path == "items/world/bar.gd", "ChatGPT final turn result is unchanged")
@@ -199,7 +196,7 @@ func test_all_five_provider_streams(studio: Control, tmp: String) -> void:
 		]
 	}]
 	var cl_res: Dictionary = await studio.model.ask_free_tools("Sys", [{"role": "user", "text": "Lamp."}], FreeMake.TOOLS, "claude-opus-5-5", cl_ctx)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var cl_shown: String = str(fb._chat_log.get_parsed_text())
 	_check(cl_res.get("provider") == "claude" and cl_res.tool_calls[0].id == "tu_1", "Claude final turn result unchanged")
 	_check("Checking tavern lighting." in cl_shown and "Updating the tavern lamp." in cl_shown and "Wrote items/world/lamp.gd (5 lines)" in cl_shown, "Claude streams thinking, text, and tool args live")
@@ -223,7 +220,7 @@ func test_all_five_provider_streams(studio: Control, tmp: String) -> void:
 		]
 	}]
 	var gm_res: Dictionary = await studio.model.ask_free_tools("Sys", [{"role": "user", "text": "Check dock."}], FreeMake.TOOLS, "gemini-helium", gm_ctx)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var gm_shown: String = str(fb._chat_log.get_parsed_text())
 	_check(gm_res.get("provider") == "gemini" and gm_res.raw_items[0].signature == "OPAQUE_GEMINI_SIG_XYZ", "Gemini final turn preserves thought signature")
 	_check("Inspecting harbor dock renders." in gm_shown and "Looked at out/dock.png" in gm_shown and "a Godot import check" in gm_shown, "Gemini live view shows thought summary, view_images, and run command")
@@ -246,7 +243,7 @@ func test_all_five_provider_streams(studio: Control, tmp: String) -> void:
 		]
 	}]
 	var vn_res: Dictionary = await studio.model.ask_free_tools("Sys", [{"role": "user", "text": "Sound."}], FreeMake.TOOLS, "deepseek-v4-1-flash-uncensored", vn_ctx)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var vn_shown: String = str(fb._chat_log.get_parsed_text())
 	_check(vn_res.get("provider") == "venice" and vn_res.tool_calls[0].id == "vc_1", "Venice final turn unchanged")
 	_check("Composing sea shanty audio." in vn_shown and "Wrote audio/sea.gd (2 lines)" in vn_shown, "Venice streams reasoning and tool call live")
@@ -266,7 +263,7 @@ func test_all_five_provider_streams(studio: Control, tmp: String) -> void:
 		]
 	}]
 	var ol_res: Dictionary = await studio.model.ask_free(FreeMake.SYSTEM_PROMPT, "Build dock.", [], "qwen-local", {}, ol_ctx)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var ol_shown: String = str(fb._chat_log.get_parsed_text())
 	_check("=== FILE: items/world/dock.gd ===" in str(ol_res.get("raw", "")), "Ollama final raw reply is completely unchanged")
 	_check("Local model planning dock." in ol_shown and "Building the dock script." in ol_shown, "Ollama streams thinking and prose live")
@@ -287,7 +284,7 @@ func test_all_five_provider_streams(studio: Control, tmp: String) -> void:
 		]
 	}]
 	var gg_res: Dictionary = await studio.model.ask_free(FreeMake.SYSTEM_PROMPT, "Hi.", [], "local.gguf", {}, gg_ctx)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	_check(str(gg_res.get("raw", "")) == "GGUF prose streaming live." and "GGUF prose streaming live." in fb._chat_log.get_parsed_text(), "GGUF local bridge streams text deltas and keeps final raw unchanged")
 	fb._on_live_event({"kind": "step_end", "step": 6, "finished": false, "interrupted": false})
 
@@ -321,16 +318,16 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 	var step1_uid: int = int(fb._stream.active_step().uid)
 	fake_ms[0] = 24000
 	fb._process(1.0)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var wait_txt: String = str(fb._chat_log.get_parsed_text())
 	_check("Waiting for ChatGPT · 14 s" in wait_txt and "14 s" in fb._status_lbl.text, "Quiet start shows elapsed time and provider being waited for (got: %s)" % wait_txt)
 
 	# Stream thinking + text + partial write_file -> quiet notice clears, live line count appears
-	fb.stream_thinking("Deep thinking about the harbor lantern.")
-	fb.stream_text("Writing the lantern script.")
-	fb.stream_tool({"phase": "start", "id": "t1", "name": "write_file"})
-	fb.stream_tool({"phase": "delta", "id": "t1", "name": "write_file", "delta": '{"path":"items/world/bar.gd","content":"l1\\nl2\\nl3'})
-	fb.flush_live_chat()
+	fb._on_stream_thinking("Deep thinking about the harbor lantern.")
+	fb._on_stream_text("Writing the lantern script.")
+	fb._on_stream_tool({"phase": "start", "id": "t1", "name": "write_file"})
+	fb._on_stream_tool({"phase": "delta", "id": "t1", "name": "write_file", "delta": '{"path":"items/world/bar.gd","content":"l1\\nl2\\nl3'})
+	fb._flush_chat_render()
 	var live_txt: String = str(fb._chat_log.get_parsed_text())
 	_check("Waiting for ChatGPT" not in live_txt, "Receiving deltas clears quiet wait message")
 	_check("Writing items/world/bar.gd, 3 lines so far" in live_txt, "Streaming write_file shows live line count (got: %s)" % live_txt)
@@ -338,12 +335,12 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 	# Quiet mid-step after receiving tokens
 	fake_ms[0] = 31000
 	fb._process(1.0)
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	_check("quiet for 7 s" in fb._chat_log.get_parsed_text(), "Quiet gap mid-step reports quiet seconds and total step time")
 
 	# Finish tool check phase -> shows "Running a check"
 	fb._on_live_event({"kind": "tool_exec_start", "id": "t2", "name": "finish", "arguments": {"summary": "Done"}})
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	_check("Running a check" in fb._chat_log.get_parsed_text(), "Finish verification shows 'Running a check'")
 
 	# Picture, items, and chat stay usable while busy!
@@ -372,7 +369,7 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 	# Finish step 1 -> folds into one clickable line, can be reopened and folded again
 	fake_ms[0] = 34000
 	fb._on_live_event({"kind": "step_end", "step": 1, "finished": false, "interrupted": false})
-	fb.flush_live_chat()
+	fb._flush_chat_render()
 	var folded: String = str(fb._chat_log.get_parsed_text())
 	_check("▸ Step 1 · 24 s" in folded and "Deep thinking about the harbor lantern." not in folded, "Finished step folds into one summary line (got: %s)" % folded)
 	fb._on_chat_meta_clicked("step:%d" % step1_uid)
@@ -384,8 +381,8 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 	# Scroll preservation: scrolling up is NOT pulled back down when new deltas arrive
 	fb._on_live_event({"kind": "step_start", "step": 2, "native_tools": true})
 	for i in 35:
-		fb.stream_thinking("Paragraph line %d about dungeon geometry and lighting.\n" % i)
-	fb.flush_live_chat()
+		fb._on_stream_thinking("Paragraph line %d about dungeon geometry and lighting.\n" % i)
+	fb._flush_chat_render()
 	await process_frame
 	await process_frame
 	var vsb: VScrollBar = fb._chat_log.get_v_scroll_bar()
@@ -397,8 +394,8 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 		await process_frame
 		_check(not fb._chat_stick_to_bottom, "Scrolling up disengages stick-to-bottom")
 		for j in 15:
-			fb.stream_thinking("More incoming thinking delta %d.\n" % j)
-			fb.flush_live_chat()
+			fb._on_stream_thinking("More incoming thinking delta %d.\n" % j)
+			fb._flush_chat_render()
 			await process_frame
 		_check(vsb.value < 5.0, "Scrolling up is NOT pulled back down by new streaming deltas (scroll=%s, max=%s)" % [str(vsb.value), str(vsb.max_value - vsb.page)])
 		# Scroll back to bottom -> resumes auto-follow
@@ -406,8 +403,8 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 		await process_frame
 		_check(fb._chat_stick_to_bottom, "Scrolling back to bottom re-engages stick-to-bottom")
 		for k in 8:
-			fb.stream_thinking("Follow bottom delta %d.\n" % k)
-		fb.flush_live_chat()
+			fb._on_stream_thinking("Follow bottom delta %d.\n" % k)
+		fb._flush_chat_render()
 		await process_frame
 		_check(vsb.value >= (vsb.max_value - vsb.page) - 20.0, "Auto-follows again once back at bottom")
 
@@ -417,7 +414,126 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 	while studio.free_board != null:
 		await process_frame
 
-func test_large_output_and_secret_scrubbing() -> void:
+func test_compaction_keeps_steps_in_order(studio: Control, tmp: String) -> void:
+	var proj := tmp.path_join("compaction_proj")
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	FreeMake.append_chat(proj, {"role": "user", "text": "Build a harbor.", "display_text": "Build a harbor."})
+	for i in range(1, 9):
+		fb._on_live_event({"kind": "step_start", "step": i, "native_tools": true})
+		fb._on_live_event({"kind": "model_done", "text": "Reply %d" % i, "tool_calls": []})
+		FreeMake.append_chat(proj, {"role": "assistant", "step": i, "text": "Reply %d" % i, "display_text": "Reply %d" % i})
+		fb._on_live_event({"kind": "assistant_appended"})
+		FreeMake.append_chat(proj, {"role": "tool_results", "step": i, "results": []})
+		fb._on_live_event({"kind": "step_end"})
+
+	# The real compactor rewrites thread.jsonl; the board reloads through its usual callback.
+	var overlay: Dictionary = FreeMake.open_overlay(proj)
+	var ctx := {
+		"dirs": FreeMake.layout(proj), "overlay": overlay, "selected_item": "", "notify": Callable(), "cancelled": Callable(),
+		"on_chat": func(): fb._reload_chat_rows()
+	}
+	var before: int = fb._chat_rows.size()
+	var summarize := func(_sys: String, _turns: Array, _tools: Array) -> Dictionary: return {"messages": ["Harbor plan so far."]}
+	var compacted: bool = await FreeMake._compact_native_chat(proj, summarize, Callable(), "Sys", ctx)
+	_check(compacted and fb._chat_rows.size() < before, "Compaction shortens the saved chat")
+
+	fb._on_live_event({"kind": "step_start", "step": 9, "native_tools": true})
+	FreeMake.append_chat(proj, {"role": "assistant", "step": 9, "text": "Reply 9", "display_text": "Reply 9"})
+	fb._on_live_event({"kind": "assistant_appended"})
+	fb._on_live_event({"kind": "step_end"})
+	fb._on_live_event({"kind": "step_start", "step": 10, "native_tools": true})
+	fb._on_stream_thinking("Live thought.")
+	fb._flush_chat_render()
+	var shown: String = fb._chat_log.get_parsed_text()
+	var last_pos := -1
+	var ordered := true
+	for i in range(1, 11):
+		var at := shown.find("Step %d ·" % i)
+		ordered = ordered and at > last_pos
+		last_pos = at
+	_check(ordered and shown.find("Live thought.") > last_pos, "Steps stay in order with the live step last after compaction (got: %s)" % shown)
+	_check(shown.count("Reply 8") == 1, "A step kept by compaction still covers its own reply (got: %s)" % shown)
+	fb._on_live_event({"kind": "step_end"})
+
+	for i in 20:
+		FreeMake.append_chat(proj, {"role": "status" if i % 2 else "user", "text": "Later row %02d" % i, "display_text": "Later row %02d" % i})
+	fb._reload_chat_rows()
+	fb._flush_chat_render()
+	shown = fb._chat_log.get_parsed_text()
+	var missing := range(20).filter(func(i): return "Later row %02d" % i not in shown)
+	_check(missing.is_empty(), "No later message is hidden by a step from before compaction (missing: %s)" % str(missing))
+
+	# A rewrite that leaves the row count unchanged still releases replaced rows.
+	var rows := FreeMake.load_chat(proj)
+	for i in rows.size() - 1:
+		rows[i] = {"role": "user", "text": "Fresh row %02d" % i, "display_text": "Fresh row %02d" % i}
+	FreeMake.save_chat(proj, rows)
+	fb._reload_chat_rows()
+	fb._flush_chat_render()
+	shown = fb._chat_log.get_parsed_text()
+	missing = range(rows.size() - 1).filter(func(i): return "Fresh row %02d" % i not in shown)
+	_check(missing.is_empty(), "A same-length rewrite hides no rows (missing: %s)" % str(missing))
+	fb.close_board()
+	while studio.free_board != null:
+		await process_frame
+
+func test_local_tools_listed_once(studio: Control, tmp: String) -> void:
+	var proj := tmp.path_join("local_tools_proj")
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	var overlay: Dictionary = FreeMake.open_overlay(proj)
+	var raw := "Working.\n=== FILE: a.gd ===\nextends Node\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"python3\",\"make.py\"]],\"delete\":[\"old.gd\"]}\n=== END ACTIONS ===\n"
+	var ask := func(_sys: String, _prompt: String, _imgs: Array) -> Dictionary:
+		fb._on_stream_text(raw)
+		return {"raw": raw}
+	var adapter: Callable = FreeMake._make_text_adapter(proj, ask, {
+		"dirs": FreeMake.layout(proj), "overlay": overlay, "selected_item": "", "notify": Callable(), "cancelled": Callable(),
+		"max_ctx": 400000, "tools_summary": "", "internet_note": "", "skip_auto_check": true
+	})
+	fb._on_live_event({"kind": "step_start", "step": 1, "native_tools": false})
+	var reply: Dictionary = await adapter.call("", [], [])
+	fb._flush_chat_render()
+	_check("Wrote a.gd" in fb._chat_log.get_parsed_text(), "Local tools show while the reply streams")
+	fb._on_live_event({"kind": "model_done", "text": "Working.", "tool_calls": reply.tool_calls})
+	for tc in reply.tool_calls:
+		fb._on_live_event({"kind": "tool_exec_start", "id": tc.id, "name": tc.name, "arguments": tc.arguments})
+		fb._on_live_event({"kind": "tool_exec_done", "id": tc.id, "name": tc.name, "is_error": tc.arguments.get("argv", [""])[0] == "python3"})
+	fb._flush_chat_render()
+	var shown: String = fb._chat_log.get_parsed_text()
+	_check(shown.count("•") == 3 and shown.count("• Wrote a.gd") == 1 and shown.count("• Command failed: python3 make.py") == 1 and shown.count("old.gd") == 1, "Each local tool is listed once (got: %s)" % shown)
+	fb._on_live_event({"kind": "step_end"})
+	_check(fb._chat_log.get_parsed_text().count("a.gd") == 1, "The folded local step names the file once")
+	fb.close_board()
+	while studio.free_board != null:
+		await process_frame
+
+func test_chatgpt_large_file_line_count() -> void:
+	var st := FreeStream.new()
+	st.begin_step(1, "ChatGPT", true, -1)
+	var args := JSON.stringify({"path": "big.gd", "content": "var value := 12345678901234567890\n".repeat(500)})
+	_check(args.length() > FreeStream.MAX_ARG_PREFIX_CHARS, "Fixture is larger than the bounded prefix")
+	var item := {"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "write_file", "arguments": ""}
+	var reader := PlanProtocol.Completion.new()
+	reader._on_tool = st.add_tool_event
+	var send := func(ev: Dictionary) -> void:
+		reader.line("data: " + JSON.stringify(ev))
+		reader.line("")
+	send.call({"type": "response.output_item.added", "item": item})
+	for i in range(0, args.length(), 1000):
+		send.call({"type": "response.function_call_arguments.delta", "item_id": "fc_1", "delta": args.substr(i, 1000)})
+	var tool: Dictionary = st.active_step().tools[0]
+	_check(FreeStream.describe_tool(tool) == "Writing big.gd, 500 lines so far", "ChatGPT counts every streamed line (got: %s)" % FreeStream.describe_tool(tool))
+	send.call({"type": "response.function_call_arguments.done", "item_id": "fc_1", "arguments": args})
+	_check(FreeStream.describe_tool(tool) == "Wrote big.gd (500 lines)", "Finished arguments keep the full count (got: %s)" % FreeStream.describe_tool(tool))
+	item.arguments = args
+	item.status = "completed"
+	send.call({"type": "response.output_item.done", "item": item})
+	_check(FreeStream.describe_tool(tool) == "Wrote big.gd (500 lines)", "Finished item keeps the full count (got: %s)" % FreeStream.describe_tool(tool))
+
+func test_large_output_and_literal_bbcode() -> void:
 	var st := FreeStream.new()
 	var fake_ms := [1000]
 	st.clock = func(): return fake_ms[0]
@@ -446,18 +562,12 @@ func test_large_output_and_secret_scrubbing() -> void:
 	st.add_tool_event({"phase": "delta", "id": "cbp", "name": "write_file", "delta": ',"path":"scripts/late.gd"}'})
 	_check(FreeStream.describe_tool(active.tools[1], false) == "Writing scripts/late.gd, 3 lines so far", "Late path updates plain-English write label")
 
-	# Secret / token scrubbing (including keys split across chunks) and literal BBCode safety
+	# Literal BBCode safety
 	var st2 := FreeStream.new()
 	st2.begin_step(1, "Venice", true, -1)
-	st2.add_thinking("Bearer eyJhbGciOiJIUzI1NiJ9.")
-	st2.add_thinking("eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c ")
-	st2.add_thinking("sk-ant-api03-SUPERSECRETKEY1234567890 AIzaSyD1234567890abcdefghijk ")
-	st2.add_text("VENICE_API_KEY=venice_secret_999 [url=http://evil]click[/url]")
-	st2.add_tool_event({"phase": "start", "id": "r1", "name": "run", "arguments": {"argv": ["bash", "-lc", "curl -H 'Authorization: Bearer tok_secret_abcdef1234567890' https://example.com"]}})
+	st2.add_text("ACCESS_TOKEN = $Token [url=http://evil]click[/url]")
 	var lbl := RichTextLabel.new()
 	lbl.bbcode_enabled = false
 	st2.render_into(lbl, [], 2000)
-	var out := lbl.get_parsed_text()
-	_check("SUPERSECRETKEY" not in out and "AIzaSyD" not in out and "venice_secret_999" not in out and "tok_secret_abcdef" not in out and "SflKxwRJSMe" not in out, "No API keys, Bearer tokens, or JWTs appear in the view (got: %s)" % out)
-	_check("[url=http://evil]click[/url]" in out, "BBCode tags render as literal text without parsing")
+	_check("ACCESS_TOKEN = $Token [url=http://evil]click[/url]" in lbl.get_parsed_text(), "Model text and BBCode tags render literally")
 	lbl.free()

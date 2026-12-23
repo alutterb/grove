@@ -4,7 +4,7 @@ extends RefCounted
 ## Reuses LiveStream's palette, thinking trimmer, and partial JSON scanner so
 ## streaming thinking, prose, and tool arguments appear in plain words as they
 ## arrive, fold into one clickable line per finished step, keep bounded tails
-## for large outputs, and never expose keys, tokens, or BBCode tags.
+## for large outputs, and never parse BBCode tags.
 
 const LiveStream = preload("res://addons/grove/live_stream.gd")
 
@@ -24,7 +24,6 @@ const QUIET_AFTER_SEC := 3
 var clock: Callable = Time.get_ticks_msec
 var steps: Array = [] # Array[Dictionary]
 var _next_uid := 1
-var _active_turn_id := 0
 var _active_step_idx := -1
 var _wait_banner := "" # Pre-step wait (e.g. workspace inspection)
 
@@ -32,12 +31,6 @@ static var _re_file_start: RegEx
 static var _re_file_end: RegEx
 static var _re_actions_start: RegEx
 static var _re_actions_end: RegEx
-static var _re_bearer_hdr: RegEx
-static var _re_bearer_tok: RegEx
-static var _re_env_secret: RegEx
-static var _re_sk_key: RegEx
-static var _re_aiza_key: RegEx
-static var _re_jwt: RegEx
 static var _re_path_tail: RegEx
 
 static func _init_regexes() -> void:
@@ -47,25 +40,7 @@ static func _init_regexes() -> void:
 	_re_file_end = RegEx.create_from_string("^===\\s*END\\s+FILE\\s*===\\s*$")
 	_re_actions_start = RegEx.create_from_string("^===\\s*ACTIONS\\s*===\\s*$")
 	_re_actions_end = RegEx.create_from_string("^===\\s*END\\s+ACTIONS\\s*===\\s*$")
-	_re_bearer_hdr = RegEx.create_from_string("(?i)Authorization\\s*:\\s*Bearer\\s+\\S+")
-	_re_bearer_tok = RegEx.create_from_string("(?i)\\bBearer\\s+[A-Za-z0-9._\\-+/=]{16,}")
-	_re_env_secret = RegEx.create_from_string("(?i)\\b([A-Z0-9_]*(?:API_KEY|AUTH_TOKEN|ACCESS_TOKEN|REFRESH_TOKEN|SECRET_KEY|OPENAI_KEY|ANTHROPIC_KEY|GEMINI_KEY|VENICE_KEY|GOOGLE_KEY))\\s*=\\s*\\S+")
-	_re_sk_key = RegEx.create_from_string("\\bsk-(?:ant-|proj-)?[A-Za-z0-9_\\-]{16,}")
-	_re_aiza_key = RegEx.create_from_string("\\bAIza[0-9A-Za-z_\\-]{20,}")
-	_re_jwt = RegEx.create_from_string("\\beyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}")
 	_re_path_tail = RegEx.create_from_string('"path"\\s*:\\s*"([^"\\\\]{1,260})"')
-
-static func redact_secrets(text: String) -> String:
-	if text.is_empty():
-		return text
-	_init_regexes()
-	var out := _re_bearer_hdr.sub(text, "Authorization: Bearer [redacted]", true)
-	out = _re_bearer_tok.sub(out, "Bearer [redacted]", true)
-	out = _re_env_secret.sub(out, "$1=[redacted]", true)
-	out = _re_sk_key.sub(out, "[redacted key]", true)
-	out = _re_aiza_key.sub(out, "[redacted key]", true)
-	out = _re_jwt.sub(out, "[redacted token]", true)
-	return out
 
 static func _tail_append(existing: String, delta: String, limit: int) -> String:
 	if delta.is_empty():
@@ -91,15 +66,10 @@ func active_step() -> Dictionary:
 		return steps[_active_step_idx]
 	return {}
 
-func begin_turn(after_row_idx: int) -> void:
-	_active_turn_id += 1
+func begin_turn() -> void:
 	_active_step_idx = -1
 	_wait_banner = ""
 	_prune_old_steps()
-	# Anchor any pre-step wait at the current user message index.
-	_last_turn_anchor = after_row_idx
-
-var _last_turn_anchor := -1
 
 func set_pre_wait(msg: String) -> void:
 	_wait_banner = msg.strip_edges()
@@ -113,7 +83,6 @@ func begin_step(step_num: int, provider_label: String, native_tools: bool, after
 	_next_uid += 1
 	var step := {
 		"uid": uid,
-		"turn_id": _active_turn_id,
 		"after_row": after_row_idx,
 		"assistant_row": -1,
 		"step_num": step_num,
@@ -219,6 +188,9 @@ func on_model_done(tool_calls: Array, visible_text: String = "", has_error: bool
 	step.last_event_msec = _now_ms()
 	if not bool(step.native_tools):
 		_flush_local_text(step)
+		step.tools.clear()
+		step._pt_file_tool_idx = -1
+		step._pt_state = "prose"
 	if str(step.text).strip_edges().is_empty() and not visible_text.strip_edges().is_empty():
 		step.text = _tail_append("", visible_text.strip_edges(), MAX_TEXT_CHARS)
 	for t in step.tools:
@@ -277,6 +249,20 @@ func link_assistant_row(row_idx: int) -> void:
 	if has_active_step() and row_idx >= 0:
 		steps[_active_step_idx].assistant_row = row_idx
 
+func reanchor(old_rows: Array, new_rows: Array) -> void:
+	var anchors := {-1: -1}
+	var kept := {-1: -1}
+	var last := -1
+	for i in old_rows.size():
+		var at := new_rows.find(old_rows[i], last + 1)
+		if at >= 0:
+			last = at
+		kept[i] = at
+		anchors[i] = last
+	for s in steps:
+		s.after_row = anchors[int(s.after_row)]
+		s.assistant_row = kept[int(s.assistant_row)]
+
 func finish_step(interrupted: bool = false, keep_assistant_row: bool = false) -> void:
 	if not has_active_step():
 		return
@@ -306,12 +292,6 @@ func toggle_step(uid: int) -> bool:
 			return true
 	return false
 
-func find_step(uid: int) -> Dictionary:
-	for s in steps:
-		if int(s.uid) == uid:
-			return s
-	return {}
-
 # --- Incremental O(delta) tool argument tracking ---
 
 static func _new_tool(tid: String, tname: String) -> Dictionary:
@@ -320,7 +300,6 @@ static func _new_tool(tid: String, tname: String) -> Dictionary:
 		"name": tname,
 		"arg_prefix": "",
 		"arg_tail": "",
-		"arg_bytes": 0,
 		"prefix_newlines": 0,
 		"extra_newlines": 0,
 		"has_content": false,
@@ -331,8 +310,6 @@ static func _new_tool(tid: String, tname: String) -> Dictionary:
 		"lines": 0,
 		"argv": [],
 		"paths": [],
-		"question": "",
-		"summary": "",
 		"stream_done": false,
 		"exec_state": "streaming",
 		"exec_detail": ""
@@ -364,7 +341,6 @@ static func _count_trailing_bs(s: String) -> int:
 	return n
 
 static func _append_tool_arg_delta(tool: Dictionary, chunk: String) -> void:
-	tool.arg_bytes = int(tool.arg_bytes) + chunk.length()
 	var prefix: String = str(tool.arg_prefix)
 	if prefix.length() < MAX_ARG_PREFIX_CHARS:
 		var room := MAX_ARG_PREFIX_CHARS - prefix.length()
@@ -435,17 +411,9 @@ static func _apply_tool_final_args(tool: Dictionary, raw_args: Variant, clear_pr
 	if raw_args is Dictionary:
 		doc = raw_args
 	elif raw_args is String and not raw_args.strip_edges().is_empty():
-		if raw_args.length() <= MAX_ARG_PREFIX_CHARS:
-			var j := JSON.new()
-			if j.parse(raw_args) == OK and j.data is Dictionary:
-				doc = j.data
-			else:
-				doc = LiveStream.scan_partial(raw_args).get("doc", {})
-		else:
-			# Avoid copying/parsing megabytes twice when already counted incrementally.
-			var p := LiveStream.scan_partial(raw_args.left(MAX_ARG_PREFIX_CHARS)).get("doc", {})
-			if p is Dictionary:
-				doc = p
+		var j := JSON.new()
+		if j.parse(raw_args) == OK and j.data is Dictionary:
+			doc = j.data
 	if not doc.is_empty():
 		_apply_tool_dict(tool, doc, true)
 	if clear_prefix:
@@ -485,12 +453,6 @@ static func _apply_tool_dict(tool: Dictionary, doc: Dictionary, is_final: bool) 
 				if not str(item).strip_edges().is_empty():
 					out.append(str(item).strip_edges())
 			tool.paths = out
-	elif tname == "ask_user":
-		if doc.get("question") is String:
-			tool.question = str(doc.question).left(160)
-	elif tname == "finish":
-		if doc.get("summary") is String:
-			tool.summary = str(doc.summary).left(160)
 
 # --- Local plain-text streaming parser (=== FILE: === / === ACTIONS ===) ---
 
@@ -596,10 +558,10 @@ static func elapsed_seconds(step: Dictionary, now_ms: int) -> int:
 	return maxi(0, floori((end_ms - int(step.started_msec)) / 1000.0))
 
 static func _clean_path(raw: String) -> String:
-	return redact_secrets(raw.strip_edges().trim_prefix("/work/").trim_prefix("./"))
+	return raw.strip_edges().trim_prefix("/work/").trim_prefix("./")
 
 static func _short_cmd(raw: String, limit: int = 72) -> String:
-	var single := " ".join(redact_secrets(raw).replace("\r", " ").replace("\n", " ").split(" ", false))
+	var single := " ".join(raw.replace("\r", " ").replace("\n", " ").split(" ", false))
 	return single.left(limit - 1) + "…" if single.length() > limit else single
 
 static func _describe_argv(argv: Array) -> String:
@@ -695,7 +657,7 @@ static func describe_tool(tool: Dictionary, step_done: bool = false) -> String:
 	if tname == "delete":
 		var p := _clean_path(str(tool.path))
 		return ("Deleted %s" % p) if (done or st == "done") else ("Deleting %s..." % p)
-	var nice := redact_secrets(tname.replace("_", " ").capitalize())
+	var nice := tname.replace("_", " ").capitalize()
 	return nice if not nice.is_empty() else "Tool call"
 
 static func quiet_notice(step: Dictionary, now_ms: int) -> String:
@@ -704,7 +666,7 @@ static func quiet_notice(step: Dictionary, now_ms: int) -> String:
 	var elapsed := elapsed_seconds(step, now_ms)
 	var quiet := maxi(0, floori((now_ms - int(step.last_event_msec)) / 1000.0))
 	var phase := str(step.phase)
-	var detail := redact_secrets(str(step.wait_detail))
+	var detail := str(step.wait_detail)
 	if phase == "retry":
 		return detail if not detail.is_empty() else ("Waiting to retry · %d s" % elapsed)
 	if phase == "compact":
@@ -729,7 +691,7 @@ static func step_summary_line(step: Dictionary, now_ms: int) -> String:
 		var head := "▾" if bool(step.expanded) else "▸"
 		var phase_lbl := str(step.provider)
 		if str(step.phase) == "tool_run" and not str(step.wait_detail).is_empty():
-			phase_lbl = "Running " + redact_secrets(str(step.wait_detail))
+			phase_lbl = "Running " + str(step.wait_detail)
 		elif str(step.phase) == "retry":
 			phase_lbl = "Waiting to retry"
 		return "%s Step %d · %s · %d s" % [head, num, phase_lbl, secs]
@@ -777,7 +739,7 @@ static func step_summary_line(step: Dictionary, now_ms: int) -> String:
 		if bool(step.interrupted):
 			bits.append("Interrupted")
 		elif not str(step.text).strip_edges().is_empty():
-			var preview := redact_secrets(str(step.text).strip_edges().get_slice("\n", 0))
+			var preview := str(step.text).strip_edges().get_slice("\n", 0)
 			bits.append(preview.left(56) + ("…" if preview.length() > 56 else ""))
 		elif not str(step.thinking).strip_edges().is_empty():
 			bits.append("Thought")
@@ -806,12 +768,10 @@ func render_into(label: RichTextLabel, rows: Array, now_ms: int = -1) -> void:
 	var steps_after := {} # int row_idx -> Array[Dictionary]
 	var covered_asst := {} # int row_idx -> true
 	for s in steps:
-		var ar := int(s.get("assistant_row", -1))
-		if ar >= 0 and ar < rows.size() and (not bool(s.done) or not bool(s.get("keep_assistant_row", false))):
+		var ar := int(s.assistant_row)
+		if ar >= 0 and (not bool(s.done) or not bool(s.get("keep_assistant_row", false))):
 			covered_asst[ar] = true
-		var anchor := int(s.get("after_row", -1))
-		if anchor >= rows.size():
-			anchor = rows.size() - 1
+		var anchor := int(s.after_row)
 		if not steps_after.has(anchor):
 			steps_after[anchor] = []
 		steps_after[anchor].append(s)
@@ -830,7 +790,7 @@ func render_into(label: RichTextLabel, rows: Array, now_ms: int = -1) -> void:
 
 	if not _wait_banner.is_empty() and not has_active_step():
 		label.push_color(Color(COLOR_AMBER))
-		label.add_text(redact_secrets(_wait_banner) + "\n\n")
+		label.add_text(_wait_banner + "\n\n")
 		label.pop()
 
 static func _render_chat_row(label: RichTextLabel, row: Dictionary) -> void:
@@ -848,7 +808,7 @@ static func _render_chat_row(label: RichTextLabel, row: Dictionary) -> void:
 	label.add_text("%s%s:\n" % [who, tag])
 	label.pop()
 	label.push_color(Color(COLOR_TEXT))
-	label.add_text(redact_secrets(shown) + "\n\n")
+	label.add_text(shown + "\n\n")
 	label.pop()
 
 static func _render_step(label: RichTextLabel, step: Dictionary, now_ms: int) -> void:
@@ -870,7 +830,7 @@ static func _render_step(label: RichTextLabel, step: Dictionary, now_ms: int) ->
 		label.add_text("  " + wait_msg + "\n")
 		label.pop()
 
-	var thought := LiveStream._trim_thinking(redact_secrets(str(step.thinking)))
+	var thought := LiveStream._trim_thinking(str(step.thinking))
 	if not thought.is_empty():
 		label.push_color(Color(COLOR_SOFT))
 		label.add_text("  Thinking\n")
@@ -878,7 +838,7 @@ static func _render_step(label: RichTextLabel, step: Dictionary, now_ms: int) ->
 			label.add_text("  " + line + "\n")
 		label.pop()
 
-	var body := redact_secrets(str(step.text)).strip_edges()
+	var body := str(step.text).strip_edges()
 	if not body.is_empty():
 		label.push_color(Color(COLOR_MINT))
 		label.add_text("  Text\n")

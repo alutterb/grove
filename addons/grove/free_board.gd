@@ -1124,7 +1124,9 @@ func _provider_display_name() -> String:
 	return str({"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini", "venice": "Venice", "ollama": "Ollama", "gguf": "local model", "local": "local model"}.get(active, "model"))
 
 func _reload_chat_rows() -> void:
-	_chat_rows = FreeMake.load_chat(project_dir)
+	var rows := FreeMake.load_chat(project_dir)
+	_stream.reanchor(_chat_rows, rows)
+	_chat_rows = rows
 
 func _is_chat_at_bottom() -> bool:
 	if _chat_log == null:
@@ -1168,9 +1170,6 @@ func _render_chat(immediate: bool = false) -> void:
 	else:
 		_chat_dirty = true
 
-func flush_live_chat() -> void:
-	_flush_chat_render()
-
 func _flush_chat_render(allow_follow: bool = true) -> void:
 	if _chat_log == null or not is_instance_valid(_chat_log):
 		return
@@ -1204,15 +1203,6 @@ func _sync_live_status(step: Dictionary, now_ms: int) -> void:
 	else:
 		var secs := FreeStream.elapsed_seconds(step, now_ms)
 		_set_status("Step %d · %s · %d s" % [int(step.step_num), str(step.provider), secs], host.AMBER)
-
-func stream_thinking(delta: String) -> void:
-	_on_stream_thinking(delta)
-
-func stream_text(delta: String) -> void:
-	_on_stream_text(delta)
-
-func stream_tool(ev: Dictionary) -> void:
-	_on_stream_tool(ev)
 
 func _on_stream_thinking(delta: String) -> void:
 	if cancel_requested or not is_instance_valid(self):
@@ -1624,7 +1614,7 @@ func _on_send() -> void:
 	_chat_stick_to_bottom = true
 	_chat_last_tick_sec = -1
 	_reload_chat_rows()
-	_stream.begin_turn(_chat_rows.size() - 1)
+	_stream.begin_turn()
 	_prompt_edit.clear()
 	_update_controls()
 	_sync_empty_start()
