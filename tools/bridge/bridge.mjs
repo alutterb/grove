@@ -6,10 +6,11 @@ import { parseArgs } from 'node:util'
 import { loadGGUFs } from './gguf.mjs'
 import * as claude from './claude.mjs'
 import * as gemini from './gemini.mjs'
+import * as venice from './venice.mjs'
 
-const planUsedUp = /insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b/i
-const lengthExceeded = /context[_ ]length[_ ]exceeded|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window/i
-const policyRefusal = /usage policy|content filtering policy|content policy|safety policy|safety filter|policy violation|flagged as potentially violating|prohibited_content|blocked by safety|invalid_prompt/i
+const planUsedUp = /insufficient_quota|insufficient usd or diem balance|spend[ _-]?limit|usage[ _-]?limit|credit balance|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b/i
+const lengthExceeded = /context[_ ]length[_ ]exceeded|too[_ ]many[_ ]tokens|exceeds the model'?s maximum context|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window/i
+const policyRefusal = /usage policy|content filtering policy|content policy|safety policy|safety filter|policy violation|flagged as potentially violating|prohibited_content|blocked by safety|invalid_prompt|content_policy_violation|adult_content_not_supported|adult content is not supported|content_filter/i
 
 export function isPolicyRefusal(error) {
   if (!error) return false
@@ -26,11 +27,11 @@ export function isContextTooLong(error) {
 
 // Single decision point for transient hosted provider errors vs terminal failures.
 export function isRetryable(error) {
-  if (!error || error.code === 'ERR_MODULE_NOT_FOUND' || error.name === 'CredentialsError' || error.refused) return false
+  if (!error || error.code === 'ERR_MODULE_NOT_FOUND' || error.name === 'CredentialsError' || error.refused || error.retryable === false) return false
   const msg = String(error.message || '')
-  if (/credit balance|API key|not signed in|ant auth login/i.test(msg)) return false
+  if (/credit balance|insufficient usd or diem balance|spend limit|API key|not signed in|ant auth login/i.test(msg)) return false
   const status = Number(error.status ?? error.statusCode ?? error.error?.code ?? 0)
-  if (status === 400 || status === 401 || status === 403 || status === 404 || status === 422) return false
+  if (status === 400 || status === 401 || status === 402 || status === 403 || status === 404 || status === 422) return false
   if (status === 408 || (status >= 500 && status < 600)) return true
   const info = [error.type, error.code, msg, JSON.stringify(error.error || '')].join(' ')
   if (status === 429 || /rate_limit|resource_exhausted/i.test(info)) return !planUsedUp.test(info)
@@ -82,8 +83,8 @@ function serve(models, providers = {}) {
         req.headers.origin || req.headers['sec-fetch-site'] ||
         req.headers['x-grove-client'] !== 'editor')
       return fail(403, 'Use the local Grove editor.')
-    // /api/models and /api/plan serve GGUF files; /api/claude/... and /api/gemini/... the hosted providers.
-    const [, name, action] = req.url.match(/^\/api\/(?:(claude|gemini)\/)?(models|plan|compact)$/) || []
+    // /api/models and /api/plan serve GGUF files; /api/claude|gemini|venice/... the hosted providers.
+    const [, name, action] = req.url.match(/^\/api\/(?:(claude|gemini|venice)\/)?(models|plan|compact)$/) || []
     const provider = providers[name]
     if (!action || (name && !provider)) return fail(404, 'Unknown request.')
     if (req.method === 'GET' && action === 'models') {
@@ -193,13 +194,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (files.some(f => !/\.gguf$/i.test(f)))
       throw Error('Usage: node bridge.mjs [--gguf /path/one.gguf] [--gguf /path/two.gguf]')
     models = await loadGGUFs(files)
-    const server = serve(models, {claude, gemini})
+    const server = serve(models, {claude, gemini, venice})
     server.on('error', async e => {
       console.error(e.code === 'EADDRINUSE' ? 'Port 4389 is occupied. Stop the other Grove server first.' : e.message)
       await Promise.allSettled(models.map(m => m.dispose()))
       process.exitCode = 1
     })
-    server.listen(4389, '127.0.0.1', () => console.log('Grove bridge ready at 127.0.0.1:4389 for Claude, Gemini and GGUF',models.map(m=>m.name)))
+    server.listen(4389, '127.0.0.1', () => console.log('Grove bridge ready at 127.0.0.1:4389 for Claude, Gemini, Venice and GGUF',models.map(m=>m.name)))
   } catch (e) {
     console.error(e.code === 'ERR_MODULE_NOT_FOUND' ? 'Run npm install inside tools/bridge first.' : e.message)
     process.exitCode = 1

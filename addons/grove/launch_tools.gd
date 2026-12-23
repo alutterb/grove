@@ -2,7 +2,8 @@
 extends Control
 ## Account and contact controls. Neither is part of an exported game.
 const Protocol=preload("res://addons/grove/plan_protocol.gd")
-const BACKENDS=["chatgpt","claude","gemini","ollama","gguf"]
+const BACKENDS=["chatgpt","claude","gemini","venice","ollama","gguf"]
+const REPORT_PAGE=6
 var host
 var account
 var previous
@@ -29,16 +30,17 @@ var pending=false
 var models=[]
 var _was_editor=true
 var _was_focused=false
+var _was_free_board=false
 
 static func connect_ai(editor):
 	_open(editor,0)
 
 static func report(editor):
-	_open(editor,5)
+	_open(editor,REPORT_PAGE)
 
 static func _open(editor,page:int):
 	if editor.get_node_or_null("LaunchTools") or editor.busy:return
-	if editor.focused and (editor.focused.locked or editor.focused.jobs.has_active() or not editor.focused.session.pending.is_empty() or page==5):return
+	if editor.focused and (editor.focused.locked or editor.focused.jobs.has_active() or not editor.focused.session.pending.is_empty() or page==REPORT_PAGE):return
 	var panel=load("res://addons/grove/launch_tools.gd").new()
 	panel.name="LaunchTools"
 	editor.add_child(panel)
@@ -60,14 +62,16 @@ func open(editor,page):
 	previous=get_viewport().gui_get_focus_owner()
 	_was_editor=host.full_screen.visible
 	_was_focused=host.focused!=null and host.focused.visible
+	_was_free_board=host.get("free_board")!=null and host.free_board.visible
 	host.full_screen.hide()
 	if host.focused:host.focused.hide()
+	if _was_free_board:host.free_board.hide()
 	var root=host._card(self,host.INK,18,true,true)
 	root.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var sheet=host._box(root,true,true,true,14)
 	var top=host._box(sheet,false,true)
 	host._label(top,"GROVE  /",host.MINT,15)
-	host._label(top,"Bug report" if page==5 else "AI setup",host.TEXT,21,true)
+	host._label(top,"Bug report" if page==REPORT_PAGE else "AI setup",host.TEXT,21,true)
 	leave_btn=host._button(top,"Back to editor",close)
 	var scroll=host._add(sheet,ScrollContainer.new(),true,true)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -76,9 +80,9 @@ func open(editor,page):
 	var column=host._box(frame,true,true,false,14)
 	column.size_flags_stretch_ratio=5
 	host._add(frame,Control.new(),true)
-	if page!=5:
+	if page!=REPORT_PAGE:
 		var nav=host._box(column,false,true)
-		for title in ["ChatGPT","Claude","Gemini","Ollama","GGUF bridge"]:
+		for title in ["ChatGPT","Claude","Gemini","Venice","Ollama","GGUF bridge"]:
 			tabs.append(host._button(nav,title,_switch.bind(tabs.size())))
 		host._add(nav,Control.new(),true)
 		tabs.append(host._button(nav,"No AI (offline)",_offline))
@@ -112,8 +116,8 @@ func open(editor,page):
 		_label(jobs_row,"Higher counts spend your plan faster. Local GGUF runs 1 at a time.",host.SOFT,12)
 	content=host._box(column,true,true,false,13)
 	message=_label(sheet,"",host.SOFT)
-	if page==5:
-		kind=5
+	if page==REPORT_PAGE:
+		kind=REPORT_PAGE
 		_feedback()
 	else:_switch(page)
 	leave_btn.grab_focus()
@@ -135,7 +139,7 @@ func _switch(i):
 	kind=i
 	for j in tabs.size():host._style_button(tabs[j],i==j)
 	if kind==0:_chat()
-	elif kind in [1,2]:_hosted()
+	elif kind in [1,2,3]:_hosted()
 	else:_local()
 	_status("Applies to this editor session.",host.SOFT)
 
@@ -232,11 +236,16 @@ func _hosted():
 		_label(panel,"Run ant auth login in a terminal to sign in to the Claude Console, or set ANTHROPIC_API_KEY. Then start tools/bridge.",host.SOFT)
 		_label(panel,"Anthropic bills API use to your Console organization. Max, Ultra and Team plans include monthly API credits. Claim them in your claude.ai billing settings.",host.SOFT)
 		_label(panel,"Prompts send your request and scene data to Anthropic. Review each change before applying.",host.TEXT)
-	else:
+	elif kind==2:
 		_label(panel,"Gemini",host.TEXT,23)
 		_label(panel,"Create an API key in Google AI Studio and set GEMINI_API_KEY before you start tools/bridge.",host.SOFT)
 		_label(panel,"Google AI Pro and Ultra plans include monthly API credits for paid keys. Claim them in AI Studio.",host.SOFT)
 		_label(panel,"Prompts send your request and scene data to Google. Google can use free-tier prompts to improve its products.",host.TEXT)
+	else:
+		_label(panel,"Venice",host.TEXT,23)
+		_label(panel,"Create an Inference API key at venice.ai/settings/api and set VENICE_API_KEY before you start tools/bridge.",host.SOFT)
+		_label(panel,"Venice is paid per use from your USD, DIEM or credit balance. Input / output price per million tokens is shown beside each model.",host.SOFT)
+		_label(panel,"Prompts send your request and scene data to Venice (with Venice's default system prompt turned off). Review each change before applying.",host.TEXT)
 	_label(panel,"Test connection lists your models without sending scene data.",host.SOFT)
 	_picker(panel)
 	_options([])
@@ -246,8 +255,8 @@ func _hosted():
 func _local():
 	models=[]
 	var panel=_section()
-	_label(panel,"Ollama" if kind==3 else "GGUF bridge",host.TEXT,23)
-	_label(panel,"Start Ollama with a local model installed. Grove skips remote and cloud models." if kind==3 else "Start tools/bridge with a local GGUF file. See docs/MODELS.md for setup.",host.SOFT)
+	_label(panel,"Ollama" if kind==4 else "GGUF bridge",host.TEXT,23)
+	_label(panel,"Start Ollama with a local model installed. Grove skips remote and cloud models." if kind==4 else "Start tools/bridge with a local GGUF file. See docs/MODELS.md for setup.",host.SOFT)
 	_label(panel,"Test connection lists local models without sending scene data.",host.TEXT)
 	_picker(panel)
 	_options([])
@@ -298,22 +307,26 @@ func _test():
 		var url=host.Model.BRIDGE+"/api/models"
 		if kind==1:url=host.Model.BRIDGE+"/api/claude/models"
 		if kind==2:url=host.Model.BRIDGE+"/api/gemini/models"
-		if kind==3:url=host.Model.OLLAMA+"/api/tags"
+		if kind==3:url=host.Model.BRIDGE+"/api/venice/models"
+		if kind==4:url=host.Model.OLLAMA+"/api/tags"
 		r=await host.model._http(url)
 		models=[]
 		if r.get("models") is Array:
 			for item in r.models:
-				if kind in [1,2] and item is Dictionary:
-					var row={"slug":item.id,"label":item.id,"efforts":item.efforts,"effort":item.effort}
+				if kind in [1,2,3] and item is Dictionary:
+					var lbl=str(item.get("label",item.id))
+					var row={"slug":item.id,"label":lbl,"efforts":item.get("efforts",[]),"effort":item.get("effort","")}
 					if item.has("vision"): row.vision=bool(item.vision)
+					if item.has("context_limit"): row.context_limit=int(item.context_limit)
+					if item.get("pricing") is Dictionary: row.pricing=item.pricing
 					models.append(row)
 					continue
 				var id=""
-				if kind==3 and item is Dictionary:id=host.Model._installed({"models":[item]},"")
-				if kind==4 and item is String and item.to_lower().ends_with(".gguf"):id=item
+				if kind==4 and item is Dictionary:id=host.Model._installed({"models":[item]},"")
+				if kind==5 and item is String and item.to_lower().ends_with(".gguf"):id=item
 				if not id:continue
 				var row={"slug":id,"label":id}
-				if kind==3:row.merge(_ollama_efforts(await host.model._http(host.Model.OLLAMA+"/api/show",{"model":id})))
+				if kind==4:row.merge(_ollama_efforts(await host.model._http(host.Model.OLLAMA+"/api/show",{"model":id})))
 				models.append(row)
 	if not is_inside_tree():return
 	_working(false)
@@ -322,6 +335,7 @@ func _test():
 	# Preselect the provider's default model until the user picks one of its models.
 	if kind==1 and host.ai_backend!="claude":preferred="claude-opus-5-5"
 	if kind==2 and host.ai_backend!="gemini":preferred="gemini-helium"
+	if kind==3 and host.ai_backend!="venice":preferred="deepseek-v4-1-flash-uncensored"
 	_options([] if r.has("error") else choices,preferred)
 	if r.has("error"):_status(r.error,host.AMBER)
 	elif not choices:_status("No models found. Install or enable a model first.",host.AMBER)
@@ -353,16 +367,18 @@ func _use():
 	var row=listed[picker.selected] if picker.selected>=0 and picker.selected<listed.size() else {}
 	var vision_known=row.has("vision")
 	var vision_ok=bool(row.get("vision",true))
+	var ctx_limit=int(row.get("context_limit",0))
+	var pricing:Dictionary=row.get("pricing",{}) if row.get("pricing") is Dictionary else {}
 	var effort=effort_picker.get_item_metadata(effort_picker.selected) if effort_picker.visible else ""
 	var named=choice+", "+effort+" effort" if effort else choice
 	if kind==0:
 		if not account.allowed():return
 		account.selected=choice
 		account.enabled=true
-		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort,vision_known,vision_ok)
+		_finish("chatgpt",choice,"AI set to ChatGPT ("+named+").",effort,vision_known,vision_ok,ctx_limit,{})
 	else:
 		account.enabled=false
-		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort,vision_known,vision_ok)
+		_finish(BACKENDS[kind],choice,"AI set to "+named+".",effort,vision_known,vision_ok,ctx_limit,pricing)
 
 func _defaults():
 	if pending:return
@@ -374,8 +390,8 @@ func _offline():
 	account.enabled=false
 	_finish("","","AI disconnected.")
 
-func _finish(backend:String,chosen_model:String,text:String,effort:="",vision_known:bool=false,vision_ok:bool=true):
-	host._set_ai(backend,chosen_model,effort,vision_known,vision_ok)
+func _finish(backend:String,chosen_model:String,text:String,effort:="",vision_known:bool=false,vision_ok:bool=true,ctx_limit:int=0,pricing:Dictionary={}):
+	host._set_ai(backend,chosen_model,effort,vision_known,vision_ok,ctx_limit,pricing)
 	close()
 	host._notify(text,host.MINT)
 
@@ -425,6 +441,9 @@ func close():
 	if host.focused and _was_focused:
 		host.focused.show()
 		host.focused._details()
+	if host.get("free_board") and _was_free_board:
+		host.free_board.show()
+		if host.free_board.has_method("_refresh_ai_header"): host.free_board._refresh_ai_header()
 	if is_instance_valid(previous) and previous.is_visible_in_tree():previous.grab_focus()
 	host.remove_child(self)
 	queue_free()

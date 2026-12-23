@@ -37,6 +37,7 @@ func _run() -> void:
 	await test_json_body_control_chars_and_broken_utf8(host, tmp)
 	await test_long_build_compaction_and_400_recovery(host, tmp)
 	await test_024_policy_refusal_pauses_verbatim(host, tmp)
+	await test_025_venice_and_astra_mid_build_switching(host, tmp)
 	await test_022_long_build_resilience(host, tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -748,6 +749,137 @@ func test_024_policy_refusal_pauses_verbatim(host: Node, tmp: String) -> void:
 		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
 	})
 	_check(res2.ok and res2.get("asked_user", false), "024: user can adjust prompt and continue cleanly after paused refusal")
+	FreeMake.discard_overlay(ov)
+
+# 025.msg: Mid-build provider switching (Astra -> Venice -> Astra) on the same project
+# and same chat: provider-private items (encrypted_content, reasoning_content) stay in
+# thread.jsonl and go ONLY to their own provider; the other provider gets plain messages,
+# tool calls, and results. Also verifies Venice cumulative token + USD cost reporting
+# and preservation across compaction.
+func test_025_venice_and_astra_mid_build_switching(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("switch_025_proj")
+	var ov := FreeMake.open_overlay(proj, "switch_025_ov")
+
+	# 1) Turn 1 with Astra (OpenAI Responses): writes hall.gd with encrypted_content reasoning.
+	var astra_raw_1 := [
+		{"id": "rs_astra_1", "type": "reasoning", "encrypted_content": "ENC_ASTRA_SECRET_1", "summary": [{"type": "summary_text", "text": "Plan hall"}]},
+		{"id": "fc_a1", "type": "function_call", "status": "completed", "call_id": "call_astra_1", "name": "write_file", "arguments": "{\"path\":\"scenes/hall.gd\",\"content\":\"extends Node3D\\n\"}"}
+	]
+	var st1 := {"n": 0}
+	var r1 := await FreeMake.run_turn(host, proj, ov, "Start a haunted manor hallway.", {
+		"ask_tools": func(_s: String, _wt: Array, _tl: Array) -> Dictionary:
+			st1.n += 1
+			if st1.n == 1:
+				return {
+					"provider": "openai", "model": "gpt-6.3-astra",
+					"raw_items": astra_raw_1, "messages": ["Astra built the manor hallway."],
+					"tool_calls": [{"id": "call_astra_1", "name": "write_file", "arguments": {"path": "scenes/hall.gd", "content": "extends Node3D\n"}}],
+					"usage": {"input_tokens": 500, "output_tokens": 60}
+				}
+			return {
+				"provider": "openai", "model": "gpt-6.3-astra",
+				"raw_items": [{"id": "fc_a2", "type": "function_call", "status": "completed", "call_id": "call_astra_2", "name": "finish", "arguments": "{\"summary\":\"Hall ready.\"}"}],
+				"messages": ["Hallway is ready."],
+				"tool_calls": [{"id": "call_astra_2", "name": "finish", "arguments": {"summary": "Hall ready.", "_skip_verify": true}}]
+			},
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(r1.ok and FileAccess.file_exists(str(ov.upper).path_join("scenes/hall.gd")), "025: Turn 1 (Astra) wrote scenes/hall.gd on the shared project")
+
+	# 2) Turn 2 with Venice on the SAME project & SAME chat:
+	#    Venice sees Astra's plain message, write_file tool call, and result,
+	#    writes horror_entity.gd with its own reasoning_content + usage + cost!
+	var st2 := {"n": 0, "saw_astra_plain": false, "saw_astra_call": false, "saw_astra_result": false, "saw_own_reasoning": false}
+	var venice_raw_1 := [{
+		"role": "assistant", "content": "Venice sculpted the horror entity.",
+		"reasoning_content": "VENICE_PRIVATE_CHAIN_1",
+		"tool_calls": [{"id": "call_venice_1", "type": "function", "function": {"name": "write_file", "arguments": "{\"path\":\"scenes/horror_entity.gd\",\"content\":\"extends CharacterBody3D\\n\"}"}}]
+	}]
+	var r2 := await FreeMake.run_turn(host, proj, ov, "Now let Venice sculpt the dark horror entity in the hall.", {
+		"ask_tools": func(_s: String, wt: Array, _tl: Array) -> Dictionary:
+			st2.n += 1
+			for t in wt:
+				if str(t.get("role", "")) == "assistant" and str(t.get("provider", "")) == "openai":
+					if "Astra built the manor hallway." in str(t.get("text", "")): st2.saw_astra_plain = true
+					for tc in t.get("tool_calls", []):
+						if str(tc.get("name", "")) == "write_file" and str(tc.get("arguments", {}).get("path", "")) == "scenes/hall.gd":
+							st2.saw_astra_call = true
+				if str(t.get("role", "")) == "tool_results":
+					for tr in t.get("results", []):
+						if "Wrote scenes/hall.gd" in str(tr.get("output", "")): st2.saw_astra_result = true
+				if st2.n == 2 and str(t.get("role", "")) == "assistant" and str(t.get("provider", "")) == "venice":
+					for ri in t.get("raw_items", []):
+						if ri is Dictionary and str(ri.get("reasoning_content", "")) == "VENICE_PRIVATE_CHAIN_1":
+							st2.saw_own_reasoning = true
+			if st2.n == 1:
+				return {
+					"provider": "venice", "model": "deepseek-v4-1-flash-uncensored",
+					"raw_items": venice_raw_1, "messages": ["Venice sculpted the horror entity."],
+					"tool_calls": [{"id": "call_venice_1", "name": "write_file", "arguments": {"path": "scenes/horror_entity.gd", "content": "extends CharacterBody3D\n"}}],
+					"usage": {"input_tokens": 12000, "cached_input_tokens": 8000, "output_tokens": 2500},
+					"cost": {"usd": 0.00234, "diem": 0.0, "total_usd": 0.00234, "estimated": false},
+					"context_limit": 1000000
+				}
+			return {
+				"provider": "venice", "model": "deepseek-v4-1-flash-uncensored",
+				"raw_items": [{"role": "assistant", "content": "Entity finished.", "reasoning_content": "VENICE_PRIVATE_CHAIN_2", "tool_calls": [{"id": "call_venice_2", "type": "function", "function": {"name": "finish", "arguments": "{\"summary\":\"Entity done.\"}"}}]}],
+				"messages": ["Entity finished."],
+				"tool_calls": [{"id": "call_venice_2", "name": "finish", "arguments": {"summary": "Entity done.", "_skip_verify": true}}],
+				"usage": {"input_tokens": 14000, "cached_input_tokens": 12000, "output_tokens": 500},
+				"cost": {"usd": 0.00071, "diem": 0.0, "total_usd": 0.00071, "estimated": false},
+				"context_limit": 1000000
+			},
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(r2.ok and FileAccess.file_exists(str(ov.upper).path_join("scenes/horror_entity.gd")), "025: Turn 2 (Venice) wrote scenes/horror_entity.gd on the same project")
+	_check(st2.saw_astra_plain and st2.saw_astra_call and st2.saw_astra_result, "025: Venice received Astra's plain message, write_file tool call, and tool result")
+	_check(st2.saw_own_reasoning, "025: Venice received its own reasoning_content back on step 2")
+	var vu: Dictionary = r2.get("venice_usage", {})
+	_check(bool(vu.get("has_venice", false)) and int(vu.get("input_tokens", 0)) == 26000 and int(vu.get("cached_input_tokens", 0)) == 20000 and int(vu.get("output_tokens", 0)) == 3000 and absf(float(vu.get("cost_usd", 0.0)) - 0.00305) < 0.00001, "025: Venice cumulative token usage and USD cost tracked accurately")
+	var vfmt := FreeMake.format_venice_usage(vu)
+	_check("29,000 tok" in vfmt and "20,000 cached" in vfmt and "$0.0031" in vfmt, "025: formatted Venice usage readout shows tokens, cache, and cost (%s)" % vfmt)
+
+	# 3) Turn 3 BACK to Astra on the SAME project & SAME chat:
+	#    Serialize wire_turns through PlanProtocol.request_tools (real OpenAI wire format!)
+	#    and verify:
+	#    - Astra's own encrypted_content (ENC_ASTRA_SECRET_1) IS preserved in thread.jsonl AND sent back to Astra
+	#    - Venice's reasoning_content (VENICE_PRIVATE_CHAIN_1/2) IS preserved in thread.jsonl AND NEVER sent to Astra
+	#    - Astra sees Venice's plain message, Venice's write_file tool call (function_call), AND its function_call_output!
+	var st3 := {"saw_own_encrypted": false, "leaked_venice_reasoning": false, "saw_venice_msg": false, "saw_venice_fc": false, "saw_venice_out": false}
+	var r3 := await FreeMake.run_turn(host, proj, ov, "Back to Astra: wire up lighting around the horror entity.", {
+		"ask_tools": func(sys: String, wt: Array, tl: Array) -> Dictionary:
+			var req := PlanProtocol.request_tools("gpt-6.3-astra", sys, wt, tl, "high")
+			var wire_json := JSON.stringify(req.input)
+			if "ENC_ASTRA_SECRET_1" in wire_json: st3.saw_own_encrypted = true
+			if "VENICE_PRIVATE_CHAIN_" in wire_json or "reasoning_content" in wire_json: st3.leaked_venice_reasoning = true
+			for item in req.input:
+				if not item is Dictionary: continue
+				if str(item.get("role", "")) == "assistant" and "Venice sculpted the horror entity." in str(item.get("content", "")):
+					st3.saw_venice_msg = true
+				if str(item.get("type", "")) == "function_call" and str(item.get("call_id", "")) == "call_venice_1" and "scenes/horror_entity.gd" in str(item.get("arguments", "")):
+					st3.saw_venice_fc = true
+				if str(item.get("type", "")) == "function_call_output" and str(item.get("call_id", "")) == "call_venice_1" and "Wrote scenes/horror_entity.gd" in str(item.get("output", "")):
+					st3.saw_venice_out = true
+			return {
+				"provider": "openai", "model": "gpt-6.3-astra",
+				"raw_items": [{"id": "fc_a3", "type": "function_call", "status": "completed", "call_id": "call_astra_3", "name": "finish", "arguments": "{\"summary\":\"Lighting wired.\"}"}],
+				"messages": ["Lighting wired around the horror entity."],
+				"tool_calls": [{"id": "call_astra_3", "name": "finish", "arguments": {"summary": "Lighting wired.", "_skip_verify": true}}]
+			},
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(r3.ok and st3.saw_own_encrypted and not st3.leaked_venice_reasoning, "025: Turn 3 (back to Astra) echoes Astra's own encrypted reasoning and sends ZERO Venice reasoning_content")
+	_check(st3.saw_venice_msg and st3.saw_venice_fc and st3.saw_venice_out, "025: Turn 3 (back to Astra) receives Venice's plain message, tool call, and tool result cleanly")
+
+	# Verify both providers' private items remain stored in chat/thread.jsonl AND prior_venice_usage survives compaction!
+	var disk_text := FileAccess.get_file_as_string(str(ov.dirs.chat).path_join("thread.jsonl"))
+	_check("ENC_ASTRA_SECRET_1" in disk_text and "VENICE_PRIVATE_CHAIN_1" in disk_text, "025: both providers' private reasoning items remain intact in chat/thread.jsonl")
+	var fake_compacted := [
+		{"role": "assistant", "summary": true, "text": "Summary.", "prior_venice_usage": vu},
+		{"role": "assistant", "provider": "venice", "usage": {"input_tokens": 1000, "output_tokens": 500}, "cost": {"total_usd": 0.0005}}
+	]
+	var after_cmp := FreeMake.summarize_venice_usage(fake_compacted)
+	_check(int(after_cmp.total_tokens) == 30500 and absf(float(after_cmp.cost_usd) - 0.00355) < 0.00001, "025: cumulative Venice token and USD cost totals carry over across compaction")
 	FreeMake.discard_overlay(ov)
 
 # 022.msg: All 8 multi-hour build resilience faults reproduced and verified:

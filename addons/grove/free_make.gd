@@ -369,7 +369,8 @@ static func _pause_for_refusal(project_dir: String, dirs: Dictionary, overlay: D
 		"ok": false, "paused_refusal": true, "refused": true, "cancelled": false,
 		"error": provider_msg, "message": last_message,
 		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx),
-		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count
+		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
+		"venice_usage": summarize_venice_usage(load_chat(project_dir))
 	}
 
 # Only a refused sign-in, a used-up plan, an explicit refusal, or missing local setup ends a build.
@@ -378,9 +379,9 @@ static func _is_fatal_stop(reply: Dictionary) -> bool:
 	if is_retryable_reply(reply): return false
 	if bool(reply.get("refused", false)): return true
 	var status := int(reply.get("http_status", 0))
-	if status in [401, 403, 429]: return true
+	if status in [401, 402, 403, 429]: return true
 	var msg := str(reply.get("error", "")).to_lower()
-	return ("sign in" in msg or "connect a chatgpt plan" in msg or "api key" in msg or "usage limit" in msg or "credit balance" in msg or "insufficient_quota" in msg or "declined" in msg or "bubblewrap" in msg)
+	return ("sign in" in msg or "connect a chatgpt plan" in msg or "api key" in msg or "venice_api_key" in msg or "usage limit" in msg or "credit balance" in msg or "insufficient usd" in msg or "spend limit" in msg or "insufficient_quota" in msg or "declined" in msg or "bubblewrap" in msg)
 
 static func _wait_for_retry(host: Node, seconds: int, reason: String, cancelled: Callable, notify: Callable, wait_fn: Callable = Callable()) -> bool:
 	if _is_cancelled(cancelled): return false
@@ -413,8 +414,68 @@ static func _finish_early(project_dir: String, dirs: Dictionary, overlay: Dictio
 	return {
 		"ok": false, "cancelled": was_cancelled, "error": err_text, "message": last_message,
 		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx),
-		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count
+		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
+		"venice_usage": summarize_venice_usage(load_chat(project_dir))
 	}
+
+static func _fmt_int(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0: out += ","
+		out += s[i]
+	return ("-" + out) if n < 0 else out
+
+static func _fmt_usd(usd: float) -> String:
+	if usd <= 0.0: return "$0.00"
+	if usd < 0.01: return "$%.4f" % usd
+	if usd < 0.10: return "$%.3f" % usd
+	return "$%.2f" % usd
+
+static func _add_venice_row(acc: Dictionary, prov: String, usage: Variant, cost: Variant) -> void:
+	if prov != "venice": return
+	if usage is Dictionary and (int(usage.get("input_tokens", 0)) > 0 or int(usage.get("output_tokens", 0)) > 0):
+		acc.calls = int(acc.calls) + 1
+		acc.input_tokens = int(acc.input_tokens) + int(usage.get("input_tokens", 0))
+		acc.cached_input_tokens = int(acc.cached_input_tokens) + int(usage.get("cached_input_tokens", 0))
+		acc.output_tokens = int(acc.output_tokens) + int(usage.get("output_tokens", 0))
+		acc.has_venice = true
+	if cost is Dictionary:
+		var c := float(cost.get("total_usd", float(cost.get("usd", 0.0)) + float(cost.get("diem", 0.0))))
+		if c > 0.0:
+			acc.cost_usd = float(acc.cost_usd) + c
+			acc.has_venice = true
+
+# Cumulative Venice token usage and approximate USD cost across this build
+# (preserving totals carried across compaction rows in thread.jsonl).
+static func summarize_venice_usage(rows: Array) -> Dictionary:
+	var acc := {"calls": 0, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "cost_usd": 0.0, "has_venice": false}
+	for row in rows:
+		if not row is Dictionary: continue
+		var prior = row.get("prior_venice_usage")
+		if prior is Dictionary and bool(prior.get("has_venice", false)):
+			acc.calls = int(acc.calls) + int(prior.get("calls", 0))
+			acc.input_tokens = int(acc.input_tokens) + int(prior.get("input_tokens", 0))
+			acc.cached_input_tokens = int(acc.cached_input_tokens) + int(prior.get("cached_input_tokens", 0))
+			acc.output_tokens = int(acc.output_tokens) + int(prior.get("output_tokens", 0))
+			acc.cost_usd = float(acc.cost_usd) + float(prior.get("cost_usd", 0.0))
+			acc.has_venice = true
+		_add_venice_row(acc, str(row.get("provider", "")), row.get("usage"), row.get("cost"))
+	acc.total_tokens = int(acc.input_tokens) + int(acc.output_tokens)
+	return acc
+
+static func format_venice_usage(u: Dictionary) -> String:
+	var inp := int(u.get("input_tokens", 0))
+	var cached := int(u.get("cached_input_tokens", 0))
+	var outp := int(u.get("output_tokens", 0))
+	var tot := int(u.get("total_tokens", inp + outp))
+	var usd := float(u.get("cost_usd", 0.0))
+	if tot <= 0 and usd <= 0.0:
+		return "Venice this build: 0 tok · ~$0.00"
+	var breakdown := "%s in" % _fmt_int(inp)
+	if cached > 0: breakdown += ", %s cached" % _fmt_int(cached)
+	breakdown += ", %s out" % _fmt_int(outp)
+	return "Venice this build: %s tok (%s) · ~%s" % [_fmt_int(tot), breakdown, _fmt_usd(usd)]
 
 # Build provider-ready turns from thread.json: starts at the latest compaction
 # row if present, keeps native assistant raw_items (reasoning/signatures + tool
@@ -467,7 +528,9 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 			turns.append(u)
 		elif role == "assistant":
 			var a := {"role": "assistant", "provider": str(row.get("provider", "")), "text": str(row.get("text", ""))}
+			if not str(row.get("model", "")).is_empty(): a.model = str(row.model)
 			if row.get("raw_items") is Array and not row.raw_items.is_empty(): a.raw_items = row.raw_items
+			if row.get("tool_calls") is Array and not row.tool_calls.is_empty(): a.tool_calls = row.tool_calls
 			turns.append(a)
 		elif role == "tool_results":
 			var out_results := []
@@ -495,10 +558,10 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 static func _is_context_too_long(reply: Dictionary) -> bool:
 	if bool(reply.get("context_too_long", false)): return true
 	var info := "%s %s %s" % [str(reply.get("code", "")), str(reply.get("detail", "")), str(reply.get("error", ""))]
-	return RegEx.create_from_string("(?i)context[_ ]length[_ ]exceeded|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window").search(info) != null
+	return RegEx.create_from_string("(?i)context[_ ]length[_ ]exceeded|too[_ ]many[_ ]tokens|exceeds the model'?s maximum context|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window").search(info) != null
 
 static func _default_context_limit(provider: String) -> int:
-	if provider == "gemini": return 1000000
+	if provider in ["gemini", "venice"]: return 1000000
 	return DEFAULT_CONTEXT_TOKENS
 
 # Split thread.json into older vs recent turns along atomic turn boundaries so
@@ -568,6 +631,7 @@ static func _compact_native_chat(project_dir: String, caller: Callable, compact_
 	var older_wire := _build_wire_turns(split.older)
 	if older_wire.is_empty(): return false
 	var cur_idx := Index.index_project(ctx.dirs.game, ctx.overlay.upper)
+	var prior_venice := summarize_venice_usage(split.older)
 	var orig_text: String = str(split.orig_text)
 	var orig_display: String = str(split.orig_display)
 	var orig_user_row := {
@@ -593,6 +657,7 @@ static func _compact_native_chat(project_dir: String, caller: Callable, compact_
 				"image_refs": split.orig_refs,
 				"at": Time.get_datetime_string_from_system(true, true) + "Z"
 			}
+			if prior_venice.has_venice: c_row.prior_venice_usage = prior_venice
 			var compacted := [c_row, orig_user_row]
 			compacted.append_array(split.recent)
 			save_chat(project_dir, compacted)
@@ -619,14 +684,15 @@ static func _compact_native_chat(project_dir: String, caller: Callable, compact_
 	if sum_reply.has("error"): return false
 	var sum_text := _visible_reply_text(sum_reply)
 	if sum_text.is_empty(): return false
-	var compacted := [
-		orig_user_row,
-		{
-			"role": "assistant", "summary": true, "provider": "",
-			"text": sum_text, "display_text": sum_text,
-			"at": Time.get_datetime_string_from_system(true, true) + "Z"
-		}
-	]
+	_add_venice_row(prior_venice, str(sum_reply.get("provider", "")), sum_reply.get("usage"), sum_reply.get("cost"))
+	prior_venice.total_tokens = int(prior_venice.input_tokens) + int(prior_venice.output_tokens)
+	var sum_row := {
+		"role": "assistant", "summary": true, "provider": "",
+		"text": sum_text, "display_text": sum_text,
+		"at": Time.get_datetime_string_from_system(true, true) + "Z"
+	}
+	if prior_venice.has_venice: sum_row.prior_venice_usage = prior_venice
+	var compacted := [orig_user_row, sum_row]
 	if not split.recent.is_empty() and str(split.recent[0].get("role", "")) == "assistant":
 		compacted.append({
 			"role": "user", "text": "Continue from your summary and recent steps below.",
@@ -990,7 +1056,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var length_compact_streak := 0
 	var last_input_tokens := 0
 	var forced_token_limit := int(opts.get("max_context_tokens", 0))
-	var provider_token_limit := 0
+	var provider_token_limit := int(opts.get("provider_context_limit", 0))
+	var last_provider := ""
 	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display}
 
 	var chat_chk := load_chat_result(project_dir)
@@ -1074,11 +1141,15 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			var kept_txt := _visible_reply_text(reply)
 			if not kept_txt.is_empty(): last_message = kept_txt
 			if not kept_items.is_empty() or not kept_calls.is_empty():
-				append_chat(project_dir, {
+				var cut_row := {
 					"role": "assistant", "step": step_count, "item": selected_item,
 					"provider": str(reply.get("provider", "")), "raw_items": kept_items,
 					"tool_calls": kept_calls, "text": kept_txt, "display_text": kept_txt
-				})
+				}
+				if not str(reply.get("model", "")).is_empty(): cut_row.model = str(reply.model)
+				if reply.get("usage") is Dictionary and not reply.usage.is_empty(): cut_row.usage = reply.usage
+				if reply.get("cost") is Dictionary and not reply.cost.is_empty(): cut_row.cost = reply.cost
+				append_chat(project_dir, cut_row)
 				if not kept_calls.is_empty():
 					var exec_cut := await _execute_tool_calls(host, project_dir, kept_calls, cmd_state, ctx, runtime_items, shown_for_user)
 					if exec_cut.cancelled:
@@ -1111,19 +1182,25 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		var usage: Dictionary = reply.get("usage", {}) if reply.get("usage") is Dictionary else {}
 		if int(usage.get("input_tokens", 0)) > 0:
 			last_input_tokens = int(usage.get("input_tokens", 0))
+		var cur_prov := str(reply.get("provider", ""))
 		if int(reply.get("context_limit", 0)) > 0:
 			provider_token_limit = int(reply.get("context_limit", 0))
-		elif provider_token_limit == 0 and not str(reply.get("provider", "")).is_empty():
-			provider_token_limit = _default_context_limit(str(reply.get("provider", "")))
+		elif not cur_prov.is_empty() and (provider_token_limit == 0 or cur_prov != last_provider):
+			provider_token_limit = _default_context_limit(cur_prov)
+		if not cur_prov.is_empty(): last_provider = cur_prov
 		var raw_items: Array = reply.get("raw_items", []) if reply.get("raw_items") is Array else []
 		var tool_calls: Array = reply.get("tool_calls", []) if reply.get("tool_calls") is Array else []
 		var vis_txt := _visible_reply_text(reply)
 		if not vis_txt.is_empty(): last_message = vis_txt
-		append_chat(project_dir, {
+		var asst_row := {
 			"role": "assistant", "step": step_count, "item": selected_item,
-			"provider": str(reply.get("provider", "")), "raw_items": raw_items,
+			"provider": cur_prov, "raw_items": raw_items,
 			"tool_calls": tool_calls, "text": vis_txt, "display_text": vis_txt
-		})
+		}
+		if not str(reply.get("model", "")).is_empty(): asst_row.model = str(reply.model)
+		if not usage.is_empty(): asst_row.usage = usage
+		if reply.get("cost") is Dictionary and not reply.cost.is_empty(): asst_row.cost = reply.cost
+		append_chat(project_dir, asst_row)
 		if on_chat.is_valid(): on_chat.call()
 
 		# A reply without a tool call is NEVER an end: hand back a reminder and go on.
@@ -1154,7 +1231,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	return {
 		"ok": true, "asked_user": asked_user, "message": last_message, "images": shown_for_user,
 		"diff": diff_overlay(project_dir, overlay, selected_item, final_index),
-		"index": final_index, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count
+		"index": final_index, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
+		"venice_usage": summarize_venice_usage(load_chat(project_dir))
 	}
 
 static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Array, cmd_state: Dictionary, ctx: Dictionary, runtime_items: Array, shown_for_user: Array) -> Dictionary:

@@ -128,8 +128,17 @@ function claudeMessages(turns) {
         if (turn.raw_items.some(b => b?.type === 'compaction')) hasCompaction = true
         prevWasClaude = true
       } else {
+        const parts = []
         const text = String(turn.text || '').trim()
-        if (text) messages.push({ role: 'assistant', content: text })
+        if (text) parts.push(text)
+        if (Array.isArray(turn.tool_calls) && turn.tool_calls.length > 0) {
+          for (const tc of turn.tool_calls) {
+            if (tc && typeof tc === 'object' && tc.name) {
+              parts.push(`[Tool call ${tc.name}: ${JSON.stringify(tc.arguments || {})}]`)
+            }
+          }
+        }
+        if (parts.length > 0) messages.push({ role: 'assistant', content: parts.join('\n') })
         prevWasClaude = false
       }
     } else if (turn.role === 'tool_results') {
@@ -153,8 +162,15 @@ function claudeMessages(turns) {
         })
         pushUser(messages, content)
       } else {
-        const lines = results.map(r => `[${r.name || 'tool'}] ${r.output || ''}`).join('\n')
-        pushUser(messages, lines)
+        const blocks = []
+        for (const r of results) {
+          blocks.push({ type: 'text', text: `[${r.name || 'tool'}] ${r.output || ''}` })
+          for (const img of Array.isArray(r.images) ? r.images : []) {
+            if (img.label) blocks.push({ type: 'text', text: img.label })
+            blocks.push({ type: 'image', source: { type: 'base64', media_type: img.mime_type, data: img.data } })
+          }
+        }
+        pushUser(messages, blocks)
       }
       prevWasClaude = false
     }

@@ -671,7 +671,7 @@ func submit():
 	elif active != "":
 		busy=true
 		_mode()
-		var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+		var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
 		_say("Waiting for "+names.get(active,"local model")+"...",host.AMBER)
 		review={"text":text,"component":context.duplicate()}
 		host.model.correction.connect(_correction)

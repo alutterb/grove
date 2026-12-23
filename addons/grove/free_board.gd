@@ -39,7 +39,9 @@ var _audio_player: AudioStreamPlayer
 var _audio_pb: AudioStreamGeneratorPlayback
 
 var _title_lbl: Label
+var _ai_btn: Button
 var _status_lbl: Label
+var _usage_lbl: Label
 var _item_tree: Tree
 var _view_rect: TextureRect
 var _view_hint: Label
@@ -69,6 +71,7 @@ func open(editor, dir_path: String = "") -> void:
 	var top = host._box(host._card(page, host.PANEL, 8, true, false), false, true, false, 6)
 	host._label(top, "GROVE", host.MINT, 15)
 	_title_lbl = host._label(top, "/ Free-made game", host.TEXT, 15, true)
+	_ai_btn = host._button(top, "AI setup", _open_ai_setup, false, "Switch AI provider or model mid-build without losing unapplied changes")
 	host._button(top, "Folder...", _choose_project_dir)
 	_undo_btn = host._button(top, "Undo", _on_undo)
 	_redo_btn = host._button(top, "Redo", _on_redo)
@@ -148,6 +151,8 @@ func open(editor, dir_path: String = "") -> void:
 
 	var foot = host._box(host._card(page, host.PANEL, 5, true, false), false, true, false, 6)
 	_status_lbl = host._label(foot, "", host.SOFT, 12, true)
+	_usage_lbl = host._label(foot, "", host.MINT, 12, false)
+	_usage_lbl.hide()
 
 	_audio_player = AudioStreamPlayer.new()
 	var gen := AudioStreamGenerator.new()
@@ -254,7 +259,35 @@ func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 	_populate_tree()
 	_render_chat()
 	_render_details()
+	_refresh_ai_header()
 	_update_controls()
+
+func _open_ai_setup() -> void:
+	if busy or _view_busy or host == null: return
+	if host.has_method("_ai_setup"): host._ai_setup()
+
+func _refresh_ai_header() -> void:
+	var active: String = host._configured_provider() if (host and host.has_method("_configured_provider")) else ""
+	if _ai_btn:
+		if active == "chatgpt":
+			var slug := str(host.model.plan_account.selected)
+			_ai_btn.text = "AI: ChatGPT · " + slug if slug else "AI: ChatGPT"
+		elif active == "venice":
+			_ai_btn.text = "AI: Venice · " + str(host.ai_model)
+		elif active == "claude":
+			_ai_btn.text = "AI: Claude · " + str(host.ai_model)
+		elif active == "gemini":
+			_ai_btn.text = "AI: Gemini · " + str(host.ai_model)
+		elif active in ["ollama", "gguf", "local"]:
+			_ai_btn.text = "AI: " + (str(host.ai_model) if not str(host.ai_model).is_empty() else active)
+		else:
+			_ai_btn.text = "AI setup"
+	if _usage_lbl:
+		var vu := FreeMake.summarize_venice_usage(FreeMake.load_chat(project_dir))
+		var show_venice := active == "venice" or bool(vu.get("has_venice", false))
+		_usage_lbl.visible = show_venice
+		if show_venice:
+			_usage_lbl.text = FreeMake.format_venice_usage(vu)
 
 func _populate_tree() -> void:
 	_item_tree.clear()
@@ -340,12 +373,16 @@ func _render_details() -> void:
 			lines.append("Working folders: %s\n" % ", ".join(d.working_summary))
 		if not d.deleted.is_empty():
 			lines.append("Deleted (%d): %s\n" % [d.deleted.size(), ", ".join(d.deleted)])
+	var vu := FreeMake.summarize_venice_usage(FreeMake.load_chat(project_dir))
+	if bool(vu.get("has_venice", false)):
+		lines.append("\n%s\n" % FreeMake.format_venice_usage(vu))
 	BoxIO.show_plain_text(_details_lbl, "".join(lines))
 
 func _update_controls() -> void:
 	var has_ov := not overlay.is_empty()
 	var playing := not _play_handle.is_empty()
 	var active := busy or _view_busy
+	if _ai_btn: _ai_btn.disabled = active
 	_send_btn.disabled = active
 	_stop_btn.visible = active
 	_apply_btn.disabled = active or playing or not has_ov
@@ -459,9 +496,10 @@ func _on_send() -> void:
 		"selected_item": selected_item,
 		"attachments": pending_attachments.duplicate(),
 		"internet": _internet_enabled(),
+		"provider_context_limit": int(host.model.context_limit) if (host and host.get("model") and int(host.model.get("context_limit")) > 0) else 0,
 		"cancelled": func(): return cancel_requested,
 		"notify": func(m): _set_status(m, host.AMBER),
-		"on_chat": func(): _render_chat(); _render_details()
+		"on_chat": func(): _render_chat(); _render_details(); _refresh_ai_header()
 	}
 	if ask_tools_override.is_valid():
 		turn_opts.ask_tools = ask_tools_override

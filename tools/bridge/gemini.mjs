@@ -117,8 +117,17 @@ function geminiSteps(turns) {
         for (const item of turn.raw_items) steps.push(item)
         prevWasGemini = true
       } else {
+        const parts = []
         const text = String(turn.text || '').trim()
-        if (text) steps.push({ type: 'model_output', content: [{ type: 'text', text }] })
+        if (text) parts.push(text)
+        if (Array.isArray(turn.tool_calls) && turn.tool_calls.length > 0) {
+          for (const tc of turn.tool_calls) {
+            if (tc && typeof tc === 'object' && tc.name) {
+              parts.push(`[Tool call ${tc.name}: ${JSON.stringify(tc.arguments || {})}]`)
+            }
+          }
+        }
+        if (parts.length > 0) steps.push({ type: 'model_output', content: [{ type: 'text', text: parts.join('\n') }] })
         prevWasGemini = false
       }
     } else if (turn.role === 'tool_results') {
@@ -141,8 +150,15 @@ function geminiSteps(turns) {
           steps.push(step)
         }
       } else {
-        const lines = results.map(r => `[${r.name || 'tool'}] ${r.output || ''}`).join('\n')
-        steps.push({ type: 'user_input', content: [{ type: 'text', text: lines }] })
+        const content = []
+        for (const r of results) {
+          content.push({ type: 'text', text: `[${r.name || 'tool'}] ${r.output || ''}` })
+          for (const img of Array.isArray(r.images) ? r.images : []) {
+            if (img.label) content.push({ type: 'text', text: img.label })
+            content.push({ type: 'image', data: img.data, mime_type: img.mime_type, resolution: 'medium' })
+          }
+        }
+        steps.push({ type: 'user_input', content })
       }
       prevWasGemini = false
     }

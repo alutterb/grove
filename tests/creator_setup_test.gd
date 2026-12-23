@@ -7,6 +7,7 @@ const P=preload("res://addons/grove/plan_protocol.gd")
 class LocalStub:
 	extends Studio.Model
 	var gemini_key=false
+	var venice_key=false
 	func _http(url:String,_data:Dictionary={})->Dictionary:
 		if url==OLLAMA+"/api/tags":return {"models":[{"name":"offline"},{"name":"remote","remote_host":"r"},{"name":"cloud:latest"},{"name":"switch"},{"name":"oss"}]}
 		if url==OLLAMA+"/api/show" and _data.model=="switch":return {"thinking":{"values":[true,false],"default":true}}
@@ -21,6 +22,10 @@ class LocalStub:
 		if url==BRIDGE+"/api/gemini/models":return {"models":[
 			{"id":"gemini-4-carbon","efforts":["low","medium","high"],"effort":"medium"},
 			{"id":"gemini-helium","efforts":["minimal","low","medium","high","xhigh"],"effort":"high"}]}
+		if url==BRIDGE+"/api/venice/models" and not venice_key:return {"error":"Set VENICE_API_KEY to a key from venice.ai/settings/api, then restart the bridge."}
+		if url==BRIDGE+"/api/venice/models":return {"models":[
+			{"id":"deepseek-v4-1-flash-uncensored","label":"DeepSeek V4.1 Flash Uncensored — $0.165 / $0.66 per 1M","efforts":["none","low","high","max"],"effort":"high","vision":true,"context_limit":1000000,"pricing":{"input":0.165,"output":0.66,"cache_input":0.004125}},
+			{"id":"z-ai-glm-5-3","label":"GLM 5.3 — $1.75 / $5.50 per 1M","efforts":[],"effort":"","vision":false,"context_limit":200000,"pricing":{"input":1.75,"output":5.5}}]}
 		return {"error":"Unexpected request"}
 
 var checks=0
@@ -112,7 +117,7 @@ func run():
 	board._switch(0)
 	check(board.accounts.item_count==3 and board.accounts.get_item_metadata(board.accounts.selected)=="unit_b" and board.accounts.get_item_metadata(2)=="","Choose a stored registration or add another")
 
-	check(board.tabs.slice(0,5).map(func(t):return t.text)==["ChatGPT","Claude","Gemini","Ollama","GGUF bridge"],"Hosted providers before local models")
+	check(board.tabs.slice(0,6).map(func(t):return t.text)==["ChatGPT","Claude","Gemini","Venice","Ollama","GGUF bridge"],"Hosted providers before local models")
 	board._switch(1)
 	check(board.picker.disabled and board.apply_btn.disabled and not board.effort_picker.visible,"Claude waits for Test connection")
 	await board._test()
@@ -156,6 +161,22 @@ func run():
 	board=screen.get_node("LaunchTools")
 	board._switch(3)
 	await board._test()
+	check(board.apply_btn.disabled and "VENICE_API_KEY" in board.message.text,"Venice without a key names the fix")
+	screen.model.venice_key=true
+	await board._test()
+	check(board.picker.get_item_metadata(board.picker.selected)=="deepseek-v4-1-flash-uncensored","Venice preselects deepseek-v4-1-flash-uncensored first")
+	check("$0.165 / $0.66 per 1M" in board.picker.get_item_text(0),"Venice shows price per million tokens next to the name")
+	check(levels(board)==["none","low","high","max"] and level(board)=="high","Venice model lists its effort levels at high")
+	pick(board.effort_picker,"low")
+	board._use()
+	check(screen._configured_provider()=="venice" and screen.model.api_provider=="venice" and screen.ai_model=="deepseek-v4-1-flash-uncensored","Venice choice")
+	check(screen.ai_label.text=="Venice · deepseek-v4-1-flash-uncensored" and screen.model.effort=="low" and screen.model.context_limit==1000000,"Venice label, effort and context metadata")
+	check(screen.model.supports_free_tools(),"Venice supports native free-making tools")
+	await process_frame
+	screen._file_command(55)
+	board=screen.get_node("LaunchTools")
+	board._switch(4)
+	await board._test()
 	check(board.picker.item_count==3 and board.picker.get_item_text(0)=="offline","Local catalog excludes hosted")
 	check(not board.effort_picker.visible,"No effort picker without thinking levels")
 	pick(board.picker,"switch")
@@ -169,7 +190,7 @@ func run():
 	await process_frame
 	screen._file_command(55)
 	board=screen.get_node("LaunchTools")
-	board._switch(3)
+	board._switch(4)
 	await board._test()
 	pick(board.picker,"offline")
 	board._use()
@@ -177,7 +198,7 @@ func run():
 	await process_frame
 	screen._file_command(55)
 	board=screen.get_node("LaunchTools")
-	board._switch(4)
+	board._switch(5)
 	await board._test()
 	check(board.picker.get_item_text(0)=="one.gguf" and not board.effort_picker.visible,"GGUF picker has no effort control")
 	board._use()

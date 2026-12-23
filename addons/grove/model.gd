@@ -18,10 +18,13 @@ var advance_wait:Callable
 const ModelHTTP = preload("res://addons/grove/model_http.gd")
 var _transport = ModelHTTP.new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
-# "claude" or "gemini" when AI setup picks that provider. Its requests go through the bridge.
+# "claude", "gemini", or "venice" when AI setup picks that provider. Its requests go through the bridge.
 var api_provider := ""
 # The effort level AI setup picked with the model, or "" for the provider's default.
 var effort := ""
+# Optional metadata supplied by the provider catalog (context window, USD/1M pricing).
+var context_limit := 0
+var pricing := {}
 # Visual review toggle from AI setup (on by default, saved across restarts).
 var visual_review := true
 var eyes_prefs_path := "user://grove_eyes.cfg"
@@ -651,7 +654,7 @@ func _ask_images(cfg:Dictionary,model_override:String,query:String,images:Array)
 	return await _ask_provider(cfg,model_override,query,images)
 
 func supports_free_tools() -> bool:
-	return plan_account.enabled or api_provider in ["claude", "gemini"]
+	return plan_account.enabled or api_provider in ["claude", "gemini", "venice"]
 
 func ask_free_tools(system:String,turns:Array,tools:Array,model_override:String="",call_ctx:Dictionary={}) -> Dictionary:
 	var model := model_override.strip_edges()
@@ -659,7 +662,7 @@ func ask_free_tools(system:String,turns:Array,tools:Array,model_override:String=
 	if plan_account.enabled:
 		plan_account._next_call = call_ctx
 		return await plan_account.ask_tools(self,system,turns,tools,effort)
-	if api_provider in ["claude", "gemini"]:
+	if api_provider in ["claude", "gemini", "venice"]:
 		var hosted := {"model":model,"system":system,"turns":turns,"tools":tools,"stream":want_stream}
 		if effort: hosted.effort = effort
 		_next_http_call = call_ctx

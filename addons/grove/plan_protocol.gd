@@ -196,12 +196,24 @@ static func request(model:String,instruction:String,prompt:String,effort:="",ima
 		if effort!="none":body.reasoning.summary="auto"
 	return body
 
+static func _sanitize_call_id(raw:String,fallback:String)->String:
+	var s := raw.strip_edges()
+	if not s.is_empty() and s.length() <= 64 and RegEx.create_from_string("^[A-Za-z0-9_-]+$").search(s) != null:
+		return s
+	return fallback
+
 static func _build_input_items(turns:Array)->Array:
 	var input_items := []
-	var prev_was_openai := false
-	for turn in turns:
+	var pending_id_map := {}
+	var id_seq := 0
+	for i in turns.size():
+		var turn = turns[i]
 		if not turn is Dictionary: continue
 		var role := str(turn.get("role", ""))
+		var next_results: Array = []
+		if i + 1 < turns.size() and turns[i + 1] is Dictionary and str(turns[i + 1].get("role", "")) == "tool_results":
+			var nr = turns[i + 1].get("results", [])
+			if nr is Array: next_results = nr
 		if role == "compaction":
 			if str(turn.get("provider", "")) == "openai" and turn.get("raw_items") is Array and not turn.raw_items.is_empty():
 				for raw_item in turn.raw_items:
@@ -210,7 +222,7 @@ static func _build_input_items(turns:Array)->Array:
 				var ctext := str(turn.get("text", "")).strip_edges()
 				if not ctext.is_empty():
 					input_items.append({"role": "assistant", "content": ctext})
-			prev_was_openai = false
+			pending_id_map = {}
 		elif role == "user":
 			var text := str(turn.get("text", ""))
 			var images: Array = turn.get("images", []) if turn.get("images") is Array else []
@@ -227,24 +239,57 @@ static func _build_input_items(turns:Array)->Array:
 				if not parts.is_empty(): content = parts
 			if (content is String and not content.is_empty()) or (content is Array and not content.is_empty()):
 				input_items.append({"role": "user", "content": content})
-			prev_was_openai = false
+			pending_id_map = {}
 		elif role == "assistant":
+			pending_id_map = {}
 			if str(turn.get("provider", "")) == "openai" and turn.get("raw_items") is Array and not turn.raw_items.is_empty():
 				for raw_item in turn.raw_items:
 					input_items.append(raw_item)
-				prev_was_openai = true
+					if raw_item is Dictionary and raw_item.get("type") == "function_call":
+						var cid := str(raw_item.get("call_id", raw_item.get("id", "")))
+						if not cid.is_empty(): pending_id_map[cid] = cid
 			else:
+				# Foreign provider turn (e.g. Venice, Claude, Gemini): never forward foreign
+				# raw_items (reasoning_content, signatures); emit plain message + paired calls.
 				var atext := str(turn.get("text", "")).strip_edges()
+				var tcs: Array = turn.get("tool_calls", []) if turn.get("tool_calls") is Array else []
+				var res_ids := {}
+				for r in next_results:
+					if r is Dictionary: res_ids[str(r.get("call_id", ""))] = true
+				var paired_calls := []
+				var unpaired_notes := PackedStringArray()
+				for tc in tcs:
+					if not tc is Dictionary or str(tc.get("name", "")).is_empty(): continue
+					var orig_id := str(tc.get("id", ""))
+					var raw_args = tc.get("arguments", {})
+					var arg_str := str(raw_args) if raw_args is String else JSON.stringify(raw_args if raw_args is Dictionary else {})
+					if not next_results.is_empty() and res_ids.has(orig_id):
+						id_seq += 1
+						var mapped := _sanitize_call_id(orig_id, "xcall_%d" % id_seq)
+						pending_id_map[orig_id] = mapped
+						paired_calls.append({"type": "function_call", "call_id": mapped, "name": str(tc.name), "arguments": arg_str})
+					else:
+						unpaired_notes.append("[called %s(%s)]" % [str(tc.name), arg_str])
+				if not unpaired_notes.is_empty():
+					atext = (atext + "\n" if not atext.is_empty() else "") + "\n".join(unpaired_notes)
 				if not atext.is_empty():
 					input_items.append({"role": "assistant", "content": atext})
-				prev_was_openai = false
+				for fc in paired_calls:
+					input_items.append(fc)
 		elif role == "tool_results":
 			var results: Array = turn.get("results", []) if turn.get("results") is Array else []
-			if results.is_empty(): continue
-			if prev_was_openai:
-				for r in results:
-					if not r is Dictionary: continue
-					var r_imgs: Array = r.get("images", []) if r.get("images") is Array else []
+			if results.is_empty():
+				pending_id_map = {}
+				continue
+			var fallback_parts := []
+			var emitted := {}
+			for r in results:
+				if not r is Dictionary: continue
+				var orig_id := str(r.get("call_id", ""))
+				var r_imgs: Array = r.get("images", []) if r.get("images") is Array else []
+				if pending_id_map.has(orig_id) and not emitted.has(pending_id_map[orig_id]):
+					var mapped_id := str(pending_id_map[orig_id])
+					emitted[mapped_id] = true
 					var out_val: Variant = str(r.get("output", ""))
 					if not r_imgs.is_empty():
 						var parts := []
@@ -258,16 +303,26 @@ static func _build_input_items(turns:Array)->Array:
 						out_val = parts
 					input_items.append({
 						"type": "function_call_output",
-						"call_id": str(r.get("call_id", "")),
+						"call_id": mapped_id,
 						"output": out_val
 					})
-			else:
-				var lines := PackedStringArray()
-				for r in results:
-					if r is Dictionary: lines.append("[%s] %s" % [str(r.get("name", "tool")), str(r.get("output", ""))])
-				if not lines.is_empty():
+				else:
+					fallback_parts.append({"type": "input_text", "text": "[%s] %s" % [str(r.get("name", "tool")), str(r.get("output", ""))]})
+					for img in r_imgs:
+						if not img is Dictionary or not img.get("data") is String or img.data.is_empty(): continue
+						var lbl := str(img.get("label", "")).strip_edges()
+						if lbl: fallback_parts.append({"type": "input_text", "text": lbl})
+						var mime := str(img.get("mime_type", "image/png"))
+						fallback_parts.append({"type": "input_image", "image_url": "data:%s;base64,%s" % [mime, img.data], "detail": "auto"})
+			if not fallback_parts.is_empty():
+				var only_text := fallback_parts.all(func(p): return p.get("type") == "input_text")
+				if only_text:
+					var lines := PackedStringArray()
+					for p in fallback_parts: lines.append(str(p.text))
 					input_items.append({"role": "user", "content": "\n".join(lines)})
-			prev_was_openai = false
+				else:
+					input_items.append({"role": "user", "content": fallback_parts})
+			pending_id_map = {}
 	return input_items
 
 # Build a multi-turn Responses API request with native function tools and

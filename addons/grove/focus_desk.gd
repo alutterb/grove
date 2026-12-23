@@ -573,7 +573,7 @@ func _shortcut(event):
 		_submit()
 
 func _waiting_label()->String:
-	var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+	var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
 	var provider=host._configured_provider() if host else ""
 	return "Waiting for "+names.get(provider,"local model")+"..."
 

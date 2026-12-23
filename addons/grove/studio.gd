@@ -1182,7 +1182,7 @@ func _waiting():
 			_notify(retry_notice,AMBER)
 			return
 		var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
-		var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+		var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
 		_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
 		return
 	if jobs.has_active():
@@ -1191,7 +1191,7 @@ func _waiting():
 		if not wj.is_empty():
 			var started := mini(request_started, int(wj.started_msec)) if request_started > 0 else int(wj.started_msec)
 			var elapsed := maxi(0, floori((Time.get_ticks_msec() - started) / 1000.0))
-			var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+			var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
 			var count := jobs.active_count()
 			var prefix:String = "Waiting for "+str(names.get(_configured_provider(),"local model"))
 			if count > 1: prefix = "%d jobs active · %s" % [count, wj.label]
@@ -2453,16 +2453,18 @@ func _cloud():
 
 func _configured_provider()->String:
 	if _cloud(): return "chatgpt"
-	if ai_backend in ["ollama","gguf","local","claude","gemini"]: return ai_backend
+	if ai_backend in ["ollama","gguf","local","claude","gemini","venice"]: return ai_backend
 	return ""
 
-func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true):
+func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true,context_limit:int=0,pricing:Dictionary={}):
 	ai_backend = backend
 	ai_model = chosen_model
-	model.api_provider = backend if backend in ["claude","gemini"] else ""
+	model.api_provider = backend if backend in ["claude","gemini","venice"] else ""
 	model.effort = effort
 	model.vision_known = vision_known
 	model.vision_supported = vision_supported
+	model.context_limit = context_limit
+	model.pricing = pricing.duplicate(true)
 	model._ollama_vision_cache.clear()
 	_input_mode = ""
 	_ai_changed()
@@ -2487,6 +2489,8 @@ func _ai_changed():
 		ai_label.text = "Claude · "+ai_model
 	elif active == "gemini":
 		ai_label.text = "Gemini · "+ai_model
+	elif active == "venice":
+		ai_label.text = "Venice · "+ai_model
 	else:
 		ai_label.text = "No AI · offline commands" if no_provider_mode == NoProviderMode.OFFLINE_FALLBACK else "No AI connected"
 	manage_usage.visible = active == "chatgpt"
@@ -2494,6 +2498,7 @@ func _ai_changed():
 	_controls()
 	if focused: focused._details()
 	if component_board: component_board._mode()
+	if free_board and free_board.has_method("_refresh_ai_header"): free_board._refresh_ai_header()
 
 func _file_command(i):
 	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board: return
