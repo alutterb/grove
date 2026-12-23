@@ -4,6 +4,8 @@ extends SceneTree
 ## plain JSON picking boxes + runtime-spawned items + optional var_to_bytes(false)
 ## plain geometry summary so Grove's host editor never calls ResourceLoader.load.
 
+const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
+
 var _scene_path := ""
 var _model_file := ""
 var _out_png := ""
@@ -340,7 +342,7 @@ func _ray_hits_aabb(origin: Vector3, dir: Vector3, max_t: float, box: AABB) -> b
 			if tmax < tmin: return false
 	return true
 
-func _choose_visible_camera(scene_root: Node, center: Vector3, dist: float, exclude_node: Node, pref_yaw_deg: float, pref_pitch_deg: float) -> Dictionary:
+func _choose_visible_camera(scene_root: Node, center: Vector3, dist: float, exclude_node: Node, pref_yaw_deg: float, pref_pitch_deg: float, keep_dist: bool) -> Dictionary:
 	var pitch_deg := clampf(pref_pitch_deg, -55.0, 78.0)
 	if _manual_orbit:
 		var yr := deg_to_rad(pref_yaw_deg)
@@ -367,7 +369,7 @@ func _choose_visible_camera(scene_root: Node, center: Vector3, dist: float, excl
 	for off_deg in [0.0, 26.0, -26.0, 55.0, -55.0, 90.0, -90.0, 130.0, -130.0, 180.0]:
 		var cand_yaw := fmod(base_yaw + off_deg + 360.0, 360.0)
 		var eff_dist := dist
-		if _has_game_cam and absf(off_deg) <= 30.0 and gcam_dist >= 2.2:
+		if not keep_dist and _has_game_cam and absf(off_deg) <= 30.0 and gcam_dist >= 2.2:
 			eff_dist = minf(dist, gcam_dist * 0.96)
 		for p_try in [pitch_deg, minf(pitch_deg + 14.0, 48.0)]:
 			var yr := deg_to_rad(cand_yaw)
@@ -406,19 +408,28 @@ func _sync_angles_from_pose(pos: Vector3, look: Vector3) -> void:
 		_final_yaw_deg = fmod(rad_to_deg(atan2(rel.x, rel.z)) + 360.0, 360.0)
 		_final_pitch_deg = clampf(rad_to_deg(atan2(rel.y, maxf(horiz, 0.001))), -55.0, 80.0)
 
+func _close_up_dist(box: AABB) -> float:
+	return maxf(box.size.length() * 0.65, 1.6) * 2.15
+
+# The box around all target items, or only the first named one when they are too far apart.
 func _target_items_box(items: Array) -> Dictionary:
 	var box := AABB()
+	var first_box := AABB()
 	var matched := []
-	for it in items:
-		if not it.get("has_bounds", false) or not (it.id in _target_items or it.path in _target_items): continue
-		var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
-		var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
-		if _is_backdrop_box(hi - lo):
-			_has_target_pos = false
-			continue
-		var b := AABB(lo, hi - lo)
-		box = b if matched.is_empty() else box.merge(b)
-		matched.append(it)
+	for want in _target_items:
+		for it in items:
+			if not it.get("has_bounds", false) or not (it.id == want or it.path == want) or it in matched: continue
+			var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+			var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+			if _is_backdrop_box(hi - lo):
+				_has_target_pos = false
+				continue
+			var b := AABB(lo, hi - lo)
+			if matched.is_empty(): first_box = b
+			box = b if matched.is_empty() else box.merge(b)
+			matched.append(it)
+	if matched.size() > 1 and _close_up_dist(box) > MAX_GROUP_DIST:
+		return {"box": first_box, "matched": [matched[0]]}
 	return {"box": box, "matched": matched}
 
 func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
@@ -495,7 +506,7 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 			found = true
 	if not found:
 		box = AABB(Vector3(-4, 0, -4), Vector3(8, 3, 8))
-	return {"box": box, "item": matched_item, "whole_scene": is_whole_scene}
+	return {"box": box, "item": matched_item, "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
 
 func _ensure_orbit_camera(scene_root: Node) -> Camera3D:
 	var existing := root.get_camera_3d()
@@ -548,9 +559,9 @@ func _prepare_flight(scene_root: Node, items: Array) -> void:
 	else:
 		var center := box.get_center()
 		var radius := maxf(box.size.length() * 0.65, 1.6)
-		var d := _dist if _dist > 0.0 else (clampf(radius * 2.15, 2.6, 14.0) if not is_whole else clampf(radius * 1.45, 2.8, 32.0))
+		var d := _dist if _dist > 0.0 else (clampf(_close_up_dist(box), 2.6, MAX_GROUP_DIST if focus.group else 14.0) if not is_whole else clampf(radius * 1.45, 2.8, 32.0))
 		var ex_node := _find_node_for_item(scene_root, _flight_target_item)
-		var chosen := _choose_visible_camera(scene_root, center, d, ex_node, _yaw_deg, _pitch_deg)
+		var chosen := _choose_visible_camera(scene_root, center, d, ex_node, _yaw_deg, _pitch_deg, focus.group)
 		_flight_center = center
 		_flight_dist = d
 		_flight_to_look = center

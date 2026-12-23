@@ -306,10 +306,10 @@ static func map_file_to_item(idx: Dictionary, rel: String) -> Dictionary:
 		var pl := str(it.get("place", "")).trim_prefix("res://")
 		var cr := str(it.get("creator", "")).trim_prefix("res://").get_slice(":", 0)
 		var it_files: Array = it.get("files", [])
-		if sc == clean: score = 100
+		if sc == clean and pl != clean: score = 100
+		elif pl == clean: score = 60 # A part inside this scene, not the item the scene makes.
 		elif cr == clean: score = 95
 		elif clean in it_files: score = 90
-		elif pl == clean: score = 60
 		else:
 			var folder := clean.get_base_dir()
 			if not folder.is_empty() and folder.begins_with("items/"):
@@ -319,7 +319,7 @@ static func map_file_to_item(idx: Dictionary, rel: String) -> Dictionary:
 				elif not sc.is_empty() and sc.get_base_dir() == folder:
 					score = 75
 		if score >= 0:
-			if it.get("pos") != null: score += 10
+			if _world_pos(it, idx) != null: score += 10
 			if not bool(it.get("auto_id", false)): score += 5
 			if res_p == str(idx.get("main_scene", "")): score -= 20
 			if score > best_score:
@@ -411,6 +411,10 @@ static func changed_main_items(before: Dictionary, after: Dictionary) -> Array:
 			out.append(str(id))
 	return out
 
+# Positions inside other scenes are local to them, so only main-scene ones are world positions.
+static func _world_pos(item: Dictionary, idx: Dictionary) -> Variant:
+	return item.get("pos") if str(item.get("place", "")) == str(idx.get("main_scene", "")) else null
+
 static func _focus_target(focus_rel: String, main_rel: String, idx: Dictionary, changed_items: Array) -> Dictionary:
 	var whole_world := focus_rel == main_rel or focus_rel == "project.godot"
 	var item := {} if whole_world else map_file_to_item(idx, focus_rel)
@@ -422,7 +426,7 @@ static func _focus_target(focus_rel: String, main_rel: String, idx: Dictionary, 
 		"target_id": str(item.get("id", "")),
 		"target_items": target_items,
 		"target_script": ("res://" + focus_rel) if not whole_world and target_items.is_empty() and focus_rel.ends_with(".gd") else "",
-		"target_pos": item.get("pos"),
+		"target_pos": _world_pos(item, idx),
 		"name": _pretty_name(focus_rel, item, idx)
 	}
 
@@ -620,7 +624,7 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 				"label": "Looking at · %s" % _pretty_name(lid, it_d, idx),
 				"target_id": lid,
 				"target_script": "",
-				"target_pos": it_d.get("pos") if it_d is Dictionary else null,
+				"target_pos": _world_pos(it_d, idx),
 				"scene": main_scene,
 				"files": looked_files
 			}

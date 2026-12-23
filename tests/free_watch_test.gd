@@ -279,6 +279,42 @@ func _edit(fb, proj: String, step: int, rel: String, text: String, calls: Array 
 	if not rel.is_empty(): BoxIO.write_regular_text(fb.overlay.upper, rel, text)
 	fb._watch.on_step({"step": step, "tool_calls": calls, "project_dir": proj, "overlay": fb.overlay})
 
+func _look(fb) -> Vector3:
+	var l: Array = fb._watch.last_good_view.camera.look
+	return Vector3(l[0], l[1], l[2])
+
+func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
+	var w = fb._watch
+	# Editing an untagged item's own scene goes to the placed item, not to a named part inside it.
+	var palm := "[gd_scene format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\nsize = Vector3(1, %s, 1)\n[node name=\"Palm\" type=\"Node3D\"]\n[node name=\"Trunk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 2, 0)\nmesh = SubResource(\"1\")\n[node name=\"Leaves\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 4, 0)\nmesh = SubResource(\"1\")\n"
+	var with_palm := main_tscn.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/palm/palm.tscn\" id=\"9\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Palm\" parent=\".\" instance=ExtResource(\"9\")]\nposition = Vector3(-12, 0, 6)\n"
+	BoxIO.write_regular_text(fb.overlay.upper, "items/palm/palm.tscn", palm % "2")
+	_edit(fb, proj, 10, "scenes/main.tscn", with_palm)
+	await _wait_watch_idle(fb)
+	_check(w.current_label == "Editing · Palm" or w.current_label == "Added · Palm", "New untagged item is named, not its inner part (got %s)" % w.current_label)
+	_edit(fb, proj, 11, "items/palm/palm.tscn", palm % "3")
+	_check(w.latest_focus.target_pos == [-12.0, 0.0, 6.0], "Target position is the placed item's (got %s)" % str(w.latest_focus.target_pos))
+	await _wait_watch_idle(fb)
+	_check(w.current_label == "Editing · Palm" and _look(fb).distance_to(Vector3(-12, 3, 6)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item scene focuses and highlights that item (got %s at %s)" % [w.current_label, _look(fb)])
+
+	# Several new items: framed together when they fit, otherwise the first named one is shown.
+	var gates := func(at: float) -> String:
+		var out := with_palm
+		for g in [["NorthGate", -at], ["SouthGate", at]]:
+			out += "[node name=\"%s\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(%s, 1.2, %s)\nmesh = SubResource(\"2\")\n" % [g[0], g[1], g[1]]
+		return out
+	_edit(fb, proj, 12, "scenes/main.tscn", gates.call(4.5))
+	await _wait_watch_idle(fb)
+	var shown := {}
+	for it in w.last_good_view.items:
+		if it.has("screen_rect"): shown[str(it.id)] = it.screen_rect
+	var inside := func(r: Array) -> bool: return r.size() == 4 and r[0] > 0 and r[1] > 0 and r[0] + r[2] < 832 and r[1] + r[3] < 468
+	_check(inside.call(shown.get("NorthGate", [])) and inside.call(shown.get("SouthGate", [])), "Two items about 13 m apart are both fully in the picture (got %s, %s)" % [shown.get("NorthGate"), shown.get("SouthGate")])
+	_edit(fb, proj, 13, "scenes/main.tscn", gates.call(16.0))
+	await _wait_watch_idle(fb)
+	var rect: Array = w._flight_frames_meta[-1].highlight_rect
+	_check(w.current_label == "Editing · NorthGate" and _look(fb).distance_to(Vector3(-16, 1.2, -16)) < 1.0 and inside.call(rect), "Items too far apart to frame show and highlight the first named one (got %s at %s, highlight %s)" % [w.current_label, _look(fb), rect])
+
 func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	var w = fb._watch
 	var good_gd := "extends Node3D\nfunc _ready():\n\tpass\n"
@@ -553,6 +589,7 @@ metadata/grove_id = "market"
 	_check(fb._watch.following and not fb._follow_btn.visible, "Follow button resumes following")
 	await _wait_watch_idle(fb)
 
+	await _check_focus_on_changed_items(fb, proj, main_tscn_v2)
 	await _check_view_controls(fb, proj, main_tscn_v2)
 
 	# Panel hidden skips Watch renders.
