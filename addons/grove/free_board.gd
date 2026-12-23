@@ -1210,12 +1210,14 @@ func _sync_live_status(step: Dictionary, now_ms: int) -> void:
 func _on_stream_thinking(delta: String) -> void:
 	if cancel_requested or not is_instance_valid(self):
 		return
+	_stream.hold_head = not _chat_stick_to_bottom
 	_stream.add_thinking(delta)
 	_render_chat(false)
 
 func _on_stream_text(delta: String) -> void:
 	if cancel_requested or not is_instance_valid(self):
 		return
+	_stream.hold_head = not _chat_stick_to_bottom
 	_stream.add_text(delta)
 	_render_chat(false)
 

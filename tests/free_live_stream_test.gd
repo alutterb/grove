@@ -435,12 +435,55 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 		fb._flush_chat_render()
 		await process_frame
 		_check(vsb.value >= (vsb.max_value - vsb.page) - 20.0, "Auto-follows again once back at bottom")
+		# Past the size cap, the lines being read stay in view until the reader returns.
+		var limits := {"thinking": FreeStream.MAX_THINKING_CHARS, "text": FreeStream.MAX_TEXT_CHARS}
+		for part in limits:
+			var feed: Callable = fb._on_stream_thinking if part == "thinking" else fb._on_stream_text
+			for i in 300:
+				feed.call("Long %s line %d about the harbor walls.\n" % [part, i])
+			fb._flush_chat_render()
+			for f in 3:
+				await process_frame
+			vsb.value -= vsb.page * 1.5
+			await process_frame
+			var top_before := _top_chat_line(fb._chat_log)
+			_check(("Long %s line" % part) in top_before, "The long %s case starts inside the streamed lines (got: %s)" % [part, top_before])
+			for j in 150:
+				feed.call("Later %s line %d about the harbor walls.\n" % [part, j])
+				if j % 10 == 9:
+					fb._flush_chat_render()
+					await process_frame
+			var top_after := _top_chat_line(fb._chat_log)
+			_check(top_after == top_before, "Scrolled-up %s past the cap keeps the same top line (%s -> %s)" % [part, top_before, top_after])
+			vsb.value = vsb.max_value - vsb.page
+			await process_frame
+			feed.call("Back at the newest %s line.\n" % part)
+			fb._flush_chat_render()
+			await process_frame
+			_check(str(fb._stream.active_step()[part]).length() <= limits[part], "Returning to the bottom trims long %s again" % part)
+			_check(vsb.value >= (vsb.max_value - vsb.page) - 20.0, "Long %s follows the newest line again" % part)
+		# A step that ends while the reader is scrolled up is trimmed as it folds.
+		vsb.value -= vsb.page
+		await process_frame
+		for j in 150:
+			fb._on_stream_thinking("Last thinking line %d about the harbor walls.\n" % j)
+		var ending: Dictionary = fb._stream.active_step()
+		fb._on_live_event({"kind": "step_end", "step": 2, "finished": true, "interrupted": false})
+		_check(str(ending.thinking).length() <= FreeStream.MAX_THINKING_CHARS, "A finished step keeps only a bounded tail (len=%d)" % str(ending.thinking).length())
 
 	fb.busy = false
 	fb._on_live_event({"kind": "step_end", "step": 2, "finished": true, "interrupted": false})
 	fb.close_board()
 	while studio.free_board != null:
 		await process_frame
+
+func _top_chat_line(label: RichTextLabel) -> String:
+	var top := label.get_v_scroll_bar().value
+	var line := 0
+	while line + 1 < label.get_line_count() and label.get_line_offset(line + 1) <= top + 1.0:
+		line += 1
+	var span := label.get_line_range(line)
+	return label.get_parsed_text().substr(span.x, span.y - span.x).strip_edges()
 
 func test_compaction_keeps_steps_in_order(studio: Control, tmp: String) -> void:
 	var proj := tmp.path_join("compaction_proj")

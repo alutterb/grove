@@ -23,6 +23,7 @@ const QUIET_AFTER_SEC := 3
 
 var clock: Callable = Time.get_ticks_msec
 var steps: Array = [] # Array[Dictionary]
+var hold_head := false # Reader is scrolled up: keep the start of the live step so its lines do not move
 var _next_uid := 1
 var _active_step_idx := -1
 var _wait_banner := "" # Pre-step wait (e.g. workspace inspection)
@@ -42,13 +43,14 @@ static func _init_regexes() -> void:
 	_re_actions_end = RegEx.create_from_string("^===\\s*END\\s+ACTIONS\\s*===\\s*$")
 	_re_path_tail = RegEx.create_from_string('"path"\\s*:\\s*"([^"\\\\]{1,260})"')
 
-static func _tail_append(existing: String, delta: String, limit: int) -> String:
+static func _tail(text: String, limit: int) -> String:
+	return "…" + text.right(limit - 1) if text.length() > limit else text
+
+func _tail_append(existing: String, delta: String, limit: int) -> String:
 	if delta.is_empty():
 		return existing
 	var combined := existing + delta
-	if combined.length() > limit:
-		return "…" + combined.right(limit - 1)
-	return combined
+	return combined if hold_head else _tail(combined, limit)
 
 func _now_ms() -> int:
 	return int(clock.call()) if clock.is_valid() else Time.get_ticks_msec()
@@ -269,6 +271,8 @@ func finish_step(interrupted: bool = false, keep_assistant_row: bool = false) ->
 	var step: Dictionary = steps[_active_step_idx]
 	if not bool(step.native_tools):
 		_flush_local_text(step)
+	step.thinking = _tail(str(step.thinking), MAX_THINKING_CHARS)
+	step.text = _tail(str(step.text), MAX_TEXT_CHARS)
 	var now := _now_ms()
 	step.done = true
 	step.expanded = false
