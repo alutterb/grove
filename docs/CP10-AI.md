@@ -126,7 +126,7 @@ Free-made games run only on Linux with bubblewrap (`/usr/bin/bwrap`). Without it
 2. The model writes files, runs programs, and looks at its own pictures until it finishes or asks you a question. Grove imports and starts the game before accepting it as finished, and returns any errors to the model. If errors that do not stop the game remain when the model finishes again, Grove accepts the result and lists them in the chat. **Stop** or **Close** keeps the unapplied changes and the chat.
 3. Grove lists the items it finds in scenes and those the running game creates. Select one in **ITEMS** or click it in the 3D view, then ask for a change. **Send view** adds the current 3D view to your next message. The model can still change other files, and **DETAILS & CHANGES** lists those separately.
 4. Click **Apply** to save the changes to the game, or **Discard** to delete them. **Undo** and **Redo** step through applied changes once nothing is waiting to be applied.
-5. Click **Play** to run the applied game in the sandbox. **Inspect Play log/saves** shows its output and can insert the log into your next message.
+5. Click **Play** to run the applied game in the sandbox. If applied changes are still importing, Play starts when the import ends; **Cancel Play** stops the wait. **Inspect Play log/saves** shows its output and can insert the log into your next message.
 
 Between messages, click the **AI** button in the top bar to switch provider or model on the same project and chat. If a provider refuses a request, the build pauses with its message in the chat.
 
