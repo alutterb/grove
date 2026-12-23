@@ -9,9 +9,17 @@ import * as gemini from './gemini.mjs'
 
 const planUsedUp = /insufficient_quota|usage[ _-]?limit|credit balance|spend[ _-]?limit|plan[ _-]?limit|per[ _-]?day|daily|limit:\s*0\b/i
 const lengthExceeded = /context[_ ]length[_ ]exceeded|maximum context length|prompt is too long|input is too long|too many tokens|token count exceeds|exceeds the maximum number of tokens|input token count|context window/i
+const policyRefusal = /usage policy|content filtering policy|content policy|safety policy|safety filter|policy violation|flagged as potentially violating|prohibited_content|blocked by safety|invalid_prompt/i
+
+export function isPolicyRefusal(error) {
+  if (!error) return false
+  if (error.refused || error.policy_refusal) return true
+  const info = [error.code, error.type, error.message, JSON.stringify(error.error || '')].join(' ')
+  return policyRefusal.test(info)
+}
 
 export function isContextTooLong(error) {
-  if (!error) return false
+  if (!error || isPolicyRefusal(error)) return false
   const info = [error.code, error.type, error.message, JSON.stringify(error.error || '')].join(' ')
   return lengthExceeded.test(info)
 }
@@ -162,11 +170,14 @@ function serve(models, providers = {}) {
       }
       if (provider) {
         const status = Number(e.status ?? e.statusCode ?? e.error?.code ?? 0)
-        const payload = {error: provider.problem(e)}
+        const refused = isPolicyRefusal(e)
+        const payload = {error: refused ? String(e.message || provider.problem(e)) : provider.problem(e)}
         if (status) payload.http_status = status
-        if (isContextTooLong(e)) payload.context_too_long = true
-        if (isRetryable(e)) payload.retryable = true
-        if (e.refused) payload.refused = true
+        if (refused) { payload.refused = true; payload.policy_refusal = true }
+        else {
+          if (isContextTooLong(e)) payload.context_too_long = true
+          if (isRetryable(e)) payload.retryable = true
+        }
         return send(502, payload)
       }
       const context = e.context || e.name === 'InsufficientMemoryError' || /context/i.test(e.message || '')

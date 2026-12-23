@@ -365,4 +365,21 @@ test('hosted bridge serves /compact and tags http_status + context_too_long on 4
   const bJson = await bad400.json()
   assert.equal(bJson.http_status, 400)
   assert.equal(Boolean(bJson.context_too_long), false)
+
+  const polClaude = {
+    async chat() { throw Object.assign(Error('Output blocked by content filtering policy.'), { status: 400 }) },
+    problem: () => 'reworded should not be used'
+  }
+  const polSrv = serve([], { claude: polClaude })
+  polSrv.listen(0, '127.0.0.1')
+  await once(polSrv, 'listening')
+  t.after(() => { polSrv.close(); polSrv.closeAllConnections() })
+  const polRes = await fetch('http://127.0.0.1:' + polSrv.address().port + '/api/claude/plan', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }], tools: [] })
+  })
+  const polJson = await polRes.json()
+  assert.equal(polJson.error, 'Output blocked by content filtering policy.')
+  assert.equal(polJson.refused, true)
+  assert.equal(polJson.policy_refusal, true)
+  assert.equal(Boolean(polJson.retryable), false)
 })

@@ -499,6 +499,8 @@ func _on_send() -> void:
 	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
 	if stopped:
 		_set_status("Stopped.", host.AMBER)
+	elif res.get("paused_refusal", false):
+		_set_status("Build paused — see the provider's message in chat to adjust what you ask or continue.", host.AMBER)
 	elif not res.get("ok", false):
 		_set_status(str(res.get("error", "Model turn failed.")), host.RED)
 	elif res.get("asked_user", false):

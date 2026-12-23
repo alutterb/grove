@@ -36,6 +36,7 @@ func _run() -> void:
 	await test_openai_responses_native_tools_and_encrypted_reasoning(host, tmp)
 	await test_json_body_control_chars_and_broken_utf8(host, tmp)
 	await test_long_build_compaction_and_400_recovery(host, tmp)
+	await test_024_policy_refusal_pauses_verbatim(host, tmp)
 	await test_022_long_build_resilience(host, tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -568,22 +569,27 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 	_check(sta.max_turns_seen <= 16, "021 #2A: wire_turns stayed bounded across 62 steps (max=%d)" % sta.max_turns_seen)
 	FreeMake.discard_overlay(ov_a)
 
-	# B) Provider-native OpenAI compaction (POST /v1/responses/compact + usage.input_tokens + compaction item round-trip)!
+	# B) ChatGPT plan skips /v1/responses/compact (023.msg) without losing sign-in,
+	#    while PlanProtocol captures usage.input_tokens + echoes compaction items and
+	#    run_turn handles both provider compaction and a 401 compact refusal cleanly!
 	var sse_with_usage := "data: " + JSON.stringify({"type": "response.completed", "response": {"status": "completed", "output": [{"id": "fc_u", "type": "function_call", "status": "completed", "call_id": "call_u", "name": "write_file", "arguments": "{\"path\":\"a.txt\",\"content\":\"x\"}"}], "usage": {"input_tokens": 160000, "output_tokens": 300, "total_tokens": 160300}}}) + "\n\ndata: [DONE]\n\n"
 	var comp_u := PlanProtocol.completion(sse_with_usage)
 	_check(int(comp_u.get("usage", {}).get("input_tokens", 0)) == 160000, "021 #2B: PlanProtocol.completion captures real usage.input_tokens")
-	var plan := ChatGPTPlan.new()
-	var ft := FakePlanTransport.new()
-	plan._transport = ft
-	plan.enabled = true; plan._client = "cli_cmp"; plan.identity = "ChatGPT · cmp"; plan._access = "tok_cmp"
-	plan._scope = PlanProtocol.SCOPES; plan._until = int(Time.get_unix_time_from_system()) + 3600
-	plan.catalog = [{"slug": "gpt-6.3-astra", "label": "GPT-6.3 Astra", "context_limit": 200000}]; plan.selected = "gpt-6.3-astra"
-	var cmp_out := [{"id": "cmp_01", "type": "compaction", "encrypted_content": "gAAAA_CMP_STATE_1"}]
-	ft.responses = [{"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "body": JSON.stringify({"id": "resp_cmp", "object": "response.compaction", "output": cmp_out, "usage": {"input_tokens": 160000, "output_tokens": 50}})}]
 	var dummy_m := Model.new()
+	var ft := FakePlanTransport.new()
+	dummy_m.plan_account._transport = ft
+	dummy_m.plan_account.enabled = true; dummy_m.plan_account._client = "cli_cmp"; dummy_m.plan_account.identity = "ChatGPT · cmp"
+	dummy_m.plan_account._access = "tok_cmp"; dummy_m.plan_account._refresh = "ref_cmp"
+	dummy_m.plan_account._scope = PlanProtocol.SCOPES; dummy_m.plan_account._until = int(Time.get_unix_time_from_system()) + 3600
+	dummy_m.plan_account.catalog = [{"slug": "gpt-6.3-astra", "label": "GPT-6.3 Astra", "context_limit": 200000}]; dummy_m.plan_account.selected = "gpt-6.3-astra"
 	host.add_child(dummy_m)
-	var ct := await plan.compact_tools(dummy_m, "Sys", [{"role": "user", "text": "Build."}])
-	_check(ct.get("ok", false) and str(ft.calls[0].url) == PlanProtocol.RESOURCE + "/responses/compact" and ct.get("raw_items", []) == cmp_out, "021 #2B: ChatGPTPlan.compact_tools calls /v1/responses/compact and returns encrypted compaction item")
+	var ct := await dummy_m.compact_free_tools("Sys", [{"role": "user", "text": "Build."}], FreeMake.TOOLS)
+	_check(not ct.get("ok", true) and ct.get("unsupported", false) and ft.calls.is_empty() and dummy_m.plan_account.enabled and dummy_m.plan_account.allowed(), "023: compact_free_tools skips /v1/responses/compact on ChatGPT plan (0 network calls, sign-in stays active)")
+	# Verify an operation-level 401 (hardened_oauth_rule_missing) never counts as a lost sign-in or triggers a wasted refresh!
+	ft.responses = [{"result": HTTPRequest.RESULT_SUCCESS, "status": 401, "body": "{\"error\":{\"code\":\"hardened_oauth_rule_missing\",\"message\":\"This ChatPass credential is not authorized for the requested operation\"}}"}]
+	var op401 := await dummy_m.plan_account.ask_tools(dummy_m, "Sys", [{"role": "user", "text": "Test."}], FreeMake.TOOLS)
+	_check(op401.get("operation_unauthorized", false) and ft.calls.size() == 1 and dummy_m.plan_account.enabled and dummy_m.plan_account.allowed() and not ("sign in again" in str(op401.get("error", "")).to_lower()), "023: hardened_oauth_rule_missing 401 never counts as a lost sign-in or clears session")
+	var cmp_out := [{"id": "cmp_01", "type": "compaction", "encrypted_content": "gAAAA_CMP_STATE_1"}]
 	var req_after_cmp := PlanProtocol.request_tools("gpt-6.3-astra", "Sys", [
 		{"role": "compaction", "provider": "openai", "raw_items": cmp_out},
 		{"role": "user", "text": "Build."}
@@ -591,28 +597,33 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 	_check(req_after_cmp.input.size() == 2 and req_after_cmp.input[0] == cmp_out[0], "021 #2B: PlanProtocol.request_tools echoes encrypted compaction item back verbatim")
 	dummy_m.queue_free()
 
-	# Also test FreeMake.run_turn invoking opts.compact_tools and keeping encrypted compaction item + newest pairs!
+	# Also test FreeMake.run_turn invoking opts.compact_tools cleanly (e.g. Claude) AND falling back to model summary if compact_tools returns 401!
 	var proj_b := tmp.path_join("compact_native_proj")
 	var ov_b := FreeMake.open_overlay(proj_b, "compact_native_ov")
-	var stb := {"n": 0, "native_compacted": 0, "saw_encrypted_cmp": false}
+	var stb := {"n": 0, "native_compacted": 0, "saw_encrypted_cmp": false, "summary_fallback": false}
 	var rb := await FreeMake.run_turn(host, proj_b, ov_b, "Native compact test.", {
-		"ask_tools": func(_s: String, wt: Array, _tl: Array) -> Dictionary:
+		"ask_tools": func(_s: String, wt: Array, tl: Array) -> Dictionary:
+			if tl.is_empty():
+				stb.summary_fallback = true
+				return {"provider": "openai", "raw_items": [{"type": "text", "text": "MODEL_SUMMARY_AFTER_401"}], "messages": ["MODEL_SUMMARY_AFTER_401"], "tool_calls": []}
 			stb.n += 1
 			for t in wt:
 				if str(t.get("role", "")) == "compaction":
 					for ri_item in t.get("raw_items", []):
 						if ri_item is Dictionary and str(ri_item.get("encrypted_content", "")) == "gAAAA_CMP_STATE_1":
 							stb.saw_encrypted_cmp = true
-			if stb.n <= 5:
+			if stb.n <= 8:
 				var c := "nc_%d" % stb.n
-				return {"provider": "openai", "raw_items": [{"type": "function_call", "call_id": c, "name": "write_file", "arguments": "{}"}], "messages": [], "tool_calls": [{"id": c, "name": "write_file", "arguments": {"path": "n.txt", "content": str(stb.n)}}], "usage": {"input_tokens": stb.n * 250, "output_tokens": 10}}
+				return {"provider": "openai", "raw_items": [{"type": "function_call", "call_id": c, "name": "write_file", "arguments": "{}"}], "messages": [], "tool_calls": [{"id": c, "name": "write_file", "arguments": {"path": "n.txt", "content": str(stb.n)}}], "usage": {"input_tokens": 900 if stb.n in [4, 7] else 300, "output_tokens": 10}}
 			return {"provider": "openai", "raw_items": [{"type": "function_call", "call_id": "nc_end", "name": "ask_user", "arguments": "{}"}], "messages": [], "tool_calls": [{"id": "nc_end", "name": "ask_user", "arguments": {"question": "Compacted ok?"}}], "usage": {"input_tokens": 300, "output_tokens": 10}},
 		"compact_tools": func(_s: String, _older: Array, _tl: Array) -> Dictionary:
 			stb.native_compacted += 1
-			return {"ok": true, "provider": "openai", "raw_items": cmp_out, "summary": "Compacted via Responses API."},
+			if stb.native_compacted == 1:
+				return {"ok": false, "http_status": 401, "operation_unauthorized": true, "error": "This ChatPass credential is not authorized for the requested operation"}
+			return {"ok": true, "provider": "openai", "raw_items": cmp_out, "summary": "Compacted via provider."},
 		"max_context_tokens": 1000, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
 	})
-	_check(rb.ok and stb.native_compacted >= 1 and stb.saw_encrypted_cmp, "021 #2B: run_turn uses provider-native compact_tools and echoes encrypted compaction item on subsequent steps")
+	_check(rb.ok and stb.summary_fallback and stb.native_compacted >= 2 and stb.saw_encrypted_cmp, "023 + 021 #2B: 401 from compact_tools falls back to model summary without ending build, and supported compact_tools echoes compaction item")
 	FreeMake.discard_overlay(ov_b)
 
 	# C) HTTP 400 refusal recovery: keeps everything, tells model what was refused,
@@ -675,6 +686,69 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 	})
 	_check(rc2_next.ok and rc2_next.get("asked_user", false), "021 #2C2: follow-up turn on same project succeeds without being poisoned by prior 400")
 	FreeMake.discard_overlay(ov_c2)
+
+# 024.msg: Policy / safety refusal from any provider (OpenAI invalid_prompt,
+# Claude refusal / content policy, Gemini safety) is NEVER resent automatically
+# and NEVER reworded: keeps everything, pauses build, and shows provider's exact message in chat.
+func test_024_policy_refusal_pauses_verbatim(host: Node, tmp: String) -> void:
+	var exact_msg := "Invalid prompt: your prompt was flagged as potentially violating our usage policy."
+	# 1) ChatGPTPlan._send preserves provider's own message verbatim with refused/policy_refusal flags.
+	var m := Model.new()
+	var ft := FakePlanTransport.new()
+	m.plan_account._transport = ft
+	m.plan_account.enabled = true; m.plan_account._client = "cli_p"; m.plan_account.identity = "ChatGPT · p"
+	m.plan_account._access = "tok_p"; m.plan_account._refresh = "ref_p"
+	m.plan_account._scope = PlanProtocol.SCOPES; m.plan_account._until = int(Time.get_unix_time_from_system()) + 3600
+	m.plan_account.catalog = [{"slug": "gpt-6.3-astra", "label": "GPT-6.3 Astra"}]; m.plan_account.selected = "gpt-6.3-astra"
+	ft.responses = [{
+		"result": HTTPRequest.RESULT_SUCCESS, "status": 400,
+		"body": JSON.stringify({"error": {"code": "invalid_prompt", "type": "invalid_request_error", "message": exact_msg}})
+	}]
+	host.add_child(m)
+	var r_http := await m.plan_account.ask_tools(m, "Sys", [{"role": "user", "text": "Build."}], FreeMake.TOOLS)
+	_check(r_http.get("error", "") == exact_msg and r_http.get("policy_refusal", false) and r_http.get("refused", false) and not Store.is_retryable(r_http), "024: ChatGPTPlan HTTP 400 invalid_prompt preserves provider message verbatim without rewording")
+	m.queue_free()
+
+	# 2) PlanProtocol.completion preserves SSE refusal & invalid_prompt messages verbatim without retry.
+	var r_sse := PlanProtocol.completion("data: " + JSON.stringify({"type": "response.refusal.done", "refusal": "I cannot assist with that request."}) + "\n\n")
+	_check(r_sse.get("error", "") == "I cannot assist with that request." and r_sse.get("policy_refusal", false) and not Store.is_retryable(r_sse), "024: PlanProtocol.completion preserves response.refusal.done verbatim")
+	var r_fail := PlanProtocol.completion("data: " + JSON.stringify({"type": "response.failed", "response": {"error": {"code": "invalid_prompt", "message": exact_msg}}}) + "\n\n")
+	_check(r_fail.get("error", "") == exact_msg and r_fail.get("policy_refusal", false) and not Store.is_retryable(r_fail), "024: PlanProtocol.completion preserves response.failed invalid_prompt verbatim")
+
+	# 3) FreeMake.run_turn: NEVER resends automatically, NEVER rewords, keeps files & history, pauses build, shows verbatim message in chat, and lets user continue!
+	var proj := tmp.path_join("refusal_024_proj")
+	var ov := FreeMake.open_overlay(proj, "refusal_024_ov")
+	var st := {"calls": 0, "waits": 0}
+	var ask_refusal := func(_s: String, _wt: Array, _tl: Array) -> Dictionary:
+		st.calls += 1
+		if st.calls == 1:
+			return {"provider": "openai", "raw_items": [], "messages": [], "tool_calls": [
+				{"id": "ref_w1", "name": "write_file", "arguments": {"path": "kept_scene.gd", "content": "extends Node3D\n"}}
+			]}
+		return r_http
+	var res := await FreeMake.run_turn(host, proj, ov, "Build dark horror scene.", {
+		"ask_tools": ask_refusal,
+		"wait_fn": func(_sec: int, _why: String) -> bool: st.waits += 1; return true,
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(not res.ok and res.get("paused_refusal", false) and not res.get("cancelled", false), "024: run_turn pauses cleanly with paused_refusal=true")
+	_check(st.calls == 2 and st.waits == 0, "024: policy refusal is NEVER resent automatically (calls=%d, waits=%d)" % [st.calls, st.waits])
+	_check(str(res.get("error", "")) == exact_msg, "024: returned error is provider's own message verbatim (got: %s)" % str(res.get("error", "")))
+	_check(FileAccess.file_exists(str(ov.upper).path_join("kept_scene.gd")), "024: overlay files built before refusal are kept")
+	var chat := FreeMake.load_chat(proj)
+	var last_row: Dictionary = chat[-1] if not chat.is_empty() else {}
+	_check(str(last_row.get("display_text", "")) == exact_msg and bool(last_row.get("refusal", false)), "024: chat displays provider's exact message verbatim without rewording")
+	# Ensure step 1's tool_results was NOT replaced by 400-recovery!
+	var tr_rows := chat.filter(func(x): return x is Dictionary and str(x.get("role", "")) == "tool_results")
+	_check(tr_rows.size() == 1 and "Wrote kept_scene.gd" in str(tr_rows[0].results[0].output), "024: policy refusal did not trigger 400 tool-result replacement")
+	# Person changes prompt and goes on cleanly on the same project!
+	var res2 := await FreeMake.run_turn(host, proj, ov, "Make it a cozy foggy lighthouse instead.", {
+		"ask_tools": func(_s: String, _wt: Array, _tl: Array) -> Dictionary:
+			return {"provider": "openai", "raw_items": [], "messages": [], "tool_calls": [{"id": "go1", "name": "ask_user", "arguments": {"question": "Warm lantern glow?"}}]},
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(res2.ok and res2.get("asked_user", false), "024: user can adjust prompt and continue cleanly after paused refusal")
+	FreeMake.discard_overlay(ov)
 
 # 022.msg: All 8 multi-hour build resilience faults reproduced and verified:
 # 1/6/7) Append-only chat/thread.jsonl (>17 MiB, truncated last line skipped, unreadable never empty, write_host_file_safe).

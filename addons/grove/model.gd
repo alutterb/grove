@@ -476,9 +476,9 @@ class LocalReply:
 			return
 		var row:Dictionary = doc.data
 		if row.has("error"):
-			var err = str(row.error).left(300)
+			var err = str(row.error).left(1000)
 			_result = Store.retry_issue(err) if row.get("retryable")==true else {"error":err}
-			for ek in ["http_status","context_too_long","detail","unsupported"]:
+			for ek in ["http_status","context_too_long","detail","unsupported","refused","policy_refusal"]:
 				if row.has(ek): _result[ek] = row[ek]
 			if row.get("turn") is Dictionary:
 				for k in row.turn:
@@ -567,12 +567,12 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 				out[k] = doc.data.turn[k]
 		return out
 	if res[1] != 200 or doc.data.has("error"):
-		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
+		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(1000)
 		var transient = (doc.data.get("retryable")==true) if url.begins_with(BRIDGE) else Feedback.is_transient_error(res[1])
 		var out = Store.retry_issue(err) if transient else {"error":err}
 		var st = int(doc.data.get("http_status", res[1]))
 		if st > 0: out.http_status = st
-		for ek in ["context_too_long","detail","unsupported"]:
+		for ek in ["context_too_long","detail","unsupported","refused","policy_refusal"]:
 			if doc.data.has(ek): out[ek] = doc.data[ek]
 		return out
 	return doc.data
@@ -670,9 +670,10 @@ func ask_free_tools(system:String,turns:Array,tools:Array,model_override:String=
 
 func compact_free_tools(system:String,turns:Array,tools:Array,model_override:String="",call_ctx:Dictionary={}) -> Dictionary:
 	var model := model_override.strip_edges()
+	# ChatGPT plan sign-ins refuse /v1/responses/compact (HTTP 401 hardened_oauth_rule_missing),
+	# so skip it and let FreeMake use the model's own summary straight away.
 	if plan_account.enabled:
-		plan_account._next_call = call_ctx
-		return await plan_account.compact_tools(self,system,turns)
+		return {"ok":false,"unsupported":true}
 	if api_provider == "claude":
 		_next_http_call = call_ctx
 		var res := await _http(BRIDGE+"/api/claude/compact",{"model":model,"system":system,"turns":turns,"tools":tools})

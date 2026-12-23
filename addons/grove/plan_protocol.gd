@@ -270,10 +270,6 @@ static func _build_input_items(turns:Array)->Array:
 			prev_was_openai = false
 	return input_items
 
-# Build a POST /v1/responses/compact payload for server-side Responses API compaction.
-static func compact_request(model:String,instruction:String,turns:Array)->Dictionary:
-	return {"model":model,"instructions":instruction,"input":_build_input_items(turns)}
-
 # Build a multi-turn Responses API request with native function tools and
 # encrypted reasoning preservation (store: false, include: ["reasoning.encrypted_content"]).
 static func request_tools(model:String,instruction:String,turns:Array,tools:Array,effort:="")->Dictionary:
@@ -333,6 +329,7 @@ static func completion(stream:String)->Dictionary:
 class Completion:
 	var _data=PackedStringArray()
 	var _parts=PackedStringArray()
+	var _refusal_parts=PackedStringArray()
 	var _issue=""
 	var _code=""
 	var _refusal=false
@@ -377,9 +374,20 @@ class Completion:
 		var tool=""
 		var item_id=data.get("item_id","")
 		match data.type:
-			"response.refusal.delta","response.refusal.done":
+			"response.refusal.delta":
 				_refusal=true
-				_issue="ChatGPT declined the request."
+				if data.get("delta") is String and data.delta: _refusal_parts.append(data.delta)
+				if _issue.is_empty(): _issue="ChatGPT declined the request."
+				return true
+			"response.refusal.done":
+				_refusal=true
+				var rtxt=data.get("refusal","")
+				if rtxt is String and not rtxt.strip_edges().is_empty():
+					_issue=rtxt.strip_edges()
+				elif not _refusal_parts.is_empty():
+					_issue="".join(_refusal_parts).strip_edges()
+				elif _issue.is_empty():
+					_issue="ChatGPT declined the request."
 				return false
 			"error","response.failed","response.cancelled":
 				_issue="ChatGPT stopped the reply."
@@ -392,6 +400,15 @@ class Completion:
 					if code is String and code.is_valid_identifier():
 						_code=code.left(100)
 						_issue+=" ("+_code+")"
+					var dmsg=detail.get("message","")
+					var cl=_code.to_lower()
+					var is_pol=cl in ["invalid_prompt","content_policy_violation","policy_violation","safety_violation","moderation_blocked","content_filter"]
+					if not is_pol and dmsg is String and RegEx.create_from_string("(?i)usage policy|content policy|safety policy|safety filter|policy violation|flagged as potentially violating|violating our").search(dmsg)!=null:
+						is_pol=true
+					if is_pol:
+						_refusal=true
+						if dmsg is String and not dmsg.strip_edges().is_empty():
+							_issue=dmsg.strip_edges().left(1000)
 				return false
 			"response.reasoning_summary_part.added":
 				if _done:return false
@@ -582,7 +599,11 @@ class Completion:
 			inc_extra.incomplete=true
 			return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",inc_extra)
 		if _issue:
-			if _refusal:return {"error":_issue,"refused":true}
+			if _refusal:
+				var rmsg="".join(_refusal_parts).strip_edges() if (_issue=="ChatGPT declined the request." and not _refusal_parts.is_empty()) else _issue
+				var rout={"error":rmsg,"refused":true,"policy_refusal":true}
+				if _code: rout.code=_code
+				return rout
 			var extra=common.duplicate(true)
 			if not _parts.is_empty(): extra.partial="".join(_parts)
 			if _code: extra.code=_code

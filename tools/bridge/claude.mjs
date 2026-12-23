@@ -283,7 +283,10 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
     throw error
   }
   const usage = extractUsage(message.usage)
-  if (message.stop_reason === 'refusal') throw Object.assign(Error('Claude declined this request. Nothing changed.'), { refused: true })
+  if (message.stop_reason === 'refusal') {
+    const raw = (Array.isArray(message.content) ? message.content : []).filter(b => b?.type === 'text' && b.text).map(b => b.text).join('').trim()
+    throw Object.assign(Error(raw || 'Claude declined this request.'), { refused: true, policy_refusal: true })
+  }
   if (message.stop_reason === 'max_tokens') {
     throw Object.assign(Error('Claude reached its output limit.'), { retryable: true, turn: summarizeBlocks(completedBlocks, true, usage, context_limit) })
   }

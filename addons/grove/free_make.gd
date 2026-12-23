@@ -348,6 +348,30 @@ static func is_retryable_reply(reply: Dictionary) -> bool:
 	if not reply is Dictionary or not reply.has("error"): return false
 	return Store.is_retryable(reply) or reply.get("retryable") == true or reply.has("partial") or reply.get("incomplete") == true
 
+# Policy or safety refusal from any provider (OpenAI invalid_prompt / usage policy,
+# Claude refusal / content filtering policy, Gemini safety / prohibited content):
+# never resent automatically and never reworded.
+static func _is_policy_refusal(reply: Dictionary) -> bool:
+	if not reply is Dictionary or not reply.has("error"): return false
+	if bool(reply.get("refused", false)) or bool(reply.get("policy_refusal", false)): return true
+	if str(reply.get("code", "")).to_lower() in ["invalid_prompt", "content_policy_violation", "policy_violation", "safety_violation", "moderation_blocked", "content_filter"]:
+		return true
+	var info := "%s %s" % [str(reply.get("detail", "")), str(reply.get("error", ""))]
+	return RegEx.create_from_string("(?i)usage policy|content filtering policy|content policy|safety policy|safety filter|policy violation|flagged as potentially violating|prohibited_content|blocked by safety").search(info) != null
+
+# Pause the build on a policy/safety refusal: keep every file and conversation entry,
+# never resend, and show the provider's own message verbatim in chat.
+static func _pause_for_refusal(project_dir: String, dirs: Dictionary, overlay: Dictionary, selected_item: String, runtime_items: Array, shown_for_user: Array, last_message: String, step_count: int, on_chat: Callable, provider_msg: String) -> Dictionary:
+	var end_idx := Index.index_project(dirs.game, overlay.upper, runtime_items)
+	append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "refusal": true, "text": provider_msg, "display_text": provider_msg})
+	if on_chat.is_valid(): on_chat.call()
+	return {
+		"ok": false, "paused_refusal": true, "refused": true, "cancelled": false,
+		"error": provider_msg, "message": last_message,
+		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx),
+		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count
+	}
+
 # Only a refused sign-in, a used-up plan, an explicit refusal, or missing local setup ends a build.
 static func _is_fatal_stop(reply: Dictionary) -> bool:
 	if not reply is Dictionary or not reply.has("error"): return false
@@ -1013,6 +1037,12 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if reply.has("error"):
 			var err_text := str(reply.error).strip_edges()
 			var why_detail := str(reply.get("detail", err_text)).strip_edges()
+			# Policy or safety refusal: NEVER resend and NEVER reword — keep everything,
+			# pause the build, and show the provider's own message verbatim in chat.
+			if _is_policy_refusal(reply):
+				var raw_refusal := why_detail if not why_detail.is_empty() else err_text
+				stop_display.call()
+				return _pause_for_refusal(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, raw_refusal)
 			if native_tools and _is_context_too_long(reply) and length_compact_streak < 2:
 				length_compact_streak += 1
 				var keep_g := KEEP_RECENT_GROUPS if length_compact_streak == 1 else 1

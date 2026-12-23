@@ -190,13 +190,18 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
   let finalSteps = null
   let usage = undefined
   let status = ''
+  let interactionError = null
   try {
     for await (const event of stream) {
       if (event.event_type === 'error') {
-        throw Object.assign(Error(event.error?.message || 'Gemini request failed.'), { code: event.error?.code, status: event.error?.status || 400 })
+        const msg = event.error?.message || 'Gemini request failed.'
+        const code = event.error?.code
+        const isPolicy = /safety|prohibited_content|blocklist|recitation|policy|content[_ ]filter/i.test(`${code || ''} ${msg}`)
+        throw Object.assign(Error(msg), { code, status: event.error?.status || 400, ...(isPolicy ? { refused: true, policy_refusal: true } : {}) })
       }
       if (event.event_type === 'interaction.completed') {
         status = event.interaction?.status || ''
+        if (event.interaction?.error) interactionError = event.interaction.error
         const u = event.interaction?.usage
         if (u && typeof u === 'object') {
           const input_tokens = Number(u.total_input_tokens || u.initial_input_tokens || 0)
@@ -278,7 +283,10 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
     throw Object.assign(Error('Gemini left the reply incomplete.'), { retryable: true, turn: summarizeSteps(completedSteps, true, usage) })
   }
   if (status !== 'completed' && status !== 'requires_action') {
-    throw Error('Gemini stopped before finishing.')
+    const emsg = String(interactionError?.message || '')
+    const isPolicy = /safety|prohibited_content|blocklist|recitation|policy|blocked/i.test(`${status} ${interactionError?.code || ''} ${emsg}`)
+    if (isPolicy) throw Object.assign(Error(emsg || `Gemini refused the request (${status}).`), { refused: true, policy_refusal: true })
+    throw Error(emsg || 'Gemini stopped before finishing.')
   }
   return summarizeSteps(finalSteps || completedSteps, false, usage)
 }
