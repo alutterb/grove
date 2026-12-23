@@ -83,7 +83,7 @@ func repeated_empty_replies():
 	notices.clear()
 	# 9 unusable replies in a row -> waits [2, 4, 8, 16, 32, 60, 60, 60] seconds (1st retries immediately).
 	bot.answers = ["","","","","","","","","",{"ops":[ITEM]}]
-	var res = await Draft.prepare("A forest",bot,"")
+	var res = await Draft.extend("A forest",Store.blank(),{},bot,"",{})
 	check(res.get("plan",{}).get("ops")==[ITEM],"Succeed after 9 repeated empty replies")
 	check(bot.waits == [2000,4000,8000,16000,32000,60000,60000,60000],"Growing wait capped at 60s · "+str(bot.waits))
 	check(notices.any(func(n): return "2 replies in a row" in n[0] and "Next try in 2 s." in n[0]),"Show reason and initial countdown")

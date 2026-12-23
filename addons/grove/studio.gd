@@ -260,9 +260,8 @@ func _ready():
 	file_menu.text = "Project ▾"
 	_style_button(file_menu)
 	var m = file_menu.get_popup()
+	m.add_item("Build game from prompt...",63)
 	m.add_item("New empty scene",0)
-	m.add_item("Draft game from prompt...",61)
-	m.add_item("Free-made game...",63)
 	m.add_item("Open sample (Last Relay)",1)
 	m.add_item("Import JSON...",2)
 	m.add_item("Export JSON...",3)
@@ -521,7 +520,6 @@ func _select(table:String,id:String):
 	if _exclusive_busy or not request_context.is_empty(): return
 	var w = _world()
 	if not w.has(table) or not w[table].has(id): return
-	if _input_mode=="game" and not pending: _input_mode=""
 	focus = {"table":table,"id":id}
 	var dest = id if table == "zones" else w[table][id].get("zone",zone)
 	var changed = dest != zone
@@ -684,10 +682,6 @@ func _refresh(relist=false):
 func _update_placeholder(w:Dictionary):
 	# AI setup can refresh before Studio has selected a starting zone.
 	if not w.get("zones",{}).has(zone): return
-	if _input_mode=="game" and not pending:
-		scope_label.text = "New game  ·  Apply replaces the current game"
-		input.placeholder_text = "Describe the game you want."
-		return
 	var label = "Zone / "+str(w.zones.get(zone,{}).get("name",zone))
 	if not focus.is_empty() and focus.table != "zones":
 		label = LABEL[focus.table]+" / "+w[focus.table][focus.id].get("name",focus.id.capitalize())
@@ -718,7 +712,7 @@ func _update_placeholder(w:Dictionary):
 func _stream_text(delta:String):
 	if _exclusive_busy:
 		if cancel_requested: return
-		var target = {} if _input_mode=="game" else pending.get("old_focus",focus)
+		var target = pending.get("old_focus",focus)
 		live_stream.add_text(delta,db.world,target)
 		return
 	var wj := jobs.watched_job()
@@ -786,9 +780,8 @@ func _controls():
 	apply_btn.disabled = revising or (review and pending.summary.get("planning",{}).get("blocked",false))
 	apply_btn.visible = review
 	dismiss_btn.disabled = revising
-	var drafting = _input_mode=="game" and not review and not _exclusive_busy
-	dismiss_btn.visible = review or waiting or drafting
-	dismiss_btn.text = "Cancel" if drafting else "Discard"
+	dismiss_btn.visible = review or waiting
+	dismiss_btn.text = "Discard"
 	apply_btn.text = "Apply"
 	submit_btn.text = "Working..." if _exclusive_busy else ("Plan & test" if _input_mode == "plan" else "Preview")
 	if review: submit_btn.hide()
@@ -1369,30 +1362,7 @@ func _guard_waiting_jobs(action:String, ignore_draft_id:String="") -> bool:
 			return true
 	return false
 
-func _draft_game():
-	if _guard_waiting_jobs("starting a new game"): return
-	if _configured_provider()=="":
-		_no_provider_prompt()
-		return
-	_input_mode="game"
-	_update_placeholder(_world())
-	_controls()
-	input.grab_focus()
-	input.select_all()
-	_notify("Describe a new game, then click Preview.")
-
 func _design(s:String):
-	var game = _input_mode=="game"
-	if game and _configured_provider()=="":
-		_no_provider_prompt()
-		return
-	if game and DraftStore.exists(db.path):
-		_show_saved_draft()
-		_notify("Continue or discard the saved draft before building a new game.",AMBER)
-		return
-	if game and jobs.has_active():
-		_notify("Wait for or stop active jobs before building a new game.",AMBER)
-		return
 	var version=db.revision
 	planning_active=true
 	cancel_requested=false
@@ -1402,15 +1372,9 @@ func _design(s:String):
 	busy=true
 	live_stream.bind_label(live_reply)
 	_controls()
-	var answer:Dictionary
-	if game:
-		answer=await GameDraft.prepare(s,model,ai_model,_draft_reply_started,func():return cancel_requested,_live_preview,db.path,db.revision)
-		request_clock.stop()
-		draft_progress=""
-	else:
-		_notify("Checking plan and dependencies...")
-		var local=model if _configured_provider() != "" else null
-		answer=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
+	_notify("Checking plan and dependencies...")
+	var local=model if _configured_provider() != "" else null
+	var answer:Dictionary=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
 	planning_active=false
 	retry_notice=""
 	_exclusive_busy=false
@@ -1426,7 +1390,7 @@ func _design(s:String):
 	if answer.get("plan",{}).get("ops")==[]:
 		_model_finished(answer.notes)
 		return
-	_show_plan(answer,game)
+	_show_plan(answer,false)
 	if pending and pending.summary.has("planning"):
 		_review_plan()
 
@@ -1524,15 +1488,12 @@ func _game_checks():
 func _submit():
 	if checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if not pending.is_empty() or _exclusive_busy or input.text.strip_edges().is_empty():
-		if input.text.strip_edges().is_empty() and _input_mode=="game":
-			input.grab_focus()
-			_notify("Describe the game first.",AMBER)
-		elif input.text.strip_edges().is_empty(): _guide()
+		if input.text.strip_edges().is_empty(): _guide()
 		return
 	if db.world.is_empty(): return
 	var s = input.text.strip_edges()
 	var active = _configured_provider()
-	if _input_mode in ["plan","game"]:
+	if _input_mode == "plan":
 		await _design(s)
 		return
 	if active == "" or _input_mode == "brief":
@@ -2296,7 +2257,6 @@ func _accept():
 		_failure(err)
 		return
 	DraftStore.finish(db.path,pending.summary.get("draft_id",""))
-	if pending.summary.has("game"): _input_mode=""
 	var finished_id := _active_job_id
 	_active_job_id = 0
 	pending = {}
@@ -2313,11 +2273,6 @@ func _accept():
 
 func _discard():
 	if _exclusive_busy or _revising_job(): return
-	if not pending and _input_mode=="game":
-		_input_mode=""
-		_refresh()
-		_notify("Game draft cancelled.")
-		return
 	if plan_board:plan_board.dismiss()
 	enter_after_apply=false
 	if request_context:
@@ -2503,10 +2458,8 @@ func _ai_changed():
 
 func _file_command(i):
 	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board: return
-	if _input_mode=="game" and i!=61: _reset_input_mode()
 	match i:
 		0: _preview(Store.blank(),{},[],true)
-		61: _draft_game()
 		63: _free_make()
 		1: _load_file("res://examples/last_relay.json")
 		2,3,10:

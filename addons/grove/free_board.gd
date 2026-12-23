@@ -16,6 +16,7 @@ const FreeMake = preload("res://addons/grove/free_make.gd")
 const FreeWatch = preload("res://addons/grove/free_watch.gd")
 const CleanMap = preload("res://addons/grove/clean_map.gd")
 const ModelJobs = preload("res://addons/grove/model_jobs.gd")
+const FreeStream = preload("res://addons/grove/free_stream.gd")
 
 class WatchOverlay extends Control:
 	var highlight_rect := []
@@ -133,6 +134,14 @@ var _drag_start := Vector2.ZERO
 var _drag_last := Vector2.ZERO
 var _wheel_pending_ms := 0
 var _view_is_picture := false
+var _stream: FreeStream = FreeStream.new()
+var _chat_rows := []
+var _chat_dirty := false
+var _chat_last_render_ms := 0
+var _chat_last_tick_sec := -1
+var _chat_stick_to_bottom := true
+var _chat_updating_scroll := false
+var _chat_scroll_gen := 0
 
 var _title_lbl: Label
 var _ai_btn: Button
@@ -146,6 +155,12 @@ var _item_tree: Tree
 var _view_stage: Control
 var _view_rect: TextureRect
 var _watch_overlay: WatchOverlay
+var _empty_start_box: Control
+var _start_dir_lbl: Label
+var _start_ai_lbl: Label
+var _start_ai_btn: Button
+var _start_choose_btn: Button
+var _start_new_btn: Button
 var _text_preview_box: Control
 var _text_preview_hdr: Label
 var _text_preview_lbl: RichTextLabel
@@ -185,9 +200,10 @@ func open(editor, dir_path: String = "") -> void:
 
 	var top = host._box(host._card(page, host.PANEL, 8, true, false), false, true, false, 6)
 	host._label(top, "GROVE", host.MINT, 15)
-	_title_lbl = host._label(top, "/ Free-made game", host.TEXT, 15, true)
+	_title_lbl = host._label(top, "/ Build game from prompt", host.TEXT, 15, true)
 	_ai_btn = host._button(top, "AI setup", _open_ai_setup, false, "Switch AI provider or model mid-build without losing unapplied changes")
 	host._button(top, "Folder...", _choose_project_dir)
+	host._button(top, "New folder...", _create_new_project_dir)
 	_undo_btn = host._button(top, "Undo", _on_undo)
 	_redo_btn = host._button(top, "Redo", _on_redo)
 	_play_btn = host._button(top, "▶ Play", _toggle_play, true, "Play inside Linux bubblewrap sandbox with piped audio")
@@ -209,8 +225,8 @@ func open(editor, dir_path: String = "") -> void:
 	_item_tree.add_theme_color_override("font_selected_color", host.MINT)
 	_item_tree.item_selected.connect(_on_tree_selected)
 
-	# Center: safe 3D view + back-and-forth chat
-	var center = host._box(body, true, true, true, 6)
+	# Center: safe 3D view + back-and-forth chat (resizable split)
+	var center = host._add(body, VSplitContainer.new(), true, true)
 	_view_card = host._card(center, host.PANEL, 6, true, true)
 	var view_box = host._box(_view_card, true, true, true, 4)
 	var vbar = host._box(view_box, false, true, false, 5)
@@ -269,6 +285,26 @@ func open(editor, dir_path: String = "") -> void:
 	_audio_status_lbl = host._label(apb_in, "", host.SOFT, 12, true)
 	_audio_preview_box.hide()
 
+	_empty_start_box = host._card(_view_stage, host.INK, 16, true, true)
+	_empty_start_box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var sb_center := CenterContainer.new()
+	_empty_start_box.add_child(sb_center)
+	sb_center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var sb_in = host._box(sb_center, true, false, false, 10)
+	sb_in.custom_minimum_size.x = 420
+	host._label(sb_in, "Build a game from a prompt", host.MINT, 17, false)
+	host._label(sb_in, "1. Choose an existing game folder or make a new one:", host.TEXT, 13, false)
+	_start_dir_lbl = host._label(sb_in, "", host.SOFT, 12, false)
+	_start_dir_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var sb_dirs = host._box(sb_in, false, false, false, 8)
+	_start_choose_btn = host._button(sb_dirs, "Choose folder...", _choose_project_dir)
+	_start_new_btn = host._button(sb_dirs, "New folder...", _create_new_project_dir, true)
+	host._label(sb_in, "2. Describe the game in the prompt box below, then click Send.", host.TEXT, 13, false)
+	var sb_ai_row = host._box(sb_in, false, false, false, 8)
+	_start_ai_lbl = host._label(sb_ai_row, "", host.AMBER, 12, true)
+	_start_ai_btn = host._button(sb_ai_row, "Open AI setup", _open_ai_setup)
+	_empty_start_box.hide()
+
 	_view_hint = host._label(view_box, "Click any item to select, drag to orbit camera, or chat below to build a game.", host.SOFT, 12, true)
 
 	_chat_card = host._card(center, host.PANEL, 8, true, true)
@@ -278,8 +314,13 @@ func open(editor, dir_path: String = "") -> void:
 	_chat_log.custom_minimum_size.y = 120
 	_chat_log.bbcode_enabled = false
 	_chat_log.selection_enabled = true
-	_chat_log.scroll_following = true
+	_chat_log.scroll_following = false
 	_chat_log.add_theme_color_override("default_color", host.TEXT)
+	_chat_log.meta_clicked.connect(_on_chat_meta_clicked)
+	_chat_log.gui_input.connect(_on_chat_gui_input)
+	var chat_vsb := _chat_log.get_v_scroll_bar()
+	if chat_vsb != null:
+		chat_vsb.value_changed.connect(_on_chat_scroll_changed)
 	_prompt_edit = host._add(chat_box, TextEdit.new(), true, false)
 	host._entry(_prompt_edit)
 	_prompt_edit.custom_minimum_size.y = 66
@@ -350,6 +391,8 @@ func open(editor, dir_path: String = "") -> void:
 		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 	_refresh_all()
 	_apply_watch_layout()
+	if is_start_screen_visible() and _prompt_edit != null:
+		_prompt_edit.grab_focus()
 	if ready:
 		await _reindex()
 		if not is_instance_valid(self) or not is_inside_tree() or _closing:
@@ -367,6 +410,16 @@ func _process(dt: float) -> void:
 		if _wheel_pending_ms > 0 and Time.get_ticks_msec() >= _wheel_pending_ms:
 			_wheel_pending_ms = 0
 			_render_moved_camera()
+	if busy and _stream.has_active_step():
+		var now_ms := _stream._now_ms()
+		var active_s := _stream.active_step()
+		var elapsed_s := FreeStream.elapsed_seconds(active_s, now_ms)
+		if elapsed_s != _chat_last_tick_sec:
+			_chat_last_tick_sec = elapsed_s
+			_chat_dirty = true
+			_sync_live_status(active_s, now_ms)
+	if _chat_dirty and (Time.get_ticks_msec() - _chat_last_render_ms >= 75):
+		_flush_chat_render()
 	if _play_handle.is_empty(): return
 	var pid := int(_play_handle.get("pid", -1))
 	Sandbox.poll_play_audio(_play_handle, _audio_pb)
@@ -395,17 +448,17 @@ func close_board() -> void:
 func _apply_watch_layout() -> void:
 	var watch_on := _watch != null and _watch.enabled
 	if _left_card:
-		_left_card.custom_minimum_size.x = 132 if watch_on else 220
+		_left_card.custom_minimum_size.x = 176 if watch_on else 220
 	if _right_card:
-		_right_card.custom_minimum_size.x = 176 if watch_on else 270
+		_right_card.custom_minimum_size.x = 196 if watch_on else 270
 	if _view_card:
-		_view_card.size_flags_stretch_ratio = 5.0 if watch_on else 1.0
+		_view_card.size_flags_stretch_ratio = 2.15 if watch_on else 1.0
 	if _chat_card:
-		_chat_card.size_flags_stretch_ratio = 1.0
+		_chat_card.size_flags_stretch_ratio = 1.45 if watch_on else 1.0
 	if _chat_log:
-		_chat_log.custom_minimum_size.y = 38 if watch_on else 120
+		_chat_log.custom_minimum_size.y = 110 if watch_on else 120
 	if _prompt_edit:
-		_prompt_edit.custom_minimum_size.y = 30 if watch_on else 66
+		_prompt_edit.custom_minimum_size.y = 38 if watch_on else 66
 	if _view_rect and not watch_on:
 		_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
@@ -450,6 +503,7 @@ func _sync_watch_ui() -> void:
 		_stop_watch_audio()
 		_view_rect.hide()
 		_audio_preview_box.hide()
+		if _empty_start_box: _empty_start_box.hide()
 		_text_preview_box.show()
 		_text_preview_hdr.text = "%s  (%s)" % [_watch.current_label, _watch.preview_file]
 		BoxIO.show_plain_text(_text_preview_lbl, _watch.preview_text)
@@ -457,6 +511,7 @@ func _sync_watch_ui() -> void:
 	elif mode == "audio":
 		_view_rect.hide()
 		_text_preview_box.hide()
+		if _empty_start_box: _empty_start_box.hide()
 		_audio_preview_box.show()
 		_audio_preview_hdr.text = _watch.current_label
 		_sync_audio_tracks()
@@ -470,6 +525,7 @@ func _sync_watch_ui() -> void:
 		if _watch.current_texture != null:
 			_view_rect.texture = _watch.current_texture
 			_view_is_picture = mode == "image"
+			if _empty_start_box: _empty_start_box.hide()
 		if _watch_overlay:
 			_watch_overlay.update_overlay(_watch.current_highlight_rect, _watch.current_label, _watch.quiet_notice)
 		if not _watch.quiet_notice.is_empty():
@@ -528,29 +584,134 @@ func _set_status(msg: String, color: Color = Color.TRANSPARENT) -> void:
 	_status_lbl.text = msg
 	host._font(_status_lbl, 12, host.SOFT if color == Color.TRANSPARENT else color)
 
+func _has_project_files() -> bool:
+	var dirs := FreeMake.layout(project_dir)
+	var upper := str(overlay.get("upper", ""))
+	if FileAccess.file_exists(str(dirs.game).path_join("project.godot")):
+		return true
+	if not upper.is_empty() and FileAccess.file_exists(upper.path_join("project.godot")):
+		return true
+	return false
+
+func is_start_screen_visible() -> bool:
+	return _empty_start_box != null and _empty_start_box.visible
+
+func _sync_empty_start() -> void:
+	if _empty_start_box == null:
+		return
+	var show_start := (not busy) and (not _has_project_files()) and _chat_rows.is_empty() and _stream.steps.is_empty() and (_view_rect == null or _view_rect.texture == null) and (_text_preview_box == null or not _text_preview_box.visible) and (_audio_preview_box == null or not _audio_preview_box.visible)
+	_empty_start_box.visible = show_start
+	if not show_start:
+		if _view_hint and _view_hint.text == "Choose or make a game folder above, then type your prompt below.":
+			_view_hint.text = "Building the game... the 3D view appears as scenes are written." if busy else "Click any item to select, drag to orbit camera, or chat below to build a game."
+		return
+	if _start_dir_lbl:
+		_start_dir_lbl.text = "Current folder: " + project_dir
+	var active: String = host._configured_provider() if (host and host.has_method("_configured_provider")) else ""
+	if _start_ai_lbl:
+		_start_ai_lbl.text = "Connect an AI model in AI setup before sending a prompt." if active.is_empty() else ""
+	if _start_ai_btn:
+		_start_ai_btn.visible = active.is_empty()
+	if _view_hint:
+		_view_hint.text = "Choose or make a game folder above, then type your prompt below."
+
+func _switch_project_dir(p: String) -> void:
+	project_dir = p
+	FreeMake.init_project(project_dir)
+	overlay = FreeMake.resume_overlay(project_dir)
+	_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
+	index_data = {}
+	selected_item = ""
+	_selected_level_id = ""
+	_manual_orbit = false
+	last_view = {}
+	_stream.clear()
+	_chat_rows = []
+	_chat_stick_to_bottom = true
+	if _view_rect: _view_rect.texture = null
+	if _watch != null: _watch.reset_project()
+	if _clean_map != null:
+		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
+	_refresh_all()
+	if _has_project_files():
+		_on_refresh()
+	elif _prompt_edit != null:
+		_prompt_edit.grab_focus()
+
+func create_project_folder(parent_dir: String, folder_name: String) -> Dictionary:
+	var clean_name := folder_name.strip_edges()
+	if not BoxIO.is_safe_name_segment(clean_name):
+		return {"ok": false, "error": "Enter a simple folder name (no slashes or dots)."}
+	var base := ProjectSettings.globalize_path(parent_dir).simplify_path()
+	if base.is_empty() or not DirAccess.dir_exists_absolute(base):
+		return {"ok": false, "error": "Choose an existing parent folder."}
+	var target := base.path_join(clean_name)
+	if DirAccess.dir_exists_absolute(target) or FileAccess.file_exists(target):
+		return {"ok": false, "error": "Folder already exists: %s. Use Choose folder... to open it." % clean_name}
+	if DirAccess.make_dir_recursive_absolute(target) != OK:
+		return {"ok": false, "error": "Could not create folder %s." % target}
+	_switch_project_dir(target)
+	return {"ok": true, "path": target}
+
+func _create_new_project_dir() -> void:
+	if busy or _view_busy: return
+	var parent_box := {"dir": project_dir.get_base_dir() if not project_dir.is_empty() else OS.get_user_data_dir()}
+	var dlg := ConfirmationDialog.new()
+	dlg.title = "New game folder"
+	dlg.ok_button_text = "Create folder"
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	var parent_row := HBoxContainer.new()
+	var parent_lbl := Label.new()
+	parent_lbl.text = "Inside: " + str(parent_box.dir)
+	parent_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
+	parent_lbl.clip_text = true
+	parent_row.add_child(parent_lbl)
+	var browse := Button.new()
+	browse.text = "Browse..."
+	browse.pressed.connect(func():
+		var fd := FileDialog.new()
+		fd.access = FileDialog.ACCESS_FILESYSTEM
+		fd.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+		fd.title = "Choose parent folder"
+		fd.current_dir = str(parent_box.dir)
+		add_child(fd)
+		fd.dir_selected.connect(func(p):
+			parent_box.dir = p
+			parent_lbl.text = "Inside: " + p
+		)
+		fd.visibility_changed.connect(func(): if not fd.visible: fd.queue_free())
+		fd.popup_centered_ratio(0.65)
+	)
+	parent_row.add_child(browse)
+	box.add_child(parent_row)
+	var name_lbl := Label.new()
+	name_lbl.text = "Folder name:"
+	box.add_child(name_lbl)
+	var edit := LineEdit.new()
+	edit.placeholder_text = "my-game"
+	box.add_child(edit)
+	dlg.add_child(box)
+	add_child(dlg)
+	dlg.confirmed.connect(func():
+		var r := create_project_folder(str(parent_box.dir), edit.text)
+		if r.ok:
+			_set_status("Created game folder: %s" % str(r.path), host.MINT)
+		else:
+			_set_status(str(r.error), host.AMBER)
+	)
+	dlg.visibility_changed.connect(func(): if not dlg.visible: dlg.queue_free())
+	dlg.popup_centered(Vector2i(460, 180))
+	edit.grab_focus()
+
 func _choose_project_dir() -> void:
 	if busy or _view_busy: return
 	var d := FileDialog.new()
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	d.title = "Choose free-made game folder"
+	d.title = "Choose game folder"
 	add_child(d)
-	d.dir_selected.connect(func(p):
-		project_dir = p
-		FreeMake.init_project(project_dir)
-		overlay = FreeMake.resume_overlay(project_dir)
-		_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
-		index_data = {}
-		selected_item = ""
-		_selected_level_id = ""
-		_manual_orbit = false
-		last_view = {}
-		if _watch != null: _watch.reset_project()
-		if _clean_map != null:
-			_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
-		_refresh_all()
-		_on_refresh()
-	)
+	d.dir_selected.connect(_switch_project_dir)
 	d.visibility_changed.connect(func(): if not d.visible: d.queue_free())
 	d.popup_centered_ratio(0.7)
 
@@ -592,13 +753,16 @@ func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 		# Without a new probe, keep the items the last one saw the game create in code.
 		var rt := Index.merge_runtime_snapshots(index_data.get("runtime_items", []), _last_play_outputs.get("runtime_items", []))
 		index_data = Index.index_project(dirs.game, upper, rt, index_data.get("sandbox_scenes", {}))
-	_title_lbl.text = "/ %s (%s)" % [str(index_data.get("title", "Free-made game")), project_dir.get_file()]
+	var title_str := str(index_data.get("title", "Build game from prompt")) if _has_project_files() else "Build game from prompt"
+	_title_lbl.text = "/ %s (%s)" % [title_str, project_dir.get_file()]
 	_sync_level_picker()
 	_populate_tree()
-	_render_chat()
+	_reload_chat_rows()
+	_render_chat(true)
 	_render_details()
 	_refresh_ai_header()
 	_update_controls()
+	_sync_empty_start()
 
 # Boot the game in the sandbox so items it creates in code stay tracked.
 func _reindex() -> void:
@@ -749,11 +913,12 @@ func _refresh_ai_header() -> void:
 		_name_items_btn.tooltip_text = "Name items with AI. Parts of the code and a picture go to %s." % provider if not active.is_empty() else "Choose a model in AI setup to name items."
 		_update_controls()
 	if _usage_lbl:
-		var vu := FreeMake.summarize_venice_usage(FreeMake.load_chat(project_dir))
+		var vu := FreeMake.summarize_venice_usage(_chat_rows)
 		var show_venice := active == "venice" or bool(vu.get("has_venice", false))
 		_usage_lbl.visible = show_venice
 		if show_venice:
 			_usage_lbl.text = FreeMake.format_venice_usage(vu)
+	_sync_empty_start()
 
 func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 	var id := str(it.get("id", ""))
@@ -954,21 +1119,160 @@ func _on_rename_item() -> void:
 	dlg.popup_centered(Vector2i(420, 140))
 	edit.grab_focus()
 
-func _render_chat() -> void:
-	var rows := FreeMake.load_chat(project_dir)
-	if rows.is_empty():
-		BoxIO.show_plain_text(_chat_log, "No messages yet. Describe the game you want to build, or attach reference pictures.\n")
+func _provider_display_name() -> String:
+	var active: String = host._configured_provider() if (host and host.has_method("_configured_provider")) else ""
+	return str({"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini", "venice": "Venice", "ollama": "Ollama", "gguf": "local model", "local": "local model"}.get(active, "model"))
+
+func _reload_chat_rows() -> void:
+	_chat_rows = FreeMake.load_chat(project_dir)
+
+func _is_chat_at_bottom() -> bool:
+	if _chat_log == null:
+		return true
+	var vsb := _chat_log.get_v_scroll_bar()
+	if vsb == null:
+		return true
+	var max_top := maxf(0.0, vsb.max_value - vsb.page)
+	if max_top <= 1.0:
+		return true
+	return vsb.value >= max_top - 18.0
+
+func _on_chat_scroll_changed(_val: float) -> void:
+	if _chat_updating_scroll:
 		return
-	var chunks := PackedStringArray()
-	for row in rows:
-		var role := str(row.get("role", ""))
-		if role == "tool_results": continue
-		var shown := str(row.get("display_text", row.get("text", ""))).strip_edges()
-		if shown.is_empty(): continue
-		var who := "Summary" if bool(row.get("summary", false)) else ("You" if role == "user" else ("Grove" if role == "status" else "Model"))
-		var tag := (" [" + str(row.item) + "]") if not str(row.get("item", "")).is_empty() else ""
-		chunks.append("%s%s:\n%s\n\n" % [who, tag, shown])
-	BoxIO.show_plain_text(_chat_log, "".join(chunks))
+	_chat_stick_to_bottom = _is_chat_at_bottom()
+
+func _on_chat_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			var vsb := _chat_log.get_v_scroll_bar()
+			if vsb != null and vsb.max_value > vsb.page + 1.0:
+				_chat_stick_to_bottom = false
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			call_deferred("_recheck_chat_bottom")
+
+func _recheck_chat_bottom() -> void:
+	if not _chat_updating_scroll:
+		_chat_stick_to_bottom = _is_chat_at_bottom()
+
+func _on_chat_meta_clicked(meta: Variant) -> void:
+	var tag := str(meta)
+	if tag.begins_with("step:"):
+		var uid := tag.substr(5).to_int()
+		if _stream.toggle_step(uid):
+			_flush_chat_render(false)
+
+func _render_chat(immediate: bool = false) -> void:
+	if immediate or (Time.get_ticks_msec() - _chat_last_render_ms >= 75):
+		_flush_chat_render()
+	else:
+		_chat_dirty = true
+
+func flush_live_chat() -> void:
+	_flush_chat_render()
+
+func _flush_chat_render(allow_follow: bool = true) -> void:
+	if _chat_log == null or not is_instance_valid(_chat_log):
+		return
+	_chat_dirty = false
+	_chat_last_render_ms = Time.get_ticks_msec()
+	var vsb := _chat_log.get_v_scroll_bar()
+	var stick := _chat_stick_to_bottom and allow_follow
+	var saved_scroll := vsb.value if vsb != null else 0.0
+	_chat_updating_scroll = true
+	_chat_scroll_gen += 1
+	var gen := _chat_scroll_gen
+	_stream.render_into(_chat_log, _chat_rows)
+	_apply_chat_scroll(gen, stick, saved_scroll)
+	call_deferred("_apply_chat_scroll", gen, stick, saved_scroll)
+
+func _apply_chat_scroll(gen: int, stick: bool, saved_scroll: float) -> void:
+	if gen != _chat_scroll_gen or not is_instance_valid(_chat_log):
+		return
+	var vsb := _chat_log.get_v_scroll_bar()
+	if vsb != null:
+		var max_top := maxf(0.0, vsb.max_value - vsb.page)
+		vsb.value = max_top if stick else clampf(saved_scroll, 0.0, max_top)
+	_chat_updating_scroll = false
+
+func _sync_live_status(step: Dictionary, now_ms: int) -> void:
+	if step.is_empty():
+		return
+	var notice := FreeStream.quiet_notice(step, now_ms)
+	if not notice.is_empty():
+		_set_status("Step %d · %s" % [int(step.step_num), notice], host.AMBER)
+	else:
+		var secs := FreeStream.elapsed_seconds(step, now_ms)
+		_set_status("Step %d · %s · %d s" % [int(step.step_num), str(step.provider), secs], host.AMBER)
+
+func stream_thinking(delta: String) -> void:
+	_on_stream_thinking(delta)
+
+func stream_text(delta: String) -> void:
+	_on_stream_text(delta)
+
+func stream_tool(ev: Dictionary) -> void:
+	_on_stream_tool(ev)
+
+func _on_stream_thinking(delta: String) -> void:
+	if cancel_requested or not is_instance_valid(self):
+		return
+	_stream.add_thinking(delta)
+	_render_chat(false)
+
+func _on_stream_text(delta: String) -> void:
+	if cancel_requested or not is_instance_valid(self):
+		return
+	_stream.add_text(delta)
+	_render_chat(false)
+
+func _on_stream_tool(ev: Dictionary) -> void:
+	if cancel_requested or not is_instance_valid(self):
+		return
+	var phase := str(ev.get("phase", ""))
+	_stream.add_tool_event(ev)
+	_render_chat(phase == "start" or phase == "done")
+
+func _on_live_event(ev: Dictionary) -> void:
+	if not is_instance_valid(self):
+		return
+	var kind := str(ev.get("kind", ""))
+	match kind:
+		"wait":
+			var ph := str(ev.get("phase", "model"))
+			var det := str(ev.get("detail", ""))
+			if _stream.has_active_step():
+				_stream.set_step_wait(ph, det)
+			else:
+				_stream.set_pre_wait(det)
+			_render_chat(true)
+		"step_start":
+			_reload_chat_rows()
+			var step_num := int(ev.get("step", 1))
+			var native := bool(ev.get("native_tools", true))
+			_stream.begin_step(step_num, _provider_display_name(), native, _chat_rows.size() - 1)
+			_chat_last_tick_sec = 0
+			_sync_live_status(_stream.active_step(), _stream._now_ms())
+			_render_chat(true)
+		"model_done":
+			_stream.on_model_done(ev.get("tool_calls", []), str(ev.get("text", "")), bool(ev.get("has_error", false)))
+			_render_chat(true)
+		"assistant_appended":
+			_reload_chat_rows()
+			_stream.link_assistant_row(_chat_rows.size() - 1)
+			_render_chat(true)
+		"tool_exec_start":
+			_stream.on_tool_exec_start(str(ev.get("id", "")), str(ev.get("name", "")), ev.get("arguments", {}) if ev.get("arguments") is Dictionary else {})
+			if _stream.has_active_step():
+				_sync_live_status(_stream.active_step(), _stream._now_ms())
+			_render_chat(true)
+		"tool_exec_done":
+			_stream.on_tool_exec_done(str(ev.get("id", "")), str(ev.get("name", "")), bool(ev.get("is_error", false)))
+			_render_chat(true)
+		"step_end":
+			_stream.finish_step(bool(ev.get("interrupted", false)), bool(ev.get("keep_assistant_row", false)))
+			_chat_last_tick_sec = -1
+			_render_chat(true)
 
 func _render_details() -> void:
 	var lines := PackedStringArray()
@@ -1050,7 +1354,7 @@ func _render_details() -> void:
 			lines.append("Working folders: %s\n" % ", ".join(d.working_summary))
 		if not d.deleted.is_empty():
 			lines.append("Deleted (%d): %s\n" % [d.deleted.size(), ", ".join(d.deleted)])
-	var vu := FreeMake.summarize_venice_usage(FreeMake.load_chat(project_dir))
+	var vu := FreeMake.summarize_venice_usage(_chat_rows)
 	if bool(vu.get("has_venice", false)):
 		lines.append("\n%s\n" % FreeMake.format_venice_usage(vu))
 	BoxIO.show_plain_text(_details_lbl, "".join(lines))
@@ -1317,8 +1621,13 @@ func _on_send() -> void:
 		overlay = ov
 	busy = true
 	cancel_requested = false
+	_chat_stick_to_bottom = true
+	_chat_last_tick_sec = -1
+	_reload_chat_rows()
+	_stream.begin_turn(_chat_rows.size() - 1)
 	_prompt_edit.clear()
 	_update_controls()
+	_sync_empty_start()
 	if _watch != null:
 		_watch.begin_build(self, project_dir, overlay)
 	var turn_ai := _naming_ai()
@@ -1329,8 +1638,18 @@ func _on_send() -> void:
 		"internet": _internet_enabled(),
 		"provider_context_limit": int(host.model.context_limit) if (host and host.get("model") and int(host.model.get("context_limit")) > 0) else 0,
 		"cancelled": func(): return cancel_requested,
-		"notify": func(m): _set_status(m, host.AMBER),
-		"on_chat": func(): _render_chat(); _render_details(); _refresh_ai_header(),
+		"notify": func(m):
+			var msg := str(m)
+			_set_status(msg, host.AMBER)
+			if "Retrying in" in msg:
+				_stream.set_step_wait("retry", msg)
+				_render_chat(true),
+		"on_chat": func():
+			_reload_chat_rows()
+			_render_chat(true)
+			_render_details()
+			_refresh_ai_header(),
+		"on_live": _on_live_event,
 		"on_step": func(ev):
 			if _watch != null: _watch.on_step(ev)
 			if _clean_map != null: _clean_map.on_step(ev)
@@ -1341,19 +1660,19 @@ func _on_send() -> void:
 		turn_opts.ask_tools = ask_tools_override
 	elif not ask_override.is_valid() and host and host.get("model") and host.model.supports_free_tools():
 		turn_opts.ask_tools = func(sys: String, turns: Array, tools: Array) -> Dictionary:
-			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			_active_call = ModelJobs.make_call(_on_stream_text, _on_stream_thinking, Callable(), Callable(), Callable(), _on_stream_tool)
 			_active_call.build_id = overlay.id
 			var res: Dictionary = await host.model.ask_free_tools(sys, turns, tools, host.ai_model, _active_call)
 			_active_call = {}
 			return res
 		turn_opts.compact_tools = func(sys: String, turns: Array, tools: Array) -> Dictionary:
-			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			_active_call = ModelJobs.make_call(_on_stream_text, _on_stream_thinking, Callable(), Callable(), Callable(), _on_stream_tool)
 			var res: Dictionary = await host.model.compact_free_tools(sys, turns, tools, host.ai_model, _active_call)
 			_active_call = {}
 			return res
 	else:
 		turn_opts.ask = ask_override if ask_override.is_valid() else func(sys: String, prompt: String, imgs: Array) -> Dictionary:
-			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			_active_call = ModelJobs.make_call(_on_stream_text, _on_stream_thinking, Callable(), Callable(), Callable(), _on_stream_tool)
 			var res: Dictionary = await host.model.ask_free(sys, prompt, imgs, host.ai_model, {}, _active_call)
 			_active_call = {}
 			return res
@@ -1374,13 +1693,16 @@ func _on_send() -> void:
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	busy = false
+	_stream.set_pre_wait("")
+	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
+	if _stream.has_active_step():
+		_stream.finish_step(stopped or not res.get("ok", false))
 	if res.get("unsent", false):
 		_prompt_edit.text = text
 		pending_attachments = turn_opts.attachments
 		attach_view_next = sent_view_next
 		host._style_button(_send_view_btn, attach_view_next)
 		_update_attach_label()
-	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
 	if stopped:
 		_set_status("Stopped.", host.AMBER)
 	elif res.get("paused_refusal", false):

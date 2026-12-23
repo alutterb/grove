@@ -1054,6 +1054,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var notify: Callable = opts.get("notify", Callable())
 	var on_chat: Callable = opts.get("on_chat", Callable())
 	var on_step: Callable = opts.get("on_step", Callable())
+	var on_live: Callable = opts.get("on_live", Callable())
 	var wait_fn: Callable = opts.get("wait_fn", Callable())
 	var want_internet := bool(opts.get("internet", Sandbox.load_internet_enabled()))
 	var pasta_bin := str(opts.get("pasta_bin", Sandbox.PASTA))
@@ -1136,7 +1137,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		"selected_context": selected_context,
 		"tools_summary": tools_summary, "internet_note": internet_note,
 		"want_internet": want_internet, "pasta_bin": pasta_bin, "nft_bin": nft_bin, "bwrap_bin": bwrap_bin,
-		"cancelled": cancelled, "notify": notify, "on_chat": on_chat, "wait_fn": wait_fn,
+		"cancelled": cancelled, "notify": notify, "on_chat": on_chat, "on_live": on_live, "wait_fn": wait_fn,
 		"ensure_display": ensure_display, "stop_display": stop_display,
 		"max_ctx": int(opts.get("max_context_chars", MAX_CONTEXT_CHARS)),
 		"default_run_timeout_ms": int(opts.get("default_run_timeout_ms", DEFAULT_RUN_TIMEOUT_S * 1000)),
@@ -1162,6 +1163,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display}
 
 	if notify.is_valid(): notify.call("Inspecting workspace..." + ref_errors)
+	if on_live.is_valid(): on_live.call({"kind": "wait", "phase": "inspect", "detail": "Inspecting workspace..."})
 	var init_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin})
 	if init_idx.get("cancelled", false) or _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, 0, on_chat, true, "Stopped by user.")
@@ -1181,6 +1183,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if native_tools and last_input_tokens > 0:
 			var eff_limit := forced_token_limit if forced_token_limit > 0 else (provider_token_limit if provider_token_limit > 0 else DEFAULT_CONTEXT_TOKENS)
 			if eff_limit > 0 and last_input_tokens >= int(float(eff_limit) * COMPACT_TRIGGER_RATIO):
+				if on_live.is_valid(): on_live.call({"kind": "wait", "phase": "compact", "detail": "Compacting earlier conversation steps..."})
 				if await _compact_native_chat(project_dir, caller, compact_fn, sys_prompt, ctx, KEEP_RECENT_GROUPS):
 					last_input_tokens = 0
 				if _is_cancelled(cancelled):
@@ -1188,9 +1191,11 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		step_count += 1
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
+		if on_live.is_valid(): on_live.call({"kind": "step_start", "step": step_count, "native_tools": native_tools})
 		var wire_turns := _build_wire_turns(load_chat(project_dir), initial_extra_images)
 		var reply: Dictionary = await caller.call(sys_prompt, wire_turns, TOOLS)
 		if _is_cancelled(cancelled):
+			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 
@@ -1200,19 +1205,23 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			# Policy or safety refusal: NEVER resend and NEVER reword — keep everything,
 			# pause the build, and show the provider's own message verbatim in chat.
 			if _is_policy_refusal(reply):
+				if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 				var raw_refusal := why_detail if not why_detail.is_empty() else err_text
 				stop_display.call()
 				return _pause_for_refusal(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, raw_refusal, selected_context)
 			if native_tools and _is_context_too_long(reply) and length_compact_streak < 2:
+				if on_live.is_valid(): on_live.call({"kind": "wait", "phase": "compact", "detail": "Compacting earlier conversation steps..."})
 				length_compact_streak += 1
 				var keep_g := KEEP_RECENT_GROUPS if length_compact_streak == 1 else 1
 				if await _compact_native_chat(project_dir, caller, compact_fn, sys_prompt, ctx, keep_g):
+					if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 					last_input_tokens = 0
 					var c_note := "Conversation reached the model context limit; compacted earlier steps and continuing."
 					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": c_note, "display_text": c_note})
 					if on_chat.is_valid(): on_chat.call()
 					continue
 			if int(reply.get("http_status", 0)) == 400 or _is_context_too_long(reply):
+				if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 				if _replace_newest_tool_result_on_400(project_dir, why_detail):
 					var r400_note := "Provider refused the request (HTTP 400: %s). Replaced the newest tool output with a short note (see file) and retrying once." % why_detail
 					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": r400_note, "display_text": r400_note})
@@ -1221,17 +1230,20 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				stop_display.call()
 				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, false, err_text)
 			if _is_fatal_stop(reply):
+				if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 				stop_display.call()
 				return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, false, err_text)
 			if not is_retryable_reply(reply):
 				unknown_err_streak += 1
 				if unknown_err_streak > MAX_UNKNOWN_RETRIES:
+					if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 					stop_display.call()
 					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, false, err_text)
 			# Keep every finished item (reasoning, text, finished tool calls) from a cut reply.
 			var kept_items: Array = reply.get("raw_items", []) if reply.get("raw_items") is Array else []
 			var kept_calls: Array = reply.get("tool_calls", []) if reply.get("tool_calls") is Array else []
 			var kept_txt := _visible_reply_text(reply)
+			if on_live.is_valid(): on_live.call({"kind": "model_done", "step": step_count, "tool_calls": kept_calls, "text": kept_txt, "has_error": true})
 			if not kept_txt.is_empty(): last_message = kept_txt
 			if not kept_items.is_empty() or not kept_calls.is_empty():
 				var cut_row := {
@@ -1243,15 +1255,18 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				if reply.get("usage") is Dictionary and not reply.usage.is_empty(): cut_row.usage = reply.usage
 				if reply.get("cost") is Dictionary and not reply.cost.is_empty(): cut_row.cost = reply.cost
 				append_chat(project_dir, cut_row)
+				if on_live.is_valid(): on_live.call({"kind": "assistant_appended", "step": step_count})
 				if not kept_calls.is_empty():
 					var exec_cut := await _execute_tool_calls(host, project_dir, kept_calls, cmd_state, ctx, runtime_items, shown_for_user)
 					append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_cut.results})
 					if exec_cut.cancelled:
+						if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 						stop_display.call()
 						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 					if on_step.is_valid():
 						on_step.call({"step": step_count, "tool_calls": kept_calls, "results": exec_cut.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_cut.finished)})
 					if exec_cut.finished:
+						if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": true, "interrupted": false, "keep_assistant_row": not native_tools})
 						asked_user = bool(exec_cut.asked_user)
 						if not str(exec_cut.message).is_empty(): last_message = str(exec_cut.message)
 						break
@@ -1264,6 +1279,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			var real_calls := kept_calls.filter(func(c): return c is Dictionary and str(c.get("name", "")) != "_format_error")
 			var kept_n := maxi(kept_items.size(), real_calls.size())
 			var notice := ("Reply interrupted (%s). Kept %d finished item(s); waiting %d s and continuing." % [err_text, kept_n, wait_s]) if (not kept_items.is_empty() or not real_calls.is_empty()) else ("Temporary model issue (%s). Waiting %d s and trying again automatically." % [err_text, wait_s])
+			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 			append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": notice, "display_text": notice})
 			if on_chat.is_valid(): on_chat.call()
 			if not await _wait_for_retry(host, wait_s, err_text, cancelled, notify, wait_fn) or _is_cancelled(cancelled):
@@ -1286,6 +1302,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		var raw_items: Array = reply.get("raw_items", []) if reply.get("raw_items") is Array else []
 		var tool_calls: Array = reply.get("tool_calls", []) if reply.get("tool_calls") is Array else []
 		var vis_txt := _visible_reply_text(reply)
+		if on_live.is_valid(): on_live.call({"kind": "model_done", "step": step_count, "tool_calls": tool_calls, "text": vis_txt, "has_error": false})
 		if not vis_txt.is_empty(): last_message = vis_txt
 		var asst_row := {
 			"role": "assistant", "step": step_count, "item": selected_item,
@@ -1296,20 +1313,24 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if not usage.is_empty(): asst_row.usage = usage
 		if reply.get("cost") is Dictionary and not reply.cost.is_empty(): asst_row.cost = reply.cost
 		append_chat(project_dir, asst_row)
+		if on_live.is_valid(): on_live.call({"kind": "assistant_appended", "step": step_count})
 		if on_chat.is_valid(): on_chat.call()
 
 		# A reply without a tool call is NEVER an end: hand back a reminder and go on.
 		if tool_calls.is_empty():
+			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": false})
 			append_chat(project_dir, {"role": "user", "text": "You have not called finish; go on.", "display_text": ""})
 			continue
 
 		var exec_res := await _execute_tool_calls(host, project_dir, tool_calls, cmd_state, ctx, runtime_items, shown_for_user)
 		append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_res.results})
 		if exec_res.cancelled:
+			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		if on_step.is_valid():
 			on_step.call({"step": step_count, "tool_calls": tool_calls, "results": exec_res.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_res.finished)})
+		if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": bool(exec_res.finished), "interrupted": false, "keep_assistant_row": bool(exec_res.finished) and not native_tools})
 		if not str(exec_res.message).is_empty():
 			last_message = str(exec_res.message)
 			if native_tools:
@@ -1339,6 +1360,7 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 	var dirs: Dictionary = ctx.dirs
 	var overlay: Dictionary = ctx.overlay
 	var cancelled: Callable = ctx.cancelled
+	var on_live: Callable = ctx.get("on_live", Callable())
 	var results := []
 	var finished := false
 	var asked_user := false
@@ -1349,19 +1371,22 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 		var cid := str(tc.get("id", ""))
 		var name := str(tc.get("name", ""))
 		var args: Dictionary = tc.get("arguments", {}) if tc.get("arguments") is Dictionary else {}
+		if on_live.is_valid() and name != "_format_error":
+			on_live.call({"kind": "tool_exec_start", "id": cid, "name": name, "arguments": args})
+		var prev_res_count := results.size()
 		if name == "run":
 			var raw_argv = args.get("argv", [])
 			if not raw_argv is Array or raw_argv.is_empty():
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "run requires a non-empty argv array."})
-				continue
-			var req_t := args.get("timeout_s")
-			var run_timeout_ms := -1
-			if typeof(req_t) in [TYPE_INT, TYPE_FLOAT] and int(req_t) > 0:
-				run_timeout_ms = clampi(int(req_t), 1, MAX_RUN_TIMEOUT_S) * 1000
-			var rr := await _run_sandbox_cmd(host, dirs, overlay, raw_argv, cmd_state, ctx, run_timeout_ms)
-			var hdr := "$ %s -> exit %d%s" % [" ".join(raw_argv), int(rr.exit_code), (" (" + str(rr.error) + ")") if not rr.ok else ""]
-			var body := str(rr.get("output", "")).strip_edges()
-			results.append({"call_id": cid, "name": name, "is_error": not rr.ok, "output": hdr + (("\n" + body) if not body.is_empty() else "")})
+			else:
+				var req_t := args.get("timeout_s")
+				var run_timeout_ms := -1
+				if typeof(req_t) in [TYPE_INT, TYPE_FLOAT] and int(req_t) > 0:
+					run_timeout_ms = clampi(int(req_t), 1, MAX_RUN_TIMEOUT_S) * 1000
+				var rr := await _run_sandbox_cmd(host, dirs, overlay, raw_argv, cmd_state, ctx, run_timeout_ms)
+				var hdr := "$ %s -> exit %d%s" % [" ".join(raw_argv), int(rr.exit_code), (" (" + str(rr.error) + ")") if not rr.ok else ""]
+				var body := str(rr.get("output", "")).strip_edges()
+				results.append({"call_id": cid, "name": name, "is_error": not rr.ok, "output": hdr + (("\n" + body) if not body.is_empty() else "")})
 		elif name == "write_file":
 			var path := str(args.get("path", ""))
 			var wr := _write_work_file(overlay.upper, path, str(args.get("content", "")))
@@ -1371,36 +1396,36 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if paths is String: paths = [paths]
 			if not paths is Array or paths.is_empty():
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "view_images requires a non-empty paths array."})
-				continue
-			var img_refs := []
-			var lines := PackedStringArray()
-			var any_err := false
-			for rel in paths:
-				var im := _load_image_from_overlay(dirs, overlay.upper, str(rel))
-				if im.ok:
-					var ref_root := str(im.root)
-					var ref_rel := str(im.rel)
-					var ref_abs := str(im.abs)
-					# Snapshot viewed /work pictures into chat/views/ so later edits or
-					# deletions never mutate what the model saw at this step.
-					if ref_root != str(dirs.chat_ref) and im.get("bytes") is PackedByteArray and not im.bytes.is_empty():
-						cmd_state.view_seq = int(cmd_state.get("view_seq", 0)) + 1
-						var ext := ref_rel.get_extension().to_lower()
-						var stem := Index.slugify(ref_rel.get_file().get_basename()).left(32)
-						var snap_name := "v_%d_%04d_%s.%s" % [Time.get_unix_time_from_system(), int(cmd_state.view_seq), stem, ext]
-						DirAccess.make_dir_recursive_absolute(dirs.chat_views)
-						var sw := BoxIO.write_regular_bytes(dirs.chat_views, snap_name, im.bytes)
-						if sw.ok:
-							ref_root = str(dirs.chat_views)
-							ref_rel = str(sw.rel)
-							ref_abs = str(sw.abs)
-					img_refs.append({"root": ref_root, "rel": ref_rel, "label": str(im.image.label)})
-					shown_for_user.append({"path": ref_abs, "label": str(im.image.label)})
-					lines.append("Loaded %s (%dx%d)." % [str(im.rel), int(im.width), int(im.height)])
-				else:
-					any_err = true
-					lines.append("Failed to load %s: %s" % [str(rel), str(im.error)])
-			results.append({"call_id": cid, "name": name, "is_error": any_err and img_refs.is_empty(), "output": "\n".join(lines), "image_refs": img_refs})
+			else:
+				var img_refs := []
+				var lines := PackedStringArray()
+				var any_err := false
+				for rel in paths:
+					var im := _load_image_from_overlay(dirs, overlay.upper, str(rel))
+					if im.ok:
+						var ref_root := str(im.root)
+						var ref_rel := str(im.rel)
+						var ref_abs := str(im.abs)
+						# Snapshot viewed /work pictures into chat/views/ so later edits or
+						# deletions never mutate what the model saw at this step.
+						if ref_root != str(dirs.chat_ref) and im.get("bytes") is PackedByteArray and not im.bytes.is_empty():
+							cmd_state.view_seq = int(cmd_state.get("view_seq", 0)) + 1
+							var ext := ref_rel.get_extension().to_lower()
+							var stem := Index.slugify(ref_rel.get_file().get_basename()).left(32)
+							var snap_name := "v_%d_%04d_%s.%s" % [Time.get_unix_time_from_system(), int(cmd_state.view_seq), stem, ext]
+							DirAccess.make_dir_recursive_absolute(dirs.chat_views)
+							var sw := BoxIO.write_regular_bytes(dirs.chat_views, snap_name, im.bytes)
+							if sw.ok:
+								ref_root = str(dirs.chat_views)
+								ref_rel = str(sw.rel)
+								ref_abs = str(sw.abs)
+						img_refs.append({"root": ref_root, "rel": ref_rel, "label": str(im.image.label)})
+						shown_for_user.append({"path": ref_abs, "label": str(im.image.label)})
+						lines.append("Loaded %s (%dx%d)." % [str(im.rel), int(im.width), int(im.height)])
+					else:
+						any_err = true
+						lines.append("Failed to load %s: %s" % [str(rel), str(im.error)])
+				results.append({"call_id": cid, "name": name, "is_error": any_err and img_refs.is_empty(), "output": "\n".join(lines), "image_refs": img_refs})
 		elif name == "ask_user":
 			var q := str(args.get("question", "")).strip_edges()
 			if q.is_empty():
@@ -1412,38 +1437,42 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if bool(args.get("_skip_verify", false)):
 				results.append({"call_id": cid, "name": name, "is_error": false, "output": "Handed result to user."})
 				finished = true; end_msg = str(args.get("summary", "")).strip_edges()
-				continue
-			if ctx.notify.is_valid(): ctx.notify.call("Importing and starting project in sandbox...")
-			var chk := await verify_project(host, project_dir, overlay, cancelled, {
-				"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
-				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
-				"import_errors": cmd_state.get_or_add("import_errors", [])
-			})
-			if chk.get("cancelled", false):
-				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Stopped by user during the import and start check."})
-				break
-			if chk.get("runtime_items") is Array and not chk.runtime_items.is_empty():
-				runtime_items.clear(); runtime_items.append_array(chk.runtime_items)
-			if not chk.ok:
-				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Cannot finish yet — Godot import/boot check failed:\n%s\nFix these errors and call finish again." % "\n".join(chk.errors)})
 			else:
-				var seen: Dictionary = cmd_state.get_or_add("finish_errors", {})
-				var unseen: Array = chk.startup_errors.filter(func(b): return not seen.has(b))
-				if not unseen.is_empty():
-					var listed := _list_errors(unseen)
-					for b in listed.shown: seen[b] = true
-					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Not finished yet — Godot printed these errors while importing or starting the game:\n%s\nFix them and call finish again. Any listed here that remain will not stop the next finish; the user will see them as a note." % listed.text})
-					continue
-				var startup_text: String = _list_errors(chk.startup_errors).text
-				var done := "Project imported and started cleanly. " if startup_text.is_empty() else "Project imported and started, with these errors noted for the user:\n%s\n" % startup_text
-				if not startup_text.is_empty():
-					cmd_state.finish_note = "Finished, but Godot still prints these errors while importing or starting the game:\n" + startup_text
-				results.append({"call_id": cid, "name": name, "is_error": false, "output": done + "Handed result to user." + ("" if str(chk.note).is_empty() else "\nNote: Godot also printed this while closing; it did not stop the finish:\n%s" % chk.note)})
-				finished = true; end_msg = str(args.get("summary", "")).strip_edges()
+				if ctx.notify.is_valid(): ctx.notify.call("Importing and starting project in sandbox...")
+				var chk := await verify_project(host, project_dir, overlay, cancelled, {
+					"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
+					"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
+					"import_errors": cmd_state.get_or_add("import_errors", [])
+				})
+				if chk.get("cancelled", false):
+					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Stopped by user during the import and start check."})
+					if on_live.is_valid(): on_live.call({"kind": "tool_exec_done", "id": cid, "name": name, "is_error": true})
+					break
+				if chk.get("runtime_items") is Array and not chk.runtime_items.is_empty():
+					runtime_items.clear(); runtime_items.append_array(chk.runtime_items)
+				if not chk.ok:
+					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Cannot finish yet — Godot import/boot check failed:\n%s\nFix these errors and call finish again." % "\n".join(chk.errors)})
+				else:
+					var seen: Dictionary = cmd_state.get_or_add("finish_errors", {})
+					var unseen: Array = chk.startup_errors.filter(func(b): return not seen.has(b))
+					if not unseen.is_empty():
+						var listed := _list_errors(unseen)
+						for b in listed.shown: seen[b] = true
+						results.append({"call_id": cid, "name": name, "is_error": true, "output": "Not finished yet — Godot printed these errors while importing or starting the game:\n%s\nFix them and call finish again. Any listed here that remain will not stop the next finish; the user will see them as a note." % listed.text})
+					else:
+						var startup_text: String = _list_errors(chk.startup_errors).text
+						var done := "Project imported and started cleanly. " if startup_text.is_empty() else "Project imported and started, with these errors noted for the user:\n%s\n" % startup_text
+						if not startup_text.is_empty():
+							cmd_state.finish_note = "Finished, but Godot still prints these errors while importing or starting the game:\n" + startup_text
+						results.append({"call_id": cid, "name": name, "is_error": false, "output": done + "Handed result to user." + ("" if str(chk.note).is_empty() else "\nNote: Godot also printed this while closing; it did not stop the finish:\n%s" % chk.note)})
+						finished = true; end_msg = str(args.get("summary", "")).strip_edges()
 		elif name == "_format_error":
 			results.append({"call_id": cid, "name": name, "is_error": true, "output": str(args.get("error", "Format error."))})
 		else:
 			results.append({"call_id": cid, "name": name, "is_error": true, "output": "Unknown tool '%s'. Available tools: run, write_file, view_images, ask_user, finish." % name})
+		if on_live.is_valid() and name != "_format_error" and results.size() > prev_res_count:
+			var last_r: Dictionary = results[-1]
+			on_live.call({"kind": "tool_exec_done", "id": cid, "name": name, "is_error": bool(last_r.get("is_error", false))})
 	if _is_cancelled(cancelled):
 		results.append_array(_missing_results(tool_calls, results, "Cancelled by user before execution."))
 		return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}

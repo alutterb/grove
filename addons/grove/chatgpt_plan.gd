@@ -115,7 +115,8 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		if P.safe(call_ctx.get("build_id")):headers.append("session-id: "+call_ctx.build_id)
 		var on_delta:Callable = call_ctx.get("on_delta",Callable())
 		var on_thinking:Callable = call_ctx.get("on_thinking",Callable())
-		reader=P.Completion.new(on_delta if on_delta.is_valid() else node.text_delta.emit, on_thinking if on_thinking.is_valid() else node.thinking_delta.emit)
+		var on_tool:Callable = call_ctx.get("on_tool",Callable())
+		reader=P.Completion.new(on_delta if on_delta.is_valid() else node.text_delta.emit, on_thinking if on_thinking.is_valid() else node.thinking_delta.emit, on_tool)
 	var http_handle:Dictionary = call_ctx.get("http_handle",{})
 	if not http_handle.is_empty() and _transport.get("_next_handle") != null:
 		_transport._next_handle = http_handle

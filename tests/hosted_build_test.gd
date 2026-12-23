@@ -23,10 +23,6 @@ func run():
 	await cancel_build("edits")
 	await cancel_build("between")
 	await build(false)
-	screen.file_menu.get_popup().id_pressed.emit(61)
-	await cancel_build("between")
-	await cancel_build("edits")
-	await build(true)
 	await cut_reply(0)
 	await cut_reply(1)
 	await cut_and_continue()
@@ -111,12 +107,11 @@ func build(fresh:bool):
 		if not peer: return
 		var query = sent.input[0].content
 		check(sent.model=="gpt-6.3-astra" and sent.reasoning.effort=="max","Astra at max effort")
-		check(query.ends_with(prompt) and ("Build the whole game" in query)==fresh,"Uncut request for this entry point")
-		check(("about 100 ops each" in query)==fresh,"Ask only a new game for replies of about 100 ops")
+		check(query.ends_with(prompt),"Uncut request for this entry point")
 		if i==TURNS-1:
 			check(continuation in query and "Relic 0" in query and "Relic 2050" in query,"Keep both ends of the index and continuation note")
 		if i==TURNS-2:
-			await large_reply(peer,fresh)
+			await large_reply(peer,true)
 		else:
 			peer.put_data((HEADER+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 			var doc = {"ops":[{"op":"project","value":{"title":"Island %d"%i}}]}
@@ -126,13 +121,12 @@ func build(fresh:bool):
 				chunk(peer,'data: {"type":"response.web_search_call.in_progress","item_id":"ws1"}\n\n'.to_utf8_buffer())
 				await displayed("Thinking\nPlanning the island.\nTool · web search","Thinking and tool activity")
 				await pane()
-				if fresh:
-					var silence = 152000 if "--large" in OS.get_cmdline_user_args() else 1100
-					var until = Time.get_ticks_msec()+silence
-					while screen.busy and Time.get_ticks_msec()<until:
-						OS.delay_msec(25)
-						await process_frame
-					if not check(screen.busy,"Keep the connection open without keepalives"): return
+				var silence = 152000 if "--large" in OS.get_cmdline_user_args() else 1100
+				var until = Time.get_ticks_msec()+silence
+				while screen.busy and Time.get_ticks_msec()<until:
+					OS.delay_msec(25)
+					await process_frame
+				if not check(screen.busy,"Keep the connection open without keepalives"): return
 			if i<TURNS-1: doc.next = "Continue."
 			send(peer,JSON.stringify(doc))
 		for frame in 600:
@@ -182,7 +176,6 @@ func cut_reply(after:int):
 	screen._submit()
 	var peer = await connection(true)
 	if not peer: return
-	check("Build the whole game" in sent.input[0].content,"Draft a new game")
 	if after:
 		peer.put_data((HEADER+"Transfer-Encoding: chunked\r\n\r\n").to_ascii_buffer())
 		send(peer,JSON.stringify({"ops":Island.GAME.ops,"next":"Build the next floor."}))

@@ -1,8 +1,7 @@
 @tool
 extends "res://addons/grove/brief.gd"
-## A prompt the general model builds with Grove's own records, over as many
-## replies as it needs: a whole new game or a larger edit to the current one.
-## Each reply sees the project with the changes so far.
+## Multi-reply general-model edits to the current Grove world (and resumption
+## of saved drafts on disk). Each reply sees the project with the changes so far.
 const Settings = preload("res://runtime/settings.gd")
 const Eyes = preload("res://addons/grove/model_eyes.gd")
 const Lookup = preload("res://addons/grove/world_lookup.gd")
@@ -27,18 +26,6 @@ var base_revision = ""
 var draft_id = Crypto.new().generate_random_bytes(16).hex_encode()
 var revising = false
 var owed = []
-
-# Project -> Draft game from prompt...: a new game that replaces the current one.
-static func prepare(text:String,model,model_id:String,notify:=Callable(),cancelled:=Callable(),live_preview:=Callable(),save_path:String="",revision:String="") -> Dictionary:
-	var work = new()
-	work._start(Store.blank(),{})
-	work.fresh = true
-	work.draft_path = save_path
-	work.base_revision = revision
-	var replies = await work._replies(text,model,model_id,GAME+CONTINUE,{},notify,cancelled,live_preview)
-	if replies is String: return {"error":replies}
-	if not work.operations: return {"plan":{"ops":[]},"notes":work._notes(),"visual_review":work.visual_review}
-	return work._game(replies)
 
 # The prompt box: the general model adds to the current game. A short edit
 # takes one reply; a larger request continues over more.

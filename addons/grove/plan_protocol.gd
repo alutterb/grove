@@ -400,6 +400,7 @@ class Completion:
 	var _rejected=false
 	var _on_delta:Callable
 	var _on_thinking:Callable
+	var _on_tool:Callable
 	var _saw_thinking=false
 	var _commentary_id=""
 	var _commentary_ids={}
@@ -410,10 +411,12 @@ class Completion:
 	var _completed_output=[]
 	var _usage={}
 	var _last_tool_id=""
+	var _tool_by_id={}
 
-	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable()):
+	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable(),on_tool:Callable=Callable()):
 		_on_delta=on_delta
 		_on_thinking=on_thinking
+		_on_tool=on_tool
 
 	func line(value:String):
 		if _rejected or _ended:return
@@ -492,13 +495,38 @@ class Completion:
 					if item_id: _msg_by_id[item_id]=rec
 				if item.type.ends_with("_call"):
 					tool=item.get("name",item.type.trim_suffix("_call"))
+					if item.type=="function_call":
+						var fcid:=str(item.get("call_id",item_id))
+						var fnm:=str(item.get("name",""))
+						if item_id: _tool_by_id[item_id]={"id":fcid,"name":fnm}
+						if _on_tool.is_valid():
+							var tev:={"phase":"start","id":fcid,"name":fnm}
+							if item.get("arguments") is String and not str(item.arguments).is_empty():
+								tev.arguments=str(item.arguments)
+							elif item.get("arguments") is Dictionary and not item.arguments.is_empty():
+								tev.arguments=item.arguments
+							_on_tool.call(tev)
 			"response.output_item.done":
 				if _done:return false
 				var done_item=data.get("item")
 				if done_item is Dictionary and done_item.get("type") is String and _is_finished_item(done_item):
 					_done_items.append(done_item.duplicate(true))
-			"response.function_call_arguments.delta","response.function_call_arguments.done":
+					if _on_tool.is_valid() and done_item.type=="function_call":
+						var did:=str(done_item.get("call_id",done_item.get("id","")))
+						var dnm:=str(done_item.get("name",""))
+						var dargs=done_item.get("arguments","")
+						_on_tool.call({"phase":"done","id":did,"name":dnm,"arguments":dargs})
+			"response.function_call_arguments.delta":
 				if _done:return false
+				if _on_tool.is_valid() and data.get("delta") is String and not str(data.delta).is_empty():
+					var info:Dictionary=_tool_by_id.get(item_id,{})
+					_on_tool.call({"phase":"delta","id":str(info.get("id",item_id)),"name":str(info.get("name","")),"delta":str(data.delta)})
+			"response.function_call_arguments.done":
+				if _done:return false
+				if _on_tool.is_valid():
+					var info:Dictionary=_tool_by_id.get(item_id,{})
+					var final_args=data.get("arguments","")
+					_on_tool.call({"phase":"done","id":str(info.get("id",item_id)),"name":str(info.get("name","")),"arguments":final_args if final_args is String or final_args is Dictionary else ""})
 			"response.web_search_call.in_progress","response.web_search_call.searching":tool="web_search"
 			"response.file_search_call.in_progress","response.file_search_call.searching":tool="file_search"
 			"response.code_interpreter_call.in_progress","response.code_interpreter_call.interpreting":tool="code_interpreter"
@@ -581,7 +609,7 @@ class Completion:
 				_done=true
 		# A tool can send both an output item and progress events for the same call.
 		# Show its name once. Arguments and results never enter the proposal.
-		if tool is String and tool and _on_thinking.is_valid() and (not item_id or item_id!=_last_tool_id):
+		if tool is String and tool and not _on_tool.is_valid() and _on_thinking.is_valid() and (not item_id or item_id!=_last_tool_id):
 			_last_tool_id=item_id
 			_on_thinking.call("\nTool · "+tool.left(80).replace("_"," ")+"\n")
 		return true

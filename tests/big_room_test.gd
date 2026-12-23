@@ -280,7 +280,6 @@ func test_saved_draft_and_changed_world():
 	root.add_child(screen)
 	await process_frame
 	screen._set_ai("gguf", "local.gguf")
-	screen._file_command(61)
 	screen.input.text = "Build a two-reply mystery."
 	# Reply 1 succeeds with next; Reply 2 drops connection (provider error)!
 	var r1 = {"next":"Add the detective.","ops":[
@@ -345,11 +344,6 @@ func test_saved_draft_and_changed_world():
 	check(s2.pending.has("world") and "earlier saved draft" in str(s2.pending.warnings).to_lower(), "A request that cannot be saved says so")
 	s2._accept()
 	check(s2.db.world.zones.dock.name == "New Dock" and FileAccess.get_file_as_string(DraftStore.path_for(path)) == saved_bytes, "Unrelated proposals leave the saved draft untouched")
-	var sent = transport.calls.size()
-	s2._input_mode = "game"
-	await s2._design("Build another game.")
-	check(transport.calls.size() == sent and "SAVED DRAFT" in s2.heading.text, "A new game waits until the saved draft is continued or discarded")
-	s2._input_mode = ""
 	s2._review_saved_draft()
 	check(s2.pending.has("world") and "changed since this draft was saved" in str(s2.pending.warnings).to_lower(),
 		"Reviewing changed-world draft keeps warning visible before Apply")
@@ -368,6 +362,22 @@ func test_saved_draft_and_changed_world():
 	check(not snap_has_draft, "Backup snapshot omits .grove-draft.json")
 	s2._discard()
 	check(not DraftStore.exists(path) and s2.db.world.title == "Harbor Mystery", "Discarding removes stale draft and preserves newer work")
+	# Old saved whole-game drafts (kind=new) already on disk are NEVER deleted on reopen and remain reviewable.
+	var old_new_draft = {"id":"legacy-new","kind":"new","base_revision":"0".repeat(64),"prompt":"Old game prompt.","active":{},
+		"draft":base.merged({"title":"Legacy Saved Draft"}, true),"operations":[{"op":"project","value":{"title":"Legacy Saved Draft"}}],
+		"note":"Finish roof.","replies":1,"repairs":[],"missing":[],"logbook":[],"lookup_reads":[]}
+	check(DraftStore.save(path, old_new_draft) == "", "Write legacy kind=new saved draft on disk")
+	var s3 = Studio.new()
+	s3.db = Store.new(path)
+	root.add_child(s3)
+	await process_frame
+	check(DraftStore.exists(path) and "SAVED DRAFT" in s3.heading.text and "Legacy Saved Draft" in s3.info.get_parsed_text(),
+		"Old saved kind=new draft on disk is preserved and surfaced on reopen")
+	s3._review_saved_draft()
+	check(s3.pending.has("world") and s3.pending.world.title == "Legacy Saved Draft", "Old saved kind=new draft can still be reviewed")
+	s3._discard()
+	s3.free()
+	await process_frame
 	transport.play([{"read":"zones.dock"}, {}])
 	await s2._model_preview({"text":"Check the dock name."})
 	check(not DraftStore.exists(path) and "MODEL FINISHED" in s2.heading.text, "A finished request without edits leaves no draft")

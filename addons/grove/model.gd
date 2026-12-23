@@ -464,13 +464,15 @@ class LocalReply:
 	var _bridge:bool
 	var _on_delta:Callable
 	var _on_thinking:Callable
+	var _on_tool:Callable
 	var _parts := PackedStringArray()
 	var _result := {}
 
-	func _init(bridge:bool,on_delta:Callable,on_thinking:Callable=Callable()):
+	func _init(bridge:bool,on_delta:Callable,on_thinking:Callable=Callable(),on_tool:Callable=Callable()):
 		_bridge = bridge
 		_on_delta = on_delta
 		_on_thinking = on_thinking
+		_on_tool = on_tool
 
 	func line(value:String):
 		if value.strip_edges().is_empty() or _result.has("error"): return
@@ -500,6 +502,9 @@ class LocalReply:
 				return
 			if row.get("thinking") is String:
 				if row.thinking and _on_thinking.is_valid(): _on_thinking.call(row.thinking)
+				return
+			if row.get("tool") is Dictionary:
+				if _on_tool.is_valid(): _on_tool.call(row.tool)
 				return
 			delta = row.get("delta")
 		else:
@@ -533,7 +538,8 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var failure = {"error":"Check the local Grove bridge on port 4389." if url.begins_with(BRIDGE) else "Check that Ollama is running locally on port 11434."}
 	var on_delta:Callable = call_ctx.get("on_delta",Callable())
 	var on_thinking:Callable = call_ctx.get("on_thinking",Callable())
-	var reader = LocalReply.new(url.begins_with(BRIDGE),on_delta if on_delta.is_valid() else text_delta.emit,on_thinking if on_thinking.is_valid() else thinking_delta.emit) if body.get("stream",false) else null
+	var on_tool:Callable = call_ctx.get("on_tool",Callable())
+	var reader = LocalReply.new(url.begins_with(BRIDGE),on_delta if on_delta.is_valid() else text_delta.emit,on_thinking if on_thinking.is_valid() else thinking_delta.emit,on_tool) if body.get("stream",false) else null
 	var payload = "" if body.is_empty() else ModelHTTP.json_body(body)
 	var inference = url.ends_with("/api/chat") or url.ends_with("/plan")
 	var timeout = 0 if inference else 6

@@ -481,7 +481,7 @@ function promptCacheKey(model, system, messages) {
   return `grove-${h}`
 }
 
-async function streamCompletion({ model, messages, tools, signal, effort, meta, onTextChunk, onThinking, system }) {
+async function streamCompletion({ model, messages, tools, signal, effort, meta, onTextChunk, onThinking, onTool, system }) {
   const key = apiKey()
   if (!key) throw Error(KEY_HELP)
 
@@ -613,13 +613,20 @@ async function streamCompletion({ model, messages, tools, signal, effort, meta, 
     }
     const delta = choice.delta
     if (!delta || typeof delta !== 'object') return
-    if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
+    const hasReasoningContent = typeof delta.reasoning_content === 'string' && delta.reasoning_content
+    if (hasReasoningContent) {
       reasoningContent += delta.reasoning_content
       onThinking?.(delta.reasoning_content)
     }
     if (Array.isArray(delta.reasoning_details)) {
       for (const rd of delta.reasoning_details) {
-        if (rd && typeof rd === 'object') reasoningDetails.push(rd)
+        if (rd && typeof rd === 'object') {
+          reasoningDetails.push(rd)
+          if (!hasReasoningContent) {
+            const readable = typeof rd.summary === 'string' ? rd.summary : (typeof rd.text === 'string' ? rd.text : '')
+            if (readable) onThinking?.(readable)
+          }
+        }
       }
     }
     if (typeof delta.thought_signature === 'string' && delta.thought_signature) {
@@ -644,14 +651,23 @@ async function streamCompletion({ model, messages, tools, signal, effort, meta, 
           cur = { id: '', name: '', arguments: '', thought_signature: '', extra_content: null }
           toolAcc.set(idx, cur)
         }
+        const argDelta = typeof dtc.function?.arguments === 'string' ? dtc.function.arguments : ''
         if (typeof dtc.id === 'string' && dtc.id) cur.id = dtc.id
         if (typeof dtc.function?.name === 'string' && dtc.function.name) cur.name += dtc.function.name
-        if (typeof dtc.function?.arguments === 'string') cur.arguments += dtc.function.arguments
+        if (argDelta) cur.arguments += argDelta
         if (typeof dtc.thought_signature === 'string' && dtc.thought_signature) cur.thought_signature = dtc.thought_signature
         if (dtc.extra_content && typeof dtc.extra_content === 'object') cur.extra_content = dtc.extra_content
         if (cur.name && !announcedTools.has(idx)) {
           announcedTools.add(idx)
-          onThinking?.('\nTool · ' + cur.name.replaceAll('_', ' ') + '\n')
+          const tid = cur.id || `vcall_${idx + 1}`
+          if (onTool) {
+            onTool({ phase: 'start', id: tid, name: cur.name })
+            if (cur.arguments) onTool({ phase: 'delta', id: tid, name: cur.name, delta: cur.arguments })
+          } else {
+            onThinking?.('\nTool · ' + cur.name.replaceAll('_', ' ') + '\n')
+          }
+        } else if (announcedTools.has(idx) && argDelta && onTool) {
+          onTool({ phase: 'delta', id: cur.id || `vcall_${idx + 1}`, name: cur.name, delta: argDelta })
         }
       }
     }
@@ -704,7 +720,13 @@ async function streamCompletion({ model, messages, tools, signal, effort, meta, 
   if (!sawDone && !finishReason) {
     throw Object.assign(Error('Venice left the reply incomplete.'), { retryable: true, turn: buildTurn(true) })
   }
-  return buildTurn(false)
+  const finalTurn = buildTurn(false)
+  if (onTool) {
+    for (const tc of finalTurn.tool_calls) {
+      onTool({ phase: 'done', id: tc.id, name: tc.name, arguments: tc.arguments })
+    }
+  }
+  return finalTurn
 }
 
 export async function plan(model, prompt, signal, system, onTextChunk, onThinking, effort, images = []) {
@@ -722,10 +744,10 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
   }
 }
 
-export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort) {
+export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort, onTool) {
   const meta = await getModelMeta(model, signal)
   const messages = veniceMessages(turns, system, model, meta)
-  return await streamCompletion({ model, messages, tools, signal, effort, meta, onTextChunk, onThinking, system })
+  return await streamCompletion({ model, messages, tools, signal, effort, meta, onTextChunk, onThinking, onTool, system })
 }
 
 export function problem(error) {
