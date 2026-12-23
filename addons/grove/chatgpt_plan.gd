@@ -6,7 +6,8 @@ const P=preload("res://addons/grove/plan_protocol.gd")
 const Store=preload("res://addons/grove/workspace.gd")
 const Feedback=preload("res://addons/grove/model_feedback.gd")
 const REG="user://grove_registration.cfg"
-var _transport=preload("res://addons/grove/model_http.gd").new()
+const ModelHTTP=preload("res://addons/grove/model_http.gd")
+var _transport=ModelHTTP.new()
 var enabled=false
 var selected=""
 var catalog=[]
@@ -79,15 +80,24 @@ static func problem(status:int)->Dictionary:
 		403:msg="This workspace or plan does not allow this request. Review plan access in AI setup."
 		429:msg="Usage limit reached. Open Manage usage to review your ChatGPT limits."
 		400,404:msg="ChatGPT rejected this request. Recheck the selected model and permissions."
+		408,409:msg="OpenAI reported a temporary request conflict or timeout. Your project is unchanged."
 		500,502,503,504:msg="OpenAI is temporarily unavailable. Your project is unchanged."
 	var full=msg+(" (HTTP %d)"%status if status else "")
-	if status>=500 and status<600:return Store.retry_issue(full,{"http_status":status})
+	if status in [408,409] or (status>=500 and status<600):return Store.retry_issue(full,{"http_status":status})
 	return {"error":full,"http_status":status}
 
 static func _rate_limit(body:String="")->Dictionary:
 	var used_up=RegEx.create_from_string("(?i)insufficient_quota|usage_not_included|usage[ _]limit|plan[ _]limit|per[ _-]?day|daily")
 	if used_up.search(body):return problem(429)
 	return Store.retry_issue("ChatGPT rate limit reached. (HTTP 429)",{"http_status":429})
+
+static func _is_length_error(code:String,body:String)->bool:
+	return RegEx.create_from_string("(?i)context[_ ]length[_ ]exceeded|maximum context length|too many tokens|prompt is too long|input is too long|exceeds.*context|token limit").search(code+" "+body)!=null
+
+static func _is_policy_refusal(code:String,text:String)->bool:
+	if code.to_lower() in ["invalid_prompt","content_policy_violation","policy_violation","safety_violation","moderation_blocked","content_filter"]:
+		return true
+	return RegEx.create_from_string("(?i)usage policy|content policy|safety policy|safety filter|policy violation|flagged as potentially violating|violating our.*policy|content_policy|safety_block").search(text)!=null
 
 func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var call_ctx := _next_call
@@ -119,18 +129,32 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 		if reader and status in [0,200] and reply[0]==HTTPRequest.RESULT_CONNECTION_ERROR:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
-			return Store.retry_issue(msg,{"partial":ended.partial})
+			var drop_extra={"partial":ended.partial}
+			for k in ["messages","provider","raw_items","tool_calls","incomplete"]:
+				if ended.has(k): drop_extra[k]=ended[k]
+			return Store.retry_issue(msg,drop_extra)
 		if status==429 or Feedback.is_transient_error(status,reply[0]):
 			return Store.retry_issue(msg,{"http_status":status})
 		return {"error":msg,"http_status":status}
 	if reply[1]!=200:
 		var body=reply[3].get_string_from_utf8()
-		var details=P.parse(body).get("error",{})
+		var parsed=P.parse(body)
+		var details=parsed.get("error",{})
 		var code=details.code.left(100) if details is Dictionary and details.get("code") is String and P.safe(details.code) else ""
+		var detail_msg=""
+		if details is Dictionary and details.get("message") is String: detail_msg=details.message.strip_edges().left(1000)
+		elif parsed.get("detail") is String: detail_msg=parsed.detail.strip_edges().left(1000)
 		var issue=_rate_limit(body) if reply[1]==429 else problem(reply[1])
+		if _is_policy_refusal(code,detail_msg if detail_msg else body):
+			var raw_msg=detail_msg if not detail_msg.is_empty() else str(issue.error)
+			issue={"error":raw_msg,"http_status":reply[1],"refused":true,"policy_refusal":true}
+		elif reply[1]==401 and (code=="hardened_oauth_rule_missing" or "not authorized for the requested operation" in body.to_lower()):
+			issue={"error":"This ChatGPT plan sign-in is not authorized for that operation. Your sign-in is still active. (HTTP 401)","http_status":401,"operation_unauthorized":true}
 		for h in reply[2]:
 			if h.to_lower().begins_with("x-request-id:"):issue.request_id=h.substr(13).strip_edges().left(100)
 		if code:issue.code=code
+		if detail_msg:issue.detail=detail_msg
+		if not issue.get("policy_refusal",false) and _is_length_error(code,detail_msg if detail_msg else body):issue.context_too_long=true
 		return issue
 	if url==P.REVOKE:return {"revoked":true}
 	if reader:return reader.finish()
@@ -230,9 +254,9 @@ func _tokens(doc:Dictionary,validate_only=false)->bool:
 	_until=int(Time.get_unix_time_from_system())+int(lifetime)
 	return true
 
-func _renew(node,call_ctx:Dictionary={})->Dictionary:
+func _renew(node,call_ctx:Dictionary={},force:bool=false)->Dictionary:
 	if not allowed():return problem(403)
-	if _until>int(Time.get_unix_time_from_system())+30:return {}
+	if not force and _until>int(Time.get_unix_time_from_system())+30:return {}
 	if not _refresh:return problem(401)
 	_renew_waiters.append(call_ctx)
 	if _renewing:
@@ -303,8 +327,43 @@ func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary
 		return {"error":"Cancelled."}
 	if not result.has("error"):
 		var body=P.request(selected,system,query,effort,images)
+		var payload=ModelHTTP.json_body(body)
 		_next_call = call_ctx
-		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+		result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+		if result.get("http_status")==401 and not result.get("operation_unauthorized",false) and not _refresh.is_empty() and not Feedback._cancelled(node,call_ctx):
+			var renewed=await _renew(node,call_ctx,true)
+			if not renewed.has("error") and not Feedback._cancelled(node,call_ctx):
+				_next_call = call_ctx
+				result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+	_active_asks = maxi(0, _active_asks - 1)
+	return result
+
+func ask_tools(node,system:String,turns:Array,tools:Array,effort:="")->Dictionary:
+	var call_ctx := _next_call
+	_next_call = {}
+	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}
+	if _account_busy:return {"error":"Wait for the active account operation."}
+	if not selected or not catalog.any(func(r):return r.slug==selected):return {"error":"Choose an available ChatGPT model in AI setup."}
+	_active_asks += 1
+	var result=await _renew(node,call_ctx)
+	if Feedback._cancelled(node,call_ctx):
+		_active_asks = maxi(0, _active_asks - 1)
+		return {"error":"Cancelled."}
+	if not result.has("error"):
+		var body=P.request_tools(selected,system,turns,tools,effort)
+		var payload=ModelHTTP.json_body(body)
+		_next_call = call_ctx
+		result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+		if result.get("http_status")==401 and not result.get("operation_unauthorized",false) and not _refresh.is_empty() and not Feedback._cancelled(node,call_ctx):
+			var renewed=await _renew(node,call_ctx,true)
+			if not renewed.has("error") and not Feedback._cancelled(node,call_ctx):
+				_next_call = call_ctx
+				result=await _send(node,P.RESOURCE+"/responses",payload,_access)
+		if not result.has("error"):
+			for row in catalog:
+				if row is Dictionary and row.get("slug")==selected and int(row.get("context_limit",0))>0:
+					result.context_limit=int(row.context_limit)
+					break
 	_active_asks = maxi(0, _active_asks - 1)
 	return result
 
@@ -314,7 +373,7 @@ func probe(node,slug:String)->Dictionary:
 	var reply=await _renew(node)
 	if not reply.has("error"):
 		var body=P.request(slug,"Reply in plain JSON only.",'Return exactly {"ready":true}')
-		reply=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+		reply=await _send(node,P.RESOURCE+"/responses",ModelHTTP.json_body(body),_access)
 	_working=false
 	if reply.has("error"):return reply
 	if P.parse(reply.get("raw",""))!={"ready":true}:return {"error":"The model responded, but the test expected a JSON object. Try another model."}

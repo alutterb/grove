@@ -58,6 +58,8 @@ const AtelierBoard=preload("res://addons/grove/atelier_board.gd")
 var atelier_board
 const ContinuityBoard=preload("res://addons/grove/continuity_board.gd")
 var continuity_board
+const FreeBoard=preload("res://addons/grove/free_board.gd")
+var free_board
 const ComponentBoard=preload("res://addons/grove/component_board.gd")
 var component_board
 const TravelBoard=preload("res://addons/grove/travel_board.gd")
@@ -260,6 +262,7 @@ func _ready():
 	var m = file_menu.get_popup()
 	m.add_item("New empty scene",0)
 	m.add_item("Draft game from prompt...",61)
+	m.add_item("Free-made game...",63)
 	m.add_item("Open sample (Last Relay)",1)
 	m.add_item("Import JSON...",2)
 	m.add_item("Export JSON...",3)
@@ -405,6 +408,7 @@ func _ready():
 	_label(footer,"",SOFT,12,true,note)
 	resized.connect(_layout)
 	model.visual_review = ModelEyes.load_enabled(model.eyes_prefs_path)
+	model.internet_access = FreeBoard.Sandbox.load_internet_enabled(model.internet_prefs_path)
 	welcome.install(self)
 	_ai_changed()
 	var meta=PageLens.probe(db.path)
@@ -1178,7 +1182,7 @@ func _waiting():
 			_notify(retry_notice,AMBER)
 			return
 		var elapsed=floori((Time.get_ticks_msec()-request_started)/1000.0)
-		var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+		var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
 		_notify("Waiting for "+names.get(_configured_provider(),"local model")+" · %d s"%elapsed+draft_progress,AMBER)
 		return
 	if jobs.has_active():
@@ -1187,7 +1191,7 @@ func _waiting():
 		if not wj.is_empty():
 			var started := mini(request_started, int(wj.started_msec)) if request_started > 0 else int(wj.started_msec)
 			var elapsed := maxi(0, floori((Time.get_ticks_msec() - started) / 1000.0))
-			var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini"}
+			var names = {"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
 			var count := jobs.active_count()
 			var prefix:String = "Waiting for "+str(names.get(_configured_provider(),"local model"))
 			if count > 1: prefix = "%d jobs active · %s" % [count, wj.label]
@@ -2449,16 +2453,18 @@ func _cloud():
 
 func _configured_provider()->String:
 	if _cloud(): return "chatgpt"
-	if ai_backend in ["ollama","gguf","local","claude","gemini"]: return ai_backend
+	if ai_backend in ["ollama","gguf","local","claude","gemini","venice"]: return ai_backend
 	return ""
 
-func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true):
+func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known:bool=false,vision_supported:bool=true,context_limit:int=0,pricing:Dictionary={}):
 	ai_backend = backend
 	ai_model = chosen_model
-	model.api_provider = backend if backend in ["claude","gemini"] else ""
+	model.api_provider = backend if backend in ["claude","gemini","venice"] else ""
 	model.effort = effort
 	model.vision_known = vision_known
 	model.vision_supported = vision_supported
+	model.context_limit = context_limit
+	model.pricing = pricing.duplicate(true)
 	model._ollama_vision_cache.clear()
 	_input_mode = ""
 	_ai_changed()
@@ -2483,6 +2489,8 @@ func _ai_changed():
 		ai_label.text = "Claude · "+ai_model
 	elif active == "gemini":
 		ai_label.text = "Gemini · "+ai_model
+	elif active == "venice":
+		ai_label.text = "Venice · "+ai_model
 	else:
 		ai_label.text = "No AI · offline commands" if no_provider_mode == NoProviderMode.OFFLINE_FALLBACK else "No AI connected"
 	manage_usage.visible = active == "chatgpt"
@@ -2490,13 +2498,15 @@ func _ai_changed():
 	_controls()
 	if focused: focused._details()
 	if component_board: component_board._mode()
+	if free_board and free_board.has_method("_refresh_ai_header"): free_board._refresh_ai_header()
 
 func _file_command(i):
-	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
+	if not pending.is_empty() or busy or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board: return
 	if _input_mode=="game" and i!=61: _reset_input_mode()
 	match i:
 		0: _preview(Store.blank(),{},[],true)
 		61: _draft_game()
+		63: _free_make()
 		1: _load_file("res://examples/last_relay.json")
 		2,3,10:
 			if i == 2 and _guard_waiting_jobs("opening another project"): return
@@ -2786,7 +2796,7 @@ func _short_value(value:Variant)->String:
 	return JSON.stringify(value)
 
 func _performance(ref:Dictionary):
-	if busy or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or request_context:return
+	if busy or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board or request_context:return
 	if ref.has("error"):
 		_failure(ref.error)
 		return
@@ -2803,6 +2813,14 @@ func _performance(ref:Dictionary):
 	add_child(performance)
 	performance.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	performance.open(self,_world(),rows,start)
+
+func _free_make(dir_path:String=""):
+	if busy or free_board: return
+	preview_voice.stop_line()
+	free_board = FreeBoard.new()
+	add_child(free_board)
+	free_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	free_board.open(self, dir_path)
 
 func _compare(options:Dictionary):
 	if lineup or busy or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return

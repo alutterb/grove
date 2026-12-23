@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { serve } from './bridge.mjs'
 import { loadGGUFs } from './gguf.mjs'
+import * as venice from './venice.mjs'
 
 test('loopback bridge rejects browser and unknown requests, allows large prompts, passes real context errors, and keeps system separate', async t => {
   let calls = []
@@ -267,4 +269,400 @@ test('closing the editor request cancels a silent hosted plan', {timeout:5000}, 
   controller.abort()
   await assert.rejects(request,{name:'AbortError'})
   await stopped.promise
+})
+
+test('hosted bridge streams native tool turns and preserves finished turn on cut', {timeout:5000}, async t => {
+  const seen = []
+  const claude = {
+    async chat(model, turns, tools, _signal, system, onText, onThinking, effort) {
+      seen.push({ model, turns, tools, system, effort })
+      onThinking?.('Planning tool call')
+      onText?.('Working on it.')
+      if (turns[0].text === 'cut') {
+        const partial = { provider: 'claude', raw_items: [{ type: 'thinking', thinking: 'ok', signature: 'sig_cut' }], messages: ['Working on it.'], tool_calls: [], incomplete: true }
+        throw Object.assign(Error('Claude left the reply incomplete.'), { retryable: true, turn: partial })
+      }
+      return {
+        provider: 'claude',
+        raw_items: [
+          { type: 'thinking', thinking: 'ok', signature: 'sig_1' },
+          { type: 'tool_use', id: 'tu_1', name: 'run', input: { argv: ['echo', 'hi'] } }
+        ],
+        messages: ['Working on it.'],
+        tool_calls: [{ id: 'tu_1', name: 'run', arguments: { argv: ['echo', 'hi'] } }],
+        incomplete: false
+      }
+    },
+    problem: e => e.message
+  }
+  const server = serve([], { claude })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + server.address().port
+  const headers = { 'x-grove-client': 'editor', 'content-type': 'application/json' }
+  const tools = [{ name: 'run', description: 'Run command', parameters: { type: 'object', properties: {} } }]
+  const okRes = await fetch(base + '/api/claude/plan', {
+    method: 'POST', headers,
+    body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Build.', turns: [{ role: 'user', text: 'go' }], tools, effort: 'high', stream: true })
+  })
+  assert.equal(okRes.status, 200)
+  const okRows = (await okRes.text()).trim().split('\n').map(l => JSON.parse(l))
+  assert.deepEqual(okRows[0], { thinking: 'Planning tool call' })
+  assert.deepEqual(okRows[1], { delta: 'Working on it.' })
+  assert.equal(okRows[2].turn.raw_items[0].signature, 'sig_1')
+  assert.equal(okRows[2].turn.tool_calls[0].id, 'tu_1')
+  assert.equal(seen[0].effort, 'high')
+  const cutRes = await fetch(base + '/api/claude/plan', {
+    method: 'POST', headers,
+    body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Build.', turns: [{ role: 'user', text: 'cut' }], tools, stream: true })
+  })
+  assert.equal(cutRes.status, 200)
+  const cutRows = (await cutRes.text()).trim().split('\n').map(l => JSON.parse(l))
+  assert.equal(cutRows.at(-1).retryable, true)
+  assert.equal(cutRows.at(-1).turn.raw_items[0].signature, 'sig_cut')
+})
+
+test('hosted bridge serves /compact and tags http_status + context_too_long on 400 errors', {timeout:5000}, async t => {
+  const claude = {
+    async compact(model, turns) {
+      return { provider: 'claude', raw_items: [{ type: 'compaction', content: 'S', signature: 'sig_b' }], summary: 'S', count: turns.length, model }
+    },
+    async chat() {
+      throw Object.assign(Error('prompt is too long: 210000 tokens > 200000 maximum'), { status: 400 })
+    },
+    problem: e => e.message
+  }
+  const gemini = {
+    async chat() { throw Object.assign(Error('Invalid image payload'), { status: 400 }) },
+    problem: e => e.message
+  }
+  const server = serve([], { claude, gemini })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + server.address().port
+  const headers = { 'x-grove-client': 'editor', 'content-type': 'application/json' }
+  const cOk = await fetch(base + '/api/claude/compact', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }] })
+  })
+  assert.equal(cOk.status, 200)
+  const cJson = await cOk.json()
+  assert.equal(cJson.ok, true)
+  assert.equal(cJson.raw_items[0].signature, 'sig_b')
+  const gUnsup = await fetch(base + '/api/gemini/compact', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'gemini-helium', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }] })
+  })
+  assert.equal(gUnsup.status, 404)
+  assert.equal((await gUnsup.json()).unsupported, true)
+  const tooLong = await fetch(base + '/api/claude/plan', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }], tools: [] })
+  })
+  const tlJson = await tooLong.json()
+  assert.equal(tlJson.http_status, 400)
+  assert.equal(tlJson.context_too_long, true)
+  const bad400 = await fetch(base + '/api/gemini/plan', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'gemini-helium', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }], tools: [] })
+  })
+  const bJson = await bad400.json()
+  assert.equal(bJson.http_status, 400)
+  assert.equal(Boolean(bJson.context_too_long), false)
+
+  const polClaude = {
+    async chat() { throw Object.assign(Error('Output blocked by content filtering policy.'), { status: 400 }) },
+    problem: () => 'reworded should not be used'
+  }
+  const polSrv = serve([], { claude: polClaude })
+  polSrv.listen(0, '127.0.0.1')
+  await once(polSrv, 'listening')
+  t.after(() => { polSrv.close(); polSrv.closeAllConnections() })
+  const polRes = await fetch('http://127.0.0.1:' + polSrv.address().port + '/api/claude/plan', {
+    method: 'POST', headers, body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text: 'Hi' }], tools: [] })
+  })
+  const polJson = await polRes.json()
+  assert.equal(polJson.error, 'Output blocked by content filtering policy.')
+  assert.equal(polJson.refused, true)
+  assert.equal(polJson.policy_refusal, true)
+  assert.equal(Boolean(polJson.retryable), false)
+})
+
+test('Venice provider: catalog pricing, no Venice system prompt, streaming reasoning/tools/cost, 10-image cap, cross-provider turns, and refusal/error rules', {timeout:10000}, async t => {
+  const prevBase = process.env.VENICE_API_BASE
+  const prevKey = process.env.VENICE_API_KEY
+  const seen = []
+  let rateStatus = 200
+  let nextMode = 'tool'
+  const mockVenice = createServer(async (req, res) => {
+    if (req.method === 'GET' && req.url === '/api/v1/models?type=text') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({
+        data: [
+          {
+            id: 'no-tools-model',
+            model_spec: { name: 'No Tools', pricing: { input: { usd: 0.1 }, output: { usd: 0.2 } }, capabilities: { supportsFunctionCalling: false } }
+          },
+          {
+            id: 'offline-model',
+            model_spec: { name: 'Offline', offline: true, pricing: { input: { usd: 0.1 }, output: { usd: 0.2 } }, capabilities: { supportsFunctionCalling: true } }
+          },
+          {
+            id: 'z-ai-glm-5-3',
+            model_spec: {
+              name: 'GLM 5.3', availableContextTokens: 200000, maxCompletionTokens: 65536,
+              pricing: { input: { usd: 1.75 }, output: { usd: 5.5 }, cache_input: { usd: 0.325 } },
+              capabilities: { supportsFunctionCalling: true, supportsVision: false, supportsReasoningEffort: false }
+            }
+          },
+          {
+            id: 'deepseek-v4-1-flash-uncensored',
+            model_spec: {
+              name: 'DeepSeek V4.1 Flash Uncensored', availableContextTokens: 1000000, maxCompletionTokens: 131072,
+              pricing: { input: { usd: 0.165 }, output: { usd: 0.66 }, cache_input: { usd: 0.004125 } },
+              capabilities: {
+                supportsFunctionCalling: true, supportsVision: true, supportsMultipleImages: true, maxImages: 10,
+                supportsReasoning: true, supportsReasoningEffort: true,
+                reasoningEffortOptions: ['none', 'low', 'high', 'max'], defaultReasoningEffort: 'high'
+              }
+            }
+          }
+        ]
+      }))
+    }
+    if (req.method === 'GET' && req.url === '/api/v1/api_keys/rate_limits') {
+      res.writeHead(rateStatus, { 'Content-Type': 'application/json' })
+      return res.end(rateStatus === 200
+        ? JSON.stringify({ data: { accessPermitted: true } })
+        : JSON.stringify({ error: 'Authentication failed' }))
+    }
+    if (req.method === 'POST' && req.url === '/api/v1/chat/completions') {
+      const chunks = []
+      for await (const c of req) chunks.push(c)
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      seen.push({ auth: req.headers.authorization, body })
+      if (nextMode === 'refusal_422') {
+        res.writeHead(422, { 'Content-Type': 'application/json' })
+        return res.end(JSON.stringify({ error: 'Your prompt violates the content policy of Venice.ai or the model provider', retryable: false }))
+      }
+      if (nextMode === 'refusal_stream') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { refusal: 'Cannot depict that scene.' }, finish_reason: 'content_filter' }] }) + '\n\n')
+        res.write('data: [DONE]\n\n')
+        return res.end()
+      }
+      if (nextMode === 'too_long') {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        return res.end(JSON.stringify({ error: { message: "Your request exceeds the model's maximum context.", code: 'context_length_exceeded', type: 'invalid_request_error' } }))
+      }
+      if (nextMode === 'balance_402') {
+        res.writeHead(402, { 'Content-Type': 'application/json' })
+        return res.end(JSON.stringify({ error: 'Insufficient USD or Diem balance to complete request.' }))
+      }
+      if (nextMode === 'cut') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { reasoning_content: 'Part thought', content: 'Halfway' }, finish_reason: null }] }) + '\n\n')
+        res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'vc_cut', type: 'function', function: { name: 'write_file', arguments: '{"path":"a.gd","content":"x"}' } }] }, finish_reason: null }] }) + '\n\n')
+        return res.end() // abrupt EOF without finish_reason or [DONE]
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { reasoning_content: 'Thinking ' }, finish_reason: null }] }) + '\n\n')
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { reasoning_content: 'step 2.' }, finish_reason: null }] }) + '\n\n')
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: 'Writing monster.' }, finish_reason: null }] }) + '\n\n')
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'vc_1', type: 'function', function: { name: 'write_file', arguments: '{"path":"scenes/m.gd",' } }] }, finish_reason: null }] }) + '\n\n')
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '"content":"extends Node3D"}' } }] }, finish_reason: 'tool_calls' }] }) + '\n\n')
+      // Final usage + cost chunk with empty choices array per Venice streaming docs.
+      res.write('data: ' + JSON.stringify({
+        choices: [],
+        usage: { prompt_tokens: 10000, completion_tokens: 1000, total_tokens: 11000, prompt_tokens_details: { cached_tokens: 8000 } },
+        cost: { usd: 0.001023, diem: 0 }
+      }) + '\n\n')
+      res.write('data: [DONE]\n\n')
+      return res.end()
+    }
+    res.writeHead(404).end()
+  })
+  mockVenice.listen(0, '127.0.0.1')
+  await once(mockVenice, 'listening')
+  t.after(() => {
+    mockVenice.close()
+    mockVenice.closeAllConnections()
+    if (prevBase === undefined) delete process.env.VENICE_API_BASE
+    else process.env.VENICE_API_BASE = prevBase
+    if (prevKey === undefined) delete process.env.VENICE_API_KEY
+    else process.env.VENICE_API_KEY = prevKey
+    venice.resetCatalogCache()
+  })
+
+  process.env.VENICE_API_BASE = `http://127.0.0.1:${mockVenice.address().port}/api/v1`
+  delete process.env.VENICE_API_KEY
+  venice.resetCatalogCache()
+
+  const bridge = serve([], { venice })
+  bridge.listen(0, '127.0.0.1')
+  await once(bridge, 'listening')
+  t.after(() => { bridge.close(); bridge.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + bridge.address().port
+  const headers = { 'x-grove-client': 'editor', 'content-type': 'application/json' }
+
+  // 1) Missing VENICE_API_KEY tells the user plainly
+  const noKeyRes = await fetch(base + '/api/venice/models', { headers })
+  assert.equal(noKeyRes.status, 502)
+  assert.match((await noKeyRes.json()).error, /VENICE_API_KEY/)
+
+  // 2) Invalid VENICE_API_KEY fails on rate_limits check
+  process.env.VENICE_API_KEY = 'bad-key'
+  rateStatus = 401
+  const badKeyRes = await fetch(base + '/api/venice/models', { headers })
+  assert.equal(badKeyRes.status, 502)
+  assert.match((await badKeyRes.json()).error, /VENICE_API_KEY/)
+
+  // 3) Valid key returns function-calling online models only, deepseek-v4-1-flash-uncensored FIRST, with price per 1M
+  process.env.VENICE_API_KEY = 'test-venice-key'
+  rateStatus = 200
+  const modRes = await fetch(base + '/api/venice/models', { headers })
+  assert.equal(modRes.status, 200)
+  const { models: list } = await modRes.json()
+  assert.deepEqual(list.map(m => m.id), ['deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3'])
+  assert.match(list[0].label, /\$0\.165 \/ \$0\.66 per 1M/)
+  assert.equal(list[0].context_limit, 1000000)
+  assert.equal(list[0].max_output, 131072)
+  assert.equal(list[0].max_images, 10)
+  assert.deepEqual(list[0].efforts, ['none', 'low', 'high', 'max'])
+  assert.equal(list[0].effort, 'high')
+
+  // 4) Chat turn with prior Astra (openai) turn + 14 images (2 ref + 12 viewed) proves:
+  //    - include_venice_system_prompt: false
+  //    - max_completion_tokens: 131072, reasoning_effort: 'high', prompt_cache_key set
+  //    - NO Astra encrypted_content sent to Venice, while plain Astra message + tool_calls + tool result ARE sent
+  //    - <= 10 images sent to Venice
+  //    - streamed thinking + content + tool_calls + cached usage + cost captured
+  const img = label => ({ mime_type: 'image/png', data: 'iVBORw0KGgo=', label })
+  const turns = [
+    { role: 'user', text: 'Build horror crypt.', images: [img('Reference picture: a.png'), img('Reference picture: b.png')] },
+    {
+      role: 'assistant', provider: 'openai', text: 'Astra laid out the crypt.',
+      raw_items: [{ id: 'rs_1', type: 'reasoning', encrypted_content: 'SECRET_OPENAI_BLOB' }, { type: 'function_call', call_id: 'call_a1', name: 'write_file', arguments: '{"path":"hall.gd","content":"x"}' }],
+      tool_calls: [{ id: 'call_a1', name: 'write_file', arguments: { path: 'hall.gd', content: 'x' } }]
+    },
+    {
+      role: 'tool_results',
+      results: [
+        { call_id: 'call_a1', name: 'write_file', output: 'Wrote hall.gd.', images: Array.from({ length: 12 }, (_, k) => img(`Image from /work: v${k}.png`)) }
+      ]
+    },
+    { role: 'user', text: 'Now add the horror monster.' }
+  ]
+  const tools = [{ name: 'write_file', description: 'Write file', parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] } }]
+  const chatRes = await fetch(base + '/api/venice/plan', {
+    method: 'POST', headers,
+    body: JSON.stringify({ model: 'deepseek-v4-1-flash-uncensored', system: 'Only Grove system.', turns, tools, effort: 'high', stream: true })
+  })
+  assert.equal(chatRes.status, 200)
+  const rows = (await chatRes.text()).trim().split('\n').map(JSON.parse)
+  assert.equal(rows[0].thinking, 'Thinking ')
+  assert.equal(rows[1].thinking, 'step 2.')
+  assert.equal(rows[2].delta, 'Writing monster.')
+  const turn = rows.at(-1).turn
+  assert.equal(turn.provider, 'venice')
+  assert.equal(turn.raw_items[0].reasoning_content, 'Thinking step 2.')
+  assert.equal(turn.tool_calls[0].id, 'vc_1')
+  assert.deepEqual(turn.tool_calls[0].arguments, { path: 'scenes/m.gd', content: 'extends Node3D' })
+  assert.equal(turn.usage.input_tokens, 10000)
+  assert.equal(turn.usage.cached_input_tokens, 8000)
+  assert.equal(turn.usage.output_tokens, 1000)
+  assert.equal(turn.cost.total_usd, 0.001023)
+  assert.equal(turn.context_limit, 1000000)
+
+  const sent = seen[0]
+  assert.equal(sent.auth, 'Bearer test-venice-key')
+  assert.equal(sent.body.venice_parameters.include_venice_system_prompt, false)
+  assert.equal(sent.body.max_completion_tokens, 131072)
+  assert.equal(sent.body.reasoning_effort, 'high')
+  assert.equal(sent.body.stream, true)
+  assert.equal(sent.body.stream_options.include_usage, true)
+  assert.match(sent.body.prompt_cache_key, /^grove-/)
+  const serialized = JSON.stringify(sent.body)
+  assert.equal(serialized.includes('SECRET_OPENAI_BLOB'), false)
+  assert.equal(serialized.includes('Astra laid out the crypt.'), true)
+  assert.equal(serialized.includes('call_a1'), true)
+  const toolMsg = sent.body.messages.find(m => m.role === 'tool')
+  assert.equal(typeof toolMsg.content, 'string')
+  assert.equal(toolMsg.tool_call_id, 'call_a1')
+  let imgCount = 0
+  for (const m of sent.body.messages) {
+    if (Array.isArray(m.content)) imgCount += m.content.filter(p => p.type === 'image_url').length
+  }
+  assert.equal(imgCount, 10)
+
+  // 5) Next Venice turn echoes Venice's OWN reasoning_content + tool_calls verbatim
+  const turn2Res = await fetch(base + '/api/venice/plan', {
+    method: 'POST', headers,
+    body: JSON.stringify({
+      model: 'deepseek-v4-1-flash-uncensored', system: 'Only Grove system.',
+      turns: [
+        { role: 'user', text: 'Go.' },
+        { role: 'assistant', provider: 'venice', model: 'deepseek-v4-1-flash-uncensored', text: 'Writing monster.', raw_items: turn.raw_items, tool_calls: turn.tool_calls },
+        { role: 'tool_results', results: [{ call_id: 'vc_1', name: 'write_file', output: 'Wrote scenes/m.gd.' }] }
+      ],
+      tools, effort: 'high'
+    })
+  })
+  assert.equal(turn2Res.status, 200)
+  const sent2 = seen.at(-1).body
+  const asst2 = sent2.messages.find(m => m.role === 'assistant')
+  assert.equal(asst2.reasoning_content, 'Thinking step 2.')
+  assert.equal(asst2.tool_calls[0].id, 'vc_1')
+
+  // 6) Policy refusals (HTTP 422 & stream content_filter) NEVER retry and preserve verbatim message
+  nextMode = 'refusal_422'
+  const ref422 = await (await fetch(base + '/api/venice/plan', { method: 'POST', headers, body: JSON.stringify({ model: 'deepseek-v4-1-flash-uncensored', system: 'Sys', turns: [{ role: 'user', text: 'x' }], tools }) })).json()
+  assert.equal(ref422.refused, true)
+  assert.equal(ref422.policy_refusal, true)
+  assert.equal(Boolean(ref422.retryable), false)
+  assert.equal(ref422.error, 'Your prompt violates the content policy of Venice.ai or the model provider')
+
+  nextMode = 'refusal_stream'
+  const refStream = await (await fetch(base + '/api/venice/plan', { method: 'POST', headers, body: JSON.stringify({ model: 'deepseek-v4-1-flash-uncensored', system: 'Sys', turns: [{ role: 'user', text: 'x' }], tools }) })).json()
+  assert.equal(refStream.refused, true)
+  assert.equal(refStream.policy_refusal, true)
+  assert.equal(Boolean(refStream.retryable), false)
+  assert.equal(refStream.error, 'Cannot depict that scene.')
+
+  // 7) Context too long -> http_status 400 + context_too_long; HTTP 402 balance -> non-retryable; cut stream -> retryable with finished items
+  nextMode = 'too_long'
+  const tl = await (await fetch(base + '/api/venice/plan', { method: 'POST', headers, body: JSON.stringify({ model: 'deepseek-v4-1-flash-uncensored', system: 'Sys', turns: [{ role: 'user', text: 'x' }], tools }) })).json()
+  assert.equal(tl.http_status, 400)
+  assert.equal(tl.context_too_long, true)
+
+  nextMode = 'balance_402'
+  const bal = await (await fetch(base + '/api/venice/plan', { method: 'POST', headers, body: JSON.stringify({ model: 'deepseek-v4-1-flash-uncensored', system: 'Sys', turns: [{ role: 'user', text: 'x' }], tools }) })).json()
+  assert.equal(bal.http_status, 402)
+  assert.equal(Boolean(bal.retryable), false)
+
+  nextMode = 'cut'
+  const cutRows = (await (await fetch(base + '/api/venice/plan', { method: 'POST', headers, body: JSON.stringify({ model: 'deepseek-v4-1-flash-uncensored', system: 'Sys', turns: [{ role: 'user', text: 'x' }], tools, stream: true }) })).text()).trim().split('\n').map(JSON.parse)
+  assert.equal(cutRows.at(-1).retryable, true)
+  assert.equal(cutRows.at(-1).turn.tool_calls[0].id, 'vc_cut')
+  assert.equal(cutRows.at(-1).turn.raw_items[0].reasoning_content, 'Part thought')
+})
+
+test('errors that carry a finished turn keep status, refusal and length flags', {timeout:5000}, async t => {
+  const turn = { provider: 'claude', raw_items: [{ type: 'text', text: 'Hi' }], messages: ['Hi'], tool_calls: [], incomplete: true }
+  const cases = {
+    refused: [Object.assign(Error('Response blocked due to SAFETY'), { refused: true, retryable: true, turn }), { refused: true, policy_refusal: true }],
+    long: [Object.assign(Error('prompt is too long'), { status: 400, turn }), { http_status: 400, context_too_long: true }],
+    quota: [Object.assign(Error('Usage limit reached'), { status: 429, turn }), { http_status: 429 }],
+    busy: [Object.assign(Error('Busy'), { status: 529, turn }), { http_status: 529, retryable: true }]
+  }
+  const claude = { async chat(_model, turns) { throw cases[turns[0].text][0] }, problem: e => e.message }
+  const server = serve([], { claude })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  for (const [text, [error, flags]] of Object.entries(cases)) {
+    const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/claude/plan', {
+      method: 'POST', headers: { 'x-grove-client': 'editor', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Sys', turns: [{ role: 'user', text }], tools: [] })
+    })
+    assert.deepEqual(await res.json(), { error: error.message, turn, ...flags }, text)
+  }
 })

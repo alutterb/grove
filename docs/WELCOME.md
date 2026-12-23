@@ -54,7 +54,7 @@ Apply or discard any open preview before opening another tool from **Project -> 
 
 | Button | Purpose |
 | --- | --- |
-| **AI setup** | Connect ChatGPT, Claude, Gemini, Ollama, or the GGUF bridge, or switch to offline commands. |
+| **AI setup** | Connect ChatGPT, Claude, Gemini, Venice, Ollama, or the GGUF bridge, or switch to offline commands. |
 | **Backups** | Inspect earlier snapshots and recover interrupted writes. |
 | **Export game** | Build a standalone desktop folder for your saved game. |
 | **Docs** | Open the local HTML handbook in your browser. |

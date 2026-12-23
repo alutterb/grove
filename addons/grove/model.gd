@@ -15,15 +15,22 @@ var cancelled = false
 var clock:Callable = Time.get_ticks_msec
 var advance_wait:Callable
 
-var _transport = preload("res://addons/grove/model_http.gd").new()
+const ModelHTTP = preload("res://addons/grove/model_http.gd")
+var _transport = ModelHTTP.new()
 var plan_account=preload("res://addons/grove/chatgpt_plan.gd").new()
-# "claude" or "gemini" when AI setup picks that provider. Its requests go through the bridge.
+# "claude", "gemini", or "venice" when AI setup picks that provider. Its requests go through the bridge.
 var api_provider := ""
 # The effort level AI setup picked with the model, or "" for the provider's default.
 var effort := ""
+# Optional metadata supplied by the provider catalog (context window, USD/1M pricing).
+var context_limit := 0
+var pricing := {}
 # Visual review toggle from AI setup (on by default, saved across restarts).
 var visual_review := true
 var eyes_prefs_path := "user://grove_eyes.cfg"
+# Sandbox internet toggle from AI setup (on by default, saved across restarts).
+var internet_access := true
+var internet_prefs_path := "user://grove_internet.cfg"
 var vision_known := false
 var vision_supported := true
 var _ollama_vision_cache := {}
@@ -472,13 +479,21 @@ class LocalReply:
 			return
 		var row:Dictionary = doc.data
 		if row.has("error"):
-			var err = str(row.error).left(300)
+			var err = str(row.error).left(1000)
 			_result = Store.retry_issue(err) if row.get("retryable")==true else {"error":err}
+			for ek in ["http_status","context_too_long","detail","unsupported","refused","policy_refusal"]:
+				if row.has(ek): _result[ek] = row[ek]
+			if row.get("turn") is Dictionary:
+				for k in row.turn:
+					_result[k] = row.turn[k]
 			if row.has("partial") or (_parts and row.get("refused")!=true):
 				_result.partial = row.partial if row.get("partial") else "".join(_parts)
 			return
 		var delta
 		if _bridge:
+			if row.get("turn") is Dictionary:
+				_result = row.turn
+				return
 			if row.get("raw") is String:
 				_result = {"raw":row.raw}
 				return
@@ -518,7 +533,7 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	var on_delta:Callable = call_ctx.get("on_delta",Callable())
 	var on_thinking:Callable = call_ctx.get("on_thinking",Callable())
 	var reader = LocalReply.new(url.begins_with(BRIDGE),on_delta if on_delta.is_valid() else text_delta.emit,on_thinking if on_thinking.is_valid() else thinking_delta.emit) if body.get("stream",false) else null
-	var payload = "" if body.is_empty() else JSON.stringify(body)
+	var payload = "" if body.is_empty() else ModelHTTP.json_body(body)
 	var inference = url.ends_with("/api/chat") or url.ends_with("/plan")
 	var timeout = 0 if inference else 6
 	var limit = -1 if inference else 2097152
@@ -544,15 +559,27 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
 	var doc = JSON.new()
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
-	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"):
+	if res[1]==200 and doc.data.has("turn") and not doc.data.has("error") and doc.data.turn is Dictionary:
+		return doc.data.turn
+	if res[1]==200 and doc.data.has("error") and (doc.data.has("partial") or doc.data.has("turn")):
 		var err = str(doc.data.error).left(300)
 		var out = Store.retry_issue(err) if doc.data.get("retryable")==true else {"error":err}
-		out.partial = doc.data.partial
+		for ek in ["http_status","context_too_long","refused","policy_refusal"]:
+			if doc.data.has(ek): out[ek] = doc.data[ek]
+		if doc.data.has("partial"): out.partial = doc.data.partial
+		if doc.data.get("turn") is Dictionary:
+			for k in doc.data.turn:
+				out[k] = doc.data.turn[k]
 		return out
 	if res[1] != 200 or doc.data.has("error"):
-		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
+		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(1000)
 		var transient = (doc.data.get("retryable")==true) if url.begins_with(BRIDGE) else Feedback.is_transient_error(res[1])
-		return Store.retry_issue(err) if transient else {"error":err}
+		var out = Store.retry_issue(err) if transient else {"error":err}
+		var st = int(doc.data.get("http_status", res[1]))
+		if st > 0: out.http_status = st
+		for ek in ["context_too_long","detail","unsupported","refused","policy_refusal"]:
+			if doc.data.has(ek): out[ek] = doc.data[ek]
+		return out
 	return doc.data
 
 static func _installed(catalog:Dictionary,model:String) -> String:
@@ -628,13 +655,54 @@ func _ask_images(cfg:Dictionary,model_override:String,query:String,images:Array)
 	if images.is_empty(): return await _ask(cfg,model_override,query)
 	return await _ask_provider(cfg,model_override,query,images)
 
-func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Array) -> Dictionary:
+func supports_free_tools() -> bool:
+	return plan_account.enabled or api_provider in ["claude", "gemini", "venice"]
+
+func ask_free_tools(system:String,turns:Array,tools:Array,model_override:String="",call_ctx:Dictionary={}) -> Dictionary:
+	var model := model_override.strip_edges()
+	var want_stream:bool = call_ctx.get("on_delta",Callable()).is_valid() if not call_ctx.is_empty() else text_delta.has_connections()
+	if plan_account.enabled:
+		plan_account._next_call = call_ctx
+		return await plan_account.ask_tools(self,system,turns,tools,effort)
+	if api_provider in ["claude", "gemini", "venice"]:
+		var hosted := {"model":model,"system":system,"turns":turns,"tools":tools,"stream":want_stream}
+		if effort: hosted.effort = effort
+		_next_http_call = call_ctx
+		var res := await _http(BRIDGE+"/api/"+api_provider+"/plan",hosted)
+		if _next_http_call == call_ctx: _next_http_call = {}
+		return res
+	return {"error":"Current provider does not support native tool calls."}
+
+func compact_free_tools(system:String,turns:Array,tools:Array,model_override:String="",call_ctx:Dictionary={}) -> Dictionary:
+	var model := model_override.strip_edges()
+	# ChatGPT plan sign-ins refuse /v1/responses/compact (HTTP 401 hardened_oauth_rule_missing),
+	# so skip it and let FreeMake use the model's own summary straight away.
+	if plan_account.enabled:
+		return {"ok":false,"unsupported":true}
+	if api_provider == "claude":
+		_next_http_call = call_ctx
+		var res := await _http(BRIDGE+"/api/claude/compact",{"model":model,"system":system,"turns":turns,"tools":tools})
+		if _next_http_call == call_ctx: _next_http_call = {}
+		if res.has("error"): return res.merged({"ok":false})
+		return res
+	return {"ok":false,"unsupported":true}
+
+func ask_free(system:String,query:String,images:Array=[],model_override:String="",cfg_override:Dictionary={},call_ctx:Dictionary={}) -> Dictionary:
+	var cfg: Dictionary = cfg_override if not cfg_override.is_empty() else _config("general")
+	if cfg.has("error"):
+		cfg = {"provider":"ollama","model":"","system":""}
+	_next_call = call_ctx
+	var res = await _ask_provider(cfg,model_override,query,images,system,true)
+	if _next_call == call_ctx: _next_call = {}
+	return res
+
+func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Array,system_override:String="",free_text:bool=false) -> Dictionary:
 	var call_ctx := _next_call
 	_next_call = {}
 	var model = model_override.strip_edges()
 	var bridge = cfg.provider == "gguf" if model.is_empty() else model.to_lower().ends_with(".gguf")
 	if model.is_empty(): model = cfg.model.strip_edges()
-	var system = cfg.system + "\n" + SYSTEM
+	var system = system_override if not system_override.is_empty() else (cfg.system + "\n" + SYSTEM)
 	var want_stream:bool = call_ctx.get("on_delta",Callable()).is_valid() if not call_ctx.is_empty() else text_delta.has_connections()
 	if plan_account.enabled:
 		plan_account._next_call = call_ctx
@@ -656,8 +724,9 @@ func _ask_provider(cfg:Dictionary,model_override:String,query:String,images:Arra
 	if catalog.has("error"): return catalog
 	model = _installed(catalog,model)
 	if model.is_empty(): return {"error":"Select an installed local Ollama model. Cloud models are excluded."}
-	var body = {"model":model,"stream":want_stream,"format":"json","options":{"temperature":0.15},
+	var body = {"model":model,"stream":want_stream,"options":{"temperature":0.25 if free_text else 0.15},
 		"messages":[{"role":"system","content":system},_ollama_user_message(query,images)]}
+	if not free_text: body.format = "json"
 	if effort: body.think = effort
 	_next_http_call = call_ctx
 	var response = await _http(OLLAMA+"/api/chat",body)

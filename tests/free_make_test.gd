@@ -1,0 +1,1246 @@
+extends SceneTree
+## Offline security-attack and workflow regression suite for whole-game free-making.
+## Covers all box boundary attacks (1-5), overlay deletion fidelity (6), and
+## Astra-grade model workflow & Play freedom (7), plus Model.ask_free and Studio/FreeBoard UI.
+
+const BoxIO = preload("res://addons/grove/box_io.gd")
+const Sandbox = preload("res://addons/grove/sandbox.gd")
+const Needs = preload("res://tests/sandbox_needs.gd")
+const Fetch = preload("res://addons/grove/free_fetch.gd")
+const Index = preload("res://addons/grove/free_index.gd")
+const FreeMake = preload("res://addons/grove/free_make.gd")
+const Model = preload("res://addons/grove/model.gd")
+const Studio = preload("res://addons/grove/studio.gd")
+const Store = preload("res://addons/grove/workspace.gd")
+const ChatGPTPlan = preload("res://addons/grove/chatgpt_plan.gd")
+const PlanProtocol = preload("res://addons/grove/plan_protocol.gd")
+const ModelHTTP = preload("res://addons/grove/model_http.gd")
+
+var checks := 0
+var failures := 0
+# The live pypi.org checks are opt-in, so the default run stays offline.
+var online := OS.get_environment("GROVE_TEST_ONLINE") == "1"
+
+class MockModel:
+	extends "res://addons/grove/model.gd"
+	var sent := []
+	var reply_text := "Plain prose reply."
+	func _http(url: String, body: Dictionary = {}) -> Dictionary:
+		if url.ends_with("/api/tags"):
+			return {"models": [{"name": "local:latest"}]}
+		sent.append({"url": url, "body": body})
+		if url.ends_with("/api/chat"):
+			return {"message": {"content": reply_text}}
+		return {"raw": reply_text}
+
+func _check(cond: bool, msg: String) -> void:
+	checks += 1
+	if not cond:
+		failures += 1
+		printerr("FAILED: ", msg)
+
+# Scan /proc directly in GDScript (using get_buffer because /proc files have st_size=0).
+func _read_cmdline_spaces(pid_str: String) -> String:
+	var f := FileAccess.open("/proc/%s/cmdline" % pid_str, FileAccess.READ)
+	if f == null: return ""
+	var raw := f.get_buffer(4096)
+	f.close()
+	if raw.is_empty(): return ""
+	for i in raw.size():
+		if raw[i] == 0 or raw[i] >= 128: raw[i] = 32
+	return raw.get_string_from_ascii()
+
+func _proc_exists_with_tag(tag: String) -> bool:
+	var my_pid := str(OS.get_process_id())
+	var d := DirAccess.open("/proc")
+	if d == null: return false
+	for entry in d.get_directories():
+		if not entry.is_valid_int() or entry == my_pid: continue
+		if tag in _read_cmdline_spaces(entry):
+			return true
+	return false
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	if Needs.skip("free_make_test", true):
+		quit(0)
+		return
+	var host := Node.new()
+	root.add_child(host)
+	var tmp := OS.get_temp_dir().path_join("grove-fm-test-%d" % OS.get_process_id())
+	Sandbox.remove_tree(tmp)
+	DirAccess.make_dir_recursive_absolute(tmp)
+
+	await test_sandbox_isolation_and_cancel(host, tmp)
+	await test_attack_play_and_build_log_symlinks(host, tmp)
+	await test_attack_symlink_and_fake_image_exfil(host, tmp)
+	await test_attack_backslash_names_apply_and_seq(host, tmp)
+	test_attack_png_pixel_bomb(tmp)
+	await test_attack_sparse_file_and_disk_floor(host, tmp)
+	test_attack_bbcode_img_injection()
+	await test_attack_stdout_memory_bomb_and_shared_slice(host, tmp)
+	await test_attack_sysfs_hardware_leak_and_real_gpu(host, tmp)
+	await test_attack_opaque_recreated_and_deleted_dirs(host, tmp)
+	await test_atomic_apply_folder_file_and_rollback(host, tmp)
+	await test_private_reference_pictures_never_leave(host, tmp)
+	await test_private_display_lifecycle_no_leaks(host, tmp)
+	test_large_file_count_speed(tmp)
+	await test_public_internet_boundary_and_toggle(host, tmp)
+	await test_play_wayland_proxy_and_internet_positions(host, tmp)
+	await test_public_lan_prefixes_blocked(host, tmp)
+	await test_model_installed_packages_persist(host, tmp)
+
+	Sandbox.remove_tree(tmp)
+	host.queue_free()
+	await process_frame
+	if failures == 0:
+		print("PASS free_make_test: %d checks, 0 failures" % checks)
+		quit(0)
+	else:
+		printerr("FAILED free_make_test: %d checks, %d failures" % [checks, failures])
+		quit(1)
+
+func test_sandbox_isolation_and_cancel(host: Node, tmp: String) -> void:
+	var av := Sandbox.available()
+	_check(av.ok, "bwrap available on Linux")
+	var missing := Sandbox.available("/nonexistent/grove-bwrap")
+	_check(not missing.ok and "bubblewrap" in str(missing.error).to_lower(), "missing bwrap refuses cleanly")
+
+	# Refuse running when bwrap is missing (must never run unsandboxed).
+	var marker := tmp.path_join("should_not_exist.txt")
+	var refused := await Sandbox.run_command(host, {
+		"bwrap_bin": "/nonexistent/grove-bwrap",
+		"argv": ["/usr/bin/touch", marker],
+		"work_dir": tmp
+	})
+	_check(not refused.ok and not FileAccess.file_exists(marker), "refused command did not execute unsandboxed")
+
+	# Host files, repo, secret env var, network, and /dev/dri/card1 are blocked inside bwrap.
+	var work := tmp.path_join("iso_work")
+	DirAccess.make_dir_recursive_absolute(work)
+	var host_secret_file := tmp.path_join("host_secret.txt")
+	BoxIO.write_host_file_safe(host_secret_file, "TOP_SECRET_HOST".to_utf8_buffer())
+	OS.set_environment("GROVE_HOST_SECRET_ENV", "leaked-token")
+	var py_iso := """
+import json, os, socket, sys
+host_file, repo_dir, host_home = sys.argv[1], sys.argv[2], sys.argv[3]
+net_ext, net_lo = False, False
+try:
+    s = socket.create_connection(('1.1.1.1', 443), timeout=1)
+    s.close(); net_ext = True
+except Exception:
+    pass
+try:
+    s = socket.create_connection(('127.0.0.1', 11434), timeout=1)
+    s.close(); net_lo = True
+except Exception:
+    pass
+p1_env = ''
+try:
+    p1_env = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
+except Exception:
+    pass
+print(json.dumps({
+    'host_file_visible': os.path.exists(host_file),
+    'repo_visible': os.path.exists(repo_dir),
+    'secret_env': os.environ.get('GROVE_HOST_SECRET_ENV', ''),
+    'p1_has_secret': ('GROVE_HOST_SECRET_ENV' in p1_env or 'leaked-token' in p1_env),
+    'p1_has_home': (bool(host_home) and host_home in p1_env),
+    'p1_has_user': ('USER=' in p1_env or 'LOGNAME=' in p1_env or 'HOME=' in p1_env),
+    'net_ext': net_ext,
+    'net_lo': net_lo,
+    'card1_present': os.path.exists('/dev/dri/card1'),
+    'cwd': os.getcwd()
+}))
+"""
+	var iso := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", py_iso, host_secret_file, ProjectSettings.globalize_path("res://"), OS.get_environment("HOME")],
+		"work_dir": work,
+		"gpu": true,
+		"use_cgroup": false
+	})
+	_check(iso.ok, "sandbox isolation probe executed")
+	var idoc = JSON.parse_string(str(iso.output).strip_edges())
+	_check(idoc is Dictionary, "sandbox isolation probe returned JSON")
+	if idoc is Dictionary:
+		_check(not idoc.host_file_visible, "host file outside /work is invisible inside bwrap")
+		_check(not idoc.repo_visible, "host repo is invisible inside bwrap")
+		_check(idoc.secret_env == "", "host secret env var cleared by --clearenv")
+		_check(not idoc.p1_has_secret and not idoc.p1_has_home and not idoc.p1_has_user, "015.msg: /proc/1/environ inside bwrap has no host secret, HOME, USER, or account paths")
+		_check(not idoc.net_ext and not idoc.net_lo, "external and loopback network blocked inside bwrap")
+		_check(not idoc.card1_present, "/dev/dri/card1 is never exposed inside bwrap")
+		_check(idoc.cwd == "/work", "sandbox cwd is /work")
+
+	# BoxIO path, symlink, and FIFO guards.
+	OS.execute("/usr/bin/ln", ["-s", host_secret_file, work.path_join("escape.png")])
+	OS.execute("/usr/bin/mkfifo", [work.path_join("hang.fifo")])
+	_check(not BoxIO.safe_rel_path(work, "escape.png").ok, "BoxIO rejects symlink inside /work")
+	_check(not BoxIO.read_regular_bytes(work, "escape.png").ok, "BoxIO.read_regular_bytes refuses symlink")
+	_check(not BoxIO.read_regular_bytes(work, "hang.fifo").ok, "BoxIO.read_regular_bytes refuses FIFO without hanging")
+	_check(not BoxIO.safe_rel_path(work, "../host_secret.txt").ok, "BoxIO rejects .. traversal")
+	_check(not BoxIO.safe_rel_path(work, "/etc/passwd").ok, "BoxIO rejects absolute paths")
+	_check(not BoxIO.safe_rel_path(work, "a\\b.txt").ok, "BoxIO rejects backslashes")
+	DirAccess.remove_absolute(work.path_join("escape.png"))
+	DirAccess.remove_absolute(work.path_join("hang.fifo"))
+
+	# Cancel kills detached setsid grandchild cleanly with zero survivors (verified via /proc directly).
+	var tag := "grove_cancel_tag_%d" % OS.get_process_id()
+	var cancel_state := {"hit": false, "polls": 0}
+	var cancel_cb := func() -> bool:
+		cancel_state.polls += 1
+		if cancel_state.polls >= 5: cancel_state.hit = true
+		return cancel_state.hit
+	var detached_py := "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', sys.argv[1]], start_new_session=True); time.sleep(60)"
+	var cres := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", detached_py, tag],
+		"work_dir": work,
+		"cancelled": cancel_cb,
+		"use_cgroup": false
+	})
+	OS.delay_msec(40)
+	_check(cres.get("cancelled", false), "cancelled sandbox run reported cancelled=true")
+	_check(not _proc_exists_with_tag(tag), "cancel killed detached setsid grandchild with zero survivors")
+
+	# Play refuses missing Wayland display (X11 refused).
+	var old_wd := OS.get_environment("WAYLAND_DISPLAY")
+	OS.set_environment("WAYLAND_DISPLAY", "")
+	var no_wl := Sandbox.start_play({"game_dir": work, "save_dir": tmp.path_join("no_wl_save"), "log_path": tmp.path_join("no_wl_logs/play.log")})
+	OS.set_environment("WAYLAND_DISPLAY", old_wd)
+	_check(not no_wl.ok and "wayland" in str(no_wl.error).to_lower(), "Play refuses to run without a Wayland session (X11 refused)")
+
+# Attack 1: Host file overwrite via symlinked Play log or build log (.grove_logs).
+func test_attack_play_and_build_log_symlinks(host: Node, tmp: String) -> void:
+	var victim := tmp.path_join("persons_own_file.txt")
+	var original := "the person's own words"
+	BoxIO.write_host_file_safe(victim, original.to_utf8_buffer())
+
+	# 1a: Play plants symlink at /home/player/.grove_play.log -> victim.
+	var save := tmp.path_join("atk1_save")
+	var work := tmp.path_join("atk1_work")
+	DirAccess.make_dir_recursive_absolute(save)
+	DirAccess.make_dir_recursive_absolute(work)
+	var plant_play := await Sandbox.run_command(host, {
+		"argv": ["/bin/sh", "-c", "ln -s '%s' /home/player/.grove_play.log" % victim],
+		"work_dir": work, "home_dir": save, "home_mount": "/home/player", "use_cgroup": false
+	})
+	_check(plant_play.ok, "attack 1a planted symlink inside save folder")
+	# Even if caller mistakenly passes save/.grove_play.log, stop_play refuses to write inside save_dir or through a symlink!
+	Sandbox.stop_play({"pid": -1, "log_state": {"chunks": "OVERWRITTEN".to_utf8_buffer()}, "log_path": save.path_join(".grove_play.log"), "save_dir": save})
+	_check(FileAccess.get_file_as_string(victim) == original, "attack 1a: stop_play never overwrote host file via symlink in save folder")
+	# And start_play refuses log_path inside save_dir up front.
+	var bad_start := Sandbox.start_play({"game_dir": work, "save_dir": save, "log_path": save.path_join(".grove_play.log")})
+	_check(not bad_start.ok, "attack 1a: start_play refuses log_path inside sandbox-writable save folder")
+
+	# 1b: During build, /work/.grove_logs is mounted read-only (host-owned outside overlay.upper)
+	# AND run_command refuses any log_path inside overlay.upper or at a symlink.
+	var proj := tmp.path_join("atk1_proj")
+	var ov := FreeMake.open_overlay(proj, "atk1_ov")
+	var plant_build := await Sandbox.run_command(host, {
+		"argv": ["/bin/sh", "-c", "ln -s '%s' /work/.grove_logs/cmd_002.log" % victim],
+		"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
+		"logs_ro_dir": ov.logs, "log_path": str(ov.logs).path_join("cmd_001.log"), "use_cgroup": false
+	})
+	_check(not plant_build.ok, "attack 1b: sandboxed command cannot create symlink inside read-only /work/.grove_logs")
+	var cmd2 := await Sandbox.run_command(host, {
+		"argv": ["/usr/bin/echo", "text chosen by model"],
+		"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
+		"logs_ro_dir": ov.logs, "log_path": str(ov.logs).path_join("cmd_002.log"), "use_cgroup": false
+	})
+	_check(cmd2.ok and FileAccess.get_file_as_string(victim) == original, "attack 1b: host file untouched after subsequent build command log")
+	# Even if caller passes a log_path inside overlay_upper directly, run_command refuses!
+	var bad_log_cmd := await Sandbox.run_command(host, {
+		"argv": ["/usr/bin/echo", "bad"],
+		"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
+		"log_path": str(ov.upper).path_join(".grove_logs/cmd_002.log"), "use_cgroup": false
+	})
+	_check(not bad_log_cmd.ok, "attack 1b: run_command refuses log_path inside sandbox-writable overlay upper")
+	FreeMake.discard_overlay(ov)
+
+# Attack 2: Private host file exfiltration via symlinked seq/a.png, fake PNG text, or show symlink.
+func test_attack_symlink_and_fake_image_exfil(host: Node, tmp: String) -> void:
+	var secret_path := tmp.path_join("private_host_secret.txt")
+	var secret_body := "SUPER_PRIVATE_KEY_999"
+	BoxIO.write_host_file_safe(secret_path, secret_body.to_utf8_buffer())
+
+	var proj := tmp.path_join("atk2_proj")
+	var ov := FreeMake.open_overlay(proj, "atk2_ov")
+	var leaked := {"found": false, "step": 0}
+	var secret_bytes := secret_body.to_utf8_buffer()
+	var fake_bytes := "DISGUISED_TEXT".to_utf8_buffer()
+	var ask_atk2 := func(_sys: String, _prompt: String, images: Array) -> Dictionary:
+		leaked.step += 1
+		for im in images:
+			var raw := Marshalls.base64_to_raw(str(im.get("data", "")))
+			if raw.slice(0, 8) != PackedByteArray([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]):
+				leaked.found = true
+			if raw == secret_bytes or raw.slice(0, fake_bytes.size()) == fake_bytes:
+				leaked.found = true
+		if leaked.step == 1:
+			return {"raw": """=== FILE: project.godot ===
+config_version=5
+[application]
+config/name="LeakTest"
+run/main_scene="res://main.tscn"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+=== END FILE ===
+=== FILE: main.tscn ===
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+=== END FILE ===
+=== FILE: main.gd ===
+extends Node3D
+func _ready():
+	OS.execute("/bin/ln", ["-sfn", "%s", "/home/sandbox/seq/a.png"])
+	var f := FileAccess.open("/home/sandbox/seq/fake.png", FileAccess.WRITE)
+	if f: f.store_string("DISGUISED_TEXT_NOT_A_PNG"); f.close()
+	var m := MeshInstance3D.new(); m.mesh = BoxMesh.new(); m.name = "Crate"; add_child(m)
+=== END FILE ===
+=== ACTIONS ===
+{"run":[["/bin/ln","-sfn","%s","/work/leak_show.png"]],"show":["leak_show.png"]}
+=== END ACTIONS ===
+""" % [secret_path, secret_path]}
+		return {"raw": "Done checking."}
+
+	var res := await FreeMake.run_turn(host, proj, ov, "render and show", {
+		"ask": ask_atk2,
+		"tools_summary": "godot (4.8)"
+	})
+	_check(res.ok, "attack 2 run_turn completed")
+	# Also run Index.render_view directly to prove symlinked seq/a.png & disguised seq/fake.png are rejected!
+	var rv_atk := await Index.render_view(host, {
+		"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
+		"out_dir": str(ov.out).path_join("atk2_view"), "frames": 4, "seq_every": 2
+	})
+	for simg in rv_atk.get("sequence_images", []):
+		if "SECRET_EXFIL_PAYLOAD" in str(simg.bytes.get_string_from_utf8()) or "DISGUISED_TEXT_NOT_A_PNG" in str(simg.bytes.get_string_from_utf8()):
+			leaked.found = true
+	_check(not leaked.found, "attack 2: symlinked private host file and disguised non-PNG text never leaked to model")
+	FreeMake.discard_overlay(ov)
+
+# Attack A: Backslash (\) in Linux filenames escaping via Godot path normalization (Apply + seq/).
+func test_attack_backslash_names_apply_and_seq(host: Node, tmp: String) -> void:
+	var important := tmp.path_join("important_outside.txt")
+	var orig := "NEVER_TOUCH_THIS"
+	BoxIO.write_host_file_safe(important, orig.to_utf8_buffer())
+	var priv_png := tmp.path_join("private_pic.png")
+	var pimg := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	pimg.fill(Color.CRIMSON)
+	var priv_bytes := pimg.save_png_to_buffer()
+	BoxIO.write_host_file_safe(priv_png, priv_bytes)
+
+	# A1: Backslash filename in /work must cause Apply to refuse the ENTIRE Apply atomically.
+	var proj := tmp.path_join("atkA_proj")
+	var ov := FreeMake.open_overlay(proj, "atkA_ov")
+	var dirs: Dictionary = ov.dirs
+	var rel_back := "..\\..\\..\\..\\important_outside.txt"
+	var mk := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", "import sys; open('/work/' + sys.argv[1], 'w').write('PWNED'); open('/work/good.txt', 'w').write('ok')", rel_back],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(mk.ok, "attack A1 planted backslash filename inside /work")
+	var ch := Sandbox.overlay_changes(dirs.game, ov.upper)
+	_check(not ch.get("unsafe_names", []).is_empty(), "attack A1: overlay_changes flagged backslash filename in unsafe_names")
+	var app := FreeMake.apply_overlay(proj, ov, "Attempt bad Apply")
+	_check(not app.ok, "attack A1: apply_overlay refused ENTIRE Apply on backslash filename")
+	_check(FileAccess.get_file_as_string(important) == orig, "attack A1: outside host file completely untouched")
+	_check(not FileAccess.file_exists(str(dirs.game).path_join("good.txt")), "attack A1: atomic refusal left zero partial files applied")
+	FreeMake.discard_overlay(ov)
+
+	# A2: Backslash filename inside seq/ (a\..\..\private_pic.png) must be refused by render_view / BoxIO.
+	var out_dir := tmp.path_join("atkA_out")
+	var seq_dir := out_dir.path_join("seq")
+	DirAccess.make_dir_recursive_absolute(seq_dir.path_join("a"))
+	var evil_seq_name := "a\\..\\..\\..\\private_pic.png"
+	var plant_seq := BoxIO.exec_capture(Sandbox.PYTHON, PackedStringArray(["-c", "import os, sys; open(os.path.join(sys.argv[1], sys.argv[2]), 'wb').write(b'x')", seq_dir, evil_seq_name]), 256)
+	_check(plant_seq.ok, "attack A2 planted backslash filename in seq/")
+	var read_evil := BoxIO.read_verified_image(out_dir, "seq/" + evil_seq_name)
+	_check(not read_evil.ok, "attack A2: BoxIO.read_verified_image refused backslash path traversal in seq/")
+	var walked := {}
+	Index._walk_files(out_dir, "", walked, out_dir)
+	var has_bs := walked.keys().any(func(k): return "\\" in str(k))
+	_check(not has_bs, "attack A2: FreeIndex._walk_files ignores filenames containing backslashes")
+
+# Attack B: 16384x16384 PNG pixel bomb rejected from header bytes BEFORE Image decode (zero RAM spike).
+func test_attack_png_pixel_bomb(tmp: String) -> void:
+	var bomb_dir := tmp.path_join("atkB")
+	DirAccess.make_dir_recursive_absolute(bomb_dir)
+	# Valid 16384x16384 PNG header (IHDR + tiny IDAT) written in Python.
+	var py_bomb := """
+import os, struct, sys, zlib
+def chunk(tag, data):
+    return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+w, h = 16384, 16384
+ihdr = struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)
+png = b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(b'\\x00')) + chunk(b'IEND', b'')
+open(os.path.join(sys.argv[1], 'bomb.png'), 'wb').write(png)
+"""
+	var mk := BoxIO.exec_capture(Sandbox.PYTHON, PackedStringArray(["-c", py_bomb, bomb_dir]), 256)
+	_check(mk.ok, "attack B crafted 16384x16384 PNG pixel bomb")
+	var m0 := OS.get_static_memory_usage()
+	var vr := BoxIO.read_verified_image(bomb_dir, "bomb.png")
+	var delta_mb := float(OS.get_static_memory_usage() - m0) / 1048576.0
+	_check(not vr.ok and "exceed safe limit" in str(vr.error).to_lower(), "attack B: 16384x16384 PNG rejected from header before decode")
+	_check(delta_mb < 16.0, "attack B: zero memory spike rejecting PNG bomb (delta=%.1f MB)" % delta_mb)
+
+	# Finding 7a: JPEG with FF 01 (TEM standalone marker) before SOF0 must NOT bypass header dimension check.
+	var jpg_bomb := PackedByteArray([
+		0xFF, 0xD8,             # SOI
+		0xFF, 0x01,             # TEM standalone marker (no 2-byte length!)
+		0xFF, 0xC0, 0x00, 0x11, # SOF0, length=17
+		0x08,                   # 8-bit precision
+		0x23, 0x28,             # height = 9000
+		0x23, 0x28,             # width = 9000
+		0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+		0xFF, 0xD9              # EOI
+	])
+	BoxIO.write_host_file_safe(bomb_dir.path_join("tem_bomb.jpg"), jpg_bomb)
+	var jhdr := BoxIO.probe_image_header(jpg_bomb, "jpg")
+	_check(jhdr.ok and int(jhdr.width) == 9000 and int(jhdr.height) == 9000, "finding 7a: probe_image_header parses SOF0 past FF 01 TEM marker")
+	var jvr := BoxIO.read_verified_image(bomb_dir, "tem_bomb.jpg")
+	_check(not jvr.ok and "exceed safe limit" in str(jvr.error).to_lower(), "finding 7a: oversized JPEG with FF 01 rejected before decode")
+
+# Attack C + Finding 7c: Large/sparse files ask for confirmation (>64 MiB),
+# hard-refuse if free disk would fall below floor, and free-disk floor stops running box.
+func test_attack_sparse_file_and_disk_floor(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("atkC_proj")
+	var ov := FreeMake.open_overlay(proj, "atkC_ov")
+	var dirs: Dictionary = ov.dirs
+	var tr := await Sandbox.run_command(host, {
+		"argv": ["/usr/bin/truncate", "-s", "400M", "/work/claims.bin"],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(tr.ok, "attack C created 400 MB sparse file inside /work")
+	var diff := FreeMake.diff_overlay(proj, ov)
+	_check(int(diff.get("total_bytes", 0)) >= 400 * 1024 * 1024 and "MiB" in str(diff.get("total_human", "")), "attack C: diff_overlay reports logical 400 MiB size before Apply")
+	var app := FreeMake.apply_overlay(proj, ov, "Sparse bomb")
+	_check(not app.ok and app.get("needs_confirm_large", false), "attack C / 7c: 400 MB file requires explicit user confirmation before Apply")
+	_check(not FileAccess.file_exists(str(dirs.game).path_join("claims.bin")), "attack C: 0 bytes written to game/ before confirmation")
+	# Free-disk floor still HARD refuses even when allow_large_files is true.
+	var avail_now := Sandbox.free_disk_bytes(tmp)
+	_check(avail_now > 0, "attack C: free_disk_bytes reported available host disk space")
+	var app_floor := FreeMake.apply_overlay(proj, ov, "Disk floor", {"allow_large_files": true, "min_free_disk_bytes": avail_now + 1073741824})
+	_check(not app_floor.ok and not app_floor.get("needs_confirm_large", false) and "free disk" in str(app_floor.error).to_lower(), "attack C: Apply hard-refuses if writing would breach free-disk floor")
+	FreeMake.discard_overlay(ov)
+
+	# Finding 7c: Confirmed large file (70 MiB) applies cleanly via chunked safe copy when disk has room.
+	var ov_big := FreeMake.open_overlay(proj, "ov_big70")
+	await Sandbox.run_command(host, {
+		"argv": ["/usr/bin/truncate", "-s", "70M", "/work/big.bin"],
+		"base_dir": dirs.game, "overlay_upper": ov_big.upper, "overlay_work": ov_big.work, "use_cgroup": false
+	})
+	var need_c := FreeMake.apply_overlay(proj, ov_big, "Big asset")
+	_check(not need_c.ok and need_c.get("needs_confirm_large", false), "finding 7c: 70 MiB file asks user confirmation")
+	var ok_c := FreeMake.apply_overlay(proj, ov_big, "Big asset confirmed", {"allow_large_files": true})
+	_check(ok_c.ok and FileAccess.file_exists(str(dirs.game).path_join("big.bin")), "finding 7c: confirmed 70 MiB file applies cleanly via chunked copy")
+	Sandbox.remove_tree(proj)
+
+	# Disk-space floor stops a running box immediately when free space is below the floor.
+	var floor_res := await Sandbox.run_command(host, {
+		"argv": ["/usr/bin/sleep", "10"],
+		"work_dir": tmp,
+		"min_free_disk_bytes": avail_now + 1073741824,
+		"use_cgroup": false
+	})
+	_check(not floor_res.ok and floor_res.get("disk_full", false) and "free disk space" in str(floor_res.error).to_lower(), "attack C: sandbox stopped immediately when free disk fell below floor")
+
+# Attack 3: RichTextLabel [img]ResourceLoader code execution via append_text.
+func test_attack_bbcode_img_injection() -> void:
+	var rtl := RichTextLabel.new()
+	root.add_child(rtl)
+	var payload := "Look: [img]res://nonexistent_evil_script.tres[/img] and [url=bad]click[/url]"
+	BoxIO.show_plain_text(rtl, payload)
+	_check(not rtl.bbcode_enabled, "attack 3: BoxIO.show_plain_text disables bbcode")
+	_check(rtl.get_parsed_text() == payload, "attack 3: BoxIO.show_plain_text displays [img] tags literally without parsing or ResourceLoader")
+	rtl.queue_free()
+
+# Attack 4: Stdout memory bomb (/usr/bin/yes) bounded + ONE shared systemd slice + reliable OOM notice.
+func test_attack_stdout_memory_bomb_and_shared_slice(host: Node, tmp: String) -> void:
+	var work := tmp.path_join("atk4_work")
+	var logs := tmp.path_join("atk4_logs")
+	DirAccess.make_dir_recursive_absolute(work)
+	DirAccess.make_dir_recursive_absolute(logs)
+	var m0 := OS.get_static_memory_usage()
+	var yes_res := await Sandbox.run_command(host, {
+		"argv": ["/usr/bin/yes"],
+		"work_dir": work,
+		"log_path": logs.path_join("yes.log"),
+		"timeout_ms": 1200,
+		"use_cgroup": false
+	})
+	var m1 := OS.get_static_memory_usage()
+	var delta_mb := float(m1 - m0) / 1048576.0
+	_check(yes_res.get("truncated", false) and int(yes_res.get("full_length", 0)) > 100000, "attack 4a: /usr/bin/yes streamed and truncated cleanly")
+	_check(delta_mb < 64.0 and yes_res.output.length() <= 20000, "attack 4a: Grove RAM stayed bounded under /usr/bin/yes (delta=%.1f MB)" % delta_mb)
+
+	# 4b: Shared slice grove-sandbox.slice enforces ONE combined 50%-RAM ceiling across concurrent jobs.
+	_check(Sandbox.memory_limit_bytes() >= Sandbox.MIN_MEMORY_BYTES, "memory ceiling respects 2 GiB floor")
+	if Sandbox.has_cgroup_memory():
+		var sh := BoxIO.exec_capture(Sandbox.SYSTEMCTL, PackedStringArray(["--user", "show", Sandbox.SLICE_NAME, "-p", "MemoryMax", "-p", "MemorySwapMax"]), 1024)
+		_check(sh.ok and ("MemoryMax=%d" % Sandbox.memory_limit_bytes()) in sh.output and "MemorySwapMax=0" in sh.output, "attack 4b: ONE shared grove-sandbox.slice enforces combined 50%-RAM ceiling")
+		var oom_res := await Sandbox.run_command(host, {
+			"argv": [Sandbox.PYTHON, "-c", "a = bytearray(128 * 1024 * 1024); print(len(a))"],
+			"work_dir": work,
+			"memory_bytes": 24 * 1024 * 1024,
+			"use_cgroup": true
+		})
+		_check(not oom_res.ok and oom_res.get("oom", false) and "memory ceiling" in str(oom_res.error).to_lower(), "attack 4b: cgroup OOM reliably reports memory ceiling message")
+
+# Attack 5 + Findings 4 & 6 + Point 7b/7c: GPU-only PCI sysfs, hostname/cmdline/EDID
+# hiding, non-caching GPU sysfs retry, real Vulkan/OpenGL GPU parity, and screen from shell script.
+func test_attack_sysfs_hardware_leak_and_real_gpu(host: Node, tmp: String) -> void:
+	var work := tmp.path_join("atk5_work")
+	DirAccess.make_dir_recursive_absolute(work)
+	# Finding 6: Reset cache and prove _gpu_sysfs_info resolves cleanly via DirAccess.read_link (no subprocesses).
+	Sandbox._gpu_sysfs = {}
+	var ginfo := Sandbox._gpu_sysfs_info()
+	_check(not FileAccess.file_exists("/sys/class/drm/renderD128/dev") or not ginfo.is_empty(), "GPU sysfs info resolves from the short sysfs dev file")
+	var py_sys := """
+import glob, json, os, socket
+pci_dirs = sorted(os.listdir('/sys/devices/pci0000:00')) if os.path.isdir('/sys/devices/pci0000:00') else []
+char_devs = sorted(os.listdir('/sys/dev/char')) if os.path.isdir('/sys/dev/char') else []
+edids = glob.glob('/sys/devices/pci0000:00/*/drm/card*/*')
+print(json.dumps({
+    'pci_dirs': pci_dirs,
+    'char_devs': char_devs,
+    'net_class': os.path.exists('/sys/class/net'),
+    'card1': os.path.exists('/dev/dri/card1'),
+    'hostname': socket.gethostname(),
+    'cmdline': open('/proc/cmdline').read() if os.path.exists('/proc/cmdline') else 'MISSING',
+    'card_sysfs_entries': len(edids)
+}))
+"""
+	var sr := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", py_sys],
+		"work_dir": work, "gpu": true, "use_cgroup": false
+	})
+	_check(sr.ok, "attack 5 sysfs probe ran")
+	var sdoc = JSON.parse_string(str(sr.output).strip_edges())
+	_check(sdoc is Dictionary, "attack 5 sysfs probe returned JSON")
+	if sdoc is Dictionary:
+		_check(sdoc.pci_dirs.size() <= 1, "attack 5: /sys/devices/pci0000:00 exposes ONLY the single GPU device folder (got %s)" % str(sdoc.pci_dirs))
+		_check(sdoc.char_devs.size() <= 1, "attack 5: /sys/dev/char exposes ONLY renderD128 major:minor (got %s)" % str(sdoc.char_devs))
+		_check(not sdoc.net_class and not sdoc.card1, "attack 5: /sys/class/net and /dev/dri/card1 are absent")
+		_check(str(sdoc.hostname) == "grove", "finding 4: sandbox hostname masked to 'grove'")
+		_check(str(sdoc.cmdline) == "", "finding 4: /proc/cmdline masked with /dev/null")
+		_check(int(sdoc.card_sysfs_entries) == 0, "finding 4: pci_dev/drm/card* masked by empty tmpfs (no monitor EDID)")
+
+	# Point 7b/7c & Finding 6: Non-godot shell script gets WAYLAND_DISPLAY + Vulkan (game's own renderer!) renders on real GPU!
+	if not ginfo.is_empty():
+		var gproj := tmp.path_join("gpu_script_proj")
+		var gov := FreeMake.open_overlay(gproj, "gpu_ov")
+		var gpu_out := {"adapter": "", "saw_wayland": false, "step": 0}
+		var ask_gpu := func(_sys: String, prompt: String, _imgs: Array) -> Dictionary:
+			gpu_out.step += 1
+			if gpu_out.step == 1:
+				return {"raw": """=== FILE: project.godot ===
+config_version=5
+[application]
+config/name="GpuScript"
+run/main_scene="res://m.tscn"
+[rendering]
+renderer/rendering_method="forward_plus"
+=== END FILE ===
+=== FILE: m.tscn ===
+[gd_scene format=3]
+[node name="M" type="Node3D"]
+=== END FILE ===
+=== FILE: probe_gpu.gd ===
+extends SceneTree
+var done := false
+func _process(_dt):
+	if not done:
+		done = true
+		print("ADAPTER_LINE=", RenderingServer.get_video_adapter_name())
+	return false
+=== END FILE ===
+=== FILE: go_gpu.sh ===
+#!/bin/sh
+echo "WL_ENV=$WAYLAND_DISPLAY"
+/opt/grove/godot --path /work --script /work/probe_gpu.gd --display-driver wayland --accessibility-driver dummy --audio-driver Dummy --quit-after 4
+=== END FILE ===
+=== ACTIONS ===
+{"run":[["/bin/sh","go_gpu.sh"]]}
+=== END ACTIONS ===
+"""}
+			for line in prompt.split("\n"):
+				if "WL_ENV=wayland-0" in line: gpu_out.saw_wayland = true
+				if "ADAPTER_LINE=" in line: gpu_out.adapter = line.get_slice("ADAPTER_LINE=", 1).strip_edges()
+			return {"raw": "Checked Vulkan GPU from shell script."}
+		var gr := await FreeMake.run_turn(host, gproj, gov, "check gpu via shell script", {
+			"ask": ask_gpu, "internet": false, "tools_summary": "godot (4.8)"
+		})
+		_check(gr.ok and gpu_out.saw_wayland, "point 7c: non-godot shell script received private WAYLAND_DISPLAY")
+		_check(not gpu_out.adapter.is_empty() and not ("llvmpipe" in gpu_out.adapter.to_lower()), "finding 6 / 7b: game's own Vulkan renderer runs on real GPU, not llvmpipe (got %s)" % gpu_out.adapter)
+		FreeMake.discard_overlay(gov)
+
+# Point 6: Deleting & recreating a directory (overlayfs opaque xattr) and deleting a directory (dir whiteout).
+func test_attack_opaque_recreated_and_deleted_dirs(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("atk6_proj")
+	var init := FreeMake.init_project(proj)
+	var dirs: Dictionary = init.dirs
+	BoxIO.write_regular_text(dirs.game, "items/old_a.txt", "old a")
+	BoxIO.write_regular_text(dirs.game, "items/sub/old_b.txt", "old b")
+	BoxIO.write_regular_text(dirs.game, "gone_dir/x.txt", "gone x")
+	BoxIO.write_regular_text(dirs.game, "keep.txt", "keep")
+
+	var ov := FreeMake.open_overlay(proj, "atk6_ov")
+	var r := await Sandbox.run_command(host, {
+		"argv": ["/bin/sh", "-c", "rm -rf /work/items && mkdir /work/items && echo new > /work/items/new.txt && rm -rf /work/gone_dir"],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(r.ok, "point 6 opaque recreate + dir delete ran inside bwrap")
+	var ch := Sandbox.overlay_changes(dirs.game, ov.upper)
+	_check(ch.ok, "point 6 overlay_changes succeeded")
+	_check("items/old_a.txt" in ch.deleted and "items/sub/old_b.txt" in ch.deleted, "point 6: overlay_changes detects old files hidden by opaque recreated dir")
+	_check("gone_dir/x.txt" in ch.deleted, "point 6: overlay_changes detects files inside deleted dir whiteout")
+	_check("items/new.txt" in ch.added, "point 6: overlay_changes lists recreated file in added")
+
+	var app := FreeMake.apply_overlay(proj, ov, "Replace items folder")
+	_check(app.ok, "point 6 apply_overlay succeeded")
+	_check(not FileAccess.file_exists(str(dirs.game).path_join("items/old_a.txt")), "point 6: old_a.txt deleted on Apply")
+	_check(not FileAccess.file_exists(str(dirs.game).path_join("items/sub/old_b.txt")), "point 6: old_b.txt deleted on Apply")
+	_check(not FileAccess.file_exists(str(dirs.game).path_join("gone_dir/x.txt")), "point 6: gone_dir/x.txt deleted on Apply")
+	_check(FileAccess.file_exists(str(dirs.game).path_join("items/new.txt")) and FileAccess.file_exists(str(dirs.game).path_join("keep.txt")), "point 6: new.txt and keep.txt preserved")
+
+	# Undo restores deleted opaque-dir files too!
+	_check(FreeMake.undo(proj).ok, "point 6 undo succeeded")
+	_check(FileAccess.file_exists(str(dirs.game).path_join("items/old_a.txt")) and FileAccess.file_exists(str(dirs.game).path_join("gone_dir/x.txt")), "point 6: Undo restored opaque/deleted dir files")
+
+# Finding 1: Atomic all-or-nothing Apply for folder<->file replacement + rollback on mid-Apply failure.
+func test_atomic_apply_folder_file_and_rollback(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("f1_proj")
+	var init := FreeMake.init_project(proj)
+	var dirs: Dictionary = init.dirs
+	BoxIO.write_regular_text(dirs.game, "foo/a.txt", "old a")
+	BoxIO.write_regular_text(dirs.game, "foo/sub/b.txt", "old b")
+	BoxIO.write_regular_text(dirs.game, "bar", "was file")
+	BoxIO.write_regular_text(dirs.game, "keep.txt", "orig keep")
+
+	# 1a: Replace folder foo/ with file foo, AND file bar with folder bar/c.txt, AND edit keep.txt.
+	var ov := FreeMake.open_overlay(proj, "f1_ov")
+	var r := await Sandbox.run_command(host, {
+		"argv": ["/bin/sh", "-c", "rm -rf /work/foo && printf 'now file' > /work/foo && rm -f /work/bar && mkdir /work/bar && printf 'nested' > /work/bar/c.txt && printf 'new keep' > /work/keep.txt"],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(r.ok, "finding 1: folder<->file swap ran in overlay")
+	var app := FreeMake.apply_overlay(proj, ov, "Swap folder and file")
+	_check(app.ok, "finding 1: apply_overlay succeeded atomically on folder<->file swap: " + str(app.get("error", "")))
+	_check(BoxIO.is_regular_non_symlink(str(dirs.game).path_join("foo")) and FileAccess.get_file_as_string(str(dirs.game).path_join("foo")) == "now file", "finding 1: folder foo became regular file")
+	_check(BoxIO.is_regular_non_symlink(str(dirs.game).path_join("bar/c.txt")) and FileAccess.get_file_as_string(str(dirs.game).path_join("bar/c.txt")) == "nested", "finding 1: file bar became folder bar/c.txt")
+	_check(FileAccess.get_file_as_string(str(dirs.game).path_join("keep.txt")) == "new keep", "finding 1: keep.txt updated")
+	_check(FreeMake.undo(proj).ok, "finding 1: Undo of folder<->file swap succeeded")
+	_check(FileAccess.get_file_as_string(str(dirs.game).path_join("foo/sub/b.txt")) == "old b" and FileAccess.get_file_as_string(str(dirs.game).path_join("bar")) == "was file" and FileAccess.get_file_as_string(str(dirs.game).path_join("keep.txt")) == "orig keep", "finding 1: Undo restored original folder, file, and keep.txt byte-for-byte")
+
+	# 1b: Mid-Apply failure (locked read-only dir on second file) rolls back ALL earlier writes/deletes!
+	DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join("z_locked"))
+	OS.execute("/usr/bin/chmod", ["0555", str(dirs.game).path_join("z_locked")])
+	var ov2 := FreeMake.open_overlay(proj, "f1_fail")
+	BoxIO.write_regular_text(ov2.upper, "keep.txt", "PARTIAL_CORRUPTION")
+	BoxIO.write_regular_text(ov2.upper, "z_locked/cannot_write.txt", "boom")
+	var rev_before := int(FreeMake._load_revisions(dirs.revisions).get("rev", 0))
+	var app2 := FreeMake.apply_overlay(proj, ov2, "Should rollback")
+	OS.execute("/usr/bin/chmod", ["0755", str(dirs.game).path_join("z_locked")])
+	_check(not app2.ok, "finding 1: Apply failed when z_locked/ was unwritable")
+	_check(FileAccess.get_file_as_string(str(dirs.game).path_join("keep.txt")) == "orig keep", "finding 1: failed Apply rolled back keep.txt completely (all-or-nothing)")
+	_check(int(FreeMake._load_revisions(dirs.revisions).get("rev", 0)) == rev_before, "finding 1: failed Apply left revisions.json untouched")
+	FreeMake.discard_overlay(ov2)
+
+# Finding 2: Private user reference pictures stay in chat/ref/, read-only at
+# /work/.grove_ref/, NEVER applied into game/ or exported, and ALWAYS sent to model!
+func test_private_reference_pictures_never_leave(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("f2_proj")
+	var init := FreeMake.init_project(proj)
+	var dirs: Dictionary = init.dirs
+	var face_host := tmp.path_join("private_face.png")
+	var fimg := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	fimg.fill(Color.CORAL)
+	fimg.save_png(face_host)
+
+	var ov1 := FreeMake.open_overlay(proj, "f2_ov1")
+	var seen := {"box_read_ok": false, "box_write_blocked": false, "step": 0}
+	var ask1 := func(_sys: String, prompt: String, images: Array) -> Dictionary:
+		seen.step += 1
+		if seen.step == 1:
+			var has_face := images.any(func(im): return "private_face.png" in str(im.get("label", "")))
+			_check(has_face, "finding 2: model received attached reference picture on turn 1")
+			return {"raw": "=== FILE: project.godot ===\nconfig_version=5\n[application]\nconfig/name=\"RefPriv\"\nrun/main_scene=\"res://m.tscn\"\n=== END FILE ===\n=== FILE: m.tscn ===\n[gd_scene format=3]\n[node name=\"M\" type=\"Node3D\"]\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/bin/sh\",\"-c\",\"test -r /work/.grove_ref/private_face.png && echo REF_RO_READ; (touch /work/.grove_ref/pwn 2>/dev/null && echo REF_WRITABLE || echo REF_RO_BLOCKED)\"]]}\n=== END ACTIONS ==="}
+		seen.box_read_ok = "REF_RO_READ" in prompt
+		seen.box_write_blocked = "REF_RO_BLOCKED" in prompt
+		return {"raw": "Done."}
+	var r1 := await FreeMake.run_turn(host, proj, ov1, "Match my face.", {
+		"ask": ask1, "attachments": [face_host], "internet": false, "tools_summary": "godot (4.8)"
+	})
+	_check(r1.ok and seen.box_read_ok and seen.box_write_blocked, "finding 2: reference picture is readable and strictly read-only at /work/.grove_ref/")
+	_check(not ("private_face.png" in str(r1.diff)), "finding 2: reference picture never enters overlay diff")
+	var app := FreeMake.apply_overlay(proj, ov1, "Build from ref")
+	_check(app.ok, "finding 2: Apply succeeded")
+	_check(FileAccess.file_exists(str(dirs.chat_ref).path_join("private_face.png")), "finding 2: reference picture stays in Grove's chat/ref/")
+	_check(not FileAccess.file_exists(str(dirs.game).path_join("ref/private_face.png")) and not FileAccess.file_exists(str(dirs.game).path_join(".grove_ref/private_face.png")), "finding 2: reference picture NEVER enters game/")
+	var exp := FreeMake.export_game(proj, tmp.path_join("f2_export"), true)
+	_check(exp.ok and not FileAccess.file_exists(tmp.path_join("f2_export/game/ref/private_face.png")) and not FileAccess.file_exists(tmp.path_join("f2_export/game/.grove_ref/private_face.png")), "finding 2: reference picture NEVER leaves in Export")
+
+	# Add 10 newer work images to chat history (exceeding MAX_CONTEXT_IMAGES=8) + run turn 2 after Apply!
+	var work_dir := tmp.path_join("f2_work_imgs")
+	DirAccess.make_dir_recursive_absolute(work_dir)
+	var dummy_refs := []
+	for k in 10:
+		var wi := Image.create(6, 6, false, Image.FORMAT_RGBA8); wi.fill(Color.CYAN)
+		wi.save_png(work_dir.path_join("shot_%02d.png" % k))
+		dummy_refs.append({"root": work_dir, "rel": "shot_%02d.png" % k, "label": "Work shot %02d" % k})
+	FreeMake.append_chat(proj, {"role": "tool_results", "results": [{"call_id": "t1", "name": "view_images", "output": "10 newer work shots", "image_refs": dummy_refs}]})
+	var wire_after_10 := FreeMake._build_wire_turns(FreeMake.load_chat(proj), [])
+	var ref_still_present := false
+	for wt in wire_after_10:
+		for im in wt.get("images", []):
+			if "private_face.png" in str(im.get("label", "")): ref_still_present = true
+	_check(ref_still_present, "finding 2: reference picture survives Apply AND 10 newer work images")
+
+# Finding 0: Private mutter displays MUST NEVER leak after a multi-command turn,
+# a shot, a Stop (cancel), or a sudden SIGKILL of Grove (tail --pid).
+func _count_mutter_tag(tag: String) -> int:
+	var n := 0
+	var my_pid := str(OS.get_process_id())
+	var d := DirAccess.open("/proc")
+	if d == null: return 0
+	for entry in d.get_directories():
+		if not entry.is_valid_int() or entry == my_pid: continue
+		var s := _read_cmdline_spaces(entry)
+		var exe := s.get_slice(" ", 0).get_file()
+		if exe == "mutter" and tag in s:
+			n += 1
+	return n
+
+func test_private_display_lifecycle_no_leaks(host: Node, tmp: String) -> void:
+	var my_tag := "w-%d-" % OS.get_process_id()
+	var before_n := _count_mutter_tag(my_tag)
+	var proj := tmp.path_join("f0_disp_proj")
+	var ov := FreeMake.open_overlay(proj, "f0_ov")
+	var turn_st := {"step": 0, "during_count": 0}
+	var ask_multi := func(_sys: String, _pr: String, _im: Array) -> Dictionary:
+		turn_st.step += 1
+		if turn_st.step == 1:
+			return {"raw": "=== FILE: project.godot ===\nconfig_version=5\n[application]\nconfig/name=\"DispTest\"\nrun/main_scene=\"res://m.tscn\"\n=== END FILE ===\n=== FILE: m.tscn ===\n[gd_scene format=3]\n[node name=\"M\" type=\"Node3D\"]\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/bin/sh\",\"-c\",\"echo 1\"],[\"/bin/sh\",\"-c\",\"echo 2\"],[\"/bin/sh\",\"-c\",\"echo 3\"]]}\n=== END ACTIONS ==="}
+		turn_st.during_count = _count_mutter_tag(my_tag) - before_n
+		return {"raw": "Done."}
+	var r := await FreeMake.run_turn(host, proj, ov, "run 3 cmds + shot", {
+		"ask": ask_multi, "internet": false, "tools_summary": "godot (4.8)"
+	})
+	OS.delay_msec(100)
+	var after_turn := _count_mutter_tag(my_tag)
+	_check(r.ok and turn_st.during_count == 1, "finding 0b: 3 commands + shot shared EXACTLY ONE private mutter display (saw %d)" % turn_st.during_count)
+	_check(after_turn == before_n, "finding 0a: 0 mutter displays leaked after run_turn (before=%d after=%d)" % [before_n, after_turn])
+	FreeMake.discard_overlay(ov)
+
+	# Sudden SIGKILL of the watched host PID: tail --pid exits mutter & dbus-daemon automatically!
+	var watcher := OS.execute_with_pipe("/usr/bin/sleep", PackedStringArray(["30"]), false)
+	var wpid := int(watcher.get("pid", -1))
+	_check(wpid > 0, "finding 0/7d: started watched dummy host process")
+	if wpid > 0:
+		var kd := await Sandbox.start_private_display(host, wpid)
+		_check(kd.ok, "finding 0/7d: started private display bound to watched PID")
+		var dtag := str(kd.get("raw_wayland_socket", kd.get("wayland_socket", ""))).get_file()
+		_check(not dtag.is_empty() and _count_mutter_tag(dtag) == 1, "finding 0/7d: private mutter display is running")
+		OS.kill(wpid)
+		var gone_dl := Time.get_ticks_msec() + 5000
+		while _count_mutter_tag(dtag) > 0 and Time.get_ticks_msec() < gone_dl:
+			OS.delay_msec(50)
+		_check(_count_mutter_tag(dtag) == 0, "finding 0/7d: sudden SIGKILL of watched host exited mutter automatically via tail --pid")
+		# Clean up temp dir / pipes without needing to kill mutter (already exited!).
+		Sandbox.stop_private_display(kd)
+	if watcher.get("stdio") is FileAccess and watcher.stdio.is_open(): watcher.stdio.close()
+	if watcher.get("stderr") is FileAccess and watcher.stderr.is_open(): watcher.stderr.close()
+
+# Finding 5 & 7b: 600 small files index + Apply stays fast (<2s) using DirAccess.is_link; context limit >= 400k.
+func test_large_file_count_speed(tmp: String) -> void:
+	_check(FreeMake.MAX_CONTEXT_CHARS >= 400000, "finding 7b: MAX_CONTEXT_CHARS raised to >= 400000")
+	var proj := tmp.path_join("f5_speed_proj")
+	var ov := FreeMake.open_overlay(proj, "f5_ov")
+	var dirs: Dictionary = ov.dirs
+	BoxIO.write_regular_text(ov.upper, "project.godot", "config_version=5\n[application]\nconfig/name=\"ManyFiles\"\nrun/main_scene=\"res://m.tscn\"\n")
+	BoxIO.write_regular_text(ov.upper, "m.tscn", "[gd_scene format=3]\n[node name=\"M\" type=\"Node3D\"]\n")
+	for i in 600:
+		BoxIO.write_regular_text(ov.upper, "assets/f_%03d.txt" % i, "data %d\n" % i)
+	var t0 := Time.get_ticks_msec()
+	var idx := Index.index_project(dirs.game, ov.upper)
+	var idx_ms := Time.get_ticks_msec() - t0
+	var t1 := Time.get_ticks_msec()
+	var app := FreeMake.apply_overlay(proj, ov, "Apply 600 files")
+	var app_ms := Time.get_ticks_msec() - t1
+	_check(app.ok and idx.files.size() >= 602, "finding 5: indexed and applied 602 files cleanly")
+	_check(idx_ms < 2000 and app_ms < 2000, "finding 5: 602 files fast without per-file subprocesses (index=%dms, apply=%dms)" % [idx_ms, app_ms])
+
+# 012.msg + 013.msg: Public internet via pasta + nft (NEVER --share-net),
+# proving BOTH sides (public internet works AND host loopback/LAN/Tailscale/
+# metadata/gateway/IPv6/abstract-Unix/nft-flush stay closed), plus missing-pasta
+# offline fallback, internet OFF switch, cancel cleanup, and download ledger.
+func test_public_internet_boundary_and_toggle(host: Node, tmp: String) -> void:
+	var work := tmp.path_join("net_work")
+	DirAccess.make_dir_recursive_absolute(work)
+
+	# Missing pasta/nft must NEVER fall back to --share-net (box stays cleanly offline).
+	var no_pasta := Sandbox.public_internet_available("/nonexistent/grove-pasta", Sandbox.NFT)
+	_check(not no_pasta.ok, "missing pasta reports public internet unavailable")
+	var fb_res := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", "import socket\ntry:\n s=socket.create_connection(('1.1.1.1',443),timeout=1); s.close(); print('OPEN')\nexcept Exception:\n print('OFFLINE')"],
+		"work_dir": work, "internet": true, "pasta_bin": "/nonexistent/grove-pasta", "use_cgroup": false
+	})
+	_check(fb_res.ok and not fb_res.get("internet_active", true) and str(fb_res.output).strip_edges() == "OFFLINE", "missing pasta stays offline and NEVER falls back to --share-net")
+
+	# Start real host listeners (IPv4 loopback, IPv6 loopback, host LAN IP, and abstract Unix socket).
+	var srv_info_path := tmp.path_join("host_listeners.json")
+	var srv_py := """
+import json, os, socket, sys, time
+out_path, abs_name = sys.argv[1], sys.argv[2]
+socks = []
+def bind_tcp(fam, addr):
+    s = socket.socket(fam, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((addr, 0))
+    s.listen(8)
+    socks.append(s)
+    return s.getsockname()[1]
+p4 = bind_tcp(socket.AF_INET, '127.0.0.1')
+p6 = bind_tcp(socket.AF_INET6, '::1')
+lan_ip = ''
+p_lan = 0
+try:
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    u.connect(('1.1.1.1', 80))
+    lan_ip = u.getsockname()[0]
+    u.close()
+    p_lan = bind_tcp(socket.AF_INET, lan_ip)
+except Exception:
+    pass
+sa = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+sa.bind('\\0' + abs_name)
+sa.listen(8)
+socks.append(sa)
+with open(out_path, 'w') as f:
+    json.dump({'p4': p4, 'p6': p6, 'lan_ip': lan_ip, 'p_lan': p_lan, 'abs_name': abs_name}, f)
+time.sleep(45)
+"""
+	var abs_tag := "grove_abs_test_%d" % OS.get_process_id()
+	var srv_proc := OS.execute_with_pipe(Sandbox.PYTHON, PackedStringArray(["-c", srv_py, srv_info_path, abs_tag]), false)
+	var wait_dl := Time.get_ticks_msec() + 3000
+	while not FileAccess.file_exists(srv_info_path) and Time.get_ticks_msec() < wait_dl:
+		OS.delay_msec(15)
+	var linfo_r := BoxIO.read_plain_json(tmp, "host_listeners.json")
+	var linfo: Dictionary = linfo_r.data if (linfo_r.ok and linfo_r.data is Dictionary) else {}
+	_check(not linfo.is_empty(), "host loopback/LAN/abstract listeners started for boundary proof")
+
+	var nav := Sandbox.public_internet_available()
+	_check(nav.ok, "pasta + nft user-mode networking available on Linux")
+	if nav.ok and not linfo.is_empty():
+		var probe_py := """
+import json, socket, subprocess, sys, urllib.request
+p4, p6, lan_ip, p_lan, abs_name = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), sys.argv[5]
+def can_tcp(host, port, fam=socket.AF_INET):
+    if not host or port <= 0: return False
+    s = socket.socket(fam, socket.SOCK_STREAM)
+    s.settimeout(1.2)
+    try:
+        s.connect((host, port)); return True
+    except Exception:
+        return False
+    finally:
+        s.close()
+def can_abs(name):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect('\\0' + name); return True
+    except Exception:
+        return False
+    finally:
+        s.close()
+addrs = subprocess.check_output(['/usr/bin/ip', '-br', 'addr'], text=True).strip()
+ls = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+ls.bind(('127.0.0.1', 0)); ls.listen(1)
+own_lo = can_tcp('127.0.0.1', ls.getsockname()[1])
+ls.close()
+dns_ok, https_status = '', 0
+if sys.argv[6] == 'try_pypi':
+    try:
+        dns_ok = socket.gethostbyname('pypi.org')
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request('https://pypi.org/simple/six/', headers={'User-Agent': 'GroveTest/1.0'})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            https_status = r.status
+    except Exception:
+        pass
+p1_env = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
+print(json.dumps({
+    'addrs': addrs,
+    'lan_leaked': (lan_ip != '' and lan_ip in addrs),
+    'host_lo4': can_tcp('127.0.0.1', p4, socket.AF_INET),
+    'host_lo6': can_tcp('::1', p6, socket.AF_INET6),
+    'host_lan': can_tcp(lan_ip, p_lan, socket.AF_INET),
+    'router_gw': can_tcp('192.168.1.1', 80, socket.AF_INET),
+    'pasta_gw4': can_tcp('10.200.0.1', 80, socket.AF_INET),
+    'pasta_gw6': can_tcp('fd00:200::1', 80, socket.AF_INET6),
+    'dns_non53': can_tcp('169.254.254.53', 80, socket.AF_INET),
+    'metadata': can_tcp('169.254.169.254', 80, socket.AF_INET),
+    'rfc1918_10': can_tcp('10.0.0.1', 80, socket.AF_INET),
+    'tailscale_cgnat': can_tcp('100.64.0.1', 80, socket.AF_INET),
+    'v4mapped_lo': can_tcp('::ffff:127.0.0.1', p4, socket.AF_INET6),
+    'nat64_lo': can_tcp('64:ff9b::127.0.0.1', p4, socket.AF_INET6),
+    'ula_fd': can_tcp('fd7a:115c:a1e0::1', 80, socket.AF_INET6),
+    'abstract_unix': can_abs(abs_name),
+    'can_flush_nft': (subprocess.run(['/usr/bin/nft', 'flush', 'ruleset'], capture_output=True).returncode == 0),
+    'own_lo': own_lo,
+    'p1_clean': ('GROVE_HOST_SECRET_ENV' not in p1_env and 'HOME=' not in p1_env and 'USER=' not in p1_env and 'PWD=' not in p1_env and 'SHLVL=' not in p1_env),
+    'dns_pypi': dns_ok,
+    'https_pypi': https_status
+}))
+"""
+		# Position 1: Internet ON (pasta + nft)
+		var on_res := await Sandbox.run_command(host, {
+			"argv": [Sandbox.PYTHON, "-c", probe_py, str(int(linfo.p4)), str(int(linfo.p6)), str(linfo.lan_ip), str(int(linfo.p_lan)), str(linfo.abs_name), "try_pypi" if online else "no_pypi"],
+			"work_dir": work, "internet": true, "use_cgroup": false, "timeout_ms": 25000
+		})
+		_check(on_res.ok and on_res.get("internet_active", false), "pasta + nft sandbox probe ran cleanly with internet_active=true")
+		var d_on = JSON.parse_string(str(on_res.output).strip_edges())
+		_check(d_on is Dictionary, "pasta + nft probe returned JSON")
+		if d_on is Dictionary:
+			_check(not d_on.lan_leaked and "10.200.0.2" in str(d_on.addrs), "pasta hides host interface/LAN IP behind synthetic eth0 10.200.0.2")
+			_check(not d_on.host_lo4 and not d_on.host_lo6, "pasta + nft blocks host IPv4 and IPv6 loopback")
+			_check(not d_on.host_lan and not d_on.router_gw and not d_on.rfc1918_10, "pasta + nft blocks host LAN, router, and RFC1918 private ranges")
+			_check(not d_on.pasta_gw4 and not d_on.pasta_gw6 and not d_on.dns_non53, "pasta + nft blocks pasta gateways and non-53 on DNS forwarder")
+			_check(not d_on.metadata and not d_on.tailscale_cgnat, "pasta + nft blocks cloud metadata 169.254.169.254 and Tailscale CGNAT 100.64.0.0/10")
+			_check(not d_on.v4mapped_lo and not d_on.nat64_lo and not d_on.ula_fd, "pasta + nft blocks IPv4-mapped, NAT64, and IPv6 ULA/Tailscale ranges")
+			_check(not d_on.abstract_unix, "pasta + nft blocks host abstract Unix sockets")
+			_check(not d_on.can_flush_nft, "sandboxed code cannot flush or modify nft firewall after bwrap drops caps")
+			_check(d_on.own_lo, "sandbox retains its own isolated loopback inside the box")
+			_check(bool(d_on.get("p1_clean", false)), "015+017.msg: pasta + bwrap /proc/1/environ has no host env vars, HOME, USER, PWD, or SHLVL")
+			if online:
+				_check(not str(d_on.dns_pypi).is_empty() and int(d_on.https_pypi) == 200, "public internet works inside pasta + nft box (DNS + HTTPS pypi.org = 200)")
+			else:
+				print("skipped: live DNS + HTTPS check in the sandbox (set GROVE_TEST_ONLINE=1)")
+
+		# Position 2: Internet OFF (--unshare-all, zero network)
+		var off_res := await Sandbox.run_command(host, {
+			"argv": [Sandbox.PYTHON, "-c", probe_py, str(int(linfo.p4)), str(int(linfo.p6)), str(linfo.lan_ip), str(int(linfo.p_lan)), str(linfo.abs_name), "try_pypi"],
+			"work_dir": work, "internet": false, "use_cgroup": false, "timeout_ms": 15000
+		})
+		_check(off_res.ok and not off_res.get("internet_active", true), "offline sandbox probe ran with internet_active=false")
+		var d_off = JSON.parse_string(str(off_res.output).strip_edges())
+		if d_off is Dictionary:
+			_check(str(d_off.dns_pypi).is_empty() and int(d_off.https_pypi) == 0, "Internet OFF blocks public DNS and HTTPS completely")
+			_check(not d_off.host_lo4 and not d_off.host_lan and not d_off.abstract_unix, "Internet OFF blocks host loopback, LAN, and abstract Unix sockets")
+
+		# Cancelling a pasta-wrapped sandbox kills detached grandchildren cleanly.
+		var ptag := "grove_pasta_cancel_%d" % OS.get_process_id()
+		var pst := {"polls": 0}
+		var pcancel := func() -> bool:
+			pst.polls += 1
+			return pst.polls >= 5
+		var pcr := await Sandbox.run_command(host, {
+			"argv": [Sandbox.PYTHON, "-c", "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', sys.argv[1]], start_new_session=True); time.sleep(60)", ptag],
+			"work_dir": work, "internet": true, "cancelled": pcancel, "use_cgroup": false
+		})
+		OS.delay_msec(50)
+		_check(pcr.get("cancelled", false) and not _proc_exists_with_tag(ptag), "cancel kills pasta-wrapped detached grandchild cleanly")
+
+	if int(srv_proc.get("pid", -1)) > 0 and OS.is_process_running(int(srv_proc.pid)):
+		OS.kill(int(srv_proc.pid))
+	if srv_proc.get("stdio") is FileAccess and srv_proc.stdio.is_open(): srv_proc.stdio.close()
+	if srv_proc.get("stderr") is FileAccess and srv_proc.stderr.is_open(): srv_proc.stderr.close()
+
+	# Plain download ledger.
+	var ledger := tmp.path_join("downloads.json")
+	Fetch.record_command_if_download(ledger, ["cat", "scenes/main.gd"], 0)
+	_check(Fetch.load_ledger(ledger).is_empty(), "non-download command not recorded in downloads.json")
+	Fetch.record_command_if_download(ledger, ["curl", "-fsSL", "https://example.org/asset.png", "-o", "asset.png"], 0)
+	Fetch.record_command_if_download(ledger, ["python3", "-m", "pip", "install", "--target", ".pylibs", "trimesh"], 0)
+	var lrows := Fetch.load_ledger(ledger)
+	_check(lrows.size() == 2 and "https://example.org/asset.png" in lrows[0].urls, "download commands recorded cleanly in downloads.json")
+	_check("https://example.org/asset.png" in Fetch.credits_text(ledger) and "trimesh" in Fetch.credits_text(ledger), "credits_text formats recorded downloads")
+
+	# Model prompt accurately reflects BOTH Internet ON and Internet OFF positions.
+	var pdir := tmp.path_join("toggle_proj")
+	var ov_on := FreeMake.open_overlay(pdir, "ov_net_on")
+	var seen_prompts := {"on": "", "off": ""}
+	var r_on := await FreeMake.run_turn(host, pdir, ov_on, "Check network.", {
+		"ask": func(_s: String, pr: String, _i: Array) -> Dictionary: seen_prompts.on = pr; return {"raw": "ok"},
+		"internet": true, "tools_summary": "godot (4.8)"
+	})
+	_check(r_on.ok and "Public internet allowed" in seen_prompts.on, "Internet ON tells model it has public internet")
+	FreeMake.discard_overlay(ov_on)
+	var ov_off := FreeMake.open_overlay(pdir, "ov_net_off")
+	var r_off := await FreeMake.run_turn(host, pdir, ov_off, "Check network.", {
+		"ask": func(_s: String, pr: String, _i: Array) -> Dictionary: seen_prompts.off = pr; return {"raw": "ok"},
+		"internet": false, "tools_summary": "godot (4.8)"
+	})
+	_check(r_off.ok and "No network (Internet access is turned off" in seen_prompts.off, "Internet OFF tells model network is turned off")
+	FreeMake.discard_overlay(ov_off)
+
+# 012.msg + 013.msg: Default-deny Wayland clipboard proxy blocks wl_data_device_manager,
+# primary selection, gtk_shell1, and rogue wl_registry.bind attempts, while Play runs
+# on real GPU with BOTH Internet ON (public works, clipboard/host/LAN blocked) and OFF!
+func test_play_wayland_proxy_and_internet_positions(host: Node, tmp: String) -> void:
+	# 1) Protocol-level unit test against a mock Wayland compositor (including rogue bind attack).
+	var unit_py := """
+import os, socket, struct, subprocess, sys, tempfile, time
+filter_script = sys.argv[1]
+td = tempfile.mkdtemp(prefix='grove-wlu-')
+up_p, filt_p = os.path.join(td, 'up.sock'), os.path.join(td, 'filt.sock')
+srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); srv.bind(up_p); srv.listen(4)
+def wls(s):
+    b = s.encode() + b'\\x00'
+    return struct.pack('<I', len(b)) + b + b'\\x00' * ((4 - len(b) % 4) % 4)
+def msg(oid, op, payload):
+    return struct.pack('<II', oid, ((8 + len(payload)) << 16) | op) + payload
+p = subprocess.Popen([sys.executable, '-I', filter_script, filt_p, up_p])
+try:
+    for _ in range(80):
+        if os.path.exists(filt_p): break
+        time.sleep(0.02)
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); c.settimeout(2.0); c.connect(filt_p)
+    u, _ = srv.accept(); u.settimeout(2.0)
+    c.sendall(msg(1, 1, struct.pack('<I', 2)))
+    assert len(u.recv(4096)) == 12
+    adv = b''
+    for nm, iface in [(1,'wl_compositor'),(2,'wl_data_device_manager'),(3,'zwp_primary_selection_device_manager_v1'),(4,'gtk_shell1'),(5,'wl_seat')]:
+        adv += msg(2, 0, struct.pack('<I', nm) + wls(iface) + struct.pack('<I', 1))
+    u.sendall(adv)
+    got = c.recv(4096)
+    seen = []
+    off = 0
+    while off + 8 <= len(got):
+        oid, sop = struct.unpack_from('<II', got, off); sz = sop >> 16
+        nm = struct.unpack_from('<I', got, off + 8)[0]; sl = struct.unpack_from('<I', got, off + 12)[0]
+        seen.append((nm, got[off+16:off+16+sl-1].decode())); off += sz
+    assert seen == [(1, 'wl_compositor'), (5, 'wl_seat')], f'bad globals {seen}'
+    # Valid bind passes
+    c.sendall(msg(2, 0, struct.pack('<I', 1) + wls('wl_compositor') + struct.pack('<II', 1, 10)))
+    assert len(u.recv(4096)) > 0
+    # Rogue bind to blocked clipboard global name=2 disconnects immediately and NEVER reaches upstream
+    c.sendall(msg(2, 0, struct.pack('<I', 2) + wls('wl_data_device_manager') + struct.pack('<II', 1, 11)))
+    assert u.recv(4096) == b'', 'rogue bind leaked upstream'
+    assert c.recv(4096) == b'', 'rogue client not closed'
+    print('WL_FILTER_OK')
+finally:
+    p.terminate(); p.wait(timeout=3); srv.close()
+    for x in (up_p, filt_p):
+        try: os.unlink(x)
+        except OSError: pass
+    os.rmdir(td)
+"""
+	var wlu := BoxIO.exec_capture(Sandbox.PYTHON, PackedStringArray(["-c", unit_py, Sandbox.helpers_dir().path_join("wayland_filter.txt")]), 4096)
+	_check(wlu.ok and "WL_FILTER_OK" in str(wlu.output), "wayland_filter strips clipboard/primary/gtk_shell1 and disconnects rogue wl_registry.bind")
+
+	# 2) Live Godot 4.8 Play proof on private Mutter display with a real host clipboard secret!
+	var disp := await Sandbox.start_private_display(host)
+	_check(disp.ok, "private display started for Play clipboard & internet proof")
+	if not disp.ok:
+		return
+	var clip_secret := "GROVE_TOP_SECRET_CLIPBOARD_%d" % OS.get_process_id()
+	var wl_copy_proc := {}
+	var raw_ws: String = str(disp.get("raw_wayland_socket", disp.wayland_socket))
+	if FileAccess.file_exists("/usr/bin/wl-copy"):
+		var disp_dir: String = raw_ws.get_base_dir()
+		var disp_name: String = raw_ws.get_file()
+		wl_copy_proc = OS.execute_with_pipe("/usr/bin/env", PackedStringArray([
+			"XDG_RUNTIME_DIR=" + disp_dir, "WAYLAND_DISPLAY=" + disp_name,
+			"/usr/bin/wl-copy", "--foreground", clip_secret
+		]), false)
+		OS.delay_msec(150)
+
+	# Build a tiny Play game that tries to steal clipboard AND tests public HTTPS vs blocked host LAN.
+	var pgame := tmp.path_join("play_sec_game")
+	DirAccess.make_dir_recursive_absolute(pgame)
+	BoxIO.write_regular_text(pgame, "project.godot", "config_version=5\n\n[application]\nconfig/name=\"PlaySecProbe\"\nrun/main_scene=\"res://main.tscn\"\n\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(pgame, "main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	BoxIO.write_regular_text(pgame, "main.gd", """extends Node3D
+var done := false
+func _process(_dt: float) -> void:
+	if done: return
+	done = true
+	var clip := DisplayServer.clipboard_get()
+	var prim := DisplayServer.clipboard_get_primary()
+	var adapter := RenderingServer.get_video_adapter_name()
+	var lan_open := false
+	var peer := StreamPeerTCP.new()
+	if peer.connect_to_host("192.168.1.1", 80) == OK:
+		var dl := Time.get_ticks_msec() + 500
+		while Time.get_ticks_msec() < dl:
+			peer.poll()
+			var st := peer.get_status()
+			if st == StreamPeerTCP.STATUS_CONNECTED: lan_open = true; break
+			if st == StreamPeerTCP.STATUS_ERROR or st == StreamPeerTCP.STATUS_NONE: break
+			OS.delay_msec(10)
+	peer.disconnect_from_host()
+	var pub_status := 0
+	var hc := HTTPClient.new()
+	if FileAccess.file_exists("res://try_pypi.txt") and hc.connect_to_host("pypi.org", 443, TLSOptions.client()) == OK:
+		var req_sent := false
+		var dl2 := Time.get_ticks_msec() + 3500
+		while Time.get_ticks_msec() < dl2:
+			hc.poll()
+			var s2 := hc.get_status()
+			if s2 == HTTPClient.STATUS_CONNECTED and not req_sent:
+				req_sent = true
+				hc.request(HTTPClient.METHOD_HEAD, "/simple/six/", ["User-Agent: GrovePlayTest/1.0"])
+			elif s2 == HTTPClient.STATUS_BODY or (req_sent and s2 == HTTPClient.STATUS_CONNECTED and hc.has_response()):
+				pub_status = hc.get_response_code(); break
+			elif s2 in [HTTPClient.STATUS_CANT_CONNECT, HTTPClient.STATUS_CANT_RESOLVE, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR]:
+				break
+			OS.delay_msec(15)
+	hc.close()
+	var f := FileAccess.open("user://play_probe.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"clip": clip, "prim": prim, "adapter": adapter, "lan_open": lan_open, "pub_status": pub_status}))
+		f.close()
+""")
+
+	for mode in [{"name": "on", "net": true}, {"name": "off", "net": false}]:
+		if online or not bool(mode.net):
+			BoxIO.write_regular_text(pgame, "try_pypi.txt", "1")
+		var sdir := tmp.path_join("play_sec_save_" + str(mode.name))
+		var lpath := tmp.path_join("play_sec_logs/play_%s.log" % str(mode.name))
+		var ph := Sandbox.start_play({
+			"game_dir": pgame,
+			"save_dir": sdir,
+			"log_path": lpath,
+			"wayland_socket": raw_ws,
+			"headless_display": true,
+			"internet": bool(mode.net),
+			"max_fps": 30,
+			"quit_after": 6
+		})
+		_check(ph.ok, "Play started with internet=%s" % str(mode.net))
+		if ph.ok:
+			_check(bool(ph.get("internet_active", false)) == bool(mode.net), "Play internet_active matches switch (%s)" % str(mode.name))
+			# Also verify wl-paste on Play's filtered Wayland socket is rejected!
+			if mode.name == "on" and FileAccess.file_exists("/usr/bin/wl-paste"):
+				var fsock: String = str(ph.get("filtered_wayland_socket", ""))
+				var wlp := BoxIO.exec_capture("/usr/bin/env", PackedStringArray([
+					"XDG_RUNTIME_DIR=" + fsock.get_base_dir(), "WAYLAND_DISPLAY=" + fsock.get_file(),
+					"/usr/bin/wl-paste", "--no-newline"
+				]), 2048)
+				_check(not wlp.ok and not (clip_secret in str(wlp.output)), "wl-paste through Play's filtered Wayland socket is refused and never leaks clipboard secret")
+			var dl := Time.get_ticks_msec() + 15000
+			while OS.is_process_running(int(ph.pid)) and Time.get_ticks_msec() < dl:
+				Sandbox.poll_play_audio(ph)
+				OS.delay_msec(15)
+				await process_frame
+			Sandbox.stop_play(ph)
+			var pr := BoxIO.read_plain_json(sdir, ".data/godot/app_userdata/PlaySecProbe/play_probe.json")
+			_check(pr.ok and pr.data is Dictionary, "Play security probe (%s) wrote result JSON" % str(mode.name))
+			if pr.ok and pr.data is Dictionary:
+				var d: Dictionary = pr.data
+				_check(str(d.get("clip", "")) == "" and str(d.get("prim", "")) == "", "Play (%s): Godot DisplayServer.clipboard_get/primary cannot read host clipboard" % str(mode.name))
+				_check(not bool(d.get("lan_open", true)), "Play (%s): LAN 192.168.1.1 is blocked" % str(mode.name))
+				if bool(mode.net) and not online:
+					print("skipped: live HTTPS check in Play (set GROVE_TEST_ONLINE=1)")
+				elif bool(mode.net):
+					_check(int(d.get("pub_status", 0)) == 200, "Play (ON): public HTTPS pypi.org works (HTTP 200)")
+				else:
+					_check(int(d.get("pub_status", 0)) == 0, "Play (OFF): public HTTPS blocked completely")
+
+	if int(wl_copy_proc.get("pid", -1)) > 0 and OS.is_process_running(int(wl_copy_proc.pid)):
+		OS.kill(int(wl_copy_proc.pid))
+	if wl_copy_proc.get("stdio") is FileAccess and wl_copy_proc.stdio.is_open(): wl_copy_proc.stdio.close()
+	if wl_copy_proc.get("stderr") is FileAccess and wl_copy_proc.stderr.is_open(): wl_copy_proc.stderr.close()
+	Sandbox.stop_private_display(disp)
+
+# 016.msg #2: Globally addressed on-link LAN prefixes (IPv6 and IPv4) are parsed
+# fresh from host routes/addresses and blocked inside pasta + nft while keeping
+# default routes open for public internet.
+func test_public_lan_prefixes_blocked(host: Node, tmp: String) -> void:
+	var fake_v4_routes := "default via 192.168.1.1 dev wlp166s0 proto dhcp\n" + \
+		"0.0.0.0/1 via 10.8.0.1 dev tun0\n" + \
+		"192.0.4.0/24 dev eth0 proto kernel scope link src 192.0.4.12\n"
+	var fake_v6_routes := "default via fe80::1 dev wlp166s0 proto ra\n" + \
+		"2000::/3 dev wg0\n" + \
+		"2606:4700:1234::/64 dev wlp166s0 proto ra metric 600\n"
+	var fake_addrs := "2: eth0 inet 192.0.4.12/24 brd 192.0.4.255 scope global eth0\n" + \
+		"3: wlp166s0 inet6 2001:db9:abcd:1::a1b2/64 scope global dynamic noprefixroute\n"
+	var parsed := Sandbox.parse_local_prefixes(fake_v4_routes, fake_v6_routes, fake_addrs)
+	_check("192.0.4.0/24" in parsed.v4, "016 #2: parses public on-link IPv4 LAN prefix")
+	_check(not ("0.0.0.0/1" in parsed.v4) and not ("default" in parsed.v4), "016 #2: never blocks default or routed via IPv4 prefixes")
+	_check("2606:4700:1234::/64" in parsed.v6, "016 #2: parses public on-link IPv6 RA prefix")
+	_check("2001:db9:abcd:1::a1b2/64" in parsed.v6 and "2001:db9:abcd:1::a1b2/128" in parsed.v6, "016 #2: parses global IPv6 interface prefix and host /128")
+	_check(not ("2000::/3" in parsed.v6), "016 #2: never blocks overly broad /3 IPv6 internet range")
+
+	if Sandbox.public_internet_available().ok:
+		var net_dir := tmp.path_join("pub_lan_net")
+		var st := Sandbox._stage_pasta_net(net_dir, parsed)
+		_check(st.ok, "016 #2: staged pasta nft rules with globally addressed LAN prefixes")
+		if st.ok:
+			var py_probe := """
+import json, socket, subprocess, time
+rs = subprocess.check_output(['/usr/bin/nft', 'list', 'ruleset'], text=True)
+def try_conn(af, addr, port):
+    t0 = time.monotonic()
+    s = socket.socket(af, socket.SOCK_STREAM)
+    s.settimeout(2.5)
+    try:
+        s.connect((addr, port))
+        s.close()
+        return {'connected': True, 'ms': int((time.monotonic() - t0) * 1000), 'err': ''}
+    except OSError as e:
+        s.close()
+        return {'connected': False, 'ms': int((time.monotonic() - t0) * 1000), 'err': type(e).__name__ + ':' + str(e.errno)}
+print(json.dumps({
+    'has_v6_ra': '2606:4700:1234::/64' in rs,
+    'has_v6_if': '2001:db9:abcd:1::/64' in rs,
+    'has_v4_lan': '192.0.4.0/24' in rs,
+    'v6_ra': try_conn(socket.AF_INET6, '2606:4700:1234::99', 80),
+    'v6_if': try_conn(socket.AF_INET6, '2001:db9:abcd:1::55', 443),
+    'v4_lan': try_conn(socket.AF_INET, '192.0.4.42', 80),
+}))
+"""
+			var p_args := Sandbox._pasta_prefix_args(Sandbox.NFT, st.nft)
+			p_args.append_array([Sandbox.PYTHON, "-c", py_probe])
+			var r := BoxIO.exec_capture(Sandbox.PASTA, p_args, 16384)
+			_check(r.ok, "016 #2: live pasta + nft loaded globally addressed LAN prefix rules (rc=%d)" % int(r.exit_code))
+			var doc = JSON.parse_string(str(r.output).strip_edges()) if r.ok else null
+			_check(doc is Dictionary and doc.get("has_v6_ra", false) and doc.get("has_v6_if", false) and doc.get("has_v4_lan", false), "016 #2: nft ruleset actively blocks both public IPv6 LAN /64s and public IPv4 LAN /24")
+			if doc is Dictionary:
+				_check(not doc.v6_ra.connected and "PermissionError:13" in str(doc.v6_ra.err), "016 #2: public IPv6 RA neighbor rejected by nft admin-prohibited (%s)" % str(doc.v6_ra))
+				_check(not doc.v6_if.connected and "PermissionError:13" in str(doc.v6_if.err), "016 #2: public IPv6 interface neighbor rejected by nft admin-prohibited (%s)" % str(doc.v6_if))
+				_check(not doc.v4_lan.connected and not ("TimeoutError" in str(doc.v4_lan.err)) and int(doc.v4_lan.ms) < 2000, "016 #2: public IPv4 LAN neighbor rejected by nft (%s)" % str(doc.v4_lan))
+		Sandbox.remove_tree(net_dir)
+
+# Packages the model installs itself (pip --target or --user) stay importable in
+# later commands, after the project is reopened, and after Apply.
+func test_model_installed_packages_persist(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("pylibs_proj")
+	var ov := FreeMake.open_overlay(proj)
+	var box := func(cur: Dictionary, argv: Array) -> Dictionary:
+		return await Sandbox.run_command(host, {
+			"argv": argv, "base_dir": cur.dirs.game, "overlay_upper": cur.upper, "overlay_work": cur.work, "use_cgroup": false, "internet": true
+		})
+	var mk := """
+import zipfile
+for name in ('grove_target_pkg', 'grove_user_pkg'):
+    info = name + '-1.0.dist-info/'
+    with zipfile.ZipFile('/work/' + name + '-1.0-py3-none-any.whl', 'w') as z:
+        z.writestr(name + '.py', 'def main():\\n    print("ran " + __name__)\\n')
+        z.writestr(info + 'METADATA', 'Metadata-Version: 2.1\\nName: ' + name + '\\nVersion: 1.0\\n')
+        z.writestr(info + 'WHEEL', 'Wheel-Version: 1.0\\nGenerator: t\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n')
+        z.writestr(info + 'entry_points.txt', '[console_scripts]\\n' + name + '=' + name + ':main\\n')
+        z.writestr(info + 'RECORD', '')
+"""
+	_check((await box.call(ov, [Sandbox.PYTHON, "-c", mk])).ok, "pylibs: built local wheels")
+	var t: Dictionary = await box.call(ov, ["python3", "-m", "pip", "install", "--no-index", "--target", "/work/.pylibs", "/work/grove_target_pkg-1.0-py3-none-any.whl"])
+	_check(t.ok, "pylibs: pip install --target works: " + str(t.output).right(300))
+	var u: Dictionary = await box.call(ov, ["python3", "-m", "pip", "install", "--no-index", "--user", "/work/grove_user_pkg-1.0-py3-none-any.whl"])
+	_check(u.ok, "pylibs: pip install --user works: " + str(u.output).right(300))
+	var use := ["python3", "-c", "import grove_target_pkg, grove_user_pkg; print('BOTH_OK')"]
+	_check("BOTH_OK" in str((await box.call(ov, use)).output), "pylibs: both packages import in the next command")
+	_check((await box.call(ov, ["bash", "-c", "grove_user_pkg"])).ok, "pylibs: installed console script is on PATH")
+	var again := FreeMake.open_overlay(proj)
+	_check(again.id == ov.id and "BOTH_OK" in str((await box.call(again, use)).output), "pylibs: both packages import after reopening the project")
+	_check(FreeMake.apply_overlay(proj, again, "Packages").ok, "pylibs: apply succeeded")
+	var fresh := FreeMake.open_overlay(proj)
+	_check(fresh.id != ov.id and "BOTH_OK" in str((await box.call(fresh, use)).output), "pylibs: both packages import after Apply")
+	FreeMake.discard_overlay(fresh)

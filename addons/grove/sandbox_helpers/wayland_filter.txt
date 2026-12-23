@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Default-deny Wayland protocol allowlist proxy for sandboxed Grove Play.
+
+Sits between a sandboxed Play process and the host Wayland compositor.
+Strips wl_data_device_manager, zwp_primary_selection_device_manager_v1,
+gtk_shell1, screencopy, virtual input, data control, and every non-allowlisted
+global from wl_registry.global events, and fails closed (disconnects) if a
+client attempts wl_registry.bind for any non-allowlisted global or guessed name.
+"""
+
+import array
+import ctypes
+import os
+import selectors
+import signal
+import socket
+import struct
+import sys
+import time
+
+ALLOWED_GLOBALS = frozenset({
+    # Core surfaces, buffers, GPU/DRM rendering, outputs, presentation, color
+    "wl_compositor",
+    "wl_subcompositor",
+    "wl_shm",
+    "wl_output",
+    "zxdg_output_manager_v1",
+    "zwp_linux_dmabuf_v1",
+    "wp_linux_drm_syncobj_manager_v1",
+    "wp_viewporter",
+    "wp_fractional_scale_manager_v1",
+    "wp_presentation",
+    "wp_single_pixel_buffer_manager_v1",
+    "wp_content_type_manager_v1",
+    "wp_tearing_control_manager_v1",
+    "wp_color_manager_v1",
+    "wp_color_representation_manager_v1",
+    "wp_commit_timing_manager_v1",
+    "wp_fifo_manager_v1",
+    "wp_alpha_modifier_v1",
+    # Top-level game window & decorations
+    "xdg_wm_base",
+    "xdg_wm_dialog_v1",
+    "xdg_toplevel_icon_manager_v1",
+    "zxdg_decoration_manager_v1",
+    # Focused-window game input only (NO clipboard / primary selection / global grabs)
+    "wl_seat",
+    "zwp_pointer_gestures_v1",
+    "zwp_pointer_constraints_v1",
+    "zwp_relative_pointer_manager_v1",
+    "wp_cursor_shape_manager_v1",
+    "zwp_tablet_manager_v2",
+    "zwp_text_input_manager_v3",
+    "zwp_idle_inhibit_manager_v1",
+    "wp_pointer_warp_v1",
+})
+
+MAX_MSG_BYTES = 65536
+MAX_FDS = 64
+
+
+def set_pdeathsig():
+    try:
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(1, signal.SIGTERM, 0, 0, 0)  # PR_SET_PDEATHSIG = 1
+    except Exception:
+        pass
+
+
+def close_fds(fds):
+    for fd in fds:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def parse_wl_string(msg, pos):
+    if pos + 4 > len(msg):
+        return None, 0
+    slen = struct.unpack_from("<I", msg, pos)[0]
+    if slen < 1 or slen > 4096:
+        return None, 0
+    padded = (slen + 3) & ~3
+    if pos + 4 + padded > len(msg):
+        return None, 0
+    if msg[pos + 4 + slen - 1] != 0:
+        return None, 0
+    try:
+        text = bytes(msg[pos + 4 : pos + 4 + slen - 1]).decode("utf-8", "strict")
+    except UnicodeDecodeError:
+        return None, 0
+    return text, 4 + padded
+
+
+def recv_with_fds(sock):
+    data, ancdata, flags, _ = sock.recvmsg(65536, socket.CMSG_SPACE(MAX_FDS * 4))
+    fds = []
+    for cmsg_level, cmsg_type, cmsg_data in ancdata:
+        if cmsg_level == socket.SOL_SOCKET and cmsg_type == socket.SCM_RIGHTS:
+            arr = array.array("i")
+            usable = len(cmsg_data) - (len(cmsg_data) % arr.itemsize)
+            arr.frombytes(cmsg_data[:usable])
+            fds.extend(arr)
+    if flags & getattr(socket, "MSG_CTRUNC", 0):
+        close_fds(fds)
+        raise OSError("SCM_RIGHTS truncated")
+    return data, fds
+
+
+def send_all_with_fds(sock, data, fds):
+    try:
+        view = memoryview(data)
+        sent = 0
+        while sent < len(view):
+            anc = []
+            if fds and sent == 0:
+                anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", fds).tobytes())]
+            n = sock.sendmsg([view[sent:]], anc)
+            if n <= 0:
+                raise OSError("short sendmsg")
+            if sent == 0 and fds:
+                close_fds(fds)
+                fds = []
+            sent += n
+    finally:
+        if fds:
+            close_fds(fds)
+
+
+class ProxyConn:
+    def __init__(self, client_sock, upstream_sock):
+        self.client = client_sock
+        self.upstream = upstream_sock
+        self.c_buf = bytearray()
+        self.u_buf = bytearray()
+        self.c_fds = []
+        self.u_fds = []
+        self.registry_ids = set()
+        self.allowed_names = {}  # u32 global name -> allowed interface string
+        self.output_ids = set()  # bound wl_output IDs (used for idle wl_output.done wakeup)
+        self.last_activity = time.monotonic()
+        self.closed = False
+
+    def close(self, sel):
+        if self.closed:
+            return
+        self.closed = True
+        close_fds(self.c_fds)
+        close_fds(self.u_fds)
+        self.c_fds.clear()
+        self.u_fds.clear()
+        for s in (self.client, self.upstream):
+            try:
+                sel.unregister(s)
+            except Exception:
+                pass
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def handle_client(self, sel):
+        try:
+            data, fds = recv_with_fds(self.client)
+        except OSError:
+            self.close(sel)
+            return
+        if not data:
+            close_fds(fds)
+            self.close(sel)
+            return
+        self.c_buf.extend(data)
+        self.c_fds.extend(fds)
+        out = bytearray()
+        off = 0
+        blen = len(self.c_buf)
+        while off + 8 <= blen:
+            obj_id, size_op = struct.unpack_from("<II", self.c_buf, off)
+            op = size_op & 0xFFFF
+            size = size_op >> 16
+            if size < 8 or (size & 3) != 0 or size > MAX_MSG_BYTES:
+                self.close(sel)
+                return
+            if off + size > blen:
+                break
+            msg = self.c_buf[off : off + size]
+            off += size
+            if obj_id == 1 and op == 1:  # wl_display.get_registry(new_id)
+                if size != 12:
+                    self.close(sel)
+                    return
+                reg_id = struct.unpack_from("<I", msg, 8)[0]
+                self.registry_ids.add(reg_id)
+                out.extend(msg)
+            elif obj_id in self.registry_ids:
+                if op != 0 or size < 24:  # wl_registry has only op=0 (bind)
+                    self.close(sel)
+                    return
+                name = struct.unpack_from("<I", msg, 8)[0]
+                iface, consumed = parse_wl_string(msg, 12)
+                if iface is None or 12 + consumed + 8 != size:
+                    self.close(sel)
+                    return
+                if iface not in ALLOWED_GLOBALS or self.allowed_names.get(name) != iface:
+                    # Fail closed on any attempt to bind a non-allowlisted or guessed global.
+                    self.close(sel)
+                    return
+                if iface == "wl_output":
+                    new_id = struct.unpack_from("<I", msg, 12 + consumed + 4)[0]
+                    self.output_ids.add(new_id)
+                out.extend(msg)
+            elif obj_id in self.output_ids and op == 0:  # wl_output.release
+                self.output_ids.discard(obj_id)
+                out.extend(msg)
+            else:
+                out.extend(msg)
+        if off:
+            del self.c_buf[:off]
+        if out:
+            self.last_activity = time.monotonic()
+            send_fds = self.c_fds[:]
+            self.c_fds.clear()
+            try:
+                send_all_with_fds(self.upstream, out, send_fds)
+            except OSError:
+                self.close(sel)
+
+    def handle_upstream(self, sel):
+        try:
+            data, fds = recv_with_fds(self.upstream)
+        except OSError:
+            self.close(sel)
+            return
+        if not data:
+            close_fds(fds)
+            self.close(sel)
+            return
+        self.u_buf.extend(data)
+        self.u_fds.extend(fds)
+        out = bytearray()
+        off = 0
+        blen = len(self.u_buf)
+        while off + 8 <= blen:
+            obj_id, size_op = struct.unpack_from("<II", self.u_buf, off)
+            op = size_op & 0xFFFF
+            size = size_op >> 16
+            if size < 8 or (size & 3) != 0 or size > MAX_MSG_BYTES:
+                self.close(sel)
+                return
+            if off + size > blen:
+                break
+            msg = self.u_buf[off : off + size]
+            off += size
+            if obj_id == 1 and op == 1:  # wl_display.delete_id(id)
+                if size == 12:
+                    del_id = struct.unpack_from("<I", msg, 8)[0]
+                    self.registry_ids.discard(del_id)
+                    self.output_ids.discard(del_id)
+                out.extend(msg)
+            elif obj_id in self.registry_ids and op == 0:  # wl_registry.global
+                if size >= 20:
+                    name = struct.unpack_from("<I", msg, 8)[0]
+                    iface, consumed = parse_wl_string(msg, 12)
+                    if iface is not None and 12 + consumed + 4 == size and iface in ALLOWED_GLOBALS:
+                        self.allowed_names[name] = iface
+                        out.extend(msg)
+            elif obj_id in self.registry_ids and op == 1:  # wl_registry.global_remove
+                if size == 12:
+                    name = struct.unpack_from("<I", msg, 8)[0]
+                    if self.allowed_names.pop(name, None) is not None:
+                        out.extend(msg)
+            else:
+                out.extend(msg)
+        if off:
+            del self.u_buf[:off]
+        if out:
+            self.last_activity = time.monotonic()
+            send_fds = self.u_fds[:]
+            self.u_fds.clear()
+            try:
+                send_all_with_fds(self.client, out, send_fds)
+            except OSError:
+                self.close(sel)
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.stderr.write("usage: wayland_filter.txt <listen_sock> <upstream_sock>\n")
+        return 2
+    listen_path, upstream_path = sys.argv[1], sys.argv[2]
+    set_pdeathsig()
+
+    stop = {"flag": False}
+
+    def on_sig(_signum, _frame):
+        stop["flag"] = True
+
+    signal.signal(signal.SIGTERM, on_sig)
+    signal.signal(signal.SIGINT, on_sig)
+
+    try:
+        os.unlink(listen_path)
+    except FileNotFoundError:
+        pass
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(listen_path)
+    os.chmod(listen_path, 0o600)
+    srv.listen(16)
+    srv.setblocking(False)
+
+    sel = selectors.DefaultSelector()
+    sel.register(srv, selectors.EVENT_READ, ("accept", None))
+    conns = set()
+
+    try:
+        while not stop["flag"]:
+            events = sel.select(timeout=0.1)
+            for key, _mask in events:
+                kind, conn = key.data
+                if kind == "accept":
+                    try:
+                        csock, _ = srv.accept()
+                    except OSError:
+                        continue
+                    usock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    try:
+                        usock.connect(upstream_path)
+                    except OSError:
+                        csock.close()
+                        usock.close()
+                        continue
+                    pc = ProxyConn(csock, usock)
+                    conns.add(pc)
+                    sel.register(csock, selectors.EVENT_READ, ("client", pc))
+                    sel.register(usock, selectors.EVENT_READ, ("upstream", pc))
+                elif kind == "client":
+                    conn.handle_client(sel)
+                    if conn.closed:
+                        conns.discard(conn)
+                elif kind == "upstream":
+                    conn.handle_upstream(sel)
+                    if conn.closed:
+                        conns.discard(conn)
+            # Wake Godot 4.8's Wayland Events thread if idle during teardown so
+            # WaylandThread::destroy() never deadlocks in poll(wl_fd, -1) on quiet compositors.
+            now = time.monotonic()
+            for pc in list(conns):
+                if pc.output_ids and not pc.u_fds and (now - pc.last_activity) >= 0.15:
+                    oid = next(iter(pc.output_ids))
+                    try:
+                        pc.client.sendall(struct.pack("<II", oid, (8 << 16) | 2))
+                        pc.last_activity = now
+                    except OSError:
+                        pc.close(sel)
+                        conns.discard(pc)
+    finally:
+        for pc in list(conns):
+            pc.close(sel)
+        try:
+            sel.unregister(srv)
+        except Exception:
+            pass
+        sel.close()
+        srv.close()
+        try:
+            os.unlink(listen_path)
+        except OSError:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

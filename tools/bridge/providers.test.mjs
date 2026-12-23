@@ -209,3 +209,268 @@ test('Gemini adapter streams thought summaries and reply text', {skip: await mis
   delete process.env.GEMINI_API_KEY
   assert.match(gemini.problem(await gemini.models().catch(e => e)), /GEMINI_API_KEY/)
 })
+
+test('Claude native tool loop preserves thinking signatures, tool_results with images, and finished blocks on cut', {skip: await missing('@anthropic-ai/sdk')}, async t => {
+  let callNum = 0
+  const api = await provider(t, (request, res) => {
+    if (request.url.startsWith('/v1/models/')) return json(res, 200, {max_tokens: 128000})
+    callNum++
+    res.writeHead(200, {'content-type':'text/event-stream'})
+    if (request.body.model === 'cut-mid-second') {
+      return interrupt(res, 'reset', sse([
+        ['message_start', {type:'message_start', message:{id:'m_cut', type:'message', role:'assistant', model:'cut-mid-second', content:[], stop_reason:null, stop_sequence:null, usage:{input_tokens:5, output_tokens:1}}}],
+        ['content_block_start', {type:'content_block_start', index:0, content_block:{type:'thinking', thinking:'', signature:''}}],
+        ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'thinking_delta', thinking:'Plan first.'}}],
+        ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'signature_delta', signature:'sig_cut_1'}}],
+        ['content_block_stop', {type:'content_block_stop', index:0}],
+        ['content_block_start', {type:'content_block_start', index:1, content_block:{type:'tool_use', id:'tu_ok', name:'run', input:{}}}],
+        ['content_block_delta', {type:'content_block_delta', index:1, delta:{type:'input_json_delta', partial_json:'{"argv":["echo","hi"]}'}}],
+        ['content_block_stop', {type:'content_block_stop', index:1}],
+        ['content_block_start', {type:'content_block_start', index:2, content_block:{type:'tool_use', id:'tu_half', name:'write_file', input:{}}}],
+        ['content_block_delta', {type:'content_block_delta', index:2, delta:{type:'input_json_delta', partial_json:'{"path":"a.gd","content":"half'}}]
+      ]))
+    }
+    if (callNum === 1) {
+      return res.end(sse([
+        ['message_start', {type:'message_start', message:{id:'m1', type:'message', role:'assistant', model:request.body.model, content:[], stop_reason:null, stop_sequence:null, usage:{input_tokens:9, output_tokens:1}}}],
+        ['content_block_start', {type:'content_block_start', index:0, content_block:{type:'thinking', thinking:'', signature:''}}],
+        ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'thinking_delta', thinking:'Build game.'}}],
+        ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'signature_delta', signature:'sig_abc'}}],
+        ['content_block_stop', {type:'content_block_stop', index:0}],
+        ['content_block_start', {type:'content_block_start', index:1, content_block:{type:'redacted_thinking', data:'opaque_redacted'}}],
+        ['content_block_stop', {type:'content_block_stop', index:1}],
+        ['content_block_start', {type:'content_block_start', index:2, content_block:{type:'text', text:''}}],
+        ['content_block_delta', {type:'content_block_delta', index:2, delta:{type:'text_delta', text:'Checking files.'}}],
+        ['content_block_stop', {type:'content_block_stop', index:2}],
+        ['content_block_start', {type:'content_block_start', index:3, content_block:{type:'tool_use', id:'toolu_1', name:'view_images', input:{}}}],
+        ['content_block_delta', {type:'content_block_delta', index:3, delta:{type:'input_json_delta', partial_json:'{"paths":["a.png"]}'}}],
+        ['content_block_stop', {type:'content_block_stop', index:3}],
+        ['message_delta', {type:'message_delta', delta:{stop_reason:'tool_use', stop_sequence:null}, usage:{output_tokens:12}}],
+        ['message_stop', {type:'message_stop'}]
+      ]))
+    }
+    return res.end(sse([
+      ['message_start', {type:'message_start', message:{id:'m2', type:'message', role:'assistant', model:request.body.model, content:[], stop_reason:null, stop_sequence:null, usage:{input_tokens:20, output_tokens:1}}}],
+      ['content_block_start', {type:'content_block_start', index:0, content_block:{type:'tool_use', id:'toolu_2', name:'finish', input:{}}}],
+      ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'input_json_delta', partial_json:'{"summary":"Done."}'}}],
+      ['content_block_stop', {type:'content_block_stop', index:0}],
+      ['message_delta', {type:'message_delta', delta:{stop_reason:'tool_use', stop_sequence:null}, usage:{output_tokens:8}}],
+      ['message_stop', {type:'message_stop'}]
+    ]))
+  })
+  process.env.ANTHROPIC_BASE_URL = api.url
+  process.env.ANTHROPIC_API_KEY = 'unit-test-only'
+  const base = await listen(t, serve([], {claude}))
+  const tools = [{name:'view_images', description:'Look at pictures', parameters:{type:'object', properties:{paths:{type:'array'}}}},
+    {name:'finish', description:'Finish', parameters:{type:'object', properties:{summary:{type:'string'}}}}]
+  const postChat = async (model, turns) => {
+    const r = await fetch(base + '/api/claude/plan', {method:'POST',
+      headers:{'x-grove-client':'editor','content-type':'application/json'},
+      body:JSON.stringify({model, system:'Sys', turns, tools, stream:true})})
+    return (await r.text()).trim().split('\n').map(JSON.parse)
+  }
+  const turns = [{role:'user', text:'Make a game.'}]
+  const rows1 = await postChat('claude-opus-5-5', turns)
+  const turn1 = rows1.at(-1).turn
+  assert.equal(turn1.provider, 'claude')
+  assert.equal(turn1.tool_calls[0].id, 'toolu_1')
+  assert.deepEqual(turn1.tool_calls[0].arguments, {paths:['a.png']})
+  assert.equal(turn1.raw_items[0].signature, 'sig_abc')
+  assert.equal(turn1.raw_items[1].data, 'opaque_redacted')
+  turns.push({role:'assistant', provider:'claude', raw_items:turn1.raw_items, text:'Checking files.'})
+  turns.push({role:'tool_results', results:[{call_id:'toolu_1', name:'view_images', output:'Loaded a.png', images:[{data:'AQID', mime_type:'image/png', label:'a.png'}]}]})
+  const rows2 = await postChat('claude-opus-5-5', turns)
+  assert.equal(rows2.at(-1).turn.tool_calls[0].name, 'finish')
+  const sent2 = api.requests.at(-1).body
+  assert.deepEqual(sent2.messages[1], {role:'assistant', content:turn1.raw_items})
+  assert.equal(sent2.messages[2].content[0].type, 'tool_result')
+  assert.equal(sent2.messages[2].content[0].tool_use_id, 'toolu_1')
+  assert.equal(sent2.messages[2].content[0].content.at(-1).source.data, 'AQID')
+  const cutRows = await postChat('cut-mid-second', [{role:'user', text:'Go.'}])
+  const cutLast = cutRows.at(-1)
+  assert.equal(cutLast.retryable, true)
+  assert.equal(cutLast.turn.raw_items.length, 2)
+  assert.equal(cutLast.turn.raw_items[0].signature, 'sig_cut_1')
+  assert.equal(cutLast.turn.tool_calls.length, 1)
+  assert.equal(cutLast.turn.tool_calls[0].id, 'tu_ok')
+  delete process.env.ANTHROPIC_API_KEY
+})
+
+test('Gemini Interactions native tool loop preserves thought signatures, function_result images, and finished steps on cut', {skip: await missing('@google/genai')}, async t => {
+  let callNum = 0
+  const api = await provider(t, (request, res) => {
+    callNum++
+    res.writeHead(200, {'content-type':'text/event-stream'})
+    if (request.body.model === 'cut-mid-step') {
+      return interrupt(res, 'reset', sse([
+        ['interaction.created', {event_type:'interaction.created', interaction:{id:'ic', status:'in_progress', model:'cut-mid-step'}}],
+        ['step.start', {event_type:'step.start', index:0, step:{type:'thought'}}],
+        ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_signature', signature:'gsig_cut'}}],
+        ['step.stop', {event_type:'step.stop', index:0}],
+        ['step.start', {event_type:'step.start', index:1, step:{type:'function_call', id:'fc_ok', name:'run', arguments:{}}}],
+        ['step.delta', {event_type:'step.delta', index:1, delta:{type:'arguments_delta', arguments:'{"argv":["ls"]}'}}],
+        ['step.stop', {event_type:'step.stop', index:1}],
+        ['step.start', {event_type:'step.start', index:2, step:{type:'function_call', id:'fc_half', name:'write_file', arguments:{}}}],
+        ['step.delta', {event_type:'step.delta', index:2, delta:{type:'arguments_delta', arguments:'{"path":"broken'}}]
+      ]))
+    }
+    if (request.body.model.startsWith('error-after-step')) {
+      const error = request.body.model.endsWith('safety')
+        ? {code:'blocked', message:'Response blocked due to SAFETY'} : {code:'internal_error', message:'Try later'}
+      return res.end(sse([
+        ['step.start', {event_type:'step.start', index:0, step:{type:'thought'}}],
+        ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_signature', signature:'gsig_e'}}],
+        ['step.stop', {event_type:'step.stop', index:0}],
+        ['error', {event_type:'error', error}]
+      ]))
+    }
+    if (callNum === 1) {
+      return res.end(sse([
+        ['interaction.created', {event_type:'interaction.created', interaction:{id:'i1', status:'in_progress', model:request.body.model}}],
+        ['step.start', {event_type:'step.start', index:0, step:{type:'thought'}}],
+        ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_summary', content:{type:'text', text:'Inspecting render.'}}}],
+        ['step.delta', {event_type:'step.delta', index:0, delta:{type:'thought_signature', signature:'gsig_1'}}],
+        ['step.stop', {event_type:'step.stop', index:0}],
+        ['step.start', {event_type:'step.start', index:1, step:{type:'model_output'}}],
+        ['step.delta', {event_type:'step.delta', index:1, delta:{type:'text', text:'Looking at preview.'}}],
+        ['step.stop', {event_type:'step.stop', index:1}],
+        ['step.start', {event_type:'step.start', index:2, step:{type:'function_call', id:'fc_1', name:'view_images', arguments:{}}}],
+        ['step.delta', {event_type:'step.delta', index:2, delta:{type:'arguments_delta', arguments:'{"paths":["p.png"]}'}}],
+        ['step.stop', {event_type:'step.stop', index:2}],
+        ['interaction.completed', {event_type:'interaction.completed', interaction:{id:'i1', status:'requires_action'}}]
+      ]))
+    }
+    return res.end(sse([
+      ['interaction.created', {event_type:'interaction.created', interaction:{id:'i2', status:'in_progress', model:request.body.model}}],
+      ['step.start', {event_type:'step.start', index:0, step:{type:'function_call', id:'fc_2', name:'finish', arguments:{summary:'Done.'}}}],
+      ['step.stop', {event_type:'step.stop', index:0}],
+      ['interaction.completed', {event_type:'interaction.completed', interaction:{id:'i2', status:'requires_action'}}]
+    ]))
+  })
+  process.env.GOOGLE_GEMINI_BASE_URL = api.url
+  process.env.GEMINI_API_KEY = 'unit-test-only'
+  const base = await listen(t, serve([], {gemini}))
+  const tools = [{name:'view_images', description:'Look', parameters:{type:'object', properties:{paths:{type:'array'}}}},
+    {name:'finish', description:'Finish', parameters:{type:'object', properties:{summary:{type:'string'}}}}]
+  const postChat = async (model, turns) => {
+    const r = await fetch(base + '/api/gemini/plan', {method:'POST',
+      headers:{'x-grove-client':'editor','content-type':'application/json'},
+      body:JSON.stringify({model, system:'Sys', turns, tools, stream:true})})
+    return (await r.text()).trim().split('\n').map(JSON.parse)
+  }
+  const turns = [{role:'user', text:'Build.'}]
+  const rows1 = await postChat('gemini-helium', turns)
+  const turn1 = rows1.at(-1).turn
+  assert.equal(turn1.provider, 'gemini')
+  assert.equal(turn1.raw_items[0].signature, 'gsig_1')
+  assert.deepEqual(turn1.messages, ['Looking at preview.'])
+  assert.deepEqual(turn1.tool_calls, [{id:'fc_1', name:'view_images', arguments:{paths:['p.png']}}])
+  turns.push({role:'assistant', provider:'gemini', raw_items:turn1.raw_items, text:'Looking at preview.'})
+  turns.push({role:'tool_results', results:[{call_id:'fc_1', name:'view_images', output:'Loaded p.png', images:[{data:'AQID', mime_type:'image/png', label:'p.png'}]}]})
+  const rows2 = await postChat('gemini-helium', turns)
+  assert.equal(rows2.at(-1).turn.tool_calls[0].name, 'finish')
+  const sent2 = api.requests.at(-1).body
+  assert.equal(sent2.tools[0].type, 'function')
+  assert.equal(sent2.input[1].type, 'thought')
+  assert.equal(sent2.input[1].signature, 'gsig_1')
+  assert.equal(sent2.input[3].type, 'function_call')
+  assert.equal(sent2.input[4].type, 'function_result')
+  assert.equal(sent2.input[4].call_id, 'fc_1')
+  assert.equal(sent2.input[4].result.at(-1).data, 'AQID')
+  const cutRows = await postChat('cut-mid-step', [{role:'user', text:'Go.'}])
+  const cutLast = cutRows.at(-1)
+  assert.equal(cutLast.retryable, true)
+  assert.equal(cutLast.turn.raw_items.length, 2)
+  assert.equal(cutLast.turn.raw_items[0].signature, 'gsig_cut')
+  assert.equal(cutLast.turn.tool_calls.length, 1)
+  assert.equal(cutLast.turn.tool_calls[0].id, 'fc_ok')
+  const safety = (await postChat('error-after-step-safety', [{role:'user', text:'Go.'}])).at(-1)
+  assert.equal(safety.refused, true)
+  assert.equal(safety.policy_refusal, true)
+  assert.equal(safety.turn, undefined)
+  assert.equal(safety.retryable, undefined)
+  const transient = (await postChat('error-after-step-transient', [{role:'user', text:'Go.'}])).at(-1)
+  assert.equal(transient.retryable, true)
+  assert.equal(transient.http_status, undefined)
+  assert.equal(transient.turn.raw_items[0].signature, 'gsig_e')
+  delete process.env.GEMINI_API_KEY
+})
+
+test('Claude compaction (compact-2026-09-04) and usage/max_input_tokens + Gemini token usage', {skip: (await missing('@anthropic-ai/sdk')) || (await missing('@google/genai'))}, async t => {
+  const cApi = await provider(t, (request, res) => {
+    if (request.url.startsWith('/v1/models/')) {
+      res.writeHead(200, {'content-type':'application/json'})
+      return res.end(JSON.stringify({id:'claude-opus-5-6', max_tokens:16000, max_input_tokens:200000}))
+    }
+    if (request.body?.compaction?.type === 'summarize') {
+      res.writeHead(200, {'content-type':'application/json'})
+      return res.end(JSON.stringify({
+        id: 'mcmp_1', type: 'message', role: 'assistant', model: request.body.model,
+        stop_reason: 'compaction', stop_sequence: null,
+        content: [{ type: 'compaction', content: 'Summary of earlier steps.', encrypted_content: 'enc_c1', signature: 'csig_1' }],
+        usage: { input_tokens: 500, output_tokens: 40 }
+      }))
+    }
+    res.writeHead(200, {'content-type':'text/event-stream'})
+    return res.end(sse([
+      ['message_start', {type:'message_start', message:{id:'m_u', type:'message', role:'assistant', model:request.body.model, content:[], stop_reason:null, stop_sequence:null, usage:{input_tokens:1200, cache_creation_input_tokens:300, cache_read_input_tokens:500, output_tokens:1}}}],
+      ['content_block_start', {type:'content_block_start', index:0, content_block:{type:'text', text:''}}],
+      ['content_block_delta', {type:'content_block_delta', index:0, delta:{type:'text_delta', text:'Continuing cleanly.'}}],
+      ['content_block_stop', {type:'content_block_stop', index:0}],
+      ['message_delta', {type:'message_delta', delta:{stop_reason:'end_turn', stop_sequence:null}, usage:{output_tokens:25}}],
+      ['message_stop', {type:'message_stop'}]
+    ]))
+  })
+  process.env.ANTHROPIC_BASE_URL = cApi.url
+  process.env.ANTHROPIC_API_KEY = 'unit-test-only'
+  const cBase = await listen(t, serve([], {claude}))
+  const hdrs = {'x-grove-client':'editor','content-type':'application/json'}
+  const cmpRes = await fetch(cBase + '/api/claude/compact', {
+    method: 'POST', headers: hdrs,
+    body: JSON.stringify({model:'claude-opus-5-6', system:'Sys', turns:[{role:'user', text:'Build game.'}, {role:'assistant', text:'Step 1.'}], tools:[]})
+  })
+  assert.equal(cmpRes.status, 200)
+  const cmpJson = await cmpRes.json()
+  assert.equal(cmpJson.ok, true)
+  assert.equal(cmpJson.provider, 'claude')
+  assert.equal(cmpJson.raw_items[0].signature, 'csig_1')
+  assert.match(String(cApi.requests.at(-1).headers['anthropic-beta'] || ''), /compact-2026-09-04/)
+  const afterRes = await fetch(cBase + '/api/claude/plan', {
+    method: 'POST', headers: hdrs,
+    body: JSON.stringify({
+      model: 'claude-opus-5-6', system: 'Sys', stream: true, tools: [],
+      turns: [
+        {role:'compaction', provider:'claude', raw_items:cmpJson.raw_items, text:cmpJson.summary},
+        {role:'user', text:'Build game.'}
+      ]
+    })
+  })
+  const afterRows = (await afterRes.text()).trim().split('\n').map(JSON.parse)
+  const afterTurn = afterRows.at(-1).turn
+  assert.equal(afterTurn.usage.input_tokens, 2000)
+  assert.equal(afterTurn.context_limit, 200000)
+  assert.equal(cApi.requests.at(-1).body.messages[0].content[0].signature, 'csig_1')
+  assert.match(String(cApi.requests.at(-1).headers['anthropic-beta'] || ''), /compact-2026-09-04/)
+  delete process.env.ANTHROPIC_API_KEY
+
+  const gApi = await provider(t, (request, res) => {
+    res.writeHead(200, {'content-type':'text/event-stream'})
+    return res.end(sse([
+      ['interaction.created', {event_type:'interaction.created', interaction:{id:'ig', status:'in_progress', model:request.body.model}}],
+      ['step.start', {event_type:'step.start', index:0, step:{type:'model_output'}}],
+      ['step.delta', {event_type:'step.delta', index:0, delta:{type:'text', text:'Hi'}}],
+      ['step.stop', {event_type:'step.stop', index:0}],
+      ['interaction.completed', {event_type:'interaction.completed', interaction:{id:'ig', status:'completed', usage:{total_input_tokens:4321, total_output_tokens:99}}}]
+    ]))
+  })
+  process.env.GOOGLE_GEMINI_BASE_URL = gApi.url
+  process.env.GEMINI_API_KEY = 'unit-test-only'
+  const gBase = await listen(t, serve([], {gemini}))
+  const gRes = await fetch(gBase + '/api/gemini/plan', {
+    method: 'POST', headers: hdrs,
+    body: JSON.stringify({model:'gemini-helium', system:'Sys', stream:true, tools:[], turns:[{role:'user', text:'Hi'}]})
+  })
+  const gRows = (await gRes.text()).trim().split('\n').map(JSON.parse)
+  assert.deepEqual(gRows.at(-1).turn.usage, {input_tokens:4321, output_tokens:99})
+  delete process.env.GEMINI_API_KEY
+})
