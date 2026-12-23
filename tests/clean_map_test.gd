@@ -595,13 +595,14 @@ func test_names_survive_plain_refreshes(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("carry_proj")
 	_build_code_game(proj)
 	var first := await CleanMap.build_clean_map(host, proj)
-	var near := ""; var far := ""
+	var near := ""; var far := ""; var batch := ""
 	for id in first.map.items:
+		if str(first.map.items[id].kind) == "batched_scenery": batch = str(id)
 		if str(first.map.items[id].kind) == "composite_prop":
 			if first.map.items[id].parts.size() == 2: near = str(id)
 			else: far = str(id)
 	var saved: Dictionary = first.map
-	CleanMap.apply_user_rename(saved, far, "Old Anvil"); CleanMap.save_map(proj, saved)
+	CleanMap.apply_user_rename(saved, far, "Old Anvil"); CleanMap.apply_user_rename(saved, batch, "Cobblestones"); CleanMap.save_map(proj, saved)
 	var level_doc := func(names: Array) -> Array:
 		return names.map(func(n): return {"name": n, "method": "load_stage", "arg": ["Courtyard", "Vault", "Belfry"].find(n), "arg_type": "int", "scene": "res://main.tscn"})
 	var named := await CleanMap.build_clean_map(host, proj, "", {"ask_fn": func(_s, _p, _i): return {"raw": JSON.stringify({
@@ -611,6 +612,8 @@ func test_names_survive_plain_refreshes(host: Node, tmp: String) -> void:
 	})}})
 	_check(str(named.map.items[near].name) == "Lantern Stand" and str(named.map.items[far].name) == "Old Anvil", "IDs, model names and user names survive the move from the main scene to code levels")
 	_check(not named.map.items.has("func_story_talk_watchman"), "A replaced function is not left behind as gone")
+	_check(not named.map.items.values().any(func(it): return str(it.status) == "gone"), "Naming a game whose files did not change marks nothing as gone")
+	_check(str(named.map.items[batch].status) == "present" and str(named.map.items[batch].name) == "Cobblestones" and str(named.map.items[batch].level_id) == "level_courtyard", "Batched scenery keeps its ID and user name when its level is loaded again")
 
 	# A plain refresh after an unrelated edit and a line shift keeps everything Pass 2 found.
 	var story := proj.path_join("game/story.gd")

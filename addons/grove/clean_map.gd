@@ -655,11 +655,13 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 			var c := str(prev_by_node.get(str(fit.get("level_id", "")) + "|" + str(np), ""))
 			if can_claim.call(c, fit): claimed[c] = true; f2p[fid] = c; break
 	for fid in fids:
-		if f2p.has(fid) or not (fresh_items[fid].get("pos") is Array and fresh_items[fid].pos.size() >= 3): continue
+		if f2p.has(fid): continue
 		var fit: Dictionary = fresh_items[fid]; var bpid := ""; var bsc := INF
 		for pid in prev_items:
 			if not can_claim.call(str(pid), fit) or str(prev_items[pid].get("level_id", "")) != str(fit.get("level_id", "")): continue
-			var pit: Dictionary = prev_items[pid]; var d := _vec3_dist(fit.pos, pit.get("pos"))
+			var pit: Dictionary = prev_items[pid]; var d := _vec3_dist(fit.get("pos"), pit.get("pos"))
+			# Batched scenery has no position, and its parent's node name can change on every load.
+			if str(fit.kind) == "batched_scenery" and str(pit.get("kind", "")) == "batched_scenery" and str(pit.get("shape_sig", "")) == str(fit.shape_sig): d = 0.0
 			if d > RECONCILE_DIST: continue
 			var sk := str(pit.get("kind", "")) == str(fit.get("kind", ""))
 			var ss := (not str(fit.get("scene", "")).is_empty()) and str(pit.get("scene", "")) == str(fit.get("scene", ""))
