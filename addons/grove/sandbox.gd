@@ -29,6 +29,19 @@ const HELPERS_RES := "res://addons/grove/sandbox_helpers"
 const SLICE_NAME := "grove-sandbox.slice"
 const NET_PREFS := "user://grove_internet.cfg"
 const IGNORED_TOP := [".godot", ".grove_logs", ".grove_ref"]
+
+# Working folders created by model scripts/tools (hidden dot-folders such as
+# .tools/, .pylibs/, .venv/, .cache/, or __pycache__/) are summarized by folder
+# rather than listed one by one as game file changes or exported to players.
+static func is_working_path(rel: String) -> bool:
+	var parts := rel.split("/", false)
+	if parts.size() < 2:
+		return false
+	for i in range(parts.size() - 1):
+		var seg := parts[i]
+		if seg.begins_with(".") or seg == "__pycache__":
+			return true
+	return false
 const MIN_MEMORY_BYTES := 2 * 1024 * 1024 * 1024 # 2 GiB floor
 const MEMORY_SHARE := 0.50
 const MIN_FREE_DISK_BYTES := 2 * 1024 * 1024 * 1024 # 2 GiB free-disk floor

@@ -24,8 +24,6 @@ var view_yaw := 24.0
 var view_pitch := 18.0
 var view_dist := 0.0
 var last_view := {}
-var last_before_after := {}
-var showing_before := false
 var pending_attachments := [] # Array[String] host image paths
 var attach_view_next := false
 var busy := false
@@ -33,6 +31,7 @@ var _view_busy := false
 var cancel_requested := false
 var _active_call := {}
 var ask_override: Callable # Optional test hook replacing host.model.ask_free
+var ask_tools_override: Callable # Optional test hook replacing host.model.ask_free_tools
 
 var _play_handle := {}
 var _last_play_outputs := {"log": "", "save_files": [], "runtime_items": []}
@@ -45,7 +44,6 @@ var _item_tree: Tree
 var _view_rect: TextureRect
 var _view_hint: Label
 var _send_view_btn: Button
-var _before_after_btn: Button
 var _chat_log: RichTextLabel
 var _prompt_edit: TextEdit
 var _send_btn: Button
@@ -103,8 +101,6 @@ func open(editor, dir_path: String = "") -> void:
 	host._button(vbar, "↓", func(): _orbit(0.0, -10.0, 0.0))
 	host._button(vbar, "Refresh", _refresh_view)
 	_send_view_btn = host._button(vbar, "Send view", _toggle_send_view, false, "Include the exact 3D view you are looking at in your next chat message")
-	_before_after_btn = host._button(vbar, "Before / After", _toggle_before_after, false, "Flip between the exact view before and after the latest change")
-	_before_after_btn.hide()
 	_view_rect = host._add(view_box, TextureRect.new(), true, true)
 	_view_rect.custom_minimum_size = Vector2(320, 210)
 	_view_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -296,8 +292,8 @@ func _render_chat() -> void:
 	var chunks := PackedStringArray()
 	for row in rows:
 		var role := str(row.get("role", ""))
-		if role == "tool": continue
-		var shown := str(row.get("display_text", row.get("text", ""))).strip_edges() if role != "user" else str(row.get("text", "")).strip_edges()
+		if role in ["tool", "tool_results"]: continue
+		var shown := str(row.get("display_text", row.get("text", ""))).strip_edges()
 		if shown.is_empty(): continue
 		var who := "Summary" if bool(row.get("summary", false)) else ("You" if role == "user" else ("Grove" if role == "status" else "Model"))
 		var tag := (" [" + str(row.item) + "]") if not str(row.get("item", "")).is_empty() else ""
@@ -332,10 +328,16 @@ func _render_details() -> void:
 		if not d.get("unsafe_names", []).is_empty():
 			lines.append("BLOCKED unsafe filenames: %s\n" % ", ".join(d.unsafe_names))
 		if not d.get("oversized", []).is_empty():
-			lines.append("BLOCKED oversized files: %d\n" % d.oversized.size())
+			var lnames := PackedStringArray()
+			for ov_item in d.oversized.slice(0, 5):
+				if ov_item is Dictionary:
+					lnames.append("%s (%s)" % [str(ov_item.rel), FreeMake._fmt_bytes(int(ov_item.bytes))])
+			lines.append("Large files (>64 MiB — Apply will ask to confirm): %s\n" % ", ".join(lnames))
 		lines.append("In scope (%d): %s\n" % [d.selected_changed.size(), ", ".join(d.selected_changed) if not d.selected_changed.is_empty() else "(none)"])
 		if not d.other_changed.is_empty():
 			lines.append("OTHER FILES CHANGED (%d): %s\n" % [d.other_changed.size(), ", ".join(d.other_changed)])
+		if not d.get("working_summary", []).is_empty():
+			lines.append("Working folders: %s\n" % ", ".join(d.working_summary))
 		if not d.deleted.is_empty():
 			lines.append("Deleted (%d): %s\n" % [d.deleted.size(), ", ".join(d.deleted)])
 	BoxIO.show_plain_text(_details_lbl, "".join(lines))
@@ -453,13 +455,7 @@ func _on_send() -> void:
 	cancel_requested = false
 	_prompt_edit.clear()
 	_update_controls()
-	var ask_fn: Callable = ask_override if ask_override.is_valid() else func(sys: String, prompt: String, imgs: Array) -> Dictionary:
-		_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
-		var res: Dictionary = await host.model.ask_free(sys, prompt, imgs, host.ai_model, {}, _active_call)
-		_active_call = {}
-		return res
 	var turn_opts := {
-		"ask": ask_fn,
 		"selected_item": selected_item,
 		"attachments": pending_attachments.duplicate(),
 		"internet": _internet_enabled(),
@@ -467,6 +463,20 @@ func _on_send() -> void:
 		"notify": func(m): _set_status(m, host.AMBER),
 		"on_chat": func(): _render_chat(); _render_details()
 	}
+	if ask_tools_override.is_valid():
+		turn_opts.ask_tools = ask_tools_override
+	elif not ask_override.is_valid() and host and host.get("model") and host.model.supports_free_tools():
+		turn_opts.ask_tools = func(sys: String, turns: Array, tools: Array) -> Dictionary:
+			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			var res: Dictionary = await host.model.ask_free_tools(sys, turns, tools, host.ai_model, _active_call)
+			_active_call = {}
+			return res
+	else:
+		turn_opts.ask = ask_override if ask_override.is_valid() else func(sys: String, prompt: String, imgs: Array) -> Dictionary:
+			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			var res: Dictionary = await host.model.ask_free(sys, prompt, imgs, host.ai_model, {}, _active_call)
+			_active_call = {}
+			return res
 	if attach_view_next and last_view.get("ok", false):
 		turn_opts.sent_view = {
 			"png_bytes": last_view.png_bytes,
@@ -481,38 +491,18 @@ func _on_send() -> void:
 
 	var res := await FreeMake.run_turn(self, project_dir, overlay, text, turn_opts)
 	busy = false
-	last_before_after = res.get("before_after", {}) if res.get("before_after") is Dictionary else {}
-	showing_before = false
-	_before_after_btn.visible = not last_before_after.is_empty()
 	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
 	if stopped:
 		_set_status("Stopped.", host.AMBER)
 	elif not res.get("ok", false):
 		_set_status(str(res.get("error", "Model turn failed.")), host.RED)
+	elif res.get("asked_user", false):
+		_set_status("Model asked a question in chat. Reply below to continue.", host.MINT)
 	else:
-		_set_status("Model replied (%d step(s)). Review changes on the right, keep chatting, or click Apply." % int(res.get("steps", 1)), host.MINT)
+		_set_status("Model finished (%d step(s)). Review changes on the right, keep chatting, or click Apply." % int(res.get("steps", 1)), host.MINT)
 	_refresh_all(res.get("index", {}))
-	if not stopped:
-		if not last_before_after.is_empty():
-			_show_before_after_frame(false)
-		elif res.get("ok", false):
-			await _refresh_view(false)
-
-func _toggle_before_after() -> void:
-	if last_before_after.is_empty(): return
-	_show_before_after_frame(not showing_before)
-
-func _show_before_after_frame(show_before: bool) -> void:
-	showing_before = show_before
-	var raw: PackedByteArray = last_before_after.get("before_bytes" if show_before else "after_bytes", PackedByteArray())
-	if raw.is_empty(): return
-	var img := Image.new()
-	if img.load_png_from_buffer(raw) == OK:
-		_view_rect.texture = ImageTexture.create_from_image(img)
-	var perf: Dictionary = last_before_after.get("perf", {})
-	var pstr := (" · %.1f FPS · %d tris" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0))]) if not show_before and not perf.is_empty() else ""
-	_view_hint.text = ("BEFORE (sent view)" if show_before else "AFTER (exact replayed camera & moment)" + pstr)
-	_before_after_btn.text = "Show After" if show_before else "Show Before"
+	if not stopped and res.get("ok", false) and not res.get("asked_user", false):
+		await _refresh_view(false)
 
 func _on_stop() -> void:
 	cancel_requested = true

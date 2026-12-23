@@ -477,11 +477,17 @@ class LocalReply:
 		if row.has("error"):
 			var err = str(row.error).left(300)
 			_result = Store.retry_issue(err) if row.get("retryable")==true else {"error":err}
+			if row.get("turn") is Dictionary:
+				for k in row.turn:
+					_result[k] = row.turn[k]
 			if row.has("partial") or (_parts and row.get("refused")!=true):
 				_result.partial = row.partial if row.get("partial") else "".join(_parts)
 			return
 		var delta
 		if _bridge:
+			if row.get("turn") is Dictionary:
+				_result = row.turn
+				return
 			if row.get("raw") is String:
 				_result = {"raw":row.raw}
 				return
@@ -547,10 +553,15 @@ func _http(url:String,body:Dictionary={}) -> Dictionary:
 	if reader and res[1]==200 and res[3].is_empty(): return reader.finish()
 	var doc = JSON.new()
 	if doc.parse(res[3].get_string_from_utf8()) != OK or not doc.data is Dictionary: return {"error":"Local provider returned invalid JSON."}
-	if res[1]==200 and doc.data.has("partial") and doc.data.has("error"):
+	if res[1]==200 and doc.data.has("turn") and not doc.data.has("error") and doc.data.turn is Dictionary:
+		return doc.data.turn
+	if res[1]==200 and doc.data.has("error") and (doc.data.has("partial") or doc.data.has("turn")):
 		var err = str(doc.data.error).left(300)
 		var out = Store.retry_issue(err) if doc.data.get("retryable")==true else {"error":err}
-		out.partial = doc.data.partial
+		if doc.data.has("partial"): out.partial = doc.data.partial
+		if doc.data.get("turn") is Dictionary:
+			for k in doc.data.turn:
+				out[k] = doc.data.turn[k]
 		return out
 	if res[1] != 200 or doc.data.has("error"):
 		var err = str(doc.data.get("error","Provider returned HTTP " + str(res[1]))).left(300)
@@ -630,6 +641,24 @@ func _ask(cfg:Dictionary,model_override:String,query:String) -> Dictionary:
 func _ask_images(cfg:Dictionary,model_override:String,query:String,images:Array) -> Dictionary:
 	if images.is_empty(): return await _ask(cfg,model_override,query)
 	return await _ask_provider(cfg,model_override,query,images)
+
+func supports_free_tools() -> bool:
+	return plan_account.enabled or api_provider in ["claude", "gemini"]
+
+func ask_free_tools(system:String,turns:Array,tools:Array,model_override:String="",call_ctx:Dictionary={}) -> Dictionary:
+	var model := model_override.strip_edges()
+	var want_stream:bool = call_ctx.get("on_delta",Callable()).is_valid() if not call_ctx.is_empty() else text_delta.has_connections()
+	if plan_account.enabled:
+		plan_account._next_call = call_ctx
+		return await plan_account.ask_tools(self,system,turns,tools,effort)
+	if api_provider in ["claude", "gemini"]:
+		var hosted := {"model":model,"system":system,"turns":turns,"tools":tools,"stream":want_stream}
+		if effort: hosted.effort = effort
+		_next_http_call = call_ctx
+		var res := await _http(BRIDGE+"/api/"+api_provider+"/plan",hosted)
+		if _next_http_call == call_ctx: _next_http_call = {}
+		return res
+	return {"error":"Current provider does not support native tool calls."}
 
 func ask_free(system:String,query:String,images:Array=[],model_override:String="",cfg_override:Dictionary={},call_ctx:Dictionary={}) -> Dictionary:
 	var cfg: Dictionary = cfg_override if not cfg_override.is_empty() else _config("general")

@@ -120,7 +120,8 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 			var ended=reader.finish()
 			if not ended.has("partial"):return ended
 			var drop_extra={"partial":ended.partial}
-			if ended.has("messages"): drop_extra.messages=ended.messages
+			for k in ["messages","provider","raw_items","tool_calls","incomplete"]:
+				if ended.has(k): drop_extra[k]=ended[k]
 			return Store.retry_issue(msg,drop_extra)
 		if status==429 or Feedback.is_transient_error(status,reply[0]):
 			return Store.retry_issue(msg,{"http_status":status})
@@ -305,6 +306,24 @@ func ask(node,system:String,query:String,effort:="",images:Array=[])->Dictionary
 		return {"error":"Cancelled."}
 	if not result.has("error"):
 		var body=P.request(selected,system,query,effort,images)
+		_next_call = call_ctx
+		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
+	_active_asks = maxi(0, _active_asks - 1)
+	return result
+
+func ask_tools(node,system:String,turns:Array,tools:Array,effort:="")->Dictionary:
+	var call_ctx := _next_call
+	_next_call = {}
+	if not enabled or not allowed():return {"error":"Connect a ChatGPT plan in AI setup before editing."}
+	if _account_busy:return {"error":"Wait for the active account operation."}
+	if not selected or not catalog.any(func(r):return r.slug==selected):return {"error":"Choose an available ChatGPT model in AI setup."}
+	_active_asks += 1
+	var result=await _renew(node,call_ctx)
+	if Feedback._cancelled(node,call_ctx):
+		_active_asks = maxi(0, _active_asks - 1)
+		return {"error":"Cancelled."}
+	if not result.has("error"):
+		var body=P.request_tools(selected,system,turns,tools,effort)
 		_next_call = call_ctx
 		result=await _send(node,P.RESOURCE+"/responses",JSON.stringify(body),_access)
 	_active_asks = maxi(0, _active_asks - 1)

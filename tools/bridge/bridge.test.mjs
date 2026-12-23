@@ -268,3 +268,55 @@ test('closing the editor request cancels a silent hosted plan', {timeout:5000}, 
   await assert.rejects(request,{name:'AbortError'})
   await stopped.promise
 })
+
+test('hosted bridge streams native tool turns and preserves finished turn on cut', {timeout:5000}, async t => {
+  const seen = []
+  const claude = {
+    async chat(model, turns, tools, _signal, system, onText, onThinking, effort) {
+      seen.push({ model, turns, tools, system, effort })
+      onThinking?.('Planning tool call')
+      onText?.('Working on it.')
+      if (turns[0].text === 'cut') {
+        const partial = { provider: 'claude', raw_items: [{ type: 'thinking', thinking: 'ok', signature: 'sig_cut' }], messages: ['Working on it.'], tool_calls: [], incomplete: true }
+        throw Object.assign(Error('Claude left the reply incomplete.'), { retryable: true, turn: partial })
+      }
+      return {
+        provider: 'claude',
+        raw_items: [
+          { type: 'thinking', thinking: 'ok', signature: 'sig_1' },
+          { type: 'tool_use', id: 'tu_1', name: 'run', input: { argv: ['echo', 'hi'] } }
+        ],
+        messages: ['Working on it.'],
+        tool_calls: [{ id: 'tu_1', name: 'run', arguments: { argv: ['echo', 'hi'] } }],
+        incomplete: false
+      }
+    },
+    problem: e => e.message
+  }
+  const server = serve([], { claude })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const base = 'http://127.0.0.1:' + server.address().port
+  const headers = { 'x-grove-client': 'editor', 'content-type': 'application/json' }
+  const tools = [{ name: 'run', description: 'Run command', parameters: { type: 'object', properties: {} } }]
+  const okRes = await fetch(base + '/api/claude/plan', {
+    method: 'POST', headers,
+    body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Build.', turns: [{ role: 'user', text: 'go' }], tools, effort: 'high', stream: true })
+  })
+  assert.equal(okRes.status, 200)
+  const okRows = (await okRes.text()).trim().split('\n').map(l => JSON.parse(l))
+  assert.deepEqual(okRows[0], { thinking: 'Planning tool call' })
+  assert.deepEqual(okRows[1], { delta: 'Working on it.' })
+  assert.equal(okRows[2].turn.raw_items[0].signature, 'sig_1')
+  assert.equal(okRows[2].turn.tool_calls[0].id, 'tu_1')
+  assert.equal(seen[0].effort, 'high')
+  const cutRes = await fetch(base + '/api/claude/plan', {
+    method: 'POST', headers,
+    body: JSON.stringify({ model: 'claude-opus-5-6', system: 'Build.', turns: [{ role: 'user', text: 'cut' }], tools, stream: true })
+  })
+  assert.equal(cutRes.status, 200)
+  const cutRows = (await cutRes.text()).trim().split('\n').map(l => JSON.parse(l))
+  assert.equal(cutRows.at(-1).retryable, true)
+  assert.equal(cutRows.at(-1).turn.raw_items[0].signature, 'sig_cut')
+})

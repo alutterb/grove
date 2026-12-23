@@ -93,6 +93,183 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
   return raw
 }
 
+function geminiSteps(turns) {
+  const steps = []
+  let prevWasGemini = false
+  for (const turn of turns) {
+    if (!turn || typeof turn !== 'object') continue
+    if (turn.role === 'user') {
+      const content = []
+      const text = String(turn.text || '')
+      if (text) content.push({ type: 'text', text })
+      for (const img of Array.isArray(turn.images) ? turn.images : []) {
+        if (img.label) content.push({ type: 'text', text: img.label })
+        content.push({ type: 'image', data: img.data, mime_type: img.mime_type, resolution: 'medium' })
+      }
+      if (content.length > 0) steps.push({ type: 'user_input', content })
+      prevWasGemini = false
+    } else if (turn.role === 'assistant') {
+      if (turn.provider === 'gemini' && Array.isArray(turn.raw_items) && turn.raw_items.length > 0) {
+        for (const item of turn.raw_items) steps.push(item)
+        prevWasGemini = true
+      } else {
+        const text = String(turn.text || '').trim()
+        if (text) steps.push({ type: 'model_output', content: [{ type: 'text', text }] })
+        prevWasGemini = false
+      }
+    } else if (turn.role === 'tool_results') {
+      const results = Array.isArray(turn.results) ? turn.results : []
+      if (!results.length) continue
+      if (prevWasGemini) {
+        for (const r of results) {
+          const imgs = Array.isArray(r.images) ? r.images : []
+          const result = imgs.length > 0
+            ? [
+                ...(r.output ? [{ type: 'text', text: String(r.output) }] : []),
+                ...imgs.flatMap(img => [
+                  ...(img.label ? [{ type: 'text', text: img.label }] : []),
+                  { type: 'image', data: img.data, mime_type: img.mime_type, resolution: 'medium' }
+                ])
+              ]
+            : String(r.output || '')
+          const step = { type: 'function_result', call_id: String(r.call_id || ''), name: String(r.name || ''), result }
+          if (r.is_error) step.is_error = true
+          steps.push(step)
+        }
+      } else {
+        const lines = results.map(r => `[${r.name || 'tool'}] ${r.output || ''}`).join('\n')
+        steps.push({ type: 'user_input', content: [{ type: 'text', text: lines }] })
+      }
+      prevWasGemini = false
+    }
+  }
+  return steps
+}
+
+function summarizeSteps(steps, incomplete = false) {
+  const messages = []
+  const tool_calls = []
+  for (const s of steps) {
+    if (!s || typeof s !== 'object') continue
+    if (s.type === 'model_output' && Array.isArray(s.content)) {
+      const txt = s.content.filter(c => c?.type === 'text' && typeof c.text === 'string').map(c => c.text).join('').trim()
+      if (txt) messages.push(txt)
+    } else if (s.type === 'function_call') {
+      tool_calls.push({ id: String(s.id || ''), name: String(s.name || ''), arguments: s.arguments && typeof s.arguments === 'object' ? s.arguments : {} })
+    }
+  }
+  return { provider: 'gemini', raw_items: steps, messages, tool_calls, incomplete }
+}
+
+// Native multi-turn tool-calling turn over Google's Interactions API.
+// Preserves thought steps (including thought signatures), model_output, and
+// function_call steps verbatim across turns and across dropped streams.
+export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort) {
+  const config = { thinking_summaries: 'auto' }
+  if (effort) config.thinking_level = effort
+  const body = {
+    model,
+    input: geminiSteps(turns),
+    system_instruction: system,
+    generation_config: config,
+    store: false,
+    stream: true
+  }
+  if (Array.isArray(tools) && tools.length > 0) {
+    body.tools = tools.map(t => ({ type: 'function', name: t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } }))
+  }
+  const stream = await (await client()).interactions.create(body, { signal })
+  const openSteps = new Map()
+  const completedSteps = []
+  let finalSteps = null
+  let status = ''
+  try {
+    for await (const event of stream) {
+      if (event.event_type === 'error') {
+        throw Object.assign(Error(event.error?.message || 'Gemini request failed.'), { code: event.error?.code })
+      }
+      if (event.event_type === 'interaction.completed') {
+        status = event.interaction?.status || ''
+        if (Array.isArray(event.interaction?.steps) && event.interaction.steps.length >= completedSteps.length) {
+          finalSteps = event.interaction.steps
+        }
+      } else if (event.event_type === 'step.start') {
+        const s = event.step || {}
+        const rec = { ...s }
+        if (s.type === 'thought') {
+          rec.summary = Array.isArray(s.summary) ? [...s.summary] : []
+          rec.signature = typeof s.signature === 'string' ? s.signature : ''
+        } else if (s.type === 'model_output') {
+          rec._text = ''
+          rec._other = Array.isArray(s.content) ? s.content.filter(c => c?.type !== 'text') : []
+        } else if (s.type === 'function_call') {
+          rec._argJson = ''
+          rec.arguments = s.arguments && typeof s.arguments === 'object' ? s.arguments : {}
+        }
+        openSteps.set(event.index, rec)
+        if (typeof s.type === 'string' && s.type.endsWith('_call')) {
+          const name = s.name || s.type.slice(0, -5)
+          onThinking?.('\nTool · ' + name.replaceAll('_', ' ') + '\n')
+        }
+      } else if (event.event_type === 'step.delta') {
+        const cur = openSteps.get(event.index)
+        const d = event.delta || {}
+        if (d.type === 'thought_summary') {
+          if (cur && cur.type === 'thought' && d.content) cur.summary.push(d.content)
+          if (d.content?.type === 'text' && d.content.text) onThinking?.(d.content.text)
+        } else if (d.type === 'thought_signature') {
+          if (cur && cur.type === 'thought' && typeof d.signature === 'string') cur.signature = d.signature
+        } else if (d.type === 'text') {
+          if (cur && cur.type === 'model_output') cur._text += d.text || ''
+          if (d.text) onTextChunk?.(d.text)
+        } else if (d.type === 'arguments_delta') {
+          if (cur && cur.type === 'function_call') cur._argJson += d.arguments || ''
+        }
+      } else if (event.event_type === 'step.stop') {
+        const cur = openSteps.get(event.index)
+        openSteps.delete(event.index)
+        if (!cur) continue
+        if (cur.type === 'thought') {
+          const out = { ...cur }
+          if (!cur.signature) delete out.signature
+          if (cur.summary.length === 0) delete out.summary
+          completedSteps.push(out)
+        } else if (cur.type === 'model_output') {
+          const { _text, _other, ...rest } = cur
+          const content = [..._other]
+          if (_text) content.unshift({ type: 'text', text: _text })
+          if (content.length > 0) completedSteps.push({ ...rest, content })
+        } else if (cur.type === 'function_call') {
+          const { _argJson, ...rest } = cur
+          let args = cur.arguments || {}
+          if (_argJson.trim()) {
+            try { args = JSON.parse(_argJson) } catch { continue }
+          }
+          completedSteps.push({ ...rest, id: String(cur.id || ''), name: String(cur.name || ''), arguments: args })
+        } else {
+          completedSteps.push(cur)
+        }
+      }
+    }
+  } catch (error) {
+    const partialTurn = summarizeSteps(completedSteps, true)
+    for (let cause = error; cause; cause = cause.cause) {
+      if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(cause.code)) {
+        throw Object.assign(Error('The provider connection dropped.'), { retryable: true, turn: partialTurn })
+      }
+    }
+    if (completedSteps.length > 0) error.turn = partialTurn
+    throw error
+  }
+  if (!status || status === 'incomplete') {
+    throw Object.assign(Error('Gemini left the reply incomplete.'), { retryable: true, turn: summarizeSteps(completedSteps, true) })
+  }
+  if (status !== 'completed' && status !== 'requires_action') {
+    throw Error('Gemini stopped before finishing.')
+  }
+  return summarizeSteps(finalSteps || completedSteps, false)
+}
+
 export function problem(error) {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return 'Run npm install inside tools/bridge first.'
   if (error.status === 401 || error.status === 403 || (error.status === 400 && /API key/i.test(error.message))) return keyHelp

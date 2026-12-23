@@ -90,6 +90,8 @@ func _run() -> void:
 	await test_public_lan_prefixes_blocked(host, tmp)
 	await test_exported_play_sandboxed_clipboard_filter(host, tmp)
 	await test_interim_messages_kept_in_chat_and_summary(host, tmp)
+	await test_native_tool_loop_60_plus_steps_and_reasoning(host, tmp)
+	await test_openai_responses_native_tools_and_encrypted_reasoning(host, tmp)
 	await test_model_and_studio_ui(tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -301,7 +303,7 @@ func _ready():
 	var m := MeshInstance3D.new(); m.mesh = BoxMesh.new(); m.name = "Crate"; add_child(m)
 === END FILE ===
 === ACTIONS ===
-{"run":[["/bin/ln","-sfn","%s","/work/leak_show.png"]],"shot":{"scene":"main.tscn","frames":4},"show":["leak_show.png"]}
+{"run":[["/bin/ln","-sfn","%s","/work/leak_show.png"]],"show":["leak_show.png"]}
 === END ACTIONS ===
 """ % [secret_path, secret_path]}
 		return {"raw": "Done checking."}
@@ -312,6 +314,14 @@ func _ready():
 		"tools_summary": "godot (4.8)"
 	})
 	_check(res.ok, "attack 2 run_turn completed")
+	# Also run Index.render_view directly to prove symlinked seq/a.png & disguised seq/fake.png are rejected!
+	var rv_atk := await Index.render_view(host, {
+		"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
+		"out_dir": str(ov.out).path_join("atk2_view"), "scene": "main.tscn", "frames": 4, "seq_every": 2
+	})
+	for simg in rv_atk.get("sequence_images", []):
+		if "SECRET_EXFIL_PAYLOAD" in str(simg.bytes.get_string_from_utf8()) or "DISGUISED_TEXT_NOT_A_PNG" in str(simg.bytes.get_string_from_utf8()):
+			leaked.found = true
 	_check(not leaked.found, "attack 2: symlinked private host file and disguised non-PNG text never leaked to model")
 	FreeMake.discard_overlay(ov)
 
@@ -556,13 +566,13 @@ echo "WL_ENV=$WAYLAND_DISPLAY"
 /opt/grove/godot --path /work --script /work/probe_gpu.gd --display-driver wayland --accessibility-driver dummy --audio-driver Dummy --quit-after 4
 === END FILE ===
 === ACTIONS ===
-{"run":[["/bin/sh","go_gpu.sh"]],"shot":{"scene":"m.tscn","frames":4}}
+{"run":[["/bin/sh","go_gpu.sh"]]}
 === END ACTIONS ===
 """}
 			for line in prompt.split("\n"):
 				if "WL_ENV=wayland-0" in line: gpu_out.saw_wayland = true
 				if "ADAPTER_LINE=" in line: gpu_out.adapter = line.get_slice("ADAPTER_LINE=", 1).strip_edges()
-			return {"raw": "Checked Vulkan GPU from shell script and shot."}
+			return {"raw": "Checked Vulkan GPU from shell script."}
 		var gr := await FreeMake.run_turn(host, gproj, gov, "check gpu via shell script", {
 			"ask": ask_gpu, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
 		})
@@ -684,9 +694,13 @@ func test_private_reference_pictures_never_leave(host: Node, tmp: String) -> voi
 		var wi := Image.create(6, 6, false, Image.FORMAT_RGBA8); wi.fill(Color.CYAN)
 		wi.save_png(work_dir.path_join("shot_%02d.png" % k))
 		dummy_refs.append({"root": work_dir, "rel": "shot_%02d.png" % k, "label": "Work shot %02d" % k})
-	FreeMake.append_chat(proj, {"role": "tool", "text": "10 newer work shots", "image_refs": dummy_refs})
-	var kept_after_10 := FreeMake._collect_chat_images(FreeMake.load_chat(proj), [])
-	_check(kept_after_10.any(func(im): return "private_face.png" in str(im.get("label", ""))), "finding 2: reference picture survives Apply AND 10 newer work images")
+	FreeMake.append_chat(proj, {"role": "tool_results", "results": [{"call_id": "t1", "name": "view_images", "output": "10 newer work shots", "image_refs": dummy_refs}]})
+	var wire_after_10 := FreeMake._build_wire_turns(FreeMake.load_chat(proj), [])
+	var ref_still_present := false
+	for wt in wire_after_10:
+		for im in wt.get("images", []):
+			if "private_face.png" in str(im.get("label", "")): ref_still_present = true
+	_check(ref_still_present, "finding 2: reference picture survives Apply AND 10 newer work images")
 
 # Finding 0: Private mutter displays MUST NEVER leak after a multi-command turn,
 # a shot, a Stop (cancel), or a sudden SIGKILL of Grove (tail --pid).
@@ -712,7 +726,7 @@ func test_private_display_lifecycle_no_leaks(host: Node, tmp: String) -> void:
 	var ask_multi := func(_sys: String, _pr: String, _im: Array) -> Dictionary:
 		turn_st.step += 1
 		if turn_st.step == 1:
-			return {"raw": "=== FILE: project.godot ===\nconfig_version=5\n[application]\nconfig/name=\"DispTest\"\nrun/main_scene=\"res://m.tscn\"\n=== END FILE ===\n=== FILE: m.tscn ===\n[gd_scene format=3]\n[node name=\"M\" type=\"Node3D\"]\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/bin/sh\",\"-c\",\"echo 1\"],[\"/bin/sh\",\"-c\",\"echo 2\"],[\"/bin/sh\",\"-c\",\"echo 3\"]],\"shot\":{\"scene\":\"m.tscn\",\"frames\":3}}\n=== END ACTIONS ==="}
+			return {"raw": "=== FILE: project.godot ===\nconfig_version=5\n[application]\nconfig/name=\"DispTest\"\nrun/main_scene=\"res://m.tscn\"\n=== END FILE ===\n=== FILE: m.tscn ===\n[gd_scene format=3]\n[node name=\"M\" type=\"Node3D\"]\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/bin/sh\",\"-c\",\"echo 1\"],[\"/bin/sh\",\"-c\",\"echo 2\"],[\"/bin/sh\",\"-c\",\"echo 3\"]]}\n=== END ACTIONS ==="}
 		turn_st.during_count = _count_mutter_tag(my_tag) - before_n
 		return {"raw": "Done."}
 	var r := await FreeMake.run_turn(host, proj, ov, "run 3 cmds + shot", {
@@ -1179,17 +1193,16 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 
 	# 1) Multi-step build proving step 3 STILL knows PLAN-ONE, RESULT-ONE, and rendered pictures!
 	var ov1 := FreeMake.open_overlay(proj, "ov1")
-	var st := {"n": 0, "step3_saw_plan": false, "step3_saw_result": false, "step3_saw_img": false, "saw_perf": false}
+	var st := {"n": 0, "step3_saw_plan": false, "step3_saw_result": false, "step3_saw_img": false}
 	var mock_build := func(_sys: String, prompt: String, images: Array) -> Dictionary:
 		st.n += 1
 		if st.n == 1:
 			return {"raw": _fixture_game_reply()}
 		if st.n == 2:
-			return {"raw": "PLAN-TWO: taking a preview shot now.\n=== ACTIONS ===\n{\"shot\":{\"scene\":\"scenes/main.tscn\",\"frames\":6}}\n=== END ACTIONS ==="}
+			return {"raw": "PLAN-TWO: saving a preview shot with our own script and inspecting it.\n=== FILE: out/make_shot.gd ===\nextends SceneTree\nfunc _init() -> void:\n\tvar img := Image.create(16, 16, false, Image.FORMAT_RGBA8)\n\timg.fill(Color(0.2, 0.5, 0.8))\n\timg.save_png(\"res://out/preview.png\")\n\tquit(0)\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"godot\",\"--headless\",\"--path\",\"/work\",\"--script\",\"out/make_shot.gd\"]],\"show\":[\"out/preview.png\"]}\n=== END ACTIONS ==="}
 		st.step3_saw_plan = "PLAN-ONE" in prompt
 		st.step3_saw_result = "RESULT-ONE" in prompt
 		st.step3_saw_img = not images.is_empty()
-		st.saw_perf = ("FPS" in prompt and "triangles" in prompt)
 		return {"raw": "Built tiny test harbor with baked binary Hero.scn (idle/greet), procedural Terrace from RoomBuilder.gd, beacon, and audio."}
 
 	var r1 := await FreeMake.run_turn(host, proj, ov1, "Build a tiny 3D test game.", {
@@ -1199,7 +1212,6 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 	})
 	_check(r1.ok, "initial multi-step run_turn succeeded: " + str(r1.get("error", "")))
 	_check(st.step3_saw_plan and st.step3_saw_result and st.step3_saw_img, "point 7a: step 3 still sees step 1 plan (PLAN-ONE), step 1 result (RESULT-ONE), and pictures")
-	_check(st.saw_perf, "model received FPS and triangle count after shot")
 	_check(FileAccess.file_exists(str(ov1.upper).path_join("items/hero/Hero.scn")), "Bake.gd baked compressed binary Hero.scn inside bwrap")
 	_check(not FileAccess.file_exists(str(dirs.game).path_join("revisions.json")) and not DirAccess.dir_exists_absolute(str(dirs.game).path_join("history")), "history/revisions/chat/logs live strictly outside game/")
 
@@ -1275,28 +1287,19 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 		_check("runtime_orb" in rt_ids, "Play probe captured runtime-spawned runtime_orb")
 	Sandbox.stop_private_display(disp)
 
-	# 4) Back-and-forth chat edit with sent_view (auto before/after replay) + diff separation + concurrent overlays + Undo/Redo + Export gate!
+	# 4) Back-and-forth chat edit with sent_view + diff separation + concurrent overlays + Undo/Redo + Export gate!
 	var before_beacon := FileAccess.get_file_as_string(str(dirs.game).path_join("items/beacon/beacon.tscn"))
 	var ov_a := FreeMake.open_overlay(proj, "ov_a")
 	var ov_b := FreeMake.open_overlay(proj, "ov_b")
 	var ov_clash := FreeMake.open_overlay(proj, "ov_clash")
 
-	var saw_view := {"n": 0, "ok": false, "saw_before_after": false}
+	var saw_view := {"n": 0, "ok": false}
 	var edit_beacon := func(_sys: String, prompt: String, images: Array) -> Dictionary:
 		saw_view.n += 1
-		if saw_view.n == 1:
-			for im in images:
-				if "editor view" in str(im.get("label", "")).to_lower(): saw_view.ok = true
-			_check("beacon" in prompt, "prompt includes selected item context")
-			return {"raw": "Updated beacon height.\n=== FILE: items/beacon/beacon.tscn ===\n" + before_beacon.replace("height = 1.4", "height = 2.6") + "=== END FILE ===\n"}
-		var has_b := false
-		var has_a := false
 		for im in images:
-			var l := str(im.get("label", "")).to_lower()
-			if l.begins_with("before"): has_b = true
-			if l.begins_with("after"): has_a = true
-		saw_view.saw_before_after = has_b and has_a and ("FPS" in prompt and "triangles" in prompt)
-		return {"raw": "Verified before vs after from your exact angle — beacon is now taller."}
+			if "editor view" in str(im.get("label", "")).to_lower(): saw_view.ok = true
+		_check("beacon" in prompt, "prompt includes selected item context")
+		return {"raw": "Updated beacon height.\n=== FILE: items/beacon/beacon.tscn ===\n" + before_beacon.replace("height = 1.4", "height = 2.6") + "=== END FILE ===\n"}
 
 	var tiny_img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
 	tiny_img.fill(Color.CORNFLOWER_BLUE)
@@ -1308,7 +1311,6 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 		"sent_view": {"png_bytes": tiny_img.save_png_to_buffer(), "scene": "res://scenes/main.tscn", "frame": 6, "camera": {"yaw": 20, "pitch": 15, "target": "beacon"}}
 	})
 	_check(r2.ok and saw_view.ok, "sent_view chat edit succeeded and model received current view")
-	_check(saw_view.saw_before_after and not r2.get("before_after", {}).is_empty(), "sent_view automatically replayed exact camera/moment and gave before+after + FPS/tris to model and user")
 	_check(r2.diff.selected_changed == ["items/beacon/beacon.tscn"] and r2.diff.other_changed.is_empty(), "overlay diff proves rest of game untouched")
 
 	BoxIO.write_regular_text(ov_b.upper, "items/hero/sculpt.py", "# tweaked chin\n")
@@ -1369,7 +1371,7 @@ func _ready():
 			return ChatGPTPlan._rate_limit("rate_limit_exceeded: slow down")
 		if st.n == 3:
 			return ChatGPTPlan.problem(503)
-		st.step4_saw_kept = ("project.godot" in prompt and "scenes/main.tscn" in prompt and "Kept 2 finished file(s)" in prompt)
+		st.step4_saw_kept = ("project.godot" in prompt and "scenes/main.tscn" in prompt and "Kept 2 finished item(s)" in prompt)
 		st.step4_saw_unclosed = ("Unclosed FILE block for scenes/world.gd" in prompt)
 		return {"raw": "Finished world.gd right where we left off.\n=== FILE: scenes/world.gd ===\nextends Node3D\nfunc _ready() -> void:\n\tpass\n=== END FILE ===\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"recovered\"]]}\n=== END ACTIONS ==="} if st.n == 4 else {"raw": "All set and verified."}
 
@@ -1392,9 +1394,9 @@ func _ready():
 	_check(st.chat_events >= 4, "014 #1: live on_chat fired during retries and recovery")
 	var chat_rows := FreeMake.load_chat(proj)
 	var status_rows := chat_rows.filter(func(x): return x is Dictionary and str(x.get("role", "")) == "status")
-	_check(status_rows.size() == 3 and "Kept 2 finished file(s)" in str(status_rows[0].display_text), "014 #1: chat explains salvaged files and automatic retry to the user")
-	var asst_with_act := chat_rows.filter(func(x): return x is Dictionary and str(x.get("role", "")) == "assistant" and "[Actions:" in str(x.get("text", "")))
-	_check(not asst_with_act.is_empty() and not ("[Actions:" in str(asst_with_act[0].get("display_text", ""))), "014 small: assistant display_text hides raw ACTIONS JSON from human chat")
+	_check(status_rows.size() == 3 and "Kept 2 finished item(s)" in str(status_rows[0].display_text), "014 #1: chat explains salvaged files and automatic retry to the user")
+	var asst_with_act := chat_rows.filter(func(x): return x is Dictionary and str(x.get("role", "")) == "assistant" and x.get("tool_calls") is Array and not x.tool_calls.is_empty())
+	_check(not asst_with_act.is_empty() and not ("ACTIONS" in str(asst_with_act[0].get("display_text", ""))) and not ("=== FILE:" in str(asst_with_act[0].get("display_text", ""))), "014 small: assistant display_text hides raw ACTIONS/FILE syntax from human chat")
 	FreeMake.discard_overlay(ov)
 
 	# 1b) Used-up plan (429 quota) and refused sign-in (401) stop immediately while keeping built files!
@@ -1487,19 +1489,22 @@ transform = Transform3D(1,0,0,0,1,0,0,0,1, 2,0,0)
 transform = Transform3D(1,0,0,0,1,0,0,0,1, 3,0,0)
 === END FILE ===
 === ACTIONS ===
-{"shot":{"scene":"scenes/main.tscn","frames":4}}
+{"run":[["godot","--headless","--path","/work","--import"]]}
 === END ACTIONS ===
 """}
 		if step.n == 2:
-			# Take a SECOND shot to prove counts do NOT grow across repeated checks & pictures!
-			return {"raw": "Second angle check.\n=== ACTIONS ===\n{\"shot\":{\"scene\":\"scenes/main.tscn\",\"frames\":4,\"yaw\":90}}\n=== END ACTIONS ==="}
+			return {"raw": "Second check.\n=== ACTIONS ===\n{\"run\":[[\"/usr/bin/echo\",\"ok\"]]}\n=== END ACTIONS ==="}
 		return {"raw": "Yard ready."}
 
 	var r := await FreeMake.run_turn(host, proj, ov, "Build a yard with ground, player, and 6 posts.", {
 		"ask": ask_scene, "internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
 	})
 	_check(r.ok, "014 #2: dedup yard run_turn succeeded: " + str(r.get("error", "")))
-	var items: Dictionary = r.index.items
+	# Also render the view twice and re-index to prove counts never grow across repeated views/boot probes!
+	var rv1 := await Index.render_view(host, {"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "out_dir": str(ov.out).path_join("v1"), "scene": "scenes/main.tscn", "frames": 4})
+	var rv2 := await Index.render_view(host, {"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "out_dir": str(ov.out).path_join("v2"), "scene": "scenes/main.tscn", "frames": 4, "yaw": 90.0})
+	var merged_idx := await Index.index_project_sandboxed(host, ov.dirs.game, ov.upper, rv1.get("runtime_items", []) + rv2.get("runtime_items", []), {"overlay_work": ov.work})
+	var items: Dictionary = merged_idx.items
 	var ground_matches := items.keys().filter(func(k): return "ground" in str(k))
 	var player_matches := items.keys().filter(func(k): return "player" in str(k))
 	var post_matches := items.keys().filter(func(k): return "post" in str(k))
@@ -1537,12 +1542,12 @@ func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
 			st1.asked += 1
 			return {"raw": "Should never be reached."},
 		"notify": func(msg: String):
-			if msg.begins_with("Model step 1"):
+			if msg.begins_with("Inspecting workspace"):
 				st1.in_step = true,
 		"cancelled": func() -> bool:
 			if not st1.in_step: return false
 			st1.checks += 1
-			return st1.checks >= 6,
+			return st1.checks >= 4,
 		"internet": false,
 		"skip_default_python": true,
 		"tools_summary": "godot (4.8)"
@@ -1876,6 +1881,341 @@ func test_interim_messages_kept_in_chat_and_summary(host: Node, tmp: String) -> 
 	studio.queue_free()
 	await process_frame
 	FreeMake.discard_overlay(ov)
+
+# 019.msg: Native tool-calling stand-in over 64 steps proving:
+# 1) Real tools (run, write_file, view_images, ask_user, finish) with unmodified provider reasoning/signatures.
+# 2) Bare reply without tool call never ends the turn ("You have not called finish; go on.").
+# 3) finish ALWAYS imports and starts the game in bwrap (even when files were written by model run commands!).
+# 4) 15-minute connection cut preserves every finished item (reasoning + finished tool calls) and continues.
+# 5) Working folders (.tools/, .pylibs/) collapse into working_summary instead of listing file by file.
+# 6) A file >64 MiB does not block Apply without a clear confirm path, and exports cleanly via streaming copy.
+func test_native_tool_loop_60_plus_steps_and_reasoning(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("native_64_proj")
+	var ov := FreeMake.open_overlay(proj, "native_64_ov")
+	var dirs: Dictionary = ov.dirs
+	var ref_pic := tmp.path_join("native_ref.png")
+	var rimg := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	rimg.fill(Color.GOLD)
+	BoxIO.write_host_file_safe(ref_pic, rimg.save_png_to_buffer())
+
+	var st := {
+		"n": 0,
+		"reasoning_preserved_all": true,
+		"saw_nudge_count": 0,
+		"saw_finish_reject_missing": false,
+		"saw_finish_reject_broken_run": false,
+		"saw_cut_kept": false,
+		"saw_log_file_ref": false,
+		"saw_view_image_bytes": false,
+		"saw_ref_image_last": false,
+		"max_tool_images_seen": 0,
+		"expected_sigs": []
+	}
+
+	var valid_gd := "extends Node3D\nfunc _ready():\n\tvar b := MeshInstance3D.new()\n\tb.name = \"Lantern\"\n\tb.mesh = BoxMesh.new()\n\tadd_child(b)\n"
+	var valid_tscn := "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://scenes/main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n"
+
+	var ask_tools := func(_sys: String, wire_turns: Array, tools: Array) -> Dictionary:
+		st.n += 1
+		if st.n == 1:
+			var tnames: Array = tools.map(func(t): return str(t.name))
+			_check("run" in tnames and "write_file" in tnames and "view_images" in tnames and "ask_user" in tnames and "finish" in tnames, "019: all 5 native tools declared to provider")
+		# Verify EVERY prior reasoning signature came back 100% UNCHANGED in raw_items!
+		var seen_sigs := {}
+		var tool_imgs_this_call := 0
+		for wt in wire_turns:
+			if str(wt.get("role", "")) == "assistant" and wt.get("raw_items") is Array:
+				for item in wt.raw_items:
+					if item is Dictionary and item.has("signature"):
+						seen_sigs[str(item.signature)] = true
+					elif item is Dictionary and item.has("encrypted_content"):
+						seen_sigs[str(item.encrypted_content)] = true
+			elif str(wt.get("role", "")) == "user":
+				for im in wt.get("images", []):
+					if "reference picture" in str(im.get("label", "")).to_lower():
+						st.saw_ref_image_last = true
+			elif str(wt.get("role", "")) == "tool_results":
+				for tr in wt.get("results", []):
+					tool_imgs_this_call += tr.get("images", []).size()
+		st.max_tool_images_seen = maxi(int(st.max_tool_images_seen), tool_imgs_this_call)
+		for esig in st.expected_sigs:
+			if not seen_sigs.has(esig):
+				st.reasoning_preserved_all = false
+
+		var last_turn: Dictionary = wire_turns[-1] if not wire_turns.is_empty() else {}
+		if str(last_turn.get("role", "")) == "user" and "not called finish" in str(last_turn.get("text", "")).to_lower():
+			st.saw_nudge_count += 1
+		if str(last_turn.get("role", "")) == "tool_results":
+			for tr in last_turn.get("results", []):
+				var out_s := str(tr.get("output", ""))
+				if str(tr.get("name", "")) == "finish" and bool(tr.get("is_error", false)):
+					if "main.tscn" in out_s or "could not load" in out_s.to_lower() or "boot" in out_s.to_lower() or "no application/run/main_scene" in out_s.to_lower():
+						if st.n <= 6: st.saw_finish_reject_missing = true
+						else: st.saw_finish_reject_broken_run = true
+				if ".grove_logs/cmd_" in out_s:
+					st.saw_log_file_ref = true
+				if str(tr.get("name", "")) == "view_images" and tr.get("images") is Array and not tr.images.is_empty():
+					st.saw_view_image_bytes = true
+
+		var sig := "sig_step_%d" % st.n
+		var reason_item := {"type": "thinking", "thinking": "Plan for step %d" % st.n, "signature": sig}
+
+		if st.n == 1:
+			st.expected_sigs.append(sig)
+			var calls := [
+				{"id": "c1a", "name": "write_file", "arguments": {"path": "project.godot", "content": "config_version=5\n[application]\nconfig/name=\"Native64\"\nrun/main_scene=\"res://scenes/main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n"}},
+				{"id": "c1b", "name": "run", "arguments": {"argv": ["/usr/bin/python3", "-c", "import os; os.makedirs('.tools', exist_ok=True); os.makedirs('.pylibs', exist_ok=True); open('.tools/helper.py','w').write('# tool\\n'); open('.pylibs/lib.py','w').write('# lib\\n'); print('created working dirs')"]}}
+			]
+			return {"provider": "mock", "raw_items": [reason_item, {"type": "text", "text": "Setting up project."}], "messages": ["Setting up project."], "tool_calls": calls}
+
+		if st.n == 2:
+			# Bare text reply with NO tool call — must NOT end the turn!
+			var enc := "enc_step_2"
+			st.expected_sigs.append(enc)
+			return {"provider": "mock", "raw_items": [{"type": "reasoning", "id": "rs_2", "encrypted_content": enc}, {"type": "message", "text": "Still working, not done yet."}], "messages": ["Still working, not done yet."], "tool_calls": []}
+
+		if st.n == 3:
+			# Premature finish BEFORE main.tscn exists -> Grove MUST reject finish!
+			st.expected_sigs.append(sig)
+			return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [{"id": "c3", "name": "finish", "arguments": {"summary": "Too early."}}]}
+
+		if st.n == 4:
+			# Simulated 15-minute connection cut AFTER finishing reasoning + one write_file!
+			st.expected_sigs.append(sig)
+			return {
+				"error": "Connection dropped after 15 minutes.",
+				"retryable": true,
+				"incomplete": true,
+				"provider": "mock",
+				"raw_items": [reason_item, {"type": "text", "text": "Started before cut."}],
+				"messages": ["Started before cut."],
+				"tool_calls": [{"id": "c4", "name": "write_file", "arguments": {"path": "scenes/kept_before_cut.gd", "content": "extends Node\n"}}]
+			}
+
+		if st.n == 5:
+			st.saw_cut_kept = seen_sigs.has("sig_step_4") and FileAccess.file_exists(str(ov.upper).path_join("scenes/kept_before_cut.gd"))
+			st.expected_sigs.append(sig)
+			# Write main.tscn + main.gd + a real PNG via a model `run` command AND print >25 KiB output!
+			var py_build := "import os, struct, zlib\nos.makedirs('scenes', exist_ok=True); os.makedirs('out', exist_ok=True)\n" + \
+				"open('scenes/main.gd','w').write(%s)\nopen('scenes/main.tscn','w').write(%s)\n" % [JSON.stringify(valid_gd), JSON.stringify(valid_tscn)] + \
+				"def png_chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)\n" + \
+				"raw = b'\\x00' + b'\\xff\\x00\\x00\\xff' * 4\n" + \
+				"ihdr = struct.pack('>IIBBBBB', 4, 1, 8, 6, 0, 0, 0)\n" + \
+				"data = b'\\x89PNG\\r\\n\\x1a\\n' + png_chunk(b'IHDR', ihdr) + png_chunk(b'IDAT', zlib.compress(raw)) + png_chunk(b'IEND', b'')\n" + \
+				"for k in range(10): open(f'out/shot_{k:02d}.png', 'wb').write(data)\n" + \
+				"print('LOG_LINE_' + 'x' * 30000)\n"
+			return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [{"id": "c5", "name": "run", "arguments": {"argv": ["/usr/bin/python3", "-c", py_build]}}]}
+
+		if st.n == 6:
+			st.expected_sigs.append(sig)
+			return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [{"id": "c6", "name": "view_images", "arguments": {"paths": ["out/shot_00.png", "out/shot_01.png"]}}]}
+
+		if st.n >= 7 and st.n <= 61:
+			st.expected_sigs.append(sig)
+			if st.n == 30:
+				# Second bare prose reply mid-run!
+				return {"provider": "mock", "raw_items": [reason_item], "messages": ["Halfway checkpoint, continuing."], "tool_calls": []}
+			if st.n >= 10 and st.n <= 18:
+				# Inspect 9 more images so total > MAX_CONTEXT_IMAGES (8), testing image cap!
+				return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [{"id": "cv_%d" % st.n, "name": "view_images", "arguments": {"paths": ["out/shot_%02d.png" % (st.n - 10)]}}]}
+			# Fast write_file tweaks to exercise 60+ genuine tool-call steps quickly!
+			return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [{"id": "cw_%d" % st.n, "name": "write_file", "arguments": {"path": "notes/step.txt", "content": "step %d\n" % st.n}}]}
+
+		if st.n == 62:
+			# Break scenes/main.gd via model's own `run` command (NOT write_file!), then try finish!
+			st.expected_sigs.append(sig)
+			return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [
+				{"id": "c62a", "name": "run", "arguments": {"argv": ["/usr/bin/python3", "-c", "open('scenes/main.gd','w').write('extends Node3D\\nfunc _ready():\\n\\tthis is broken syntax !!!\\n')"]}},
+				{"id": "c62b", "name": "finish", "arguments": {"summary": "Should be caught!"}}
+			]}
+
+		if st.n == 63:
+			# Fix scenes/main.gd via model's own `run` command, then call finish!
+			st.expected_sigs.append(sig)
+			return {"provider": "mock", "raw_items": [reason_item], "messages": ["Fixed script and ready."], "tool_calls": [
+				{"id": "c63a", "name": "run", "arguments": {"argv": ["/usr/bin/python3", "-c", "open('scenes/main.gd','w').write(%s)" % JSON.stringify(valid_gd)]}},
+				{"id": "c63b", "name": "finish", "arguments": {"summary": "Built 63-step native-tool game."}}
+			]}
+
+		return {"provider": "mock", "raw_items": [reason_item], "messages": [], "tool_calls": [{"id": "c_end", "name": "finish", "arguments": {"summary": "Done."}}]}
+
+	var r := await FreeMake.run_turn(host, proj, ov, "Build a full 3D lantern scene.", {
+		"ask_tools": ask_tools,
+		"attachments": [ref_pic],
+		"internet": false,
+		"skip_default_python": true,
+		"tools_summary": "godot (4.8), python3",
+		"wait_fn": func(_s: int, _r: String) -> bool: return true
+	})
+	_check(r.ok and int(r.steps) >= 60, "019: native tool loop completed %d steps (>= 60) cleanly: %s" % [int(r.get("steps", 0)), str(r.get("error", ""))])
+	_check(st.reasoning_preserved_all, "019: EVERY prior reasoning signature / encrypted_content echoed back UNCHANGED across all %d steps" % int(r.get("steps", 0)))
+	_check(st.saw_nudge_count == 2, "019: bare text replies without tool call never ended turn (nudged %d times)" % st.saw_nudge_count)
+	_check(st.saw_finish_reject_missing and st.saw_finish_reject_broken_run, "019: finish ALWAYS verified import+boot (rejected missing scene AND rejected broken file written by run command)")
+	_check(st.saw_cut_kept, "019: 15-minute connection cut preserved finished reasoning + finished write_file and continued")
+	_check(st.saw_log_file_ref and st.saw_view_image_bytes, "019: long output linked to .grove_logs/ file and view_images returned real image bytes")
+	_check(st.saw_ref_image_last and st.max_tool_images_seen <= FreeMake.MAX_CONTEXT_IMAGES, "019: reference pictures always kept while tool images capped at %d (max seen=%d)" % [FreeMake.MAX_CONTEXT_IMAGES, st.max_tool_images_seen])
+
+	# Working folders (.tools/, .pylibs/) collapsed into working_summary, NOT listed one by one!
+	_check(not (".tools/helper.py" in r.diff.selected_changed) and not (".tools/helper.py" in r.diff.other_changed), "019: .tools/helper.py not listed one by one in game changes")
+	_check(not (".pylibs/lib.py" in r.diff.selected_changed) and not (".pylibs/lib.py" in r.diff.other_changed), "019: .pylibs/lib.py not listed one by one in game changes")
+	_check(".tools/ (1 file)" in r.diff.working_summary and ".pylibs/ (1 file)" in r.diff.working_summary, "019: working folders collapsed cleanly into working_summary (got %s)" % str(r.diff.working_summary))
+
+	# Test ask_user tool ends turn cleanly without verify_project!
+	var ask_proj := tmp.path_join("native_ask_proj")
+	var ask_ov := FreeMake.open_overlay(ask_proj, "native_ask_ov")
+	var r_ask := await FreeMake.run_turn(host, ask_proj, ask_ov, "Add weather?", {
+		"ask_tools": func(_s: String, _wt: Array, _tl: Array) -> Dictionary:
+			return {"provider": "mock", "raw_items": [{"type": "thinking", "signature": "sig_ask"}], "messages": [], "tool_calls": [{"id": "qa1", "name": "ask_user", "arguments": {"question": "Rain or snow?"}}]},
+		"internet": false, "skip_default_python": true, "tools_summary": "godot (4.8)"
+	})
+	_check(r_ask.ok and r_ask.get("asked_user", false) and r_ask.message == "Rain or snow?", "019: ask_user ends turn cleanly with question for user")
+	FreeMake.discard_overlay(ask_ov)
+
+	# Test one file over 64 MiB: clear confirm way on (not 'BLOCKED'), Apply succeeds with confirm, Export streams it cleanly!
+	var mk_big := await Sandbox.run_command(host, {
+		"argv": [Sandbox.PYTHON, "-c", "import os; os.makedirs('/work/assets', exist_ok=True); f = open('/work/assets/big_pack.bin', 'wb'); f.seek(66 * 1024 * 1024 - 1); f.write(b'Z'); f.close()"],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(mk_big.ok, "019: created 66 MiB file inside overlay")
+	var app_ask := FreeMake.apply_overlay(proj, ov, "Big asset")
+	_check(not app_ask.ok and app_ask.get("needs_confirm_large", false) and "Apply anyway" in str(app_ask.error), "019: >64 MiB file surfaces clear confirm prompt instead of hard block")
+	var app_ok := FreeMake.apply_overlay(proj, ov, "Big asset confirmed", {"allow_large_files": true})
+	_check(app_ok.ok and FileAccess.file_exists(str(dirs.game).path_join("assets/big_pack.bin")), "019: confirmed Apply succeeds cleanly with >64 MiB file")
+	var exp_big := tmp.path_join("native_64_export")
+	var er := FreeMake.export_game(proj, exp_big, true)
+	_check(er.ok and FileAccess.file_exists(exp_big.path_join("game/assets/big_pack.bin")) and not DirAccess.dir_exists_absolute(exp_big.path_join("game/.tools")), "019: Export streams >64 MiB file cleanly and excludes .tools/ working folder")
+	Sandbox.remove_tree(exp_big)
+
+class FakePlanTransport:
+	extends RefCounted
+	var calls := []
+	var responses := []
+	var _next_handle := {}
+	func request(_node, url: String, headers: PackedStringArray, payload: String, _timeout := 0, _limit := -1, reader = null):
+		calls.append({"url": url, "headers": headers, "payload": payload})
+		var spec: Dictionary = responses.pop_front() if not responses.is_empty() else {"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "sse": ""}
+		if reader and spec.has("sse"):
+			for ln in str(spec.sse).split("\n"):
+				reader.line(ln.trim_suffix("\r"))
+		return [int(spec.get("result", HTTPRequest.RESULT_SUCCESS)), int(spec.get("status", 200)), PackedStringArray(), str(spec.get("body", "")).to_utf8_buffer()]
+
+# 020.msg: OpenAI/ChatGPT Responses API native tools + encrypted reasoning round-trip,
+# function_call-only replies without output_text, and mid-stream cut item preservation.
+func test_openai_responses_native_tools_and_encrypted_reasoning(host: Node, _tmp: String) -> void:
+	# 1) Model.supports_free_tools() enables native tools for ChatGPT plan, Claude, and Gemini (not Ollama/GGUF).
+	var m := Model.new()
+	_check(m.supports_free_tools() == false, "020: supports_free_tools is false for default local model")
+	m.api_provider = "claude"
+	_check(m.supports_free_tools() == true, "020: supports_free_tools is true for Claude")
+	m.api_provider = "gemini"
+	_check(m.supports_free_tools() == true, "020: supports_free_tools is true for Gemini")
+	m.api_provider = ""
+	m.plan_account.enabled = true
+	_check(m.supports_free_tools() == true, "020: supports_free_tools is true for ChatGPT sign-in")
+	m.free()
+
+	# 2) PlanProtocol.request_tools matches Responses API shape (strict:true, additionalProperties:false, include encrypted reasoning).
+	var req1 := PlanProtocol.request_tools("gpt-6.3-astra", "Build a game.", [{"role": "user", "text": "Make a cabin."}], FreeMake.TOOLS, "high")
+	_check(req1.store == false and req1.stream == true and req1.get("include", []) == ["reasoning.encrypted_content"], "020: request_tools sets store:false, stream:true, include:[reasoning.encrypted_content]")
+	_check(req1.get("reasoning", {}).get("effort", "") == "high" and req1.get("reasoning", {}).get("summary", "") == "auto", "020: request_tools passes reasoning effort + summary")
+	var all_strict: bool = req1.get("tools", []).size() == FreeMake.TOOLS.size()
+	for t in req1.get("tools", []):
+		if str(t.get("type", "")) != "function" or not bool(t.get("strict", false)) or t.get("parameters", {}).get("additionalProperties", true) != false:
+			all_strict = false
+	_check(all_strict, "020: every tool definition has type:function, strict:true, additionalProperties:false")
+
+	# 3) function_call-only SSE reply (ZERO output_text!) succeeds cleanly instead of failing as cut short.
+	var r_item := {"id": "rs_01", "type": "reasoning", "summary": [{"type": "summary_text", "text": "Planning cabin"}], "encrypted_content": "gAAAA_ENC_TOKEN_1"}
+	var fc_item := {"id": "fc_01", "type": "function_call", "status": "completed", "call_id": "call_01", "name": "write_file", "arguments": "{\"path\":\"scenes/cabin.gd\",\"content\":\"extends Node3D\\n\"}"}
+	var sse_fc_only := "\n".join([
+		"data: " + JSON.stringify({"type": "response.output_item.added", "item": {"id": "rs_01", "type": "reasoning", "summary": []}}),
+		"",
+		"data: " + JSON.stringify({"type": "response.reasoning_summary_text.delta", "item_id": "rs_01", "delta": "Planning cabin"}),
+		"",
+		"data: " + JSON.stringify({"type": "response.output_item.done", "item": r_item}),
+		"",
+		"data: " + JSON.stringify({"type": "response.output_item.added", "item": {"id": "fc_01", "type": "function_call", "call_id": "call_01", "name": "write_file", "arguments": ""}}),
+		"",
+		"data: " + JSON.stringify({"type": "response.function_call_arguments.delta", "item_id": "fc_01", "delta": "{\"path\":\"scenes/cabin.gd\","}),
+		"",
+		"data: " + JSON.stringify({"type": "response.function_call_arguments.done", "item_id": "fc_01", "arguments": fc_item.arguments}),
+		"",
+		"data: " + JSON.stringify({"type": "response.output_item.done", "item": fc_item}),
+		"",
+		"data: " + JSON.stringify({"type": "response.completed", "response": {"status": "completed", "output": [r_item, fc_item]}}),
+		"",
+		"data: [DONE]",
+		""
+	])
+	var done_fc := PlanProtocol.completion(sse_fc_only)
+	_check(not done_fc.has("error") and str(done_fc.get("provider", "")) == "openai" and str(done_fc.get("raw", "")) == "", "020: function_call-only SSE reply with empty output_text succeeds cleanly")
+	_check(done_fc.get("tool_calls", []).size() == 1 and str(done_fc.tool_calls[0].id) == "call_01" and str(done_fc.tool_calls[0].name) == "write_file" and str(done_fc.tool_calls[0].arguments.get("path", "")) == "scenes/cabin.gd", "020: function_call arguments parsed cleanly")
+	_check(done_fc.get("raw_items", []).size() == 2 and str(done_fc.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_TOKEN_1" and str(done_fc.raw_items[1].get("id", "")) == "fc_01", "020: raw_items preserve reasoning.encrypted_content and item IDs verbatim")
+
+	# 4) Turn 2 echoes raw_items verbatim + appends function_call_output (including multimodal image output!).
+	var tiny_png := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	tiny_png.fill(Color.GOLD)
+	var b64_png := Marshalls.raw_to_base64(tiny_png.save_png_to_buffer())
+	var req2 := PlanProtocol.request_tools("gpt-6.3-astra", "Build a game.", [
+		{"role": "user", "text": "Make a cabin."},
+		{"role": "assistant", "provider": "openai", "text": "", "raw_items": done_fc.raw_items},
+		{"role": "tool_results", "results": [
+			{"call_id": "call_01", "name": "write_file", "output": "Wrote scenes/cabin.gd.", "is_error": false},
+			{"call_id": "call_02", "name": "view_images", "output": "Loaded out/shot.png (2x2).", "is_error": false, "images": [{"mime_type": "image/png", "data": b64_png, "label": "Image from /work: out/shot.png"}]}
+		]}
+	], FreeMake.TOOLS, "high")
+	_check(req2.input.size() == 5 and req2.input[1] == r_item and req2.input[2] == fc_item, "020: Turn 2 echoes reasoning (with encrypted_content & id) and function_call verbatim")
+	_check(req2.input[3] == {"type": "function_call_output", "call_id": "call_01", "output": "Wrote scenes/cabin.gd."}, "020: plain text function_call_output formatted accurately")
+	_check(str(req2.input[4].get("type", "")) == "function_call_output" and str(req2.input[4].get("call_id", "")) == "call_02" and req2.input[4].get("output") is Array and req2.input[4].output.any(func(p): return p is Dictionary and p.get("type") == "input_image" and ("data:image/png;base64," + b64_png) == str(p.get("image_url", ""))), "020: multimodal image function_call_output carries input_image data URL")
+
+	# 5) Mid-stream cut (no response.completed) keeps finished reasoning + finished tool call, drops half-cut call!
+	var r_cut := {"id": "rs_02", "type": "reasoning", "summary": [], "encrypted_content": "gAAAA_ENC_CUT"}
+	var fc_done := {"id": "fc_02", "type": "function_call", "status": "completed", "call_id": "call_02", "name": "run", "arguments": "{\"argv\":[\"echo\",\"ok\"]}"}
+	var sse_cut := "\n".join([
+		"data: " + JSON.stringify({"type": "response.output_item.done", "item": r_cut}),
+		"",
+		"data: " + JSON.stringify({"type": "response.output_item.done", "item": fc_done}),
+		"",
+		"data: " + JSON.stringify({"type": "response.output_item.added", "item": {"id": "fc_03", "type": "function_call", "status": "in_progress", "call_id": "call_03", "name": "write_file", "arguments": ""}}),
+		"",
+		"data: " + JSON.stringify({"type": "response.function_call_arguments.delta", "item_id": "fc_03", "delta": "{\"path\":\"half.gd\""}),
+		""
+	])
+	var cut_res := PlanProtocol.completion(sse_cut)
+	_check(Store.is_retryable(cut_res) and cut_res.get("incomplete", false) == true, "020: mid-stream drop returns retryable incomplete error")
+	_check(cut_res.get("raw_items", []).size() == 2 and str(cut_res.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_CUT" and cut_res.get("tool_calls", []).size() == 1 and str(cut_res.tool_calls[0].id) == "call_02", "020: mid-stream drop keeps finished reasoning + finished tool call and drops half-cut call")
+
+	# 6) response.incomplete with an incomplete function_call inside response.output filters out the incomplete call!
+	var fc_half := {"id": "fc_04", "type": "function_call", "status": "incomplete", "call_id": "call_04", "name": "write_file", "arguments": "{\"path\":\"cut.gd\""}
+	var sse_inc := "data: " + JSON.stringify({"type": "response.incomplete", "response": {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [r_cut, fc_done, fc_half]}}) + "\n\n"
+	var inc_res := PlanProtocol.completion(sse_inc)
+	_check(Store.is_retryable(inc_res) and inc_res.get("raw_items", []).size() == 2 and inc_res.get("tool_calls", []).size() == 1 and str(inc_res.tool_calls[0].id) == "call_02", "020: response.incomplete keeps finished reasoning + finished call and filters out incomplete function_call")
+
+	# 7) End-to-end ChatGPTPlan.ask_tools via FakePlanTransport (normal function_call-only + connection reset preserving finished items).
+	var plan := ChatGPTPlan.new()
+	var ft := FakePlanTransport.new()
+	plan._transport = ft
+	plan.enabled = true
+	plan._client = "cli_test"
+	plan.identity = "ChatGPT · test"
+	plan._access = "tok_test"
+	plan._scope = PlanProtocol.SCOPES
+	plan._until = int(Time.get_unix_time_from_system()) + 3600
+	plan.catalog = [{"slug": "gpt-6.3-astra", "label": "GPT-6.3 Astra"}]
+	plan.selected = "gpt-6.3-astra"
+	ft.responses = [
+		{"result": HTTPRequest.RESULT_SUCCESS, "status": 200, "sse": sse_fc_only},
+		{"result": HTTPRequest.RESULT_CONNECTION_ERROR, "status": 200, "sse": sse_cut}
+	]
+	var dummy_node := Model.new()
+	host.add_child(dummy_node)
+	var a1 := await plan.ask_tools(dummy_node, "Sys", [{"role": "user", "text": "Build."}], FreeMake.TOOLS, "high")
+	_check(not a1.has("error") and a1.get("tool_calls", []).size() == 1 and str(a1.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_TOKEN_1", "020: ChatGPTPlan.ask_tools returns function_call-only reply with encrypted_content intact")
+	var sent_body: Variant = JSON.parse_string(str(ft.calls[0].payload))
+	_check(str(ft.calls[0].url) == PlanProtocol.RESOURCE + "/responses" and sent_body is Dictionary and sent_body.get("include", []) == ["reasoning.encrypted_content"] and sent_body.get("tools", []).size() == FreeMake.TOOLS.size(), "020: ChatGPTPlan.ask_tools posts native tools + encrypted reasoning to /v1/responses")
+	var a2 := await plan.ask_tools(dummy_node, "Sys", [{"role": "user", "text": "Continue."}], FreeMake.TOOLS, "high")
+	_check(a2.has("error") and Store.is_retryable(a2) and a2.get("raw_items", []).size() == 2 and a2.get("tool_calls", []).size() == 1 and str(a2.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_CUT", "020: ChatGPTPlan.ask_tools on RESULT_CONNECTION_ERROR preserves finished reasoning + tool_calls")
+	dummy_node.queue_free()
 
 func test_model_and_studio_ui(tmp: String) -> void:
 	var mm := MockModel.new()

@@ -194,19 +194,24 @@ static func scan_tscn_text(text: String, rel_path: String) -> Dictionary:
 	return {"scene": rel_path, "ext_resources": ext_res, "nodes": nodes}
 
 # List all effective project files across base_dir + optional overlay upper_dir,
-# excluding .godot/ and .grove_logs/ and applying overlay whiteouts / opaque dirs.
+# excluding .godot/, .grove_logs/, .grove_ref/, and hidden working folders
+# (.tools/, .pylibs/, __pycache__/...) and applying overlay whiteouts / opaque dirs.
 static func effective_files(base_dir: String, upper_dir: String = "") -> Array:
 	var files := {} # rel -> {"root": String, "rel": String, "abs": String}
 	if not base_dir.is_empty() and DirAccess.dir_exists_absolute(base_dir):
 		var b_abs := base_dir.simplify_path()
-		_walk_files(b_abs, "", files, b_abs)
+		_walk_files(b_abs, "", files, b_abs, true)
 	if not upper_dir.is_empty() and DirAccess.dir_exists_absolute(upper_dir):
 		var u_abs := upper_dir.simplify_path()
 		var ov := Sandbox.overlay_changes(base_dir, upper_dir)
 		if ov.get("ok", false):
 			for rel in ov.get("deleted", []): files.erase(rel)
-			for rel in ov.get("added", []): files[rel] = {"root": u_abs, "rel": rel, "abs": u_abs.path_join(rel)}
-			for rel in ov.get("modified", []): files[rel] = {"root": u_abs, "rel": rel, "abs": u_abs.path_join(rel)}
+			for rel in ov.get("added", []):
+				if not Sandbox.is_working_path(str(rel)):
+					files[rel] = {"root": u_abs, "rel": rel, "abs": u_abs.path_join(rel)}
+			for rel in ov.get("modified", []):
+				if not Sandbox.is_working_path(str(rel)):
+					files[rel] = {"root": u_abs, "rel": rel, "abs": u_abs.path_join(rel)}
 	var out := []
 	var keys := files.keys()
 	keys.sort()
@@ -214,7 +219,7 @@ static func effective_files(base_dir: String, upper_dir: String = "") -> Array:
 		out.append(files[k])
 	return out
 
-static func _walk_files(root_abs: String, rel_prefix: String, out: Dictionary, base_root: String = "") -> void:
+static func _walk_files(root_abs: String, rel_prefix: String, out: Dictionary, base_root: String = "", skip_working: bool = false) -> void:
 	var rroot := base_root if not base_root.is_empty() else root_abs.simplify_path()
 	var cur := root_abs if rel_prefix.is_empty() else root_abs.path_join(rel_prefix)
 	if BoxIO.is_symlink(cur): return
@@ -224,8 +229,9 @@ static func _walk_files(root_abs: String, rel_prefix: String, out: Dictionary, b
 	for sub in d.get_directories():
 		if sub in [".", ".."] or d.is_link(sub) or not BoxIO.is_safe_name_segment(sub): continue
 		if rel_prefix.is_empty() and sub in Sandbox.IGNORED_TOP: continue
+		if skip_working and (sub.begins_with(".") or sub == "__pycache__"): continue
 		var next_rel := sub if rel_prefix.is_empty() else (rel_prefix + "/" + sub)
-		_walk_files(root_abs, next_rel, out, rroot)
+		_walk_files(root_abs, next_rel, out, rroot, skip_working)
 	for f in d.get_files():
 		if d.is_link(f) or not BoxIO.is_safe_name_segment(f): continue
 		var next_rel := f if rel_prefix.is_empty() else (rel_prefix + "/" + f)

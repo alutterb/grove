@@ -87,13 +87,29 @@ function serve(models, providers = {}) {
       }
       data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch { return fail(400, 'Invalid JSON.') }
-    const {model, prompt, system} = data || {}
+    const {model, prompt, system, turns, tools} = data || {}
+    const isChat = Boolean(provider && Array.isArray(turns))
     if (!provider && !registry.has(model)) return fail(400, 'Unknown model. Use the filename of a loaded GGUF.')
     if (provider && (typeof model !== 'string' || !model.trim())) return fail(400, 'Choose a model.')
-    if (typeof prompt !== 'string' || !prompt.trim() || typeof system !== 'string' ||
-        !system.trim() || (!provider && system.length > 8000))
+    if (typeof system !== 'string' || !system.trim() || (!provider && system.length > 8000))
       return fail(400, 'Check your model prompt and instructions.')
-    const images = parseImages(data?.images)
+    if (isChat) {
+      if (turns.length === 0 || turns.some(t => !t || typeof t !== 'object'))
+        return fail(400, 'Check your conversation turns.')
+      for (const t of turns) {
+        if (t.images !== undefined && parseImages(t.images) === null) return fail(400, 'Check your image attachments.')
+        if (Array.isArray(t.results)) {
+          for (const r of t.results) {
+            if (r?.images !== undefined && parseImages(r.images) === null) return fail(400, 'Check your image attachments.')
+          }
+        }
+      }
+      if (tools !== undefined && (!Array.isArray(tools) || tools.some(t => !t || typeof t.name !== 'string' || !t.name.trim())))
+        return fail(400, 'Check your tool definitions.')
+    } else if (typeof prompt !== 'string' || !prompt.trim()) {
+      return fail(400, 'Check your model prompt and instructions.')
+    }
+    const images = isChat ? [] : parseImages(data?.images)
     if (images === null) return fail(400, 'Check your image attachments.')
     if (!provider && images.length > 0) return fail(400, 'GGUF models do not accept images.')
     const abort = new AbortController()
@@ -110,11 +126,21 @@ function serve(models, providers = {}) {
     const onTextChunk = data.stream === true ? delta => { if (delta) write({delta}) } : undefined
     const onThinking = data.stream === true ? thinking => { if (thinking) write({thinking}) } : undefined
     try {
-      const raw = provider
-        ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking, data.effort, images)
-        : await registry.get(model).plan(prompt, signal, system, onTextChunk)
-      send(200, {raw})
+      if (isChat) {
+        const turn = await provider.chat(model, turns, tools || [], signal, system, onTextChunk, onThinking, data.effort)
+        send(200, {turn})
+      } else {
+        const raw = provider
+          ? await provider.plan(model, prompt, signal, system, onTextChunk, onThinking, data.effort, images)
+          : await registry.get(model).plan(prompt, signal, system, onTextChunk)
+        send(200, {raw})
+      }
     } catch (e) {
+      if (e?.turn && typeof e.turn === 'object') {
+        const payload = {error: e.message || 'The reply was interrupted.', turn: e.turn}
+        if (e.retryable || isRetryable(e)) payload.retryable = true
+        return send(200, payload)
+      }
       if (typeof e.partial === 'string') return send(200, {error:e.message, partial:e.partial})
       // The SDKs wrap the socket error more than one cause deep.
       for (let cause = e; cause; cause = cause.cause) {

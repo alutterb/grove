@@ -192,6 +192,100 @@ static func request(model:String,instruction:String,prompt:String,effort:="",ima
 		if effort!="none":body.reasoning.summary="auto"
 	return body
 
+# Build a multi-turn Responses API request with native function tools and
+# encrypted reasoning preservation (store: false, include: ["reasoning.encrypted_content"]).
+static func request_tools(model:String,instruction:String,turns:Array,tools:Array,effort:="")->Dictionary:
+	var input_items := []
+	var prev_was_openai := false
+	for turn in turns:
+		if not turn is Dictionary: continue
+		var role := str(turn.get("role", ""))
+		if role == "user":
+			var text := str(turn.get("text", ""))
+			var images: Array = turn.get("images", []) if turn.get("images") is Array else []
+			var content: Variant = text
+			if not images.is_empty():
+				var parts := []
+				if not text.is_empty(): parts.append({"type": "input_text", "text": text})
+				for img in images:
+					if not img is Dictionary or not img.get("data") is String or img.data.is_empty(): continue
+					var lbl := str(img.get("label", "")).strip_edges()
+					if lbl: parts.append({"type": "input_text", "text": lbl})
+					var mime := str(img.get("mime_type", "image/jpeg"))
+					parts.append({"type": "input_image", "image_url": "data:%s;base64,%s" % [mime, img.data], "detail": "auto"})
+				if not parts.is_empty(): content = parts
+			if (content is String and not content.is_empty()) or (content is Array and not content.is_empty()):
+				input_items.append({"role": "user", "content": content})
+			prev_was_openai = false
+		elif role == "assistant":
+			if str(turn.get("provider", "")) == "openai" and turn.get("raw_items") is Array and not turn.raw_items.is_empty():
+				for raw_item in turn.raw_items:
+					input_items.append(raw_item)
+				prev_was_openai = true
+			else:
+				var atext := str(turn.get("text", "")).strip_edges()
+				if not atext.is_empty():
+					input_items.append({"role": "assistant", "content": atext})
+				prev_was_openai = false
+		elif role == "tool_results":
+			var results: Array = turn.get("results", []) if turn.get("results") is Array else []
+			if results.is_empty(): continue
+			if prev_was_openai:
+				for r in results:
+					if not r is Dictionary: continue
+					var r_imgs: Array = r.get("images", []) if r.get("images") is Array else []
+					var out_val: Variant = str(r.get("output", ""))
+					if not r_imgs.is_empty():
+						var parts := []
+						if not str(out_val).is_empty(): parts.append({"type": "input_text", "text": str(out_val)})
+						for img in r_imgs:
+							if not img is Dictionary or not img.get("data") is String or img.data.is_empty(): continue
+							var lbl := str(img.get("label", "")).strip_edges()
+							if lbl: parts.append({"type": "input_text", "text": lbl})
+							var mime := str(img.get("mime_type", "image/png"))
+							parts.append({"type": "input_image", "image_url": "data:%s;base64,%s" % [mime, img.data], "detail": "auto"})
+						out_val = parts
+					input_items.append({
+						"type": "function_call_output",
+						"call_id": str(r.get("call_id", "")),
+						"output": out_val
+					})
+			else:
+				var lines := PackedStringArray()
+				for r in results:
+					if r is Dictionary: lines.append("[%s] %s" % [str(r.get("name", "tool")), str(r.get("output", ""))])
+				if not lines.is_empty():
+					input_items.append({"role": "user", "content": "\n".join(lines)})
+			prev_was_openai = false
+	var api_tools := []
+	for t in tools:
+		if not t is Dictionary: continue
+		var params: Dictionary = t.get("parameters", {"type": "object", "properties": {}}).duplicate(true)
+		if not params.has("additionalProperties"):
+			params["additionalProperties"] = false
+		api_tools.append({
+			"type": "function",
+			"name": str(t.get("name", "")),
+			"description": str(t.get("description", "")),
+			"parameters": params,
+			"strict": true
+		})
+	var body := {
+		"model": model,
+		"instructions": instruction,
+		"input": input_items,
+		"store": false,
+		"stream": true,
+		"include": ["reasoning.encrypted_content"]
+	}
+	if not api_tools.is_empty():
+		body.tools = api_tools
+	if effort:
+		body.reasoning = {"effort": effort}
+		if effort != "none":
+			body.reasoning.summary = "auto"
+	return body
+
 # Use the same SSE decoder for incremental reads and recorded responses.
 static func completion(stream:String)->Dictionary:
 	var reader=Completion.new()
@@ -217,6 +311,8 @@ class Completion:
 	var _msg_order=[]
 	var _msg_by_id={}
 	var _completed_messages=[]
+	var _done_items=[]
+	var _completed_output=[]
 	var _last_tool_id=""
 
 	func _init(on_delta:Callable=Callable(),on_thinking:Callable=Callable()):
@@ -280,6 +376,13 @@ class Completion:
 					if item_id: _msg_by_id[item_id]=rec
 				if item.type.ends_with("_call"):
 					tool=item.get("name",item.type.trim_suffix("_call"))
+			"response.output_item.done":
+				if _done:return false
+				var done_item=data.get("item")
+				if done_item is Dictionary and done_item.get("type") is String and _is_finished_item(done_item):
+					_done_items.append(done_item.duplicate(true))
+			"response.function_call_arguments.delta","response.function_call_arguments.done":
+				if _done:return false
 			"response.web_search_call.in_progress","response.web_search_call.searching":tool="web_search"
 			"response.file_search_call.in_progress","response.file_search_call.searching":tool="file_search"
 			"response.code_interpreter_call.in_progress","response.code_interpreter_call.interpreting":tool="code_interpreter"
@@ -320,9 +423,13 @@ class Completion:
 				if not _incomplete and (response.get("status")!="completed" or response.get("error")):return false
 				var full=""
 				var msgs=[]
+				var raw_out=[]
 				if response.get("output") is Array:
 					for item in response.output:
-						if not item is Dictionary or item.get("type")!="message":continue
+						if not item is Dictionary:continue
+						if not _incomplete or _is_finished_item(item):
+							raw_out.append(item.duplicate(true))
+						if item.get("type")!="message":continue
 						var phase:String=item.get("phase","") if item.get("phase") is String else ""
 						if phase=="commentary":
 							if item.get("content") is Array:
@@ -346,12 +453,28 @@ class Completion:
 					_parts=PackedStringArray([full])
 				if not msgs.is_empty():
 					_completed_messages=msgs
+				if not raw_out.is_empty():
+					_completed_output=raw_out
 				_done=true
 		# A tool can send both an output item and progress events for the same call.
 		# Show its name once. Arguments and results never enter the proposal.
 		if tool is String and tool and _on_thinking.is_valid() and (not item_id or item_id!=_last_tool_id):
 			_last_tool_id=item_id
 			_on_thinking.call("\nTool · "+tool.left(80).replace("_"," ")+"\n")
+		return true
+
+	static func _is_finished_item(item:Dictionary)->bool:
+		var st=str(item.get("status",""))
+		if not st.is_empty() and st!="completed":return false
+		if item.get("type")=="function_call":
+			var cid=str(item.get("call_id",item.get("id","")))
+			var nm=str(item.get("name",""))
+			if cid.is_empty() or nm.is_empty():return false
+			var raw_args=item.get("arguments","")
+			if raw_args is Dictionary:return true
+			if not raw_args is String or raw_args.strip_edges().is_empty():return false
+			var j=JSON.new()
+			return j.parse(raw_args)==OK and j.data is Dictionary
 		return true
 
 	func _ordered_messages()->Array:
@@ -362,29 +485,70 @@ class Completion:
 			var t="".join(rec.parts).strip_edges()
 			if not t.is_empty():
 				out.append({"phase":rec.phase,"text":t})
+		if out.is_empty():
+			for item in _done_items:
+				if not item is Dictionary or item.get("type")!="message" or not item.get("content") is Array:continue
+				var phase=str(item.get("phase",""))
+				var txt=""
+				for part in item.content:
+					if part is Dictionary and part.get("type")=="output_text" and part.get("text") is String:
+						txt+=part.text
+				if not txt.strip_edges().is_empty():
+					out.append({"phase":phase,"text":txt.strip_edges()})
+		return out
+
+	func _ordered_raw_items()->Array:
+		if not _completed_output.is_empty():
+			return _completed_output.duplicate(true)
+		return _done_items.duplicate(true)
+
+	func _extract_tool_calls(raw_items:Array)->Array:
+		var out=[]
+		for item in raw_items:
+			if not item is Dictionary or item.get("type")!="function_call":continue
+			var cid=str(item.get("call_id",item.get("id","")))
+			var name=str(item.get("name",""))
+			var raw_args=item.get("arguments","{}")
+			var args:Dictionary={}
+			if raw_args is Dictionary:
+				args=raw_args
+			elif raw_args is String and not raw_args.strip_edges().is_empty():
+				var j=JSON.new()
+				if j.parse(raw_args)==OK and j.data is Dictionary:
+					args=j.data
+			out.append({"id":cid,"name":name,"arguments":args})
 		return out
 
 	func finish()->Dictionary:
 		line("")
 		var msgs=_ordered_messages()
+		var raw_items=_ordered_raw_items()
+		var tool_calls=_extract_tool_calls(raw_items)
+		var common={}
+		if not msgs.is_empty(): common.messages=msgs
+		if not raw_items.is_empty():
+			common.provider="openai"
+			common.raw_items=raw_items
+		if not tool_calls.is_empty(): common.tool_calls=tool_calls
 		if _incomplete:
-			var inc_extra={"partial":"".join(_parts)}
-			if not msgs.is_empty(): inc_extra.messages=msgs
+			var inc_extra=common.duplicate(true)
+			inc_extra.partial="".join(_parts)
+			inc_extra.incomplete=true
 			return Store.retry_issue(_issue if _issue else "ChatGPT left the reply incomplete.",inc_extra)
 		if _issue:
 			if _refusal:return {"error":_issue}
-			var extra={}
+			var extra=common.duplicate(true)
 			if not _parts.is_empty(): extra.partial="".join(_parts)
-			if not msgs.is_empty(): extra.messages=msgs
 			if _code.to_lower() in ["server_error","rate_limit_exceeded"]:return Store.retry_issue(_issue,extra)
 			return {"error":_issue}.merged(extra)
 		if _rejected:return {"error":"ChatGPT sent an invalid response."}
 		var text="".join(_parts).strip_edges()
-		# A game draft keeps the edits a reply finished before ChatGPT ended it.
-		if not _done or not text:
-			var cut_extra={"partial":text}
-			if not msgs.is_empty(): cut_extra.messages=msgs
+		# A function-call-only reply has no output_text, so accept when _done and tool_calls exist.
+		if not _done or (text.is_empty() and tool_calls.is_empty()):
+			var cut_extra=common.duplicate(true)
+			cut_extra.partial=text
+			cut_extra.incomplete=true
 			return Store.retry_issue("ChatGPT stopped before finishing the reply.",cut_extra)
-		var res={"raw":text}
-		if not msgs.is_empty(): res.messages=msgs
+		var res={"raw":text,"provider":"openai"}
+		for k in common: res[k]=common[k]
 		return res

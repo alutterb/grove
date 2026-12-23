@@ -81,6 +81,168 @@ export async function plan(model, prompt, signal, system, onTextChunk, onThinkin
   return raw
 }
 
+function claudeMessages(turns) {
+  const messages = []
+  let prevWasClaude = false
+  for (const turn of turns) {
+    if (!turn || typeof turn !== 'object') continue
+    if (turn.role === 'user') {
+      const text = String(turn.text || '')
+      const images = Array.isArray(turn.images) ? turn.images : []
+      if (images.length > 0) {
+        const content = []
+        for (const img of images) {
+          if (img.label) content.push({ type: 'text', text: img.label })
+          content.push({ type: 'image', source: { type: 'base64', media_type: img.mime_type, data: img.data } })
+        }
+        if (text) content.push({ type: 'text', text })
+        messages.push({ role: 'user', content })
+      } else if (text) {
+        messages.push({ role: 'user', content: text })
+      }
+      prevWasClaude = false
+    } else if (turn.role === 'assistant') {
+      if (turn.provider === 'claude' && Array.isArray(turn.raw_items) && turn.raw_items.length > 0) {
+        messages.push({ role: 'assistant', content: turn.raw_items })
+        prevWasClaude = true
+      } else {
+        const text = String(turn.text || '').trim()
+        if (text) messages.push({ role: 'assistant', content: text })
+        prevWasClaude = false
+      }
+    } else if (turn.role === 'tool_results') {
+      const results = Array.isArray(turn.results) ? turn.results : []
+      if (!results.length) continue
+      if (prevWasClaude) {
+        const content = results.map(r => {
+          const imgs = Array.isArray(r.images) ? r.images : []
+          const body = imgs.length > 0
+            ? [
+                ...(r.output ? [{ type: 'text', text: String(r.output) }] : []),
+                ...imgs.flatMap(img => [
+                  ...(img.label ? [{ type: 'text', text: img.label }] : []),
+                  { type: 'image', source: { type: 'base64', media_type: img.mime_type, data: img.data } }
+                ])
+              ]
+            : String(r.output || '')
+          const block = { type: 'tool_result', tool_use_id: String(r.call_id || ''), content: body }
+          if (r.is_error) block.is_error = true
+          return block
+        })
+        messages.push({ role: 'user', content })
+      } else {
+        const lines = results.map(r => `[${r.name || 'tool'}] ${r.output || ''}`).join('\n')
+        messages.push({ role: 'user', content: lines })
+      }
+      prevWasClaude = false
+    }
+  }
+  return messages
+}
+
+function summarizeBlocks(blocks, incomplete = false) {
+  const messages = []
+  const tool_calls = []
+  for (const b of blocks) {
+    if (!b || typeof b !== 'object') continue
+    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+      messages.push(b.text.trim())
+    } else if (b.type === 'tool_use') {
+      tool_calls.push({ id: String(b.id || ''), name: String(b.name || ''), arguments: b.input && typeof b.input === 'object' ? b.input : {} })
+    }
+  }
+  return { provider: 'claude', raw_items: blocks, messages, tool_calls, incomplete }
+}
+
+// Native multi-turn tool-calling turn with adaptive thinking.
+// Echoes prior Claude thinking/redacted_thinking blocks (with signatures) unchanged
+// and preserves every finished block if the connection cuts mid-reply.
+export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort) {
+  const api = await client(signal)
+  const info = await api.models.retrieve(model, {}, { signal }).asResponse()
+  const { max_tokens } = await info.json()
+  const request = {
+    model,
+    max_tokens,
+    system,
+    thinking: { type: 'adaptive', display: 'summarized' },
+    messages: claudeMessages(turns)
+  }
+  if (Array.isArray(tools) && tools.length > 0) {
+    request.tools = tools.map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }))
+  }
+  if (effort) request.output_config = { effort }
+  const openBlocks = new Map()
+  const completedBlocks = []
+  const stream = api.messages.stream(request, { signal })
+  stream.on('streamEvent', event => {
+    if (event.type === 'content_block_start') {
+      const b = event.content_block
+      if (b.type === 'thinking') openBlocks.set(event.index, { type: 'thinking', thinking: b.thinking || '', signature: b.signature || '' })
+      else if (b.type === 'redacted_thinking') openBlocks.set(event.index, { type: 'redacted_thinking', data: b.data || '' })
+      else if (b.type === 'text') openBlocks.set(event.index, { type: 'text', text: b.text || '' })
+      else if (b.type === 'tool_use') {
+        openBlocks.set(event.index, { type: 'tool_use', id: b.id || '', name: b.name || '', _json: '', input: b.input && typeof b.input === 'object' ? b.input : {} })
+        onThinking?.('\nTool · ' + String(b.name || '').replaceAll('_', ' ') + '\n')
+      } else if (b.type === 'server_tool_use') {
+        onThinking?.('\nTool · ' + String(b.name || '').replaceAll('_', ' ') + '\n')
+      }
+    } else if (event.type === 'content_block_delta') {
+      const cur = openBlocks.get(event.index)
+      const d = event.delta
+      if (d.type === 'thinking_delta') {
+        if (cur && cur.type === 'thinking') cur.thinking += d.thinking || ''
+        if (d.thinking) onThinking?.(d.thinking)
+      } else if (d.type === 'signature_delta') {
+        if (cur && cur.type === 'thinking') cur.signature += d.signature || ''
+      } else if (d.type === 'text_delta') {
+        if (cur && cur.type === 'text') cur.text += d.text || ''
+        if (d.text) onTextChunk?.(d.text)
+      } else if (d.type === 'input_json_delta') {
+        if (cur && cur.type === 'tool_use') cur._json += d.partial_json || ''
+      }
+    } else if (event.type === 'content_block_stop') {
+      const cur = openBlocks.get(event.index)
+      openBlocks.delete(event.index)
+      if (!cur) return
+      if (cur.type === 'thinking') {
+        if (cur.signature) completedBlocks.push({ type: 'thinking', thinking: cur.thinking, signature: cur.signature })
+      } else if (cur.type === 'redacted_thinking') {
+        if (cur.data) completedBlocks.push({ type: 'redacted_thinking', data: cur.data })
+      } else if (cur.type === 'text') {
+        completedBlocks.push({ type: 'text', text: cur.text })
+      } else if (cur.type === 'tool_use') {
+        let input = cur.input || {}
+        if (cur._json.trim()) {
+          try { input = JSON.parse(cur._json) } catch { return }
+        }
+        completedBlocks.push({ type: 'tool_use', id: cur.id, name: cur.name, input })
+      }
+    }
+  })
+  let message
+  try {
+    message = await stream.finalMessage()
+  } catch (error) {
+    const partialTurn = summarizeBlocks(completedBlocks, true)
+    if (/^(stream|request) ended without/.test(error.message || '')) {
+      throw Object.assign(Error('Claude left the reply incomplete.'), { retryable: true, turn: partialTurn })
+    }
+    for (let cause = error; cause; cause = cause.cause) {
+      if (['ECONNRESET', 'UND_ERR_SOCKET'].includes(cause.code)) {
+        throw Object.assign(Error('The provider connection dropped.'), { retryable: true, turn: partialTurn })
+      }
+    }
+    if (completedBlocks.length > 0) error.turn = partialTurn
+    throw error
+  }
+  if (message.stop_reason === 'refusal') throw Object.assign(Error('Claude declined this request. Nothing changed.'), { refused: true })
+  if (message.stop_reason === 'max_tokens') {
+    throw Object.assign(Error('Claude reached its output limit.'), { retryable: true, turn: summarizeBlocks(completedBlocks, true) })
+  }
+  return summarizeBlocks(Array.isArray(message.content) ? message.content : completedBlocks, false)
+}
+
 export function problem(error) {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return 'Run npm install inside tools/bridge first.'
   if (error.name === 'CredentialsError' || error.status === 401)
