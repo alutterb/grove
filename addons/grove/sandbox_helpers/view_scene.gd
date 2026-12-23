@@ -414,7 +414,9 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 			if (str(it.get("id", "")) == _target_id or str(it.get("path", "")) == _target_id) and it.get("has_bounds", false):
 				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
-				if _is_backdrop_box(hi - lo): continue
+				if _is_backdrop_box(hi - lo):
+					_has_target_pos = false
+					continue
 				box = AABB(lo, hi - lo)
 				found = true
 				matched_item = it
@@ -425,7 +427,9 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 				if _match_item_id(it, _target_id) and it.get("has_bounds", false):
 					var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 					var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
-					if _is_backdrop_box(hi - lo): continue
+					if _is_backdrop_box(hi - lo):
+						_has_target_pos = false
+						continue
 					box = AABB(lo, hi - lo)
 					found = true
 					matched_item = it
@@ -438,10 +442,12 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 				var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
 				var sz := hi - lo
-				if _is_backdrop_box(sz): continue
+				if _is_backdrop_box(sz):
+					_has_target_pos = false
+					continue
 				var b := AABB(lo, sz)
 				box = b if not found else box.merge(b)
-				if matched_item.is_empty(): matched_item = it
+				matched_item = {} if found else it
 				found = true
 				is_whole_scene = false
 	if not found and _has_target_pos:
@@ -492,6 +498,7 @@ func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
 	var center := box.get_center()
 	var radius := maxf(box.size.length() * 0.65, 2.2)
 	var d := _dist if _dist > 0.0 else clampf(radius * 1.45, 2.5, 45.0)
+	_flight_dist = d
 	var yaw := deg_to_rad(_yaw_deg)
 	var pitch := deg_to_rad(clampf(_pitch_deg, -60.0, 82.0))
 	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * d

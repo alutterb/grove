@@ -1304,7 +1304,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		outer_args.append(bwrap_bin)
 		outer_args.append_array(b_args)
 	var mem_bytes := int(opts.get("memory_bytes", memory_limit_bytes()))
-	var wrapped := _wrap_exec(outer_exe, outer_args, mem_bytes, bool(opts.get("use_cgroup", true)), "", int(opts.get("nice_level", 10)))
+	var wrapped := _wrap_exec(outer_exe, outer_args, mem_bytes, bool(opts.get("use_cgroup", true)))
 
 	DirAccess.make_dir_recursive_absolute(log_path.get_base_dir())
 	var log_file := FileAccess.open(log_path, FileAccess.WRITE)

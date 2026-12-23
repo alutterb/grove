@@ -127,6 +127,7 @@ var _drag_moved := false
 var _drag_start := Vector2.ZERO
 var _drag_last := Vector2.ZERO
 var _wheel_pending_ms := 0
+var _view_is_picture := false
 
 var _title_lbl: Label
 var _ai_btn: Button
@@ -328,16 +329,12 @@ func open(editor, dir_path: String = "") -> void:
 			ready = true
 	_refresh_all()
 	_apply_watch_layout()
-	if _watch != null:
-		_watch.attach_workspace(self, project_dir, overlay, false)
 	if ready:
 		await _reindex()
 		if not is_instance_valid(self) or not is_inside_tree() or _closing:
 			return
 		if not cancel_requested:
 			_set_status("Ready in closed Linux bubblewrap box (%s)." % project_dir)
-			if _watch != null and not overlay.is_empty():
-				_watch.attach_workspace(self, project_dir, overlay, true)
 
 func _process(dt: float) -> void:
 	if _watch != null:
@@ -348,11 +345,7 @@ func _process(dt: float) -> void:
 			_watch.tick(dt)
 		if _wheel_pending_ms > 0 and Time.get_ticks_msec() >= _wheel_pending_ms:
 			_wheel_pending_ms = 0
-			if _watch.enabled:
-				var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
-				_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
-			elif not busy and not _view_busy:
-				_refresh_view()
+			_render_moved_camera()
 	if _play_handle.is_empty(): return
 	var pid := int(_play_handle.get("pid", -1))
 	Sandbox.poll_play_audio(_play_handle, _audio_pb)
@@ -397,13 +390,16 @@ func _toggle_watch() -> void:
 	if _watch == null: return
 	_watch.set_enabled(not _watch.enabled)
 	if not _watch.enabled:
-		_stop_watch_audio()
-		if _watch_overlay: _watch_overlay.update_overlay([], "", "")
-		_text_preview_box.hide()
-		_audio_preview_box.hide()
-		_view_rect.show()
+		_show_plain_view()
 	_apply_watch_layout()
 	_sync_watch_ui()
+
+func _show_plain_view() -> void:
+	_stop_watch_audio()
+	_watch_overlay.update_overlay([], "", "")
+	_text_preview_box.hide()
+	_audio_preview_box.hide()
+	_view_rect.show()
 
 func _on_follow() -> void:
 	if _watch == null: return
@@ -420,10 +416,11 @@ func _sync_watch_ui() -> void:
 		return
 	if not _watch.last_view_result.is_empty():
 		last_view = _watch.last_view_result
-	view_yaw = _watch.view_yaw
-	view_pitch = _watch.view_pitch
-	if _watch.view_dist > 0.0:
-		view_dist = _watch.view_dist
+	if _watch_drives_view() and not _drag_active and _wheel_pending_ms == 0:
+		view_yaw = _watch.view_yaw
+		view_pitch = _watch.view_pitch
+		if _watch.view_dist > 0.0:
+			view_dist = _watch.view_dist
 	var mode := _watch.active_mode
 	if mode == "text":
 		_stop_watch_audio()
@@ -448,6 +445,7 @@ func _sync_watch_ui() -> void:
 		_view_rect.show()
 		if _watch.current_texture != null:
 			_view_rect.texture = _watch.current_texture
+			_view_is_picture = mode == "image"
 		if _watch_overlay:
 			_watch_overlay.update_overlay(_watch.current_highlight_rect, _watch.current_label, _watch.quiet_notice)
 		if not _watch.quiet_notice.is_empty():
@@ -523,8 +521,6 @@ func _choose_project_dir() -> void:
 		last_view = {}
 		if _watch != null: _watch.reset_project()
 		_refresh_all()
-		if _watch != null:
-			_watch.attach_workspace(self, project_dir, overlay, false)
 		_on_refresh()
 	)
 	d.visibility_changed.connect(func(): if not d.visible: d.queue_free())
@@ -578,6 +574,7 @@ func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 # Boot the game in the sandbox so items it creates in code stay tracked.
 func _reindex() -> void:
 	_view_busy = true
+	if _watch != null: _watch.mark_files_changed()
 	_update_controls()
 	_set_status("Finding every item in the game...")
 	var dirs := FreeMake.layout(project_dir)
@@ -733,7 +730,13 @@ func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
 	view_yaw = fmod(view_yaw + dyaw + 360.0, 360.0)
 	view_pitch = clampf(view_pitch + dpitch, -55.0, 80.0)
 	if ddist != 0.0: view_dist = maxf(0.0, view_dist + ddist)
-	if _watch != null and _watch.enabled and (busy or not _watch.last_good_view.is_empty()):
+	_render_moved_camera()
+
+func _watch_drives_view() -> bool:
+	return _watch != null and _watch.enabled and (busy or not _watch.last_good_view.is_empty())
+
+func _render_moved_camera() -> void:
+	if _watch_drives_view():
 		var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
 		_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
 		return
@@ -782,6 +785,8 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		if img.load_png_from_buffer(res.png_bytes) == OK:
 			_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			_view_rect.texture = ImageTexture.create_from_image(img)
+			_view_is_picture = false
+			_show_plain_view()
 		var perf: Dictionary = res.meta.get("perf", {}) if res.get("meta") is Dictionary else {}
 		var pstr := (" · %.1f FPS · %d tris" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0))]) if not perf.is_empty() else ""
 		var sw := bool(perf.get("software_renderer", false))
@@ -797,7 +802,7 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		_set_status(str(res.get("error", "View failed.")), host.AMBER)
 
 func _pick_view_item(click_pos: Vector2) -> void:
-	if last_view.is_empty() or not last_view.get("ok", false) or _view_rect.texture == null:
+	if last_view.is_empty() or not last_view.get("ok", false) or _view_rect.texture == null or _view_is_picture:
 		return
 	var tex_sz := _view_rect.texture.get_size()
 	var rect_sz := _view_rect.size
@@ -822,14 +827,14 @@ func _pick_view_item(click_pos: Vector2) -> void:
 func _on_view_click(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			if _watch != null and _watch.enabled: _watch.stop_following()
+			if _watch_drives_view(): _watch.stop_following()
 			var cur_d := view_dist if view_dist > 0.0 else float(last_view.get("meta", {}).get("camera", {}).get("dist", 8.0))
 			view_dist = maxf(1.5, cur_d * 0.85)
 			_wheel_pending_ms = Time.get_ticks_msec() + 140
 			_view_hint.text = "Manual camera · zoom %.1f" % view_dist
 			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			if _watch != null and _watch.enabled: _watch.stop_following()
+			if _watch_drives_view(): _watch.stop_following()
 			var cur_d := view_dist if view_dist > 0.0 else float(last_view.get("meta", {}).get("camera", {}).get("dist", 8.0))
 			view_dist = clampf(cur_d * 1.18, 1.5, 80.0)
 			_wheel_pending_ms = Time.get_ticks_msec() + 140
@@ -841,26 +846,20 @@ func _on_view_click(event: InputEvent) -> void:
 				_drag_moved = false
 				_drag_start = event.position
 				_drag_last = event.position
-				if event.button_index == MOUSE_BUTTON_LEFT:
-					_pick_view_item(event.position)
-				return
 			else:
 				var was_drag := _drag_moved
 				_drag_active = false
 				_drag_moved = false
 				if was_drag:
-					if _watch != null and _watch.enabled:
-						var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
-						_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
-					elif not busy and not _view_busy:
-						_refresh_view()
-					return
+					_render_moved_camera()
+				elif event.button_index == MOUSE_BUTTON_LEFT:
+					_pick_view_item(event.position)
 	elif event is InputEventMouseMotion and _drag_active:
 		var delta: Vector2 = event.position - _drag_last
 		_drag_last = event.position
 		if not _drag_moved and event.position.distance_to(_drag_start) >= 6.0:
 			_drag_moved = true
-			if _watch != null and _watch.enabled:
+			if _watch_drives_view():
 				_watch.stop_following()
 		if _drag_moved:
 			view_yaw = fmod(view_yaw - delta.x * 0.45 + 360.0, 360.0)

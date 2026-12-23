@@ -6,7 +6,7 @@ extends SceneTree
 ## - Broken step resilience (keeps last good view quietly, build goes on untouched)
 ## - Non-spatial previews (story/rules text via BoxIO plain text, sound Play button)
 ## - Manual camera drag stops following; Follow button resumes it
-## - Zero prompt/tool changes to model; Watch switch off, hidden panel, and idle draw nothing
+## - Model gets the same prompts, turns and tools with Watch on or off; Watch switch off, hidden panel, and idle draw nothing
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
@@ -35,6 +35,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(tmp)
 
 	test_unit_classification_and_safety(tmp)
+	await test_model_traffic_same_with_watch_off(tmp)
 	await test_end_to_end_watch_board(host, tmp)
 
 	Sandbox.remove_tree(tmp)
@@ -80,11 +81,6 @@ func _make_tiny_png(col: Color) -> PackedByteArray:
 	return img.save_png_to_buffer()
 
 func test_unit_classification_and_safety(tmp: String) -> void:
-	# 1) Never change model tools or add watch/camera instructions to model prompts.
-	var tool_names: Array = FreeMake.TOOLS.map(func(t): return str(t.name))
-	_check(tool_names == ["run", "write_file", "view_images", "ask_user", "finish"], "FreeMake.TOOLS unchanged by Watch mode")
-	_check("watch" not in FreeMake.TOOLS_SYSTEM_TEMPLATE.to_lower() and "camera" not in FreeMake.TOOLS_SYSTEM_TEMPLATE.to_lower(), "Model system prompt has no watch/camera instructions")
-
 	# 2) Pure-buffer WAV decoding & disguised audio rejection.
 	var wav := _make_tiny_wav()
 	var dec_ok := FreeWatch.decode_audio_bytes(wav, "wav")
@@ -131,7 +127,7 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	var looked_calls := [{"name": "run", "arguments": {"argv": ["bash", "-lc", "cat items/beacon/beacon.tscn"]}}]
 	var d_empty := {"added": [], "modified": [], "deleted": []}
 	var c_look_new := FreeWatch.classify_step(proj, ov.upper, d_empty, looked_calls, idx3, after3, true, "other_item")
-	_check(c_look_new.kind == "world" and not c_look_new.visible_changed and c_look_new.target_id == "beacon", "Read-only look step targets beacon without forcing snapshot rebuild")
+	_check(c_look_new.kind == "world" and c_look_new.action == "Looking at" and c_look_new.target_id == "beacon", "Read-only look step targets beacon")
 	var c_look_same := FreeWatch.classify_step(proj, ov.upper, d_empty, looked_calls, idx3, after3, true, "beacon")
 	_check(c_look_same.kind == "none", "Read-only look at already-focused item skips redundant render")
 
@@ -144,14 +140,20 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	_check(c4_combat.kind == "text" and c4_combat.label == "Rules · Combat", "Non-spatial items/game/combat.gd classified as Rules · Combat text preview (got %s)" % str(c4_combat.label))
 	var c4 := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/story/story.gd"], "modified": [], "deleted": []}, [], idx3, after4, true, "beacon")
 	_check(c4.kind == "text" and c4.label == "Story", "Non-spatial >16KB story script classified as Story text preview (got %s)" % str(c4.label))
-	# Human-readable labels from script TITLE / TITLES constants (skipping empty leading slots)
-	BoxIO.write_regular_text(ov.upper, "items/world/resort.gd", "extends Node3D\nconst TITLE = \"Honeymoon Cay\"\n")
-	BoxIO.write_regular_text(ov.upper, "items/world/below.gd", "extends Node3D\nconst TITLES = ['', 'INTAKE   /   01', 'GRAFT   /   02']\n")
+	# Any tracked item can be the focus, whatever it is called.
+	BoxIO.write_regular_text(ov.upper, "items/lagoon/lagoon.tscn", "[gd_scene format=3]\n[node name=\"Lagoon\" type=\"Node3D\"]\nmetadata/grove_id = \"lagoon\"\n")
+	BoxIO.write_regular_text(ov.upper, "items/lagoon/main.gd", "extends Node3D\n")
 	var after4b := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
-	var c4_title := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/world/resort.gd"], "modified": [], "deleted": []}, [], idx3, after4b, true, "beacon")
-	_check(c4_title.kind == "world" and "Honeymoon Cay" in c4_title.label and ".gd" not in c4_title.label, "Whole-world script uses TITLE name instead of filename (got %s)" % str(c4_title.label))
-	var c4_titles := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/world/below.gd"], "modified": [], "deleted": []}, [], idx3, after4b, true, "beacon")
-	_check(c4_titles.kind == "world" and "Intake / 01" in c4_titles.label, "Whole-world script uses first non-empty TITLES entry (got %s)" % str(c4_titles.label))
+	var idx4 := Index.index_project(dirs.game, ov.upper)
+	var c4_lagoon := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["items/lagoon/lagoon.tscn"], "deleted": []}, [], idx4, after4b, true, "beacon")
+	_check(c4_lagoon.target_id == "lagoon" and c4_lagoon.label == "Editing · Lagoon", "Item named Lagoon is focused and labelled (got %s)" % JSON.stringify(c4_lagoon))
+	var c4_main := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["items/lagoon/main.gd"], "deleted": []}, [], idx4, after4b, true, "beacon")
+	_check(c4_main.target_id == "lagoon", "A script called main.gd still belongs to its own item (got %s)" % JSON.stringify(c4_main))
+	var made_by_one_script := {"items": {
+		"palm": {"id": "palm", "name": "Palm", "kind": "Node3D", "creator": "res://isle.gd:4", "files": ["isle.gd"], "pos": [1, 0, 0]},
+		"hut": {"id": "hut", "name": "Hut", "kind": "Node3D", "creator": "res://isle.gd:9", "files": ["isle.gd"], "pos": [9, 0, 0]}
+	}}
+	_check(FreeWatch.map_file_to_item(made_by_one_script, "isle.gd").is_empty(), "A script that makes several items is not mistaken for one of them")
 
 	BoxIO.write_regular_bytes(ov.upper, "items/sound/chime.wav", wav)
 	var after5 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
@@ -161,16 +163,183 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	# Read-only snapshot refuses symlinks and keeps regular files intact.
 	OS.execute("/usr/bin/ln", ["-s", "/etc/passwd", ov.upper.path_join("evil_link")])
 	var snap_dir := tmp.path_join("unit_snap")
-	var sr := FreeWatch.make_readonly_snapshot(dirs.game, ov.upper, dirs.godot_cache, snap_dir, false)
+	var sr := FreeWatch.make_readonly_snapshot(dirs.game, ov.upper, dirs.godot_cache, snap_dir)
 	_check(sr.ok and FileAccess.file_exists(snap_dir.path_join("project.godot")), "make_readonly_snapshot creates readable copy")
 	_check(not FileAccess.file_exists(snap_dir.path_join("evil_link")) and not BoxIO.is_symlink(snap_dir.path_join("evil_link")), "make_readonly_snapshot skips symlinks")
 	FreeMake.discard_overlay(ov)
+
+	# Hardlinked snapshots never change the project's own files.
+	var big := PackedByteArray()
+	big.resize(100000)
+	BoxIO.write_regular_bytes(dirs.game, "art/big.bin", big)
+	var big_abs: String = str(dirs.game).path_join("art/big.bin")
+	FileAccess.set_unix_permissions(big_abs, 0x124)
+	FreeWatch.make_readonly_snapshot(dirs.game, "", dirs.godot_cache, snap_dir)
+	FreeWatch.remove_snapshot(snap_dir)
+	_check(not DirAccess.dir_exists_absolute(snap_dir) and FileAccess.get_file_as_bytes(big_abs).size() == 100000 and FileAccess.get_unix_permissions(big_abs) == 0x124, "Removing a snapshot keeps project files and their permissions")
+
+	# Deleting an already applied file or folder is noticed (overlay whiteouts).
+	BoxIO.write_regular_text(dirs.game, "items/tower/tower.gd", "extends Node3D\n")
+	BoxIO.write_regular_text(dirs.game, "items/shed/shed.gd", "extends Node3D\n")
+	var ov2 := FreeMake.open_overlay(proj, "unit_ov_del")
+	var before_del := FreeWatch.scan_workspace_mtimes(dirs.game, ov2.upper)
+	DirAccess.make_dir_recursive_absolute(str(ov2.upper).path_join("items/tower"))
+	OS.execute("/usr/bin/mknod", [str(ov2.upper).path_join("items/tower/tower.gd"), "c", "0", "0"])
+	OS.execute("/usr/bin/mknod", [str(ov2.upper).path_join("items/shed"), "c", "0", "0"])
+	var d_del := FreeWatch.diff_mtimes(before_del, FreeWatch.scan_workspace_mtimes(dirs.game, ov2.upper))
+	_check(d_del.deleted == ["items/shed/shed.gd", "items/tower/tower.gd"], "Deleted applied files are reported (got %s)" % JSON.stringify(d_del))
+	FreeMake.discard_overlay(ov2)
 
 func _wait_watch_idle(fb, max_ms: int = 35000) -> void:
 	var dl := Time.get_ticks_msec() + max_ms
 	while (fb._watch.is_render_busy() or fb._watch._pump_queued) and Time.get_ticks_msec() < dl:
 		OS.delay_msec(15)
 		await process_frame
+
+func _open_board(proj: String):
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+	studio.model.internet_access = false
+	studio._free_make(proj)
+	await process_frame
+	var dl := Time.get_ticks_msec() + 30000
+	while studio.free_board._view_busy and Time.get_ticks_msec() < dl:
+		await process_frame
+	return studio
+
+func _close_board(studio) -> void:
+	studio.free_board.close_board()
+	var dl := Time.get_ticks_msec() + 15000
+	while studio.free_board != null and Time.get_ticks_msec() < dl:
+		await process_frame
+	studio.queue_free()
+	await process_frame
+
+func test_model_traffic_same_with_watch_off(tmp: String) -> void:
+	if not Sandbox.available().ok: return
+	var sent := {}
+	for watch_on in [true, false]:
+		var studio = await _open_board(tmp.path_join("traffic_%s/same_proj" % ("a" if watch_on else "b")))
+		var fb = studio.free_board
+		if not watch_on: fb._toggle_watch()
+		var calls := []
+		fb.ask_tools_override = func(sys: String, turns: Array, tools: Array) -> Dictionary:
+			calls.append(JSON.stringify([sys, turns, tools]).replace("traffic_a", "traffic").replace("traffic_b", "traffic"))
+			if calls.size() == 1:
+				return {"provider": "mock", "raw_items": [], "messages": ["Writing."], "tool_calls": [
+					{"id": "t1", "name": "write_file", "arguments": {"path": "project.godot", "content": "config_version=5\n[application]\nconfig/name=\"Traffic\"\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n"}},
+					{"id": "t2", "name": "write_file", "arguments": {"path": "main.tscn", "content": "[gd_scene load_steps=2 format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\n[node name=\"Crate\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"1\")\n"}}
+				]}
+			if calls.size() >= 5: fb._on_stop()
+			return {"provider": "mock", "raw_items": [], "messages": ["Done."], "tool_calls": [{"id": "t3", "name": "finish", "arguments": {"summary": "Done."}}]}
+		fb._prompt_edit.text = "Make a crate"
+		await fb._on_send()
+		await _wait_watch_idle(fb)
+		_check((int(fb._watch.stats.renders_ok) > 0) == watch_on, "Watch %s during the traffic check" % ("shows the step" if watch_on else "stays off"))
+		sent[watch_on] = calls
+		await _close_board(studio)
+	_check(sent[true].size() >= 2 and sent[true] == sent[false], "Model gets identical prompts, turns and tools with Watch on and off")
+
+func _mouse(fb, pressed: bool, pos: Vector2) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = pos
+	fb._on_view_click(ev)
+
+func _item_view_pos(fb, id: String) -> Vector2:
+	for it in fb.last_view.get("items", []):
+		if str(it.get("id", "")) != id or not it.has("screen_rect"): continue
+		var r: Array = it.screen_rect
+		var tex: Vector2 = fb._view_rect.texture.get_size()
+		var fit: Vector2 = fb._view_rect.size / tex
+		var sc := maxf(fit.x, fit.y) if fb._view_rect.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED else minf(fit.x, fit.y)
+		return Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) * sc + (fb._view_rect.size - tex * sc) * 0.5
+	return Vector2(-1, -1)
+
+func _edit(fb, proj: String, step: int, rel: String, text: String, calls: Array = []) -> void:
+	if not rel.is_empty(): BoxIO.write_regular_text(fb.overlay.upper, rel, text)
+	fb._watch.on_step({"step": step, "tool_calls": calls, "project_dir": proj, "overlay": fb.overlay})
+
+func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
+	var w = fb._watch
+	var good_gd := "extends Node3D\nfunc _ready():\n\tpass\n"
+	var ids := func() -> Array: return w.last_good_view.get("items", []).map(func(it): return str(it.get("id", "")))
+
+	# An edit made while the camera is paused shows up later, even if a read-only step came after it.
+	w.stop_following()
+	_edit(fb, proj, 20, "scenes/main.tscn", main_tscn + "[node name=\"Kiosk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(4, 1.5, -6)\nmesh = SubResource(\"2\")\nmetadata/grove_id = \"kiosk\"\n")
+	_edit(fb, proj, 21, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Fountain", "scenes/main.tscn"]}}])
+	_check(w.latest_focus.action == "Looking at", "The read-only step is the newest focus")
+	fb._on_follow()
+	await _wait_watch_idle(fb)
+	_check("kiosk" in ids.call(), "Edit skipped while paused appears after Follow (got %s)" % str(ids.call()))
+
+	# Two broken steps in a row keep the last good view usable.
+	for n in 2:
+		_edit(fb, proj, 22 + n, "scenes/main.gd", "extends Node3D\n@@@BROKEN%s\n" % "!".repeat(n))
+		await _wait_watch_idle(fb)
+	var broken_before := int(w.stats.renders_broken)
+	var ok_before := int(w.stats.renders_ok)
+	fb._orbit(20.0, 0.0, 0.0)
+	await _wait_watch_idle(fb)
+	_check(int(w.stats.renders_ok) == ok_before + 1 and int(w.stats.renders_broken) == broken_before and "kiosk" in ids.call(), "Camera still moves around the last good view after two broken steps")
+	_check(not w.quiet_notice.is_empty(), "The broken-step notice stays while the old view is shown")
+
+	# A slow broken render never replaces a newer story preview.
+	fb._on_follow()
+	await _wait_watch_idle(fb)
+	_edit(fb, proj, 24, "scenes/main.gd", "extends Node3D\n@@@BROKEN again\n")
+	_edit(fb, proj, 25, "items/story/story.gd", "extends RefCounted\n# newer story\n")
+	await _wait_watch_idle(fb)
+	_check(int(w.stats.renders_broken) > broken_before and w.active_mode == "text" and fb._text_preview_box.visible, "Late broken render leaves the newer story on screen")
+
+	# Refresh takes the screen back from the story panel and reports the real distance.
+	_edit(fb, proj, 26, "scenes/main.gd", good_gd)
+	await _wait_watch_idle(fb)
+	_edit(fb, proj, 27, "items/story/story.gd", "extends RefCounted\n# newest story text\n")
+	fb.selected_item = ""
+	fb.view_dist = 0.0
+	await fb._refresh_view()
+	_check(fb._view_rect.visible and not fb._text_preview_box.visible and fb._watch_overlay.highlight_rect.is_empty(), "Refresh shows its picture instead of the story panel")
+	var cam: Dictionary = fb.last_view.get("meta", {}).get("camera", {})
+	var pos := Vector3(cam.pos[0], cam.pos[1], cam.pos[2])
+	var look := Vector3(cam.look[0], cam.look[1], cam.look[2])
+	_check(absf(float(cam.dist) - pos.distance_to(look)) < 0.1, "Refresh reports the real camera distance (got %s, real %s)" % [cam.dist, pos.distance_to(look)])
+
+	# Click selects, drag does not, and a state change never undoes a drag in progress.
+	var at := _item_view_pos(fb, "tower")
+	_mouse(fb, true, at)
+	var mv := InputEventMouseMotion.new()
+	mv.position = at + Vector2(60, 0)
+	fb._on_view_click(mv)
+	var dragged_yaw: float = fb.view_yaw
+	w.state_changed.emit()
+	_check(fb.view_yaw == dragged_yaw, "Watch updates keep the camera angle of a drag in progress")
+	_mouse(fb, false, mv.position)
+	_check(fb.selected_item.is_empty(), "Dragging does not select an item (got %s)" % fb.selected_item)
+	await _wait_watch_idle(fb)
+	w.active_mode = "3d"
+	fb._sync_watch_ui()
+	at = _item_view_pos(fb, "tower")
+	_mouse(fb, true, at)
+	_mouse(fb, false, at)
+	_check(fb.selected_item == "tower", "Clicking an item selects it (got %s)" % fb.selected_item)
+
+	# A concept picture is not a map of the world.
+	fb.selected_item = ""
+	BoxIO.write_regular_bytes(fb.overlay.upper, "ui/logo.png", _make_tiny_png(Color.TEAL))
+	w.following = true
+	_edit(fb, proj, 28, "", "")
+	_check(w.active_mode == "image", "Picture step shows the picture (got %s)" % w.active_mode)
+	for it in fb.last_view.items:
+		it.erase("screen_rect")
+		if str(it.id) == "tower": it.screen_rect = [0, 0, 32, 24]
+	var mid: Vector2 = fb._view_rect.size * 0.5
+	_mouse(fb, true, mid)
+	_mouse(fb, false, mid)
+	_check(fb.selected_item.is_empty(), "Clicking a picture selects nothing in the world (got %s)" % fb.selected_item)
 
 func test_end_to_end_watch_board(host: Node, tmp: String) -> void:
 	var av := Sandbox.available()
@@ -179,16 +348,8 @@ func test_end_to_end_watch_board(host: Node, tmp: String) -> void:
 		return
 
 	var proj := tmp.path_join("e2e_watch_proj")
-	var studio := Studio.new()
-	root.add_child(studio)
-	await process_frame
-	studio.model.internet_access = false
-	studio._free_make(proj)
-	await process_frame
+	var studio = await _open_board(proj)
 	var fb = studio.free_board
-	var od_dl := Time.get_ticks_msec() + 30000
-	while fb != null and fb._view_busy and Time.get_ticks_msec() < od_dl:
-		await process_frame
 	_check(fb != null and fb._watch != null and fb._watch.enabled, "FreeBoard opens with Watch enabled by default")
 	_check(fb._watch_btn != null and fb._watch_btn.text == "Watch: On", "Watch switch visible and On by default")
 	_check(fb._follow_btn != null and not fb._follow_btn.visible, "Follow button hidden while actively following")
@@ -364,6 +525,8 @@ metadata/grove_id = "market"
 	_check(fb._watch.following and not fb._follow_btn.visible, "Follow button resumes following")
 	await _wait_watch_idle(fb)
 
+	await _check_view_controls(fb, proj, main_tscn_v2)
+
 	# Panel hidden skips Watch renders.
 	var skip_before := int(fb._watch.stats.renders_skipped)
 	fb._watch.set_panel_visible(false)
@@ -380,21 +543,6 @@ metadata/grove_id = "market"
 	fb._watch.on_step({"step": 100, "tool_calls": [], "project_dir": proj, "overlay": fb.overlay})
 	_check(int(fb._watch.stats.renders_skipped) == skip_off + 1 and not fb._watch.is_render_busy(), "Switched-off Watch performs zero renders")
 
-	# Reopening Watch on an existing unapplied overlay attaches and previews it cleanly.
-	var reopen_proj := tmp.path_join("reopen_ov_proj")
-	var reopen_ov := FreeMake.open_overlay(reopen_proj, "kept_unapplied")
-	BoxIO.write_regular_bytes(reopen_ov.upper, "art/kept_preview.png", _make_tiny_png(Color.TEAL))
-	var w_reopen := FreeWatch.new()
-	w_reopen.attach_workspace(host, reopen_proj, reopen_ov, true)
-	_check(w_reopen.active_mode == "image" and "kept_preview.png" in w_reopen.current_label and w_reopen.current_texture != null, "attach_workspace reopens Watch cleanly on kept unapplied overlay files")
-	w_reopen.dispose()
-	FreeMake.discard_overlay(reopen_ov)
-
 	var work_root: String = fb._watch._work_root
-	fb.close_board()
-	var cl_dl := Time.get_ticks_msec() + 15000
-	while studio.free_board != null and Time.get_ticks_msec() < cl_dl:
-		await process_frame
-	_check(work_root.is_empty() or not DirAccess.dir_exists_absolute(work_root), "Closing FreeBoard cleans up Watch temp directory")
-	studio.queue_free()
-	await process_frame
+	await _close_board(studio)
+	_check(work_root.begins_with(proj) and not DirAccess.dir_exists_absolute(work_root), "Closing FreeBoard cleans up the snapshots kept beside the project")
