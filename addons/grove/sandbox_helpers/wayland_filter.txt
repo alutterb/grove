@@ -10,12 +10,14 @@ client attempts wl_registry.bind for any non-allowlisted global or guessed name.
 
 import array
 import ctypes
+import fcntl
 import os
 import selectors
 import signal
 import socket
 import struct
 import sys
+import termios
 import time
 
 ALLOWED_GLOBALS = frozenset({
@@ -35,7 +37,8 @@ ALLOWED_GLOBALS = frozenset({
     "wp_tearing_control_manager_v1",
     "wp_color_manager_v1",
     "wp_color_representation_manager_v1",
-    "wp_commit_timing_manager_v1",
+    # Not wp_commit_timing_manager_v1: with it and wp_fifo_manager_v1, a Vulkan window
+    # (Mesa 26.1.8, mutter 50.4 headless) waits for its next frame for good.
     "wp_fifo_manager_v1",
     "wp_alpha_modifier_v1",
     # Top-level game window & decorations
@@ -67,6 +70,14 @@ def set_pdeathsig():
         pass
 
 
+def note(text):
+    """One line for the Play log. Dropped, never waited for, when nobody reads it."""
+    try:
+        os.write(2, ("Wayland filter: %s\n" % text).encode("utf-8", "replace"))
+    except OSError:
+        pass
+
+
 def close_fds(fds):
     for fd in fds:
         try:
@@ -91,6 +102,11 @@ def parse_wl_string(msg, pos):
     except UnicodeDecodeError:
         return None, 0
     return text, 4 + padded
+
+
+def unread_bytes(sock):
+    """Bytes sent on this socket that the other side has not read yet."""
+    return struct.unpack("i", fcntl.ioctl(sock, termios.TIOCOUTQ, b"\0" * 4))[0]
 
 
 def recv_with_fds(sock):
@@ -142,10 +158,12 @@ class ProxyConn:
         self.last_activity = time.monotonic()
         self.closed = False
 
-    def close(self, sel):
+    def close(self, sel, why=""):  # no reason: the program itself ended its connection
         if self.closed:
             return
         self.closed = True
+        if why:
+            note("connection closed: %s" % why)
         close_fds(self.c_fds)
         close_fds(self.u_fds)
         self.c_fds.clear()
@@ -163,8 +181,8 @@ class ProxyConn:
     def handle_client(self, sel):
         try:
             data, fds = recv_with_fds(self.client)
-        except OSError:
-            self.close(sel)
+        except OSError as e:
+            self.close(sel, "reading from the program failed: %s" % e)
             return
         if not data:
             close_fds(fds)
@@ -180,7 +198,7 @@ class ProxyConn:
             op = size_op & 0xFFFF
             size = size_op >> 16
             if size < 8 or (size & 3) != 0 or size > MAX_MSG_BYTES:
-                self.close(sel)
+                self.close(sel, "bad message size %d from the program (object %d, op %d)" % (size, obj_id, op))
                 return
             if off + size > blen:
                 break
@@ -188,23 +206,23 @@ class ProxyConn:
             off += size
             if obj_id == 1 and op == 1:  # wl_display.get_registry(new_id)
                 if size != 12:
-                    self.close(sel)
+                    self.close(sel, "bad get_registry from the program")
                     return
                 reg_id = struct.unpack_from("<I", msg, 8)[0]
                 self.registry_ids.add(reg_id)
                 out.extend(msg)
             elif obj_id in self.registry_ids:
                 if op != 0 or size < 24:  # wl_registry has only op=0 (bind)
-                    self.close(sel)
+                    self.close(sel, "bad registry request from the program (op %d, size %d)" % (op, size))
                     return
                 name = struct.unpack_from("<I", msg, 8)[0]
                 iface, consumed = parse_wl_string(msg, 12)
                 if iface is None or 12 + consumed + 8 != size:
-                    self.close(sel)
+                    self.close(sel, "bad bind request from the program")
                     return
                 if iface not in ALLOWED_GLOBALS or self.allowed_names.get(name) != iface:
                     # Fail closed on any attempt to bind a non-allowlisted or guessed global.
-                    self.close(sel)
+                    self.close(sel, "bind of %r (name %d) is not allowed" % (iface, name))
                     return
                 if iface == "wl_output":
                     new_id = struct.unpack_from("<I", msg, 12 + consumed + 4)[0]
@@ -223,18 +241,18 @@ class ProxyConn:
             self.c_fds.clear()
             try:
                 send_all_with_fds(self.upstream, out, send_fds)
-            except OSError:
-                self.close(sel)
+            except OSError as e:
+                self.close(sel, "sending to the compositor failed: %s" % e)
 
     def handle_upstream(self, sel):
         try:
             data, fds = recv_with_fds(self.upstream)
-        except OSError:
-            self.close(sel)
+        except OSError as e:
+            self.close(sel, "reading from the compositor failed: %s" % e)
             return
         if not data:
             close_fds(fds)
-            self.close(sel)
+            self.close(sel, "the compositor ended it")
             return
         self.u_buf.extend(data)
         self.u_fds.extend(fds)
@@ -246,7 +264,7 @@ class ProxyConn:
             op = size_op & 0xFFFF
             size = size_op >> 16
             if size < 8 or (size & 3) != 0 or size > MAX_MSG_BYTES:
-                self.close(sel)
+                self.close(sel, "bad message size %d from the compositor (object %d, op %d)" % (size, obj_id, op))
                 return
             if off + size > blen:
                 break
@@ -280,8 +298,8 @@ class ProxyConn:
             self.u_fds.clear()
             try:
                 send_all_with_fds(self.client, out, send_fds)
-            except OSError:
-                self.close(sel)
+            except OSError as e:
+                self.close(sel, "sending to the program failed: %s" % e)
 
 
 def main():
@@ -289,6 +307,7 @@ def main():
         sys.stderr.write("usage: wayland_filter.txt <listen_sock> <upstream_sock>\n")
         return 2
     listen_path, upstream_path = sys.argv[1], sys.argv[2]
+    os.set_blocking(2, False)
     set_pdeathsig()
 
     stop = {"flag": False}
@@ -344,19 +363,23 @@ def main():
                         conns.discard(conn)
             # Wake Godot 4.8's Wayland Events thread if idle during teardown so
             # WaylandThread::destroy() never deadlocks in poll(wl_fd, -1) on quiet compositors.
+            # Never while the last one is unread: a connection nobody reads (GTK's, opened by
+            # libdecor) would fill up and block this whole filter in send.
             now = time.monotonic()
             for pc in list(conns):
                 if pc.output_ids and not pc.u_fds and (now - pc.last_activity) >= 0.15:
                     oid = next(iter(pc.output_ids))
                     try:
+                        if unread_bytes(pc.client):
+                            continue
                         pc.client.sendall(struct.pack("<II", oid, (8 << 16) | 2))
                         pc.last_activity = now
-                    except OSError:
-                        pc.close(sel)
+                    except OSError as e:
+                        pc.close(sel, "waking the program failed: %s" % e)
                         conns.discard(pc)
     finally:
         for pc in list(conns):
-            pc.close(sel)
+            pc.close(sel, "the filter was stopped")
         try:
             sel.unregister(srv)
         except Exception:

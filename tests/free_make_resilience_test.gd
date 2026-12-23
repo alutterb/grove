@@ -218,7 +218,7 @@ func test_long_build_compaction_and_400_recovery(host: Node, tmp: String) -> voi
 		{"role": "compaction", "provider": "openai", "raw_items": cmp_out},
 		{"role": "user", "text": "Build."}
 	], FreeMake.TOOLS)
-	_check(req_after_cmp.input.size() == 2 and req_after_cmp.input[0] == cmp_out[0], "021 #2B: PlanProtocol.request_tools echoes encrypted compaction item back verbatim")
+	_check(req_after_cmp.input.size() == 3 and req_after_cmp.input[1] == cmp_out[0], "021 #2B: PlanProtocol.request_tools echoes encrypted compaction item back verbatim")
 	dummy_m.queue_free()
 
 	# Also test FreeMake.run_turn invoking opts.compact_tools cleanly (e.g. Claude) AND falling back to model summary if compact_tools returns 401!

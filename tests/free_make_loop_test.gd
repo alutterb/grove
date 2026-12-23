@@ -283,6 +283,7 @@ func test_openai_responses_native_tools_and_encrypted_reasoning(host: Node, _tmp
 
 	# 2) PlanProtocol.request_tools matches Responses API shape (strict:true, additionalProperties:false, include encrypted reasoning).
 	var req1 := PlanProtocol.request_tools("gpt-6.3-astra", "Build a game.", [{"role": "user", "text": "Make a cabin."}], FreeMake.TOOLS, "high")
+	_check(not req1.has("instructions") and req1.input == [{"role": "developer", "content": "Build a game."}, {"role": "user", "content": "Make a cabin."}], "Build instructions appear once at the start of input")
 	_check(req1.store == false and req1.stream == true and req1.get("include", []) == ["reasoning.encrypted_content"], "020: request_tools sets store:false, stream:true, include:[reasoning.encrypted_content]")
 	_check(req1.get("reasoning", {}).get("effort", "") == "high" and req1.get("reasoning", {}).get("summary", "") == "auto", "020: request_tools passes reasoning effort + summary")
 	var all_strict: bool = req1.get("tools", []).size() == FreeMake.TOOLS.size()
@@ -323,17 +324,19 @@ func test_openai_responses_native_tools_and_encrypted_reasoning(host: Node, _tmp
 	var tiny_png := Image.create(2, 2, false, Image.FORMAT_RGBA8)
 	tiny_png.fill(Color.GOLD)
 	var b64_png := Marshalls.raw_to_base64(tiny_png.save_png_to_buffer())
+	var view_call := {"type": "function_call", "call_id": "call_02", "name": "view_images", "arguments": "{\"paths\":[\"out/shot.png\"]}"}
 	var req2 := PlanProtocol.request_tools("gpt-6.3-astra", "Build a game.", [
 		{"role": "user", "text": "Make a cabin."},
-		{"role": "assistant", "provider": "openai", "text": "", "raw_items": done_fc.raw_items},
+		{"role": "assistant", "provider": "openai", "text": "", "raw_items": done_fc.raw_items + [view_call]},
 		{"role": "tool_results", "results": [
 			{"call_id": "call_01", "name": "write_file", "output": "Wrote scenes/cabin.gd.", "is_error": false},
 			{"call_id": "call_02", "name": "view_images", "output": "Loaded out/shot.png (2x2).", "is_error": false, "images": [{"mime_type": "image/png", "data": b64_png, "label": "Image from /work: out/shot.png"}]}
 		]}
 	], FreeMake.TOOLS, "high")
-	_check(req2.input.size() == 5 and req2.input[1] == r_item and req2.input[2] == fc_item, "020: Turn 2 echoes reasoning (with encrypted_content & id) and function_call verbatim")
-	_check(req2.input[3] == {"type": "function_call_output", "call_id": "call_01", "output": "Wrote scenes/cabin.gd."}, "020: plain text function_call_output formatted accurately")
-	_check(str(req2.input[4].get("type", "")) == "function_call_output" and str(req2.input[4].get("call_id", "")) == "call_02" and req2.input[4].get("output") is Array and req2.input[4].output.any(func(p): return p is Dictionary and p.get("type") == "input_image" and ("data:image/png;base64," + b64_png) == str(p.get("image_url", ""))), "020: multimodal image function_call_output carries input_image data URL")
+	_check(req2.tools == req1.tools and req2.input.slice(0, req1.input.size()) == req1.input, "Tool follow-up preserves the tools and entire earlier input prefix")
+	_check(req2.input.size() == 7 and req2.input.slice(2, 5) == [r_item, fc_item, view_call], "020: Turn 2 echoes reasoning (with encrypted_content & id) and function_call verbatim")
+	_check(req2.input[-2] == {"type": "function_call_output", "call_id": "call_01", "output": "Wrote scenes/cabin.gd."}, "020: plain text function_call_output formatted accurately")
+	_check(str(req2.input[-1].get("type", "")) == "function_call_output" and str(req2.input[-1].get("call_id", "")) == "call_02" and req2.input[-1].get("output") is Array and req2.input[-1].output.any(func(p): return p is Dictionary and p.get("type") == "input_image" and ("data:image/png;base64," + b64_png) == str(p.get("image_url", ""))), "020: multimodal image function_call_output carries input_image data URL")
 
 	# 5) Mid-stream cut (no response.completed) keeps finished reasoning + finished tool call, drops half-cut call!
 	var r_cut := {"id": "rs_02", "type": "reasoning", "summary": [], "encrypted_content": "gAAAA_ENC_CUT"}
@@ -376,12 +379,16 @@ func test_openai_responses_native_tools_and_encrypted_reasoning(host: Node, _tmp
 	]
 	var dummy_node := Model.new()
 	host.add_child(dummy_node)
+	plan._next_call = {"build_id": "job-123"}
 	var a1 := await plan.ask_tools(dummy_node, "Sys", [{"role": "user", "text": "Build."}], FreeMake.TOOLS, "high")
 	_check(not a1.has("error") and a1.get("tool_calls", []).size() == 1 and str(a1.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_TOKEN_1", "020: ChatGPTPlan.ask_tools returns function_call-only reply with encrypted_content intact")
 	var sent_body: Variant = JSON.parse_string(str(ft.calls[0].payload))
 	_check(str(ft.calls[0].url) == PlanProtocol.RESOURCE + "/responses" and sent_body is Dictionary and sent_body.get("include", []) == ["reasoning.encrypted_content"] and sent_body.get("tools", []).size() == FreeMake.TOOLS.size(), "020: ChatGPTPlan.ask_tools posts native tools + encrypted reasoning to /v1/responses")
+	plan._next_call = {"build_id": "job-123"}
 	var a2 := await plan.ask_tools(dummy_node, "Sys", [{"role": "user", "text": "Continue."}], FreeMake.TOOLS, "high")
 	_check(a2.has("error") and Store.is_retryable(a2) and a2.get("raw_items", []).size() == 2 and a2.get("tool_calls", []).size() == 1 and str(a2.raw_items[0].get("encrypted_content", "")) == "gAAAA_ENC_CUT", "020: ChatGPTPlan.ask_tools on RESULT_CONNECTION_ERROR preserves finished reasoning + tool_calls")
+	for call in ft.calls:
+		_check("session-id: job-123" in call.headers and JSON.parse_string(call.payload).get("prompt_cache_key") == "job-123", "ChatGPT keeps the same build session and cache key across requests")
 	dummy_node.queue_free()
 
 # 021.msg #1: Every JSON request body escapes control characters (0..31, 127,
@@ -444,7 +451,7 @@ func test_json_body_control_chars_and_broken_utf8(host: Node, tmp: String) -> vo
 	var f := FileAccess.open(check_file, FileAccess.WRITE)
 	for p in payloads: f.store_line(str(p))
 	f.close()
-	var py_verify := "import json, sys\nfor idx, line in enumerate(open(sys.argv[1], 'r', encoding='utf-8')):\n  raw = line.rstrip('\\n')\n  assert all(32 <= ord(c) != 127 for c in raw), f'raw ctrl in {idx}'\n  doc = json.loads(raw)\n  s = json.dumps(doc)\n  assert 'START' in s and 'END' in s, f'missing bounds in {idx}'\n  val = doc['out'] if 'out' in doc else (doc['input'][0]['content'] if 'input' in doc else (doc['turns'][0]['text'] if 'turns' in doc else doc['messages'][0]['content']))\n  for ch in range(1, 32): assert chr(ch) in val, f'missing ctrl {ch} in {idx}'\n  assert chr(127) in val and '\\ufffd' in val and '\\\\v' in val and '\\\\\\\\v' in val, f'mismatch in {idx}'\nprint('STRICT_JSON_OK')\n"
+	var py_verify := "import json, sys\nfor idx, line in enumerate(open(sys.argv[1], 'r', encoding='utf-8')):\n  raw = line.rstrip('\\n')\n  assert all(32 <= ord(c) != 127 for c in raw), f'raw ctrl in {idx}'\n  doc = json.loads(raw)\n  s = json.dumps(doc)\n  assert 'START' in s and 'END' in s, f'missing bounds in {idx}'\n  val = doc['out'] if 'out' in doc else (doc['input'][-1]['content'] if 'input' in doc else (doc['turns'][0]['text'] if 'turns' in doc else doc['messages'][0]['content']))\n  for ch in range(1, 32): assert chr(ch) in val, f'missing ctrl {ch} in {idx}'\n  assert chr(127) in val and '\\ufffd' in val and '\\\\v' in val and '\\\\\\\\v' in val, f'mismatch in {idx}'\nprint('STRICT_JSON_OK')\n"
 	var pout := []
 	var prc := OS.execute(Sandbox.PYTHON, ["-c", py_verify, check_file], pout, true)
 	_check(prc == 0 and "STRICT_JSON_OK" in "\n".join(pout), "021 #1: strict RFC 8259 Python json.loads verified all 5 payloads round-trip 1..31, 127, \\\\v, and broken UTF-8: " + "\n".join(pout))

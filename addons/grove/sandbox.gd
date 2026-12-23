@@ -1159,16 +1159,16 @@ static func probe_tools(host: Node, internet_enabled: bool = true, pasta_bin: St
 # Start default-deny Wayland protocol allowlist proxy so Play never sees
 # wl_data_device_manager (clipboard), primary selection, gtk_shell1, screencopy,
 # or any non-allowlisted compositor global.
-static func _start_wayland_proxy(upstream_sock: String, sock_dir: String) -> Dictionary:
+static func _start_wayland_proxy(upstream_sock: String, sock_dir: String, blocking_pipes := false) -> Dictionary:
 	var filter_script := helpers_dir().path_join("wayland_filter.txt")
 	if not FileAccess.file_exists(PYTHON) or not FileAccess.file_exists(filter_script):
 		return {"ok": false, "error": "Play Wayland clipboard filter is missing (%s)." % filter_script}
 	var filtered_sock := sock_dir.path_join("wl.sock")
 	var proc: Dictionary
 	if FileAccess.file_exists(ENV_BIN):
-		proc = OS.execute_with_pipe(ENV_BIN, PackedStringArray(["-i", "PATH=/usr/bin:/bin", PYTHON, "-I", filter_script, filtered_sock, upstream_sock]), false)
+		proc = OS.execute_with_pipe(ENV_BIN, PackedStringArray(["-i", "PATH=/usr/bin:/bin", PYTHON, "-I", filter_script, filtered_sock, upstream_sock]), blocking_pipes)
 	else:
-		proc = OS.execute_with_pipe(PYTHON, PackedStringArray(["-I", filter_script, filtered_sock, upstream_sock]), false)
+		proc = OS.execute_with_pipe(PYTHON, PackedStringArray(["-I", filter_script, filtered_sock, upstream_sock]), blocking_pipes)
 	if proc.is_empty() or int(proc.get("pid", -1)) <= 0:
 		return {"ok": false, "error": "Could not launch Play Wayland clipboard filter."}
 	var pid := int(proc.pid)
@@ -1237,7 +1237,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "Wayland socket not found: %s" % wayland_sock}
 	var sock_dir := "/tmp/gp-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
 	DirAccess.make_dir_recursive_absolute(sock_dir)
-	var wl_proxy := _start_wayland_proxy(wayland_sock, sock_dir)
+	var wl_proxy := _start_wayland_proxy(wayland_sock, sock_dir, true)
 	if not wl_proxy.ok:
 		remove_tree(sock_dir)
 		return {"ok": false, "error": str(wl_proxy.error)}
@@ -1332,6 +1332,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 			state.mutex.unlock()
 	var t1 := Thread.new(); t1.start(drain.bind(proc.stdio))
 	var t2 := Thread.new(); t2.start(drain.bind(proc.stderr))
+	var t3 := Thread.new(); t3.start(drain.bind(wl_proxy.stderr))  # why the filter closed a connection
 	_active_play_pids[save_dir] = pid
 	return {
 		"ok": true,
@@ -1342,7 +1343,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		"filtered_wayland_socket": str(wl_proxy.socket),
 		"stdio": proc.stdio,
 		"stderr": proc.stderr,
-		"threads": [t1, t2],
+		"threads": [t1, t2, t3],
 		"log_file": log_file,
 		"log_state": state,
 		"log_path": log_path,
@@ -1428,6 +1429,9 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 		killed = true
 	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
 		OS.execute(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
+	var wl_pid := int(handle.get("wayland_proxy", {}).get("pid", -1))
+	if wl_pid > 0 and OS.is_process_running(wl_pid):
+		OS.execute("/usr/bin/kill", ["-TERM", str(wl_pid)])  # ends its log pipe, so its thread can finish
 	for t in handle.get("threads", []):
 		if t is Thread and t.is_started(): t.wait_to_finish()
 	if handle.get("stdio") is FileAccess and handle.stdio.is_open(): handle.stdio.close()

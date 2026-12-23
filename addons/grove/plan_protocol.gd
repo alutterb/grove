@@ -333,6 +333,9 @@ static func _build_input_items(turns:Array)->Array:
 # encrypted reasoning preservation (store: false, include: ["reasoning.encrypted_content"]).
 static func request_tools(model:String,instruction:String,turns:Array,tools:Array,effort:="")->Dictionary:
 	var input_items := _build_input_items(turns)
+	# GPT-6.2+ renders top-level instructions after input, outside the cached prefix.
+	if not instruction.is_empty():
+		input_items.push_front({"role": "developer", "content": instruction})
 	var api_tools := []
 	for t in tools:
 		if not t is Dictionary: continue
@@ -364,7 +367,6 @@ static func request_tools(model:String,instruction:String,turns:Array,tools:Arra
 		})
 	var body := {
 		"model": model,
-		"instructions": instruction,
 		"input": input_items,
 		"store": false,
 		"stream": true,

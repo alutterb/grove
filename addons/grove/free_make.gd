@@ -24,6 +24,7 @@ const DEFAULT_RUN_TIMEOUT_S := 300
 const MAX_RUN_TIMEOUT_S := 1800
 const VERIFY_IMPORT_TIMEOUT_MS := 180000
 const VERIFY_BOOT_TIMEOUT_MS := 60000
+const VERIFY_OUTPUT_CHARS := 262144
 const MAX_UNKNOWN_RETRIES := 6
 const MAX_APPLY_TOTAL_BYTES := 256 * 1024 * 1024 # 256 MiB soft confirm cap per Apply
 const UNANSWERED_CALL := "Stopped before this finished; no result was recorded."
@@ -89,7 +90,7 @@ const TOOLS := [
 	},
 	{
 		"name": "finish",
-		"description": "Finish the build or edit and hand the result to the user. Grove runs godot --headless --import and starts main_scene inside /work first; if there are errors, they are returned so you can fix them and call finish again.",
+		"description": "Finish the build or edit and hand the result to the user. Grove runs godot --headless --import and starts main_scene inside /work first; if there are errors, they are returned so you can fix them and call finish again. Errors other than script errors, crashes or a failed start are returned only once; if they remain, the next finish is accepted and the user sees them as a note.",
 		"parameters": {
 			"type": "object",
 			"properties": {
@@ -138,7 +139,7 @@ static func layout(project_dir: String) -> Dictionary:
 		"chat_ref": root.path_join("chat/ref"), "chat_views": root.path_join("chat/views"),
 		"saves": root.path_join("saves"),
 		"downloads": root.path_join("downloads.json"), "revisions": root.path_join("revisions.json"),
-		"active_overlay": root.path_join("active_overlay.json")
+		"active_overlay": root.path_join("active_overlay.json"), "imports_dirty": root.path_join("imports_dirty")
 	}
 
 static func init_project(project_dir: String) -> Dictionary:
@@ -1277,6 +1278,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			break
 
 	stop_display.call()
+	if cmd_state.has("finish_note"):
+		append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": cmd_state.finish_note, "display_text": cmd_state.finish_note})
+		if on_chat.is_valid(): on_chat.call()
 	if _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 	var final_index := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin, "skip_boot_probe": not runtime_items.is_empty()})
@@ -1370,7 +1374,8 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if ctx.notify.is_valid(): ctx.notify.call("Importing and starting project in sandbox...")
 			var chk := await verify_project(host, project_dir, overlay, cancelled, {
 				"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
-				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS))
+				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
+				"import_errors": cmd_state.get_or_add("import_errors", [])
 			})
 			if chk.get("cancelled", false):
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Stopped by user during the import and start check."})
@@ -1380,7 +1385,18 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if not chk.ok:
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Cannot finish yet — Godot import/boot check failed:\n%s\nFix these errors and call finish again." % "\n".join(chk.errors)})
 			else:
-				results.append({"call_id": cid, "name": name, "is_error": false, "output": "Project imported and started cleanly. Handed result to user."})
+				var seen: Dictionary = cmd_state.get_or_add("finish_errors", {})
+				var unseen: Array = chk.startup_errors.filter(func(b): return not seen.has(b))
+				if not unseen.is_empty():
+					var listed := _list_errors(unseen)
+					for b in listed.shown: seen[b] = true
+					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Not finished yet — Godot printed these errors while importing or starting the game:\n%s\nFix them and call finish again. Any listed here that remain will not stop the next finish; the user will see them as a note." % listed.text})
+					continue
+				var startup_text: String = _list_errors(chk.startup_errors).text
+				var done := "Project imported and started cleanly. " if startup_text.is_empty() else "Project imported and started, with these errors noted for the user:\n%s\n" % startup_text
+				if not startup_text.is_empty():
+					cmd_state.finish_note = "Finished, but Godot still prints these errors while importing or starting the game:\n" + startup_text
+				results.append({"call_id": cid, "name": name, "is_error": false, "output": done + "Handed result to user." + ("" if str(chk.note).is_empty() else "\nNote: Godot also printed this while closing; it did not stop the finish:\n%s" % chk.note)})
 				finished = true; end_msg = str(args.get("summary", "")).strip_edges()
 		elif name == "_format_error":
 			results.append({"call_id": cid, "name": name, "is_error": true, "output": str(args.get("error", "Format error."))})
@@ -1397,14 +1413,19 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 static func sync_game_imports(host: Node, project_dir: String, cancelled: Callable = Callable()) -> Dictionary:
 	if _is_cancelled(cancelled): return {"ok": false, "cancelled": true, "error": "Stopped by user."}
 	var dirs := layout(project_dir)
-	if not FileAccess.file_exists(str(dirs.game).path_join("project.godot")): return {"ok": true}
+	if not FileAccess.file_exists(str(dirs.game).path_join("project.godot")):
+		DirAccess.remove_absolute(dirs.imports_dirty)
+		return {"ok": true}
 	DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join(".godot"))
 	DirAccess.make_dir_recursive_absolute(str(dirs.godot_cache))
-	return await Sandbox.run_command(host, {
+	var res := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--import"],
 		"game_ro_dir": dirs.game, "godot_cache_dir": dirs.godot_cache,
 		"godot_cache_rw": true, "timeout_ms": VERIFY_IMPORT_TIMEOUT_MS, "cancelled": cancelled
 	})
+	if not res.get("cancelled", false) and not _is_cancelled(cancelled):
+		DirAccess.remove_absolute(dirs.imports_dirty)
+	return res
 
 # Run godot --headless --import + boot check inside bwrap (with generous timeouts
 # so a game that hangs in _ready() returns an error to the model instead of hanging).
@@ -1422,30 +1443,79 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var imp := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--import"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "timeout_ms": imp_timeout, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "timeout_ms": imp_timeout, "max_inline_chars": VERIFY_OUTPUT_CHARS, "cancelled": cancelled
 	})
 	if imp.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
+	var import_errors: Array = vopts.get("import_errors", [])
+	var failed := _failed_imports(dirs, overlay) if not import_errors.is_empty() else []
+	var unresolved := import_errors.filter(func(b): return failed.any(func(rel): return "'res://%s'" % rel in b))
+	import_errors.assign(_distinct(_error_blocks(imp.output) + unresolved))
 	if not imp.ok:
 		errors.append("Godot import failed (exit %d%s):\n%s" % [imp.exit_code, (", " + str(imp.error)) if not str(imp.get("error", "")).is_empty() else "", imp.output.right(4000)])
 	var boot := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/check_project.gd"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "timeout_ms": boot_timeout, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "timeout_ms": boot_timeout, "max_inline_chars": VERIFY_OUTPUT_CHARS, "cancelled": cancelled
 	})
 	if boot.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	var rt := []
-	var check_re := RegEx.create_from_string("SCRIPT ERROR|(?:^|\\n)ERROR:")
-	for line in boot.output.split("\n"):
+	var said := PackedStringArray()
+	var notes := PackedStringArray()
+	var quit_at: int = boot.output.find("GROVE_CHECK_QUIT\n")
+	var startup_errors := _distinct(import_errors + _error_blocks(str(boot.output).left(quit_at if quit_at >= 0 else boot.output.length())))
+	if quit_at >= 0:
+		for line in boot.output.substr(quit_at).split("\n"):
+			if line.begins_with("ERROR:") or line.begins_with("WARNING:"): notes.append(line)
+	for line in boot.output.replace("GROVE_CHECK_QUIT\n", "").split("\n"):
 		if line.begins_with("GROVE_CHECK_JSON "):
 			var parsed = JSON.parse_string(line.substr(17))
 			if parsed is Dictionary:
 				if not parsed.get("ok", false): errors.append(str(parsed.get("error", "Boot check failed.")))
 				rt = parsed.get("runtime_items", [])
-	if not boot.ok or check_re.search(boot.output) != null:
-		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", boot.output.right(4000)])
-	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt}
+			continue
+		said.append(line)
+	var said_text := "\n".join(said)
+	if not boot.ok or "SCRIPT ERROR" in said_text:
+		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", said_text.right(4000)])
+	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt, "startup_errors": startup_errors, "note": "\n".join(notes).left(2000)}
+
+# Each distinct ERROR in Godot's output with its indented detail lines.
+static func _error_blocks(text: String) -> Array:
+	var blocks := []
+	var in_block := false
+	for line in text.split("\n"):
+		if line.begins_with("ERROR:"):
+			blocks.append(line)
+			in_block = true
+		elif in_block and line.begins_with("   "): blocks[-1] += "\n" + line
+		else: in_block = false
+	return _distinct(blocks)
+
+static func _distinct(blocks: Array) -> Array:
+	var found := {}
+	for b in blocks: found[b] = true
+	return found.keys()
+
+# As many errors as fit in one message, and which ones those are.
+static func _list_errors(blocks: Array) -> Dictionary:
+	var shown := []
+	var text := ""
+	for b in blocks:
+		if not shown.is_empty() and text.length() + str(b).length() > 4000: break
+		shown.append(b)
+		text += ("" if text.is_empty() else "\n") + str(b).left(4000)
+	if shown.size() < blocks.size(): text += "\n(%d more not shown)" % (blocks.size() - shown.size())
+	return {"shown": shown, "text": text}
+
+# Godot prints a failed import once, then only its .import file still says so.
+static func _failed_imports(dirs: Dictionary, overlay: Dictionary) -> Array:
+	var files := {}
+	for e in Index.effective_files(dirs.game, overlay.upper): files[str(e.rel)] = str(e.root)
+	return files.keys().filter(func(rel):
+		var rec: String = rel + ".import"
+		return files.has(rec) and "valid=false" in str(BoxIO.read_regular_text(files[rec], rec).get("text", "")))
 
 # Split overlay changes into Selected item files vs Other changed files,
 # collapsing working folders (.tools/, .pylibs/, __pycache__/...) by folder so
@@ -1615,6 +1685,7 @@ static func apply_overlay(project_dir: String, overlay: Dictionary, label: Strin
 	BoxIO.write_host_file_safe(snap_dir.path_join("manifest.json"), (JSON.stringify(manifest, "  ") + "\n").to_utf8_buffer())
 	revs.rev = next_rev; revs.undo.append(next_rev); revs.redo.clear()
 	_save_revisions(dirs.revisions, revs)
+	BoxIO.write_host_file_safe(dirs.imports_dirty, PackedByteArray())
 	discard_overlay(overlay)
 	return {"ok": true, "rev": next_rev, "changed": unique_all.keys()}
 
@@ -1662,6 +1733,7 @@ static func _travel(project_dir: String, is_undo: bool) -> Dictionary:
 			revs.files[rel] = next_rev; restored.append(rel)
 	src_stack.pop_back(); dst_stack.append(rev_id); revs.rev = next_rev
 	_save_revisions(dirs.revisions, revs)
+	BoxIO.write_host_file_safe(dirs.imports_dirty, PackedByteArray())
 	return {"ok": true, "rev": rev_id, "restored": restored}
 
 # Export a free-made game with an explicit confirmation gate warning the person

@@ -28,6 +28,11 @@ var pending_attachments := [] # Array[String] host image paths
 var attach_view_next := false
 var busy := false
 var _view_busy := false
+var _importing := false
+var _imports_dirty: bool:
+	get: return FileAccess.file_exists(FreeMake.layout(project_dir).imports_dirty)
+var _play_waiting := false
+var _play_wait_id := 0
 var cancel_requested := false
 var _closing := false
 var _active_call := {}
@@ -190,10 +195,10 @@ func _process(_dt: float) -> void:
 func close_board() -> void:
 	if _closing: return
 	_closing = true
-	if busy or _view_busy:
+	if busy or _view_busy or _play_waiting:
 		_on_stop()
 		_set_status("Stopping before closing. Unapplied changes are kept.", host.AMBER)
-	while busy or _view_busy:
+	while busy or _view_busy or _play_waiting:
 		await get_tree().process_frame
 	if not _play_handle.is_empty():
 		_finish_play()
@@ -414,7 +419,7 @@ func _render_details() -> void:
 func _update_controls() -> void:
 	var has_ov := not overlay.is_empty()
 	var playing := not _play_handle.is_empty()
-	var active := busy or _view_busy
+	var active := busy or _view_busy or _play_waiting
 	if _ai_btn: _ai_btn.disabled = active
 	_send_btn.disabled = active
 	_stop_btn.visible = active
@@ -424,7 +429,7 @@ func _update_controls() -> void:
 	_redo_btn.disabled = active or playing or has_ov
 	_export_btn.disabled = active or playing
 	if _inspect_play_btn: _inspect_play_btn.disabled = playing
-	_play_btn.text = "■ Stop Play" if playing else "▶ Play"
+	_play_btn.text = "■ Stop Play" if playing else ("■ Cancel Play" if _play_waiting else "▶ Play")
 
 func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
 	if busy or _view_busy: return
@@ -543,6 +548,7 @@ func _on_send() -> void:
 	elif not ask_override.is_valid() and host and host.get("model") and host.model.supports_free_tools():
 		turn_opts.ask_tools = func(sys: String, turns: Array, tools: Array) -> Dictionary:
 			_active_call = ModelJobs.make_call(host.model.text_delta.emit, host.model.thinking_delta.emit)
+			_active_call.build_id = overlay.id
 			var res: Dictionary = await host.model.ask_free_tools(sys, turns, tools, host.ai_model, _active_call)
 			_active_call = {}
 			return res
@@ -631,13 +637,19 @@ func _on_apply(allow_large: bool = false) -> void:
 	cancel_requested = false
 	_update_controls()
 	_set_status("Applied revision %d. Updating read-only import cache..." % int(res.rev), host.MINT)
-	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	await _sync_imports()
 	await _reindex()
-	if not cancel_requested:
+	if not cancel_requested and _play_handle.is_empty():
 		await _refresh_view(false)
 		_set_status("Saved revision %d." % int(res.rev), host.MINT)
-	else:
+	elif cancel_requested:
 		_set_status("Saved revision %d (preview stopped)." % int(res.rev), host.AMBER)
+
+func _sync_imports() -> Dictionary:
+	_importing = true
+	var res := await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	_importing = false
+	return res
 
 func _on_discard() -> void:
 	if busy or _view_busy or overlay.is_empty(): return
@@ -667,11 +679,12 @@ func _on_undo() -> void:
 	_view_busy = true
 	cancel_requested = false
 	_update_controls()
-	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	await _sync_imports()
 	await _reindex()
-	if not cancel_requested:
+	if not cancel_requested and _play_handle.is_empty():
 		await _refresh_view(false)
-	_set_status("Undid revision %d." % int(res.rev), host.MINT)
+	if _play_handle.is_empty():
+		_set_status("Undid revision %d." % int(res.rev), host.MINT)
 
 func _on_redo() -> void:
 	if busy or _view_busy: return
@@ -682,16 +695,48 @@ func _on_redo() -> void:
 	_view_busy = true
 	cancel_requested = false
 	_update_controls()
-	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	await _sync_imports()
 	await _reindex()
-	if not cancel_requested:
+	if not cancel_requested and _play_handle.is_empty():
 		await _refresh_view(false)
-	_set_status("Redid revision %d." % int(res.rev), host.MINT)
+	if _play_handle.is_empty():
+		_set_status("Redid revision %d." % int(res.rev), host.MINT)
 
 func _toggle_play() -> void:
 	if not _play_handle.is_empty():
 		_finish_play()
 		return
+	if _play_waiting:
+		_play_waiting = false
+		_play_wait_id += 1
+		_update_controls()
+		_set_status("Play cancelled.", host.AMBER)
+		return
+	if _importing or _imports_dirty:
+		_play_wait_id += 1
+		var my_wait := _play_wait_id
+		_play_waiting = true
+		_update_controls()
+		_set_status("Waiting for game files to finish importing before starting Play...", host.AMBER)
+		if _importing:
+			while _importing and _play_waiting and _play_wait_id == my_wait and not cancel_requested and not _closing:
+				await get_tree().process_frame
+		else:
+			var own_busy := not _view_busy
+			if own_busy:
+				_view_busy = true
+				if not busy: cancel_requested = false
+				_update_controls()
+			await _sync_imports()
+			if own_busy: _view_busy = false
+		var still_mine := _play_waiting and _play_wait_id == my_wait and not cancel_requested and not _closing and not _imports_dirty
+		if _play_wait_id == my_wait:
+			_play_waiting = false
+		_update_controls()
+		if not still_mine:
+			if _play_wait_id == my_wait and not _closing:
+				_set_status("Stopped." if cancel_requested else "Play cancelled.", host.AMBER)
+			return
 	var dirs := FreeMake.layout(project_dir)
 	var res := Sandbox.start_play({
 		"game_dir": dirs.game,
