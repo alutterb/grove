@@ -63,7 +63,7 @@ static func inspect(host, record:Dictionary, id:String) -> void:
 
 # Edits start from the applied world, like every other edit in Studio.
 static func _editable(host) -> bool:
-	return not (host.busy or host.pending or is_instance_valid(host.external) or host.focused)
+	return not (host.busy or host.pending or host.focused)
 
 static func _show(host, record:Dictionary, state:String) -> void:
 	var src = str(record.get("source", ""))

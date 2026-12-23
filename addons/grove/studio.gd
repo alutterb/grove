@@ -491,7 +491,7 @@ func _input(event: InputEvent):
 	get_viewport().set_input_as_handled()
 	if not event.pressed or event.echo:
 		return
-	if tree.has_focus() and not (busy or is_instance_valid(external)):
+	if tree.has_focus() and not busy:
 		var item = tree.get_selected()
 		var row = item.get_metadata(0) if item else {}
 		if row and row != focus:
@@ -502,7 +502,7 @@ func _input(event: InputEvent):
 	_delete_selected()
 
 func _shortcut(event:InputEvent):
-	if focused or lineup or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or is_instance_valid(external):return
+	if focused or lineup or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER and event.is_command_or_control_pressed():
 		input.accept_event()
 		if not submit_btn.disabled and submit_btn.visible: _submit()
@@ -511,7 +511,7 @@ func _world():
 	return db.world if pending.is_empty() else pending.world
 
 func _select(table:String,id:String):
-	if _exclusive_busy or is_instance_valid(external): return
+	if _exclusive_busy: return
 	var w = _world()
 	if not w.has(table) or not w[table].has(id): return
 	focus = {"table":table,"id":id}
@@ -523,7 +523,7 @@ func _select(table:String,id:String):
 	if details.visible and not pending.is_empty(): _inspect()
 
 func _transform_object(table:String,id:String,patch:Dictionary):
-	if _exclusive_busy or pending or is_instance_valid(external) or focused or not stage.editing_enabled or not patch:return
+	if _exclusive_busy or pending or focused or not stage.editing_enabled or not patch:return
 	if not is_same(stage.preview_world,db.world) or focus!={"table":table,"id":id}:return
 	var result=Store.apply(db.world,{"ops":[{"op":"patch","table":table,"id":id,"value":patch}]})
 	if result.has("error"):
@@ -541,7 +541,7 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 	else:_saved("Saved",db.world[table][id].name)
 
 func _delete_selected():
-	if _exclusive_busy or pending or is_instance_valid(external) or focused:
+	if _exclusive_busy or pending or focused:
 		_notify("Apply or discard the preview, or wait for the current request, before deleting.", AMBER)
 		return
 	var table: String = focus.get("table", "")
@@ -571,7 +571,7 @@ func _tree_pick():
 		_select_tree_row.call_deferred(key.table,key.id)
 
 func _select_tree_row(table:String,id:String):
-	if _exclusive_busy or is_instance_valid(external):return
+	if _exclusive_busy:return
 	_select(table,id)
 	if stage.handles.has(table+"."+id):stage.frame_selected()
 
@@ -749,16 +749,16 @@ func _controls():
 	var review = not pending.is_empty()
 	var editing_script = is_instance_valid(external)
 	var revising = _exclusive_busy or _revising_job()
-	var lock = _exclusive_busy or review or editing_script
+	var lock = _exclusive_busy or review
 	var job_lock = lock or has_jobs
 	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
 	for b in blocked: b.disabled = job_lock if (b == file_menu or b == ai_button) else lock
 	if godot_btn: godot_btn.disabled = focused != null or db.failure != ""
 	history_buttons[0].disabled = lock or db.history.is_empty()
 	history_buttons[1].disabled = lock or db.future.is_empty()
-	zone_pick.disabled = _exclusive_busy or editing_script
-	floors_button.disabled = _exclusive_busy or editing_script
-	route_button.disabled = _exclusive_busy or editing_script
+	zone_pick.disabled = _exclusive_busy
+	floors_button.disabled = _exclusive_busy
+	route_button.disabled = _exclusive_busy
 	input.editable = not lock
 	submit_btn.disabled = _exclusive_busy
 	submit_btn.visible = not review and not editing_script and (not _exclusive_busy or planning_active)
@@ -1082,7 +1082,7 @@ func _examples():
 	active_examples.append(["Set a theme","Set the theme to horror, PS2 graphics, philosophical"])
 
 func _on_input_changed():
-	if pending.is_empty() and not busy and not is_instance_valid(external) and input.text.strip_edges() != "":
+	if pending.is_empty() and not busy and input.text.strip_edges() != "":
 		_notify("Press Ctrl / Cmd + Enter to preview")
 
 func _failure(message):
@@ -1302,7 +1302,7 @@ func _guard_waiting_jobs(action:String, ignore_draft_id:String="") -> bool:
 	return false
 
 func _asset_library(search:="",band:=0,parts:Dictionary={}):
-	if busy or is_instance_valid(external) or travel_board or level_board or component_board or continuity_board or atelier_board or checks_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or atelier_board or checks_board or focused or lineup or performance:return
 	if _world().is_empty():return
 	preview_voice.stop_line()
 	atelier_board=AtelierBoard.new()
@@ -1346,7 +1346,7 @@ func _export_assets(path:String,request:Dictionary,version):
 	_notify("Exported asset archive.",MINT)
 
 func _travel(options:Dictionary={}):
-	if busy or is_instance_valid(external) or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if not _world():return
 	preview_voice.stop_line()
 	travel_board=TravelBoard.new()
@@ -1355,7 +1355,7 @@ func _travel(options:Dictionary={}):
 	travel_board.open(self,options)
 
 func _floors(options:Dictionary={}):
-	if busy or is_instance_valid(external) or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if not _world():return
 	preview_voice.stop_line()
 	level_board=LevelBoard.new()
@@ -1364,7 +1364,7 @@ func _floors(options:Dictionary={}):
 	level_board.open(self,options)
 
 func _components():
-	if busy or is_instance_valid(external) or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if _world().is_empty():return
 	preview_voice.stop_line()
 	component_board=ComponentBoard.new()
@@ -1373,7 +1373,7 @@ func _components():
 	component_board.open(self)
 
 func _continuity(command:String,report:Dictionary={}):
-	if busy or is_instance_valid(external) or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if _world().is_empty():return
 	preview_voice.stop_line()
 	continuity_board=ContinuityBoard.new()
@@ -1382,7 +1382,7 @@ func _continuity(command:String,report:Dictionary={}):
 	continuity_board.open(self,command,report)
 
 func _game_checks():
-	if busy or pending or is_instance_valid(external) or checks_board or travel_board or level_board or component_board or continuity_board or atelier_board or focused or lineup or performance:return
+	if busy or pending or checks_board or travel_board or level_board or component_board or continuity_board or atelier_board or focused or lineup or performance:return
 	if db.failure or db.world.is_empty():
 		_failure("Reload a valid world before testing.")
 		return
@@ -1393,7 +1393,7 @@ func _game_checks():
 	checks_board.open(self)
 
 func _submit():
-	if checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or is_instance_valid(external):return
+	if checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if not pending.is_empty() or _exclusive_busy or input.text.strip_edges().is_empty():
 		if input.text.strip_edges().is_empty(): _guide()
 		return
@@ -2127,8 +2127,6 @@ func _accept():
 func _discard():
 	if _exclusive_busy or _revising_job(): return
 	enter_after_apply=false
-	if is_instance_valid(external):
-		_close_external()
 	var camera=pending.get("camera",[])
 	var restore_prompt := str(pending.get("prompt",""))
 	var finished_id := _active_job_id
@@ -2152,7 +2150,7 @@ func _discard():
 	_notify("Preview discarded")
 
 func _history(back):
-	if _exclusive_busy or pending or is_instance_valid(external) or focused: return
+	if _exclusive_busy or pending or focused: return
 	var old=db.world
 	var err = db.travel(back)
 	if err:
@@ -2165,7 +2163,7 @@ func _history(back):
 	_saved("Undid" if back else "Redid",Review.describe(before,Store.compare(before,after)).label)
 
 func _placeholder():
-	if _exclusive_busy or pending or is_instance_valid(external) or focused: return
+	if _exclusive_busy or pending or focused: return
 	var w = db.world
 	if w.is_empty(): return
 	var n = 1
@@ -2243,7 +2241,7 @@ func _standalone():
 	Standalone.choose(self)
 
 func _ai_setup():
-	if busy or pending or is_instance_valid(external):return
+	if busy or pending:return
 	LaunchTools.connect_ai(self)
 
 func _support():
@@ -2372,7 +2370,7 @@ func _file_command(i):
 			else:_preview(result.world,{},[],true)
 
 func _component_sample(stem:String):
-	if pending or busy or is_instance_valid(external):return
+	if pending or busy:return
 	var instructions=FileAccess.get_file_as_string("res://examples/components/"+stem+".txt")
 	if instructions.is_empty():
 		_failure("Missing component study file.")
@@ -2440,7 +2438,7 @@ func _modules():
 	var labels = {"combat":"Attacks, hostile AI, and weapons","inventory":"Pack, equipment, and items","journal":"Quest journal and tracking","progression":"XP, skills, and faction standing"}
 	for key in modes:
 		var label = ("On    " if modes[key] else "Off   ")+key.capitalize()
-		if not pending and not busy and not is_instance_valid(external):
+		if not pending and not busy:
 			_link(label,"switch:"+key)
 		else: _text(label,MINT,14)
 		_text(labels[key],SOFT,13,2)
@@ -2448,7 +2446,7 @@ func _modules():
 	if pending: _link("Review changes","changes")
 
 func _switch(key:String):
-	if pending or busy or is_instance_valid(external) or not key in Modules.KEYS: return
+	if pending or busy or not key in Modules.KEYS: return
 	var settings = Modules.resolve(db.world)
 	settings[key] = not settings[key]
 	_propose({"ops":[{"op":"project","value":{"modules":settings}}]})
@@ -2473,7 +2471,7 @@ func _carry():
 
 ## Rehearse a draft without playing, touching a save or changing the editor revision.
 func _simulate(skip:=0):
-	if busy or is_instance_valid(external): return
+	if busy: return
 	var raw = _world()
 	_open_right("SIMULATION")
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
@@ -2549,7 +2547,7 @@ func _short_value(value:Variant)->String:
 	return JSON.stringify(value)
 
 func _performance(ref:Dictionary):
-	if busy or lineup or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board or is_instance_valid(external):return
+	if busy or lineup or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board:return
 	if ref.has("error"):
 		_failure(ref.error)
 		return
@@ -2576,7 +2574,7 @@ func _free_make(dir_path:String=""):
 	free_board.open(self, dir_path)
 
 func _compare(options:Dictionary):
-	if lineup or busy or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or is_instance_valid(external): return
+	if lineup or busy or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
 	if options.has("error"):
 		_failure(options.error)
 		return
@@ -2587,7 +2585,7 @@ func _compare(options:Dictionary):
 	lineup.open(self,_world(),options.ids,options.view)
 
 func _geometry():
-	if busy or is_instance_valid(external):return
+	if busy:return
 	_open_right("GEOMETRY BUDGETS")
 	_link("Back to assets","production")
 	var w=Graph.Playable.world(_world())
@@ -2617,12 +2615,12 @@ func _geometry():
 	_text("\nTry \"Set the triangle budget for zones."+zone+" to 50000.\"",SOFT)
 
 func _textures(offset:=0):
-	if busy or is_instance_valid(external) or _world().is_empty(): return
+	if busy or _world().is_empty(): return
 	_open_right("TEXTURE ATLAS")
 	texture_meter.display(self,_world(),offset)
 
 func _production():
-	if busy or is_instance_valid(external): return
+	if busy: return
 	_open_right("ASSETS AND BUILDS")
 	var w=Graph.Playable.world(_world())
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
@@ -2753,7 +2751,7 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 			for field in obj[key]: _text(field.capitalize()+"   "+str(obj[key][field]),TEXT,13)
 
 func _prepare_voice():
-	if busy or is_instance_valid(external): return
+	if busy: return
 	preview_voice.stop_line()
 	var report=Bake.prepare(_world())
 	if "error" in report:
@@ -2765,7 +2763,7 @@ func _prepare_voice():
 	else:_notify(status,MINT)
 
 func _audition(line:String):
-	if busy or is_instance_valid(external): return
+	if busy: return
 	var w=_world()
 	var data=Speech.describe(w,line)
 	if data.is_empty(): return
@@ -2780,7 +2778,7 @@ func _audition(line:String):
 	else: _notify("Recording unavailable. Choose Prepare voices.",AMBER)
 
 func _choose_glb():
-	if pending or busy or is_instance_valid(external): return
+	if pending or busy: return
 	if focus.get("table")!="props" or db.world.props[focus.id].kind in ["portal","pickup","bridge"]:
 		_notify("Select a solid prop first. Use + Object to create one.",AMBER)
 		return
@@ -2799,7 +2797,7 @@ func _can_attach_scene(table:String,obj:Dictionary)->bool:
 	return table in Forge.SceneArt.TABLES and obj.get("kind") not in ["portal","pickup","bridge","building","level"]
 
 func _choose_scene():
-	if pending or busy or is_instance_valid(external): return
+	if pending or busy: return
 	var table=focus.get("table","")
 	var obj=db.world.get(table,{}).get(focus.get("id",""),{})
 	if not _can_attach_scene(table,obj):
@@ -2817,7 +2815,7 @@ func _choose_scene():
 	d.popup_centered_ratio(0.8)
 
 func _attach_scene(path:String,table:String,id:String,rev:String):
-	if pending or busy or is_instance_valid(external) or rev!=db.revision or id!=focus.get("id") or focus.get("table")!=table:
+	if pending or busy or rev!=db.revision or id!=focus.get("id") or focus.get("table")!=table:
 		_notify("Selection changed. Select the target prop or enemy and try again.",AMBER)
 		return
 	var result=Imported.read_scene(path)
@@ -2851,7 +2849,7 @@ func _credit_glb(path:String,id:String,rev:String):
 	credit.grab_focus()
 
 func _import_glb(path:String,credit:String,id:String,rev:String):
-	if pending or busy or is_instance_valid(external) or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
+	if pending or busy or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
 		_notify("Selection changed. Select the target prop and import again.",AMBER)
 		return
 	var result=Imported.read_glb(path,credit)
@@ -2876,7 +2874,7 @@ func _toggle_pages():
 	if page_map.visible:
 		if pending: _review()
 		else: _inspect()
-	elif not busy and not is_instance_valid(external): _pages()
+	elif not busy: _pages()
 
 func _page_size(n:int)->String:
 	return "%.2f MiB"%(n/1048576.0) if n>=1048576 else "%.1f KiB"%(n/1024.0)
@@ -2926,7 +2924,7 @@ func _pages():
 		_link("Open focused editor","focused")
 
 func _pick_page(cell:Vector2i):
-	if busy or is_instance_valid(external):return
+	if busy:return
 	var w=_world()
 	var edge=int(Parts.config(w).size)
 	var ids=[]
@@ -3139,7 +3137,7 @@ func _evidence(i:int):
 
 
 func _request_focus():
-	if busy or pending or is_instance_valid(external) or focused:return
+	if busy or pending or focused:return
 	if _guard_waiting_jobs("switching to Focused editor"): return
 	if db.failure:
 		_failure(db.failure)
@@ -3170,7 +3168,7 @@ func _release_full():
 	zone=""
 
 func _enter_focus(source:String="")->bool:
-	if focused or pending or busy or is_instance_valid(external):return false
+	if focused or pending or busy:return false
 	if _guard_waiting_jobs("opening another project" if not source.is_empty() else "switching to Focused editor"): return false
 	var candidate=FocusDesk.new()
 	candidate.host=self

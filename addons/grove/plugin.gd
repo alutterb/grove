@@ -87,7 +87,7 @@ func _reconcile() -> Dictionary:
 		screen.godot_btn.text = "Open in Godot"
 		return {}
 	screen.godot_btn.text = "Sync Godot"
-	var idle = not (screen.busy or screen.pending or is_instance_valid(screen.external) or screen.focused or screen.db.failure)
+	var idle = not (screen.busy or screen.pending or screen.focused or screen.db.failure)
 	var r = ZoneView.reconcile(view, screen.db, screen.stage.art, idle, screen.zone)
 	if r.committed or r.rebuilt:
 		get_undo_redo().clear_history(view.history, r.has_native_only)

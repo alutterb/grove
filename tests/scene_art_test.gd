@@ -32,7 +32,6 @@ class Host extends Node:
 	var focused=null
 	var busy=false
 	var pending={}
-	var external=null
 	var note=""
 	func _refresh(_relist=false): pass
 	func _notify(message:String,_color=null): note=message

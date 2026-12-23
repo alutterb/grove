@@ -103,8 +103,29 @@ func run():
 	s._accept()
 	s._follow({"edit_script":"probe"})
 	check(is_instance_valid(s.external) and not s.submit_btn.visible and not s.dismiss_btn.visible,"Inline script editor hides prompt action buttons")
+	var code_box = s.external.find_child("Source",true,false)
+	var unsaved = "on start:\n\tsay(\"Unsaved script work.\")\n"
+	code_box.text = unsaved
+	var job_ops = [{"op":"patch","table":"props","id":"rations","value":{"texture":"moss"}}]
+	var job = {
+		"id": 91, "status": "ready", "ops": job_ops,
+		"world": Store.apply(s.db.world,{"ops":job_ops}).world,
+		"base_world": s.db.world, "base_revision": s.db.revision,
+		"revising": false, "revises": 0, "previous_pending": {},
+		"room_warnings": [], "clash_versions": [], "notes": [],
+		"visual_review": {}, "draft_id": "", "prompt": "Give rations moss",
+		"label": "Rations — moss", "continued": false, "request": {},
+		"live": Studio.LiveStream.new()
+	}
+	s.jobs.jobs.append(job)
+	s._open_job_review(job)
+	check(not s.pending.is_empty() and s.pending.world.props.rations.texture == "moss" and s.dismiss_btn.visible,"Finished job opens review while script editor is open")
+	s._discard()
+	check(s.pending.is_empty() and s.jobs.jobs.is_empty(),"Discard clears finished job review")
+	check(is_instance_valid(s.external) and is_instance_valid(code_box) and code_box.text == unsaved,"Discard keeps unsaved inline script edits")
+	check(not s.submit_btn.visible and not s.input.visible,"Inline script editor keeps prompt hidden after Discard")
 	s._close_external()
-	check(not is_instance_valid(s.external) and s.submit_btn.visible,"Closing inline script editor restores prompt button")
+	check(not is_instance_valid(s.external) and s.submit_btn.visible and s.input.visible,"Closing inline script editor restores prompt button")
 	s._history(true)
 	s._select("props","rations")
 	s.input.text = "Make it shimmer like wet sea glass"
