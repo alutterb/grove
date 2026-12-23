@@ -204,6 +204,7 @@ static func _sanitize_call_id(raw:String,fallback:String)->String:
 
 static func _build_input_items(turns:Array)->Array:
 	var input_items := []
+	var prev_was_openai := false
 	var pending_id_map := {}
 	var id_seq := 0
 	for i in turns.size():
@@ -222,6 +223,7 @@ static func _build_input_items(turns:Array)->Array:
 				var ctext := str(turn.get("text", "")).strip_edges()
 				if not ctext.is_empty():
 					input_items.append({"role": "assistant", "content": ctext})
+			prev_was_openai = false
 			pending_id_map = {}
 		elif role == "user":
 			var text := str(turn.get("text", ""))
@@ -239,15 +241,15 @@ static func _build_input_items(turns:Array)->Array:
 				if not parts.is_empty(): content = parts
 			if (content is String and not content.is_empty()) or (content is Array and not content.is_empty()):
 				input_items.append({"role": "user", "content": content})
+			prev_was_openai = false
 			pending_id_map = {}
 		elif role == "assistant":
+			prev_was_openai = false
 			pending_id_map = {}
 			if str(turn.get("provider", "")) == "openai" and turn.get("raw_items") is Array and not turn.raw_items.is_empty():
 				for raw_item in turn.raw_items:
 					input_items.append(raw_item)
-					if raw_item is Dictionary and raw_item.get("type") == "function_call":
-						var cid := str(raw_item.get("call_id", raw_item.get("id", "")))
-						if not cid.is_empty(): pending_id_map[cid] = cid
+				prev_was_openai = true
 			else:
 				# Foreign provider turn (e.g. Venice, Claude, Gemini): never forward foreign
 				# raw_items (reasoning_content, signatures); emit plain message + paired calls.
@@ -279,6 +281,7 @@ static func _build_input_items(turns:Array)->Array:
 		elif role == "tool_results":
 			var results: Array = turn.get("results", []) if turn.get("results") is Array else []
 			if results.is_empty():
+				prev_was_openai = false
 				pending_id_map = {}
 				continue
 			var fallback_parts := []
@@ -287,8 +290,8 @@ static func _build_input_items(turns:Array)->Array:
 				if not r is Dictionary: continue
 				var orig_id := str(r.get("call_id", ""))
 				var r_imgs: Array = r.get("images", []) if r.get("images") is Array else []
-				if pending_id_map.has(orig_id) and not emitted.has(pending_id_map[orig_id]):
-					var mapped_id := str(pending_id_map[orig_id])
+				if prev_was_openai or (pending_id_map.has(orig_id) and not emitted.has(pending_id_map[orig_id])):
+					var mapped_id := orig_id if prev_was_openai else str(pending_id_map[orig_id])
 					emitted[mapped_id] = true
 					var out_val: Variant = str(r.get("output", ""))
 					if not r_imgs.is_empty():
@@ -322,6 +325,7 @@ static func _build_input_items(turns:Array)->Array:
 					input_items.append({"role": "user", "content": "\n".join(lines)})
 				else:
 					input_items.append({"role": "user", "content": fallback_parts})
+			prev_was_openai = false
 			pending_id_map = {}
 	return input_items
 
