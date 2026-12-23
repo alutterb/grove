@@ -712,7 +712,9 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		"scenes": scenes.keys(),
 		"missing": missing,
 		"by_node": by_node,
-		"by_scene": by_scene
+		"by_scene": by_scene,
+		"runtime_items": runtime_items,
+		"sandbox_scenes": sandbox_scenes
 	}
 
 # The tracked item id for one item reported by the 3D view, or "" if untracked.

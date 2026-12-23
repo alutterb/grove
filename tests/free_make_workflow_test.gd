@@ -52,6 +52,7 @@ func _run() -> void:
 	await test_interim_messages_kept_in_chat_and_summary(host, tmp)
 	await test_model_and_studio_ui(tmp)
 	await test_board_selection_and_kept_changes(tmp)
+	await test_board_keeps_code_spawned_items(tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -479,6 +480,7 @@ func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
 	var fb = studio.free_board
 	_check(fb != null and is_instance_valid(fb), "016 #1b: FreeBoard opened for Stop race test")
 	if fb != null:
+		await _wait_idle(fb)
 		var st2 := {"asked": false}
 		fb.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
 			st2.asked = true
@@ -725,6 +727,7 @@ func test_board_selection_and_kept_changes(tmp: String) -> void:
 	studio._free_make(proj)
 	await process_frame
 	var fb = studio.free_board
+	await _wait_idle(fb)
 	fb._refresh_view()
 	await _wait_idle(fb)
 	_check(fb.last_view.get("ok", false), "board: 3D view rendered: " + str(fb.last_view.get("error", "")))
@@ -768,6 +771,7 @@ func test_board_selection_and_kept_changes(tmp: String) -> void:
 	studio._free_make(proj)
 	await process_frame
 	fb = studio.free_board
+	await _wait_idle(fb)
 	_check(fb.overlay.get("id", "") == oid and "notes/kept.txt" in fb._details_lbl.get_parsed_text() and not fb._apply_btn.disabled, "board: reopening shows the same unapplied changes")
 	fb._on_discard()
 	_check(FileAccess.file_exists(kept_path) and not fb.overlay.is_empty(), "board: Discard asks before deleting")
@@ -785,6 +789,68 @@ func test_board_selection_and_kept_changes(tmp: String) -> void:
 	fb.pending_attachments = ["/tmp/face.png"]
 	await fb._on_send()
 	_check(fb._prompt_edit.text == "Do not lose this." and fb.pending_attachments == ["/tmp/face.png"] and not fb.busy, "board: unsaved message and pictures return to the prompt box")
+	fb.close_board()
+	studio.queue_free()
+	await process_frame
+
+# A character the game spawns in code stays listed and clickable after Undo,
+# Redo, reopening, Discard, Play and a stopped or failed turn.
+func test_board_keeps_code_spawned_items(tmp: String) -> void:
+	var proj := tmp.path_join("board_spawn_proj")
+	var game := str(FreeMake.init_project(proj).dirs.game)
+	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n[application]\nconfig/name=\"Spawn\"\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(game, "main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://world.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	BoxIO.write_regular_text(game, "world.gd", "extends Node3D\nfunc _ready() -> void:\n\tvar pip := MeshInstance3D.new()\n\tpip.name = \"Pip\"\n\tpip.mesh = BoxMesh.new()\n\tpip.set_meta(\"grove_id\", \"pip\")\n\tadd_child(pip)\n")
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+	studio._free_make(proj)
+	var fb = studio.free_board
+	await _wait_idle(fb)
+	_check(fb.index_data.items.has("pip"), "spawn: opening the board lists the code-spawned character")
+
+	fb.overlay = FreeMake.open_overlay(proj)
+	BoxIO.write_regular_text(fb.overlay.upper, "note.txt", "hi")
+	await fb._on_apply()
+	_check(fb.index_data.items.has("pip"), "spawn: listed after Apply")
+	await fb._on_undo()
+	_check(fb.index_data.items.has("pip"), "spawn: listed after Undo")
+	await fb._on_redo()
+	_check(fb.index_data.items.has("pip"), "spawn: listed after Redo")
+	_click_item(fb, "Pip")
+	_check(fb.selected_item == "pip" and "Item: Pip (pip)" in fb._details_lbl.get_parsed_text(), "spawn: clicking the character selects it (got '%s')" % fb.selected_item)
+
+	var dirs := FreeMake.layout(proj)
+	var disp := await Sandbox.start_private_display(studio)
+	fb._play_handle = Sandbox.start_play({
+		"game_dir": dirs.game, "godot_cache_dir": dirs.godot_cache, "save_dir": dirs.saves,
+		"log_path": str(dirs.logs).path_join("play.log"), "wayland_socket": disp.get("wayland_socket", ""),
+		"headless_display": true, "max_fps": 30, "internet": false
+	})
+	_check(fb._play_handle.get("ok", false), "spawn: Play started: " + str(fb._play_handle.get("error", "")))
+	fb._finish_play()
+	Sandbox.stop_private_display(disp)
+	_check(fb.index_data.items.has("pip"), "spawn: listed after Play ends")
+
+	fb.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary: return {"error": "Declined.", "refused": true}
+	fb._prompt_edit.text = "Edit Pip."
+	await fb._on_send()
+	_check(fb.index_data.items.has("pip"), "spawn: listed after a failed turn")
+	fb._prompt_edit.text = "Edit Pip again."
+	fb._on_send()
+	fb._on_stop()
+	await _wait_idle(fb)
+	_check(fb.index_data.items.has("pip"), "spawn: listed after a stopped turn")
+	fb._discard_confirmed()
+	await _wait_idle(fb)
+	_check(fb.overlay.is_empty() and fb.index_data.items.has("pip"), "spawn: listed after Discard")
+
+	fb.close_board()
+	await process_frame
+	studio._free_make(proj)
+	fb = studio.free_board
+	await _wait_idle(fb)
+	_check(fb.index_data.items.has("pip"), "spawn: listed after reopening the board")
 	fb.close_board()
 	studio.queue_free()
 	await process_frame

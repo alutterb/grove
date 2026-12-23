@@ -103,7 +103,7 @@ func open(editor, dir_path: String = "") -> void:
 	host._button(vbar, "⟳", func(): _orbit(30.0, 0.0, 0.0))
 	host._button(vbar, "↑", func(): _orbit(0.0, 10.0, 0.0))
 	host._button(vbar, "↓", func(): _orbit(0.0, -10.0, 0.0))
-	host._button(vbar, "Refresh", _refresh_view)
+	host._button(vbar, "Refresh", _on_refresh)
 	_send_view_btn = host._button(vbar, "Send view", _toggle_send_view, false, "Include the exact 3D view you are looking at in your next chat message")
 	_view_rect = host._add(view_box, TextureRect.new(), true, true)
 	_view_rect.custom_minimum_size = Vector2(320, 210)
@@ -163,6 +163,7 @@ func open(editor, dir_path: String = "") -> void:
 	add_child(_audio_player)
 
 	var init_res := FreeMake.init_project(project_dir)
+	var ready := false
 	if not init_res.ok:
 		_set_status(str(init_res.error), host.RED)
 	else:
@@ -172,8 +173,12 @@ func open(editor, dir_path: String = "") -> void:
 		if not av.ok:
 			_set_status(av.error, host.RED)
 		else:
-			_set_status("Ready in closed Linux bubblewrap box (%s)." % project_dir)
+			ready = true
 	_refresh_all()
+	if ready:
+		await _reindex()
+		if not cancel_requested:
+			_set_status("Ready in closed Linux bubblewrap box (%s)." % project_dir)
 
 func _process(_dt: float) -> void:
 	if _play_handle.is_empty(): return
@@ -212,10 +217,12 @@ func _choose_project_dir() -> void:
 		project_dir = p
 		FreeMake.init_project(project_dir)
 		overlay = FreeMake.resume_overlay(project_dir)
+		_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
+		index_data = {}
 		selected_item = ""
 		last_view = {}
 		_refresh_all()
-		_refresh_view()
+		_on_refresh()
 	)
 	d.visibility_changed.connect(func(): if not d.visible: d.queue_free())
 	d.popup_centered_ratio(0.7)
@@ -251,18 +258,42 @@ func _update_attach_label() -> void:
 
 func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 	var dirs := FreeMake.layout(project_dir)
-	var rt: Array = _last_play_outputs.get("runtime_items", [])
 	var upper := str(overlay.get("upper", ""))
 	if not sandbox_index.is_empty():
 		index_data = sandbox_index
 	else:
-		index_data = Index.index_project(dirs.game, upper, rt)
+		# Without a new probe, keep the items the last one saw the game create in code.
+		var rt := Index.merge_runtime_snapshots(index_data.get("runtime_items", []), _last_play_outputs.get("runtime_items", []))
+		index_data = Index.index_project(dirs.game, upper, rt, index_data.get("sandbox_scenes", {}))
 	_title_lbl.text = "/ %s (%s)" % [str(index_data.get("title", "Free-made game")), project_dir.get_file()]
 	_populate_tree()
 	_render_chat()
 	_render_details()
 	_refresh_ai_header()
 	_update_controls()
+
+# Boot the game in the sandbox so items it creates in code stay tracked.
+func _reindex() -> void:
+	_view_busy = true
+	_update_controls()
+	_set_status("Finding every item in the game...")
+	var dirs := FreeMake.layout(project_dir)
+	var opts := {"cancelled": func(): return cancel_requested}
+	if overlay.is_empty():
+		opts.godot_cache_dir = dirs.godot_cache
+	else:
+		opts.overlay_work = overlay.work
+	var idx := await Index.index_project_sandboxed(self, dirs.game, str(overlay.get("upper", "")), _last_play_outputs.get("runtime_items", []), opts)
+	_view_busy = false
+	_refresh_all({} if cancel_requested else idx)
+	if cancel_requested:
+		_set_status("Stopped.", host.AMBER)
+
+func _on_refresh() -> void:
+	if busy or _view_busy: return
+	cancel_requested = false
+	await _reindex()
+	await _refresh_view(false)
 
 func _open_ai_setup() -> void:
 	if busy or _view_busy or host == null: return
@@ -558,7 +589,13 @@ func _on_send() -> void:
 		_set_status("Model asked a question in chat. Reply below to continue.", host.MINT)
 	else:
 		_set_status("Model finished (%d step(s)). Review changes on the right, keep chatting, or click Apply." % int(res.get("steps", 1)), host.MINT)
-	_refresh_all(res.get("index", {}))
+	var idx: Dictionary = res.get("index", {})
+	if not res.get("ok", false):
+		# A stopped or failed turn has no full probe; keep the known code-made items.
+		if not idx.get("runtime_items", []).is_empty():
+			index_data.runtime_items = idx.runtime_items
+		idx = {}
+	_refresh_all(idx)
 	if not stopped and res.get("ok", false) and not res.get("asked_user", false):
 		await _refresh_view(false)
 
@@ -594,14 +631,8 @@ func _on_apply(allow_large: bool = false) -> void:
 	cancel_requested = false
 	_update_controls()
 	_set_status("Applied revision %d. Updating read-only import cache..." % int(res.rev), host.MINT)
-	var cancel_cb := func(): return cancel_requested
-	await FreeMake.sync_game_imports(self, project_dir, cancel_cb)
-	var dirs := FreeMake.layout(project_dir)
-	var idx := {}
-	if not cancel_requested:
-		idx = await Index.index_project_sandboxed(self, dirs.game, "", FreeMake.inspect_play_outputs(project_dir).runtime_items, {"godot_cache_dir": dirs.godot_cache, "cancelled": cancel_cb})
-	_view_busy = false
-	_refresh_all(idx)
+	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
+	await _reindex()
 	if not cancel_requested:
 		await _refresh_view(false)
 		_set_status("Saved revision %d." % int(res.rev), host.MINT)
@@ -624,7 +655,7 @@ func _discard_confirmed() -> void:
 	FreeMake.discard_overlay(overlay)
 	overlay = {}
 	_refresh_all()
-	_refresh_view()
+	_on_refresh()
 	_set_status("Discarded unapplied overlay changes.")
 
 func _on_undo() -> void:
@@ -637,8 +668,7 @@ func _on_undo() -> void:
 	cancel_requested = false
 	_update_controls()
 	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
-	_view_busy = false
-	_refresh_all()
+	await _reindex()
 	if not cancel_requested:
 		await _refresh_view(false)
 	_set_status("Undid revision %d." % int(res.rev), host.MINT)
@@ -653,8 +683,7 @@ func _on_redo() -> void:
 	cancel_requested = false
 	_update_controls()
 	await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
-	_view_busy = false
-	_refresh_all()
+	await _reindex()
 	if not cancel_requested:
 		await _refresh_view(false)
 	_set_status("Redid revision %d." % int(res.rev), host.MINT)
