@@ -76,7 +76,7 @@ Model proposals in Studio (including proposals returned from **Component lab**) 
 5. As the revision runs, Grove locks **Apply**, **Discard**, and **Revise**, streams the live view, and shows **Cancel**. Grove asks for corrections before replacing the preview. If you cancel before the model completes any edits, you keep the previous preview and your note.
 6. When the revision arrives, Grove replaces the preview and keeps any save-compatibility toggle you set. Click **Apply** to save the final result as one **Undo** step, or click **Discard** to restore the original world, selection, and camera.
 
-A corrected edit still offers **Revise**, which starts from the combined edits in the preview. Offline commands, sample imports, plan reviews, and general-model changes the model continued over several replies keep **Apply** and **Discard** without **Revise**. All connected providers also stream the live view, show **Revise**, and run jobs in [Focused editor](FOCUSED_EDITING.md) with **Cancel** available during generation.
+A corrected edit still offers **Revise**, which starts from the combined edits in the preview. Offline commands, sample imports, and general-model changes the model continued over several replies keep **Apply** and **Discard** without **Revise**. All connected providers also stream the live view, show **Revise**, and run jobs in [Focused editor](FOCUSED_EDITING.md) with **Cancel** available during generation.
 
 ### Several model jobs at once
 
