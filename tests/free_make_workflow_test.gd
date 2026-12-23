@@ -935,6 +935,20 @@ func test_board_play_waits_for_import(tmp: String) -> void:
 		await process_frame
 	_check(fb._play_handle.is_empty() and fb._imports_dirty, "play-import: Stop during the wait cancels Play without starting it")
 
+	# 3) The skipped import is still known after switching folders and after reopening the board.
+	for step in [[tmp.path_join("board_play_other_proj"), false], [proj, true]]:
+		fb._choose_project_dir()
+		var picker: FileDialog = fb.find_children("*", "FileDialog", false, false).back()
+		picker.dir_selected.emit(step[0])
+		picker.hide()
+		await _wait_idle(fb)
+		_check(fb._imports_dirty == step[1], "play-import: skipped import belongs to its own folder: %s" % step[0])
+	fb.close_board()
+	await process_frame
+	studio._free_make(proj)
+	fb = studio.free_board
+	await _wait_idle(fb)
+
 	fb._toggle_play()
 	_check(fb._play_waiting and fb._importing, "play-import: next Play imports the skipped files before starting")
 	dl = Time.get_ticks_msec() + 60000

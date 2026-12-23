@@ -29,7 +29,8 @@ var attach_view_next := false
 var busy := false
 var _view_busy := false
 var _importing := false
-var _imports_dirty := false
+var _imports_dirty: bool:
+	get: return FileAccess.file_exists(FreeMake.layout(project_dir).imports_dirty)
 var _play_waiting := false
 var _play_wait_id := 0
 var cancel_requested := false
@@ -222,7 +223,6 @@ func _choose_project_dir() -> void:
 		FreeMake.init_project(project_dir)
 		overlay = FreeMake.resume_overlay(project_dir)
 		_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
-		_imports_dirty = false
 		index_data = {}
 		selected_item = ""
 		last_view = {}
@@ -633,7 +633,6 @@ func _on_apply(allow_large: bool = false) -> void:
 		_set_status(str(res.error), host.RED)
 		return
 	overlay = {}
-	_imports_dirty = true
 	_view_busy = true
 	cancel_requested = false
 	_update_controls()
@@ -650,8 +649,6 @@ func _sync_imports() -> Dictionary:
 	_importing = true
 	var res := await FreeMake.sync_game_imports(self, project_dir, func(): return cancel_requested)
 	_importing = false
-	if not res.get("cancelled", false) and not cancel_requested:
-		_imports_dirty = false
 	return res
 
 func _on_discard() -> void:
@@ -679,7 +676,6 @@ func _on_undo() -> void:
 	if not res.ok:
 		_set_status(str(res.error), host.AMBER)
 		return
-	_imports_dirty = true
 	_view_busy = true
 	cancel_requested = false
 	_update_controls()
@@ -696,7 +692,6 @@ func _on_redo() -> void:
 	if not res.ok:
 		_set_status(str(res.error), host.AMBER)
 		return
-	_imports_dirty = true
 	_view_busy = true
 	cancel_requested = false
 	_update_controls()

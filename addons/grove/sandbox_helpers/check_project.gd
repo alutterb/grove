@@ -107,6 +107,7 @@ func _emit_and_quit(payload: Dictionary, code: int) -> void:
 			f.store_string(s)
 			f.close()
 	print("GROVE_CHECK_JSON ", s)
+	printerr("GROVE_CHECK_QUIT")
 	quit(code)
 
 func _process(_dt: float) -> bool:
