@@ -64,43 +64,18 @@ func _creator_from_stack() -> String:
 		return "%s:%d" % [src, int(frame.get("line", 0))]
 	return ""
 
-func _record_level_visit(source: String, sc_path: String, nm: String, scr_path: String) -> void:
-	if _log_file == null or _seen_levels.size() >= MAX_LEVEL_VISITS:
+func _record_level_visit(sc_path: String, nm: String) -> void:
+	if _log_file == null or _seen_levels.has(sc_path) or _seen_levels.size() >= MAX_LEVEL_VISITS:
 		return
-	var key := "%s|%s|%s|%s" % [source, sc_path, nm, scr_path]
-	if _seen_levels.has(key):
-		return
-	_seen_levels[key] = true
-	_log_file.store_line(JSON.stringify({
-		"event": "level_visit",
-		"source": source,
-		"scene": sc_path,
-		"name": nm,
-		"node_name": nm,
-		"script": scr_path,
-		"frame": _frame_count
-	}))
+	_seen_levels[sc_path] = true
+	_log_file.store_line(JSON.stringify({"event": "level_visit", "scene": sc_path, "name": nm}))
 	_log_file.flush()
-
-func _has_skeleton(node: Node) -> bool:
-	for ch in node.get_children():
-		if ch is Skeleton3D:
-			return true
-	return false
 
 func _on_node_added(node: Node) -> void:
 	if not _started or _log_file == null:
 		return
 	if node == root or node == current_scene:
 		return
-	var cur_sc := str(current_scene.scene_file_path) if current_scene else ""
-	if node.get_parent() == current_scene and (node is Node3D or node is Node2D):
-		var n_scr: Script = node.get_script()
-		var n_scr_p := str(n_scr.resource_path) if n_scr != null else ""
-		var nm_l := str(node.name)
-		if not nm_l.begins_with("@") and not (node is Camera3D or node is Light3D or node is WorldEnvironment or node is AudioStreamPlayer3D):
-			if not n_scr_p.is_empty() and not _has_skeleton(node):
-				_record_level_visit("node", cur_sc, nm_l, n_scr_p)
 	var gid := str(node.get_meta("grove_id", ""))
 	if gid.is_empty(): gid = str(node.get_meta("character_id", ""))
 	if gid.is_empty(): gid = str(node.get_meta("item_id", ""))
@@ -120,7 +95,7 @@ func _on_node_added(node: Node) -> void:
 		"type": node.get_class(),
 		"scene": scene_src,
 		"creator": creator,
-		"place": cur_sc,
+		"place": str(current_scene.scene_file_path) if current_scene else "",
 		"count": _seen_runtime[sig]
 	}
 	if node is Node3D:
@@ -180,8 +155,7 @@ func _process(_dt: float) -> bool:
 		var cur_p := str(current_scene.scene_file_path)
 		if not cur_p.is_empty() and cur_p != _last_scene_path:
 			_last_scene_path = cur_p
-			var c_scr: Script = current_scene.get_script()
-			_record_level_visit("scene", cur_p, str(current_scene.name), str(c_scr.resource_path) if c_scr != null else "")
+			_record_level_visit(cur_p, str(current_scene.name))
 	_pump_audio()
 	if _max_frames > 0 and _frame_count >= _max_frames:
 		var perf := {

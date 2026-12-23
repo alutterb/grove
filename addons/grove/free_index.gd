@@ -808,6 +808,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		uargs.append_array(["--from-look", "%s,%s,%s" % [str(opts.from_look[0]), str(opts.from_look[1]), str(opts.from_look[2])]])
 	if opts.get("manual_orbit", false):
 		uargs.append("--manual-orbit")
+	if opts.get("game_camera", false):
+		uargs.append("--game-camera")
 	if int(opts.get("seq_every", 0)) > 0:
 		uargs.append_array(["--seq-every", str(int(opts.seq_every))])
 

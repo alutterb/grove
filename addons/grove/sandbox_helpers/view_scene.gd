@@ -35,6 +35,7 @@ var _has_from_look := false
 var _from_look := Vector3.ZERO
 var _flight_frames := 0
 var _manual_orbit := false
+var _use_game_cam := false
 var _frames := 8
 var _seq_every := 0
 
@@ -109,6 +110,7 @@ func _init() -> void:
 				i += 1
 			"--frames": _frames = maxi(2, int(v)); i += 1
 			"--manual-orbit": _manual_orbit = true
+			"--game-camera": _use_game_cam = true
 		i += 1
 	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
 		_seq_format = "png"
@@ -341,18 +343,15 @@ func _collect_items(scene_root: Node) -> Array:
 		var pos_arr = pt.get("pos")
 		if not (lo_arr is Array and lo_arr.size() >= 3 and hi_arr is Array and hi_arr.size() >= 3):
 			if pos_arr is Array and pos_arr.size() >= 3:
-				var half_arr = pt.get("half", [0.85, 0.95, 0.85])
-				var hx := float(half_arr[0]) if half_arr is Array and half_arr.size() >= 3 else 0.85
-				var hy := float(half_arr[1]) if half_arr is Array and half_arr.size() >= 3 else 0.95
-				var hz := float(half_arr[2]) if half_arr is Array and half_arr.size() >= 3 else 0.85
-				lo_arr = [float(pos_arr[0]) - hx, float(pos_arr[1]), float(pos_arr[2]) - hz]
-				hi_arr = [float(pos_arr[0]) + hx, float(pos_arr[1]) + hy * 2.0, float(pos_arr[2]) + hz]
+				lo_arr = [float(pos_arr[0]) - 0.85, float(pos_arr[1]), float(pos_arr[2]) - 0.85]
+				hi_arr = [float(pos_arr[0]) + 0.85, float(pos_arr[1]) + 1.9, float(pos_arr[2]) + 0.85]
 			else:
 				continue
 		out.push_front({
 			"id": pid,
 			"explicit_id": true,
 			"clean_map_target": true,
+			"backdrop": bool(pt.get("backdrop", false)),
 			"name": str(pt.get("name", pid)),
 			"type": str(pt.get("kind", "item")),
 			"scene": "",
@@ -708,7 +707,7 @@ func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
 	var box: AABB = focus.box
 	var is_whole := bool(focus.get("whole_scene", false))
 	var cam := _ensure_orbit_camera(scene_root)
-	if is_whole and not _manual_orbit and _has_game_cam:
+	if is_whole and _use_game_cam and _has_game_cam:
 		cam.position = _game_cam_pos
 		var up := Vector3.UP if absf((_game_cam_look - _game_cam_pos).normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
 		cam.look_at(_game_cam_look, up)
@@ -722,7 +721,7 @@ func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
 	var radius := maxf(box.size.length() * 0.65, 2.2)
 	var d := _dist if _dist > 0.0 else clampf(radius * 1.45, 2.5, 45.0)
 	_flight_dist = d
-	if not _manual_orbit and not is_whole:
+	if _use_game_cam and not is_whole:
 		var ex_node := _find_node_for_item(scene_root, focus.get("item", {}))
 		var chosen := _choose_visible_camera(scene_root, center, d, ex_node, _yaw_deg, _pitch_deg, bool(focus.get("group", false)))
 		cam.position = chosen.pos
@@ -882,11 +881,20 @@ func _project_boxes(cam: Camera3D, items: Array) -> void:
 		var visible_pt := false
 		for c in 8:
 			var pt := b.get_endpoint(c)
-			if cam.is_position_behind(pt): continue
-			var p2 := cam.unproject_position(pt) * sc
-			min2 = min2.min(p2)
-			max2 = max2.max(p2)
-			visible_pt = true
+			var pts := [pt]
+			if cam.is_position_behind(pt):
+				pts = []
+				for bit in [1, 2, 4]:
+					var other := b.get_endpoint(c ^ bit)
+					if not cam.is_position_behind(other):
+						var d0 := -cam.to_local(pt).z
+						var d1 := -cam.to_local(other).z
+						pts.append(pt.lerp(other, clampf((cam.near * 1.1 - d0) / maxf(d1 - d0, 0.0001), 0.0, 1.0)))
+			for q in pts:
+				var p2: Vector2 = cam.unproject_position(q) * sc
+				min2 = min2.min(p2)
+				max2 = max2.max(p2)
+				visible_pt = true
 		if visible_pt:
 			min2 = min2.clamp(Vector2.ZERO, img_sz)
 			max2 = max2.clamp(Vector2.ZERO, img_sz)

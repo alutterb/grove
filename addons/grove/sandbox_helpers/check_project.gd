@@ -195,7 +195,7 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 	var scr: Script = node.get_script()
 	var sc_path := str(node.scene_file_path)
 	var has_skel := _has_skeleton_child(node)
-	if nm.begins_with("@") and not (has_skel or scr != null or not sc_path.is_empty() or node is Label3D or node is MeshInstance3D or node is CSGShape3D or node is CharacterBody3D or node is RigidBody3D or node is StaticBody3D):
+	if nm.begins_with("@") and not (has_skel or scr != null or not sc_path.is_empty() or node is Label3D or node is MeshInstance3D or node is MultiMeshInstance3D or node is CSGShape3D or node is CharacterBody3D or node is RigidBody3D or node is StaticBody3D):
 		for ch in node.get_children():
 			var cnm := str(ch.name)
 			var cpath := cnm if rel_path.is_empty() else (rel_path + "/" + cnm)

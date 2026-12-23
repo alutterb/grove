@@ -26,7 +26,6 @@ const MAX_CODE_PACKET_CHARS := 28000
 const AUDIO_EXTS := ["wav", "ogg", "mp3"]
 const SKIP_NODE_TYPES := ["Camera3D", "Camera2D", "DirectionalLight3D", "OmniLight3D", "SpotLight3D", "WorldEnvironment", "CollisionShape3D", "CollisionShape2D", "AnimationPlayer", "Timer", "GPUParticles3D", "CPUParticles3D", "NavigationAgent3D"]
 const UI_TYPES := ["Control", "CanvasLayer", "Panel", "PanelContainer", "VBoxContainer", "HBoxContainer", "Label", "Button", "ColorRect", "MarginContainer", "CenterContainer"]
-const PRIMITIVE_PREFIXES := ["box", "ball", "sphere", "cyl", "cylinder", "cone", "tube", "post", "quad", "plane", "ring", "rock", "capsule", "prism", "mesh", "node", "csg", "mm", "multimesh", "part", "piece", "seg", "rod", "meshinstance3d", "csgbox3d", "csgsphere3d", "csgcylinder3d", "staticbody3d", "node3d", "node2d"]
 const VALID_CATEGORIES := ["character", "prop", "fight", "conversation", "screen", "sound", "rule"]
 const CATEGORY_ORDER := ["character", "fight", "conversation", "screen", "sound", "rule"]
 const CATEGORY_LABELS := {"character": "Characters", "fight": "Fights", "conversation": "Conversations", "screen": "Screens", "sound": "Sounds", "rule": "Rules & Code"}
@@ -34,7 +33,6 @@ const LIFECYCLE_FUNCS := ["_init", "_ready", "_process", "_physics_process", "_i
 
 var current_map := {}
 var stats := {"runs": 0, "skipped": 0, "coalesced": 0, "last_ms": 0, "last_probe_ms": 0, "last_pass1_ms": 0, "last_pass2_ms": 0}
-var naming_ask_override: Callable
 
 var _host: Node
 var _project_dir := ""
@@ -45,7 +43,9 @@ var _snap_slot := 0
 var _running := false
 var _pending := false
 var _pending_force := false
-var _cancelled := false
+var _generation := 0
+var _names_ask: Callable
+var _names_allowed: Callable
 var _pump_queued := false
 var _play_outputs := {}
 
@@ -75,16 +75,9 @@ static func save_map(project_dir: String, data: Dictionary) -> Dictionary:
 static func is_made_up_name(raw: String) -> bool:
 	var low := raw.strip_edges().to_lower()
 	if low.is_empty() or low in ["unknown", "unnamed", "n/a", "null", "none", "item", "object", "prop", "mesh", "node"]: return true
-	if RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+(?:[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$").search(low) != null: return true
+	if RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+(?:(?=[a-f]*[0-9])[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$").search(low) != null: return true
 	if RegEx.create_from_string("^(node|node2d|node3d|meshinstance3d|multimeshinstance3d|staticbody3d|characterbody3d|rigidbody3d|area3d|collisionshape3d|csgbox3d|csgsphere3d|csgcylinder3d|mesh|box|cube|sphere|cylinder|prop|item|obj|object|part|group|cluster)[_\\- ]*[0-9]*$").search(low) != null: return true
-	return RegEx.create_from_string("^[a-z]+_[0-9a-f]{6}$").search(low) != null
-
-static func _is_primitive_name(raw: String) -> bool:
-	if is_made_up_name(raw): return true
-	var low := raw.strip_edges().to_lower()
-	for pp in PRIMITIVE_PREFIXES:
-		if low == pp or low.begins_with(pp + "_") or low.begins_with(pp + "-"): return true
-	return false
+	return RegEx.create_from_string("^[a-z]+_(?=[a-f]*[0-9])[0-9a-f]{6}$").search(low) != null
 
 static func humanize_name(raw: String) -> String:
 	var s := raw.strip_edges()
@@ -131,7 +124,7 @@ static func _compute_fingerprint(mtimes: Dictionary, play_visits: Array = []) ->
 		var rec: Dictionary = mtimes[k]
 		h.update(("%s|%d|%d\n" % [str(k), int(rec.get("size", 0)), int(rec.get("mtime", 0))]).to_utf8_buffer())
 	for pv in play_visits:
-		if pv is Dictionary: h.update(("pv|%s|%s|%s\n" % [str(pv.get("source", "")), str(pv.get("scene", "")), str(pv.get("name", ""))]).to_utf8_buffer())
+		if pv is Dictionary: h.update(("pv|%s|%s\n" % [str(pv.get("scene", "")), str(pv.get("name", ""))]).to_utf8_buffer())
 	return h.finish().hex_encode()
 
 # --- General GDScript fact scanner (extends, functions + line ranges, scene refs) ---
@@ -211,21 +204,18 @@ static func discover_levels(proj: Dictionary, file_map: Dictionary, scenes: Dict
 		if rname.is_empty():
 			var nn := str(rnode.get("name", "")).strip_edges()
 			rname = humanize_name(nn if (not nn.is_empty() and nn.to_lower() not in ["main", "root", "node3d", "node2d", "world", "scene"]) else str(rel).get_file().get_basename())
-		levels.append({"id": "level_" + Index.slugify(rname), "name": rname, "index": levels.size(), "source": "scene", "scene": res_p, "loader": {}, "reachable": true, "unreachable_reason": "", "visited_in_play": false, "places": []})
+		levels.append({"id": "level_" + Index.slugify(rname), "name": rname, "index": levels.size(), "source": "scene", "scene": res_p, "loader": {}, "play_only": false, "places": []})
 		seen_scenes[res_p] = true
 	for pv in play_visits:
 		if not (pv is Dictionary): continue
-		var p_scene := str(pv.get("scene", "")).strip_edges(); var p_name := str(pv.get("name", pv.get("node_name", ""))).strip_edges()
-		if p_name.is_empty() and p_scene.is_empty(): continue
-		var matched := false
-		var pv_is_scene := str(pv.get("source", "scene")) == "scene"
-		for lv in levels:
-			if (pv_is_scene and str(lv.get("source", "")) == "scene" and not p_scene.is_empty() and str(lv.scene) == p_scene) or (not p_name.is_empty() and Index.slugify(str(lv.name)) == Index.slugify(p_name)):
-				lv.visited_in_play = true; matched = true; break
-		if not matched:
-			var disp := humanize_name(p_name if not p_name.is_empty() else p_scene.get_file().get_basename())
-			var can_open := (not p_scene.is_empty()) and p_scene != main_scene and file_map.has(p_scene.trim_prefix("res://"))
-			levels.append({"id": "level_" + Index.slugify(disp), "name": disp, "index": levels.size(), "source": "scene" if can_open else "play_visit", "scene": p_scene if can_open else "", "loader": {}, "reachable": can_open, "unreachable_reason": "" if can_open else "Recorded during Play — cannot be opened directly without playing to it.", "visited_in_play": true, "places": []})
+		var p_scene := str(pv.get("scene", "")).strip_edges(); var p_rel := p_scene.trim_prefix("res://")
+		if p_scene == main_scene or seen_scenes.has(p_scene) or not file_map.has(p_rel): continue
+		var p_nodes: Array = scenes.get(p_rel, {}).get("nodes", [])
+		if not p_nodes.is_empty() and str(p_nodes[0].get("type", "")) in UI_TYPES: continue
+		var p_name := str(pv.get("name", "")).strip_edges()
+		var disp := humanize_name(p_name if not p_name.is_empty() else p_rel.get_file().get_basename())
+		levels.append({"id": "level_" + Index.slugify(disp), "name": disp, "index": levels.size(), "source": "scene", "scene": p_scene, "loader": {}, "play_only": true, "places": []})
+		seen_scenes[p_scene] = true
 	var taken := {}
 	for lv in levels:
 		var bid := str(lv.id); var cid := bid; var n := 2
@@ -245,7 +235,7 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var specs := []
 	for lv in levels:
-		if not (lv is Dictionary) or not bool(lv.get("reachable", false)): continue
+		if not (lv is Dictionary): continue
 		var src := str(lv.get("source", "scene"))
 		if src == "scene": specs.append({"id": str(lv.id), "name": str(lv.name), "source": "scene", "scene": str(lv.scene)})
 		elif src == "method" and lv.get("loader") is Dictionary:
@@ -271,12 +261,12 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 			var ir := BoxIO.read_plain_json(out_dir, "scene_index.json")
 			if ir.ok and ir.data is Dictionary and ir.data.get("scenes") is Dictionary: scene_index = ir.data.scenes
 	Sandbox.remove_tree(out_dir)
-	return {"ok": not level_snaps.is_empty(), "cancelled": bool(res.get("cancelled", false)), "levels": level_snaps, "scene_index": scene_index, "ms": Time.get_ticks_msec() - t0}
+	return {"ok": level_snaps.values().any(func(sn): return bool(sn.get("ok", false))), "cancelled": bool(res.get("cancelled", false)), "levels": level_snaps, "scene_index": scene_index, "ms": Time.get_ticks_msec() - t0}
 
 # --- Pass 1: General Fact Builder ---
 
 static func _make_item(id: String, name: String, category: String, kind: String) -> Dictionary:
-	return {"id": id, "name": name, "auto_name": name, "user_name": "", "category": category, "level_id": "", "place_id": "", "kind": kind, "scene": "", "group": "", "files": [], "lines": [], "nodes": [], "pos": null, "aabb_min": null, "aabb_max": null, "parts": [], "relations": {}, "animations": [], "unclear": false, "status": "present", "match_keys": [], "shape_sig": ""}
+	return {"id": id, "name": name, "auto_name": name, "user_name": "", "category": category, "level_id": "", "place_id": "", "kind": kind, "scene": "", "group": "", "files": [], "lines": [], "nodes": [], "pos": null, "aabb_min": null, "aabb_max": null, "parts": [], "relations": {}, "animations": [], "unclear": false, "status": "present", "match_keys": [], "shape_sig": "", "also_in": {}, "absorbs": [], "model_named": false, "model_place": ""}
 
 static func _add_unique(arr: Array, val: String) -> void:
 	var s := val.strip_edges()
@@ -297,6 +287,16 @@ static func _merge_aabb(item: Dictionary, lo: Variant, hi: Variant) -> void:
 	else:
 		item.aabb_min = [minf(float(item.aabb_min[0]), float(lo[0])), minf(float(item.aabb_min[1]), float(lo[1])), minf(float(item.aabb_min[2]), float(lo[2]))]
 		item.aabb_max = [maxf(float(item.aabb_max[0]), float(hi[0])), maxf(float(item.aabb_max[1]), float(hi[1])), maxf(float(item.aabb_max[2]), float(hi[2]))]
+
+static func _absorb(keep: Dictionary, drop: Dictionary) -> void:
+	keep.parts.append_array(drop.get("parts", []))
+	for np in drop.get("nodes", []): _add_unique(keep.nodes, str(np))
+	for fp in drop.get("files", []): _add_unique(keep.files, str(fp))
+	for mk in drop.get("match_keys", []) + drop.get("absorbs", []): _add_unique(keep.absorbs, str(mk))
+	_merge_aabb(keep, drop.get("aabb_min"), drop.get("aabb_max"))
+
+static func shown_in(item: Dictionary, level_id: String) -> bool:
+	return str(item.get("level_id", "")) == level_id or item.get("also_in", {}).has(level_id)
 
 static func _attach_node_files(item: Dictionary, nd: Dictionary, entries: Array, lscene: String) -> void:
 	var ns := str(nd.get("script", "")).trim_prefix("res://")
@@ -347,7 +347,7 @@ static func _group_loose_shapes(loose_nodes: Array, anchors: Array, level_id: St
 				for j in n:
 					if vis[j]: continue
 					var j_mm := str(bucket[j].get("type", "")) == "MultiMeshInstance3D"
-					if cur_mm != j_mm: continue
+					if cur_mm != j_mm or _is_backdrop_node(bucket[cur]) != _is_backdrop_node(bucket[j]): continue
 					if cur_mm or _vec3_dist(bucket[cur].get("pos"), bucket[j].get("pos")) <= CLUSTER_RADIUS:
 						vis[j] = true; q.append(j)
 			gidx += 1
@@ -358,7 +358,8 @@ static func _group_loose_shapes(loose_nodes: Array, anchors: Array, level_id: St
 				var tp := str(nd.get("type", "MeshInstance3D")); if tp != "MultiMeshInstance3D": all_mm = false
 				var pos = nd.get("pos")
 				if pos is Array and pos.size() >= 3: csum += Vector3(float(pos[0]), float(pos[1]), float(pos[2])); cnt += 1
-				var nm := str(nd.get("name", "")); var pr := {"name": nm, "type": tp}
+				var nm := str(nd.get("name", "")); if nm.begins_with("@"): nm = tp
+				var pr := {"name": nm, "type": tp}
 				if pos is Array and pos.size() >= 3: pr.pos = pos
 				if int(nd.get("multimesh_count", 0)) > 0: pr.count = int(nd.multimesh_count)
 				parts.append(pr); _add_unique(npaths, str(nd.get("path", nm)))
@@ -407,7 +408,7 @@ static func _assign_places(level: Dictionary, level_items: Array, snap_nodes: Ar
 	for it in level_items:
 		for np in it.get("nodes", []):
 			var segs := str(np).split("/", false)
-			if segs.size() >= 2 and Index.slugify(str(segs[0])) != Index.slugify(str(level.name)) and str(segs[0]).to_lower() not in ["main", "world", "root", "level"]:
+			if segs.size() >= 2 and Index.slugify(str(segs[0])) != Index.slugify(str(level.name)) and not str(segs[0]).begins_with("@") and str(segs[0]).to_lower() not in ["main", "world", "root", "level"]:
 				parent_counts[str(segs[0])] = int(parent_counts.get(str(segs[0]), 0)) + 1
 	for pnm in parent_counts:
 		if int(parent_counts[pnm]) >= 2:
@@ -531,33 +532,37 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
 			var has_skel := bool(nd.get("has_skeleton", false)); var is_inst := not nscene.is_empty()
 			if ntype in SKIP_NODE_TYPES or ntype in UI_TYPES or ntype in ["Label3D", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Node"] or Index.slugify(nm) == Index.slugify(str(lv.name)): continue
-			if gid.is_empty() and (_is_backdrop_node(nd) or (not is_inst and nscr.is_empty() and not has_skel and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0)): continue
+			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0: continue
 			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel:
-				if (ntype == "MultiMeshInstance3D" and _is_primitive_name(nm)) or (is_made_up_name(nm) and ntype in ["MeshInstance3D", "CSGBox3D", "CSGSphere3D", "CSGCylinder3D", "CSGMesh3D", "StaticBody3D"]):
+				if nm.begins_with("@") and ntype not in ["CharacterBody3D", "CharacterBody2D"]:
+					var cr_tag := str(nd.get("creator", "")).strip_edges(); var kin := []
+					for egk in repeated:
+						if not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype: kin = repeated[egk]; break
+					if kin.is_empty(): loose_shapes.append(nd)
+					else: kin.append(nd)
+					continue
+				if is_made_up_name(nm) and ntype in ["MeshInstance3D", "MultiMeshInstance3D", "CSGBox3D", "CSGSphere3D", "CSGCylinder3D", "CSGMesh3D", "StaticBody3D"]:
 					loose_shapes.append(nd); continue
 			if has_skel or ntype in ["CharacterBody3D", "CharacterBody2D"]:
 				var raw_n := nm if not nm.begins_with("@") else (nscene.get_file().get_basename() if is_inst else (nscr.get_file().get_basename() if not nscr.is_empty() else "Character"))
 				var disp := _resolved_name(nd, gid, declared_rel, raw_n)
 				var dup_anon := nm.begins_with("@"); var ckey := (gid if not gid.is_empty() else Index.slugify(disp)) + (("_" + _qpos(nd.get("pos"), 1.0)) if dup_anon else "")
-				if not dup_anon and seen_actors.has(ckey) and str(items[seen_actors[ckey]].get("level_id", "")) != lid:
-					_add_unique(items[seen_actors[ckey]].nodes, npath); continue
+				var origin := gid if not gid.is_empty() else (nscene if is_inst else nscr); var akey := ckey + "|" + origin
+				if not dup_anon and not origin.is_empty() and seen_actors.has(akey) and str(items[seen_actors[akey]].level_id) != lid:
+					var seen: Dictionary = items[seen_actors[akey]]
+					seen.also_in[lid] = {"pos": nd.get("pos"), "aabb_min": nd.get("aabb_min"), "aabb_max": nd.get("aabb_max")}
+					_add_unique(seen.nodes, npath); _attach_node_files(seen, nd, entries, lscene); continue
 				var idx_cid := str(base_by_node.get("%s|%s" % [lscene, npath], "")) if (gid.is_empty() and not dup_anon) else ""
 				var ch := _make_item(gid if not gid.is_empty() else (idx_cid if not idx_cid.is_empty() else ("char_" + ckey)), disp, "character", "actor")
 				ch.level_id = lid; ch.scene = nscene if is_inst else lscene; ch.pos = nd.get("pos"); ch.aabb_min = nd.get("aabb_min"); ch.aabb_max = nd.get("aabb_max")
 				ch.animations = nd.get("animations", []).duplicate(); ch.parts = nd.get("parts", []).duplicate()
 				_add_unique(ch.nodes, npath); _attach_node_files(ch, nd, entries, lscene); ch.unclear = dup_anon or is_made_up_name(disp)
-				ch.match_keys = ["char|" + (gid if not gid.is_empty() else ckey), "node|%s|%s" % [lid, npath]]
+				ch.match_keys = ["char|" + gid] if not gid.is_empty() else ["node|%s|%s" % [lid, npath], "char|%s|%s" % ["" if not origin.is_empty() else lid, akey]]
 				add_item.call(ch); level_items.append(ch); anchors.append({"name": disp, "pos": ch.pos})
-				if not dup_anon: seen_actors[ckey] = ch.id
+				if not dup_anon and not origin.is_empty(): seen_actors[akey] = ch.id
 				continue
 			var clean_nm := nm
 			if clean_nm.begins_with("@"):
-				if not is_inst and nscr.is_empty() and gid.is_empty():
-					var cr_tag := str(nd.get("creator", "")).strip_edges()
-					if not cr_tag.is_empty():
-						for egk in repeated:
-							if str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype: repeated[egk].append(nd); break
-					continue
 				clean_nm = nscene.get_file().get_basename() if is_inst else nscr.get_file().get_basename()
 			var base_nm := RegEx.create_from_string("[_\\- ]*[0-9]+$").sub(clean_nm, "", true).strip_edges()
 			var has_num := base_nm != clean_nm
@@ -583,7 +588,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			if grp.size() > 1 or not gid.is_empty(): _add_unique(pit.match_keys, "prop|%s|%s" % [lid, Index.slugify(disp)])
 			add_item.call(pit); level_items.append(pit); anchors.append({"name": disp, "pos": pit.pos})
 		for cl in _group_loose_shapes(loose_shapes, anchors, lid, lscene): add_item.call(cl); level_items.append(cl)
-		_assign_places(lv, level_items, snap_nodes)
+		if not snap_nodes.is_empty() or str(lv.source) != "method": _assign_places(lv, level_items, snap_nodes)
 
 	for raw_id in declared_rel:
 		var did := str(raw_id).strip_edges()
@@ -606,7 +611,14 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 
 # --- Stable ID Reconciliation, Gone Preservation & User Rename Precedence ---
 
-static func reconcile(prev_map: Dictionary, fresh_map: Dictionary) -> Dictionary:
+static func _by_match_key(items: Dictionary) -> Dictionary:
+	var out := {}
+	for id in items:
+		for mk in items[id].get("match_keys", []):
+			if not str(mk).is_empty() and not out.has(str(mk)): out[str(mk)] = str(id)
+	return out
+
+static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: bool = true) -> Dictionary:
 	if prev_map.is_empty() or not (prev_map.get("items") is Dictionary) or prev_map.items.is_empty():
 		var first: Dictionary = fresh_map.duplicate(true)
 		if not (first.get("user_renames") is Dictionary): first.user_renames = {}
@@ -614,16 +626,18 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary) -> Dictionary
 	var out: Dictionary = fresh_map.duplicate(true)
 	var prev_items: Dictionary = prev_map.get("items", {}); var fresh_items: Dictionary = fresh_map.get("items", {})
 	var user_renames: Dictionary = prev_map.get("user_renames", {}).duplicate(true) if prev_map.get("user_renames") is Dictionary else {}
-	var prev_by_key := {}; var prev_by_node := {}
+	var prev_by_key := _by_match_key(prev_items); var prev_by_node := {}
 	for pid in prev_items:
 		var pit: Dictionary = prev_items[pid]
 		var un := str(pit.get("user_name", "")).strip_edges()
 		if not un.is_empty() and not user_renames.has(pid): user_renames[pid] = un
-		for mk in pit.get("match_keys", []):
-			if not str(mk).is_empty() and not prev_by_key.has(str(mk)): prev_by_key[str(mk)] = str(pid)
 		for np in pit.get("nodes", []):
 			var nk := str(pit.get("level_id", "")) + "|" + str(np)
-			if not str(np).is_empty() and not prev_by_node.has(nk): prev_by_node[nk] = str(pid)
+			if not str(np).is_empty() and "@" not in str(np) and not prev_by_node.has(nk): prev_by_node[nk] = str(pid)
+	var absorbed := {}
+	for fid in fresh_items:
+		for mk in fresh_items[fid].get("absorbs", []): absorbed[str(mk)] = true
+	var was_absorbed := func(pid) -> bool: return not user_renames.has(pid) and prev_items[pid].get("match_keys", []).any(func(mk): return absorbed.has(str(mk)))
 	var claimed := {}; var f2p := {}; var fids: Array = fresh_items.keys(); fids.sort()
 	var can_claim := func(c: String, fit: Dictionary) -> bool:
 		return (not c.is_empty()) and (not claimed.has(c)) and prev_items.has(c) and str(prev_items[c].get("category", "")) == str(fit.get("category", ""))
@@ -631,7 +645,7 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary) -> Dictionary
 		var fit: Dictionary = fresh_items[fid]; var m := ""
 		for mk in fit.get("match_keys", []):
 			var c := str(prev_by_key.get(str(mk), ""))
-			if can_claim.call(c, fit): m = c; break
+			if not c.is_empty() and not claimed.has(c): m = c; break
 		if m.is_empty() and can_claim.call(str(fid), fit): m = str(fid)
 		if not m.is_empty(): claimed[m] = true; f2p[fid] = m
 	for fid in fids:
@@ -654,7 +668,9 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary) -> Dictionary
 			var sc := d - (0.8 if ss else 0.0) - (0.6 if sh else 0.0) - (0.3 if sk else 0.0)
 			if sc < bsc: bsc = sc; bpid = str(pid)
 		if not bpid.is_empty(): claimed[bpid] = true; f2p[fid] = bpid
-	var reserved := {}; for pid in prev_items: reserved[str(pid)] = true
+	var reserved := {}
+	for pid in prev_items:
+		if not was_absorbed.call(pid): reserved[str(pid)] = true
 	for fid in f2p: reserved[str(f2p[fid])] = true
 	var final_items := {}
 	for fid in fids:
@@ -667,25 +683,21 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary) -> Dictionary
 		if prev_items.has(final_id):
 			var p0: Dictionary = prev_items[final_id]
 			if bool(fit.get("unclear", false)) and not bool(p0.get("unclear", true)) and not is_made_up_name(str(p0.get("auto_name", ""))):
-				fit.auto_name = str(p0.auto_name); fit.name = str(p0.auto_name); fit.unclear = false
+				fit.auto_name = str(p0.auto_name); fit.name = str(p0.auto_name); fit.unclear = false; fit.model_named = bool(p0.get("model_named", false))
 		final_items[final_id] = fit
+	var blind := {}
+	for lv in out.levels:
+		if not probe_ok and str(lv.source) == "method": blind[str(lv.id)] = true
 	var now_iso := Time.get_datetime_string_from_system(true, true) + "Z"
 	for pid in prev_items:
-		if claimed.has(pid): continue
+		if claimed.has(pid) or was_absorbed.call(pid): continue
+		if blind.has(str(prev_items[pid].get("level_id", ""))): final_items[str(pid)] = prev_items[pid].duplicate(true); continue
 		var g: Dictionary = prev_items[pid].duplicate(true); g.id = str(pid); g.status = "gone"
 		if str(g.get("gone_at", "")).is_empty(): g.gone_at = now_iso
 		final_items[str(pid)] = g
 	for iid in final_items:
 		var un := str(user_renames.get(iid, "")).strip_edges()
 		if not un.is_empty(): final_items[iid].user_name = un; final_items[iid].name = un; final_items[iid].unclear = false
-	var cur_lids := {}; for lv in out.levels: cur_lids[str(lv.id)] = true
-	for plv in prev_map.get("levels", []):
-		if plv is Dictionary and bool(plv.get("visited_in_play", false)) and not str(plv.get("id", "")).is_empty():
-			var plid := str(plv.id)
-			if cur_lids.has(plid):
-				for lv in out.levels:
-					if str(lv.id) == plid: lv.visited_in_play = true; break
-			else: out.levels.append(plv.duplicate(true)); cur_lids[plid] = true
 	out.items = final_items; out.user_renames = user_renames
 	return out
 
@@ -700,47 +712,54 @@ static func apply_user_rename(map_data: Dictionary, item_id: String, new_name: S
 
 # --- Pass 2: One Small-Model Question (Strictly Verified Against Real Facts) ---
 
-static func pick_cheap_model(provider: String, current_model: String = "") -> Dictionary:
-	match provider:
-		"gemini": return {"ok": true, "provider": "gemini", "model": "gemini-3.5-flash-lite"}
-		"claude": return {"ok": true, "provider": "claude", "model": "claude-haiku-5-5"}
-		"venice": return {"ok": true, "provider": "venice", "model": "deepseek-v4-1-flash-uncensored"}
-		"chatgpt", "ollama", "gguf", "local": return {"ok": true, "provider": provider, "model": current_model}
-		_: return {"ok": false, "provider": "", "model": ""}
+static func naming_ask(host: Node) -> Callable:
+	return func(sys: String, prompt: String, imgs: Array) -> Dictionary:
+		var model = host.model; var lowest := ""
+		for level in ["none", "minimal", "low", "medium", "high", "xhigh", "max"]:
+			if level in model.efforts: lowest = level; break
+		if not imgs.is_empty() and not (await model.vision_capability({"provider": "ollama", "model": ""}, str(host.ai_model))).supported: imgs = []
+		return await model.ask_free(sys, prompt, imgs, str(host.ai_model), {}, {"effort": lowest})
 
-static func _collect_snapshot_truth(snap_dir: String, map_data: Dictionary, probe_levels: Dictionary = {}) -> Dictionary:
-	var file_lines := {}; var code_excerpts := []; var used := 0
+static func _collect_snapshot_truth(snap_dir: String) -> Dictionary:
+	var file_lines := {}; var text := {}
 	for e in Index.effective_files(snap_dir):
 		var rel := str(e.rel)
 		if rel.begins_with(".") or "/." in rel or Sandbox.is_working_path(rel): continue
 		file_lines[rel] = 0
 		if rel.ends_with(".gd"):
 			var r := BoxIO.read_regular_text(str(e.root), rel, 262144)
-			if r.ok:
-				var lns := str(r.text).replace("\r\n", "\n").split("\n"); file_lines[rel] = lns.size()
-				if used < MAX_CODE_PACKET_CHARS:
-					var num := PackedStringArray()
-					for i in lns.size(): num.append("%d: %s" % [i + 1, lns[i]])
-					var chunk := "\n".join(num)
-					if chunk.length() > MAX_CODE_PACKET_CHARS - used: chunk = chunk.left(MAX_CODE_PACKET_CHARS - used) + "\n..."
-					code_excerpts.append({"file": rel, "lines": lns.size(), "code": chunk}); used += chunk.length()
-	var valid_nodes := {}
-	for id in map_data.get("items", {}):
-		for np in map_data.items[id].get("nodes", []): valid_nodes[str(np)] = true
+			if r.ok: text[rel] = str(r.text).replace("\r\n", "\n").split("\n"); file_lines[rel] = text[rel].size()
+	return {"file_lines": file_lines, "text": text, "valid_nodes": {}}
+
+static func _valid_nodes(map_data: Dictionary, probe_levels: Dictionary) -> Dictionary:
+	var out := {}
+	for id in map_data.items:
+		for np in map_data.items[id].nodes: out[str(np)] = true
 	for lid in probe_levels:
-		if probe_levels[lid] is Dictionary:
-			for nd in probe_levels[lid].get("nodes", []):
-				if nd is Dictionary and not str(nd.get("path", "")).is_empty(): valid_nodes[str(nd.path)] = true
-	return {"file_lines": file_lines, "code_excerpts": code_excerpts, "valid_nodes": valid_nodes}
+		for nd in probe_levels[lid].get("nodes", []):
+			if nd is Dictionary and not str(nd.get("path", "")).is_empty(): out[str(nd.path)] = true
+	return out
 
 static func build_model_packet(map_data: Dictionary, truth: Dictionary) -> Dictionary:
+	var levels: Array = map_data.levels.filter(func(lv): return not bool(lv.get("play_only", false)))
+	var hidden := {}
+	for lv in map_data.levels:
+		if bool(lv.get("play_only", false)): hidden[str(lv.id)] = true
 	var items_summary := []; var map_items: Dictionary = map_data.get("items", {}); var ids: Array = map_items.keys(); ids.sort()
 	for id in ids:
 		var it: Dictionary = map_items[id]
-		if str(it.get("status", "present")) == "present":
+		if str(it.get("status", "present")) == "present" and not hidden.has(str(it.level_id)):
 			items_summary.append({"id": id, "name": str(it.name), "category": str(it.category), "kind": str(it.kind), "level_id": str(it.level_id), "unclear": bool(it.unclear), "pos": it.pos, "files": it.files, "lines": it.lines, "nodes": it.nodes.slice(0, 6), "parts_n": it.parts.size()})
-	var sys := "Organize a Godot game's map from verified facts and code. Return ONLY strict JSON with optional keys: \"levels\" ([{\"name\",\"method\",\"arg\",\"arg_type\",\"scene\"}]), \"names\" ({\"<existing_id>\":{\"name\",\"category\",\"place\"}}), \"items\" ([{\"id\",\"name\",\"category\",\"kind\",\"level_id\",\"place\",\"files\",\"lines\":[{\"file\",\"start\",\"end\"}],\"nodes\",\"pos\",\"replaces\"}]), \"merges\" ([{\"ids\":[...],\"name\"}]). Valid categories: character, prop, fight, conversation, screen, sound, rule. Never invent IDs, files, lines, or nodes."
-	var prompt := "Game: %s (main_scene: %s)\nLevels: %s\nPass-1 items: %s\nCode:\n%s" % [str(map_data.get("title", "")), str(map_data.get("main_scene", "")), JSON.stringify(map_data.get("levels", [])), JSON.stringify(items_summary), JSON.stringify(truth.get("code_excerpts", []))]
+	var code := []; var used := 0
+	for rel in truth.text:
+		if used >= MAX_CODE_PACKET_CHARS: break
+		var num := PackedStringArray(); var lns: PackedStringArray = truth.text[rel]
+		for i in lns.size(): num.append("%d: %s" % [i + 1, lns[i]])
+		var chunk := "\n".join(num)
+		if chunk.length() > MAX_CODE_PACKET_CHARS - used: chunk = chunk.left(MAX_CODE_PACKET_CHARS - used) + "\n..."
+		code.append({"file": rel, "lines": lns.size(), "code": chunk}); used += chunk.length()
+	var sys := "Organize a Godot game's map from verified facts and code. Return ONLY strict JSON with optional keys: \"levels\" ([{\"name\",\"method\",\"arg\",\"arg_type\",\"scene\"}]), \"names\" ({\"<existing_id>\":{\"name\",\"category\",\"place\"}}), \"items\" ([{\"id\",\"name\",\"category\",\"kind\",\"level_id\",\"place\",\"files\",\"lines\":[{\"file\",\"start\",\"end\"}],\"nodes\",\"pos\",\"replaces\"}]), \"merges\" ([{\"ids\":[...],\"name\"}]). Valid categories: character, prop, fight, conversation, screen, sound, rule. Never invent files, lines, or nodes. To change a listed item, reuse its ID."
+	var prompt := "Game: %s (main_scene: %s)\nLevels: %s\nPass-1 items: %s\nCode:\n%s" % [str(map_data.get("title", "")), str(map_data.get("main_scene", "")), JSON.stringify(levels), JSON.stringify(items_summary), JSON.stringify(code)]
 	return {"system": sys, "prompt": prompt}
 
 static func parse_model_json(raw_reply: String) -> Dictionary:
@@ -762,8 +781,120 @@ static func extract_candidate_code_levels(doc: Dictionary, main_scene: String, f
 		var at := str(ent.get("arg_type", "int")).strip_edges().to_lower(); var sc := str(ent.get("scene", main_scene)).strip_edges()
 		if sc.is_empty(): sc = main_scene
 		if nm.length() < 2 or is_made_up_name(nm) or id_re.search(meth) == null or at not in ["int", "string", "none"] or not file_lines.has(sc.trim_prefix("res://")): continue
-		out.append({"id": "level_" + Index.slugify(nm), "name": nm, "index": out.size(), "source": "method", "scene": sc, "loader": {"method": meth, "arg": ent.get("arg", 0), "arg_type": at}, "reachable": true, "unreachable_reason": "", "visited_in_play": false, "places": []})
+		out.append({"id": "level_" + Index.slugify(nm), "name": nm, "index": out.size(), "source": "method", "scene": sc, "loader": {"method": meth, "arg": ent.get("arg", 0), "arg_type": at}, "play_only": false, "places": []})
 	return out
+
+static func _loader_key(level: Dictionary) -> String:
+	var ld: Dictionary = level.loader; var at := str(ld.get("arg_type", "none"))
+	return "%s|%s|%s|%s" % [str(level.scene), str(ld.get("method", "")), at, "" if at == "none" else (str(int(ld.get("arg", 0))) if at == "int" else str(ld.get("arg", "")))]
+
+static func _new_code_levels(proposed: Array, map_data: Dictionary) -> Array:
+	var out := []; var loaders := {}; var used := {}
+	for lv in map_data.levels:
+		if str(lv.source) == "method": loaders[_loader_key(lv)] = true
+		if str(lv.source) == "method" or str(lv.scene) != str(map_data.main_scene): used[str(lv.id)] = true
+	for lv in proposed:
+		if loaders.has(_loader_key(lv)): continue
+		loaders[_loader_key(lv)] = true
+		var bid := str(lv.id); var n := 2
+		while used.has(lv.id): lv.id = "%s_%d" % [bid, n]; n += 1
+		used[lv.id] = true; out.append(lv)
+	return out
+
+static func _id_translation(shown: Dictionary, rebuilt: Dictionary) -> Dictionary:
+	var sigs := func(it: Dictionary) -> Array:
+		var s := "%s|%s" % [str(it.kind), str(it.shape_sig) if not str(it.shape_sig).is_empty() else str(it.name)]
+		return [s + "|" + _qpos(it.pos, 0.5), s]
+	var by_level := {"": {}}
+	for lv in rebuilt.levels: by_level[str(lv.id)] = {}
+	for id in rebuilt.items:
+		var known: Dictionary = by_level[str(rebuilt.items[id].level_id)]
+		for s in sigs.call(rebuilt.items[id]):
+			if not known.has(s): known[s] = str(id)
+	var levels := {}; var ids := {}
+	for lv in shown.levels:
+		var old := str(lv.id); levels[old] = old if by_level.has(old) else ""
+		if by_level.has(old): continue
+		var best := 0
+		for lid in by_level:
+			var hits: int = shown.items.values().filter(func(it): return str(it.level_id) == old and by_level[lid].has(sigs.call(it)[0])).size()
+			if not str(lid).is_empty() and hits > best: best = hits; levels[old] = str(lid)
+	for id in shown.items:
+		var it: Dictionary = shown.items[id]; ids[str(id)] = ""
+		if str(it.level_id).is_empty(): ids[str(id)] = str(id) if rebuilt.items.has(id) else ""; continue
+		var known: Dictionary = by_level[levels[str(it.level_id)]]
+		for s in sigs.call(it):
+			if known.has(s): ids[str(id)] = known[s]; break
+	return {"levels": levels, "items": ids}
+
+static func _translate_doc(doc: Dictionary, moved: Dictionary) -> Dictionary:
+	var out := doc.duplicate(true); var ids: Dictionary = moved.items
+	var swap := func(id): return ids.get(str(id).strip_edges(), str(id))
+	if doc.get("names") is Dictionary:
+		out.names = {}
+		for id in doc.names: out.names[swap.call(id)] = doc.names[id]
+	if out.get("items") is Array:
+		for it in out.items:
+			if not (it is Dictionary): continue
+			if it.has("level_id"): it.level_id = moved.levels.get(str(it.level_id).strip_edges(), it.level_id)
+			if it.get("replaces") is Array: it.replaces = it.replaces.map(swap)
+	if out.get("merges") is Array:
+		for m in out.merges:
+			if m is Dictionary and m.get("ids") is Array: m.ids = m.ids.map(swap)
+	return out
+
+static func _retarget_levels(map_data: Dictionary, levels: Dictionary) -> void:
+	for id in map_data.get("items", {}):
+		var it: Dictionary = map_data.items[id]; var old := str(it.level_id); var now := str(levels.get(old, old))
+		if now.is_empty() or now == old: continue
+		it.level_id = now; it.match_keys = it.match_keys.map(func(mk): return str(mk).replace("|%s|" % old, "|%s|" % now))
+
+static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Dictionary, probe_ok: bool) -> void:
+	var prev_items: Dictionary = prev.get("items", {}); var items: Dictionary = map_data.items
+	var renames: Dictionary = prev.get("user_renames", {}); var by_key := _by_match_key(prev_items); var now := {}
+	for id in items:
+		var it: Dictionary = items[id]
+		for mk in it.match_keys:
+			var pid := str(by_key.get(str(mk), ""))
+			if pid.is_empty() or now.has(pid): continue
+			now[pid] = id; it.user_name = str(renames.get(pid, "")); var p: Dictionary = prev_items[pid]
+			if bool(p.get("model_named", false)): _set_model_name(map_data, it, str(p.auto_name), str(p.category), str(p.kind), str(p.get("model_place", "")))
+			break
+	var level_ids: Array = map_data.levels.map(func(lv): return str(lv.id))
+	for pid in prev_items:
+		if not str(prev_items[pid].get("match_keys", [""])[0]).begins_with("model|"): continue
+		var c: Dictionary = prev_items[pid].duplicate(true)
+		if items.has(pid) and not items[pid].match_keys.any(func(mk): return mk in c.get("absorbs", [])): continue
+		if not _still_there(c, truth, probe_ok): continue
+		c.status = "present"; c.erase("gone_at"); c.place_id = ""
+		if str(c.level_id) not in level_ids: c.level_id = ""
+		items[pid] = c; now[pid] = pid
+		if not str(c.level_id).is_empty(): _apply_verified_place(map_data, c, str(c.get("model_place", "")))
+	var absorber := {}
+	for pid in now:
+		for mk in prev_items[pid].get("absorbs", []): absorber[str(mk)] = now[pid]
+	for id in items.keys():
+		if not str(items[id].user_name).is_empty(): continue
+		for mk in items[id].match_keys:
+			var into := str(absorber.get(str(mk), id))
+			if into != str(id) and items.has(into): _absorb(items[into], items[id]); items.erase(id); break
+
+static func _still_there(item: Dictionary, truth: Dictionary, probe_ok: bool) -> bool:
+	if not item.files.all(func(fp): return truth.file_lines.has(str(fp))): return false
+	for sp in item.lines:
+		var lns: PackedStringArray = truth.text.get(str(sp.file), PackedStringArray())
+		var start := int(sp.start); var at := 0; var first := str(sp.get("first", ""))
+		for i in lns.size():
+			if not first.strip_edges().is_empty() and lns[i] == first and (at == 0 or absi(i + 1 - start) < absi(at - start)): at = i + 1
+		if at > 0: sp.end = mini(int(sp.end) + at - start, lns.size()); sp.start = at
+		elif int(sp.end) > lns.size(): return false
+	return not probe_ok or item.nodes.is_empty() or item.nodes.any(func(np): return truth.valid_nodes.has(str(np)))
+
+static func _set_model_name(map_data: Dictionary, it: Dictionary, nm: String, cat: String = "", kind: String = "", place: String = "") -> void:
+	it.auto_name = nm; it.name = nm; it.unclear = false; it.model_named = true
+	if cat in VALID_CATEGORIES: it.category = cat
+	if not kind.is_empty(): it.kind = kind
+	if place.length() >= 2 and not is_made_up_name(place) and not str(it.level_id).is_empty(): _apply_verified_place(map_data, it, place)
 
 static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dictionary) -> Dictionary:
 	var accepted := []; var rejected := []; var merged := []
@@ -779,14 +910,8 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 			var val = doc.names[raw_id]
 			var sname := _sanitize_label(str(val) if val is String else (str(val.get("name", "")) if val is Dictionary else ""), 64)
 			if sname.length() < 2 or is_made_up_name(sname): rejected.append({"id": id, "reason": "invalid_or_made_up_name"}); continue
-			it.auto_name = sname; it.name = sname; it.unclear = false
-			if val is Dictionary:
-				var cat := str(val.get("category", "")).strip_edges().to_lower()
-				if cat in VALID_CATEGORIES: it.category = cat
-				var knd := _sanitize_label(str(val.get("kind", "")), 32).to_lower().replace(" ", "_")
-				if not knd.is_empty(): it.kind = knd
-				var pl := _sanitize_label(str(val.get("place", "")), 48)
-				if pl.length() >= 2 and not is_made_up_name(pl) and not str(it.level_id).is_empty(): _apply_verified_place(map_data, it, pl)
+			var info: Dictionary = val if val is Dictionary else {}
+			_set_model_name(map_data, it, sname, str(info.get("category", "")).strip_edges().to_lower(), _sanitize_label(str(info.get("kind", "")), 32).to_lower().replace(" ", "_"), _sanitize_label(str(info.get("place", "")), 48))
 			accepted.append({"id": id, "name": sname, "action": "rename"})
 	var replaced_funcs := {}
 	if doc.get("items") is Array:
@@ -801,7 +926,7 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 				if not (sp is Dictionary): ok_refs = false; break
 				var frel := str(sp.get("file", "")).trim_prefix("res://"); var sl := int(sp.get("start", 0)); var el := int(sp.get("end", sl)); var ml := int(file_lines.get(frel, -1))
 				if ml <= 0 or sl < 1 or el < sl or el > ml: ok_refs = false; break
-				vlines.append({"file": frel, "start": sl, "end": el}); _add_unique(vfiles, frel)
+				vlines.append({"file": frel, "start": sl, "end": el, "first": truth.text[frel][sl - 1]}); _add_unique(vfiles, frel)
 			if ok_refs:
 				for rf in raw_it.get("files", []):
 					var frel := str(rf).trim_prefix("res://")
@@ -820,19 +945,20 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 			if raw_it.get("pos") is Array and raw_it.pos.size() >= 3:
 				var p: Array = raw_it.pos; nit.pos = [float(p[0]), float(p[1]), float(p[2])]
 				nit.aabb_min = [float(p[0]) - 0.8, float(p[1]), float(p[2]) - 0.8]; nit.aabb_max = [float(p[0]) + 0.8, float(p[1]) + 1.8, float(p[2]) + 0.8]
-			if raw_it.get("parts") is Array:
-				for pt in raw_it.parts.slice(0, 16):
-					if pt is Dictionary and not str(pt.get("name", "")).is_empty(): nit.parts.append({"name": _sanitize_label(str(pt.name), 48), "type": _sanitize_label(str(pt.get("type", "part")), 24)})
 			if not lid.is_empty():
 				var pl_s := _sanitize_label(str(raw_it.get("place", "")), 48)
 				_apply_verified_place(map_data, nit, pl_s if (pl_s.length() >= 2 and not is_made_up_name(pl_s)) else "Main Area")
-			nit.match_keys = ["model|%s|%s|%s" % [cat, str(vfiles[0]) if not vfiles.is_empty() else "", raw_id]]
+			nit.match_keys = ["model|" + raw_id]
+			if items.has(raw_id):
+				for mk in items[raw_id].match_keys + items[raw_id].absorbs: _add_unique(nit.absorbs, str(mk))
+				nit.absorbs.erase("model|" + raw_id)
 			items[raw_id] = nit; accepted.append({"id": raw_id, "name": sname, "action": "item"})
 			if raw_it.get("replaces") is Array:
 				for rep_id in raw_it.replaces:
 					var rid := str(rep_id).strip_edges()
-					if items.has(rid) and str(items[rid].get("user_name", "")).is_empty() and str(items[rid].get("kind", "")) in ["function", "script", "declared"]: replaced_funcs[rid] = true
-	for rid in replaced_funcs: items.erase(rid)
+					if rid != raw_id and items.has(rid) and str(items[rid].get("user_name", "")).is_empty() and str(items[rid].get("kind", "")) in ["function", "script", "declared"]: replaced_funcs[rid] = raw_id
+	for rid in replaced_funcs:
+		if items.has(replaced_funcs[rid]): _absorb(items[replaced_funcs[rid]], items[rid]); items.erase(rid)
 	var already_merged := {}
 	if doc.get("merges") is Array:
 		for m in doc.merges:
@@ -849,13 +975,9 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 				elif str(mit.get("level_id", "")) != blv or _vec3_dist(rpos, mit.get("pos")) > MERGE_MAX_DIST: ok_m = false; break
 				cids.append(mid)
 			if not ok_m or cids.size() < 2: rejected.append({"ids": mids, "reason": "merge_failed_reality_check"}); continue
-			var keep: Dictionary = items[cids[0]]; keep.auto_name = mname; keep.name = mname; keep.unclear = false
+			var keep: Dictionary = items[cids[0]]; _set_model_name(map_data, keep, mname)
 			for idx in range(1, cids.size()):
-				var drop: Dictionary = items[cids[idx]]
-				for p in drop.get("parts", []): keep.parts.append(p)
-				for np in drop.get("nodes", []): _add_unique(keep.nodes, str(np))
-				for fp in drop.get("files", []): _add_unique(keep.files, str(fp))
-				_merge_aabb(keep, drop.get("aabb_min"), drop.get("aabb_max"))
+				_absorb(keep, items[cids[idx]])
 				items.erase(cids[idx]); already_merged[cids[idx]] = true
 			already_merged[cids[0]] = true; merged.append({"kept": cids[0], "merged": cids, "name": mname})
 	return {"ok": true, "accepted": accepted, "rejected": rejected, "merged": merged}
@@ -868,7 +990,7 @@ static func _apply_verified_place(map_data: Dictionary, item: Dictionary, place_
 		for pl in lv.get("places", []):
 			if str(pl.get("id", "")) == pid: exists = true; break
 		if not exists: lv.places.append({"id": pid, "name": place_name, "center": item.pos, "source": "model_verified"})
-		item.place_id = pid; return
+		item.place_id = pid; item.model_place = place_name; return
 
 # --- Context, Pick Targets, Summary & End-to-End Build ---
 
@@ -877,7 +999,7 @@ static func item_chat_context(map_data: Dictionary, item_id: String) -> Dictiona
 	var it: Dictionary = map_data.items[item_id]; var lv_name := ""; var pl_name := ""
 	for lv in map_data.get("levels", []):
 		if str(lv.get("id", "")) == str(it.get("level_id", "")):
-			lv_name = str(lv.get("name", ""))
+			if not bool(lv.get("play_only", false)): lv_name = str(lv.get("name", ""))
 			for pl in lv.get("places", []):
 				if str(pl.get("id", "")) == str(it.get("place_id", "")): pl_name = str(pl.get("name", "")); break
 			break
@@ -887,11 +1009,14 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 	var out := []; var items: Dictionary = map_data.get("items", {}); var ids: Array = items.keys(); ids.sort()
 	for id in ids:
 		var it: Dictionary = items[id]
-		if str(it.get("status", "present")) != "present" or str(it.get("level_id", "")) != level_id: continue
-		if it.get("pos") is Array and it.pos.size() >= 3:
-			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": it.pos}
-			if it.get("aabb_min") is Array and it.get("aabb_max") is Array: rec.aabb_min = it.aabb_min; rec.aabb_max = it.aabb_max
+		if str(it.get("status", "present")) != "present" or not shown_in(it, level_id): continue
+		var spot: Dictionary = it.get("also_in", {}).get(level_id, it)
+		if spot.get("pos") is Array and spot.pos.size() >= 3:
+			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": _is_backdrop_node(spot)}
+			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max
 			out.append(rec)
+	var width := func(t: Dictionary) -> float: return maxf(float(t.aabb_max[0]) - float(t.aabb_min[0]), float(t.aabb_max[2]) - float(t.aabb_min[2])) if t.has("aabb_min") else 0.0
+	out.sort_custom(func(a, b): return width.call(a) > width.call(b))
 	return out
 
 static func level_call_arg(level: Dictionary) -> String:
@@ -910,94 +1035,101 @@ static func summarize_counts(map_data: Dictionary) -> Dictionary:
 		if bool(it.get("unclear", false)): unclear += 1
 	return {"levels": map_data.get("levels", []).size(), "present": present, "gone": gone, "made_up": made_up, "unclear": unclear, "by_category": by_cat}
 
+static func _saved_map(project_dir: String) -> Dictionary:
+	var r := load_map(project_dir)
+	return r.map if r.ok else {}
+
 static func build_clean_map(host: Node, project_dir: String, upper_dir: String = "", opts: Dictionary = {}) -> Dictionary:
-	var t0 := Time.get_ticks_msec(); var dirs := FreeMake.layout(project_dir)
-	var prev_loaded := load_map(project_dir); var prev_map: Dictionary = prev_loaded.map if prev_loaded.ok else {}
+	var dirs := FreeMake.layout(project_dir); var snap_dir := str(opts.get("snap_dir", ""))
 	var play_out: Dictionary = opts.get("play_outputs", {}) if opts.get("play_outputs") is Dictionary else {}
 	if play_out.is_empty(): play_out = FreeMake.inspect_play_outputs(project_dir)
-	var mtimes := FreeWatch.scan_workspace_mtimes(dirs.game, upper_dir)
-	var fp := _compute_fingerprint(mtimes, play_out.get("visited_levels", []))
-	var prev_code_levels := []
-	for plv in prev_map.get("levels", []):
-		if plv is Dictionary and str(plv.get("source", "")) == "method" and bool(plv.get("reachable", false)): prev_code_levels.append(plv)
-	var snap_dir := str(opts.get("snap_dir", "")); var own_snap := snap_dir.is_empty()
-	if own_snap:
-		snap_dir = OS.get_temp_dir().path_join("grove-cmap-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
-		var sr := FreeWatch.make_readonly_snapshot(dirs.game, upper_dir, dirs.godot_cache, snap_dir)
-		if not sr.ok: return {"ok": false, "error": str(sr.get("error", "Snapshot failed.")), "map": prev_map}
-	elif not DirAccess.dir_exists_absolute(snap_dir):
-		return {"ok": false, "error": "Snapshot directory missing.", "map": prev_map}
-	var has_scn := false
-	for k in mtimes:
-		if str(k).ends_with(".scn"): has_scn = true; break
-	var static_pre := build_pass1(snap_dir, "", {}, play_out, prev_code_levels)
-	var probe := {"ok": false, "levels": {}, "scene_index": {}, "ms": 0}
-	if not bool(opts.get("skip_sandbox_probe", false)) and host != null:
-		var popts := opts.duplicate(); popts.has_binary_scn = has_scn
-		probe = await probe_levels_sandboxed(host, snap_dir, static_pre.levels, popts)
-	var ok_code_levels := []
-	for clv in prev_code_levels:
-		var sn: Dictionary = probe.get("levels", {}).get(str(clv.id), {})
-		if bool(sn.get("ok", false)) and not sn.get("nodes", []).is_empty(): ok_code_levels.append(clv)
-	var fresh := build_pass1(snap_dir, "", probe, play_out, ok_code_levels)
-	fresh.probe_ms = int(probe.get("ms", 0)); fresh.source_fingerprint = fp
+	var mtimes := FreeWatch.scan_workspace_mtimes(dirs.game, upper_dir); var visits: Array = play_out.get("visited_levels", [])
+	var fp := _compute_fingerprint(mtimes, visits); var has_scn := mtimes.keys().any(func(k): return str(k).ends_with(".scn"))
+	if not snap_dir.is_empty():
+		if not DirAccess.dir_exists_absolute(snap_dir): return {"ok": false, "error": "Snapshot directory missing.", "map": _saved_map(project_dir)}
+		return await _map_snapshot(host, project_dir, snap_dir, fp, has_scn, visits, opts)
+	snap_dir = OS.get_temp_dir().path_join("grove-cmap-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
+	var sr := FreeWatch.make_readonly_snapshot(dirs.game, upper_dir, dirs.godot_cache, snap_dir)
+	if not sr.ok: return {"ok": false, "error": str(sr.get("error", "Snapshot failed.")), "map": _saved_map(project_dir)}
+	var res := await _map_snapshot(host, project_dir, snap_dir, fp, has_scn, visits, opts)
+	Sandbox.remove_tree(snap_dir)
+	return res
 
-	var pass2_res := {"ok": true, "called": false}; var ask_fn: Callable = opts.get("ask_fn", Callable()); var model_label := str(opts.get("model_label", "stand-in"))
-	var skip_p2_fn: Callable = opts.get("should_skip_pass2", Callable())
-	var skip_p2 := bool(opts.get("skip_pass2", false)) or (skip_p2_fn.is_valid() and bool(skip_p2_fn.call()))
-	if not skip_p2:
-		if not ask_fn.is_valid():
-			var pick := pick_cheap_model(str(opts.get("provider", "")), str(opts.get("current_model", ""))); var mhost = opts.get("model_host", host)
-			if pick.ok and mhost != null and mhost.get("model") != null:
-				model_label = "%s:%s" % [str(pick.provider), str(pick.model)]; var cm := str(pick.model)
-				ask_fn = func(sys: String, prompt: String, imgs: Array) -> Dictionary: return await mhost.model.ask_free(sys, prompt, imgs, cm, {}, {"silent": true})
-		if ask_fn.is_valid():
-			var p2_t0 := Time.get_ticks_msec(); var truth := _collect_snapshot_truth(snap_dir, fresh, probe.get("levels", {}))
-			var pkt := build_model_packet(fresh, truth); var imgs := []
-			if opts.get("level_png_bytes") is PackedByteArray and not opts.level_png_bytes.is_empty():
-				imgs.append({"mime_type": "image/png", "data": Marshalls.raw_to_base64(opts.level_png_bytes), "label": "Current 3D level overview"})
-			var reply: Dictionary = await ask_fn.call(str(pkt.system), str(pkt.prompt), imgs); fresh.pass2_ms = Time.get_ticks_msec() - p2_t0
-			if not (reply is Dictionary) or reply.has("error"):
-				fresh.model_status = "fallback_after_error"; pass2_res = {"ok": false, "called": true, "fallback": true, "error": str(reply.get("error", "Model call failed."))}
-			else:
-				var pj := parse_model_json(str(reply.get("raw", reply.get("text", ""))))
-				if not pj.ok: fresh.model_status = "fallback_invalid_reply"; pass2_res = {"ok": false, "called": true, "fallback": true, "error": str(pj.error)}
-				else:
-					var doc: Dictionary = pj.doc; var cand_lvs := extract_candidate_code_levels(doc, str(fresh.main_scene), truth.file_lines); var rej_lvs := []
-					if not cand_lvs.is_empty() and not bool(opts.get("skip_sandbox_probe", false)) and host != null:
-						var popts2 := opts.duplicate(); popts2.has_binary_scn = false
-						var lp := await probe_levels_sandboxed(host, snap_dir, cand_lvs, popts2); fresh.probe_ms += int(lp.get("ms", 0)); var verified_lvs := []
-						for clv in cand_lvs:
-							var sn: Dictionary = lp.get("levels", {}).get(str(clv.id), {})
-							if bool(sn.get("ok", false)) and not sn.get("nodes", []).is_empty(): verified_lvs.append(clv)
-							else: rej_lvs.append({"name": str(clv.name), "reason": str(sn.get("error", "loader_failed_in_sandbox"))})
-						if not verified_lvs.is_empty():
-							var mp := probe.duplicate(true)
-							for k in lp.get("levels", {}): mp.levels[k] = lp.levels[k]
-							var p2m := int(fresh.pass2_ms); var prm := int(fresh.probe_ms)
-							fresh = build_pass1(snap_dir, "", mp, play_out, verified_lvs)
-							fresh.probe_ms = prm; fresh.pass2_ms = p2m; fresh.source_fingerprint = fp
-							truth = _collect_snapshot_truth(snap_dir, fresh, mp.get("levels", {}))
-					var applied := apply_model_answer(fresh, doc, truth)
-					for rl in rej_lvs: applied.rejected.append(rl)
-					fresh.model_used = model_label; fresh.model_status = "refined"
-					pass2_res = {"ok": true, "called": true, "model": model_label, "accepted": applied.accepted, "rejected": applied.rejected, "merged": applied.merged}
-		else: fresh.model_status = "offline_fallback"
-	else: fresh.model_status = str(opts.get("skip_pass2_status", "deferred_while_busy" if (skip_p2_fn.is_valid() and bool(skip_p2_fn.call())) else "offline_fallback"))
-	if own_snap: Sandbox.remove_tree(snap_dir)
-	var reconciled := reconcile(prev_map, fresh); reconciled.build_ms = Time.get_ticks_msec() - t0
+static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp: String, has_scn: bool, visits: Array, opts: Dictionary) -> Dictionary:
+	var t0 := Time.get_ticks_msec(); var prev_map := _saved_map(project_dir); var cancelled: Callable = opts.get("cancelled", Callable())
+	var stopped := func() -> bool: return cancelled.is_valid() and bool(cancelled.call())
+	var stop_res := {"ok": false, "cancelled": true, "error": "Stopped.", "map": prev_map}
+	var known := []; var play := {"visited_levels": visits.duplicate()}
+	for plv in prev_map.get("levels", []):
+		if str(plv.get("source", "")) == "method": known.append(plv)
+		if bool(plv.get("play_only", false)): play.visited_levels.append(plv)
+	var can_probe := host != null and not bool(opts.get("skip_sandbox_probe", false))
+	var probe := {"ok": false, "levels": {}, "scene_index": {}, "ms": 0}
+	if can_probe:
+		var popts := opts.duplicate(); popts.has_binary_scn = has_scn
+		probe = await probe_levels_sandboxed(host, snap_dir, build_pass1(snap_dir, "", {}, play, known).levels, popts)
+		if stopped.call(): return stop_res
+	var truth := _collect_snapshot_truth(snap_dir)
+	var loads := func(res: Dictionary, lv: Dictionary) -> bool:
+		var sn: Dictionary = res.levels.get(str(lv.id), {})
+		return bool(sn.get("ok", false)) and not sn.get("nodes", []).is_empty()
+	known = known.filter(func(lv):
+		var def := RegEx.create_from_string("^func\\s+%s\\s*\\(" % str(lv.loader.method))
+		return loads.call(probe, lv) or (not probe.ok and truth.text.values().any(func(lns): return Array(lns).any(func(ln): return def.search(ln) != null))))
+	var raw := build_pass1(snap_dir, "", probe, play, known); truth.valid_nodes = _valid_nodes(raw, probe.levels)
+
+	var probe_ms := int(probe.get("ms", 0)); var pass2_ms := 0; var doc := {}; var answered := false; var rej_lvs := []; var moved := {}
+	var pass2_res := {"ok": true, "called": false}; var status := "refined" if str(prev_map.get("model_status", "")) == "refined" and str(prev_map.source_fingerprint) == fp else "not_asked"
+	var ask_fn: Callable = opts.get("ask_fn", Callable()); var may_ask: Callable = opts.get("may_ask", Callable())
+	if ask_fn.is_valid() and (not may_ask.is_valid() or bool(may_ask.call())):
+		var shown := raw.duplicate(true); _carry_model_facts(prev_map, shown, truth, probe.ok)
+		var pkt := build_model_packet(shown, truth); var imgs := []; var p2_t0 := Time.get_ticks_msec()
+		if opts.get("level_png_bytes") is PackedByteArray and not opts.level_png_bytes.is_empty():
+			imgs.append({"mime_type": "image/png", "data": Marshalls.raw_to_base64(opts.level_png_bytes), "label": "Current 3D level overview"})
+		var reply: Dictionary = await ask_fn.call(str(pkt.system), str(pkt.prompt), imgs); pass2_ms = Time.get_ticks_msec() - p2_t0
+		if stopped.call(): return stop_res
+		var pj := {"ok": false, "error": str(reply.error)} if reply.has("error") else parse_model_json(str(reply.get("raw", reply.get("text", ""))))
+		if not pj.ok:
+			status = "fallback_after_error" if reply.has("error") else "fallback_invalid_reply"
+			pass2_res = {"ok": false, "called": true, "fallback": true, "error": str(pj.error)}
+		else:
+			doc = pj.doc; answered = true; status = "refined"; var fresh_lvs := []
+			var cands := _new_code_levels(extract_candidate_code_levels(doc, str(raw.main_scene), truth.file_lines), raw) if can_probe else []
+			if not cands.is_empty():
+				var popts2 := opts.duplicate(); popts2.has_binary_scn = false
+				var lp := await probe_levels_sandboxed(host, snap_dir, cands, popts2); probe_ms += int(lp.get("ms", 0))
+				if stopped.call(): return stop_res
+				for clv in cands:
+					if loads.call(lp, clv): fresh_lvs.append(clv)
+					else: rej_lvs.append({"name": str(clv.name), "reason": str(lp.levels.get(str(clv.id), {}).get("error", "loader_failed_in_sandbox"))})
+				if not fresh_lvs.is_empty():
+					var all_probes := probe.duplicate(true); all_probes.levels.merge(lp.levels, true)
+					var rebuilt := build_pass1(snap_dir, "", all_probes, play, known + fresh_lvs)
+					moved = _id_translation(raw, rebuilt); doc = _translate_doc(doc, moved)
+					raw = rebuilt; truth.valid_nodes = _valid_nodes(raw, all_probes.levels)
+
+	prev_map = _saved_map(project_dir)
+	if not moved.is_empty(): _retarget_levels(prev_map, moved.levels)
+	_carry_model_facts(prev_map, raw, truth, probe.ok)
+	raw.model_used = str(prev_map.get("model_used", ""))
+	if answered:
+		var applied := apply_model_answer(raw, doc, truth); raw.model_used = str(opts.get("model_label", "stand-in"))
+		pass2_res = {"ok": true, "called": true, "model": raw.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
+	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.model_status = status
+	var reconciled := reconcile(prev_map, raw, probe.ok); reconciled.build_ms = Time.get_ticks_msec() - t0
 	if not bool(opts.get("no_save", false)): save_map(project_dir, reconciled)
 	return {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2_res}
 
 # --- Async Low-Priority Background Controller ---
 
 func attach(host_node: Node, project_dir: String, overlay: Dictionary = {}, play_outputs: Dictionary = {}) -> Dictionary:
-	_host = host_node; _project_dir = project_dir; _overlay = overlay; _play_outputs = play_outputs; _cancelled = false
+	if project_dir != _project_dir: cancel()
+	_host = host_node; _project_dir = project_dir; _overlay = overlay; _play_outputs = play_outputs
 	var dirs := FreeMake.layout(project_dir); var upper := str(overlay.get("upper", ""))
 	_baseline_mtimes = FreeWatch.scan_workspace_mtimes(dirs.game, upper)
-	var loaded := load_map(project_dir); current_map = loaded.map if loaded.ok else {}
+	current_map = _saved_map(project_dir)
 	var fp := _compute_fingerprint(_baseline_mtimes, _play_outputs.get("visited_levels", []))
-	if not FreeWatch.has_project_main_scene(dirs.game, upper).is_empty() and (current_map.is_empty() or str(current_map.get("source_fingerprint", "")) != fp or (not bool(_host.get("busy")) and str(current_map.get("model_status", "")) == "deferred_while_busy")):
+	if not FreeWatch.has_project_main_scene(dirs.game, upper).is_empty() and (current_map.is_empty() or str(current_map.get("source_fingerprint", "")) != fp):
 		request_refresh(false)
 	return current_map
 
@@ -1016,11 +1148,15 @@ func on_step(ev: Dictionary) -> void:
 func request_refresh(force: bool = false, play_outputs: Dictionary = {}) -> void:
 	if not play_outputs.is_empty(): _play_outputs = play_outputs
 	if _running and _pending: stats.coalesced = int(stats.coalesced) + 1
-	_pending = true; _pending_force = _pending_force or force; _cancelled = false
+	_pending = true; _pending_force = _pending_force or force
 	if not _running and not _pump_queued and _host != null: _pump_queued = true; call_deferred("_pump")
 
+func request_names(ask_fn: Callable, may_ask: Callable, force: bool = false) -> void:
+	_names_ask = ask_fn; _names_allowed = may_ask
+	request_refresh(force)
+
 func is_busy() -> bool: return _running or _pending
-func cancel() -> void: _cancelled = true; _pending = false
+func cancel() -> void: _generation += 1; _pending = false; _pending_force = false; _names_ask = Callable(); _names_allowed = Callable()
 func dispose() -> void:
 	cancel()
 	if not _work_root.is_empty(): Sandbox.remove_tree(_work_root); _work_root = ""
@@ -1035,19 +1171,22 @@ func _pump() -> void:
 	if _running: return
 	_running = true
 	while _pending:
-		if _cancelled or _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): _pending = false; break
-		_pending = false; var force := _pending_force; _pending_force = false
+		_pending = false
+		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): break
+		var force := _pending_force; _pending_force = false
 		await _run_one_refresh(force)
 	_running = false
 
 func _run_one_refresh(force: bool) -> void:
-	if _project_dir.is_empty() or _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): return
-	var dirs := FreeMake.layout(_project_dir); var upper := str(_overlay.get("upper", ""))
+	if _project_dir.is_empty(): return
+	var project_dir := _project_dir; var generation := _generation; var ask_fn := _names_ask; var may_ask := _names_allowed
+	_names_ask = Callable(); _names_allowed = Callable()
+	var stale := func() -> bool: return generation != _generation
+	var dirs := FreeMake.layout(project_dir); var upper := str(_overlay.get("upper", ""))
 	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty(): return
 	var fp := _compute_fingerprint(FreeWatch.scan_workspace_mtimes(dirs.game, upper), _play_outputs.get("visited_levels", []))
-	var host_busy := bool(_host.get("busy"))
-	var needs_pass2_upgrade := (not host_busy) and str(current_map.get("model_status", "")) == "deferred_while_busy"
-	if not force and not needs_pass2_upgrade and not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp: stats.skipped = int(stats.skipped) + 1; return
+	var up_to_date := not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp and (not ask_fn.is_valid() or str(current_map.get("model_status", "")) == "refined")
+	if up_to_date and not force: stats.skipped = int(stats.skipped) + 1; return
 	if _work_root.is_empty():
 		_work_root = OS.get_temp_dir().path_join("grove-cmap-bg-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
 		DirAccess.make_dir_recursive_absolute(_work_root)
@@ -1058,18 +1197,13 @@ func _run_one_refresh(force: bool) -> void:
 		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): break
 		await _host.get_tree().process_frame
 	th.wait_to_finish()
-	if _cancelled or not bool(snap_state.res.get("ok", false)): return
-	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": func(): return _cancelled, "should_skip_pass2": func(): return _host != null and is_instance_valid(_host) and bool(_host.get("busy")), "model_host": _host.get("host") if _host.get("host") != null else _host}
-	if host_busy:
-		opts.skip_pass2 = true
-		opts.skip_pass2_status = "deferred_while_busy"
-	if naming_ask_override.is_valid(): opts.ask_fn = naming_ask_override
-	elif _host.get("host") != null and _host.host.has_method("_configured_provider"):
-		opts.provider = str(_host.host._configured_provider()); opts.current_model = str(_host.host.get("ai_model"))
-	if _host.get("last_view") is Dictionary and _host.last_view.get("png_bytes") is PackedByteArray and not _host.last_view.png_bytes.is_empty():
-		opts.level_png_bytes = _host.last_view.png_bytes
-	var res := await build_clean_map(_host, _project_dir, upper, opts)
-	if _cancelled or not bool(res.get("ok", false)): return
+	if stale.call(): Sandbox.remove_tree(snap_dir); return
+	if not bool(snap_state.res.get("ok", false)): return
+	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": stale, "ask_fn": ask_fn, "may_ask": may_ask}
+	if _host.get("host") != null and _host.host.has_method("_configured_provider"): opts.model_label = "%s:%s" % [str(_host.host._configured_provider()), str(_host.host.get("ai_model"))]
+	if _host.get("last_view") is Dictionary and _host.last_view.get("png_bytes") is PackedByteArray: opts.level_png_bytes = _host.last_view.png_bytes
+	var res := await build_clean_map(_host, project_dir, upper, opts)
+	if stale.call() or not bool(res.get("ok", false)): return
 	current_map = res.map
 	stats.runs = int(stats.runs) + 1; stats.last_ms = int(current_map.get("build_ms", 0))
 	stats.last_probe_ms = int(current_map.get("probe_ms", 0)); stats.last_pass1_ms = int(current_map.get("pass1_ms", 0)); stats.last_pass2_ms = int(current_map.get("pass2_ms", 0))

@@ -125,7 +125,7 @@ var _watch: FreeWatch
 var _watch_audio_player: AudioStreamPlayer
 var _clean_map: CleanMap
 var _selected_level_id := ""
-var _view_gl_fallback := false
+var _manual_orbit := false
 
 var _drag_active := false
 var _drag_moved := false
@@ -166,6 +166,7 @@ var _stop_btn: Button
 var _attach_lbl: Label
 var _details_lbl: RichTextLabel
 var _rename_btn: Button
+var _name_items_btn: Button
 var _apply_btn: Button
 var _discard_btn: Button
 var _undo_btn: Button
@@ -198,7 +199,9 @@ func open(editor, dir_path: String = "") -> void:
 	_left_card = host._card(body, host.PANEL, 8, false, true)
 	_left_card.custom_minimum_size.x = 220
 	var left = host._box(_left_card, true, true, true, 6)
-	host._label(left, "ITEMS", host.MINT, 12, true)
+	var ibar = host._box(left, false, true, false, 6)
+	host._label(ibar, "ITEMS", host.MINT, 12, true)
+	_name_items_btn = host._button(ibar, "Name items", func(): _request_names(_naming_ai(), true))
 	_item_tree = host._add(left, Tree.new(), true, true)
 	_item_tree.hide_root = true
 	_item_tree.allow_reselect = true
@@ -215,7 +218,7 @@ func open(editor, dir_path: String = "") -> void:
 	_level_pick = host._add(vbar, OptionButton.new(), false, false)
 	_level_pick.custom_minimum_size.x = 148
 	_level_pick.tooltip_text = "Choose which level of the game to inspect in the closed 3D view"
-	_level_pick.item_selected.connect(_on_level_selected)
+	_level_pick.item_selected.connect(func(idx): select_level_by_id(str(_level_pick.get_item_metadata(idx))))
 	_level_pick.hide()
 	_watch_btn = host._button(vbar, "Watch: On", _toggle_watch, true, "Watch the model build in real time (switch off to pause GPU work)")
 	_follow_btn = host._button(vbar, "Follow", _on_follow, true, "Resume following where the model is working")
@@ -329,8 +332,6 @@ func open(editor, dir_path: String = "") -> void:
 	visibility_changed.connect(func(): if _watch: _watch.set_panel_visible(is_visible_in_tree()))
 
 	_clean_map = CleanMap.new()
-	if clean_map_naming_override.is_valid():
-		_clean_map.naming_ask_override = clean_map_naming_override
 	_clean_map.map_updated.connect(_on_clean_map_updated)
 
 	var init_res := FreeMake.init_project(project_dir)
@@ -425,6 +426,7 @@ func _show_plain_view() -> void:
 
 func _on_follow() -> void:
 	if _watch == null: return
+	_manual_orbit = false
 	_watch.resume_following()
 
 func _sync_watch_ui() -> void:
@@ -541,10 +543,10 @@ func _choose_project_dir() -> void:
 		index_data = {}
 		selected_item = ""
 		_selected_level_id = ""
+		_manual_orbit = false
 		last_view = {}
 		if _watch != null: _watch.reset_project()
 		if _clean_map != null:
-			if clean_map_naming_override.is_valid(): _clean_map.naming_ask_override = clean_map_naming_override
 			_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 		_refresh_all()
 		_on_refresh()
@@ -618,6 +620,7 @@ func _reindex() -> void:
 func _on_refresh() -> void:
 	if busy or _view_busy: return
 	cancel_requested = false
+	if _clean_map != null: _clean_map.request_refresh(true, _last_play_outputs)
 	await _reindex()
 	await _refresh_view(false)
 
@@ -627,6 +630,19 @@ func _clean_map_data() -> Dictionary:
 func _has_clean_map() -> bool:
 	var cm := _clean_map_data()
 	return (not cm.is_empty()) and (cm.get("items") is Dictionary) and (not cm.items.is_empty())
+
+func _naming_ai() -> Array:
+	return [str(host._configured_provider()), str(host.ai_model)] if (host and host.has_method("_configured_provider")) else ["", ""]
+
+func _can_name_items() -> bool:
+	return clean_map_naming_override.is_valid() or not str(_naming_ai()[0]).is_empty()
+
+func _request_names(ai: Array, force: bool) -> void:
+	if not _can_name_items():
+		_clean_map.request_refresh(force)
+		return
+	var ask := clean_map_naming_override if clean_map_naming_override.is_valid() else CleanMap.naming_ask(host)
+	_clean_map.request_names(ask, func(): return not busy and _naming_ai() == ai, force)
 
 func _selected_item_context() -> Dictionary:
 	if selected_item.is_empty() or not _has_clean_map():
@@ -648,6 +664,8 @@ func _on_clean_map_updated(_map_data: Dictionary) -> void:
 	_populate_tree()
 	_render_details()
 	_update_controls()
+	if str(_map_data.get("model_status", "")).begins_with("fallback_"):
+		_set_status("The model could not name the items. Click Name items to try again.", host.AMBER)
 
 func _sync_level_picker() -> void:
 	if _level_pick == null: return
@@ -665,8 +683,6 @@ func _sync_level_picker() -> void:
 		if str(lv.get("id", "")) == _selected_level_id:
 			sel_idx = i
 		var lbl := str(lv.get("name", "Level %d" % (i + 1)))
-		if not bool(lv.get("reachable", true)):
-			lbl += " (cannot show)"
 		if same and _level_pick.get_item_text(i) != lbl:
 			same = false
 	if not same:
@@ -674,8 +690,6 @@ func _sync_level_picker() -> void:
 		for i in levels.size():
 			var lv: Dictionary = levels[i]
 			var lbl := str(lv.get("name", "Level %d" % (i + 1)))
-			if not bool(lv.get("reachable", true)):
-				lbl += " (cannot show)"
 			_level_pick.add_item(lbl, i)
 			_level_pick.set_item_metadata(i, str(lv.get("id", "")))
 	_selected_level_id = str(levels[sel_idx].get("id", ""))
@@ -683,20 +697,8 @@ func _sync_level_picker() -> void:
 		_level_pick.select(sel_idx)
 	_level_pick.show()
 
-func _on_level_selected(idx: int) -> void:
-	if _level_pick == null or idx < 0 or idx >= _level_pick.item_count: return
-	_selected_level_id = str(_level_pick.get_item_metadata(idx))
-	var lv := _selected_level()
-	if lv.is_empty(): return
-	if not bool(lv.get("reachable", true)):
-		_show_level_unavailable(lv)
-		return
-	if _watch != null and _watch.enabled:
-		_watch.stop_following()
-	view_dist = 0.0
-	_refresh_view()
-
 func select_level_by_id(level_id: String) -> Dictionary:
+	if busy or _view_busy or _play_waiting: return {"ok": false, "error": "Wait for the current work to finish."}
 	var cm := _clean_map_data()
 	var levels: Array = cm.get("levels", []) if cm.get("levels") is Array else []
 	for i in levels.size():
@@ -704,28 +706,22 @@ func select_level_by_id(level_id: String) -> Dictionary:
 			_selected_level_id = level_id
 			if _level_pick and i < _level_pick.item_count:
 				_level_pick.select(i)
-			var lv: Dictionary = levels[i]
-			if not bool(lv.get("reachable", true)):
-				_show_level_unavailable(lv)
-				return {"ok": false, "reachable": false, "reason": str(lv.get("unreachable_reason", "This level cannot be shown directly."))}
 			if _watch != null and _watch.enabled:
 				_watch.stop_following()
 			view_dist = 0.0
+			_manual_orbit = false
 			await _refresh_view()
-			return {"ok": bool(last_view.get("ok", false)), "reachable": true, "level": lv, "view": last_view}
+			return {"ok": bool(last_view.get("ok", false)), "level": levels[i], "view": last_view}
 	return {"ok": false, "error": "Level '%s' not found." % level_id}
 
-func _show_level_unavailable(lv: Dictionary) -> void:
-	var reason := str(lv.get("unreachable_reason", "")).strip_edges()
-	if reason.is_empty():
-		reason = "This level cannot be opened directly in the 3D view."
+func _show_level_unavailable(level_name: String, reason: String) -> void:
 	_stop_watch_audio()
 	_audio_preview_box.hide()
 	_view_rect.hide()
 	_text_preview_box.show()
-	_text_preview_hdr.text = "Level: %s (cannot be shown)" % str(lv.get("name", ""))
-	BoxIO.show_plain_text(_text_preview_lbl, reason + "\n\nPlay the game or run a test to visit levels that only unlock during play.")
-	_view_hint.text = "%s · %s" % [str(lv.get("name", "")), reason]
+	_text_preview_hdr.text = "Level: %s (cannot be shown)" % level_name
+	BoxIO.show_plain_text(_text_preview_lbl, reason)
+	_view_hint.text = "%s · %s" % [level_name, reason]
 	_set_status(reason, host.AMBER)
 
 func _open_ai_setup() -> void:
@@ -748,6 +744,10 @@ func _refresh_ai_header() -> void:
 			_ai_btn.text = "AI: " + (str(host.ai_model) if not str(host.ai_model).is_empty() else active)
 		else:
 			_ai_btn.text = "AI setup"
+	if _name_items_btn:
+		var provider := str({"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini", "venice": "Venice"}.get(active, "your local model"))
+		_name_items_btn.tooltip_text = "Name items with AI. Parts of the code and a picture go to %s." % provider if not active.is_empty() else "Choose a model in AI setup to name items."
+		_update_controls()
 	if _usage_lbl:
 		var vu := FreeMake.summarize_venice_usage(FreeMake.load_chat(project_dir))
 		var show_venice := active == "venice" or bool(vu.get("has_venice", false))
@@ -805,7 +805,6 @@ func _populate_tree() -> void:
 				var lid := str(lv.get("id", ""))
 				var lv_row := _item_tree.create_item(lv_sec)
 				var lv_lbl := str(lv.get("name", lid))
-				if not bool(lv.get("reachable", true)): lv_lbl += " [play only]"
 				lv_row.set_text(0, lv_lbl)
 				lv_row.set_metadata(0, {"kind": "level", "id": lid})
 				var places: Array = lv.get("places", []) if lv.get("places") is Array else []
@@ -837,7 +836,7 @@ func _populate_tree() -> void:
 				for iid in cmap_items:
 					if placed_here.has(str(iid)): continue
 					var it: Dictionary = cmap_items[iid]
-					if str(it.get("level_id", "")) == lid and str(it.get("category", "")) in ["prop", "character"]:
+					if CleanMap.shown_in(it, lid) and str(it.get("category", "")) in ["prop", "character"]:
 						loose_lv.append(it)
 				loose_lv.sort_custom(func(a, b): return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower())
 				for it in loose_lv:
@@ -1070,6 +1069,7 @@ func _update_controls() -> void:
 	_export_btn.disabled = active or playing
 	if _inspect_play_btn: _inspect_play_btn.disabled = playing
 	if _level_pick: _level_pick.disabled = active
+	if _name_items_btn: _name_items_btn.disabled = active or not _has_clean_map() or not _can_name_items()
 	if _rename_btn: _rename_btn.disabled = active or selected_item.is_empty() or not _has_clean_map() or not _clean_map_data().items.has(selected_item)
 	_play_btn.text = "■ Stop Play" if playing else ("■ Cancel Play" if _play_waiting else "▶ Play")
 
@@ -1097,6 +1097,7 @@ func _watch_drives_view() -> bool:
 	return true
 
 func _render_moved_camera() -> void:
+	_manual_orbit = true
 	if _watch_drives_view():
 		var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
 		_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
@@ -1113,9 +1114,6 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		_view_hint.text = "No Godot project yet. Send a prompt below to build one."
 		return
 	var lv := _selected_level()
-	if not lv.is_empty() and not bool(lv.get("reachable", true)):
-		_show_level_unavailable(lv)
-		return
 	_view_busy = true
 	if reset_cancel:
 		cancel_requested = false
@@ -1146,6 +1144,7 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		"yaw": view_yaw,
 		"pitch": view_pitch,
 		"dist": view_dist,
+		"game_camera": not _manual_orbit,
 		"frames": 8,
 		"max_fps": 30,
 		"timeout_ms": 45000,
@@ -1161,13 +1160,7 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		ropts.hide_ui = true
 	if not pick_targets.is_empty():
 		ropts.pick_targets = pick_targets
-	if _view_gl_fallback:
-		ropts.rendering_method = "gl_compatibility"
 	var res := await Index.render_view(self, ropts)
-	if bool(res.get("timed_out", false)) and not bool(res.get("ok", false)) and not _view_gl_fallback and not cancel_requested:
-		_view_gl_fallback = true
-		ropts.rendering_method = "gl_compatibility"
-		res = await Index.render_view(self, ropts)
 	if not snap_dir.is_empty():
 		Sandbox.remove_tree(snap_dir)
 	_view_busy = false
@@ -1176,10 +1169,11 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		_view_hint.text = "3D view stopped."
 		_set_status("Stopped.", host.AMBER)
 		return
+	res.level_id = str(lv.get("id", ""))
 	last_view = res
 	var lv_err := str(res.get("level_error", "")).strip_edges()
 	if not lv_err.is_empty():
-		_show_level_unavailable({"name": lv_name, "unreachable_reason": lv_err})
+		_show_level_unavailable(lv_name, lv_err)
 		return
 	if res.ok and not res.png_bytes.is_empty():
 		_stop_watch_audio()
@@ -1223,45 +1217,35 @@ func _pick_view_item(click_pos: Vector2) -> void:
 	if local.x < 0 or local.y < 0 or local.x > tex_sz.x or local.y > tex_sz.y: return
 	pick_view_pixel(local)
 
+func _clean_item_for_pick(picked: Dictionary) -> String:
+	var cm_items: Dictionary = _clean_map_data().items
+	var lid := str(last_view.get("level_id", "")); var raw_id := str(picked.get("id", ""))
+	if not _clean_map_data().levels.any(func(lv): return str(lv.id) == lid): lid = ""
+	var fits := func(cid) -> bool:
+		return cm_items.has(cid) and str(cm_items[cid].get("status", "")) == "present" and (lid.is_empty() or CleanMap.shown_in(cm_items[cid], lid))
+	for cid in [raw_id, Index.resolve_view_item(index_data, picked)]:
+		if fits.call(cid): return cid
+	for cid in cm_items:
+		var nodes: Array = cm_items[cid].get("nodes", [])
+		if fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes): return cid
+	var pslug := Index.slugify(str(picked.get("name", raw_id)))
+	for cid in cm_items:
+		if fits.call(cid) and Index.slugify(str(cm_items[cid].get("name", ""))) == pslug: return cid
+	return ""
+
 func pick_view_pixel(local_px: Vector2) -> Dictionary:
 	if last_view.is_empty() or not last_view.get("ok", false):
 		return {}
 	var all_items: Array = last_view.get("items", [])
-	var cm_targets := []
-	for it in all_items:
-		if it is Dictionary and bool(it.get("clean_map_target", false)):
-			cm_targets.append(it)
-	var picked := Index.pick_item(cm_targets, local_px) if not cm_targets.is_empty() else {}
+	var picked := Index.pick_item(all_items.filter(func(it): return it is Dictionary and bool(it.get("clean_map_target", false)) and not bool(it.get("backdrop", false))), local_px)
 	if picked.is_empty():
 		picked = Index.pick_item(all_items, local_px)
 	if picked.is_empty():
 		return {}
-	var pid := ""
-	if _has_clean_map():
-		pid = str(picked.get("id", ""))
-		var cm_items: Dictionary = _clean_map_data().items
-		if not cm_items.has(pid):
-			var resolved := Index.resolve_view_item(index_data, picked)
-			if not resolved.is_empty() and cm_items.has(resolved):
-				pid = resolved
-		if not cm_items.has(pid):
-			var ppath := str(picked.get("path", pid))
-			for cid in cm_items:
-				var nodes: Array = cm_items[cid].get("nodes", [])
-				if ppath in nodes or pid in nodes:
-					pid = str(cid)
-					break
-		if not cm_items.has(pid):
-			var pslug := Index.slugify(str(picked.get("name", pid)))
-			for cid in cm_items:
-				if Index.slugify(str(cm_items[cid].get("name", ""))) == pslug:
-					pid = str(cid)
-					break
-	else:
-		pid = Index.resolve_view_item(index_data, picked)
-		if pid.is_empty():
-			_set_status("%s is not a tracked item yet." % str(picked.get("name", "")), host.AMBER)
-			return {}
+	var pid := _clean_item_for_pick(picked) if _has_clean_map() else Index.resolve_view_item(index_data, picked)
+	if pid.is_empty():
+		_set_status("%s is not a tracked item yet." % str(picked.get("name", "")), host.AMBER)
+		return {}
 	selected_item = pid
 	_populate_tree()
 	_render_details()
@@ -1333,8 +1317,7 @@ func _on_send() -> void:
 	_update_controls()
 	if _watch != null:
 		_watch.begin_build(self, project_dir, overlay)
-	if _clean_map != null and clean_map_naming_override.is_valid():
-		_clean_map.naming_ask_override = clean_map_naming_override
+	var turn_ai := _naming_ai()
 	var sel_ctx := _selected_item_context()
 	var turn_opts := {
 		"selected_item": selected_item,
@@ -1411,8 +1394,9 @@ func _on_send() -> void:
 			index_data.runtime_items = idx.runtime_items
 		idx = {}
 	_refresh_all(idx)
-	if not stopped and res.get("ok", false) and _clean_map != null:
-		_clean_map.request_refresh(false, _last_play_outputs)
+	if _clean_map != null:
+		if not stopped and res.get("ok", false): _request_names(turn_ai, false)
+		else: _clean_map.request_refresh(false)
 	if not stopped and res.get("ok", false) and not res.get("asked_user", false):
 		var watch_handled := _watch != null and _watch.enabled and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
 		if not watch_handled:
@@ -1424,6 +1408,7 @@ func _on_stop() -> void:
 		_watch.cancel_pending()
 	if _clean_map != null:
 		_clean_map.cancel()
+		if not _closing: _clean_map.request_refresh(false)
 	if host and host.get("model"):
 		if not _active_call.is_empty() and host.model.has_method("cancel_call"):
 			host.model.cancel_call(_active_call)
@@ -1489,7 +1474,6 @@ func _discard_confirmed() -> void:
 	if _watch != null: _watch.reset_project()
 	if _clean_map != null:
 		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
-		_clean_map.request_refresh(true, _last_play_outputs)
 	_refresh_all()
 	_on_refresh()
 	_set_status("Discarded unapplied overlay changes.")
