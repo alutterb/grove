@@ -206,7 +206,7 @@ function summarizeBlocks(blocks, incomplete = false, usage = undefined, context_
 // Echoes prior Claude thinking/redacted_thinking/compaction blocks (with signatures)
 // unchanged, reports real token usage + model max_input_tokens, and preserves every
 // finished block if the connection cuts mid-reply.
-export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort) {
+export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort, onTool) {
   const api = await client(signal)
   const info = await api.models.retrieve(model, {}, { signal }).asResponse()
   const modelMeta = await info.json()
@@ -237,10 +237,18 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
       else if (b.type === 'compaction') openBlocks.set(event.index, { ...b, type: 'compaction', content: b.content || '' })
       else if (b.type === 'text') openBlocks.set(event.index, { type: 'text', text: b.text || '' })
       else if (b.type === 'tool_use') {
-        openBlocks.set(event.index, { type: 'tool_use', id: b.id || '', name: b.name || '', _json: '', input: b.input && typeof b.input === 'object' ? b.input : {} })
-        onThinking?.('\nTool · ' + String(b.name || '').replaceAll('_', ' ') + '\n')
+        const initInput = b.input && typeof b.input === 'object' ? b.input : {}
+        openBlocks.set(event.index, { type: 'tool_use', id: b.id || '', name: b.name || '', _json: '', input: initInput })
+        if (onTool) {
+          const ev = { phase: 'start', id: String(b.id || ''), name: String(b.name || '') }
+          if (Object.keys(initInput).length > 0) ev.arguments = initInput
+          onTool(ev)
+        } else {
+          onThinking?.('\nTool · ' + String(b.name || '').replaceAll('_', ' ') + '\n')
+        }
       } else if (b.type === 'server_tool_use') {
-        onThinking?.('\nTool · ' + String(b.name || '').replaceAll('_', ' ') + '\n')
+        if (onTool) onTool({ phase: 'start', id: String(b.id || ''), name: String(b.name || '') })
+        else onThinking?.('\nTool · ' + String(b.name || '').replaceAll('_', ' ') + '\n')
       }
     } else if (event.type === 'content_block_delta') {
       const cur = openBlocks.get(event.index)
@@ -259,7 +267,10 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
         if (cur && cur.type === 'text') cur.text += d.text || ''
         if (d.text) onTextChunk?.(d.text)
       } else if (d.type === 'input_json_delta') {
-        if (cur && cur.type === 'tool_use') cur._json += d.partial_json || ''
+        if (cur && cur.type === 'tool_use') {
+          cur._json += d.partial_json || ''
+          if (d.partial_json) onTool?.({ phase: 'delta', id: String(cur.id || ''), name: String(cur.name || ''), delta: d.partial_json })
+        }
       }
     } else if (event.type === 'content_block_stop') {
       const cur = openBlocks.get(event.index)
@@ -278,6 +289,7 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
         if (cur._json.trim()) {
           try { input = JSON.parse(cur._json) } catch { return }
         }
+        onTool?.({ phase: 'done', id: String(cur.id || ''), name: String(cur.name || ''), arguments: input })
         completedBlocks.push({ type: 'tool_use', id: cur.id, name: cur.name, input })
       }
     }

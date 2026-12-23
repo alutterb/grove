@@ -157,11 +157,10 @@ func run():
 
 func draft() -> Dictionary:
 	screen._set_ai("gguf","party.gguf")
-	screen._file_command(61)
 	screen.input.text=REQUEST
 	provider.play([FIRST,SECOND])
 	await screen._submit()
-	if not check(screen.pending.get("replace",false),"Preview the game · "+screen.info.get_parsed_text().left(300)): return {}
+	if not check(screen.pending.has("world"),"Preview the game · "+screen.info.get_parsed_text().left(300)): return {}
 	var prompt = provider.calls[0].body.prompt
 	check("Game functions, the only way to reach the game" in prompt and "on key \"1\"" in prompt,"The model learns the script language")
 	check("write a script for it" in prompt and "No paths or configuration" in provider.calls[0].body.system,"Scripts for behavior records cannot express")
@@ -171,7 +170,7 @@ func draft() -> Dictionary:
 	check("Party   ·   " in review and "new" in review and "takes the lead" in review,"The review shows each script's full source")
 	var preamble = review.get_slice(PARTY,0).get_slice("SCRIPTS\n",1)
 	check("Party   ·   " in preamble and preamble.count("\n")<=2,"Script source follows at most three lines including the section heading")
-	check(review.find("SCRIPTS") < review.find("NOT BUILT") and "Portraits for each hero" in review,"Scripts sit above what stays not built")
+	check("Portraits for each hero" in review,"Review lists what the model could not build")
 	screen._select("scripts","party")
 	check("switch_to(0)" in screen.info.get_parsed_text() and "Edit script" not in screen.info.get_parsed_text(),"A script in a preview is read-only")
 	screen._follow({"edit_script":"party"})

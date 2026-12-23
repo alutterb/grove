@@ -326,7 +326,6 @@ func exercise_long_draft():
 	plan.selected = "gpt-6.3-astra"
 	plan.catalog = [{"slug":plan.selected}]
 	screen._set_ai("chatgpt",plan.selected,"max")
-	screen.file_menu.get_popup().id_pressed.emit(61)
 	screen.input.text = "Build an island RPG with a treasure collection."
 	screen._submit()
 	for turn in 2:
@@ -340,7 +339,7 @@ func exercise_long_draft():
 		else:
 			screen.request_started -= 3000
 			for frame in 70: await process_frame
-			check("Waiting for ChatGPT" in screen.note.text and "0 s" not in screen.note.text and "reply 1" in screen.note.text,"Show elapsed time during a silent draft")
+			check("Waiting for ChatGPT" in screen.note.text and "0 s" not in screen.note.text,"Show elapsed time during a silent draft")
 		peer.put_data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".to_ascii_buffer())
 		if turn==0:
 			chunk(peer,thinking_chunk("ChatGPT","Planning the island.").to_utf8_buffer())

@@ -561,6 +561,12 @@ test('Venice provider: catalog pricing, no Venice system prompt, streaming reaso
   assert.equal(rows[0].thinking, 'Thinking ')
   assert.equal(rows[1].thinking, 'step 2.')
   assert.equal(rows[2].delta, 'Writing monster.')
+  const toolRows = rows.filter(r => r.tool).map(r => r.tool)
+  assert.equal(toolRows[0].phase, 'start')
+  assert.equal(toolRows[0].name, 'write_file')
+  assert.equal(toolRows.filter(t => t.phase === 'delta').map(t => t.delta).join(''), '{"path":"scenes/m.gd","content":"extends Node3D"}')
+  assert.equal(toolRows.at(-1).phase, 'done')
+  assert.deepEqual(toolRows.at(-1).arguments, { path: 'scenes/m.gd', content: 'extends Node3D' })
   const turn = rows.at(-1).turn
   assert.equal(turn.provider, 'venice')
   assert.equal(turn.raw_items[0].reasoning_content, 'Thinking step 2.')

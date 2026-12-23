@@ -154,13 +154,14 @@ function serve(models, providers = {}) {
     }
     const onTextChunk = data.stream === true ? delta => { if (delta) write({delta}) } : undefined
     const onThinking = data.stream === true ? thinking => { if (thinking) write({thinking}) } : undefined
+    const onTool = data.stream === true ? tool => { if (tool) write({tool}) } : undefined
     try {
       if (action === 'compact') {
         const compacted = await provider.compact(model, turns, tools || [], signal, system, typeof instructions === 'string' ? instructions : '')
         return send(200, { ok: true, ...compacted })
       }
       if (isChat) {
-        const turn = await provider.chat(model, turns, tools || [], signal, system, onTextChunk, onThinking, data.effort)
+        const turn = await provider.chat(model, turns, tools || [], signal, system, onTextChunk, onThinking, data.effort, onTool)
         send(200, {turn})
       } else {
         const raw = provider

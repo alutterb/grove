@@ -473,7 +473,6 @@ func test_whole_game_checkpoints():
 		]},
 		{"ops": []}
 	])
-	screen._file_command(61)
 	screen.input.text = "A small harbor town."
 	await screen._submit()
 	check(transport.calls.size() == 5, "Whole-game build completes with checkpoints and final check")

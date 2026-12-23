@@ -118,12 +118,12 @@ func interruption():
 	var partial='{"ops":['+JSON.stringify(ITEM)+","+JSON.stringify(BAD_SCRIPT)+","+JSON.stringify(TITLE)
 	var cut=Protocol.completion("data: "+JSON.stringify({"type":"response.output_text.delta","delta":partial})+'\n\ndata: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}\n\n')
 	bot.answers=[cut,"not JSON",{},{"ops":[FIX]}]
-	var result=await Draft.prepare("A garden",bot,"")
+	var result=await Draft.extend("A garden",Store.blank(),{},bot,"",{})
 	check(result.plan.ops==[ITEM,TITLE,FIX],"Keep a complete edit after a broken script, even without the final comma")
 	var prompt=bot.prompts[-3]
 	check("max_output_tokens" in prompt and "scripts.run.source" in prompt and '"kept":[' in prompt,"Incomplete response includes the cause, rejected script and kept edits")
 	check("not JSON" in bot.prompts[-2] and "an ops array" in bot.prompts[-1],"Explain each subsequent failure")
-	check(result.game.replies==4 and result.world.items.leaf.name=="Fern","No cap on corrections")
+	check(bot.prompts.size()>=4 and result.world.items.leaf.name=="Fern","No cap on corrections")
 
 func roles():
 	var w = Brief.compile(preload("res://tests/specialists_test.gd").WORLD,Store.blank()).world
@@ -204,8 +204,8 @@ func stops():
 	check(trial.get("world",{}).get("props",{}).get("sign",{}).get("text")=="Fresh" and trial.planning.blocked and "401" in str(trial.repairs) and bot.answers.size()==1,"Keep stopped plans for review without approving untested edits")
 	for code in [401,429]:
 		bot.answers=[{"ops":[ITEM, BAD_SCRIPT]},bot.plan_account.problem(code),{"ops":[FIX]}]
-		var result=await Draft.prepare("A garden",bot,"")
-		check(result.plan.ops==[ITEM] and str(code) in str(result.repairs) and bot.answers.size()==1,"Stop with completed edits on HTTP "+str(code))
+		var result=await Draft.extend("A garden",Store.blank(),{},bot,"",{})
+		check(result.plan.ops==[ITEM] and str(code) in str(result.notes) and bot.answers.size()==1,"Stop with completed edits on HTTP "+str(code))
 	bot.answers=[{"ops":[ITEM,BAD_SCRIPT]},{"ops":[FIX]}]
 	var stop = func(_messages):bot.cancel_request()
 	bot.correction.connect(stop,CONNECT_ONE_SHOT)
@@ -230,8 +230,8 @@ func endings():
 		var plan=await bot.request("@writing Add rain",w,SIGN,"auto","",review)
 		check(plan=={"ops":[]} and "Rain" in str(review.notes) and bot.answers.size()==1,"A specialist can report missing behavior")
 	bot.answers=[{"ops":[]}]
-	var drafted=await Draft.prepare("A garden",bot,"")
-	check(drafted.plan.ops==[] and not bot.answers,"A new game can end without edits")
+	var drafted=await Draft.extend("A garden",Store.blank(),{},bot,"",{})
+	check(drafted.plan.ops==[] and not bot.answers,"A prompt can end without edits")
 	for reply in [{},{"next":"More"},{"ops":null}]:
 		bot.answers=[reply,{"ops":[ITEM]}]
 		result=await Draft.extend("Plant",w,{},bot,"",{})
@@ -366,19 +366,21 @@ func ignored_feedback():
 		{"op":"put","table":"scripts","id":"crash","value":{"name":"Crash","source":"var xs = []\non start:\n\tsay(xs[0])"}}
 	]
 	bot.answers=[{"ops":odd_ops},{"ops":[]}]
-	var built=await Draft.prepare("An odd room",bot,"")
+	var before_prompts = bot.prompts.size()
+	var built=await Draft.extend("An odd room",Store.blank(),{},bot,"",{})
 	check(built.has("world") and built.world.props.shelf.kind=="bookshelf" and built.world.dialogue.hi.choices[0].requires.skills.strength==6 and built.world.scripts.has("crash"),"Save odd edits exactly as written")
 	var asked=bot.prompts[-1]
 	check("bookshelf" in asked and "plain cube" in asked and "strength" in asked and "scripts.crash line 3" in asked,"Report ignored cube, skill and script error to the model · "+asked.left(400))
-	check(built.game.replies==2 and not bot.answers,"Model leaving odd items alone still finishes")
+	check(bot.prompts.size()-before_prompts==2 and not bot.answers,"Model leaving odd items alone still finishes")
 	# Model fixing the reported issues clears them without looping.
 	bot.answers=[{"ops":odd_ops},{"ops":[
 		{"op":"patch","table":"props","id":"shelf","value":{"kind":"box"}},
 		{"op":"patch","table":"dialogue","id":"hi","value":{"choices":[{"label":"Lift","requires":{"skills":{"combat":2}}}]}},
 		{"op":"patch","table":"scripts","id":"crash","value":{"source":"on start:\n\tsay(\"ok\")"}}
 	]}]
-	built=await Draft.prepare("An odd room fixed",bot,"")
-	check(built.has("world") and built.game.replies==2 and not bot.answers and built.world.props.shelf.kind=="box","Model can fix reported items in its follow-up")
+	before_prompts = bot.prompts.size()
+	built=await Draft.extend("An odd room fixed",Store.blank(),{},bot,"",{})
+	check(built.has("world") and bot.prompts.size()-before_prompts==2 and not bot.answers and built.world.props.shelf.kind=="box","Model can fix reported items in its follow-up")
 	bot.answers=[{"ops":[ITEM],"next":"More"},{"ops":[FIX]}]
 	check((await Draft.extend("Plant",w,{},bot,"",{})).continued,"A continued change has no Revise")
 	w.props.sign.texture="plasma"

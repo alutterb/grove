@@ -57,7 +57,7 @@ func dispose() -> void:
 	_runner = Callable()
 	_provider_fn = Callable()
 
-static func make_call(on_delta:=Callable(), on_thinking:=Callable(), on_correction:=Callable(), on_waiting:=Callable(), on_visual:=Callable()) -> Dictionary:
+static func make_call(on_delta:=Callable(), on_thinking:=Callable(), on_correction:=Callable(), on_waiting:=Callable(), on_visual:=Callable(), on_tool:=Callable()) -> Dictionary:
 	return {
 		"cancelled": false,
 		"http_handle": {"cancelled": false, "buffered": null},
@@ -65,7 +65,8 @@ static func make_call(on_delta:=Callable(), on_thinking:=Callable(), on_correcti
 		"on_thinking": on_thinking,
 		"on_correction": on_correction,
 		"on_waiting": on_waiting,
-		"on_visual": on_visual
+		"on_visual": on_visual,
+		"on_tool": on_tool
 	}
 
 # ---- Fast O(k) clash detection ----

@@ -186,7 +186,7 @@ function summarizeSteps(steps, incomplete = false, usage = undefined) {
 // Native multi-turn tool-calling turn over Google's Interactions API.
 // Preserves thought steps (including thought signatures), model_output, and
 // function_call steps verbatim across turns and across dropped streams.
-export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort) {
+export async function chat(model, turns, tools, signal, system, onTextChunk, onThinking, effort, onTool) {
   const config = { thinking_summaries: 'auto' }
   if (effort) config.thinking_level = effort
   const body = {
@@ -243,7 +243,15 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
         openSteps.set(event.index, rec)
         if (typeof s.type === 'string' && s.type.endsWith('_call')) {
           const name = s.name || s.type.slice(0, -5)
-          onThinking?.('\nTool · ' + name.replaceAll('_', ' ') + '\n')
+          if (onTool) {
+            const ev = { phase: 'start', id: String(s.id || `gcall_${event.index}`), name: String(name) }
+            if (rec.arguments && typeof rec.arguments === 'object' && Object.keys(rec.arguments).length > 0) {
+              ev.arguments = rec.arguments
+            }
+            onTool(ev)
+          } else {
+            onThinking?.('\nTool · ' + name.replaceAll('_', ' ') + '\n')
+          }
         }
       } else if (event.event_type === 'step.delta') {
         const cur = openSteps.get(event.index)
@@ -257,7 +265,12 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
           if (cur && cur.type === 'model_output') cur._text += d.text || ''
           if (d.text) onTextChunk?.(d.text)
         } else if (d.type === 'arguments_delta') {
-          if (cur && cur.type === 'function_call') cur._argJson += d.arguments || ''
+          if (cur && cur.type === 'function_call') {
+            cur._argJson += d.arguments || ''
+            if (typeof d.arguments === 'string' && d.arguments) {
+              onTool?.({ phase: 'delta', id: String(cur.id || `gcall_${event.index}`), name: String(cur.name || ''), delta: d.arguments })
+            }
+          }
         }
       } else if (event.event_type === 'step.stop') {
         const cur = openSteps.get(event.index)
@@ -279,6 +292,7 @@ export async function chat(model, turns, tools, signal, system, onTextChunk, onT
           if (_argJson.trim()) {
             try { args = JSON.parse(_argJson) } catch { continue }
           }
+          onTool?.({ phase: 'done', id: String(cur.id || `gcall_${event.index}`), name: String(cur.name || ''), arguments: args })
           completedSteps.push({ ...rest, id: String(cur.id || ''), name: String(cur.name || ''), arguments: args })
         } else {
           completedSteps.push(cur)

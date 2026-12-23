@@ -271,6 +271,12 @@ test('Claude native tool loop preserves thinking signatures, tool_results with i
   }
   const turns = [{role:'user', text:'Make a game.'}]
   const rows1 = await postChat('claude-opus-5-5', turns)
+  const cToolRows = rows1.filter(r => r.tool).map(r => r.tool)
+  assert.equal(cToolRows[0].phase, 'start')
+  assert.equal(cToolRows[0].name, 'view_images')
+  assert.equal(cToolRows.filter(t => t.phase === 'delta').map(t => t.delta).join(''), '{"paths":["a.png"]}')
+  assert.equal(cToolRows.at(-1).phase, 'done')
+  assert.deepEqual(cToolRows.at(-1).arguments, {paths:['a.png']})
   const turn1 = rows1.at(-1).turn
   assert.equal(turn1.provider, 'claude')
   assert.equal(turn1.tool_calls[0].id, 'toolu_1')
@@ -360,6 +366,12 @@ test('Gemini Interactions native tool loop preserves thought signatures, functio
   }
   const turns = [{role:'user', text:'Build.'}]
   const rows1 = await postChat('gemini-helium', turns)
+  const gToolRows = rows1.filter(r => r.tool).map(r => r.tool)
+  assert.equal(gToolRows[0].phase, 'start')
+  assert.equal(gToolRows[0].name, 'view_images')
+  assert.equal(gToolRows.filter(t => t.phase === 'delta').map(t => t.delta).join(''), '{"paths":["p.png"]}')
+  assert.equal(gToolRows.at(-1).phase, 'done')
+  assert.deepEqual(gToolRows.at(-1).arguments, {paths:['p.png']})
   const turn1 = rows1.at(-1).turn
   assert.equal(turn1.provider, 'gemini')
   assert.equal(turn1.raw_items[0].signature, 'gsig_1')
