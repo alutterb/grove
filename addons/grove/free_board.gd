@@ -1188,6 +1188,10 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 			_show_plain_view()
 			if _watch != null: _watch.show_refreshed_view(res, _view_rect.texture)
 		_sync_selected_highlight()
+		var cam: Dictionary = res.meta.get("camera", {}) if res.get("meta") is Dictionary else {}
+		if cam.has("yaw") and cam.has("pitch"):
+			view_yaw = fposmod(view_yaw + float(cam.yaw) - float(ropts.yaw), 360.0)
+			view_pitch = clampf(view_pitch + float(cam.pitch) - float(ropts.pitch), -55.0, 80.0)
 		var perf: Dictionary = res.meta.get("perf", {}) if res.get("meta") is Dictionary else {}
 		var pstr := (" · %.1f FPS · %d tris" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0))]) if not perf.is_empty() else ""
 		var sw := bool(perf.get("software_renderer", false))

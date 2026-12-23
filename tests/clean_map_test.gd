@@ -467,6 +467,19 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 			if str(it.kind) == "composite_prop": out["near" if int(it.parts_n) == 2 else "far"] = str(it.id)
 		out.level = str(JSON.parse_string(prompt.get_slice("\nLevels: ", 1).get_slice("\nPass-1 items:", 0))[0].id)
 		return out
+	var shown_near := {"id": ""}
+	var ra_reuse := await CleanMap.build_clean_map(host, pa, "", {
+		"ask_fn": func(_s, prompt, _i):
+			var ids: Dictionary = shown_ids.call(prompt); shown_near.id = ids.near
+			return {"raw": JSON.stringify({
+				"levels": [{"name": "Courtyard", "method": "load_stage", "arg": 0, "arg_type": "int", "scene": "res://main.tscn"}],
+				"items": [{"id": ids.near, "name": "Lantern Stand", "category": "prop", "level_id": ids.level, "lines": [{"file": "story.gd", "start": 3, "end": 10}]}]
+			})}
+	})
+	var reused: Array = ra_reuse.map.items.values().filter(func(it): return str(it.name) == "Lantern Stand")
+	_check(reused.size() == 1 and str(reused[0].id) == "prop_courtyard_box_structure_m1_0_0" and str(shown_near.id) != "prop_courtyard_box_structure_m1_0_0" and not ra_reuse.map.items.has(shown_near.id), "An item entry that reuses a shown ID updates the rebuilt item instead of adding a second one")
+
+	DirAccess.remove_absolute(CleanMap.map_path(pa))
 	var stand_in := func(_sys: String, prompt: String, imgs: Array) -> Dictionary:
 		captured_packet.prompt = prompt
 		var ids: Dictionary = shown_ids.call(prompt)
@@ -865,10 +878,10 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 
 	# Turning the camera on a level changes the rendered angle; choosing a level resets it.
 	var cam_before: Dictionary = board.last_view.meta.camera
-	board._orbit(90.0, 10.0, 0.0)
+	board._orbit(10.0, 5.0, 0.0)
 	await settle.call()
 	var cam_after: Dictionary = board.last_view.meta.camera
-	_check(absf(angle_difference(deg_to_rad(float(cam_after.yaw)), deg_to_rad(board.view_yaw))) < 0.05 and JSON.stringify(cam_before) != JSON.stringify(cam_after), "Turning the camera on a level re-renders from the new angle")
+	_check(absf(angle_difference(deg_to_rad(float(cam_before.yaw) + 10.0), deg_to_rad(float(cam_after.yaw)))) < 0.01 and absf(float(cam_after.pitch) - clampf(float(cam_before.pitch) + 5.0, -55.0, 80.0)) < 0.3, "A small turn on a level starts from the angle on screen (yaw %s to %s)" % [cam_before.yaw, cam_after.yaw])
 
 	# A picture whose level was replaced by a newer map can still be clicked.
 	board.last_view.level_id = "level_replaced"

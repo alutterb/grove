@@ -836,6 +836,8 @@ static func _translate_doc(doc: Dictionary, moved: Dictionary) -> Dictionary:
 	if out.get("items") is Array:
 		for it in out.items:
 			if not (it is Dictionary): continue
+			var moved_id := str(ids.get(str(it.get("id", "")).strip_edges(), ""))
+			if not moved_id.is_empty(): it.id = moved_id
 			if it.has("level_id"): it.level_id = moved.levels.get(str(it.level_id).strip_edges(), it.level_id)
 			if it.get("replaces") is Array: it.replaces = it.replaces.map(swap)
 	if out.get("merges") is Array:
