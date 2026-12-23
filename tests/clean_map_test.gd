@@ -482,6 +482,26 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	})
 	var reused: Array = ra_reuse.map.items.values().filter(func(it): return str(it.name) == "Lantern Stand")
 	_check(reused.size() == 1 and str(reused[0].id) == "prop_courtyard_box_structure_m1_0_0" and str(shown_near.id) != "prop_courtyard_box_structure_m1_0_0" and not ra_reuse.map.items.has(shown_near.id), "An item entry that reuses a shown ID updates the rebuilt item instead of adding a second one")
+	var spot := func(map: Dictionary, id: String) -> Array:
+		return CleanMap.level_pick_targets(map, str(map.items[id].level_id)).filter(func(t): return str(t.id) == id).map(func(t): return [t.pos, t.aabb_min, t.aabb_max])
+	_check(not reused.is_empty() and spot.call(ra_reuse.map, str(reused[0].id)) == spot.call(ra1.map, near_cluster_id), "An item renamed under its shown ID stays clickable at the same place")
+
+	# The same reuse on a map whose levels are already known, then a plain refresh.
+	var listed: Dictionary = ra_reuse.map.items[str(reused[0].id)]; var stand_id := str(listed.id); var batch_id := ""
+	for id in ra_reuse.map.items:
+		if str(ra_reuse.map.items[id].kind) == "batched_scenery": batch_id = str(id)
+	var again := await CleanMap.build_clean_map(host, pa, "", {"ask_fn": func(_s, _p, _i): return {"raw": JSON.stringify({"items": [
+		{"id": stand_id, "name": "Lantern Stand", "category": "nonsense", "level_id": "level_nowhere", "place": "West Gate", "pos": [50, 0, 50], "nodes": ["Courtyard/DoesNotExist"], "lines": [{"file": "story.gd", "start": 3, "end": 10}, {"file": "story.gd", "start": 500, "end": 510}]},
+		{"id": batch_id, "name": "Cobblestones", "category": "prop", "kind": "stone_floor"}
+	]})}})
+	var refreshed := await CleanMap.build_clean_map(host, pa)
+	for map in [again.map, refreshed.map]:
+		var it: Dictionary = map.items[stand_id]
+		_check(str(it.name) == "Lantern Stand" and str(it.category) == "prop" and str(it.level_id) == str(listed.level_id) and str(it.place_id).ends_with("west_gate"), "A reused ID takes the valid new facts and keeps its level")
+		_check(it.parts.size() == 2 and it.nodes.size() == 2 and spot.call(map, stand_id) == spot.call(ra1.map, near_cluster_id), "A reused ID keeps its nodes, parts, bounds and click target")
+		_check("game.gd" in it.files and "story.gd" in it.files and it.lines.map(func(sp): return [str(sp.file), int(sp.start), int(sp.end)]) == [["story.gd", 3, 10]], "A reused ID keeps its files and gains only the verified lines")
+		_check(str(map.items[batch_id].name) == "Cobblestones" and CleanMap.level_pick_targets(map, str(map.items[batch_id].level_id)).any(func(t): return str(t.id) == batch_id), "Batched scenery named under its own ID stays clickable")
+		_check(map.items.size() == ra_reuse.map.items.size() and not map.items.values().any(func(i): return str(i.status) == "gone"), "Reusing listed IDs adds nothing and marks nothing as gone")
 
 	DirAccess.remove_absolute(CleanMap.map_path(pa))
 	var stand_in := func(_sys: String, prompt: String, imgs: Array) -> Dictionary:

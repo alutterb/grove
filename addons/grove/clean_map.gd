@@ -280,6 +280,10 @@ static func _add_span(item: Dictionary, file_rel: String, start_ln: int, end_ln:
 		if sp is Dictionary and str(sp.get("file", "")) == clean and int(sp.get("start", 0)) == start_ln and int(sp.get("end", 0)) == end_ln: return
 	item.lines.append({"file": clean, "start": start_ln, "end": maxi(start_ln, end_ln)})
 
+static func _add_model_span(item: Dictionary, span: Dictionary) -> void:
+	var n: int = item.lines.size(); _add_span(item, str(span.file), int(span.start), int(span.end))
+	if item.lines.size() > n: item.lines[-1].first = str(span.first)
+
 static func _merge_aabb(item: Dictionary, lo: Variant, hi: Variant) -> void:
 	if not (lo is Array and lo.size() >= 3 and hi is Array and hi.size() >= 3): return
 	if item.aabb_min == null or item.aabb_max == null:
@@ -863,12 +867,15 @@ static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Di
 			if pid.is_empty() or now.has(pid): continue
 			now[pid] = id; it.user_name = str(renames.get(pid, "")); var p: Dictionary = prev_items[pid]
 			if bool(p.get("model_named", false)): _set_model_name(map_data, it, str(p.auto_name), str(p.category), str(p.kind), str(p.get("model_place", "")))
+			for sp in p.lines:
+				var kept := {"files": [str(sp.file)], "lines": [sp.duplicate()], "nodes": []}
+				if sp.has("first") and _still_there(kept, truth, probe_ok): _add_model_span(it, kept.lines[0])
 			break
 	var level_ids: Array = map_data.levels.map(func(lv): return str(lv.id))
 	for pid in prev_items:
 		if not str(prev_items[pid].get("match_keys", [""])[0]).begins_with("model|"): continue
 		var c: Dictionary = prev_items[pid].duplicate(true)
-		if items.has(pid) and not items[pid].match_keys.any(func(mk): return mk in c.get("absorbs", [])): continue
+		if items.has(pid): continue
 		if not _still_there(c, truth, probe_ok): continue
 		c.status = "present"; c.erase("gone_at"); c.place_id = ""
 		if str(c.level_id) not in level_ids: c.level_id = ""
@@ -897,7 +904,8 @@ static func _still_there(item: Dictionary, truth: Dictionary, probe_ok: bool) ->
 static func _set_model_name(map_data: Dictionary, it: Dictionary, nm: String, cat: String = "", kind: String = "", place: String = "") -> void:
 	it.auto_name = nm; it.name = nm; it.unclear = false; it.model_named = true
 	if cat in VALID_CATEGORIES: it.category = cat
-	if not kind.is_empty(): it.kind = kind
+	# The view finds batched scenery by its kind.
+	if not kind.is_empty() and str(it.kind) != "batched_scenery": it.kind = kind
 	if place.length() >= 2 and not is_made_up_name(place) and not str(it.level_id).is_empty(): _apply_verified_place(map_data, it, place)
 
 static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dictionary) -> Dictionary:
@@ -922,41 +930,44 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 		for raw_it in doc.items:
 			if not (raw_it is Dictionary): continue
 			var sname := _sanitize_label(str(raw_it.get("name", "")), 64); var cat := str(raw_it.get("category", "")).strip_edges().to_lower()
-			if sname.length() < 2 or is_made_up_name(sname) or cat not in VALID_CATEGORIES: rejected.append({"name": sname, "reason": "invalid_name_or_category"}); continue
+			var given := str(raw_it.get("id", "%s_%s" % [cat, sname])).strip_edges(); var raw_id := given if items.has(given) else Index.slugify(given)
+			var listed := items.has(raw_id)
+			if sname.length() < 2 or is_made_up_name(sname) or (not listed and cat not in VALID_CATEGORIES): rejected.append({"name": sname, "reason": "invalid_name_or_category"}); continue
 			var lid := str(raw_it.get("level_id", "")).strip_edges()
-			if not lid.is_empty() and not valid_levels.has(lid): rejected.append({"name": sname, "reason": "unknown_level"}); continue
+			if listed and not str(items[raw_id].get("user_name", "")).is_empty(): rejected.append({"id": raw_id, "reason": "user_renamed"}); continue
+			if not listed and not lid.is_empty() and not valid_levels.has(lid): rejected.append({"name": sname, "reason": "unknown_level"}); continue
 			var ok_refs := true; var vfiles := []; var vlines := []; var vnodes := []
 			for sp in raw_it.get("lines", []):
-				if not (sp is Dictionary): ok_refs = false; break
+				if not (sp is Dictionary): ok_refs = false; continue
 				var frel := str(sp.get("file", "")).trim_prefix("res://"); var sl := int(sp.get("start", 0)); var el := int(sp.get("end", sl)); var ml := int(file_lines.get(frel, -1))
-				if ml <= 0 or sl < 1 or el < sl or el > ml: ok_refs = false; break
+				if ml <= 0 or sl < 1 or el < sl or el > ml: ok_refs = false; continue
 				vlines.append({"file": frel, "start": sl, "end": el, "first": truth.text[frel][sl - 1]}); _add_unique(vfiles, frel)
-			if ok_refs:
-				for rf in raw_it.get("files", []):
-					var frel := str(rf).trim_prefix("res://")
-					if not file_lines.has(frel): ok_refs = false; break
-					_add_unique(vfiles, frel)
-			if ok_refs:
+			for rf in raw_it.get("files", []):
+				var frel := str(rf).trim_prefix("res://")
+				if not file_lines.has(frel): ok_refs = false; continue
+				_add_unique(vfiles, frel)
+			if listed:
+				var it: Dictionary = items[raw_id]
+				_set_model_name(map_data, it, sname, cat, _sanitize_label(str(raw_it.get("kind", "")), 32).to_lower().replace(" ", "_"), _sanitize_label(str(raw_it.get("place", "")), 48))
+				for fp in vfiles: _add_unique(it.files, fp)
+				for sp in vlines: _add_model_span(it, sp)
+				accepted.append({"id": raw_id, "name": sname, "action": "update"})
+			else:
 				for rn in raw_it.get("nodes", []):
 					if not valid_nodes.has(str(rn).strip_edges()): ok_refs = false; break
 					_add_unique(vnodes, str(rn).strip_edges())
-			if not ok_refs or (vfiles.is_empty() and vnodes.is_empty()): rejected.append({"name": sname, "reason": "unverified_file_line_or_node"}); continue
-			var raw_id := Index.slugify(str(raw_it.get("id", "%s_%s" % [cat, sname])))
-			if items.has(raw_id) and not str(items[raw_id].get("user_name", "")).is_empty(): rejected.append({"id": raw_id, "reason": "user_renamed"}); continue
-			var nit := _make_item(raw_id, sname, cat, _sanitize_label(str(raw_it.get("kind", cat)), 32).to_lower().replace(" ", "_"))
-			nit.level_id = lid; nit.scene = str(valid_levels[lid].get("scene", "")) if valid_levels.has(lid) else ""
-			nit.files = vfiles; nit.lines = vlines; nit.nodes = vnodes
-			if raw_it.get("pos") is Array and raw_it.pos.size() >= 3:
-				var p: Array = raw_it.pos; nit.pos = [float(p[0]), float(p[1]), float(p[2])]
-				nit.aabb_min = [float(p[0]) - 0.8, float(p[1]), float(p[2]) - 0.8]; nit.aabb_max = [float(p[0]) + 0.8, float(p[1]) + 1.8, float(p[2]) + 0.8]
-			if not lid.is_empty():
-				var pl_s := _sanitize_label(str(raw_it.get("place", "")), 48)
-				_apply_verified_place(map_data, nit, pl_s if (pl_s.length() >= 2 and not is_made_up_name(pl_s)) else "Main Area")
-			nit.match_keys = ["model|" + raw_id]
-			if items.has(raw_id):
-				for mk in items[raw_id].match_keys + items[raw_id].absorbs: _add_unique(nit.absorbs, str(mk))
-				nit.absorbs.erase("model|" + raw_id)
-			items[raw_id] = nit; accepted.append({"id": raw_id, "name": sname, "action": "item"})
+				if not ok_refs or (vfiles.is_empty() and vnodes.is_empty()): rejected.append({"name": sname, "reason": "unverified_file_line_or_node"}); continue
+				var nit := _make_item(raw_id, sname, cat, _sanitize_label(str(raw_it.get("kind", cat)), 32).to_lower().replace(" ", "_"))
+				nit.level_id = lid; nit.scene = str(valid_levels[lid].get("scene", "")) if valid_levels.has(lid) else ""
+				nit.files = vfiles; nit.lines = vlines; nit.nodes = vnodes
+				if raw_it.get("pos") is Array and raw_it.pos.size() >= 3:
+					var p: Array = raw_it.pos; nit.pos = [float(p[0]), float(p[1]), float(p[2])]
+					nit.aabb_min = [float(p[0]) - 0.8, float(p[1]), float(p[2]) - 0.8]; nit.aabb_max = [float(p[0]) + 0.8, float(p[1]) + 1.8, float(p[2]) + 0.8]
+				if not lid.is_empty():
+					var pl_s := _sanitize_label(str(raw_it.get("place", "")), 48)
+					_apply_verified_place(map_data, nit, pl_s if (pl_s.length() >= 2 and not is_made_up_name(pl_s)) else "Main Area")
+				nit.match_keys = ["model|" + raw_id]
+				items[raw_id] = nit; accepted.append({"id": raw_id, "name": sname, "action": "item"})
 			if raw_it.get("replaces") is Array:
 				for rep_id in raw_it.replaces:
 					var rid := str(rep_id).strip_edges()
