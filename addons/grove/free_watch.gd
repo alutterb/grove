@@ -487,9 +487,6 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 				var is_ui_img := ("interface/" in s.to_lower() or "ui/" in s.to_lower() or "portrait" in s.to_lower())
 				if can_load_world and has_good_world and not is_ui_img and viewed_imgs.is_empty():
 					spatial_ch.append(s)
-			elif ext == "doll":
-				if can_load_world:
-					spatial_ch.append(s)
 
 		# Sound / music generated or updated
 		if not audio_ch.is_empty() and spatial_ch.is_empty():
