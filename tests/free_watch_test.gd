@@ -14,6 +14,7 @@ const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
 const FreeWatch = preload("res://addons/grove/free_watch.gd")
 const Studio = preload("res://addons/grove/studio.gd")
+const Needs = preload("res://tests/sandbox_needs.gd")
 
 var checks := 0
 var failures := 0
@@ -35,8 +36,9 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(tmp)
 
 	test_unit_classification_and_safety(tmp)
-	await test_model_traffic_same_with_watch_off(tmp)
-	await test_end_to_end_watch_board(host, tmp)
+	if not Needs.skip("free_watch_test sandbox tests"):
+		await test_model_traffic_same_with_watch_off(tmp)
+		await test_end_to_end_watch_board(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -235,7 +237,6 @@ func _close_board(studio) -> void:
 	await process_frame
 
 func test_model_traffic_same_with_watch_off(tmp: String) -> void:
-	if not Sandbox.available().ok: return
 	var sent := {}
 	for watch_on in [true, false]:
 		var studio = await _open_board(tmp.path_join("traffic_%s/same_proj" % ("a" if watch_on else "b")))
@@ -447,11 +448,6 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	_check(fb.selected_item.is_empty(), "Clicking a picture selects nothing in the world (got %s)" % fb.selected_item)
 
 func test_end_to_end_watch_board(host: Node, tmp: String) -> void:
-	var av := Sandbox.available()
-	if not av.ok:
-		print("SKIP end-to-end watch test (no bwrap): ", av.error)
-		return
-
 	var proj := tmp.path_join("e2e_watch_proj")
 	var studio = await _open_board(proj)
 	var fb = studio.free_board

@@ -26,7 +26,7 @@ Both commands copy `world/game.json`, active pages in `world/game.json.parts` (i
 
 `--game-only` tests your saved game checks. Omitting `--game-only` runs the full offline Grove engine test suite after your game checks pass, using Godot 4.8, Python 3, and Node.js (set `GODOT` if `godot` is not on your PATH; full speech synthesis tests also need FFmpeg with Flite). [Live model tests](TESTING.md) run as a separate command.
 
-The free-made game groups, except [`free_watch_test`](TESTING.md#core-ui-streaming-and-ai-tests), print `SKIPPED` with what is missing and exit 0, so `tools/verify.py` reports them as passed, on a machine without their [sandbox tools or graphics device](TESTING.md#core-ui-streaming-and-ai-tests), such as a GitHub-hosted runner.
+The free-made game groups print `SKIPPED` with what is missing and exit 0, so `tools/verify.py` reports them as passed, on a machine without their [sandbox tools or graphics device](TESTING.md#core-ui-streaming-and-ai-tests), such as a GitHub-hosted runner.
 
 ## Inspect the report
 
