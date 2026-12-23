@@ -4,6 +4,7 @@ extends SceneTree
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
+const Needs = preload("res://tests/sandbox_needs.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
@@ -38,6 +39,9 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	if Needs.skip("free_make_workflow_test"):
+		quit(0)
+		return
 	var host := Node.new()
 	root.add_child(host)
 	var tmp := OS.get_temp_dir().path_join("grove-fm-wf-test-%d" % OS.get_process_id())

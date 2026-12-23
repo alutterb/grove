@@ -5,6 +5,7 @@ extends SceneTree
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
+const Needs = preload("res://tests/sandbox_needs.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
@@ -17,6 +18,8 @@ const ModelHTTP = preload("res://addons/grove/model_http.gd")
 
 var checks := 0
 var failures := 0
+# The live pypi.org checks are opt-in, so the default run stays offline.
+var online := OS.get_environment("GROVE_TEST_ONLINE") == "1"
 
 class MockModel:
 	extends "res://addons/grove/model.gd"
@@ -61,6 +64,9 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	if Needs.skip("free_make_test", true):
+		quit(0)
+		return
 	var host := Node.new()
 	root.add_child(host)
 	var tmp := OS.get_temp_dir().path_join("grove-fm-test-%d" % OS.get_process_id())
@@ -858,16 +864,17 @@ ls.bind(('127.0.0.1', 0)); ls.listen(1)
 own_lo = can_tcp('127.0.0.1', ls.getsockname()[1])
 ls.close()
 dns_ok, https_status = '', 0
-try:
-    dns_ok = socket.gethostbyname('pypi.org')
-except Exception:
-    pass
-try:
-    req = urllib.request.Request('https://pypi.org/simple/six/', headers={'User-Agent': 'GroveTest/1.0'})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        https_status = r.status
-except Exception:
-    pass
+if sys.argv[6] == 'try_pypi':
+    try:
+        dns_ok = socket.gethostbyname('pypi.org')
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request('https://pypi.org/simple/six/', headers={'User-Agent': 'GroveTest/1.0'})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            https_status = r.status
+    except Exception:
+        pass
 p1_env = open('/proc/1/environ', 'rb').read().decode('utf-8', 'replace')
 print(json.dumps({
     'addrs': addrs,
@@ -895,7 +902,7 @@ print(json.dumps({
 """
 		# Position 1: Internet ON (pasta + nft)
 		var on_res := await Sandbox.run_command(host, {
-			"argv": [Sandbox.PYTHON, "-c", probe_py, str(int(linfo.p4)), str(int(linfo.p6)), str(linfo.lan_ip), str(int(linfo.p_lan)), str(linfo.abs_name)],
+			"argv": [Sandbox.PYTHON, "-c", probe_py, str(int(linfo.p4)), str(int(linfo.p6)), str(linfo.lan_ip), str(int(linfo.p_lan)), str(linfo.abs_name), "try_pypi" if online else "no_pypi"],
 			"work_dir": work, "internet": true, "use_cgroup": false, "timeout_ms": 25000
 		})
 		_check(on_res.ok and on_res.get("internet_active", false), "pasta + nft sandbox probe ran cleanly with internet_active=true")
@@ -912,11 +919,14 @@ print(json.dumps({
 			_check(not d_on.can_flush_nft, "sandboxed code cannot flush or modify nft firewall after bwrap drops caps")
 			_check(d_on.own_lo, "sandbox retains its own isolated loopback inside the box")
 			_check(bool(d_on.get("p1_clean", false)), "015+017.msg: pasta + bwrap /proc/1/environ has no host env vars, HOME, USER, PWD, or SHLVL")
-			_check(not str(d_on.dns_pypi).is_empty() and int(d_on.https_pypi) == 200, "public internet works inside pasta + nft box (DNS + HTTPS pypi.org = 200)")
+			if online:
+				_check(not str(d_on.dns_pypi).is_empty() and int(d_on.https_pypi) == 200, "public internet works inside pasta + nft box (DNS + HTTPS pypi.org = 200)")
+			else:
+				print("skipped: live DNS + HTTPS check in the sandbox (set GROVE_TEST_ONLINE=1)")
 
 		# Position 2: Internet OFF (--unshare-all, zero network)
 		var off_res := await Sandbox.run_command(host, {
-			"argv": [Sandbox.PYTHON, "-c", probe_py, str(int(linfo.p4)), str(int(linfo.p6)), str(linfo.lan_ip), str(int(linfo.p_lan)), str(linfo.abs_name)],
+			"argv": [Sandbox.PYTHON, "-c", probe_py, str(int(linfo.p4)), str(int(linfo.p6)), str(linfo.lan_ip), str(int(linfo.p_lan)), str(linfo.abs_name), "try_pypi"],
 			"work_dir": work, "internet": false, "use_cgroup": false, "timeout_ms": 15000
 		})
 		_check(off_res.ok and not off_res.get("internet_active", true), "offline sandbox probe ran with internet_active=false")
@@ -1069,7 +1079,7 @@ func _process(_dt: float) -> void:
 	peer.disconnect_from_host()
 	var pub_status := 0
 	var hc := HTTPClient.new()
-	if hc.connect_to_host("pypi.org", 443, TLSOptions.client()) == OK:
+	if FileAccess.file_exists("res://try_pypi.txt") and hc.connect_to_host("pypi.org", 443, TLSOptions.client()) == OK:
 		var req_sent := false
 		var dl2 := Time.get_ticks_msec() + 3500
 		while Time.get_ticks_msec() < dl2:
@@ -1091,6 +1101,8 @@ func _process(_dt: float) -> void:
 """)
 
 	for mode in [{"name": "on", "net": true}, {"name": "off", "net": false}]:
+		if online or not bool(mode.net):
+			BoxIO.write_regular_text(pgame, "try_pypi.txt", "1")
 		var sdir := tmp.path_join("play_sec_save_" + str(mode.name))
 		var lpath := tmp.path_join("play_sec_logs/play_%s.log" % str(mode.name))
 		var ph := Sandbox.start_play({
@@ -1126,7 +1138,9 @@ func _process(_dt: float) -> void:
 				var d: Dictionary = pr.data
 				_check(str(d.get("clip", "")) == "" and str(d.get("prim", "")) == "", "Play (%s): Godot DisplayServer.clipboard_get/primary cannot read host clipboard" % str(mode.name))
 				_check(not bool(d.get("lan_open", true)), "Play (%s): LAN 192.168.1.1 is blocked" % str(mode.name))
-				if bool(mode.net):
+				if bool(mode.net) and not online:
+					print("skipped: live HTTPS check in Play (set GROVE_TEST_ONLINE=1)")
+				elif bool(mode.net):
 					_check(int(d.get("pub_status", 0)) == 200, "Play (ON): public HTTPS pypi.org works (HTTP 200)")
 				else:
 					_check(int(d.get("pub_status", 0)) == 0, "Play (OFF): public HTTPS blocked completely")
