@@ -279,60 +279,9 @@ func _node_anims(node: Node) -> Array:
 				if s != "RESET" and s not in out: out.append(s)
 	return out
 
-func _append_dict_markers(node: Node, out: Array, seen_ids: Dictionary) -> void:
-	if node == null or node.get_script() == null:
-		return
-	for prop in node.get_property_list():
-		if (int(prop.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
-			continue
-		var pname := str(prop.get("name", ""))
-		if pname.is_empty() or pname.begins_with("_"):
-			continue
-		var val = node.get(pname)
-		if not (val is Dictionary):
-			continue
-		var count := 0
-		for raw_k in val:
-			count += 1
-			if count > 100: break
-			var entry = val[raw_k]
-			if not (entry is Dictionary): continue
-			var fpos = null
-			var flbl := ""
-			for ek in entry:
-				var ev = entry[ek]
-				if fpos == null and ev is Vector3: fpos = ev
-				elif flbl.is_empty() and ev is String:
-					var s := str(ev).strip_edges()
-					if not s.is_empty() and s.length() <= 96 and not s.begins_with("res://"):
-						flbl = s
-			if fpos is Vector3 and not flbl.is_empty():
-				var key_s := str(raw_k).strip_edges()
-				var iid := "marker_" + _slug(key_s if not key_s.is_empty() else flbl)
-				if seen_ids.has(iid): continue
-				seen_ids[iid] = true
-				var lo: Vector3 = fpos - Vector3(0.85, 0.0, 0.85)
-				var hi: Vector3 = fpos + Vector3(0.85, 1.9, 0.85)
-				out.append({
-					"id": iid,
-					"marker_key": key_s,
-					"explicit_id": false,
-					"name": flbl,
-					"type": "Marker",
-					"scene": "",
-					"script": str(node.get_script().resource_path) if node.get_script() else "",
-					"creator": "",
-					"pos": [snappedf(fpos.x, 0.001), snappedf(fpos.y, 0.001), snappedf(fpos.z, 0.001)],
-					"animations": [],
-					"has_bounds": true,
-					"aabb_min": [snappedf(lo.x, 0.001), snappedf(lo.y, 0.001), snappedf(lo.z, 0.001)],
-					"aabb_max": [snappedf(hi.x, 0.001), snappedf(hi.y, 0.001), snappedf(hi.z, 0.001)]
-				})
-
 func _collect_items(scene_root: Node) -> Array:
 	var out := []
 	if scene_root == null: return out
-	var seen_ids := {}
 	var stack := [scene_root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -356,7 +305,6 @@ func _collect_items(scene_root: Node) -> Array:
 				var iid := gid if not gid.is_empty() else str(cur.name)
 				var is_level_holder := par == scene_root and not has_skel and not is_inst and gid.is_empty() and cur.get_child_count() >= 4 and not (cur is MeshInstance3D) and not (cur is CharacterBody3D) and not (cur is RigidBody3D)
 				if not is_level_holder:
-					seen_ids[iid] = true
 					var item := {
 						"id": iid,
 						"explicit_id": not gid.is_empty(),
@@ -383,7 +331,7 @@ func _collect_items(scene_root: Node) -> Array:
 					continue
 		for child in cur.get_children():
 			stack.append(child)
-	# Append CleanMap pick targets first (with exact CleanMap stable IDs!) and runtime dict markers.
+	# Append CleanMap pick targets first (with exact CleanMap stable IDs).
 	for pt in _pick_targets:
 		if not pt is Dictionary: continue
 		var pid := str(pt.get("id", "")).strip_edges()
@@ -401,7 +349,6 @@ func _collect_items(scene_root: Node) -> Array:
 				hi_arr = [float(pos_arr[0]) + hx, float(pos_arr[1]) + hy * 2.0, float(pos_arr[2]) + hz]
 			else:
 				continue
-		seen_ids[pid] = true
 		out.push_front({
 			"id": pid,
 			"explicit_id": true,
@@ -417,10 +364,6 @@ func _collect_items(scene_root: Node) -> Array:
 			"aabb_min": lo_arr,
 			"aabb_max": hi_arr
 		})
-	_append_dict_markers(scene_root, out, seen_ids)
-	for ch in scene_root.get_children():
-		if ch is Node3D:
-			_append_dict_markers(ch, out, seen_ids)
 	# Standalone item scene (e.g. Hana.scn inspected directly): expose root itself if it has an ID or no instanced children.
 	if scene_root is Node3D:
 		var rgid := _node_gid(scene_root)

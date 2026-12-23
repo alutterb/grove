@@ -651,13 +651,65 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	var sw_u: Dictionary = await board.select_level_by_id("level_secret_cellar")
 	_check(not sw_u.ok and not bool(sw_u.get("reachable", true)) and board._text_preview_box.visible, "Unreachable Play-only level displays plain notice without faking a render")
 
-	# Non-blocking on_step returns immediately (< 50 ms) and coalesces bursts
+	# Non-blocking on_step returns immediately (< 50 ms), skips Pass 2 while busy=true,
+	# and upgrades to Pass 2 once busy=false without re-snapshotting on main thread.
 	var ov := FreeMake.open_overlay(proj, "async_ov")
 	BoxIO.write_regular_text(ov.upper, "story.gd", FileAccess.get_file_as_string(dirs.game.path_join("story.gd")) + "\n# touch\n")
+	var p2_calls := {"n": 0}
+	board._clean_map.naming_ask_override = func(_sys: String, _prompt: String, _imgs: Array) -> Dictionary:
+		p2_calls.n += 1
+		return {"raw": JSON.stringify({
+			"levels": [
+				{"name": "Courtyard", "method": "load_stage", "arg": 0, "arg_type": "int", "scene": "res://main.tscn"},
+				{"name": "Vault", "method": "load_stage", "arg": 1, "arg_type": "int", "scene": "res://main.tscn"}
+			]
+		})}
+	board.busy = true
 	var t0 := Time.get_ticks_msec()
 	board._clean_map.on_step({"project_dir": proj, "overlay": ov, "step": 1})
 	var step_ms := Time.get_ticks_msec() - t0
 	_check(step_ms < 250, "on_step returns immediately without blocking build (took %d ms)" % step_ms)
+	var d_busy := Time.get_ticks_msec() + 20000
+	while board._clean_map.is_busy() and Time.get_ticks_msec() < d_busy:
+		await process_frame
+	_check(p2_calls.n == 0 and str(board._clean_map.current_map.get("model_status", "")) == "deferred_while_busy", "Mid-build on_step while busy=true skips Pass 2 (calls=%d, status=%s)" % [p2_calls.n, str(board._clean_map.current_map.get("model_status", ""))])
+	board.busy = false
+	board._clean_map.request_refresh(false)
+	var d_idle := Time.get_ticks_msec() + 20000
+	while board._clean_map.is_busy() and Time.get_ticks_msec() < d_idle:
+		await process_frame
+	_check(p2_calls.n == 1 and str(board._clean_map.current_map.get("model_status", "")) == "refined", "Post-build refresh upgrades deferred Pass 1 map with Pass 2 (calls=%d, status=%s)" % [p2_calls.n, str(board._clean_map.current_map.get("model_status", ""))])
+
+	# Passing pre-built snap_dir to build_clean_map reuses it without re-snapshotting; silent call_ctx passed to model.ask_free
+	var snap_test := tmp.path_join("pre_snap")
+	var sr := FreeWatch.make_readonly_snapshot(dirs.game, "", dirs.godot_cache, snap_test, false)
+	_check(sr.ok, "Pre-built snapshot created")
+	_write_text(snap_test.path_join("sentinel_reuse.txt"), "kept")
+	var spy_script := GDScript.new()
+	spy_script.source_code = """extends Node
+var captured_ctx := {}
+func ask_free(_sys: String, _q: String, _imgs: Array = [], _m: String = "", _cfg: Dictionary = {}, call_ctx: Dictionary = {}) -> Dictionary:
+	captured_ctx = call_ctx.duplicate(true)
+	return {"raw": "{}"}
+"""
+	spy_script.reload()
+	var spy_model := Node.new(); spy_model.set_script(spy_script)
+	var fake_mhost := Node.new(); fake_mhost.set_script(GDScript.new())
+	var fh_script := GDScript.new()
+	fh_script.source_code = "extends Node\nvar model: Node\n"
+	fh_script.reload()
+	fake_mhost.set_script(fh_script); fake_mhost.set("model", spy_model)
+	root.add_child(fake_mhost); fake_mhost.add_child(spy_model)
+	var r_snap := await CleanMap.build_clean_map(host, proj, "", {
+		"snap_dir": snap_test, "skip_sandbox_probe": true, "no_save": true,
+		"model_host": fake_mhost, "provider": "chatgpt", "current_model": "gpt-5.4"
+	})
+	_check(r_snap.ok and FileAccess.file_exists(snap_test.path_join("sentinel_reuse.txt")), "build_clean_map reuses caller-supplied snap_dir without re-snapshotting")
+	var got_ctx: Dictionary = spy_model.get("captured_ctx")
+	_check(not got_ctx.is_empty() and bool(got_ctx.get("silent", false)), "build_clean_map passes silent non-empty call_ctx to model.ask_free")
+	fake_mhost.queue_free()
+	Sandbox.remove_tree(snap_test)
+
 	board._clean_map.cancel()
 	FreeMake.discard_overlay(ov)
 

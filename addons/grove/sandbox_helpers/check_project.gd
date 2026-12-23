@@ -359,7 +359,7 @@ func _process(_dt: float) -> bool:
 				if act.get("need_retry", false):
 					return false
 				if not act.get("ok", false):
-					_rich_levels.append({"id": str(spec.get("id", "level_%d" % _level_idx)), "name": str(spec.get("name", "")), "ok": false, "error": str(act.get("error", "")), "nodes": [], "markers": [], "bindings": [], "rects": []})
+					_rich_levels.append({"id": str(spec.get("id", "level_%d" % _level_idx)), "name": str(spec.get("name", "")), "ok": false, "error": str(act.get("error", "")), "nodes": []})
 					_level_idx += 1
 					continue
 				_level_wait = 1

@@ -75,9 +75,9 @@ static func save_map(project_dir: String, data: Dictionary) -> Dictionary:
 static func is_made_up_name(raw: String) -> bool:
 	var low := raw.strip_edges().to_lower()
 	if low.is_empty() or low in ["unknown", "unnamed", "n/a", "null", "none", "item", "object", "prop", "mesh", "node"]: return true
-	if RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+!?(?:[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$").search(low) != null: return true
+	if RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+(?:[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$").search(low) != null: return true
 	if RegEx.create_from_string("^(node|node2d|node3d|meshinstance3d|multimeshinstance3d|staticbody3d|characterbody3d|rigidbody3d|area3d|collisionshape3d|csgbox3d|csgsphere3d|csgcylinder3d|mesh|box|cube|sphere|cylinder|prop|item|obj|object|part|group|cluster)[_\\- ]*[0-9]*$").search(low) != null: return true
-	return RegEx.create_from_string("^[a-z]+_!?[0-9a-f]{6}$").search(low) != null
+	return RegEx.create_from_string("^[a-z]+_[0-9a-f]{6}$").search(low) != null
 
 static func _is_primitive_name(raw: String) -> bool:
 	if is_made_up_name(raw): return true
@@ -89,11 +89,6 @@ static func _is_primitive_name(raw: String) -> bool:
 static func humanize_name(raw: String) -> String:
 	var s := raw.strip_edges()
 	if s.is_empty(): return ""
-	var spaced_re := RegEx.create_from_string("\\b(?:[A-Z] ){2,}[A-Z]\\b")
-	var sm := spaced_re.search(s)
-	while sm != null:
-		s = s.substr(0, sm.get_start()) + sm.get_string(0).replace(" ", "") + s.substr(sm.get_end())
-		sm = spaced_re.search(s)
 	s = RegEx.create_from_string("([a-z0-9])([A-Z])").sub(s, "$1 $2", true)
 	s = RegEx.create_from_string("([A-Za-z])([0-9]+)\\b").sub(s, "$1 $2", true)
 	var parts := s.replace("_", " ").replace("-", " ").split(" ", false)
@@ -405,8 +400,8 @@ static func _assign_places(level: Dictionary, level_items: Array, snap_nodes: Ar
 		if str(nd.get("type", "")) == "Label3D":
 			var txt := str(nd.get("label_text", "")).strip_edges()
 			if txt.length() < 3 or txt.length() > 48: continue
-			var clean := humanize_name(txt.get_slice("/", 0).strip_edges())
-			if clean.is_empty() or clean.to_lower() in ["live", "current", "rec", "fps"]: continue
+			var clean := humanize_name(txt)
+			if clean.is_empty(): continue
 			var pid := "place_%s_%s" % [lslug, Index.slugify(clean)]
 			if not places.has(pid): places[pid] = {"id": pid, "name": clean, "center": nd.get("pos"), "source": "sign"}; anchors.append({"id": pid, "name": clean, "pos": nd.get("pos")})
 	var parent_counts := {}
@@ -580,7 +575,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				if grp.size() > 1: pit.parts.append({"name": str(nd.name), "type": str(nd.type), "pos": nd.get("pos")})
 				elif nd.get("parts") is Array and not nd.parts.is_empty(): pit.parts = nd.parts.duplicate()
 			if not gid.is_empty() and declared_rel.get(gid) is Dictionary and declared_rel[gid].get("relations") is Dictionary: pit.relations = declared_rel[gid].relations.duplicate(true)
-			pit.unclear = is_made_up_name(disp) or disp.to_lower() in ["float", "thing", "prop", "obj", "block", "shape", "piece"]
+			pit.unclear = is_made_up_name(disp) or disp.to_lower() in ["thing", "prop", "obj", "block", "shape", "piece"]
 			pit.match_keys = [("gid|" + gid) if not gid.is_empty() else ("prop|%s|%s" % [lid, Index.slugify(disp)]), "node|%s|%s" % [lid, str(first.path)]]
 			add_item.call(pit); level_items.append(pit); anchors.append({"name": disp, "pos": pit.pos})
 		for cl in _group_loose_shapes(loose_shapes, anchors, lid, lscene): add_item.call(cl); level_items.append(cl)
@@ -762,7 +757,7 @@ static func extract_candidate_code_levels(doc: Dictionary, main_scene: String, f
 		var nm := _sanitize_label(str(ent.get("name", "")), 48); var meth := str(ent.get("method", "")).strip_edges()
 		var at := str(ent.get("arg_type", "int")).strip_edges().to_lower(); var sc := str(ent.get("scene", main_scene)).strip_edges()
 		if sc.is_empty(): sc = main_scene
-		if nm.length() < 2 or is_made_up_name(nm) or id_re.search(meth) == null or at not in ["int", "string", "float", "bool", "none"] or not file_lines.has(sc.trim_prefix("res://")): continue
+		if nm.length() < 2 or is_made_up_name(nm) or id_re.search(meth) == null or at not in ["int", "string", "none"] or not file_lines.has(sc.trim_prefix("res://")): continue
 		out.append({"id": "level_" + Index.slugify(nm), "name": nm, "index": out.size(), "source": "method", "scene": sc, "loader": {"method": meth, "arg": ent.get("arg", 0), "arg_type": at}, "reachable": true, "unreachable_reason": "", "visited_in_play": false, "places": []})
 	return out
 
@@ -922,9 +917,12 @@ static func build_clean_map(host: Node, project_dir: String, upper_dir: String =
 	for plv in prev_map.get("levels", []):
 		if plv is Dictionary and str(plv.get("source", "")) == "method" and bool(plv.get("reachable", false)): prev_code_levels.append(plv)
 	var snap_dir := str(opts.get("snap_dir", "")); var own_snap := snap_dir.is_empty()
-	if own_snap: snap_dir = OS.get_temp_dir().path_join("grove-cmap-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
-	var sr := FreeWatch.make_readonly_snapshot(dirs.game, upper_dir, dirs.godot_cache, snap_dir, false)
-	if not sr.ok: return {"ok": false, "error": str(sr.get("error", "Snapshot failed.")), "map": prev_map}
+	if own_snap:
+		snap_dir = OS.get_temp_dir().path_join("grove-cmap-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
+		var sr := FreeWatch.make_readonly_snapshot(dirs.game, upper_dir, dirs.godot_cache, snap_dir, false)
+		if not sr.ok: return {"ok": false, "error": str(sr.get("error", "Snapshot failed.")), "map": prev_map}
+	elif not DirAccess.dir_exists_absolute(snap_dir):
+		return {"ok": false, "error": "Snapshot directory missing.", "map": prev_map}
 	var has_scn := false
 	for k in mtimes:
 		if str(k).ends_with(".scn"): has_scn = true; break
@@ -941,12 +939,14 @@ static func build_clean_map(host: Node, project_dir: String, upper_dir: String =
 	fresh.probe_ms = int(probe.get("ms", 0)); fresh.source_fingerprint = fp
 
 	var pass2_res := {"ok": true, "called": false}; var ask_fn: Callable = opts.get("ask_fn", Callable()); var model_label := str(opts.get("model_label", "stand-in"))
-	if not bool(opts.get("skip_pass2", false)):
+	var skip_p2_fn: Callable = opts.get("should_skip_pass2", Callable())
+	var skip_p2 := bool(opts.get("skip_pass2", false)) or (skip_p2_fn.is_valid() and bool(skip_p2_fn.call()))
+	if not skip_p2:
 		if not ask_fn.is_valid():
 			var pick := pick_cheap_model(str(opts.get("provider", "")), str(opts.get("current_model", ""))); var mhost = opts.get("model_host", host)
 			if pick.ok and mhost != null and mhost.get("model") != null:
 				model_label = "%s:%s" % [str(pick.provider), str(pick.model)]; var cm := str(pick.model)
-				ask_fn = func(sys: String, prompt: String, imgs: Array) -> Dictionary: return await mhost.model.ask_free(sys, prompt, imgs, cm)
+				ask_fn = func(sys: String, prompt: String, imgs: Array) -> Dictionary: return await mhost.model.ask_free(sys, prompt, imgs, cm, {}, {"silent": true})
 		if ask_fn.is_valid():
 			var p2_t0 := Time.get_ticks_msec(); var truth := _collect_snapshot_truth(snap_dir, fresh, probe.get("levels", {}))
 			var pkt := build_model_packet(fresh, truth); var imgs := []
@@ -979,7 +979,7 @@ static func build_clean_map(host: Node, project_dir: String, upper_dir: String =
 					fresh.model_used = model_label; fresh.model_status = "refined"
 					pass2_res = {"ok": true, "called": true, "model": model_label, "accepted": applied.accepted, "rejected": applied.rejected, "merged": applied.merged}
 		else: fresh.model_status = "offline_fallback"
-	else: fresh.model_status = "offline_fallback"
+	else: fresh.model_status = str(opts.get("skip_pass2_status", "deferred_while_busy" if (skip_p2_fn.is_valid() and bool(skip_p2_fn.call())) else "offline_fallback"))
 	if own_snap: Sandbox.remove_tree(snap_dir)
 	var reconciled := reconcile(prev_map, fresh); reconciled.build_ms = Time.get_ticks_msec() - t0
 	if not bool(opts.get("no_save", false)): save_map(project_dir, reconciled)
@@ -993,7 +993,7 @@ func attach(host_node: Node, project_dir: String, overlay: Dictionary = {}, play
 	_baseline_mtimes = FreeWatch.scan_workspace_mtimes(dirs.game, upper)
 	var loaded := load_map(project_dir); current_map = loaded.map if loaded.ok else {}
 	var fp := _compute_fingerprint(_baseline_mtimes, _play_outputs.get("visited_levels", []))
-	if not FreeWatch.has_project_main_scene(dirs.game, upper).is_empty() and (current_map.is_empty() or str(current_map.get("source_fingerprint", "")) != fp):
+	if not FreeWatch.has_project_main_scene(dirs.game, upper).is_empty() and (current_map.is_empty() or str(current_map.get("source_fingerprint", "")) != fp or (not bool(_host.get("busy")) and str(current_map.get("model_status", "")) == "deferred_while_busy")):
 		request_refresh(false)
 	return current_map
 
@@ -1041,7 +1041,9 @@ func _run_one_refresh(force: bool) -> void:
 	var dirs := FreeMake.layout(_project_dir); var upper := str(_overlay.get("upper", ""))
 	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty(): return
 	var fp := _compute_fingerprint(FreeWatch.scan_workspace_mtimes(dirs.game, upper), _play_outputs.get("visited_levels", []))
-	if not force and not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp: stats.skipped = int(stats.skipped) + 1; return
+	var host_busy := bool(_host.get("busy"))
+	var needs_pass2_upgrade := (not host_busy) and str(current_map.get("model_status", "")) == "deferred_while_busy"
+	if not force and not needs_pass2_upgrade and not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp: stats.skipped = int(stats.skipped) + 1; return
 	if _work_root.is_empty():
 		_work_root = OS.get_temp_dir().path_join("grove-cmap-bg-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
 		DirAccess.make_dir_recursive_absolute(_work_root)
@@ -1053,7 +1055,10 @@ func _run_one_refresh(force: bool) -> void:
 		await _host.get_tree().process_frame
 	th.wait_to_finish()
 	if _cancelled or not bool(snap_state.res.get("ok", false)): return
-	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": func(): return _cancelled, "model_host": _host.get("host") if _host.get("host") != null else _host}
+	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": func(): return _cancelled, "should_skip_pass2": func(): return _host != null and is_instance_valid(_host) and bool(_host.get("busy")), "model_host": _host.get("host") if _host.get("host") != null else _host}
+	if host_busy:
+		opts.skip_pass2 = true
+		opts.skip_pass2_status = "deferred_while_busy"
 	if naming_ask_override.is_valid(): opts.ask_fn = naming_ask_override
 	elif _host.get("host") != null and _host.host.has_method("_configured_provider"):
 		opts.provider = str(_host.host._configured_provider()); opts.current_model = str(_host.host.get("ai_model"))
