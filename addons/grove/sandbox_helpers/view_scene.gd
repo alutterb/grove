@@ -1,9 +1,10 @@
 extends SceneTree
 ## Runs inside the closed bwrap box on a private headless Wayland display.
-## Boots main_scene for N frames, renders a PNG from an orbit camera, and writes
+## Boots main_scene (or loads --scene) for N frames, renders a PNG from an orbit camera, and writes
 ## plain JSON picking boxes + runtime-spawned items + optional var_to_bytes(false)
 ## plain geometry summary so Grove's host editor never calls ResourceLoader.load.
 
+var _scene_path := ""
 var _out_png := ""
 var _out_json := ""
 var _out_bytes := ""
@@ -34,6 +35,7 @@ func _init() -> void:
 		var k := args[i]
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match k:
+			"--scene": _scene_path = v; i += 1
 			"--out-png": _out_png = v; i += 1
 			"--out-json": _out_json = v; i += 1
 			"--out-bytes": _out_bytes = v; i += 1
@@ -246,9 +248,9 @@ func _process(_dt: float) -> bool:
 	if not _started:
 		_started = true
 		_start_msec = Time.get_ticks_msec()
-		var target := str(ProjectSettings.get_setting("application/run/main_scene", ""))
+		var target := _scene_path if not _scene_path.is_empty() else str(ProjectSettings.get_setting("application/run/main_scene", ""))
 		if target.is_empty():
-			printerr("GROVE_VIEW_ERROR: no main_scene configured.")
+			printerr("GROVE_VIEW_ERROR: no scene specified and no main_scene configured.")
 			quit(2)
 			return true
 		var err := change_scene_to_file(target)
@@ -297,7 +299,7 @@ func _process(_dt: float) -> bool:
 		var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
 		var payload := {
 			"ok": true,
-			"scene": str(current_scene.scene_file_path) if current_scene else "",
+			"scene": str(current_scene.scene_file_path) if current_scene else _scene_path,
 			"frame": _step,
 			"width": root.size.x,
 			"height": root.size.y,

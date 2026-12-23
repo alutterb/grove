@@ -39,6 +39,10 @@ func _run() -> void:
 	await test_hanging_project_never_blocks_index(host, tmp)
 	await test_missing_pictures_are_reported(host, tmp)
 	test_active_overlay_survives_reopen(tmp)
+	await test_early_stop_keeps_message(host, tmp)
+	await test_sent_views_stay_separate(host, tmp)
+	await test_standalone_scene_view(host, tmp)
+	await test_frozen_vulkan_game_is_stopped(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -781,3 +785,99 @@ func test_active_overlay_survives_reopen(tmp: String) -> void:
 	_check(FreeMake.apply_overlay(proj, again, "Mine").get("clash", false), "resume: clash detection keeps the original starting revision")
 	FreeMake.discard_overlay(again)
 	_check(FreeMake.resume_overlay(proj).is_empty() and not DirAccess.dir_exists_absolute(ov.dir), "resume: discard clears the active overlay")
+
+func _png(color: Color) -> PackedByteArray:
+	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	img.fill(color)
+	return img.save_png_to_buffer()
+
+# Stop during tool probing or "Inspecting workspace..." keeps the typed text and pictures in the chat.
+func test_early_stop_keeps_message(host: Node, tmp: String) -> void:
+	var face := tmp.path_join("face.png")
+	BoxIO.write_host_file_safe(face, _png(Color.RED))
+	for phase in ["probe", "inspect"]:
+		var proj := tmp.path_join("early_stop_" + phase)
+		var ov := FreeMake.open_overlay(proj, "early")
+		var st := {"stop": false, "asked": 0, "turns": []}
+		var ask := func(_s: String, turns: Array, _tl: Array) -> Dictionary:
+			st.asked += 1
+			st.turns = turns
+			return {"provider": "mock", "tool_calls": [{"id": "q", "name": "ask_user", "arguments": {"question": "ok?"}}]}
+		var opts := {
+			"ask_tools": ask, "attachments": [face], "internet": false,
+			"cancelled": func() -> bool: return st.stop
+		}
+		if phase == "probe":
+			opts.on_chat = func(): st.stop = true
+		else:
+			opts.tools_summary = "godot (4.8)"
+			opts.notify = func(m: String): if m.begins_with("Inspecting"): st.stop = true
+		var r := await FreeMake.run_turn(host, proj, ov, "A long careful request.", opts)
+		_check(r.get("cancelled", false) and st.asked == 0, "early stop (%s): stopped before the model was asked" % phase)
+		var users := FreeMake.load_chat(proj).filter(func(x): return x.role == "user")
+		_check(users.size() == 1 and str(users[0].display_text).begins_with("A long careful request."), "early stop (%s): typed message is in the chat" % phase)
+		st.stop = false
+		await FreeMake.run_turn(host, proj, ov, "continue", {"ask_tools": ask, "internet": false, "tools_summary": "godot (4.8)"})
+		var sent: Array = st.turns.filter(func(x): return x.role == "user")
+		_check(sent.size() == 2 and "A long careful request." in str(sent[0].text) and sent[0].get("images", []).size() == 1, "early stop (%s): next request still carries the message and its picture" % phase)
+		_check(sent.size() == 2 and "continue" in str(sent[1].text) and "Workspace state:" in str(sent[1].text), "early stop (%s): next request has the workspace state" % phase)
+		FreeMake.discard_overlay(ov)
+
+# Every sent view keeps its own picture, also after the overlay is gone.
+func test_sent_views_stay_separate(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("sent_views")
+	var views := [_png(Color.RED), _png(Color.BLUE)]
+	var st := {"turns": []}
+	var ask := func(_s: String, turns: Array, _tl: Array) -> Dictionary:
+		st.turns = turns
+		return {"provider": "mock", "tool_calls": [{"id": "q%d" % turns.size(), "name": "ask_user", "arguments": {"question": "ok?"}}]}
+	for i in 3:
+		var ov := FreeMake.open_overlay(proj)
+		var opts := {"ask_tools": ask, "internet": false, "tools_summary": "godot (4.8)"}
+		if i < 2: opts.sent_view = {"png_bytes": views[i], "camera": {"yaw": i * 90}}
+		await FreeMake.run_turn(host, proj, ov, "Look %d" % i, opts)
+		if i > 0: FreeMake.discard_overlay(ov)
+	var sent: Array = st.turns.filter(func(x): return x.role == "user")
+	_check(sent.size() == 3, "sent views: three user turns")
+	for i in 2:
+		var imgs: Array = sent[i].get("images", [])
+		_check(imgs.size() == 1 and imgs[0].data == Marshalls.raw_to_base64(views[i]) and ("yaw=%d," % (i * 90)) in str(imgs[0].label), "sent views: turn %d keeps its own picture and angle after Discard" % i)
+
+func test_standalone_scene_view(host: Node, tmp: String) -> void:
+	var game := tmp.path_join("standalone_game")
+	DirAccess.make_dir_recursive_absolute(game)
+	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(game, "hero.tscn", "[gd_scene load_steps=2 format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\n[node name=\"Hero\" type=\"MeshInstance3D\"]\nmesh = SubResource(\"1\")\n")
+	var rv := await Index.render_view(host, {"game_dir": game, "out_dir": tmp.path_join("standalone_view"), "scene": "res://hero.tscn", "frames": 6, "seq_every": 2})
+	_check(rv.ok and rv.meta.get("scene", "") == "res://hero.tscn" and rv.items.any(func(it): return it.name == "Hero"), "scene view: one scene renders before the project has a main scene: " + str(rv.error))
+	_check(rv.sequence.size() == 2 and rv.sequence_images.size() == 2, "scene view: picture sequence is returned")
+
+# A program named godot stuck in a graphics driver wait is stopped alone; one that
+# only sleeps for longer, and the rest of the command, keep running.
+func test_frozen_vulkan_game_is_stopped(host: Node, tmp: String) -> void:
+	if not DirAccess.dir_exists_absolute("/dev/dri") or not Sandbox.has_cgroup_memory(): return
+	var game := tmp.path_join("freeze_game")
+	DirAccess.make_dir_recursive_absolute(game)
+	BoxIO.write_regular_text(game, "wait.py", """
+import array, fcntl, glob, struct, sys, time
+open('/proc/self/comm', 'w').write('godot')
+if sys.argv[1] == 'sleep':
+    time.sleep(38)
+    print('SLEEPER_DONE', flush=True)
+    sys.exit()
+dev = open(sorted(glob.glob('/dev/dri/renderD*'))[0], 'rb+', buffering=0)
+made = bytearray(8)
+fcntl.ioctl(dev, 0xC00864BF, made)
+handles = array.array('I', [struct.unpack('II', made)[0]])
+print('GAME_STARTED', flush=True)
+fcntl.ioctl(dev, 0xC02064C3, bytearray(struct.pack('QqIIII', handles.buffer_info()[0], 2**62, 1, 2, 0, 0)))
+print('GAME_ENDED', flush=True)
+""")
+	var r := await Sandbox.run_command(host, {
+		"argv": ["bash", "-c", "python3 wait.py sleep & python3 wait.py freeze; echo COMMAND_WENT_ON; wait"],
+		"game_ro_dir": game, "gpu": true, "timeout_ms": 60000
+	})
+	var out := str(r.output)
+	_check(r.get("froze", false) and not r.ok and not r.oom and r.error == "froze: no processor time for 30 s; stopped", "freeze: reported as a freeze, got: %s %s" % [str(r.error), out.right(400)])
+	_check("GAME_STARTED" in out and not "GAME_ENDED" in out and "--rendering-method gl_compatibility avoids this freeze." in out, "freeze: output so far is kept and says how to avoid it")
+	_check("COMMAND_WENT_ON" in out and "SLEEPER_DONE" in out, "freeze: only the frozen program is stopped")

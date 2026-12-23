@@ -533,6 +533,7 @@ func _on_send() -> void:
 			"frame": int(last_view.get("meta", {}).get("frame", 0)),
 			"camera": {"yaw": view_yaw, "pitch": view_pitch, "dist": view_dist, "target": selected_item}
 		}
+	var sent_view_next := attach_view_next
 	pending_attachments.clear()
 	attach_view_next = false
 	host._style_button(_send_view_btn, false)
@@ -540,6 +541,12 @@ func _on_send() -> void:
 
 	var res := await FreeMake.run_turn(self, project_dir, overlay, text, turn_opts)
 	busy = false
+	if res.get("unsent", false):
+		_prompt_edit.text = text
+		pending_attachments = turn_opts.attachments
+		attach_view_next = sent_view_next
+		host._style_button(_send_view_btn, attach_view_next)
+		_update_attach_label()
 	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
 	if stopped:
 		_set_status("Stopped.", host.AMBER)

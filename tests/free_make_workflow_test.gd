@@ -775,6 +775,16 @@ func test_board_selection_and_kept_changes(tmp: String) -> void:
 		if child is ConfirmationDialog: child.confirmed.emit()
 	_check(not DirAccess.dir_exists_absolute(kept_path.get_base_dir()) and fb.overlay.is_empty() and FreeMake.resume_overlay(proj).is_empty(), "board: confirmed Discard deletes unapplied changes")
 	await _wait_idle(fb)
+
+	# A message that cannot be saved goes back into the prompt box with its pictures.
+	var thread := str(dirs.chat).path_join("thread.jsonl")
+	DirAccess.rename_absolute(thread, thread + ".real")
+	OS.execute("/usr/bin/ln", ["-s", thread + ".real", thread])
+	fb.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary: return {"raw": "unexpected"}
+	fb._prompt_edit.text = "Do not lose this."
+	fb.pending_attachments = ["/tmp/face.png"]
+	await fb._on_send()
+	_check(fb._prompt_edit.text == "Do not lose this." and fb.pending_attachments == ["/tmp/face.png"] and not fb.busy, "board: unsaved message and pictures return to the prompt box")
 	fb.close_board()
 	studio.queue_free()
 	await process_frame

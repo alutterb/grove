@@ -869,6 +869,36 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 	res.internet_active = use_pasta
 	return res
 
+# A Vulkan game can wait for good in the private display: its main thread sits in
+# the graphics driver and neither it nor the GPU does any more work.
+const FREEZE_MS := 30000
+const FREEZE_ERROR := "froze: no processor time for 30 s; stopped"
+const FREEZE_NOTE := "In this private display a Vulkan game can freeze in the graphics driver; --rendering-method gl_compatibility avoids this freeze."
+
+# "" unless this is a Godot with a window whose main thread waits in the graphics
+# driver. Otherwise its processor and GPU time so far. Sleeping or waiting on
+# purpose is not a driver wait, so such a program never counts.
+static func _driver_wait_mark(pid: String) -> String:
+	var cf := FileAccess.open("/proc/%s/cmdline" % pid, FileAccess.READ)
+	if cf == null: return ""
+	var raw := cf.get_buffer(8192)
+	for i in raw.size():
+		if raw[i] == 0: raw[i] = 32
+	var args := raw.get_string_from_utf8().split(" ")
+	if _read_proc_text("/proc/%s/comm" % pid, 64).strip_edges() not in ["godot", "godot4"] or "--headless" in args: return ""
+	var wchan := _read_proc_text("/proc/%s/task/%s/wchan" % [pid, pid], 128)
+	if not (wchan.begins_with("drm_") or wchan.begins_with("dma_fence")): return ""
+	var stat := _read_proc_text("/proc/%s/task/%s/stat" % [pid, pid], 1024)
+	var rp := stat.rfind(")")
+	if rp < 0: return ""
+	var f := stat.substr(rp + 2).split(" ")
+	if f.size() < 13: return ""
+	var mark := f[11] + " " + f[12]
+	for fd in DirAccess.get_files_at("/proc/%s/fdinfo" % pid):
+		for ln in _read_proc_text("/proc/%s/fdinfo/%s" % [pid, fd], 4096).split("\n"):
+			if ln.begins_with("drm-engine-"): mark += " " + ln
+	return mark
+
 static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, opts: Dictionary, mem_bytes: int) -> Dictionary:
 	var log_path := str(opts.get("log_path", "")).simplify_path()
 	var log_file: FileAccess = null
@@ -952,6 +982,10 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	var min_free_disk := int(opts.get("min_free_disk_bytes", MIN_FREE_DISK_BYTES))
 	var disk_check_dir := str(opts.get("overlay_upper", opts.get("work_dir", opts.get("home_dir", "/tmp"))))
 	var last_disk_check := 0
+	var froze := false
+	var waits := {} # pid -> [mark, since ms]
+	var last_freeze_check := started_ms
+	var procs_file := ""
 	while OS.is_process_running(pid):
 		if cancelled.is_valid() and cancelled.call():
 			was_cancelled = true
@@ -972,6 +1006,22 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 				if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 				_kill_proc_tree(pid)
 				break
+		if not scope_unit.is_empty() and bool(opts.get("gpu", false)) and now_ms - last_freeze_check >= 2000:
+			last_freeze_check = now_ms
+			if procs_file.is_empty():
+				var cg := BoxIO.exec_capture(SYSTEMCTL, PackedStringArray(["--user", "show", scope_unit, "-p", "ControlGroup", "--value"]), 1024)
+				if cg.ok and str(cg.output).strip_edges().begins_with("/"): procs_file = "/sys/fs/cgroup" + str(cg.output).strip_edges() + "/cgroup.procs"
+			var still := {}
+			for p in _read_proc_text(procs_file, 65536).split("\n", false) if not procs_file.is_empty() else PackedStringArray():
+				var mark := _driver_wait_mark(p)
+				if mark.is_empty(): continue
+				still[p] = waits[p] if waits.has(p) and waits[p][0] == mark else [mark, now_ms]
+				if now_ms - int(still[p][1]) >= FREEZE_MS:
+					# Only the frozen game: the rest of the command still prints what it has.
+					froze = true
+					OS.kill(int(p))
+					still.erase(p)
+			waits = still
 		if host and host.is_inside_tree():
 			if DisplayServer.get_name() == "headless":
 				OS.delay_msec(10)
@@ -1003,9 +1053,10 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 		else:
 			note += "] ...\n"
 		shown = head_str + note + tail_str
+	if froze: shown = shown.strip_edges(false, true) + "\n[%s. %s]" % [FREEZE_ERROR, FREEZE_NOTE]
 
 	var oom := false
-	if not was_cancelled and not timed_out and not disk_full and exit_code != 0:
+	if not was_cancelled and not timed_out and not disk_full and not froze and exit_code != 0:
 		if exit_code == 137 or exit_code == 9 or "MemoryError" in shown or "Cannot allocate memory" in shown:
 			oom = true
 		if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
@@ -1024,12 +1075,14 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	if was_cancelled: err_msg = "Stopped by user."
 	elif disk_full: err_msg = "Process stopped: free disk space fell below the %s safety floor." % _fmt_gib(min_free_disk)
 	elif timed_out: err_msg = "Command timed out after %d s." % maxi(1, roundi(float(timeout_ms) / 1000.0))
+	elif froze: err_msg = FREEZE_ERROR
 	elif oom: err_msg = "Process stopped: hit the sandbox memory ceiling (%s)." % _fmt_gib(mem_bytes)
 	elif exit_code != 0: err_msg = "Exited with code %d." % exit_code
 	return {
-		"ok": exit_code == 0 and not was_cancelled and not timed_out and not disk_full,
+		"ok": exit_code == 0 and not was_cancelled and not timed_out and not disk_full and not froze,
 		"exit_code": exit_code,
 		"cancelled": was_cancelled,
+		"froze": froze,
 		"disk_full": disk_full,
 		"oom": oom,
 		"error": err_msg,

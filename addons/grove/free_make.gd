@@ -1004,7 +1004,7 @@ static func _make_text_adapter(project_dir: String, ask_fn: Callable, ctx: Dicti
 static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_text: String, opts: Dictionary = {}) -> Dictionary:
 	var bwrap_bin := str(opts.get("bwrap_bin", Sandbox.BWRAP))
 	var av := Sandbox.available(bwrap_bin)
-	if not av.ok: return {"ok": false, "error": av.error}
+	if not av.ok: return {"ok": false, "unsent": true, "error": av.error}
 	var dirs := layout(project_dir)
 	var logs_dir: String = str(overlay.get("logs", str(overlay.dir).path_join("logs")))
 	DirAccess.make_dir_recursive_absolute(logs_dir)
@@ -1012,7 +1012,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var ask_tools_fn: Callable = opts.get("ask_tools", Callable())
 	var ask_fn: Callable = opts.get("ask", Callable())
 	if not ask_tools_fn.is_valid() and not ask_fn.is_valid():
-		return {"ok": false, "error": "Missing model ask callable."}
+		return {"ok": false, "unsent": true, "error": "Missing model ask callable."}
 	var cancelled: Callable = opts.get("cancelled", Callable())
 	var notify: Callable = opts.get("notify", Callable())
 	var on_chat: Callable = opts.get("on_chat", Callable())
@@ -1028,14 +1028,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		else:
 			internet_note = "No network (user-mode networking tools pasta/nftables are not installed; box stays offline)"
 
-	if _is_cancelled(cancelled):
-		return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
-	var tools_summary := str(opts.get("tools_summary", ""))
-	if tools_summary.is_empty():
-		var probed := await Sandbox.probe_tools(host, want_internet, pasta_bin, nft_bin, cancelled)
-		if probed.get("cancelled", false) or _is_cancelled(cancelled):
-			return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
-		tools_summary = str(probed.get("summary", "godot, python3"))
+	var chat_chk := load_chat_result(project_dir)
+	if not chat_chk.get("ok", false):
+		return {"ok": false, "unsent": true, "error": str(chat_chk.get("error", "Could not read conversation history."))}
 
 	var initial_img_refs := []
 	var initial_extra_images := []
@@ -1055,10 +1050,29 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			var cam: Dictionary = sv.get("camera", {})
 			var lbl := "User's current editor view (scene=%s, frame=%s, yaw=%s, pitch=%s, target=%s)" % [
 				str(sv.get("scene", "")), str(sv.get("frame", "")), str(cam.get("yaw", "")), str(cam.get("pitch", "")), str(cam.get("target", ""))]
-			var wr_sv := BoxIO.write_regular_bytes(str(overlay.out), "sent_view_input.png", sv.png_bytes)
-			if wr_sv.ok: initial_img_refs.append({"root": str(overlay.out), "rel": "sent_view_input.png", "label": lbl})
+			var wr_sv := BoxIO.write_regular_bytes(dirs.chat_views, "v_%d_%d_sent_view.png" % [Time.get_unix_time_from_system(), Time.get_ticks_usec()], sv.png_bytes)
+			if wr_sv.ok: initial_img_refs.append({"root": str(dirs.chat_views), "rel": str(wr_sv.rel), "label": lbl})
 			else: initial_extra_images.append({"mime_type": "image/png", "data": Marshalls.raw_to_base64(sv.png_bytes), "label": lbl})
 			extra_notes.append("User sent the editor view they are looking at: " + lbl)
+
+	var user_display := user_text + (("\n" + "\n".join(extra_notes)) if not extra_notes.is_empty() else "")
+	var ap_u := append_chat(project_dir, {
+		"role": "user", "orig_text": user_display, "orig_display": user_display,
+		"text": user_display, "display_text": user_display,
+		"item": selected_item, "image_refs": initial_img_refs
+	})
+	if not ap_u.get("ok", false):
+		return {"ok": false, "unsent": true, "error": str(ap_u.get("error", "Could not write conversation history."))}
+	if on_chat.is_valid(): on_chat.call()
+
+	if _is_cancelled(cancelled):
+		return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
+	var tools_summary := str(opts.get("tools_summary", ""))
+	if tools_summary.is_empty():
+		var probed := await Sandbox.probe_tools(host, want_internet, pasta_bin, nft_bin, cancelled)
+		if probed.get("cancelled", false) or _is_cancelled(cancelled):
+			return _finish_early(project_dir, dirs, overlay, selected_item, [], [], "", 0, on_chat, true, "Stopped by user.")
+		tools_summary = str(probed.get("summary", "godot, python3"))
 
 	var disp_box := {"active": {}}
 	var ensure_display := func() -> String:
@@ -1108,25 +1122,17 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var last_provider := ""
 	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display}
 
-	var chat_chk := load_chat_result(project_dir)
-	if not chat_chk.get("ok", false):
-		return {"ok": false, "error": str(chat_chk.get("error", "Could not read conversation history."))}
-
 	if notify.is_valid(): notify.call("Inspecting workspace..." + ref_errors)
 	var init_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin})
 	if init_idx.get("cancelled", false) or _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, 0, on_chat, true, "Stopped by user.")
 
-	var user_display := user_text + (("\n" + "\n".join(extra_notes)) if not extra_notes.is_empty() else "")
-	var user_body := (user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item)) if native_tools else user_display
-	var ap_u := append_chat(project_dir, {
-		"role": "user", "orig_text": user_display, "orig_display": user_display,
-		"text": user_body, "display_text": user_display,
-		"item": selected_item, "image_refs": initial_img_refs
-	})
-	if not ap_u.get("ok", false):
-		return {"ok": false, "error": str(ap_u.get("error", "Could not write conversation history."))}
-	if on_chat.is_valid(): on_chat.call()
+	if native_tools:
+		var rows := load_chat(project_dir)
+		rows[-1].text = user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item)
+		var sv_u := save_chat(project_dir, rows)
+		if not sv_u.ok:
+			return {"ok": false, "error": str(sv_u.get("error", "Could not write conversation history."))}
 	var sys_prompt := TOOLS_SYSTEM_TEMPLATE % [tools_summary, internet_note]
 
 	while true:

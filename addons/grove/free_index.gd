@@ -756,6 +756,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"--dist", str(float(opts.get("dist", 0.0))),
 		"--frames", str(frames)
 	]
+	if not str(opts.get("scene", "")).is_empty():
+		uargs.append_array(["--scene", str(opts.scene)])
 	if not str(opts.get("target", "")).is_empty():
 		uargs.append_array(["--target", str(opts.target)])
 	if int(opts.get("seq_every", 0)) > 0:
