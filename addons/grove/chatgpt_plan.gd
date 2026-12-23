@@ -111,6 +111,8 @@ func _send(node,url:String,payload:String="",bearer:String="")->Dictionary:
 	var reader
 	if url.ends_with("/responses"):
 		headers.append("Accept: text/event-stream")
+		# ChatGPT uses session-id for cache affinity. Match the Responses cache key across build steps and retries.
+		if P.safe(call_ctx.get("build_id")):headers.append("session-id: "+call_ctx.build_id)
 		var on_delta:Callable = call_ctx.get("on_delta",Callable())
 		var on_thinking:Callable = call_ctx.get("on_thinking",Callable())
 		reader=P.Completion.new(on_delta if on_delta.is_valid() else node.text_delta.emit, on_thinking if on_thinking.is_valid() else node.thinking_delta.emit)
@@ -351,6 +353,7 @@ func ask_tools(node,system:String,turns:Array,tools:Array,effort:="")->Dictionar
 		return {"error":"Cancelled."}
 	if not result.has("error"):
 		var body=P.request_tools(selected,system,turns,tools,effort)
+		if P.safe(call_ctx.get("build_id")):body.prompt_cache_key=call_ctx.build_id
 		var payload=ModelHTTP.json_body(body)
 		_next_call = call_ctx
 		result=await _send(node,P.RESOURCE+"/responses",payload,_access)

@@ -57,6 +57,7 @@ func _run() -> void:
 	await test_model_and_studio_ui(tmp)
 	await test_board_selection_and_kept_changes(tmp)
 	await test_board_keeps_code_spawned_items(tmp)
+	await test_board_play_waits_for_import(tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -855,6 +856,100 @@ func test_board_keeps_code_spawned_items(tmp: String) -> void:
 	fb = studio.free_board
 	await _wait_idle(fb)
 	_check(fb.index_data.items.has("pip"), "spawn: listed after reopening the board")
+	fb.close_board()
+	studio.queue_free()
+	await process_frame
+
+# Play pressed right after Apply waits for game files to finish importing and
+# says so instead of starting without pictures; Stop still cancels the wait.
+func test_board_play_waits_for_import(tmp: String) -> void:
+	var proj := tmp.path_join("board_play_import_proj")
+	var init_res := FreeMake.init_project(proj)
+	var dirs: Dictionary = init_res.dirs
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+
+	var ov := FreeMake.open_overlay(proj)
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.2, 0.7, 0.4, 1.0))
+	DirAccess.make_dir_recursive_absolute(str(ov.upper).path_join("art"))
+	img.save_png(str(ov.upper).path_join("art/badge.png"))
+	BoxIO.write_regular_text(ov.upper, "project.godot", "config_version=5\n[application]\nconfig/name=\"PictureGame\"\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n")
+	BoxIO.write_regular_text(ov.upper, "main.tscn", "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Control\"]\nscript = ExtResource(\"1\")\n")
+	BoxIO.write_regular_text(ov.upper, "main.gd", "extends Control\nvar _frames := 0\nfunc _ready() -> void:\n\tvar tex = load(\"res://art/badge.png\")\n\tif tex is Texture2D and tex.get_size() == Vector2(32, 32):\n\t\tvar tr := TextureRect.new()\n\t\ttr.texture = tex\n\t\tadd_child(tr)\n\t\tprint(\"PLAY_PICTURE_OK 32x32\")\n\telse:\n\t\tprinterr(\"PLAY_PICTURE_MISSING\")\nfunc _process(_dt: float) -> void:\n\t_frames += 1\n\tif _frames >= 5:\n\t\tget_tree().quit(0)\n")
+	var pre_imp := await Sandbox.run_command(studio, {
+		"argv": ["godot", "--headless", "--path", "/work", "--import"],
+		"base_dir": dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work, "use_cgroup": false
+	})
+	_check(pre_imp.ok and FileAccess.file_exists(str(ov.upper).path_join("art/badge.png.import")), "play-import: fixture game imported in overlay")
+
+	var disp := await Sandbox.start_private_display(studio)
+	_check(disp.ok, "play-import: private display started")
+	var old_wd := OS.get_environment("WAYLAND_DISPLAY")
+	var old_xdg := OS.get_environment("XDG_RUNTIME_DIR")
+	OS.set_environment("WAYLAND_DISPLAY", str(disp.get("wayland_socket", "")))
+	if old_xdg.is_empty():
+		OS.set_environment("XDG_RUNTIME_DIR", str(disp.get("wayland_socket", "")).get_base_dir())
+
+	studio._free_make(proj)
+	var fb = studio.free_board
+	await _wait_idle(fb)
+
+	# 1) Apply then immediately Play: waits for import, says so, then launches with the picture.
+	fb._on_apply()
+	_check(fb._importing, "play-import: Apply starts importing game files")
+	fb._toggle_play()
+	_check(fb._play_waiting and fb._play_handle.is_empty(), "play-import: Play waits while import is running instead of starting early")
+	_check("import" in fb._status_lbl.text.to_lower() and fb._stop_btn.visible, "play-import: status says Play is waiting for import and Stop is shown: " + fb._status_lbl.text)
+	var dl := Time.get_ticks_msec() + 60000
+	while fb._play_handle.is_empty() and Time.get_ticks_msec() < dl:
+		await process_frame
+	_check(not fb._play_handle.is_empty() and not fb._importing and not fb._imports_dirty, "play-import: Play starts once import finishes")
+	dl = Time.get_ticks_msec() + 30000
+	while not fb._play_handle.is_empty() and Time.get_ticks_msec() < dl:
+		await process_frame
+	await _wait_idle(fb)
+	var pout := FreeMake.inspect_play_outputs(proj)
+	_check("PLAY_PICTURE_OK 32x32" in pout.log and not ("PLAY_PICTURE_MISSING" in pout.log), "play-import: Play loaded the imported picture cleanly: " + pout.log.right(400))
+
+	# 2) Apply then Play then Stop during the wait: cancels both without launching Play,
+	#    and a later Play imports the missed files before launching.
+	var ov2 := FreeMake.open_overlay(proj)
+	var img2 := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	img2.fill(Color(0.8, 0.3, 0.2, 1.0))
+	DirAccess.make_dir_recursive_absolute(str(ov2.upper).path_join("art"))
+	img2.save_png(str(ov2.upper).path_join("art/badge2.png"))
+	BoxIO.write_regular_text(ov2.upper, "main.gd", "extends Control\nvar _frames := 0\nfunc _ready() -> void:\n\tvar tex = load(\"res://art/badge2.png\")\n\tif tex is Texture2D and tex.get_size() == Vector2(32, 32):\n\t\tprint(\"PLAY_PICTURE2_OK 32x32\")\n\telse:\n\t\tprinterr(\"PLAY_PICTURE2_MISSING\")\nfunc _process(_dt: float) -> void:\n\t_frames += 1\n\tif _frames >= 5:\n\t\tget_tree().quit(0)\n")
+	await Sandbox.run_command(studio, {
+		"argv": ["godot", "--headless", "--path", "/work", "--import"],
+		"base_dir": dirs.game, "overlay_upper": ov2.upper, "overlay_work": ov2.work, "use_cgroup": false
+	})
+	fb.overlay = ov2
+	fb._on_apply()
+	fb._toggle_play()
+	_check(fb._play_waiting and fb._stop_btn.visible, "play-import: second Play waits during Apply import")
+	fb._on_stop()
+	dl = Time.get_ticks_msec() + 20000
+	while (fb._importing or fb._view_busy or fb._play_waiting) and Time.get_ticks_msec() < dl:
+		await process_frame
+	_check(fb._play_handle.is_empty() and fb._imports_dirty, "play-import: Stop during the wait cancels Play without starting it")
+
+	fb._toggle_play()
+	_check(fb._play_waiting and fb._importing, "play-import: next Play imports the skipped files before starting")
+	dl = Time.get_ticks_msec() + 60000
+	while fb._play_handle.is_empty() and Time.get_ticks_msec() < dl:
+		await process_frame
+	_check(not fb._play_handle.is_empty() and not fb._imports_dirty, "play-import: Play started after catching up on import")
+	dl = Time.get_ticks_msec() + 30000
+	while not fb._play_handle.is_empty() and Time.get_ticks_msec() < dl:
+		await process_frame
+	var pout2 := FreeMake.inspect_play_outputs(proj)
+	_check("PLAY_PICTURE2_OK 32x32" in pout2.log and not ("PLAY_PICTURE2_MISSING" in pout2.log), "play-import: caught-up Play loaded the new picture cleanly: " + pout2.log.right(400))
+
+	OS.set_environment("WAYLAND_DISPLAY", old_wd)
+	OS.set_environment("XDG_RUNTIME_DIR", old_xdg)
+	Sandbox.stop_private_display(disp)
 	fb.close_board()
 	studio.queue_free()
 	await process_frame

@@ -1380,7 +1380,7 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if not chk.ok:
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Cannot finish yet — Godot import/boot check failed:\n%s\nFix these errors and call finish again." % "\n".join(chk.errors)})
 			else:
-				results.append({"call_id": cid, "name": name, "is_error": false, "output": "Project imported and started cleanly. Handed result to user."})
+				results.append({"call_id": cid, "name": name, "is_error": false, "output": "Project imported and started cleanly. Handed result to user." + ("" if str(chk.get("note", "")).is_empty() else "\nNote: Godot also printed this while running or closing; it did not stop the finish:\n%s" % chk.note)})
 				finished = true; end_msg = str(args.get("summary", "")).strip_edges()
 		elif name == "_format_error":
 			results.append({"call_id": cid, "name": name, "is_error": true, "output": str(args.get("error", "Format error."))})
@@ -1436,16 +1436,23 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	if boot.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	var rt := []
-	var check_re := RegEx.create_from_string("SCRIPT ERROR|(?:^|\\n)ERROR:")
+	var said := PackedStringArray()
+	var notes := PackedStringArray()
 	for line in boot.output.split("\n"):
 		if line.begins_with("GROVE_CHECK_JSON "):
 			var parsed = JSON.parse_string(line.substr(17))
 			if parsed is Dictionary:
 				if not parsed.get("ok", false): errors.append(str(parsed.get("error", "Boot check failed.")))
 				rt = parsed.get("runtime_items", [])
-	if not boot.ok or check_re.search(boot.output) != null:
-		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", boot.output.right(4000)])
-	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt}
+			continue
+		said.append(line)
+		if line.begins_with("ERROR:") or line.begins_with("WARNING:"): notes.append(line)
+	# Only a script error, a crash or a game that does not start refuses finish. Other
+	# lines Godot prints, such as "resources still in use at exit", are only a note.
+	var said_text := "\n".join(said)
+	if not boot.ok or "SCRIPT ERROR" in said_text:
+		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", said_text.right(4000)])
+	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt, "note": "\n".join(notes).left(2000)}
 
 # Split overlay changes into Selected item files vs Other changed files,
 # collapsing working folders (.tools/, .pylibs/, __pycache__/...) by folder so
