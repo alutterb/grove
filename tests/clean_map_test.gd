@@ -896,6 +896,12 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	board.last_view.items = [{"id": "@MeshInstance3D@99", "name": "@MeshInstance3D@99", "path": "@MeshInstance3D@99", "screen_rect": [10, 10, 20, 20]}]
 	_check(board.pick_view_pixel(Vector2(15, 15)).is_empty() and board.selected_item == kept, "Clicking an untracked object selects nothing")
 
+	# A map update while an item of another level is selected leaves the chosen level alone.
+	await board.select_level_by_id("level_courtyard")
+	board._clean_map.map_updated.emit(board._clean_map_data())
+	await settle.call()
+	_check(board.selected_item == "char_archivist" and board._selected_level_id == "level_courtyard" and str(board._level_pick.get_selected_metadata()) == "level_courtyard" and str(board.last_view.get("level_id", "")) == "level_courtyard", "A map update keeps the chosen level when the selected item is in another (got %s)" % board._selected_level_id)
+
 	# Non-blocking on_step returns immediately (< 50 ms), skips Pass 2 while busy=true,
 	# and upgrades to Pass 2 once busy=false without re-snapshotting on main thread.
 	var ov := FreeMake.open_overlay(proj, "async_ov")

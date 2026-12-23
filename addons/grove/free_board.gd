@@ -807,6 +807,8 @@ func _populate_tree() -> void:
 				var lv_lbl := str(lv.get("name", lid))
 				lv_row.set_text(0, lv_lbl)
 				lv_row.set_metadata(0, {"kind": "level", "id": lid})
+				# Collapse before adding rows: collapsing over a selected row selects this level.
+				lv_row.collapsed = lid != _selected_level_id
 				var places: Array = lv.get("places", []) if lv.get("places") is Array else []
 				var placed_here := {}
 				for pl in places:
@@ -841,8 +843,6 @@ func _populate_tree() -> void:
 				loose_lv.sort_custom(func(a, b): return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower())
 				for it in loose_lv:
 					_add_map_item_row(lv_row, it)
-				if lv_row.get_child_count() > 0 and lid != _selected_level_id:
-					lv_row.collapsed = true
 		# 2) Category sections (Characters, Fights, Conversations, Screens, Sounds, Rules & Code)
 		for cat in CleanMap.CATEGORY_ORDER:
 			var cat_items := []
