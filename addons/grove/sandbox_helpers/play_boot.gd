@@ -8,6 +8,8 @@ extends SceneTree
 
 const AUDIO_SOCK := "/run/grove/audio.sock"
 const RUNTIME_LOG_NAME := ".grove_runtime_items.jsonl"
+const MAX_LEVEL_VISITS := 64
+const MAX_RUNTIME_ENTRIES := 512
 
 var _cap: AudioEffectCapture
 var _sock: StreamPeerUDS
@@ -15,6 +17,8 @@ var _connected := false
 var _started := false
 var _quitting := false
 var _seen_runtime := {}
+var _seen_levels := {}
+var _last_scene_path := ""
 var _log_file: FileAccess
 var _max_frames := 0
 var _frame_count := 0
@@ -60,11 +64,43 @@ func _creator_from_stack() -> String:
 		return "%s:%d" % [src, int(frame.get("line", 0))]
 	return ""
 
+func _record_level_visit(source: String, sc_path: String, nm: String, scr_path: String) -> void:
+	if _log_file == null or _seen_levels.size() >= MAX_LEVEL_VISITS:
+		return
+	var key := "%s|%s|%s|%s" % [source, sc_path, nm, scr_path]
+	if _seen_levels.has(key):
+		return
+	_seen_levels[key] = true
+	_log_file.store_line(JSON.stringify({
+		"event": "level_visit",
+		"source": source,
+		"scene": sc_path,
+		"name": nm,
+		"node_name": nm,
+		"script": scr_path,
+		"frame": _frame_count
+	}))
+	_log_file.flush()
+
+func _has_skeleton(node: Node) -> bool:
+	for ch in node.get_children():
+		if ch is Skeleton3D:
+			return true
+	return false
+
 func _on_node_added(node: Node) -> void:
 	if not _started or _log_file == null:
 		return
 	if node == root or node == current_scene:
 		return
+	var cur_sc := str(current_scene.scene_file_path) if current_scene else ""
+	if node.get_parent() == current_scene and (node is Node3D or node is Node2D):
+		var n_scr: Script = node.get_script()
+		var n_scr_p := str(n_scr.resource_path) if n_scr != null else ""
+		var nm_l := str(node.name)
+		if not nm_l.begins_with("@") and not (node is Camera3D or node is Light3D or node is WorldEnvironment or node is AudioStreamPlayer3D):
+			if not n_scr_p.is_empty() and not _has_skeleton(node):
+				_record_level_visit("node", cur_sc, nm_l, n_scr_p)
 	var gid := str(node.get_meta("grove_id", ""))
 	if gid.is_empty(): gid = str(node.get_meta("character_id", ""))
 	if gid.is_empty(): gid = str(node.get_meta("item_id", ""))
@@ -75,6 +111,8 @@ func _on_node_added(node: Node) -> void:
 	var creator := _creator_from_stack()
 	var item_key := gid if not gid.is_empty() else (scene_src if not scene_src.is_empty() else str(node.name))
 	var sig := "%s|%s|%s" % [item_key, node.get_class(), creator]
+	if not _seen_runtime.has(sig) and _seen_runtime.size() >= MAX_RUNTIME_ENTRIES:
+		return
 	_seen_runtime[sig] = int(_seen_runtime.get(sig, 0)) + 1
 	var entry := {
 		"grove_id": gid,
@@ -82,7 +120,7 @@ func _on_node_added(node: Node) -> void:
 		"type": node.get_class(),
 		"scene": scene_src,
 		"creator": creator,
-		"place": str(current_scene.scene_file_path) if current_scene else "",
+		"place": cur_sc,
 		"count": _seen_runtime[sig]
 	}
 	if node is Node3D:
@@ -138,6 +176,12 @@ func _process(_dt: float) -> bool:
 			quit(3)
 			return true
 	_frame_count += 1
+	if current_scene != null:
+		var cur_p := str(current_scene.scene_file_path)
+		if not cur_p.is_empty() and cur_p != _last_scene_path:
+			_last_scene_path = cur_p
+			var c_scr: Script = current_scene.get_script()
+			_record_level_visit("scene", cur_p, str(current_scene.name), str(c_scr.resource_path) if c_scr != null else "")
 	_pump_audio()
 	if _max_frames > 0 and _frame_count >= _max_frames:
 		var perf := {

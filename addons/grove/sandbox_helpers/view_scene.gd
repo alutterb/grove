@@ -7,6 +7,12 @@ extends SceneTree
 const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
 
 var _scene_path := ""
+var _level_call := ""
+var _level_call_done := false
+var _level_error := ""
+var _hide_ui := false
+var _pick_targets_path := ""
+var _pick_targets := []
 var _model_file := ""
 var _out_png := ""
 var _out_json := ""
@@ -70,6 +76,9 @@ func _init() -> void:
 		var v := args[i + 1] if i + 1 < args.size() else ""
 		match k:
 			"--scene": _scene_path = v; i += 1
+			"--level-call": _level_call = v; i += 1
+			"--hide-ui": _hide_ui = true
+			"--pick-targets": _pick_targets_path = v; i += 1
 			"--model-file": _model_file = v; i += 1
 			"--out-png": _out_png = v; i += 1
 			"--out-json": _out_json = v; i += 1
@@ -103,6 +112,13 @@ func _init() -> void:
 		i += 1
 	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
 		_seq_format = "png"
+	if not _pick_targets_path.is_empty() and FileAccess.file_exists(_pick_targets_path):
+		var pf := FileAccess.open(_pick_targets_path, FileAccess.READ)
+		if pf:
+			var parsed = JSON.parse_string(pf.get_as_text())
+			pf.close()
+			if parsed is Array:
+				_pick_targets = parsed
 	node_added.connect(_on_node_added)
 
 func _parse_vec3(raw: String) -> Dictionary:
@@ -154,14 +170,98 @@ func _on_node_added(node: Node) -> void:
 func _node_aabb(node: Node3D) -> Dictionary:
 	var box := AABB()
 	var found := false
-	var meshes := node.find_children("*", "MeshInstance3D", true, false)
-	if node is MeshInstance3D: meshes.append(node)
-	for m in meshes:
-		if m is MeshInstance3D and m.mesh != null and m.is_visible_in_tree():
-			var b: AABB = m.global_transform * m.get_aabb()
+	var stack := [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D and cur.mesh != null and cur.is_visible_in_tree():
+			var b: AABB = cur.global_transform * cur.get_aabb()
 			box = b if not found else box.merge(b)
 			found = true
+		elif cur is MultiMeshInstance3D and cur.multimesh != null and cur.multimesh.instance_count > 0 and cur.is_visible_in_tree():
+			var mb: AABB = cur.global_transform * cur.get_aabb()
+			if mb.size.length_squared() > 0.0001:
+				box = mb if not found else box.merge(mb)
+				found = true
+		elif cur is CSGShape3D and cur.is_visible_in_tree():
+			var cb: AABB = cur.global_transform * cur.get_aabb()
+			if cb.size.length_squared() > 0.0001:
+				box = cb if not found else box.merge(cb)
+				found = true
+		for ch in cur.get_children():
+			stack.append(ch)
 	return {"found": found, "box": box}
+
+func _has_skeleton_child(node: Node) -> bool:
+	for ch in node.get_children():
+		if ch is Skeleton3D:
+			return true
+	return false
+
+func _is_batched_primitive_node(node: Node) -> bool:
+	if not (node is MultiMeshInstance3D):
+		return false
+	if not _node_gid(node).is_empty() or node.get_script() != null:
+		return false
+	var nm := str(node.name).to_lower()
+	for pref in ["box_", "ball_", "sphere_", "cyl_", "cylinder_", "cone_", "tube_", "post_", "quad_", "plane_", "ring_", "rock_", "capsule_", "mesh_", "node_", "csg_"]:
+		if nm.begins_with(pref):
+			return true
+	return false
+
+func _scene_has_3d_geometry(scene_root: Node) -> bool:
+	if scene_root == null: return false
+	var stack := [scene_root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D and cur.mesh != null:
+			return true
+		if cur is MultiMeshInstance3D and cur.multimesh != null and cur.multimesh.instance_count > 0:
+			return true
+		if cur is CSGShape3D:
+			return true
+		for ch in cur.get_children():
+			stack.append(ch)
+	return false
+
+func _hide_2d_overlays(scene_root: Node) -> void:
+	if scene_root == null or not _hide_ui:
+		return
+	if not _scene_has_3d_geometry(scene_root):
+		return
+	for ch in scene_root.get_children():
+		if ch is Control or ch is CanvasLayer:
+			ch.visible = false
+
+func _apply_level_call(scene_root: Node) -> bool:
+	if _level_call.is_empty() or _level_call_done or scene_root == null:
+		return false
+	_level_call_done = true
+	var parts := _level_call.split(":", true, 2)
+	var method := parts[0].strip_edges() if parts.size() >= 1 else ""
+	var arg_type := parts[1].strip_edges() if parts.size() >= 2 else "none"
+	var raw_arg := parts[2] if parts.size() >= 3 else ""
+	var id_re := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$")
+	if method.is_empty() or id_re.search(method) == null:
+		_level_error = "Invalid level loader method '%s'." % method
+		return false
+	var target: Node = null
+	if scene_root.has_method(method):
+		target = scene_root
+	else:
+		for ch in scene_root.get_children():
+			if ch.has_method(method):
+				target = ch
+				break
+	if target == null:
+		_level_error = "Level loader '%s' not found on scene." % method
+		return false
+	if arg_type == "int":
+		target.call(method, int(raw_arg))
+	elif arg_type == "string":
+		target.call(method, str(raw_arg))
+	else:
+		target.call(method)
+	return true
 
 func _node_gid(node: Node) -> String:
 	for k in ["grove_id", "character_id", "item_id"]:
@@ -179,46 +279,148 @@ func _node_anims(node: Node) -> Array:
 				if s != "RESET" and s not in out: out.append(s)
 	return out
 
+func _append_dict_markers(node: Node, out: Array, seen_ids: Dictionary) -> void:
+	if node == null or node.get_script() == null:
+		return
+	for prop in node.get_property_list():
+		if (int(prop.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
+			continue
+		var pname := str(prop.get("name", ""))
+		if pname.is_empty() or pname.begins_with("_"):
+			continue
+		var val = node.get(pname)
+		if not (val is Dictionary):
+			continue
+		var count := 0
+		for raw_k in val:
+			count += 1
+			if count > 100: break
+			var entry = val[raw_k]
+			if not (entry is Dictionary): continue
+			var fpos = null
+			var flbl := ""
+			for ek in entry:
+				var ev = entry[ek]
+				if fpos == null and ev is Vector3: fpos = ev
+				elif flbl.is_empty() and ev is String:
+					var s := str(ev).strip_edges()
+					if not s.is_empty() and s.length() <= 96 and not s.begins_with("res://"):
+						flbl = s
+			if fpos is Vector3 and not flbl.is_empty():
+				var key_s := str(raw_k).strip_edges()
+				var iid := "marker_" + _slug(key_s if not key_s.is_empty() else flbl)
+				if seen_ids.has(iid): continue
+				seen_ids[iid] = true
+				var lo: Vector3 = fpos - Vector3(0.85, 0.0, 0.85)
+				var hi: Vector3 = fpos + Vector3(0.85, 1.9, 0.85)
+				out.append({
+					"id": iid,
+					"marker_key": key_s,
+					"explicit_id": false,
+					"name": flbl,
+					"type": "Marker",
+					"scene": "",
+					"script": str(node.get_script().resource_path) if node.get_script() else "",
+					"creator": "",
+					"pos": [snappedf(fpos.x, 0.001), snappedf(fpos.y, 0.001), snappedf(fpos.z, 0.001)],
+					"animations": [],
+					"has_bounds": true,
+					"aabb_min": [snappedf(lo.x, 0.001), snappedf(lo.y, 0.001), snappedf(lo.z, 0.001)],
+					"aabb_max": [snappedf(hi.x, 0.001), snappedf(hi.y, 0.001), snappedf(hi.z, 0.001)]
+				})
+
 func _collect_items(scene_root: Node) -> Array:
 	var out := []
 	if scene_root == null: return out
+	var seen_ids := {}
 	var stack := [scene_root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
 		if cur != scene_root and cur is Node3D and cur != _orbit_cam and cur != _fill_light:
+			if _is_batched_primitive_node(cur):
+				continue
 			var gid := _node_gid(cur)
 			var is_inst := not str(cur.scene_file_path).is_empty()
-			var is_named_item := (not gid.is_empty()) or is_inst or (cur.get_parent() == scene_root and not (cur is Camera3D or cur is Light3D or cur is WorldEnvironment))
+			var has_skel := _has_skeleton_child(cur)
+			var par := cur.get_parent()
+			var par_is_level_container := par != null and par.get_parent() == scene_root and par is Node3D and not _has_skeleton_child(par) and str(par.scene_file_path).is_empty()
+			var is_skip := cur is Camera3D or cur is Light3D or cur is WorldEnvironment or cur is GPUParticles3D or cur is CollisionShape3D or cur is AudioStreamPlayer3D
+			var is_named_item := (not gid.is_empty()) or is_inst or has_skel or (cur is Label3D) or ((par == scene_root or par_is_level_container) and not is_skip)
 			if is_named_item:
 				var ab := _node_aabb(cur)
+				if not ab.found and cur is Label3D:
+					var lp: Vector3 = cur.global_position
+					ab = {"found": true, "box": AABB(lp - Vector3(0.9, 0.4, 0.4), Vector3(1.8, 0.8, 0.8))}
 				var pos: Vector3 = cur.global_position
 				var scr: Script = cur.get_script()
-				var item := {
-					"id": gid if not gid.is_empty() else str(cur.name),
-					"explicit_id": not gid.is_empty(),
-					"name": str(cur.get_meta("display_name", cur.name)) if cur.has_meta("display_name") else str(cur.name),
-					"type": cur.get_class(),
-					"scene": str(cur.scene_file_path),
-					"place": str(scene_root.scene_file_path),
-					"path": str(scene_root.get_path_to(cur)),
-					"script": str(scr.resource_path) if scr != null else "",
-					"creator": str(_creator_by_id.get(cur.get_instance_id(), "")),
-					"pos": [snappedf(pos.x, 0.001), snappedf(pos.y, 0.001), snappedf(pos.z, 0.001)],
-					"animations": _node_anims(cur),
-					"has_bounds": ab.found
-				}
-				if ab.found:
-					var b: AABB = ab.box
-					item.aabb_min = [snappedf(b.position.x, 0.001), snappedf(b.position.y, 0.001), snappedf(b.position.z, 0.001)]
-					item.aabb_max = [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)]
-				out.append(item)
-				if is_inst:
-					# Only inspect nested children of an instanced scene if they carry an explicit grove_id.
+				var iid := gid if not gid.is_empty() else str(cur.name)
+				var is_level_holder := par == scene_root and not has_skel and not is_inst and gid.is_empty() and cur.get_child_count() >= 4 and not (cur is MeshInstance3D) and not (cur is CharacterBody3D) and not (cur is RigidBody3D)
+				if not is_level_holder:
+					seen_ids[iid] = true
+					var item := {
+						"id": iid,
+						"explicit_id": not gid.is_empty(),
+						"name": str(cur.get_meta("display_name", cur.name)) if cur.has_meta("display_name") else (str(cur.text).strip_edges() if cur is Label3D and not str(cur.text).strip_edges().is_empty() else str(cur.name)),
+						"type": cur.get_class(),
+						"scene": str(cur.scene_file_path),
+						"place": str(scene_root.scene_file_path),
+						"path": str(scene_root.get_path_to(cur)),
+						"script": str(scr.resource_path) if scr != null else "",
+						"creator": str(_creator_by_id.get(cur.get_instance_id(), "")),
+						"pos": [snappedf(pos.x, 0.001), snappedf(pos.y, 0.001), snappedf(pos.z, 0.001)],
+						"animations": _node_anims(cur),
+						"has_bounds": ab.found
+					}
+					if ab.found:
+						var b: AABB = ab.box
+						item.aabb_min = [snappedf(b.position.x, 0.001), snappedf(b.position.y, 0.001), snappedf(b.position.z, 0.001)]
+						item.aabb_max = [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)]
+					out.append(item)
+				if is_inst or has_skel:
+					# Only inspect nested children of an instanced scene or rigged actor if they carry an explicit grove_id.
 					for child in cur.get_children():
 						if not _node_gid(child).is_empty(): stack.append(child)
 					continue
 		for child in cur.get_children():
 			stack.append(child)
+	# Append CleanMap pick targets first (with exact CleanMap stable IDs!) and runtime dict markers.
+	for pt in _pick_targets:
+		if not pt is Dictionary: continue
+		var pid := str(pt.get("id", "")).strip_edges()
+		if pid.is_empty(): continue
+		var lo_arr = pt.get("aabb_min")
+		var hi_arr = pt.get("aabb_max")
+		var pos_arr = pt.get("pos")
+		if not (lo_arr is Array and lo_arr.size() >= 3 and hi_arr is Array and hi_arr.size() >= 3):
+			if pos_arr is Array and pos_arr.size() >= 3:
+				var half_arr = pt.get("half", [0.85, 0.95, 0.85])
+				var hx := float(half_arr[0]) if half_arr is Array and half_arr.size() >= 3 else 0.85
+				var hy := float(half_arr[1]) if half_arr is Array and half_arr.size() >= 3 else 0.95
+				var hz := float(half_arr[2]) if half_arr is Array and half_arr.size() >= 3 else 0.85
+				lo_arr = [float(pos_arr[0]) - hx, float(pos_arr[1]), float(pos_arr[2]) - hz]
+				hi_arr = [float(pos_arr[0]) + hx, float(pos_arr[1]) + hy * 2.0, float(pos_arr[2]) + hz]
+			else:
+				continue
+		seen_ids[pid] = true
+		out.push_front({
+			"id": pid,
+			"explicit_id": true,
+			"clean_map_target": true,
+			"name": str(pt.get("name", pid)),
+			"type": str(pt.get("kind", "item")),
+			"scene": "",
+			"script": "",
+			"creator": "",
+			"pos": pos_arr if pos_arr is Array else [0.0, 0.0, 0.0],
+			"animations": [],
+			"has_bounds": true,
+			"aabb_min": lo_arr,
+			"aabb_max": hi_arr
+		})
+	_append_dict_markers(scene_root, out, seen_ids)
+	for ch in scene_root.get_children():
+		if ch is Node3D:
+			_append_dict_markers(ch, out, seen_ids)
 	# Standalone item scene (e.g. Hana.scn inspected directly): expose root itself if it has an ID or no instanced children.
 	if scene_root is Node3D:
 		var rgid := _node_gid(scene_root)
@@ -545,34 +747,52 @@ func _ensure_orbit_camera(scene_root: Node) -> Camera3D:
 		_orbit_cam.name = "_GroveOrbitCam"
 		_orbit_cam.fov = 52.0
 		_orbit_cam.far = 500.0
-		if existing != null and existing != _orbit_cam and existing.environment != null:
-			_orbit_cam.environment = existing.environment
-		elif scene_root != null:
-			for c in scene_root.find_children("*", "Camera3D", true, false):
-				if c is Camera3D and c.environment != null:
-					_orbit_cam.environment = c.environment
-					break
 		root.add_child(_orbit_cam)
+	var env_src: Camera3D = existing if (existing != null and existing != _orbit_cam and existing.environment != null) else null
+	if env_src == null and scene_root != null:
+		for c in scene_root.find_children("*", "Camera3D", true, false):
+			if c is Camera3D and c != _orbit_cam and c.environment != null:
+				env_src = c
+				break
+	if env_src != null and env_src.environment != null:
+		_orbit_cam.environment = env_src.environment
 	_orbit_cam.current = true
 	return _orbit_cam
 
 func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
+	_capture_initial_game_cam(scene_root)
 	var focus := _find_focus_box(scene_root, items)
 	var box: AABB = focus.box
+	var is_whole := bool(focus.get("whole_scene", false))
+	var cam := _ensure_orbit_camera(scene_root)
+	if is_whole and not _manual_orbit and _has_game_cam:
+		cam.position = _game_cam_pos
+		var up := Vector3.UP if absf((_game_cam_look - _game_cam_pos).normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
+		cam.look_at(_game_cam_look, up)
+		cam.current = true
+		_final_cam_pos = cam.position
+		_final_cam_look = _game_cam_look
+		_flight_dist = clampf(_game_cam_pos.distance_to(_game_cam_look), 2.5, 24.0)
+		_sync_angles_from_pose(_final_cam_pos, _final_cam_look)
+		return cam
 	var center := box.get_center()
 	var radius := maxf(box.size.length() * 0.65, 2.2)
-	var d := _dist if _dist > 0.0 else clampf(radius * 1.45, 2.5, 45.0)
+	var d := _dist if _dist > 0.0 else (clampf(radius * 2.0, 2.6, 16.0) if not is_whole else clampf(radius * 1.45, 2.5, 45.0))
 	_flight_dist = d
-	var yaw := deg_to_rad(_yaw_deg)
-	var pitch := deg_to_rad(clampf(_pitch_deg, -60.0, 82.0))
-	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * d
-	var cam := _ensure_orbit_camera(scene_root)
-	cam.position = center + offset
+	if not _manual_orbit and not is_whole:
+		var ex_node := _find_node_for_item(scene_root, focus.get("item", {}))
+		var chosen := _choose_visible_camera(scene_root, center, d, ex_node, _yaw_deg, _pitch_deg, bool(focus.get("group", false)))
+		cam.position = chosen.pos
+	else:
+		var yaw := deg_to_rad(_yaw_deg)
+		var pitch := deg_to_rad(clampf(_pitch_deg, -60.0, 82.0))
+		var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * d
+		cam.position = center + offset
 	cam.look_at(center, Vector3.UP)
 	cam.current = true
 	_final_cam_pos = cam.position
 	_final_cam_look = center
-	_sync_angles_from_pose(cam.position, center)
+	_sync_angles_from_pose(_final_cam_pos, _final_cam_look)
 	return cam
 
 func _prepare_flight(scene_root: Node, items: Array) -> void:
@@ -844,7 +1064,8 @@ func _write_payload(items: Array, png_ok: bool) -> void:
 	var sc := _active_scene()
 	var sc_path := _model_file if _standalone_root != null else (str(sc.scene_file_path) if sc else _scene_path)
 	var payload := {
-		"ok": true,
+		"ok": _level_error.is_empty(),
+		"level_error": _level_error,
 		"scene": sc_path,
 		"frame": _step,
 		"width": root.size.x,
@@ -898,8 +1119,14 @@ func _process(_dt: float) -> bool:
 			return true
 		return false
 
-	_step += 1
 	var sc := _active_scene()
+	if not _level_call.is_empty() and not _level_call_done and sc != null:
+		_apply_level_call(sc)
+		_has_game_cam = false
+		return false
+	_step += 1
+	if _hide_ui and sc != null:
+		_hide_2d_overlays(sc)
 	if not _cam_ready and sc != null:
 		_cam_ready = true
 		if sc.find_children("*", "Light3D", true, false).is_empty():

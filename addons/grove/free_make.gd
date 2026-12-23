@@ -139,7 +139,8 @@ static func layout(project_dir: String) -> Dictionary:
 		"chat_ref": root.path_join("chat/ref"), "chat_views": root.path_join("chat/views"),
 		"saves": root.path_join("saves"),
 		"downloads": root.path_join("downloads.json"), "revisions": root.path_join("revisions.json"),
-		"active_overlay": root.path_join("active_overlay.json"), "imports_dirty": root.path_join("imports_dirty")
+		"active_overlay": root.path_join("active_overlay.json"), "imports_dirty": root.path_join("imports_dirty"),
+		"clean_map": root.path_join("clean_map.json")
 	}
 
 static func init_project(project_dir: String) -> Dictionary:
@@ -288,7 +289,7 @@ static func append_chat(project_dir: String, entry: Dictionary) -> Dictionary:
 	var line_bytes := (ModelHTTP.json_body(clean) + "\n").to_utf8_buffer()
 	return BoxIO.append_host_line_safe(jsonl_path, line_bytes)
 
-static func _workspace_snapshot(idx: Dictionary, selected_item: String) -> String:
+static func _workspace_snapshot(idx: Dictionary, selected_item: String, selected_context: Dictionary = {}) -> String:
 	var parts := PackedStringArray(["Project files (%d): %s" % [idx.files.size(), ", ".join(idx.files.slice(0, 120))]])
 	if idx.files.size() > 120: parts.append("(+%d more files in /work)" % (idx.files.size() - 120))
 	if not idx.items.is_empty():
@@ -298,7 +299,41 @@ static func _workspace_snapshot(idx: Dictionary, selected_item: String) -> Strin
 			var it: Dictionary = idx.items[id]
 			rows.append({"id": id, "name": it.name, "kind": it.kind, "files": it.files, "relations": it.relations})
 		parts.append("Tracked items: " + JSON.stringify(rows))
-	if not selected_item.is_empty() and idx.items.has(selected_item):
+	if not selected_item.is_empty() and not selected_context.is_empty():
+		var extra := ""
+		var cat := str(selected_context.get("category", "")).strip_edges()
+		var kind := str(selected_context.get("kind", "")).strip_edges()
+		if not cat.is_empty():
+			extra += " Category: %s%s." % [cat, (" (" + kind + ")") if not kind.is_empty() else ""]
+		var lv := str(selected_context.get("level", "")).strip_edges()
+		if not lv.is_empty():
+			extra += " Level: %s." % lv
+		var pl := str(selected_context.get("place", "")).strip_edges()
+		if not pl.is_empty():
+			extra += " Place: %s." % pl
+		var line_spans: Array = selected_context.get("lines", []) if selected_context.get("lines") is Array else []
+		if not line_spans.is_empty():
+			var lstrs := PackedStringArray()
+			for sp in line_spans:
+				if sp is Dictionary and not str(sp.get("file", "")).is_empty():
+					var s_ln := int(sp.get("start", 0))
+					var e_ln := int(sp.get("end", s_ln))
+					lstrs.append("%s:%d-%d" % [str(sp.file), s_ln, e_ln] if e_ln > s_ln else "%s:%d" % [str(sp.file), s_ln])
+			if not lstrs.is_empty():
+				extra += " Lines: %s." % ", ".join(lstrs)
+		var nodes: Array = selected_context.get("nodes", []) if selected_context.get("nodes") is Array else []
+		if not nodes.is_empty():
+			extra += " Nodes: %s." % ", ".join(nodes.slice(0, 12))
+		var sc_files: Array = selected_context.get("files", []) if selected_context.get("files") is Array else []
+		var sc_rels: Dictionary = selected_context.get("relations", {}) if selected_context.get("relations") is Dictionary else {}
+		parts.append("Selected item to focus on: %s (%s).%s Its files: %s. Relations: %s." % [
+			str(selected_context.get("id", selected_item)),
+			str(selected_context.get("name", selected_item)),
+			extra,
+			JSON.stringify(sc_files),
+			JSON.stringify(sc_rels)
+		])
+	elif not selected_item.is_empty() and idx.items.has(selected_item):
 		var sel: Dictionary = idx.items[selected_item]
 		var extra := (" Created by: %s." % str(sel.creator)) if not str(sel.get("creator", "")).is_empty() else ""
 		var anims: Array = sel.get("animations", []) if sel.get("animations") is Array else []
@@ -375,14 +410,14 @@ static func _is_policy_refusal(reply: Dictionary) -> bool:
 
 # Pause the build on a policy/safety refusal: keep every file and conversation entry,
 # never resend, and show the provider's own message verbatim in chat.
-static func _pause_for_refusal(project_dir: String, dirs: Dictionary, overlay: Dictionary, selected_item: String, runtime_items: Array, shown_for_user: Array, last_message: String, step_count: int, on_chat: Callable, provider_msg: String) -> Dictionary:
+static func _pause_for_refusal(project_dir: String, dirs: Dictionary, overlay: Dictionary, selected_item: String, runtime_items: Array, shown_for_user: Array, last_message: String, step_count: int, on_chat: Callable, provider_msg: String, selected_context: Dictionary = {}) -> Dictionary:
 	var end_idx := Index.index_project(dirs.game, overlay.upper, runtime_items)
 	append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "refusal": true, "text": provider_msg, "display_text": provider_msg})
 	if on_chat.is_valid(): on_chat.call()
 	return {
 		"ok": false, "paused_refusal": true, "refused": true, "cancelled": false,
 		"error": provider_msg, "message": last_message,
-		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx),
+		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx, selected_context),
 		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
 		"venice_usage": summarize_venice_usage(load_chat(project_dir))
 	}
@@ -421,14 +456,14 @@ static func _wait_for_retry(host: Node, seconds: int, reason: String, cancelled:
 			OS.delay_msec(20)
 	return not _is_cancelled(cancelled)
 
-static func _finish_early(project_dir: String, dirs: Dictionary, overlay: Dictionary, selected_item: String, runtime_items: Array, shown_for_user: Array, last_message: String, step_count: int, on_chat: Callable, was_cancelled: bool, err_text: String) -> Dictionary:
+static func _finish_early(project_dir: String, dirs: Dictionary, overlay: Dictionary, selected_item: String, runtime_items: Array, shown_for_user: Array, last_message: String, step_count: int, on_chat: Callable, was_cancelled: bool, err_text: String, selected_context: Dictionary = {}) -> Dictionary:
 	var end_idx := Index.index_project(dirs.game, overlay.upper, runtime_items)
 	var notice := ("Stopped by user. Everything built so far is kept in unapplied changes." if was_cancelled else ("Stopped: %s Everything built so far is kept in unapplied changes." % err_text))
 	append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": notice, "display_text": notice})
 	if on_chat.is_valid(): on_chat.call()
 	return {
 		"ok": false, "cancelled": was_cancelled, "error": err_text, "message": last_message,
-		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx),
+		"images": shown_for_user, "diff": diff_overlay(project_dir, overlay, selected_item, end_idx, selected_context),
 		"index": end_idx, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
 		"venice_usage": summarize_venice_usage(load_chat(project_dir))
 	}
@@ -683,7 +718,7 @@ static func _compact_native_chat(project_dir: String, caller: Callable, compact_
 	var orig_user_row := {
 		"role": "user", "orig_prompt": true, "item": ctx.selected_item,
 		"orig_text": orig_text, "orig_display": orig_display,
-		"text": orig_text + "\n\nCurrent workspace state:\n" + _workspace_snapshot(cur_idx, ctx.selected_item),
+		"text": orig_text + "\n\nCurrent workspace state:\n" + _workspace_snapshot(cur_idx, ctx.selected_item, ctx.get("selected_context", {})),
 		"display_text": orig_display, "image_refs": split.orig_refs,
 		"at": Time.get_datetime_string_from_system(true, true) + "Z"
 	}
@@ -920,7 +955,7 @@ static func _make_text_adapter(project_dir: String, ask_fn: Callable, ctx: Dicti
 		var rows := await _maybe_compact_text_chat(project_dir, ask_fn, ctx.max_ctx, ctx.notify, ctx.cancelled)
 		if _is_cancelled(ctx.cancelled): return {"error": "Stopped by user."}
 		var idx := Index.index_project(dirs.game, overlay.upper)
-		var prompt := (GUIDE_TEMPLATE % [ctx.tools_summary, ctx.internet_note]) + "\n\n" + _workspace_snapshot(idx, ctx.selected_item) + "\n\n" + _format_transcript(rows)
+		var prompt := (GUIDE_TEMPLATE % [ctx.tools_summary, ctx.internet_note]) + "\n\n" + _workspace_snapshot(idx, ctx.selected_item, ctx.get("selected_context", {})) + "\n\n" + _format_transcript(rows)
 		var imgs := []
 		var notes := []
 		var seen := {}
@@ -993,7 +1028,7 @@ static func _make_text_adapter(project_dir: String, ask_fn: Callable, ctx: Dicti
 			did_action = true; seq.n += 1
 			calls.append({"id": "txt_%d" % seq.n, "name": "_format_error", "arguments": {"error": "Format error: " + str(ferr)}})
 		if not did_action:
-			var ov_diff := diff_overlay(project_dir, overlay, ctx.selected_item)
+			var ov_diff := diff_overlay(project_dir, overlay, ctx.selected_item, {}, ctx.get("selected_context", {}))
 			var has_changes: bool = not parsed.files.is_empty() or not ov_diff.selected_changed.is_empty() or not ov_diff.other_changed.is_empty() or not ov_diff.deleted.is_empty() or not ov_diff.working_summary.is_empty()
 			seq.n += 1
 			var summary_txt: String = str(parsed.message) if not str(parsed.message).is_empty() else "\n\n".join(msgs)
@@ -1010,6 +1045,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var logs_dir: String = str(overlay.get("logs", str(overlay.dir).path_join("logs")))
 	DirAccess.make_dir_recursive_absolute(logs_dir)
 	var selected_item := str(opts.get("selected_item", ""))
+	var selected_context: Dictionary = opts.get("selected_context", {}) if (not selected_item.is_empty() and opts.get("selected_context") is Dictionary) else {}
 	var ask_tools_fn: Callable = opts.get("ask_tools", Callable())
 	var ask_fn: Callable = opts.get("ask", Callable())
 	if not ask_tools_fn.is_valid() and not ask_fn.is_valid():
@@ -1097,6 +1133,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 	var ctx := {
 		"dirs": dirs, "overlay": overlay, "logs_dir": logs_dir, "selected_item": selected_item,
+		"selected_context": selected_context,
 		"tools_summary": tools_summary, "internet_note": internet_note,
 		"want_internet": want_internet, "pasta_bin": pasta_bin, "nft_bin": nft_bin, "bwrap_bin": bwrap_bin,
 		"cancelled": cancelled, "notify": notify, "on_chat": on_chat, "wait_fn": wait_fn,
@@ -1131,7 +1168,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 	if native_tools:
 		var rows := load_chat(project_dir)
-		rows[-1].text = user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item)
+		rows[-1].text = user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item, selected_context)
 		var sv_u := save_chat(project_dir, rows)
 		if not sv_u.ok:
 			return {"ok": false, "error": str(sv_u.get("error", "Could not write conversation history."))}
@@ -1165,7 +1202,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			if _is_policy_refusal(reply):
 				var raw_refusal := why_detail if not why_detail.is_empty() else err_text
 				stop_display.call()
-				return _pause_for_refusal(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, raw_refusal)
+				return _pause_for_refusal(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, raw_refusal, selected_context)
 			if native_tools and _is_context_too_long(reply) and length_compact_streak < 2:
 				length_compact_streak += 1
 				var keep_g := KEEP_RECENT_GROUPS if length_compact_streak == 1 else 1
@@ -1293,7 +1330,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 	return {
 		"ok": true, "asked_user": asked_user, "message": last_message, "images": shown_for_user,
-		"diff": diff_overlay(project_dir, overlay, selected_item, final_index),
+		"diff": diff_overlay(project_dir, overlay, selected_item, final_index, selected_context),
 		"index": final_index, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
 		"venice_usage": summarize_venice_usage(load_chat(project_dir))
 	}
@@ -1525,13 +1562,18 @@ static func _failed_imports(dirs: Dictionary, overlay: Dictionary) -> Array:
 # Split overlay changes into Selected item files vs Other changed files,
 # collapsing working folders (.tools/, .pylibs/, __pycache__/...) by folder so
 # helper scripts and caches are never listed one by one as game file changes.
-static func diff_overlay(project_dir: String, overlay: Dictionary, selected_item: String = "", idx_override: Dictionary = {}) -> Dictionary:
+static func diff_overlay(project_dir: String, overlay: Dictionary, selected_item: String = "", idx_override: Dictionary = {}, selected_context: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
 	var ov := Sandbox.overlay_changes(dirs.game, overlay.upper)
 	if not ov.get("ok", false):
 		return {"ok": false, "error": ov.get("error", ""), "selected_changed": [], "other_changed": [], "working_summary": [], "deleted": [], "symlinks": [], "unsafe_names": [], "oversized": [], "total_bytes": 0, "total_human": "0 B"}
 	var idx := idx_override if not idx_override.is_empty() else Index.index_project(dirs.game, overlay.upper)
-	var owned: Array = idx.items[selected_item].files if (not selected_item.is_empty() and idx.items.has(selected_item)) else []
+	var owned: Array = []
+	if not selected_item.is_empty():
+		if not selected_context.is_empty() and selected_context.get("files") is Array and not selected_context.files.is_empty():
+			owned = selected_context.files
+		elif idx.items.has(selected_item):
+			owned = idx.items[selected_item].files
 	var sel_changed := []
 	var other_changed := []
 	var work_counts := {}
@@ -1769,7 +1811,7 @@ static func export_game(project_dir: String, dest_dir: String, confirmed: bool =
 static func inspect_play_outputs(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
 	if Sandbox.is_play_active(dirs.saves):
-		return {"play_active": true, "log": "", "save_files": [], "runtime_items": []}
+		return {"play_active": true, "log": "", "save_files": [], "runtime_items": [], "visited_levels": []}
 	var log_r := BoxIO.read_regular_text(dirs.logs, "play.log")
 	var log_text := str(log_r.text) if log_r.ok else ""
 	var save_files := []
@@ -1783,9 +1825,14 @@ static func inspect_play_outputs(project_dir: String) -> Dictionary:
 			save_files.append(ks)
 		save_files.sort()
 	var rt_items := []
+	var visited_levels := []
 	var rt_r := BoxIO.read_regular_text(dirs.saves, ".grove_runtime_items.jsonl")
 	if rt_r.ok:
 		for line in str(rt_r.text).split("\n", false):
 			var j := JSON.new()
-			if j.parse(line) == OK and j.data is Dictionary: rt_items.append(j.data)
-	return {"log": log_text, "save_files": save_files, "runtime_items": rt_items}
+			if j.parse(line) == OK and j.data is Dictionary:
+				if str(j.data.get("event", "")) == "level_visit":
+					visited_levels.append(j.data)
+				else:
+					rt_items.append(j.data)
+	return {"log": log_text, "save_files": save_files, "runtime_items": rt_items, "visited_levels": visited_levels}

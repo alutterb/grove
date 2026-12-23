@@ -749,7 +749,7 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(seq_dir)
 	# Clear stale outputs from a reused watcher cache folder while preserving .cache/.
 	if bool(opts.get("clear_outputs", false)):
-		for old_f in ["view.png", "view.json", "view.gbytes"]:
+		for old_f in ["view.png", "view.json", "view.gbytes", "pick_targets.json"]:
 			var fp := out_dir.path_join(old_f)
 			if FileAccess.file_exists(fp) and not BoxIO.is_symlink(fp):
 				DirAccess.remove_absolute(fp)
@@ -780,6 +780,14 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		uargs.append_array(["--seq-format", str(opts.seq_format)])
 	if not str(opts.get("scene", "")).is_empty():
 		uargs.append_array(["--scene", str(opts.scene)])
+	if not str(opts.get("level_call", "")).is_empty():
+		uargs.append_array(["--level-call", str(opts.level_call)])
+	if bool(opts.get("hide_ui", false)):
+		uargs.append("--hide-ui")
+	if opts.get("pick_targets") is Array and not opts.pick_targets.is_empty():
+		var pt_wr := BoxIO.write_host_file_safe(out_dir.path_join("pick_targets.json"), JSON.stringify(opts.pick_targets).to_utf8_buffer())
+		if pt_wr.ok:
+			uargs.append_array(["--pick-targets", "/home/sandbox/pick_targets.json"])
 	if not str(opts.get("model_file", "")).is_empty():
 		uargs.append_array(["--model-file", str(opts.model_file)])
 	if not str(opts.get("target", "")).is_empty():
@@ -803,7 +811,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 	if int(opts.get("seq_every", 0)) > 0:
 		uargs.append_array(["--seq-every", str(int(opts.seq_every))])
 
-	var total_quit := (flight_frames + 4) if flight_frames >= 2 else (frames + 3)
+	var extra_quit := 2 if not str(opts.get("level_call", "")).is_empty() else 0
+	var total_quit := ((flight_frames + 4) if flight_frames >= 2 else (frames + 3)) + extra_quit
 	var argv := ["godot", "--path", "/work"]
 	var ren_method := str(opts.get("rendering_method", "")).strip_edges()
 	if not ren_method.is_empty():
@@ -828,6 +837,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 	if int(opts.get("nice_level", 0)) > 0:
 		run_opts.nice_level = int(opts.nice_level)
 	if opts.has("overlay_upper") and opts.has("overlay_work"):
+		if not str(opts.get("level_call", "")).is_empty():
+			return {"ok": false, "cancelled": false, "timed_out": false, "error": "Refused writable overlay mount with --level-call; use a read-only snapshot.", "output": "", "png_path": "", "png_bytes": PackedByteArray(), "meta": {}, "level_error": "Refused writable overlay mount with --level-call.", "items": [], "runtime_items": [], "sequence": [], "sequence_images": []}
 		run_opts.base_dir = opts.base_dir
 		run_opts.overlay_upper = opts.overlay_upper
 		run_opts.overlay_work = opts.overlay_work
@@ -875,6 +886,7 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		"png_path": out_path,
 		"png_bytes": png_bytes,
 		"meta": meta,
+		"level_error": str(meta.get("level_error", "")),
 		"items": meta.get("items", []),
 		"runtime_items": meta.get("runtime_items", []),
 		"sequence": seq_paths,
