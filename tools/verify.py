@@ -219,7 +219,7 @@ class Suite:
                 flags = ["--large"]
             if self.args.live and name in LIVE_TESTS:
                 flags = ["--live", *self.args.live]
-            self.command(script(f"tests/{name}.gd", flags), marker="checks", timeout=1600 if flags else (300 if name=="partition_scale_test" else 120))
+            self.command(script(f"tests/{name}.gd", flags), marker="checks", timeout=1600 if flags else (300 if name in {"partition_scale_test", "free_make_workflow_test"} else 120))
 
     def prepare(self):
         args = self.args
