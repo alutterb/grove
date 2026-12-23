@@ -13,7 +13,83 @@ const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
+const FreeWatch = preload("res://addons/grove/free_watch.gd")
 const ModelJobs = preload("res://addons/grove/model_jobs.gd")
+
+class WatchOverlay extends Control:
+	var highlight_rect := []
+	var badge_label := ""
+	var quiet_note := ""
+	var accent_color := Color("87e4c2")
+	var bg_color := Color(0.05, 0.08, 0.10, 0.84)
+	var text_color := Color("edf3f1")
+	var soft_color := Color("a2b5be")
+	var view_rect: TextureRect
+
+	func update_overlay(rect_arr: Array, lbl: String, note: String) -> void:
+		if highlight_rect == rect_arr and badge_label == lbl and quiet_note == note:
+			return
+		highlight_rect = rect_arr.duplicate()
+		badge_label = lbl
+		quiet_note = note
+		queue_redraw()
+
+	func _draw() -> void:
+		if not is_visible_in_tree(): return
+		var font := ThemeDB.fallback_font
+		var tex: Texture2D = view_rect.texture if view_rect != null else null
+		var mapped := Rect2()
+		var has_box := false
+		if tex != null and highlight_rect.size() >= 4:
+			var tex_sz := tex.get_size()
+			var rect_sz := size
+			if tex_sz.x > 0 and tex_sz.y > 0 and rect_sz.x > 0 and rect_sz.y > 0:
+				var covered := view_rect != null and view_rect.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				var sc := maxf(rect_sz.x / tex_sz.x, rect_sz.y / tex_sz.y) if covered else minf(rect_sz.x / tex_sz.x, rect_sz.y / tex_sz.y)
+				var drawn := tex_sz * sc
+				var off := (rect_sz - drawn) * 0.5
+				var rx := off.x + float(highlight_rect[0]) * sc
+				var ry := off.y + float(highlight_rect[1]) * sc
+				var rw := float(highlight_rect[2]) * sc
+				var rh := float(highlight_rect[3]) * sc
+				if rw >= 6.0 and rh >= 6.0:
+					mapped = Rect2(rx, ry, rw, rh).intersection(Rect2(Vector2.ZERO, rect_sz))
+					has_box = mapped.size.x >= 6.0 and mapped.size.y >= 6.0
+		if has_box:
+			var fill_c := Color(accent_color.r, accent_color.g, accent_color.b, 0.08)
+			draw_rect(mapped, fill_c, true)
+			draw_rect(mapped, Color(accent_color.r, accent_color.g, accent_color.b, 0.72), false, 2.0)
+			var cl := minf(14.0, minf(mapped.size.x, mapped.size.y) * 0.35)
+			var p0 := mapped.position
+			var p1 := mapped.end
+			draw_line(p0, p0 + Vector2(cl, 0), accent_color, 3.0)
+			draw_line(p0, p0 + Vector2(0, cl), accent_color, 3.0)
+			draw_line(Vector2(p1.x, p0.y), Vector2(p1.x - cl, p0.y), accent_color, 3.0)
+			draw_line(Vector2(p1.x, p0.y), Vector2(p1.x, p0.y + cl), accent_color, 3.0)
+			draw_line(Vector2(p0.x, p1.y), Vector2(p0.x + cl, p1.y), accent_color, 3.0)
+			draw_line(Vector2(p0.x, p1.y), Vector2(p0.x, p1.y - cl), accent_color, 3.0)
+			draw_line(p1, p1 - Vector2(cl, 0), accent_color, 3.0)
+			draw_line(p1, p1 - Vector2(0, cl), accent_color, 3.0)
+		if not badge_label.is_empty() and font != null:
+			var fsz := 13
+			var tsz := font.get_string_size(badge_label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+			var pad := Vector2(10, 5)
+			var pill_sz := tsz + pad * 2.0
+			var pos := Vector2(10.0, 10.0)
+			if has_box:
+				pos = Vector2(clampf(mapped.position.x, 8.0, maxf(8.0, size.x - pill_sz.x - 8.0)), maxf(8.0, mapped.position.y - pill_sz.y - 6.0))
+			var pill := Rect2(pos, pill_sz)
+			draw_rect(pill, bg_color, true)
+			draw_rect(pill, Color(accent_color.r, accent_color.g, accent_color.b, 0.65), false, 1.0)
+			draw_string(font, pos + Vector2(pad.x, pad.y + font.get_ascent(fsz)), badge_label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, text_color)
+		if not quiet_note.is_empty() and font != null:
+			var fsz2 := 12
+			var nsz := font.get_string_size(quiet_note, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz2)
+			var pad2 := Vector2(9, 4)
+			var bar_sz := nsz + pad2 * 2.0
+			var npos := Vector2(10.0, maxf(8.0, size.y - bar_sz.y - 8.0))
+			draw_rect(Rect2(npos, bar_sz), bg_color, true)
+			draw_string(font, npos + Vector2(pad2.x, pad2.y + font.get_ascent(fsz2)), quiet_note, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz2, soft_color)
 
 var host
 var project_dir := ""
@@ -43,13 +119,37 @@ var _play_handle := {}
 var _last_play_outputs := {"log": "", "save_files": [], "runtime_items": []}
 var _audio_player: AudioStreamPlayer
 var _audio_pb: AudioStreamGeneratorPlayback
+var _watch: FreeWatch
+var _watch_audio_player: AudioStreamPlayer
+
+var _drag_active := false
+var _drag_moved := false
+var _drag_start := Vector2.ZERO
+var _drag_last := Vector2.ZERO
+var _wheel_pending_ms := 0
 
 var _title_lbl: Label
 var _ai_btn: Button
 var _status_lbl: Label
 var _usage_lbl: Label
+var _left_card: Control
+var _right_card: Control
+var _view_card: Control
+var _chat_card: Control
 var _item_tree: Tree
+var _view_stage: Control
 var _view_rect: TextureRect
+var _watch_overlay: WatchOverlay
+var _text_preview_box: Control
+var _text_preview_hdr: Label
+var _text_preview_lbl: RichTextLabel
+var _audio_preview_box: Control
+var _audio_preview_hdr: Label
+var _audio_track_pick: OptionButton
+var _audio_play_btn: Button
+var _audio_status_lbl: Label
+var _watch_btn: Button
+var _follow_btn: Button
 var _view_hint: Label
 var _send_view_btn: Button
 var _chat_log: RichTextLabel
@@ -87,9 +187,9 @@ func open(editor, dir_path: String = "") -> void:
 
 	var body = host._add(page, HSplitContainer.new(), true, true)
 	# Left: tracked item list
-	var left_card = host._card(body, host.PANEL, 8, false, true)
-	left_card.custom_minimum_size.x = 220
-	var left = host._box(left_card, true, true, true, 6)
+	_left_card = host._card(body, host.PANEL, 8, false, true)
+	_left_card.custom_minimum_size.x = 220
+	var left = host._box(_left_card, true, true, true, 6)
 	host._label(left, "ITEMS", host.MINT, 12, true)
 	_item_tree = host._add(left, Tree.new(), true, true)
 	_item_tree.hide_root = true
@@ -100,26 +200,63 @@ func open(editor, dir_path: String = "") -> void:
 
 	# Center: safe 3D view + back-and-forth chat
 	var center = host._box(body, true, true, true, 6)
-	var view_card = host._card(center, host.PANEL, 6, true, true)
-	var view_box = host._box(view_card, true, true, true, 4)
+	_view_card = host._card(center, host.PANEL, 6, true, true)
+	var view_box = host._box(_view_card, true, true, true, 4)
 	var vbar = host._box(view_box, false, true, false, 5)
 	host._label(vbar, "SAFE 3D VIEW", host.MINT, 12, true)
+	_watch_btn = host._button(vbar, "Watch: On", _toggle_watch, true, "Watch the model build in real time (switch off to pause GPU work)")
+	_follow_btn = host._button(vbar, "Follow", _on_follow, true, "Resume following where the model is working")
+	_follow_btn.hide()
 	host._button(vbar, "⟲", func(): _orbit(-30.0, 0.0, 0.0))
 	host._button(vbar, "⟳", func(): _orbit(30.0, 0.0, 0.0))
 	host._button(vbar, "↑", func(): _orbit(0.0, 10.0, 0.0))
 	host._button(vbar, "↓", func(): _orbit(0.0, -10.0, 0.0))
 	host._button(vbar, "Refresh", _on_refresh)
 	_send_view_btn = host._button(vbar, "Send view", _toggle_send_view, false, "Include the exact 3D view you are looking at in your next chat message")
-	_view_rect = host._add(view_box, TextureRect.new(), true, true)
-	_view_rect.custom_minimum_size = Vector2(320, 210)
+	_view_stage = host._add(view_box, Control.new(), true, true)
+	_view_stage.custom_minimum_size = Vector2(320, 210)
+	_view_rect = TextureRect.new()
+	_view_stage.add_child(_view_rect)
+	_view_rect.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_view_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_view_rect.clip_contents = true
 	_view_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	_view_rect.gui_input.connect(_on_view_click)
-	_view_hint = host._label(view_box, "Click any item in the view to select it, or chat below to build a game.", host.SOFT, 12, true)
+	_watch_overlay = WatchOverlay.new()
+	_watch_overlay.view_rect = _view_rect
+	_watch_overlay.accent_color = host.MINT
+	_watch_overlay.text_color = host.TEXT
+	_watch_overlay.soft_color = host.SOFT
+	_watch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view_rect.add_child(_watch_overlay)
+	_watch_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
-	var chat_card = host._card(center, host.PANEL, 8, true, true)
-	var chat_box = host._box(chat_card, true, true, true, 6)
+	_text_preview_box = host._card(_view_stage, host.INK, 8, true, true)
+	_text_preview_box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var tpb_in = host._box(_text_preview_box, true, true, true, 5)
+	_text_preview_hdr = host._label(tpb_in, "", host.MINT, 12, true)
+	_text_preview_lbl = host._add(tpb_in, RichTextLabel.new(), true, true)
+	_text_preview_lbl.bbcode_enabled = false
+	_text_preview_lbl.selection_enabled = true
+	_text_preview_lbl.add_theme_color_override("default_color", host.TEXT)
+	_text_preview_box.hide()
+
+	_audio_preview_box = host._card(_view_stage, host.INK, 12, true, true)
+	_audio_preview_box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var apb_in = host._box(_audio_preview_box, true, true, true, 8)
+	_audio_preview_hdr = host._label(apb_in, "", host.MINT, 13, true)
+	var arow = host._box(apb_in, false, true, false, 6)
+	_audio_track_pick = host._add(arow, OptionButton.new(), true, false)
+	_audio_track_pick.item_selected.connect(func(_i): _stop_watch_audio())
+	_audio_play_btn = host._button(arow, "▶ Play", _toggle_watch_audio, true, "Preview audio file created by the model")
+	_audio_status_lbl = host._label(apb_in, "", host.SOFT, 12, true)
+	_audio_preview_box.hide()
+
+	_view_hint = host._label(view_box, "Click any item to select, drag to orbit camera, or chat below to build a game.", host.SOFT, 12, true)
+
+	_chat_card = host._card(center, host.PANEL, 8, true, true)
+	var chat_box = host._box(_chat_card, true, true, true, 6)
 	host._label(chat_box, "CHAT", host.MINT, 12, true)
 	_chat_log = host._add(chat_box, RichTextLabel.new(), true, true)
 	_chat_log.custom_minimum_size.y = 120
@@ -140,9 +277,9 @@ func open(editor, dir_path: String = "") -> void:
 	_send_btn = host._button(cbar, "Send", _on_send, true)
 
 	# Right: item details, overlay diff, Play outputs & downloads
-	var right_card = host._card(body, host.PANEL, 8, false, true)
-	right_card.custom_minimum_size.x = 270
-	var right = host._box(right_card, true, true, true, 6)
+	_right_card = host._card(body, host.PANEL, 8, false, true)
+	_right_card.custom_minimum_size.x = 270
+	var right = host._box(_right_card, true, true, true, 6)
 	host._label(right, "DETAILS & CHANGES", host.MINT, 12, true)
 	_details_lbl = host._add(right, RichTextLabel.new(), true, true)
 	_details_lbl.bbcode_enabled = false
@@ -151,7 +288,9 @@ func open(editor, dir_path: String = "") -> void:
 	var dbar = host._box(right, false, true, false, 6)
 	_discard_btn = host._button(dbar, "Discard", _on_discard)
 	_apply_btn = host._button(dbar, "Apply", _on_apply, true)
-	var pbar = host._box(right, false, true, false, 6)
+	var pbar = host._add(right, HFlowContainer.new(), true, false)
+	pbar.add_theme_constant_override("h_separation", 6)
+	pbar.add_theme_constant_override("v_separation", 4)
 	_inspect_play_btn = host._button(pbar, "Inspect Play log/saves", _inspect_play_modal)
 	host._button(pbar, "Downloads", _show_downloads_modal)
 
@@ -167,6 +306,14 @@ func open(editor, dir_path: String = "") -> void:
 	_audio_player.stream = gen
 	add_child(_audio_player)
 
+	_watch_audio_player = AudioStreamPlayer.new()
+	_watch_audio_player.finished.connect(_on_watch_audio_finished)
+	add_child(_watch_audio_player)
+
+	_watch = FreeWatch.new()
+	_watch.state_changed.connect(_sync_watch_ui)
+	visibility_changed.connect(func(): if _watch: _watch.set_panel_visible(is_visible_in_tree()))
+
 	var init_res := FreeMake.init_project(project_dir)
 	var ready := false
 	if not init_res.ok:
@@ -180,12 +327,32 @@ func open(editor, dir_path: String = "") -> void:
 		else:
 			ready = true
 	_refresh_all()
+	_apply_watch_layout()
+	if _watch != null:
+		_watch.attach_workspace(self, project_dir, overlay, false)
 	if ready:
 		await _reindex()
+		if not is_instance_valid(self) or not is_inside_tree() or _closing:
+			return
 		if not cancel_requested:
 			_set_status("Ready in closed Linux bubblewrap box (%s)." % project_dir)
+			if _watch != null and not overlay.is_empty():
+				_watch.attach_workspace(self, project_dir, overlay, true)
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if _watch != null:
+		var vis := is_visible_in_tree()
+		if _watch.panel_visible != vis:
+			_watch.set_panel_visible(vis)
+		if vis and _watch.enabled:
+			_watch.tick(dt)
+		if _wheel_pending_ms > 0 and Time.get_ticks_msec() >= _wheel_pending_ms:
+			_wheel_pending_ms = 0
+			if _watch.enabled:
+				var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
+				_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
+			elif not busy and not _view_busy:
+				_refresh_view()
 	if _play_handle.is_empty(): return
 	var pid := int(_play_handle.get("pid", -1))
 	Sandbox.poll_play_audio(_play_handle, _audio_pb)
@@ -200,11 +367,139 @@ func close_board() -> void:
 		_set_status("Stopping before closing. Unapplied changes are kept.", host.AMBER)
 	while busy or _view_busy or _play_waiting:
 		await get_tree().process_frame
+	_stop_watch_audio()
+	if _watch != null:
+		_watch.dispose()
 	if not _play_handle.is_empty():
 		_finish_play()
 	if host and host.get("free_board") == self:
 		host.free_board = null
 	queue_free()
+
+func _apply_watch_layout() -> void:
+	var watch_on := _watch != null and _watch.enabled
+	if _left_card:
+		_left_card.custom_minimum_size.x = 132 if watch_on else 220
+	if _right_card:
+		_right_card.custom_minimum_size.x = 176 if watch_on else 270
+	if _view_card:
+		_view_card.size_flags_stretch_ratio = 5.0 if watch_on else 1.0
+	if _chat_card:
+		_chat_card.size_flags_stretch_ratio = 1.0
+	if _chat_log:
+		_chat_log.custom_minimum_size.y = 38 if watch_on else 120
+	if _prompt_edit:
+		_prompt_edit.custom_minimum_size.y = 30 if watch_on else 66
+	if _view_rect and not watch_on:
+		_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+
+func _toggle_watch() -> void:
+	if _watch == null: return
+	_watch.set_enabled(not _watch.enabled)
+	if not _watch.enabled:
+		_stop_watch_audio()
+		if _watch_overlay: _watch_overlay.update_overlay([], "", "")
+		_text_preview_box.hide()
+		_audio_preview_box.hide()
+		_view_rect.show()
+	_apply_watch_layout()
+	_sync_watch_ui()
+
+func _on_follow() -> void:
+	if _watch == null: return
+	_watch.resume_following()
+
+func _sync_watch_ui() -> void:
+	if _watch == null: return
+	if _watch_btn:
+		_watch_btn.text = "Watch: On" if _watch.enabled else "Watch: Off"
+		host._style_button(_watch_btn, _watch.enabled)
+	if _follow_btn:
+		_follow_btn.visible = _watch.enabled and not _watch.following
+	if not _watch.enabled:
+		return
+	if not _watch.last_view_result.is_empty():
+		last_view = _watch.last_view_result
+	view_yaw = _watch.view_yaw
+	view_pitch = _watch.view_pitch
+	if _watch.view_dist > 0.0:
+		view_dist = _watch.view_dist
+	var mode := _watch.active_mode
+	if mode == "text":
+		_stop_watch_audio()
+		_view_rect.hide()
+		_audio_preview_box.hide()
+		_text_preview_box.show()
+		_text_preview_hdr.text = "%s  (%s)" % [_watch.current_label, _watch.preview_file]
+		BoxIO.show_plain_text(_text_preview_lbl, _watch.preview_text)
+		_view_hint.text = "Watching · %s" % _watch.current_label
+	elif mode == "audio":
+		_view_rect.hide()
+		_text_preview_box.hide()
+		_audio_preview_box.show()
+		_audio_preview_hdr.text = _watch.current_label
+		_sync_audio_tracks()
+		_view_hint.text = "Watching · %s" % _watch.current_label
+	else:
+		_stop_watch_audio()
+		_text_preview_box.hide()
+		_audio_preview_box.hide()
+		_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if mode == "3d" else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_view_rect.show()
+		if _watch.current_texture != null:
+			_view_rect.texture = _watch.current_texture
+		if _watch_overlay:
+			_watch_overlay.update_overlay(_watch.current_highlight_rect, _watch.current_label, _watch.quiet_notice)
+		if not _watch.quiet_notice.is_empty():
+			_view_hint.text = _watch.quiet_notice
+		elif not _watch.following:
+			var pending_lbl := str(_watch.latest_focus.get("label", ""))
+			_view_hint.text = "Camera paused (click Follow to resume)%s" % ((" · Model: " + pending_lbl) if not pending_lbl.is_empty() else "")
+		elif not _watch.current_label.is_empty():
+			_view_hint.text = "Watching · %s · drag to take camera" % _watch.current_label
+
+func _sync_audio_tracks() -> void:
+	if _audio_track_pick == null or _watch == null: return
+	var tracks: Array = _watch.preview_audio_files
+	var same := _audio_track_pick.item_count == tracks.size()
+	if same:
+		for i in tracks.size():
+			if _audio_track_pick.get_item_text(i) != str(tracks[i].name):
+				same = false
+				break
+	if not same:
+		_stop_watch_audio()
+		_audio_track_pick.clear()
+		for tr in tracks:
+			_audio_track_pick.add_item(str(tr.name))
+		if tracks.size() > 0:
+			_audio_track_pick.select(0)
+			_audio_status_lbl.text = "%d sound file(s) ready (%s). Press Play to listen." % [tracks.size(), str(tracks[0].full)]
+
+func _toggle_watch_audio() -> void:
+	if _watch_audio_player == null or _watch == null: return
+	if _watch_audio_player.playing:
+		_stop_watch_audio()
+		return
+	var idx := maxi(0, _audio_track_pick.selected) if _audio_track_pick else 0
+	var dec := _watch.load_audio_track(idx)
+	if not dec.get("ok", false):
+		_audio_status_lbl.text = str(dec.get("error", "Could not decode audio."))
+		return
+	_watch_audio_player.stream = dec.stream
+	_watch_audio_player.play()
+	_audio_play_btn.text = "■ Stop"
+	_audio_status_lbl.text = "Playing %s (%.1fs)" % [_audio_track_pick.get_item_text(idx), float(dec.get("length", 0.0))]
+
+func _stop_watch_audio() -> void:
+	if _watch_audio_player and _watch_audio_player.playing:
+		_watch_audio_player.stop()
+	if _audio_play_btn:
+		_audio_play_btn.text = "▶ Play"
+
+func _on_watch_audio_finished() -> void:
+	if _audio_play_btn:
+		_audio_play_btn.text = "▶ Play"
 
 func _set_status(msg: String, color: Color = Color.TRANSPARENT) -> void:
 	if _status_lbl == null: return
@@ -226,7 +521,10 @@ func _choose_project_dir() -> void:
 		index_data = {}
 		selected_item = ""
 		last_view = {}
+		if _watch != null: _watch.reset_project()
 		_refresh_all()
+		if _watch != null:
+			_watch.attach_workspace(self, project_dir, overlay, false)
 		_on_refresh()
 	)
 	d.visibility_changed.connect(func(): if not d.visible: d.queue_free())
@@ -432,10 +730,14 @@ func _update_controls() -> void:
 	_play_btn.text = "■ Stop Play" if playing else ("■ Cancel Play" if _play_waiting else "▶ Play")
 
 func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
-	if busy or _view_busy: return
 	view_yaw = fmod(view_yaw + dyaw + 360.0, 360.0)
 	view_pitch = clampf(view_pitch + dpitch, -55.0, 80.0)
 	if ddist != 0.0: view_dist = maxf(0.0, view_dist + ddist)
+	if _watch != null and _watch.enabled and (busy or not _watch.last_good_view.is_empty()):
+		var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
+		_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
+		return
+	if busy or _view_busy: return
 	_refresh_view()
 
 func _refresh_view(reset_cancel: bool = true) -> void:
@@ -478,6 +780,7 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 	if res.ok and not res.png_bytes.is_empty():
 		var img := Image.new()
 		if img.load_png_from_buffer(res.png_bytes) == OK:
+			_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			_view_rect.texture = ImageTexture.create_from_image(img)
 		var perf: Dictionary = res.meta.get("perf", {}) if res.get("meta") is Dictionary else {}
 		var pstr := (" · %.1f FPS · %d tris" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0))]) if not perf.is_empty() else ""
@@ -493,18 +796,17 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 		_view_hint.text = "Could not render view: " + str(res.get("error", ""))
 		_set_status(str(res.get("error", "View failed.")), host.AMBER)
 
-func _on_view_click(event: InputEvent) -> void:
-	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
-		return
+func _pick_view_item(click_pos: Vector2) -> void:
 	if last_view.is_empty() or not last_view.get("ok", false) or _view_rect.texture == null:
 		return
 	var tex_sz := _view_rect.texture.get_size()
 	var rect_sz := _view_rect.size
 	if tex_sz.x <= 0 or tex_sz.y <= 0 or rect_sz.x <= 0 or rect_sz.y <= 0: return
-	var scale := minf(rect_sz.x / tex_sz.x, rect_sz.y / tex_sz.y)
-	var drawn := tex_sz * scale
+	var covered := _view_rect.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var sc := maxf(rect_sz.x / tex_sz.x, rect_sz.y / tex_sz.y) if covered else minf(rect_sz.x / tex_sz.x, rect_sz.y / tex_sz.y)
+	var drawn := tex_sz * sc
 	var off := (rect_sz - drawn) * 0.5
-	var local: Vector2 = (event.position - off) / scale
+	var local: Vector2 = (click_pos - off) / sc
 	if local.x < 0 or local.y < 0 or local.x > tex_sz.x or local.y > tex_sz.y: return
 	var picked := Index.pick_item(last_view.get("items", []), local)
 	if not picked.is_empty():
@@ -516,6 +818,54 @@ func _on_view_click(event: InputEvent) -> void:
 		_populate_tree()
 		_render_details()
 		_set_status("Selected %s (%s)." % [str(picked.get("name", selected_item)), selected_item], host.MINT)
+
+func _on_view_click(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			if _watch != null and _watch.enabled: _watch.stop_following()
+			var cur_d := view_dist if view_dist > 0.0 else float(last_view.get("meta", {}).get("camera", {}).get("dist", 8.0))
+			view_dist = maxf(1.5, cur_d * 0.85)
+			_wheel_pending_ms = Time.get_ticks_msec() + 140
+			_view_hint.text = "Manual camera · zoom %.1f" % view_dist
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			if _watch != null and _watch.enabled: _watch.stop_following()
+			var cur_d := view_dist if view_dist > 0.0 else float(last_view.get("meta", {}).get("camera", {}).get("dist", 8.0))
+			view_dist = clampf(cur_d * 1.18, 1.5, 80.0)
+			_wheel_pending_ms = Time.get_ticks_msec() + 140
+			_view_hint.text = "Manual camera · zoom %.1f" % view_dist
+			return
+		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			if event.pressed:
+				_drag_active = true
+				_drag_moved = false
+				_drag_start = event.position
+				_drag_last = event.position
+				if event.button_index == MOUSE_BUTTON_LEFT:
+					_pick_view_item(event.position)
+				return
+			else:
+				var was_drag := _drag_moved
+				_drag_active = false
+				_drag_moved = false
+				if was_drag:
+					if _watch != null and _watch.enabled:
+						var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
+						_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
+					elif not busy and not _view_busy:
+						_refresh_view()
+					return
+	elif event is InputEventMouseMotion and _drag_active:
+		var delta: Vector2 = event.position - _drag_last
+		_drag_last = event.position
+		if not _drag_moved and event.position.distance_to(_drag_start) >= 6.0:
+			_drag_moved = true
+			if _watch != null and _watch.enabled:
+				_watch.stop_following()
+		if _drag_moved:
+			view_yaw = fmod(view_yaw - delta.x * 0.45 + 360.0, 360.0)
+			view_pitch = clampf(view_pitch + delta.y * 0.35, -55.0, 80.0)
+			_view_hint.text = "Manual camera · yaw %d° pitch %d° (release to render)" % [roundi(view_yaw), roundi(view_pitch)]
 
 func _internet_enabled() -> bool:
 	return bool(host.model.internet_access) if (host and host.get("model")) else Sandbox.load_internet_enabled()
@@ -534,6 +884,8 @@ func _on_send() -> void:
 	cancel_requested = false
 	_prompt_edit.clear()
 	_update_controls()
+	if _watch != null:
+		_watch.begin_build(self, project_dir, overlay)
 	var turn_opts := {
 		"selected_item": selected_item,
 		"attachments": pending_attachments.duplicate(),
@@ -541,7 +893,8 @@ func _on_send() -> void:
 		"provider_context_limit": int(host.model.context_limit) if (host and host.get("model") and int(host.model.get("context_limit")) > 0) else 0,
 		"cancelled": func(): return cancel_requested,
 		"notify": func(m): _set_status(m, host.AMBER),
-		"on_chat": func(): _render_chat(); _render_details(); _refresh_ai_header()
+		"on_chat": func(): _render_chat(); _render_details(); _refresh_ai_header(),
+		"on_step": func(ev): if _watch != null: _watch.on_step(ev)
 	}
 	if ask_tools_override.is_valid():
 		turn_opts.ask_tools = ask_tools_override
@@ -577,6 +930,8 @@ func _on_send() -> void:
 	_update_attach_label()
 
 	var res := await FreeMake.run_turn(self, project_dir, overlay, text, turn_opts)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	busy = false
 	if res.get("unsent", false):
 		_prompt_edit.text = text
@@ -603,10 +958,14 @@ func _on_send() -> void:
 		idx = {}
 	_refresh_all(idx)
 	if not stopped and res.get("ok", false) and not res.get("asked_user", false):
-		await _refresh_view(false)
+		var watch_handled := _watch != null and _watch.enabled and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
+		if not watch_handled:
+			await _refresh_view(false)
 
 func _on_stop() -> void:
 	cancel_requested = true
+	if _watch != null:
+		_watch.cancel_pending()
 	if host and host.get("model"):
 		if not _active_call.is_empty() and host.model.has_method("cancel_call"):
 			host.model.cancel_call(_active_call)
@@ -666,6 +1025,7 @@ func _discard_confirmed() -> void:
 	if busy or _view_busy or overlay.is_empty(): return
 	FreeMake.discard_overlay(overlay)
 	overlay = {}
+	if _watch != null: _watch.reset_project()
 	_refresh_all()
 	_on_refresh()
 	_set_status("Discarded unapplied overlay changes.")
