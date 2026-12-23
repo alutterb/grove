@@ -155,6 +155,23 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	}}
 	_check(FreeWatch.map_file_to_item(made_by_one_script, "isle.gd").is_empty(), "A script that makes several items is not mistaken for one of them")
 
+	# Nodes placed straight into the main scene become the focus; an unrelated edit keeps the whole view.
+	var main_before := BoxIO.read_regular_text(ov.upper, "scenes/main.tscn")
+	var market_node := "[node name=\"Market\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(8, 0, 5)\n"
+	var focus_after := func(old_idx: Dictionary, main_text: String) -> Dictionary:
+		BoxIO.write_regular_text(ov.upper, "scenes/main.tscn", main_text)
+		var new_idx := Index.index_project(dirs.game, ov.upper)
+		var plan := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["scenes/main.tscn"], "deleted": []}, [], new_idx, after4b, true, "", false, FreeWatch.changed_main_items(old_idx, new_idx))
+		plan.idx = new_idx
+		return plan
+	var c_market: Dictionary = focus_after.call(idx4, str(main_before.text) + market_node)
+	_check(c_market.target_id == "market" and c_market.target_items == ["Market"] and c_market.label == "Editing · Market", "Market added to the main scene is the focus (got %s)" % c_market.label)
+	var c_same: Dictionary = focus_after.call(c_market.idx, str(main_before.text) + market_node + "\n")
+	_check(c_same.target_id.is_empty() and c_same.target_items.is_empty() and c_same.label == "Editing · Unit World", "Main scene edit that changes no item keeps the whole view (got %s)" % c_same.label)
+	var c_moved: Dictionary = focus_after.call(c_same.idx, str(main_before.text).replace("Vector3(5, 0, -3)", "Vector3(6, 0, -3)") + market_node.replace("8, 0, 5", "9, 0, 5"))
+	_check(c_moved.target_id == "beacon" and c_moved.target_items == ["Beacon", "Market"] and c_moved.label == "Editing · Beacon", "Several moved items are framed together and the first is named (got %s)" % str(c_moved.target_items))
+	BoxIO.write_regular_text(ov.upper, "scenes/main.tscn", str(main_before.text))
+
 	BoxIO.write_regular_bytes(ov.upper, "items/sound/chime.wav", wav)
 	var after5 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
 	var c5 := FreeWatch.classify_step(proj, ov.upper, FreeWatch.diff_mtimes(after4b, after5), [], idx3, after5, true, "beacon")
@@ -276,6 +293,16 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	await _wait_watch_idle(fb)
 	_check("kiosk" in ids.call(), "Edit skipped while paused appears after Follow (got %s)" % str(ids.call()))
 
+	# Moving a paused camera uses the last good world, not a half-written one that was never shown.
+	w.stop_following()
+	_edit(fb, proj, 29, "scenes/main.gd", "extends Node3D\n@@@HALF WRITTEN\n")
+	var paused_ok := int(w.stats.renders_ok)
+	var paused_broken := int(w.stats.renders_broken)
+	fb._orbit(15.0, 0.0, 0.0)
+	await _wait_watch_idle(fb)
+	_check(int(w.stats.renders_ok) == paused_ok + 1 and int(w.stats.renders_broken) == paused_broken and w.quiet_notice.is_empty(), "Paused camera still moves after an unshown broken edit (notice: %s)" % w.quiet_notice)
+	w.following = true
+
 	# Two broken steps in a row keep the last good view usable.
 	for n in 2:
 		_edit(fb, proj, 22 + n, "scenes/main.gd", "extends Node3D\n@@@BROKEN%s\n" % "!".repeat(n))
@@ -316,12 +343,11 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	fb._on_view_click(mv)
 	var dragged_yaw: float = fb.view_yaw
 	w.state_changed.emit()
+	_check(fb._view_rect.visible and not fb._text_preview_box.visible, "Refreshed view stays on screen while it is dragged")
 	_check(fb.view_yaw == dragged_yaw, "Watch updates keep the camera angle of a drag in progress")
 	_mouse(fb, false, mv.position)
 	_check(fb.selected_item.is_empty(), "Dragging does not select an item (got %s)" % fb.selected_item)
 	await _wait_watch_idle(fb)
-	w.active_mode = "3d"
-	fb._sync_watch_ui()
 	at = _item_view_pos(fb, "tower")
 	_mouse(fb, true, at)
 	_mouse(fb, false, at)
@@ -431,14 +457,16 @@ metadata/grove_id = "market"
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Adding Market to the east plaza."],
 				"tool_calls": [
-					{"id": "c4a", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64; open('scenes/main.tscn','wb').write(base64.b64decode('%s'))" % v2_b64]}},
-					{"id": "c4b", "name": "write_file", "arguments": {"path": "items/market/market.gd", "content": "extends Node3D\n"}}
+					{"id": "c4a", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64; open('scenes/main.tscn','wb').write(base64.b64decode('%s'))" % v2_b64]}}
 				]
 			}
 		if n == 5:
 			await _wait_watch_idle(fb)
 			var ids: Array = fb._watch.last_good_view.get("items", []).map(func(it): return str(it.get("id", "")))
 			step_state.saw_world2_market = ("market" in ids and fb._watch.current_texture != null)
+			_check(fb._watch.current_label == "Editing · Market" and fb._watch._flight_frames_meta[-1].highlight_rect.size() == 4, "Market added only to the main scene is labelled and highlighted (got %s)" % fb._watch.current_label)
+			var market_look: Array = fb._watch.last_good_view.camera.look
+			_check(Vector3(market_look[0], market_look[1], market_look[2]).distance_to(Vector3(8, 1.5, 5)) < 1.0, "Camera goes to the new Market (got %s)" % str(market_look))
 			step_state.kept_tex = fb._watch.last_good_view.get("texture")
 			# Step 5 (intentionally broken GDScript syntax -> Watch must keep last good view quietly!)
 			return {

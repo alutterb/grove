@@ -51,7 +51,7 @@ var preview_file := ""
 var preview_images := [] # Array[Dictionary] {rel, root, label}
 var preview_audio_files := [] # Array[Dictionary] {rel, root, name}
 
-var last_good_view := {} # {step, texture, items, camera, label, highlight_id, scene, model_file, snapshot_dir}
+var last_good_view := {} # {step, texture, items, camera, label, highlight_id, target_items, scene, model_file, snapshot_dir}
 var last_view_result := {} # Compatible with FreeBoard.last_view for click picking / Send view
 var latest_focus := {}
 var view_yaw := 24.0
@@ -73,6 +73,7 @@ var _host: Node
 var _project_dir := ""
 var _overlay := {}
 var _baseline_mtimes := {}
+var _scene_index := {}
 var _last_runtime_items := []
 var _last_rendered_target := ""
 var _last_rendered_scene := ""
@@ -396,8 +397,37 @@ static func _ran_godot_import(tool_calls: Array) -> bool:
 				return true
 	return false
 
+# Tracked items in the main scene that are new, moved, or use other files than before.
+static func changed_main_items(before: Dictionary, after: Dictionary) -> Array:
+	var main_scene := str(after.get("main_scene", ""))
+	if main_scene.trim_prefix("res://") not in before.get("scenes", []): return []
+	var old_items: Dictionary = before.get("items", {})
+	var out := []
+	for id in after.items:
+		var it: Dictionary = after.items[id]
+		if str(it.place) != main_scene or _is_unfocusable_kind(it): continue
+		var old: Dictionary = old_items.get(id, {})
+		if old.is_empty() or old.place != it.place or old.pos != it.pos or old.files != it.files:
+			out.append(str(id))
+	return out
+
+static func _focus_target(focus_rel: String, main_rel: String, idx: Dictionary, changed_items: Array) -> Dictionary:
+	var whole_world := focus_rel == main_rel or focus_rel == "project.godot"
+	var item := {} if whole_world else map_file_to_item(idx, focus_rel)
+	var target_items := []
+	if item.is_empty() and not changed_items.is_empty():
+		item = idx.items[changed_items[0]]
+		target_items = changed_items.map(func(id): return Index.view_target(idx, id))
+	return {
+		"target_id": str(item.get("id", "")),
+		"target_items": target_items,
+		"target_script": ("res://" + focus_rel) if not whole_world and target_items.is_empty() and focus_rel.ends_with(".gd") else "",
+		"target_pos": item.get("pos"),
+		"name": _pretty_name(focus_rel, item, idx)
+	}
+
 # Decide what Watch mode should show after a finished step.
-static func classify_step(project_dir: String, upper_dir: String, diff: Dictionary, tool_calls: Array, idx: Dictionary, file_map: Dictionary, has_good_world: bool, current_target: String = "", retry_world_after_import: bool = false) -> Dictionary:
+static func classify_step(project_dir: String, upper_dir: String, diff: Dictionary, tool_calls: Array, idx: Dictionary, file_map: Dictionary, has_good_world: bool, current_target: String = "", retry_world_after_import: bool = false, changed_items: Array = []) -> Dictionary:
 	var dirs := FreeMake.layout(project_dir)
 	var main_scene := has_project_main_scene(dirs.game, upper_dir)
 	var main_rel := main_scene.trim_prefix("res://")
@@ -483,18 +513,14 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 		# 3D world work when main_scene exists
 		if can_load_world and not spatial_ch.is_empty():
 			var focus_rel := _prefer_primary_file(spatial_ch, main_rel)
-			var item := map_file_to_item(idx, focus_rel)
-			var whole_world := focus_rel == main_rel or focus_rel == "project.godot"
-			var tid := "" if whole_world else str(item.get("id", ""))
-			var tpos = null if whole_world else (item.get("pos") if not item.is_empty() else null)
-			var tscript := "" if whole_world else (("res://" + focus_rel) if focus_rel.ends_with(".gd") else "")
-			var lbl_name := _pretty_name(focus_rel, {} if whole_world else item, idx)
+			var focus := _focus_target(focus_rel, main_rel, idx, changed_items)
 			return {
 				"kind": "world", "action": verb,
-				"label": "%s · %s" % [verb, lbl_name],
-				"target_id": tid,
-				"target_script": tscript,
-				"target_pos": tpos,
+				"label": "%s · %s" % [verb, focus.name],
+				"target_id": focus.target_id,
+				"target_items": focus.target_items,
+				"target_script": focus.target_script,
+				"target_pos": focus.target_pos,
 				"scene": main_scene,
 				"files": spatial_ch
 			}
@@ -602,19 +628,17 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 		var focus_rel := _prefer_primary_file(looked_files, main_rel)
 		var ext := focus_rel.get_extension().to_lower()
 		if can_load_world and has_good_world and (ext in MODEL_EXTS or is_spatial_script(file_map, focus_rel) or not map_file_to_item(idx, focus_rel).is_empty()):
-			var item := map_file_to_item(idx, focus_rel)
-			var whole_world := focus_rel == main_rel or focus_rel == "project.godot"
-			var tid := "" if whole_world else str(item.get("id", ""))
-			var tscript := "" if whole_world else (("res://" + focus_rel) if focus_rel.ends_with(".gd") else "")
-			var target_key := tid if not tid.is_empty() else (tscript if not tscript.is_empty() else focus_rel)
+			var focus := _focus_target(focus_rel, main_rel, idx, changed_items)
+			var target_key: String = focus.target_id if not focus.target_id.is_empty() else (focus.target_script if not focus.target_script.is_empty() else focus_rel)
 			if not target_key.is_empty() and target_key == current_target:
 				return {"kind": "none"}
 			return {
 				"kind": "world", "action": "Looking at",
-				"label": "Looking at · %s" % _pretty_name(focus_rel, {} if whole_world else item, idx),
-				"target_id": tid,
-				"target_script": tscript,
-				"target_pos": null if whole_world else (item.get("pos") if not item.is_empty() else null),
+				"label": "Looking at · %s" % focus.name,
+				"target_id": focus.target_id,
+				"target_items": focus.target_items,
+				"target_script": focus.target_script,
+				"target_pos": focus.target_pos,
 				"scene": main_scene,
 				"files": [focus_rel]
 			}
@@ -845,8 +869,9 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 	_pending_job = {}
 	var dirs := FreeMake.layout(project_dir)
 	_baseline_mtimes = scan_workspace_mtimes(dirs.game, str(overlay.get("upper", "")))
+	_scene_index = Index.index_project(dirs.game, str(overlay.get("upper", "")))
 	quiet_notice = ""
-	mark_files_changed()
+	_files_rev += 1
 	var snap_root := str(dirs.root).path_join("views/watch_snapshots")
 	if _work_root != snap_root:
 		remove_snapshot(_work_root)
@@ -856,8 +881,17 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 	_home_dir = str(dirs.root).path_join("views/watch")
 	DirAccess.make_dir_recursive_absolute(_home_dir)
 
-func mark_files_changed() -> void:
-	_files_rev += 1
+func show_refreshed_view(result: Dictionary, texture: Texture2D) -> void:
+	_stop_playback()
+	active_mode = "3d"
+	current_texture = texture
+	current_highlight_rect = []
+	current_label = ""
+	quiet_notice = ""
+	last_view_result = result
+	latest_focus = {}
+	if not has_render_error(str(result.get("output", ""))):
+		_active_snap_dir = ""
 
 func set_enabled(on: bool) -> void:
 	if enabled == on: return
@@ -914,15 +948,20 @@ func on_step(ev: Dictionary) -> void:
 	var diff := diff_mtimes(_baseline_mtimes, after_mtimes)
 	_baseline_mtimes = after_mtimes
 	if diff.values().any(func(rels): return not rels.is_empty()) or _ran_godot_import(ev.get("tool_calls", [])):
-		mark_files_changed()
+		_files_rev += 1
 
 	if not enabled or not panel_visible:
 		stats.renders_skipped = int(stats.renders_skipped) + 1
 		return
 
 	var idx := Index.index_project(dirs.game, upper, _last_runtime_items)
+	var changed_items := []
+	if str(idx.main_scene).trim_prefix("res://") in diff.added + diff.modified:
+		var scene_index := Index.index_project(dirs.game, upper)
+		changed_items = changed_main_items(_scene_index, scene_index)
+		_scene_index = scene_index
 	var has_good := not last_good_view.is_empty()
-	var plan := classify_step(proj, upper, diff, ev.get("tool_calls", []), idx, after_mtimes, has_good, _last_rendered_target, _last_step_broken)
+	var plan := classify_step(proj, upper, diff, ev.get("tool_calls", []), idx, after_mtimes, has_good, _last_rendered_target, _last_step_broken, changed_items)
 	plan.step = int(ev.get("step", stats.steps_seen))
 	plan.file_map = after_mtimes
 	if str(plan.get("kind", "none")) == "none":
@@ -964,6 +1003,7 @@ func _apply_plan(plan: Dictionary) -> void:
 			"scene": str(plan.get("scene", "")),
 			"model_file": str(plan.get("model_file", "")),
 			"target_id": str(plan.get("target_id", "")),
+			"target_items": plan.get("target_items", []),
 			"target_script": str(plan.get("target_script", "")),
 			"target_pos": plan.get("target_pos"),
 			"flight_frames": FLIGHT_FRAMES,
@@ -997,10 +1037,11 @@ func request_manual_orbit(yaw: float, pitch: float, dist: float, target: String 
 	_enqueue_render({
 		"seq": _focus_seq,
 		"step": int(last_good_view.get("step", 0)),
-		"label": current_label if not current_label.is_empty() else "Free camera",
+		"label": str(last_good_view.get("label", "Free camera")),
 		"scene": scene,
 		"model_file": model_f,
 		"target_id": orbit_target,
+		"target_items": last_good_view.get("target_items", []) if target.is_empty() else [],
 		"target_script": "",
 		"target_pos": orbit_pos,
 		"yaw": yaw,
@@ -1062,7 +1103,7 @@ func _run_render_job(job: Dictionary) -> void:
 	var upper := str(_overlay.get("upper", ""))
 	var snap_dir := _active_snap_dir
 	var snap_rev := _snap_rev
-	if _snap_rev != _files_rev or snap_dir.is_empty() or not DirAccess.dir_exists_absolute(snap_dir):
+	if (not is_manual and _snap_rev != _files_rev) or snap_dir.is_empty() or not DirAccess.dir_exists_absolute(snap_dir):
 		snap_rev = _files_rev
 		var next_snap := _work_root.path_join("snap_0")
 		if next_snap == _active_snap_dir: next_snap = _work_root.path_join("snap_1")
@@ -1106,6 +1147,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"pitch": float(job.get("pitch", view_pitch)),
 		"dist": float(job.get("dist", 0.0)),
 		"target": str(job.get("target_id", "")),
+		"target_items": job.get("target_items", []),
 		"target_script": str(job.get("target_script", "")),
 		"highlight_id": str(job.get("target_id", "")),
 		"scene": str(job.get("scene", "")),
@@ -1190,6 +1232,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"camera": cam,
 		"label": str(job.get("label", "")),
 		"highlight_id": str(job.get("target_id", "")),
+		"target_items": job.get("target_items", []),
 		"scene": str(job.get("scene", "")),
 		"model_file": str(job.get("model_file", "")),
 		"snapshot_dir": snap_dir
@@ -1228,9 +1271,11 @@ func _handle_broken_step(job: Dictionary, snap_rev: int, _err: String) -> void:
 	if int(job.get("seq", _focus_seq)) != _focus_seq:
 		return
 	var step_num := int(job.get("step", 0))
+	var is_manual := bool(job.get("manual_orbit", false))
 	if not last_good_view.is_empty():
 		var prev_step := int(last_good_view.get("step", 0))
 		quiet_notice = "Step %d did not load yet — keeping last good view%s." % [step_num, (" (step %d)" % prev_step) if prev_step > 0 else ""]
+		if is_manual: quiet_notice = "Camera move did not load — keeping last good view."
 		if active_mode != "3d":
 			active_mode = "3d"
 			current_texture = last_good_view.get("texture")
@@ -1238,6 +1283,7 @@ func _handle_broken_step(job: Dictionary, snap_rev: int, _err: String) -> void:
 			current_highlight_rect = []
 	else:
 		quiet_notice = "Step %d is not ready to load yet — waiting for a valid scene." % step_num
+		if is_manual: quiet_notice = "The world is not ready to load yet — waiting for a valid scene."
 	state_changed.emit()
 
 func _apply_flight_frame(idx: int) -> void:
@@ -1369,6 +1415,7 @@ func reset_project() -> void:
 	_last_rendered_target = ""
 	_last_rendered_scene = ""
 	_active_snap_dir = ""
+	_scene_index = {}
 	_last_step_broken = false
 	_fallback_gl_compat = false
 	state_changed.emit()

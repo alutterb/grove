@@ -574,7 +574,6 @@ func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 # Boot the game in the sandbox so items it creates in code stay tracked.
 func _reindex() -> void:
 	_view_busy = true
-	if _watch != null: _watch.mark_files_changed()
 	_update_controls()
 	_set_status("Finding every item in the game...")
 	var dirs := FreeMake.layout(project_dir)
@@ -787,6 +786,7 @@ func _refresh_view(reset_cancel: bool = true) -> void:
 			_view_rect.texture = ImageTexture.create_from_image(img)
 			_view_is_picture = false
 			_show_plain_view()
+			_watch.show_refreshed_view(res, _view_rect.texture)
 		var perf: Dictionary = res.meta.get("perf", {}) if res.get("meta") is Dictionary else {}
 		var pstr := (" · %.1f FPS · %d tris" % [float(perf.get("fps", 0.0)), int(perf.get("triangles", 0))]) if not perf.is_empty() else ""
 		var sw := bool(perf.get("software_renderer", false))

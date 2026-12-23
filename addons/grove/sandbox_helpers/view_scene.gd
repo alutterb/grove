@@ -15,6 +15,7 @@ var _yaw_deg := 32.0
 var _pitch_deg := 22.0
 var _dist := 0.0
 var _target_id := ""
+var _target_items := []
 var _target_script := ""
 var _highlight_id := ""
 var _has_target_pos := false
@@ -78,6 +79,7 @@ func _init() -> void:
 			"--pitch": _pitch_deg = float(v); i += 1
 			"--dist": _dist = float(v); i += 1
 			"--target": _target_id = v; i += 1
+			"--target-item": _target_items.append(v); i += 1
 			"--target-script": _target_script = v; i += 1
 			"--highlight-id": _highlight_id = v; i += 1
 			"--target-pos":
@@ -404,12 +406,33 @@ func _sync_angles_from_pose(pos: Vector3, look: Vector3) -> void:
 		_final_yaw_deg = fmod(rad_to_deg(atan2(rel.x, rel.z)) + 360.0, 360.0)
 		_final_pitch_deg = clampf(rad_to_deg(atan2(rel.y, maxf(horiz, 0.001))), -55.0, 80.0)
 
+func _target_items_box(items: Array) -> Dictionary:
+	var box := AABB()
+	var matched := []
+	for it in items:
+		if not it.get("has_bounds", false) or not (it.id in _target_items or it.path in _target_items): continue
+		var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
+		var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
+		if _is_backdrop_box(hi - lo):
+			_has_target_pos = false
+			continue
+		var b := AABB(lo, hi - lo)
+		box = b if matched.is_empty() else box.merge(b)
+		matched.append(it)
+	return {"box": box, "matched": matched}
+
 func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 	var box := AABB()
 	var found := false
 	var matched_item := {}
 	var is_whole_scene := true
-	if not _target_id.is_empty():
+	var group := _target_items_box(items)
+	if not group.matched.is_empty():
+		box = group.box
+		found = true
+		matched_item = group.matched[0] if group.matched.size() == 1 else {}
+		is_whole_scene = false
+	if not found and not _target_id.is_empty():
 		for it in items:
 			if (str(it.get("id", "")) == _target_id or str(it.get("path", "")) == _target_id) and it.get("has_bounds", false):
 				var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
@@ -610,6 +633,9 @@ func _project_one_box(cam: Camera3D, lo: Vector3, hi: Vector3) -> Array:
 	return []
 
 func _project_highlight(cam: Camera3D, items: Array) -> Array:
+	var group := _target_items_box(items)
+	if not group.matched.is_empty():
+		return _project_one_box(cam, group.box.position, group.box.end)
 	var want := _highlight_id if not _highlight_id.is_empty() else _target_id
 	if not want.is_empty():
 		for it in items:

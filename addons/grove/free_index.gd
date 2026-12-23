@@ -784,6 +784,8 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 		uargs.append_array(["--model-file", str(opts.model_file)])
 	if not str(opts.get("target", "")).is_empty():
 		uargs.append_array(["--target", str(opts.target)])
+	for target_item in opts.get("target_items", []):
+		uargs.append_array(["--target-item", str(target_item)])
 	if not str(opts.get("target_script", "")).is_empty():
 		uargs.append_array(["--target-script", str(opts.target_script)])
 	if not str(opts.get("highlight_id", "")).is_empty():
