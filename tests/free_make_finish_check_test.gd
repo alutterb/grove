@@ -17,20 +17,22 @@ func _check(cond: bool, msg: String) -> void:
 		printerr("FAILED: ", msg)
 
 # One small game, and what the model's finish call gets back for it.
-func _finish(host: Node, project_dir: String, ready_body: String, main_scene := "res://main.tscn", calls := 1) -> Dictionary:
+func _finish(host: Node, project_dir: String, ready_body: String, main_scene := "res://main.tscn", later := []) -> Dictionary:
 	var dirs := FreeMake.layout(project_dir)
 	DirAccess.make_dir_recursive_absolute(str(dirs.game))
 	var overlay := FreeMake.open_overlay(project_dir)
 	var files := {
 		"project.godot": "config_version=5\n[application]\nconfig/name=\"t\"\nrun/main_scene=\"%s\"\n" % main_scene,
 		"main.tscn": "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n",
-		"main.gd": "extends Node3D\nfunc _ready() -> void:\n" + ready_body}
+	}
 	for f in files:
 		FileAccess.open(str(overlay.upper).path_join(f), FileAccess.WRITE).store_string(files[f])
 	var ctx := {"dirs": dirs, "overlay": overlay, "cancelled": Callable(), "notify": Callable()}
 	var cmd_state := {}
 	var r := {}
-	for i in calls:
+	var bodies := [ready_body] + later
+	for i in bodies.size():
+		FileAccess.open(str(overlay.upper).path_join("main.gd"), FileAccess.WRITE).store_string("extends Node3D\nfunc _ready() -> void:\n" + str(bodies[i]))
 		r = await FreeMake._execute_tool_calls(host, project_dir, [{"id": "c%d" % i, "name": "finish", "arguments": {"summary": "Done."}}], cmd_state, ctx, [], [])
 	FreeMake.discard_overlay(overlay)
 	return {"finished": r.finished, "is_error": r.results[0].is_error, "output": str(r.results[0].output)}
@@ -55,7 +57,7 @@ func _whole_turn(host: Node, project_dir: String) -> void:
 	_check(res.ok and st.asks == 2, "the turn goes on after the first finish and ends at the second: %s" % st.asks)
 	_check("art/hero.png" in st.returned and "art/torn.png" in st.returned, "import and start errors both reach the model: " + st.returned)
 	var shown := FreeMake.load_chat(project_dir).filter(func(row): return row.role == "status" and "res://art/hero.png" in str(row.display_text))
-	_check(shown.size() == 1, "the user sees the remaining error in chat")
+	_check(shown.size() == 1 and "Error importing 'res://art/torn.png'" in shown[0].display_text, "the user sees the remaining start and import errors in chat: %s" % [shown])
 	FreeMake.discard_overlay(overlay)
 
 func _initialize() -> void:
@@ -81,12 +83,22 @@ func _run() -> void:
 
 	_check("started cleanly" in music.output, "closing lines are not reported as startup errors: " + music.output)
 
-	var no_art := "\tprint(\"score 12\")\n\tpush_error(\"took %d us\" % Time.get_ticks_usec())\n\tload(\"res://art/hero.png\")\n"
+	var no_art := "\tprint(\"score 12\")\n\tpush_error(\"no hero\")\n\tload(\"res://art/hero.png\")\n"
 	var art := await _finish(host, tmp.path_join("art"), no_art)
 	_check(not art.finished and art.is_error and "res://art/hero.png" in art.output and "res://main.gd:5" in art.output, "a wrong picture path comes back to the model: " + art.output)
-	var art_again := await _finish(host, tmp.path_join("art_again"), no_art, "res://main.tscn", 2)
+	var art_again := await _finish(host, tmp.path_join("art_again"), no_art, "res://main.tscn", [no_art])
 	_check(art_again.finished and not art_again.is_error and "res://art/hero.png" in art_again.output, "the same startup error does not refuse a second finish: " + art_again.output)
-	var broken_twice := await _finish(host, tmp.path_join("broken_twice"), "\tvar n: Node = null\n\tn.queue_free()\n", "res://main.tscn", 2)
+	var numbered := "\tfor i in %s: load(\"res://art/%%d.png\" %% i)\n"
+	var both := await _finish(host, tmp.path_join("both"), numbered % "[1, 2]")
+	_check(not both.finished and "res://art/1.png" in both.output and "res://art/2.png" in both.output, "every numbered missing file comes back: " + both.output)
+	var next_one := await _finish(host, tmp.path_join("next_one"), numbered % "[1]", "res://main.tscn", [numbered % "[2]"])
+	_check(not next_one.finished and "res://art/2.png" in next_one.output, "a new numbered error is not taken for the seen one: " + next_one.output)
+	var many := await _finish(host, tmp.path_join("many"), numbered % "40")
+	_check("res://art/0.png" in many.output and not "res://art/39.png" in many.output and "more not shown" in many.output, "a long list says it is cut: " + many.output)
+	var many_next := await _finish(host, tmp.path_join("many_next"), numbered % "40", "res://main.tscn", [numbered % "40"])
+	_check(not many_next.finished and not "res://art/0.png" in many_next.output, "errors that were cut off come back next: " + many_next.output)
+	var null_call := "\tvar n: Node = null\n\tn.queue_free()\n"
+	var broken_twice := await _finish(host, tmp.path_join("broken_twice"), null_call, "res://main.tscn", [null_call])
 	_check(not broken_twice.finished and "SCRIPT ERROR" in broken_twice.output, "a script error refuses every finish")
 	await _whole_turn(host, tmp.path_join("turn"))
 

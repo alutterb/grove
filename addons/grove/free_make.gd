@@ -1374,7 +1374,8 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if ctx.notify.is_valid(): ctx.notify.call("Importing and starting project in sandbox...")
 			var chk := await verify_project(host, project_dir, overlay, cancelled, {
 				"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
-				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS))
+				"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
+				"import_errors": cmd_state.get_or_add("import_errors", [])
 			})
 			if chk.get("cancelled", false):
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Stopped by user during the import and start check."})
@@ -1384,12 +1385,14 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 			if not chk.ok:
 				results.append({"call_id": cid, "name": name, "is_error": true, "output": "Cannot finish yet — Godot import/boot check failed:\n%s\nFix these errors and call finish again." % "\n".join(chk.errors)})
 			else:
-				var startup_text := "\n".join(chk.startup_errors.values()).left(4000)
 				var seen: Dictionary = cmd_state.get_or_add("finish_errors", {})
-				if not seen.has_all(chk.startup_errors.keys()):
-					seen.merge(chk.startup_errors)
-					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Not finished yet — Godot printed these errors while importing or starting the game:\n%s\nFix them and call finish again. Any that remain will not stop the next finish; the user will see them as a note." % startup_text})
+				var unseen: Array = chk.startup_errors.filter(func(b): return not seen.has(b))
+				if not unseen.is_empty():
+					var listed := _list_errors(unseen)
+					for b in listed.shown: seen[b] = true
+					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Not finished yet — Godot printed these errors while importing or starting the game:\n%s\nFix them and call finish again. Any listed here that remain will not stop the next finish; the user will see them as a note." % listed.text})
 					continue
+				var startup_text: String = _list_errors(chk.startup_errors).text
 				var done := "Project imported and started cleanly. " if startup_text.is_empty() else "Project imported and started, with these errors noted for the user:\n%s\n" % startup_text
 				if not startup_text.is_empty():
 					cmd_state.finish_note = "Finished, but Godot still prints these errors while importing or starting the game:\n" + startup_text
@@ -1444,6 +1447,10 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	})
 	if imp.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
+	var import_errors: Array = vopts.get("import_errors", [])
+	var failed := _failed_imports(dirs, overlay) if not import_errors.is_empty() else []
+	var unresolved := import_errors.filter(func(b): return failed.any(func(rel): return "'res://%s'" % rel in b))
+	import_errors.assign(_distinct(_error_blocks(imp.output) + unresolved))
 	if not imp.ok:
 		errors.append("Godot import failed (exit %d%s):\n%s" % [imp.exit_code, (", " + str(imp.error)) if not str(imp.get("error", "")).is_empty() else "", imp.output.right(4000)])
 	var boot := await Sandbox.run_command(host, {
@@ -1457,7 +1464,7 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var said := PackedStringArray()
 	var notes := PackedStringArray()
 	var quit_at: int = boot.output.find("GROVE_CHECK_QUIT\n")
-	var startup_errors := _error_blocks(str(imp.output) + "\n" + str(boot.output).left(quit_at if quit_at >= 0 else boot.output.length()))
+	var startup_errors := _distinct(import_errors + _error_blocks(str(boot.output).left(quit_at if quit_at >= 0 else boot.output.length())))
 	if quit_at >= 0:
 		for line in boot.output.substr(quit_at).split("\n"):
 			if line.begins_with("ERROR:") or line.begins_with("WARNING:"): notes.append(line)
@@ -1474,20 +1481,41 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", said_text.right(4000)])
 	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt, "startup_errors": startup_errors, "note": "\n".join(notes).left(2000)}
 
-# Each distinct ERROR in Godot's output with its indented detail lines. The key
-# leaves out numbers, which can differ between two runs of the same game.
-static func _error_blocks(text: String) -> Dictionary:
-	var numbers := RegEx.create_from_string("\\b(?:0x[0-9a-fA-F]+|\\d+)\\b")
-	var blocks := {}
-	var key := ""
+# Each distinct ERROR in Godot's output with its indented detail lines.
+static func _error_blocks(text: String) -> Array:
+	var blocks := []
+	var in_block := false
 	for line in text.split("\n"):
 		if line.begins_with("ERROR:"):
-			key = numbers.sub(line, "#", true)
-			if blocks.has(key): key = ""
-			else: blocks[key] = line
-		elif not key.is_empty() and line.begins_with("   "): blocks[key] += "\n" + line
-		else: key = ""
-	return blocks
+			blocks.append(line)
+			in_block = true
+		elif in_block and line.begins_with("   "): blocks[-1] += "\n" + line
+		else: in_block = false
+	return _distinct(blocks)
+
+static func _distinct(blocks: Array) -> Array:
+	var found := {}
+	for b in blocks: found[b] = true
+	return found.keys()
+
+# As many errors as fit in one message, and which ones those are.
+static func _list_errors(blocks: Array) -> Dictionary:
+	var shown := []
+	var text := ""
+	for b in blocks:
+		if not shown.is_empty() and text.length() + str(b).length() > 4000: break
+		shown.append(b)
+		text += ("" if text.is_empty() else "\n") + str(b).left(4000)
+	if shown.size() < blocks.size(): text += "\n(%d more not shown)" % (blocks.size() - shown.size())
+	return {"shown": shown, "text": text}
+
+# Godot prints a failed import once, then only its .import file still says so.
+static func _failed_imports(dirs: Dictionary, overlay: Dictionary) -> Array:
+	var files := {}
+	for e in Index.effective_files(dirs.game, overlay.upper): files[str(e.rel)] = str(e.root)
+	return files.keys().filter(func(rel):
+		var rec: String = rel + ".import"
+		return files.has(rec) and "valid=false" in str(BoxIO.read_regular_text(files[rec], rec).get("text", "")))
 
 # Split overlay changes into Selected item files vs Other changed files,
 # collapsing working folders (.tools/, .pylibs/, __pycache__/...) by folder so
