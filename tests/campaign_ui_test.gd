@@ -1,6 +1,7 @@
 extends "res://tests/walk_test.gd"
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 var failures=0
 var editor_checks=0
 func expect(good:bool,why:String):
@@ -19,7 +20,8 @@ func _run():
 	root.add_child(s)
 	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await process_frame
-	s._file_command(22)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/signal_atlas.brief.txt"),Store.blank())
+	s._preview(compiled.world,{},[],true)
 	expect(s.pending.get("world",{}).get("title")=="Signal Atlas","load from menu")
 	s._follow("campaign")
 	expect("Before departure" in s.info.get_parsed_text() and "en, es" in s.info.get_parsed_text(),"inspect pending slots and locales")
@@ -35,7 +37,6 @@ func _run():
 		expect(not s.pending and s.db.revision==old,"inspect without mutation")
 		if query.begins_with("Find"): expect("Stillwater" in s.info.get_parsed_text(),"inspect using English")
 		else: expect(not "error" in s.audit_report and "Campaign audit" in s.info.get_parsed_text(),"show "+query)
-	s._reset_input_mode()
 	s.input.text='Set the text of Log to "The tide has turned."'
 	await s._submit()
 	expect(s.pending and "Stale source" in str(s.pending.warnings),"preview shows source drift")

@@ -3,6 +3,7 @@ extends "res://tests/walk_test.gd"
 ## --capture holds the views for a Godot Movie Maker recording.
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 var capture="--capture" in OS.get_cmdline_user_args()
 var path=slot+".design"
 
@@ -18,7 +19,8 @@ func _run() -> void:
 	root.add_child(desk)
 	desk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await _hold(68)
-	desk._file_command(28)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/ridge_house.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	if not desk.pending:
 		push_error(desk.info.get_parsed_text())
 		quit(1)
@@ -31,7 +33,6 @@ func _run() -> void:
 	desk._accept()
 	desk._select("props","haven")
 	desk.stage.frame_selected()
-	desk._reset_input_mode()
 	desk.input.text="Set the doorway width of Haven to 3.6 meters.\nSet the biome of Main to snow."
 	await _hold(135)
 	await desk._submit()

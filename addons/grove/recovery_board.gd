@@ -13,7 +13,7 @@ var selected={}
 var cards={}
 
 static func show_for(editor):
-	if editor.busy or editor.request_context or editor.focused:return
+	if editor.busy or editor.focused:return
 	if editor.pending:
 		editor._notify("Apply or discard the preview before opening backups.",editor.AMBER)
 		return

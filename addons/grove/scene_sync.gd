@@ -19,7 +19,7 @@ static func boundary(screen)->String:
 	if not is_instance_valid(screen) or screen.db.failure or screen.db.revision=="" or screen.focused: return ""
 	var changed=_changed(screen.db.world)
 	if changed.is_empty(): return ""
-	if screen.busy or screen.pending or screen.request_context:
+	if screen.busy or screen.pending:
 		return _report(screen,"Apply or discard the open review first. Grove has not taken the edited Godot scenes.")
 	var issue=screen.db.check_disk()
 	if issue: return _report(screen,issue)

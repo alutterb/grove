@@ -57,7 +57,7 @@ Apply or discard any open preview before opening another tool from **Project -> 
 | **AI setup** | Connect ChatGPT, Claude, Gemini, Venice, Ollama, or the GGUF bridge, or switch to offline commands. |
 | **Backups** | Inspect earlier snapshots and recover interrupted writes. |
 | **Export game** | Build a standalone desktop folder for your saved game. |
-| **Docs** | Open the local HTML handbook in your browser. |
+| **Docs** | Open the handbook (`README.md`) in your default Markdown or text app. |
 | **Support** | Open the bug report form. |
 
 Press **Ctrl+Enter** or **Cmd+Enter** to preview. Press **Esc** to discard an open preview, or to close the guide when no preview is open.

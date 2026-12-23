@@ -4,6 +4,7 @@ extends SceneTree
 ## frame and clip keys for muxing exact original PCM in an offline recording.
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 const Speech=preload("res://runtime/speech.gd")
 const FPS=24
 var capture="--capture" in OS.get_cmdline_user_args()
@@ -97,7 +98,8 @@ func select_sound(tag:String,shape:String):
 	check(false,"Missing "+shape+" in "+tag)
 
 func trial():
-	desk._file_command(37)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/night_signal.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	if not check(desk.pending.get("world",{}).get("title")=="Night Signal" and not desk.db.world.actors,"review optional sample"):return
 	desk.stage.pivot=Vector3(0.65,1.29,1)
 	desk.stage.radius=3.10

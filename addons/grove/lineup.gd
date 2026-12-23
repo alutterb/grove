@@ -7,7 +7,6 @@ const Rig=preload("res://runtime/rig.gd")
 const Retarget=preload("res://runtime/retarget.gd")
 const English=preload("res://addons/grove/english.gd")
 const Playable=preload("res://runtime/playable.gd")
-const INK=Color("0d1419")
 const ACCENTS=[Color("83e5c6"),Color("ffbd79"),Color("9ac5ff")]
 const VIEWS={"Front":0.0,"Side":PI*0.5,"Back":PI,"Orbit":0.0}
 var models=[]
@@ -47,18 +46,18 @@ func open(editor,w:Dictionary,ids:Array,direction:="Front"):
 	w=Playable.world(w)
 	previous=get_viewport().gui_get_focus_owner()
 	mouse_filter=Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override("panel",host._skin(INK,0,18,16))
+	add_theme_stylebox_override("panel",host._skin(host.INK,0,18,16))
 	var body=host._box(self,true,true,true,13)
 	var top=host._box(body,false,true,false,12)
-	host._label(top,"GROVE",host.MINT,17)
-	host._label(top,"  /   Motion review",host.TEXT,19,true)
+	host._label(top,"GROVE",host.MINT,16)
+	host._label(top,"/ Motion review",host.TEXT,20,true)
 	host._button(top,"Restart",restart)
 	toggle=host._button(top,"Pause",pause)
 	view=host._add(top,OptionButton.new())
 	host._style_button(view)
 	for v in VIEWS: view.add_item(v)
 	view.item_selected.connect(func(i):set_view(VIEWS.keys()[i]))
-	var close=host._button(top,"Done",dismiss,true)
+	var close=host._button(top,"Back",dismiss,false,"Esc")
 	var strip=host._box(body,false,true,true,12)
 	for i in ids.size():
 		var ref:String=ids[i]

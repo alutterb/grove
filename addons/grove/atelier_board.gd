@@ -301,8 +301,8 @@ func _inspect_asset():
 	dims.text="%.2f × %.2f × %.2f m    ·    W × H × D"%[spec.size[0]*scale_factor,spec.size[1]*scale_factor,spec.size[2]*scale_factor]
 	hue.select((PALETTES.find(spec.palette)+1)%PALETTES.size())
 	edit.text="Draft this design" if starters else "Find in scene"
-	edit.tooltip_text="Prepare a single object in English" if starters else "Close the library and frame this object in the scene"
-	protect.tooltip_text="Prepare 12 objects in English" if starters else "Prepare an English design lock change"
+	edit.tooltip_text="Draft a command for this object" if starters else "Close the library and frame this object in the scene"
+	protect.tooltip_text="Draft a command for 12 objects" if starters else "Draft a command to change design lock"
 	preset.tooltip_text="Replacing the palette also clears individual color overrides."
 	protect.visible=not host.pending
 	protect.text="Draft set" if starters else ("Draft unlock" if spec.locked else "Draft lock")
@@ -496,7 +496,6 @@ func _prefill(command:String,focus_row:Dictionary={}):
 	if focus_row:chosen=focus_row
 	if chosen.get("id",""):
 		_focus_design()
-	host._reset_input_mode()
 	host.input.text=command
 	host.input.grab_focus()
 	host._notify("Review the command, then click Preview.",host.MINT)
@@ -547,8 +546,8 @@ func _toggle_workshop():
 	else:
 		workshop.hide()
 		catalog.show()
-		location.text="/    Asset library"
-		title_bar.text="PREVIEW" if host.pending else ("STARTER DESIGNS" if starters else "SAVED WORLD")
+		location.text="/ Asset library"
+		title_bar.text="PREVIEW" if host.pending else ("STARTERS" if starters else "SAVED")
 		new_button.text="Design from parts"
 		new_button.visible=not host.pending
 		notice.text=previous_notice
@@ -634,13 +633,13 @@ func _build_workshop():
 	part_text.editable=false
 	part_text.add_theme_color_override("font_readonly_color",host.TEXT)
 	part_text.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
-	part_text.accessibility_name="English draft"
+	part_text.accessibility_name="Draft command"
 	host._entry(part_text)
 	part_text.add_theme_constant_override("line_spacing",5)
 
 func _open_parts(row:Dictionary):
 	if not workshop:_build_workshop()
-	location.text="/    Design workshop"
+	location.text="/ Design workshop"
 	new_button.text="Asset library"
 	new_button.visible=true
 	catalog.hide()
@@ -676,7 +675,7 @@ func _show_parts(row:Dictionary,base:String):
 	highlight.set_pressed_no_signal(false)
 	highlight.text="Highlight part"
 	parts_title.text="Starter design" if base else row.obj.name
-	title_bar.text="PREVIEW" if host.pending else ("STARTER DESIGNS" if base else "SAVED WORLD")
+	title_bar.text="PREVIEW" if host.pending else ("STARTERS" if base else "SAVED")
 	sample_menu.visible=not base.is_empty()
 	starter_button.visible=not host.pending and base.is_empty()
 	part_guide.visible=not host.pending
@@ -854,7 +853,7 @@ func inspect_surfaces(target:String,collision:bool):
 	new_button.text="Asset library" if catalog.visible else "Named parts"
 	new_button.show()
 	coat_button.hide()
-	location.text="/    Surfaces & collision"
+	location.text="/ Surfaces & collision"
 	coat_name.text=row.obj.name
 	coat_name.tooltip_text=row.obj.name
 	coat_code.text="props."+row.id
@@ -1014,7 +1013,7 @@ func _build_surfaces():
 	coat_layers.item_selected.connect(_selected_layer)
 	coat_draft=host._box(column,true,true,true,8)
 	coat_draft.add_child(HSeparator.new())
-	host._label(coat_draft,"ENGLISH DRAFT",host.MINT,13)
+	host._label(coat_draft,"COMMAND",host.MINT,13)
 	var options=host._box(coat_draft,false,true,false,10)
 	coat_action=_choice(options,[],"Draft action")
 	coat_kind=_choice(options,PATTERN_CHOICES.map(func(p):return p.capitalize()),"Material")

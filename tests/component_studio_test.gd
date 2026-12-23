@@ -17,11 +17,12 @@ class MockLocal:
 	extends Studio.Model
 	var requested=""
 	var model_name=""
+	var reply='{"id":"prism","look":{"green":"0.45"}}'
 	func _ask(_cfg,model_id,query):
 		requested=query
 		model_name=model_id
 		await get_tree().process_frame
-		return {"raw":'{"id":"prism","look":{"green":"0.45"}}'}
+		return {"raw":reply}
 
 var screen
 var folder="user://lab-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()]
@@ -151,16 +152,17 @@ func exercise():
 	screen._accept()
 	var second=screen.db.revision
 	check(first!=second and screen.db.world.bindings.luna.params.goal==5,"Saved tuning")
+	var model=screen.model
+	var fake=MockLocal.new()
+	screen.add_child(fake)
+	screen.model=fake
+	screen._set_ai("gguf","trial.gguf")
 	screen._file_command(46)
 	board=screen.component_board
 	if not check(board and board.target=="luna","Open Project menu"):return
 	board.entry.text=PROMPT
 	await hold("describe",43)
-	board.prepare_external(PROMPT)
-	if not check(board.pending_prompt and board.target_picker.disabled and not board.shared.visible,"Prepare model prompt"):return
-	check("goal" in board.source.text and PROMPT in board.source.text and board.source.text==board.pending_prompt,"Prompt contains request and definition")
-	await hold("request",47)
-	board.entry.text='{"id":"prism","use":{"count":"0"}}'
+	fake.reply='{"id":"prism","use":{"count":"0"}}'
 	await board.submit()
 	if not check(screen.pending and screen.db.revision==second and not board.result.passed,"Review edits with failing tests"):return
 	data["failed"]=board.notice.text
@@ -170,11 +172,11 @@ func exercise():
 	screen.focus={"table":"props","id":"luna"}
 	screen._file_command(46)
 	board=screen.component_board
-	board.prepare_external(PROMPT)
-	board.entry.text=REPLY
+	board.entry.text=PROMPT
+	fake.reply=REPLY
 	await hold("reply",38)
 	await board.submit()
-	if not check(not screen.pending.is_empty(),"External proposal "+board.notice.text):return
+	if not check(not screen.pending.is_empty(),"Model proposal "+board.notice.text):return
 	if not check(board.selected=="prism_copy" and board.target=="luna","Model fork on shared definition"):return
 	check(screen.pending.world.bindings.sol.component=="prism","Other attachment unaffected")
 	check(screen.pending.world.bindings.luna.params.goal==5,"Existing tuning carried into copy")
@@ -182,6 +184,9 @@ func exercise():
 	board.tabs.Changes.emit_signal("pressed")
 	await hold("rings",51)
 	board.dismiss()
+	screen._set_ai("","")
+	screen.model=model
+	fake.free()
 	screen._accept()
 	var third=screen.db.revision
 	if not check(third!=second and screen.db.world.bindings.luna.component=="prism_copy","Accepted fork"):return
@@ -218,32 +223,35 @@ func additional(board):
 	await send("Detach prism_copy from props.luna.\nAttach Prism to props.luna with goal=5.")
 	if not check(not screen.pending.is_empty(),"Prepare shared editing"):return
 	screen._accept()
-	screen.focus={}
-	board=await send("Inspect components.")
-	if not check(board and not board.target,"Unbound trial"):return
-	board.prepare_external("Create a reusable moving surface.")
-	board.entry.text='{"id":"drift","look":{"lift":"0.2 * sin(time)"}}'
-	await board.submit()
-	check(screen.pending and "drift" in screen.pending.world.components and screen.pending.world.bindings==screen.db.world.bindings,"Unbound creation")
-	board.dismiss()
-	screen._discard()
-	screen._select("props","luna")
-	board=await send("Inspect components.")
-	board.shared.button_pressed=true
-	board.prepare_external(PROMPT)
-	board.entry.text=REPLY
-	await board.submit()
-	check(screen.pending and screen.pending.world.bindings.luna.component=="prism" and screen.pending.world.components.prism.look.blue=="0.95","Shared edit in place")
-	board.dismiss()
-	screen._discard()
-
-
 	var model=screen.model
 	var fake=MockLocal.new()
 	screen.add_child(fake)
 	screen.model=fake
+	screen.focus={}
+	board=await send("Inspect components.")
+	if not check(board and not board.target,"Unbound trial"):return
+	screen._set_ai("gguf","trial.gguf")
+	board.entry.text="Create a reusable moving surface."
+	fake.reply='{"id":"drift","look":{"lift":"0.2 * sin(time)"}}'
+	await board.submit()
+	check(screen.pending and "drift" in screen.pending.world.components and screen.pending.world.bindings==screen.db.world.bindings,"Unbound creation")
+	board.dismiss()
+	screen._discard()
+	screen._set_ai("")
+	screen._select("props","luna")
 	board=await send("Inspect components.")
 	screen._set_ai("gguf","trial.gguf")
+	board.shared.button_pressed=true
+	board.entry.text=PROMPT
+	fake.reply=REPLY
+	await board.submit()
+	check(screen.pending and screen.pending.world.bindings.luna.component=="prism" and screen.pending.world.components.prism.look.blue=="0.95","Shared edit in place")
+	board.dismiss()
+	screen._discard()
+	screen._set_ai("")
+	board=await send("Inspect components.")
+	screen._set_ai("gguf","trial.gguf")
+	fake.reply='{"id":"prism","look":{"green":"0.45"}}'
 	board.entry.text="Reduce green to 0.45."
 	await board.submit()
 	check("Reduce green to 0.45." in fake.requested and fake.model_name=="trial.gguf","Local model interaction")

@@ -145,7 +145,7 @@ func open(editor,opts:Dictionary):
 	go=host._button(actions,"Select in scene",reveal)
 	check_result=_paragraph(right,host.SOFT)
 	var footer=host._box(host._card(frame,host.PANEL,10,true))
-	host._label(footer,"ENGLISH",host.MINT,12)
+	host._label(footer,"COMMAND",host.MINT,12)
 	command=host._add(footer,LineEdit.new(),true)
 	command.placeholder_text="Inspect Ari's route.  /  Check Ari's patrol."
 	command.accessibility_name="Inspect an actor route or run a route check"

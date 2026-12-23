@@ -34,7 +34,6 @@ const Terrain = preload("res://runtime/terrain.gd")
 const Architecture = preload("res://runtime/architecture.gd")
 const LOD = preload("res://runtime/lod.gd")
 const Stage = preload("res://addons/grove/stage.gd")
-const Brief = preload("res://addons/grove/brief.gd")
 const GameDraft = preload("res://addons/grove/game_draft.gd")
 const DraftStore = preload("res://addons/grove/draft_store.gd")
 const Forge=preload("res://runtime/forge.gd")
@@ -49,9 +48,6 @@ const Geometry=preload("res://addons/grove/geometry.gd")
 var lineup
 const PerformanceReview=preload("res://addons/grove/performance.gd")
 var performance
-const Planner=preload("res://addons/grove/planner.gd")
-const PlanBoard=preload("res://addons/grove/plan_board.gd")
-var plan_board
 const ChecksBoard=preload("res://addons/grove/checks_board.gd")
 var checks_board
 const AtelierBoard=preload("res://addons/grove/atelier_board.gd")
@@ -113,7 +109,6 @@ const DEFAULT_NO_PROVIDER_MODE := NoProviderMode.OFFLINE_FALLBACK
 var no_provider_mode := DEFAULT_NO_PROVIDER_MODE
 var ai_backend := ""
 var ai_model := ""
-var _input_mode := ""
 var db = Store.new()
 var graph = Graph.new()
 var index_world = {}
@@ -143,7 +138,6 @@ var request_clock=Timer.new()
 var request_started=0
 var draft_progress=""
 var pending = {}
-var request_context = {}
 var active_examples = []
 var history_buttons = []
 var blocked = []
@@ -297,7 +291,7 @@ func _ready():
 		history_buttons.append(_button(upper,entry[0],_history.bind(entry[1])))
 	_label(upper,"",TEXT,15,true,title)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(upper,"World",_toggle_tree,false,"Toggle world tree")
+	_button(upper,"Scene",_toggle_tree,false,"Toggle scene tree")
 	inspector_btn = _button(upper,"Details",_toggle_inspector)
 	play_btn = _button(upper,"▶   Play",_play,true,"Play saved scene")
 	if Engine.is_editor_hint():
@@ -497,18 +491,18 @@ func _input(event: InputEvent):
 	get_viewport().set_input_as_handled()
 	if not event.pressed or event.echo:
 		return
-	if tree.has_focus() and not (busy or request_context):
+	if tree.has_focus() and not busy:
 		var item = tree.get_selected()
 		var row = item.get_metadata(0) if item else {}
 		if row and row != focus:
 			_select(row.table, row.id)
 		if not row or row != focus:
-			_notify("Select an object in the World tree to delete.", AMBER)
+			_notify("Select an object in the Scene tree to delete.", AMBER)
 			return
 	_delete_selected()
 
 func _shortcut(event:InputEvent):
-	if focused or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
+	if focused or lineup or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board:return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ENTER and event.is_command_or_control_pressed():
 		input.accept_event()
 		if not submit_btn.disabled and submit_btn.visible: _submit()
@@ -517,7 +511,7 @@ func _world():
 	return db.world if pending.is_empty() else pending.world
 
 func _select(table:String,id:String):
-	if _exclusive_busy or not request_context.is_empty(): return
+	if _exclusive_busy: return
 	var w = _world()
 	if not w.has(table) or not w[table].has(id): return
 	focus = {"table":table,"id":id}
@@ -529,7 +523,7 @@ func _select(table:String,id:String):
 	if details.visible and not pending.is_empty(): _inspect()
 
 func _transform_object(table:String,id:String,patch:Dictionary):
-	if _exclusive_busy or pending or request_context or focused or not stage.editing_enabled or not patch:return
+	if _exclusive_busy or pending or focused or not stage.editing_enabled or not patch:return
 	if not is_same(stage.preview_world,db.world) or focus!={"table":table,"id":id}:return
 	var result=Store.apply(db.world,{"ops":[{"op":"patch","table":table,"id":id,"value":patch}]})
 	if result.has("error"):
@@ -547,7 +541,7 @@ func _transform_object(table:String,id:String,patch:Dictionary):
 	else:_saved("Saved",db.world[table][id].name)
 
 func _delete_selected():
-	if _exclusive_busy or pending or request_context or focused:
+	if _exclusive_busy or pending or focused:
 		_notify("Apply or discard the preview, or wait for the current request, before deleting.", AMBER)
 		return
 	var table: String = focus.get("table", "")
@@ -577,7 +571,7 @@ func _tree_pick():
 		_select_tree_row.call_deferred(key.table,key.id)
 
 func _select_tree_row(table:String,id:String):
-	if _exclusive_busy or request_context:return
+	if _exclusive_busy:return
 	_select(table,id)
 	if stage.handles.has(table+"."+id):stage.frame_selected()
 
@@ -687,14 +681,8 @@ func _update_placeholder(w:Dictionary):
 		label = LABEL[focus.table]+" / "+w[focus.table][focus.id].get("name",focus.id.capitalize())
 	if stage.limited: label+="  ·  Streamed"
 	scope_label.text = label
-	if _configured_provider() == "" and _input_mode == "" and no_provider_mode == NoProviderMode.BLOCK_AND_PROMPT:
+	if _configured_provider() == "" and no_provider_mode == NoProviderMode.BLOCK_AND_PROMPT:
 		input.placeholder_text = "Connect an AI provider in AI setup to send prompts."
-		return
-	if _input_mode == "brief":
-		input.placeholder_text = "Link Main (oasis) to Loft (industrial). To win, enter Loft."
-		return
-	if _input_mode == "plan":
-		input.placeholder_text = "Describe places, objects, and goals to plan and test."
 		return
 	if focus.get("table")=="props":
 		var prop=w.props[focus.id]
@@ -759,31 +747,31 @@ func _controls():
 			live_reply.text = ""
 			live_reply.hide()
 	var review = not pending.is_empty()
-	var waiting = not request_context.is_empty()
+	var editing_script = is_instance_valid(external)
 	var revising = _exclusive_busy or _revising_job()
-	var lock = _exclusive_busy or review or waiting
+	var lock = _exclusive_busy or review
 	var job_lock = lock or has_jobs
 	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
 	for b in blocked: b.disabled = job_lock if (b == file_menu or b == ai_button) else lock
 	if godot_btn: godot_btn.disabled = focused != null or db.failure != ""
 	history_buttons[0].disabled = lock or db.history.is_empty()
 	history_buttons[1].disabled = lock or db.future.is_empty()
-	zone_pick.disabled = _exclusive_busy or waiting
-	floors_button.disabled = _exclusive_busy or waiting
-	route_button.disabled = _exclusive_busy or waiting
+	zone_pick.disabled = _exclusive_busy
+	floors_button.disabled = _exclusive_busy
+	route_button.disabled = _exclusive_busy
 	input.editable = not lock
 	submit_btn.disabled = _exclusive_busy
-	submit_btn.visible = not review and not waiting and (not _exclusive_busy or planning_active)
+	submit_btn.visible = not review and not editing_script and (not _exclusive_busy or planning_active)
 	cancel_plan.visible = _exclusive_busy or has_jobs
 	if not _exclusive_busy: cancel_plan.disabled = not has_jobs
 	revision.sync(pending, revising)
-	apply_btn.disabled = revising or (review and pending.summary.get("planning",{}).get("blocked",false))
+	apply_btn.disabled = revising
 	apply_btn.visible = review
 	dismiss_btn.disabled = revising
-	dismiss_btn.visible = review or waiting
+	dismiss_btn.visible = review
 	dismiss_btn.text = "Discard"
 	apply_btn.text = "Apply"
-	submit_btn.text = "Working..." if _exclusive_busy else ("Plan & test" if _input_mode == "plan" else "Preview")
+	submit_btn.text = "Working..." if _exclusive_busy else "Preview"
 	if review: submit_btn.hide()
 
 func _clear(head:String):
@@ -827,12 +815,9 @@ func _follow(meta):
 		stage.frame_selected()
 	elif meta == "changes" and pending: _review()
 	elif meta == "ai_setup": _ai_setup()
-	elif meta=="plan_board":_review_plan()
-	elif meta=="game_checks":_game_checks()
 	elif meta=="floors":_floors()
 	elif meta=="travel":_travel()
 	elif meta=="components":_components()
-	elif meta=="continuity":_continuity("Review continuity.")
 	elif meta=="memory":_continuity("Recall project memory.")
 	elif meta=="impact":_continuity("Review pending impact.")
 	elif meta=="trace":_continuity("Trace impact of it.")
@@ -840,16 +825,11 @@ func _follow(meta):
 	elif meta=="asset_library":_asset_library()
 	elif meta=="surface_view":_asset_library("",0,{"surface":true,"target":""})
 	elif meta=="part_workshop":_asset_library("",0,{"target":""})
-	elif meta=="plan_example":_plan_example()
 	elif meta=="campaign": _campaign()
 	elif meta=="rules": _rules()
 	elif meta=="sites": _sites()
 	elif meta=="pages": _pages()
 	elif meta=="focused": _request_focus()
-	elif meta=="route_sample": _sample("sky_post")
-	elif meta=="ridge": _sample("ridge_house")
-	elif meta=="garden": _sample("prism_garden")
-	elif meta=="atlas": _sample("signal_atlas")
 	elif meta=="facts": _facts()
 	elif meta=="audit": _audit()
 	elif meta=="rewards": _audit("Audit rewards")
@@ -857,8 +837,6 @@ func _follow(meta):
 	elif meta=="deadlocks": _audit("Audit deadlocks")
 	elif meta is String and meta.begins_with("evidence:"): _evidence(int(meta.trim_prefix("evidence:")))
 	elif meta=="modules": _modules()
-	elif meta=="archive": _sample("sun_archive")
-	elif meta=="arena": _sample("relay_arena")
 	elif meta=="production": _production()
 	elif meta=="lineup": _compare({"ids":[focus.id if focus.table=="actors" else focus.table+"."+focus.id],"view":"Front"})
 	elif meta=="geometry": _geometry()
@@ -869,7 +847,6 @@ func _follow(meta):
 	elif meta=="bake": _prepare_voice()
 	elif meta=="import": _choose_glb()
 	elif meta=="scene": _choose_scene()
-	elif meta=="globe": _import_glb("res://examples/assets/Armillary.glb","Grove · original Armillary sample for this project",focus.get("id",""),db.revision)
 	elif meta is String and meta.begins_with("listen:"): _audition(meta.trim_prefix("listen:"))
 	elif meta is String and meta.begins_with("clip:"):
 		preview_voice.stop_line()
@@ -878,11 +855,7 @@ func _follow(meta):
 		_notify("Previewing "+stage.preview_clip+"   ·   Select a different record to stop.",MINT)
 	elif meta=="time": _simulate()
 	elif meta is String and meta.begins_with("skip:"): _simulate(int(meta.trim_prefix("skip:")))
-	elif meta=="tides": _sample("tidewatch")
-	elif meta=="winds": _sample("crosswinds")
 	elif meta=="carry" and pending: _carry()
-	elif meta=="puzzle": _sample("glass_choir")
-	elif meta=="delivery": _sample("salt_line")
 	elif meta is String and meta.begins_with("switch:"): _switch(meta.trim_prefix("switch:"))
 	elif meta == "details": _inspect()
 	elif meta == "draft_show": _show_saved_draft()
@@ -890,7 +863,6 @@ func _follow(meta):
 	elif meta == "draft_review": _review_saved_draft()
 	elif meta == "draft_discard": _discard_saved_draft()
 	elif meta == "test": _test()
-	elif meta == "roadmap": _roadmap()
 	elif meta == "guide": _guide()
 	elif meta == "data":
 		if focus.is_empty(): return
@@ -1043,22 +1015,6 @@ func _guide():
 		_text(entry[1],TEXT,13,2)
 	_text("See docs/PHRASES.md for the full offline syntax.",SOFT,13)
 
-func _roadmap():
-	var data = Store.parse(FileAccess.get_file_as_string("res://docs/checkpoints.json"))
-	_open_right("CHECKPOINT "+str(data.get("release",""))+"   /   PROGRESS")
-	_link("Back to details","details")
-	_text("\nCapability tracker",TEXT,19)
-	_text("Each system closes when its checks pass. See docs/CHECKPOINTS.md.",SOFT,13,2)
-	for item in data.get("systems",[]):
-		_text(item.name+"   /   "+item.status,AMBER if item.status!="Closed" else MINT,15)
-		_text(item.now,TEXT,13)
-		_text("Next   "+item.next,SOFT,13,1)
-		for feature in item.verified:
-			if feature.checkpoint==data.checkpoint and feature.get("release","05A")==data.get("release",""):
-				_text("✓   "+feature.deliverable,MINT,12)
-		_text(("Open   "+" · ".join(item.remaining) if item.remaining else "Qualification   "+item.get("acceptance_pending","Complete")),SOFT,12)
-		_text("Closure test   "+item.closure_test,SOFT,12,2)
-
 func _open_right(label):
 	_watching = false
 	force_details = true
@@ -1126,7 +1082,7 @@ func _examples():
 	active_examples.append(["Set a theme","Set the theme to horror, PS2 graphics, philosophical"])
 
 func _on_input_changed():
-	if pending.is_empty() and not busy and not request_context and input.text.strip_edges() != "":
+	if pending.is_empty() and not busy and input.text.strip_edges() != "":
 		_notify("Press Ctrl / Cmd + Enter to preview")
 
 func _failure(message):
@@ -1158,16 +1114,6 @@ func _failure_no_provider(parser_error:String):
 	_link("Open AI setup","ai_setup")
 	if not db.world.is_empty(): _link("Offline commands","guide")
 	_notify("No AI connected. Open AI setup or use an offline command.",RED)
-
-func _plan_example():
-	if pending or request_context or busy:return
-	_input_mode = "plan"
-	input.text=FileAccess.get_file_as_string("res://examples/return_signal.plan.txt").strip_edges()
-	input.scroll_vertical=0
-	_update_placeholder(_world())
-	_controls()
-	input.grab_focus()
-	_notify("Sample loaded. Edit it if needed, then click Plan & test.")
 
 func _waiting():
 	if _exclusive_busy:
@@ -1217,13 +1163,6 @@ func _cancel_work():
 	var wj := jobs.watched_job()
 	if not wj.is_empty():
 		_stop_job(int(wj.id))
-
-func _review_plan():
-	if plan_board or not pending or not pending.summary.has("planning"):return
-	plan_board=PlanBoard.new()
-	add_child(plan_board)
-	plan_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	plan_board.open(self,pending)
 
 func _show_saved_draft():
 	if busy: return
@@ -1362,40 +1301,8 @@ func _guard_waiting_jobs(action:String, ignore_draft_id:String="") -> bool:
 			return true
 	return false
 
-func _design(s:String):
-	var version=db.revision
-	planning_active=true
-	cancel_requested=false
-	retry_notice=""
-	cancel_plan.disabled=false
-	_exclusive_busy=true
-	busy=true
-	live_stream.bind_label(live_reply)
-	_controls()
-	_notify("Checking plan and dependencies...")
-	var local=model if _configured_provider() != "" else null
-	var answer:Dictionary=await Planner.prepare(s,db.world,focus,local,ai_model,_notify,self,func():return cancel_requested)
-	planning_active=false
-	retry_notice=""
-	_exclusive_busy=false
-	busy=jobs.has_active()
-	_controls()
-	if cancel_requested and answer.has("error"):
-		_refresh(false)
-		_notify("Cancelled. Nothing changed.")
-		return
-	if version!=db.revision or db.check_disk():
-		_failure("Project changed during planning. Reload and try again.")
-		return
-	if answer.get("plan",{}).get("ops")==[]:
-		_model_finished(answer.notes)
-		return
-	_show_plan(answer,false)
-	if pending and pending.summary.has("planning"):
-		_review_plan()
-
 func _asset_library(search:="",band:=0,parts:Dictionary={}):
-	if busy or request_context or travel_board or level_board or component_board or continuity_board or atelier_board or checks_board or plan_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or atelier_board or checks_board or focused or lineup or performance:return
 	if _world().is_empty():return
 	preview_voice.stop_line()
 	atelier_board=AtelierBoard.new()
@@ -1439,7 +1346,7 @@ func _export_assets(path:String,request:Dictionary,version):
 	_notify("Exported asset archive.",MINT)
 
 func _travel(options:Dictionary={}):
-	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if not _world():return
 	preview_voice.stop_line()
 	travel_board=TravelBoard.new()
@@ -1448,7 +1355,7 @@ func _travel(options:Dictionary={}):
 	travel_board.open(self,options)
 
 func _floors(options:Dictionary={}):
-	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if not _world():return
 	preview_voice.stop_line()
 	level_board=LevelBoard.new()
@@ -1457,7 +1364,7 @@ func _floors(options:Dictionary={}):
 	level_board.open(self,options)
 
 func _components():
-	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if _world().is_empty():return
 	preview_voice.stop_line()
 	component_board=ComponentBoard.new()
@@ -1466,7 +1373,7 @@ func _components():
 	component_board.open(self)
 
 func _continuity(command:String,report:Dictionary={}):
-	if busy or request_context or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or plan_board or focused or lineup or performance:return
+	if busy or travel_board or level_board or component_board or continuity_board or checks_board or atelier_board or focused or lineup or performance:return
 	if _world().is_empty():return
 	preview_voice.stop_line()
 	continuity_board=ContinuityBoard.new()
@@ -1475,7 +1382,7 @@ func _continuity(command:String,report:Dictionary={}):
 	continuity_board.open(self,command,report)
 
 func _game_checks():
-	if busy or pending or request_context or checks_board or travel_board or level_board or component_board or continuity_board or atelier_board or plan_board or focused or lineup or performance:return
+	if busy or pending or checks_board or travel_board or level_board or component_board or continuity_board or atelier_board or focused or lineup or performance:return
 	if db.failure or db.world.is_empty():
 		_failure("Reload a valid world before testing.")
 		return
@@ -1493,11 +1400,8 @@ func _submit():
 	if db.world.is_empty(): return
 	var s = input.text.strip_edges()
 	var active = _configured_provider()
-	if _input_mode == "plan":
-		await _design(s)
-		return
-	if active == "" or _input_mode == "brief":
-		if active == "" and _input_mode == "" and no_provider_mode == NoProviderMode.BLOCK_AND_PROMPT:
+	if active == "":
+		if no_provider_mode == NoProviderMode.BLOCK_AND_PROMPT:
 			_no_provider_prompt()
 			return
 		var action=s.to_lower().trim_suffix(".")
@@ -1600,9 +1504,6 @@ func _submit():
 		if lookup:
 			_facts(lookup.get_string(1).strip_edges(),lookup.get_string(2).to_lower(),-1 if not lookup.get_string(3) else int(lookup.get_string(3)))
 			return
-	if _input_mode == "brief":
-		_show_plan(Brief.compile(s,db.world,focus),false)
-		return
 	if active != "":
 		input.clear()
 		await _model_preview({"text":s})
@@ -1930,48 +1831,7 @@ func _recheck_ready_clashes():
 			else:
 				_notify("Clashed twice on %s · open Review to decide." % job.label, AMBER)
 
-func _prepare_external(s:String,role:String):
-	if role == "auto":
-		var named = Model.named_role(s)
-		role = named.role
-		s = named.text
-	request_context = {"role":role,"text":s,"focus":focus.duplicate(),"prompt":Model.prompt(s,db.world,focus,role),"stamp":db.revision}
-	_controls()
-	_open_right("EXTERNAL MODEL   /   "+role.to_upper())
-	_text("Inspect the context before sharing. Copy the request into your model, then paste its JSON response in the text area below.",SOFT,13,2)
-	_text(request_context.prompt,TEXT,13)
-	external = _card(bar,INK,6)
-	var pane = _box(external,true,true)
-	var buttons = _box(pane)
-	_button(buttons,"Copy request",func(): DisplayServer.clipboard_set(request_context.prompt); _notify("Copied the model request."))
-	_button(buttons,"Review reply",_receive,true)
-	var reply = _add(pane,TextEdit.new(),true)
-	reply.name = "Reply"
-	reply.custom_minimum_size.y = 84
-	reply.placeholder_text = "Paste JSON from your model"
-	_entry(reply)
-	input.hide()
-
-func _receive():
-	if request_context.get("focus",focus)!=focus or request_context.stamp!=db.revision:
-		_failure("Selection or revision changed. Discard and prepare the request again.")
-		return
-	var text = external.find_child("Reply",true,false).text.strip_edges()
-	if text.begins_with("```"):
-		text = text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
-	var plan = Store.parse(text)
-	var role = request_context.role
-	if role == "structures" and not plan.has("error"):plan = Model.structure_plan(plan,db.world,focus,request_context.get("text",""))
-	var issue = str(plan.error) if plan.has("error") else Model.authorize(plan,role)
-	if issue == "": issue = Model.check_scope(plan,focus,db.world,role)
-	if issue:
-		_failure(issue)
-		return
-	_close_external()
-	_propose(plan)
-
 func _close_external():
-	request_context.clear()
 	if is_instance_valid(external):
 		bar.remove_child(external)
 		external.queue_free()
@@ -2112,38 +1972,13 @@ func _review(offset:=0):
 	for warning in pending.warnings:_text(warning,AMBER,13)
 	_review_visual(pending.summary.get("visual_review",{}))
 	ScriptView.review(self,db.world,pending.world)
-	if pending.summary.has("planning"):
-		_link("Review plan and playtests","plan_board")
-		if pending.summary.planning.blocked:_text("Playtest failed. Fix the plan before applying.",RED,14,2)
 	var saved_draft = DraftStore.load_draft(db.path) if DraftStore.may_change(db.path,pending.summary.get("draft_id","")) else {}
 	if not saved_draft.has("error") and DraftStore.unfinished(saved_draft):
 		_link("Continue building saved draft","draft_continue")
 	var game = pending.summary.has("game")
 	if game: _review_game()
 	elif pending.replace: _text("Replaces the whole scene",AMBER,16,2)
-	if db.world and not db.failure and (db.world.has("memory") or db.world.has("lore") or pending.world.has("memory") or pending.world.has("lore") or pending.diff.size()>3):
-		_link("Review impact","impact")
-	if pending.world.props.values().any(func(p):return p.has("level") or p.has("elevation")) or db.world.props.values().any(func(p):return p.has("level") or p.has("elevation")):
-		_link("Floor inspector","floors")
-	if pending.world.actors:_link("Actor routes","travel")
-	if pending.world.has("components") or db.world.has("components"):
-		_link("Component lab","components")
-	if pending.world.has("saves") or pending.world.has("localization") or pending.world.has("lore"):
-		_link("Campaign settings","campaign")
 	if pending.has("backup"): _text("Restores the selected backup and replaces the unreadable file.",AMBER,14,2)
-	if pending.world.dialogue and pending.world.actors.values().any(func(a):return a.has("rig") and a.has("voice")):_link("Performance review","performance")
-	if focus.get("table")=="props" and AtelierBoard.assembled(pending.world.props.get(focus.id,{})):
-		_link("Inspect parts","part_workshop")
-	if focus.get("table")=="props" and AtelierBoard.generated(pending.world.props.get(focus.id,{})):
-		_link("Surfaces and collision","surface_view")
-	if pending.world.props.values().any(AtelierBoard.generated): _link("Asset library","asset_library")
-	if pending.world.has("textures") or db.world.has("textures"): _link("Texture atlas","texture_atlas")
-	if pending.world.has("partition") or db.world.has("partition"): _link("World partitions","pages")
-	if _has_sites(pending.world): _link("Terrain and buildings","sites")
-	if _has_rules(pending.world): _link("World rules","rules")
-	if pending.world.has("simulation"): _link("Simulation preview","time")
-	if pending.world.has("builds") or pending.world.actors.values().any(func(a): return a.has("rig") or a.has("voice")) or pending.world.props.values().any(func(p): return p.has("mesh") or p.has("finish")):
-		_link("Assets and builds","production")
 	var sumup = {} if game else pending.summary
 	if sumup and sumup.has("tasks"):
 		_text(str(sumup.tasks.size())+" tasks  /  "+str(sumup.routes.size())+" routes checked",TEXT,15)
@@ -2153,7 +1988,7 @@ func _review(offset:=0):
 			_text(message,AMBER,13,2)
 	_link("Inspect preview","details")
 	if not game and (pending.world.quests or pending.world.get("goals",{})): _link("Check routes","test")
-	if not pending.replace and not pending.summary.has("planning"):
+	if not pending.replace:
 		if pending.diff.all(func(d):return d.record=="World" and d.field in ["textures","partition"]) and pending.diff.any(func(d):return d.field=="textures"):
 			_text("\nTexture and page settings keep existing saves.",MINT,13)
 		elif pending.diff.all(func(d):return d.record=="World" and d.field=="partition"):
@@ -2237,19 +2072,37 @@ func _review(offset:=0):
 		if change.before != null: _text("− "+_short_value(change.before),RED,13)
 		if change.after != null: _text("+ "+_short_value(change.after),TEXT,13)
 	if stop<pending.diff.size(): _link("Next changes",{"review_offset":stop})
+	var inspect_links = []
+	if db.world and not db.failure and (db.world.has("memory") or db.world.has("lore") or pending.world.has("memory") or pending.world.has("lore") or pending.diff.size()>3):
+		inspect_links.append(["Review impact","impact"])
+	if pending.world.props.values().any(func(p):return p.has("level") or p.has("elevation")) or db.world.props.values().any(func(p):return p.has("level") or p.has("elevation")):
+		inspect_links.append(["Floor inspector","floors"])
+	if pending.world.actors: inspect_links.append(["Actor routes","travel"])
+	if pending.world.has("components") or db.world.has("components"):
+		inspect_links.append(["Component lab","components"])
+	if pending.world.has("saves") or pending.world.has("localization") or pending.world.has("lore"):
+		inspect_links.append(["Campaign settings","campaign"])
+	if pending.world.dialogue and pending.world.actors.values().any(func(a):return a.has("rig") and a.has("voice")):
+		inspect_links.append(["Performance review","performance"])
+	if focus.get("table")=="props" and AtelierBoard.assembled(pending.world.props.get(focus.id,{})):
+		inspect_links.append(["Inspect parts","part_workshop"])
+	if focus.get("table")=="props" and AtelierBoard.generated(pending.world.props.get(focus.id,{})):
+		inspect_links.append(["Surfaces and collision","surface_view"])
+	if pending.world.props.values().any(AtelierBoard.generated): inspect_links.append(["Asset library","asset_library"])
+	if pending.world.has("textures") or db.world.has("textures"): inspect_links.append(["Texture atlas","texture_atlas"])
+	if pending.world.has("partition") or db.world.has("partition"): inspect_links.append(["World partitions","pages"])
+	if _has_sites(pending.world): inspect_links.append(["Terrain and buildings","sites"])
+	if _has_rules(pending.world): inspect_links.append(["World rules","rules"])
+	if pending.world.has("simulation"): inspect_links.append(["Simulation preview","time"])
+	if pending.world.has("builds") or pending.world.actors.values().any(func(a): return a.has("rig") or a.has("voice")) or pending.world.props.values().any(func(p): return p.has("mesh") or p.has("finish")):
+		inspect_links.append(["Assets and builds","production"])
+	if not inspect_links.is_empty():
+		_text("\nINSPECT",MINT,12)
+		for entry in inspect_links: _link(entry[0],entry[1])
 	info.scroll_to_line(0)
 
 func _accept():
 	if pending.is_empty() or _exclusive_busy or _revising_job(): return
-	if pending.summary.has("planning"):
-		var proposal=pending.summary.planning
-		if proposal.blocked:
-			_notify("Revise the failed playtest before applying.",RED)
-			return
-		if proposal.world_hash!=Store.encode(pending.world).sha256_text() or proposal.source_hash!=Store.encode(db.world).sha256_text():
-			_failure("This draft changed after the checks. Preview again.")
-			return
-		if plan_board:plan_board.dismiss()
 	var recovered=pending.has("backup")
 	var description=pending.description.label
 	var err = db.restore_backup(pending.revision,pending.backup) if recovered else db.commit(pending.world,pending.revision)
@@ -2273,10 +2126,7 @@ func _accept():
 
 func _discard():
 	if _exclusive_busy or _revising_job(): return
-	if plan_board:plan_board.dismiss()
 	enter_after_apply=false
-	if request_context:
-		_close_external()
 	var camera=pending.get("camera",[])
 	var restore_prompt := str(pending.get("prompt",""))
 	var finished_id := _active_job_id
@@ -2300,7 +2150,7 @@ func _discard():
 	_notify("Preview discarded")
 
 func _history(back):
-	if _exclusive_busy or pending or request_context or focused: return
+	if _exclusive_busy or pending or focused: return
 	var old=db.world
 	var err = db.travel(back)
 	if err:
@@ -2313,7 +2163,7 @@ func _history(back):
 	_saved("Undid" if back else "Redid",Review.describe(before,Store.compare(before,after)).label)
 
 func _placeholder():
-	if _exclusive_busy or pending or request_context or focused: return
+	if _exclusive_busy or pending or focused: return
 	var w = db.world
 	if w.is_empty(): return
 	var n = 1
@@ -2333,7 +2183,6 @@ func _placeholder():
 	if err:
 		_failure(err)
 		return
-	_input_mode = ""
 	focus = {"table":"props","id":id}
 	filter.clear()
 	input.clear()
@@ -2392,16 +2241,16 @@ func _standalone():
 	Standalone.choose(self)
 
 func _ai_setup():
-	if busy or pending or request_context:return
+	if busy or pending:return
 	LaunchTools.connect_ai(self)
 
 func _support():
 	LaunchTools.report(self)
 
 func _guide_docs():
-	var path="res://docs/CP10-Guide.html"
+	var path="res://README.md"
 	if not FileAccess.file_exists(path) or OS.shell_open(ProjectSettings.globalize_path(path))!=OK:
-		_notify("Open docs/CP10-Guide.html in your web browser.",AMBER)
+		_notify("Open README.md in a text viewer or browser.",AMBER)
 
 func _cloud():
 	return model.get("plan_account")!=null and model.plan_account.enabled
@@ -2422,13 +2271,7 @@ func _set_ai(backend:String,chosen_model:String="",effort:String="",vision_known
 	model.context_limit = context_limit
 	model.pricing = pricing.duplicate(true)
 	model._ollama_vision_cache.clear()
-	_input_mode = ""
 	_ai_changed()
-
-func _reset_input_mode():
-	_input_mode = ""
-	_update_placeholder(_world())
-	_controls()
 
 func _ai_changed():
 	var active = _configured_provider()
@@ -2487,45 +2330,20 @@ func _file_command(i):
 				zone = db.world.start
 				_refresh(true)
 				_notify("Reloaded from disk. Undo history cleared.",MINT)
-		5: _load_file(db.path+".bak")
 		6: OS.shell_open(ProjectSettings.globalize_path("res://grove.agents.json"))
 		7: OS.shell_open(ProjectSettings.globalize_path("res://"))
-		8: _roadmap()
 		9: _guide()
-		11: _sample("glass_choir")
-		12: _sample("salt_line")
 		13: _modules()
 		14: _simulate()
-		15: _sample("tidewatch")
-		16: _sample("crosswinds")
-		17: _sample("sun_archive")
-		18: _sample("relay_arena")
-		19: _production()
 		20: _prepare_voice()
 		21: _choose_glb()
 		62: _choose_scene()
-		22: _sample("signal_atlas")
-		23: _campaign()
-		24: _audit()
-		25: _facts()
-		26: _sample("prism_garden")
-		27: _rules()
-		28: _sample("ridge_house")
-		29: _sites()
 		30: _pages()
-		31: _sample("sky_post")
-		32: _load_file("res://weather-trial/Weather-Archive.json")
 		33: _request_focus()
-		34: _sample("first_light")
-		35: _sample("glaze_study")
 		36: _textures()
-		37: _sample("night_signal")
 		38: _performance(focus if focus.get("table") in ["actors","dialogue"] else {})
-		39: _plan_example()
 		40: _game_checks()
 		41: _asset_library()
-		42: _asset_library("",0,{"target":""})
-		43: _asset_library("",0,{"target":"","surface":true})
 		44: _continuity("Review continuity.")
 		45: _load_file("res://examples/production/rain_organ.json")
 		46: _components()
@@ -2552,7 +2370,7 @@ func _file_command(i):
 			else:_preview(result.world,{},[],true)
 
 func _component_sample(stem:String):
-	if pending or busy or request_context:return
+	if pending or busy:return
 	var instructions=FileAccess.get_file_as_string("res://examples/components/"+stem+".txt")
 	if instructions.is_empty():
 		_failure("Missing component study file.")
@@ -2611,27 +2429,6 @@ func _export(path:String):
 		return
 	_notify("Exported "+path+(" and its .parts folder" if db.world.has("partition") else ""),MINT)
 
-
-func _show_plan(result:Dictionary,replace:bool):
-	if result.has("error"):
-		_failure(result.error)
-		return
-	var summary = {}
-	for field in ["tasks","routes","visited","repairs"]: summary[field] = result[field]
-	if result.has("planning"):summary.planning=result.planning
-	if result.has("game"):summary.game=result.game
-	if result.has("visual_review"):summary.visual_review=result.visual_review
-	if result.has("draft_id"):summary.draft_id=result.draft_id
-	_preview(result.world,{},[],replace,summary)
-
-func _sample(stem:String):
-	if pending or busy or request_context: return
-	var body = FileAccess.get_file_as_string("res://examples/"+stem+".brief.txt")
-	_input_mode = "brief"
-	input.text = body
-	input.scroll_vertical=0
-	_show_plan(Brief.compile(body,Store.blank()),not Brief.is_blank(db.world))
-
 func _modules():
 	_open_right("GAME SYSTEMS")
 	_link("Back to details","details")
@@ -2641,7 +2438,7 @@ func _modules():
 	var labels = {"combat":"Attacks, hostile AI, and weapons","inventory":"Pack, equipment, and items","journal":"Quest journal and tracking","progression":"XP, skills, and faction standing"}
 	for key in modes:
 		var label = ("On    " if modes[key] else "Off   ")+key.capitalize()
-		if not pending and not busy and not request_context:
+		if not pending and not busy:
 			_link(label,"switch:"+key)
 		else: _text(label,MINT,14)
 		_text(labels[key],SOFT,13,2)
@@ -2649,13 +2446,13 @@ func _modules():
 	if pending: _link("Review changes","changes")
 
 func _switch(key:String):
-	if pending or busy or request_context or not key in Modules.KEYS: return
+	if pending or busy or not key in Modules.KEYS: return
 	var settings = Modules.resolve(db.world)
 	settings[key] = not settings[key]
 	_propose({"ops":[{"op":"project","value":{"modules":settings}}]})
 
 func _carry():
-	if pending.is_empty() or pending.replace or pending.summary.has("planning"): return
+	if pending.is_empty() or pending.replace: return
 	if pending.has("uncarried"):
 		pending.world = pending.uncarried
 		pending.erase("uncarried")
@@ -2674,7 +2471,7 @@ func _carry():
 
 ## Rehearse a draft without playing, touching a save or changing the editor revision.
 func _simulate(skip:=0):
-	if busy or request_context: return
+	if busy: return
 	var raw = _world()
 	_open_right("SIMULATION")
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
@@ -2750,7 +2547,7 @@ func _short_value(value:Variant)->String:
 	return JSON.stringify(value)
 
 func _performance(ref:Dictionary):
-	if busy or lineup or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board or request_context:return
+	if busy or lineup or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board or free_board:return
 	if ref.has("error"):
 		_failure(ref.error)
 		return
@@ -2760,7 +2557,7 @@ func _performance(ref:Dictionary):
 		var field="who" if ref.get("table")=="actors" else "id"
 		start=rows.find_custom(func(r):return r[field]==ref.get("id",""))
 	if not rows or start==-1:
-		_failure("Choose a dialogue line with a rigged actor. Try Project → Voice study.")
+		_failure("No dialogue lines have a rigged actor yet. Rig a character with dialogue first.")
 		return
 	preview_voice.stop_line()
 	performance=PerformanceReview.new()
@@ -2777,7 +2574,7 @@ func _free_make(dir_path:String=""):
 	free_board.open(self, dir_path)
 
 func _compare(options:Dictionary):
-	if lineup or busy or performance or plan_board or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
+	if lineup or busy or performance or checks_board or atelier_board or travel_board or level_board or component_board or continuity_board: return
 	if options.has("error"):
 		_failure(options.error)
 		return
@@ -2788,7 +2585,7 @@ func _compare(options:Dictionary):
 	lineup.open(self,_world(),options.ids,options.view)
 
 func _geometry():
-	if busy or request_context:return
+	if busy:return
 	_open_right("GEOMETRY BUDGETS")
 	_link("Back to assets","production")
 	var w=Graph.Playable.world(_world())
@@ -2818,12 +2615,12 @@ func _geometry():
 	_text("\nTry \"Set the triangle budget for zones."+zone+" to 50000.\"",SOFT)
 
 func _textures(offset:=0):
-	if busy or request_context or _world().is_empty(): return
+	if busy or _world().is_empty(): return
 	_open_right("TEXTURE ATLAS")
 	texture_meter.display(self,_world(),offset)
 
 func _production():
-	if busy or request_context: return
+	if busy: return
 	_open_right("ASSETS AND BUILDS")
 	var w=Graph.Playable.world(_world())
 	_link("Back to changes" if pending else "Back to details","changes" if pending else "details")
@@ -2954,7 +2751,7 @@ func _asset_details(t:String,id:String,obj:Dictionary,w:Dictionary):
 			for field in obj[key]: _text(field.capitalize()+"   "+str(obj[key][field]),TEXT,13)
 
 func _prepare_voice():
-	if busy or request_context: return
+	if busy: return
 	preview_voice.stop_line()
 	var report=Bake.prepare(_world())
 	if "error" in report:
@@ -2966,7 +2763,7 @@ func _prepare_voice():
 	else:_notify(status,MINT)
 
 func _audition(line:String):
-	if busy or request_context: return
+	if busy: return
 	var w=_world()
 	var data=Speech.describe(w,line)
 	if data.is_empty(): return
@@ -2981,7 +2778,7 @@ func _audition(line:String):
 	else: _notify("Recording unavailable. Choose Prepare voices.",AMBER)
 
 func _choose_glb():
-	if pending or busy or request_context: return
+	if pending or busy: return
 	if focus.get("table")!="props" or db.world.props[focus.id].kind in ["portal","pickup","bridge"]:
 		_notify("Select a solid prop first. Use + Object to create one.",AMBER)
 		return
@@ -3000,7 +2797,7 @@ func _can_attach_scene(table:String,obj:Dictionary)->bool:
 	return table in Forge.SceneArt.TABLES and obj.get("kind") not in ["portal","pickup","bridge","building","level"]
 
 func _choose_scene():
-	if pending or busy or request_context: return
+	if pending or busy: return
 	var table=focus.get("table","")
 	var obj=db.world.get(table,{}).get(focus.get("id",""),{})
 	if not _can_attach_scene(table,obj):
@@ -3018,7 +2815,7 @@ func _choose_scene():
 	d.popup_centered_ratio(0.8)
 
 func _attach_scene(path:String,table:String,id:String,rev:String):
-	if pending or busy or request_context or rev!=db.revision or id!=focus.get("id") or focus.get("table")!=table:
+	if pending or busy or rev!=db.revision or id!=focus.get("id") or focus.get("table")!=table:
 		_notify("Selection changed. Select the target prop or enemy and try again.",AMBER)
 		return
 	var result=Imported.read_scene(path)
@@ -3033,13 +2830,17 @@ func _credit_glb(path:String,id:String,rev:String):
 	confirm.title="Mesh attribution"
 	confirm.ok_button_text="Preview"
 	var box=VBoxContainer.new()
+	box.add_theme_constant_override("separation",6)
 	confirm.add_child(box)
 	_label(box,path.get_file().left(45),TEXT,16)
 	_label(box,"Creator and license credit for this mesh.",SOFT,13)
 	var credit=LineEdit.new()
 	credit.max_length=240
 	credit.placeholder_text="e.g. Studio North, original work"
+	_entry(credit)
 	box.add_child(credit)
+	_style_button(confirm.get_ok_button(),true)
+	_style_button(confirm.get_cancel_button(),false)
 	add_child(confirm)
 	confirm.confirmed.connect(func(): _import_glb(path,credit.text,id,rev))
 	confirm.visibility_changed.connect(func():
@@ -3048,7 +2849,7 @@ func _credit_glb(path:String,id:String,rev:String):
 	credit.grab_focus()
 
 func _import_glb(path:String,credit:String,id:String,rev:String):
-	if pending or busy or request_context or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
+	if pending or busy or rev!=db.revision or id!=focus.get("id") or focus.get("table")!="props":
 		_notify("Selection changed. Select the target prop and import again.",AMBER)
 		return
 	var result=Imported.read_glb(path,credit)
@@ -3073,7 +2874,7 @@ func _toggle_pages():
 	if page_map.visible:
 		if pending: _review()
 		else: _inspect()
-	elif not busy and not request_context: _pages()
+	elif not busy: _pages()
 
 func _page_size(n:int)->String:
 	return "%.2f MiB"%(n/1048576.0) if n>=1048576 else "%.1f KiB"%(n/1024.0)
@@ -3123,7 +2924,7 @@ func _pages():
 		_link("Open focused editor","focused")
 
 func _pick_page(cell:Vector2i):
-	if busy or request_context:return
+	if busy:return
 	var w=_world()
 	var edge=int(Parts.config(w).size)
 	var ids=[]
@@ -3336,7 +3137,7 @@ func _evidence(i:int):
 
 
 func _request_focus():
-	if busy or pending or request_context or focused:return
+	if busy or pending or focused:return
 	if _guard_waiting_jobs("switching to Focused editor"): return
 	if db.failure:
 		_failure(db.failure)
@@ -3367,7 +3168,7 @@ func _release_full():
 	zone=""
 
 func _enter_focus(source:String="")->bool:
-	if focused or pending or busy or request_context:return false
+	if focused or pending or busy:return false
 	if _guard_waiting_jobs("opening another project" if not source.is_empty() else "switching to Focused editor"): return false
 	var candidate=FocusDesk.new()
 	candidate.host=self

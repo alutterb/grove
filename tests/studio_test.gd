@@ -76,18 +76,57 @@ func run():
 	s._history(false)
 	check(s.db.world.props.rations.texture=="rust","Redo")
 	s._history(true)
-	s._select("actors","mara")
-	s.input.text='@writing Set the dialogue to "Hello there."'
-	s._prepare_external(s.input.text,"auto")
-	check(s.request_context.get("role")=="writing","External context")
-	var reply = s.external.find_child("Reply",true,false)
-	reply.text = '{"ops":[{"op":"patch","table":"props","id":"rations","value":{"texture":"moss"}}]}'
-	s._receive()
-	check(s.pending.is_empty() and not s.request_context.is_empty(),"External scope blocked")
-	reply.text = '{"ops":[{"op":"patch","table":"dialogue","id":"hello","value":{"text":"Hello there."}}]}'
-	s._receive()
-	check(s.pending.has("world") and s.pending.world.dialogue.hello.text=="Hello there.","Approved scope")
+	s._select("props","rations")
+	s.input.text = "Give it a rusty metal texture"
+	s._submit()
+	s._follow("carry")
+	check(s.pending.has("uncarried") and s.pending.world.migrations.size()==1,"Approve save migration")
+	s._follow("carry")
+	check(not s.pending.world.has("migrations"),"Remove migration approval")
+	s._follow("carry")
+	s._accept()
+	check(s.db.world.has("migrations"),"Persist approved migration")
+	s._history(true)
+	check(not s.db.world.has("migrations"),"Undo removes migration approval")
+	s._history(false)
+	check(s.db.world.has("migrations"),"Redo restores migration approval")
+	s._history(true)
+	s._file_command(13)
+	check(s.heading.text=="GAME SYSTEMS" and "Inventory" in s.info.get_parsed_text(),"Systems available")
+	var had_inv = s.Modules.resolve(s.db.world).inventory
+	s._follow("switch:inventory")
+	check(s.pending.world.modules.inventory==not had_inv,"Individual module control")
 	s._discard()
+	s._performance({})
+	check("Voice study" not in s.info.get_parsed_text() and "rigged actor" in s.info.get_parsed_text(),"Performance error avoids removed menu entry")
+	s._propose({"ops":[{"op":"put","table":"scripts","id":"probe","value":{"name":"Probe","source":"on start:\n\tsay(\"Ready.\")\n"}}]})
+	s._accept()
+	s._follow({"edit_script":"probe"})
+	check(is_instance_valid(s.external) and not s.submit_btn.visible and not s.dismiss_btn.visible,"Inline script editor hides prompt action buttons")
+	var code_box = s.external.find_child("Source",true,false)
+	var unsaved = "on start:\n\tsay(\"Unsaved script work.\")\n"
+	code_box.text = unsaved
+	var job_ops = [{"op":"patch","table":"props","id":"rations","value":{"texture":"moss"}}]
+	var job = {
+		"id": 91, "status": "ready", "ops": job_ops,
+		"world": Store.apply(s.db.world,{"ops":job_ops}).world,
+		"base_world": s.db.world, "base_revision": s.db.revision,
+		"revising": false, "revises": 0, "previous_pending": {},
+		"room_warnings": [], "clash_versions": [], "notes": [],
+		"visual_review": {}, "draft_id": "", "prompt": "Give rations moss",
+		"label": "Rations — moss", "continued": false, "request": {},
+		"live": Studio.LiveStream.new()
+	}
+	s.jobs.jobs.append(job)
+	s._open_job_review(job)
+	check(not s.pending.is_empty() and s.pending.world.props.rations.texture == "moss" and s.dismiss_btn.visible,"Finished job opens review while script editor is open")
+	s._discard()
+	check(s.pending.is_empty() and s.jobs.jobs.is_empty(),"Discard clears finished job review")
+	check(is_instance_valid(s.external) and is_instance_valid(code_box) and code_box.text == unsaved,"Discard keeps unsaved inline script edits")
+	check(not s.submit_btn.visible and not s.input.visible,"Inline script editor keeps prompt hidden after Discard")
+	s._close_external()
+	check(not is_instance_valid(s.external) and s.submit_btn.visible and s.input.visible,"Closing inline script editor restores prompt button")
+	s._history(true)
 	s._select("props","rations")
 	s.input.text = "Make it shimmer like wet sea glass"
 	s._submit()

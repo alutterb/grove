@@ -4,7 +4,7 @@ In a partitioned project opened in the focused editor, choose **Project -> Full 
 
 ## Place a box
 
-1. Click **+ Object** in the **SCENE** panel (toggle that panel with **World** in the top toolbar). Grove places a box (`Object 1`) in an open spot near the camera pivot, saves it to `world/game.json`, and selects it.
+1. Click **+ Object** in the **SCENE** panel (toggle that panel with **Scene** in the top toolbar). Grove places a box (`Object 1`) in an open spot near the camera pivot, saves it to `world/game.json`, and selects it.
 2. Move the pointer over the box, hold **Shift**, and left-drag it into place.
 3. Release to save. If a move or resize overlaps another room, Grove warns you in the status bar after the drag saves (previews warn before you apply). Click **Undo** to restore the previous placement.
 

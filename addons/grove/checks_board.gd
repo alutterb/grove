@@ -55,7 +55,7 @@ func open(editor):
 	_wrap(left,"Game checks",host.TEXT,23)
 	_wrap(left,"Write one check per line. Run checks against the saved scene before saving.",host.SOFT,14)
 	edit=host._add(left,CodeEdit.new(),true,true)
-	edit.accessibility_name="English game checks"
+	edit.accessibility_name="Game checks"
 	edit.gutters_draw_line_numbers=true
 	edit.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
 	edit.placeholder_text=DEFAULT

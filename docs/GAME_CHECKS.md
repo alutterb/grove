@@ -6,7 +6,7 @@ A saved check records something that should remain true after future edits. The 
 
 ## Try one change
 
-1. In the full Grove editor, start with the empty sky and apply [Return Signal](PLANNING.md). The sample creates a trip through two new places and back.
+1. Start with the empty sky, apply [Return Signal](PLANNING.md) from the command line, then open the full Grove editor. The sample creates a trip through two new places and back.
 2. Choose **Project → Game checks** or enter `Open game checks.` in English. Replace the list with the following lines.
 
 ```text

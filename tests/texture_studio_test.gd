@@ -3,6 +3,7 @@ extends SceneTree
 ## Pass -- --capture when using --write-movie with --fixed-fps 20.
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 const Game=preload("res://runtime/game.gd")
 var scratch="user://glaze-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()]
 var path=scratch.path_join("game.json")
@@ -88,7 +89,8 @@ func trial():
 	desk._file_command(36)
 	check("Streaming off" in desk.info.get_parsed_text() and not desk.texture_meter.visible,"sky remains empty")
 	mark("review")
-	desk._file_command(35)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/glaze_study.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	if not check(desk.pending.get("world",{}).get("title")=="Glaze Study" and desk.db.world.props.is_empty(),"review sample before applying"):return
 	pose(-0.31)
 	await settle(desk.stage.textures,"review")
@@ -106,7 +108,6 @@ func trial():
 	check(panel.bar.value==meter.initial[3] and not panel.pressure.visible,"live meter")
 	await orbit(0,0.26,57)
 	mark("limit")
-	desk._reset_input_mode()
 	await say("Set the texture budget to 384 KiB.",42)
 	if not check(desk.pending.get("world",{}).get("textures",{}).get("budget_kib")==384,"preview tighter limit"):return
 	check("keep existing saves" in desk.info.get_parsed_text(),"storage-only revision")

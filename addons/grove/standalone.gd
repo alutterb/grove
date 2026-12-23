@@ -20,7 +20,7 @@ static func matches(s:String)->bool:
 	return re.search(s.to_lower().strip_edges()) != null
 
 static func choose(host)->void:
-	if host.pending or host.busy or host.request_context:
+	if host.pending or host.busy:
 		host._notify("Apply or discard the preview before building.",host.AMBER)
 		return
 	if host.focused:
@@ -43,7 +43,7 @@ static func choose(host)->void:
 	picker.popup_centered_ratio(0.76)
 
 static func _export(parent:String,host,revision:String)->void:
-	if host.pending or host.busy or host.request_context or host.focused or revision!=host.db.revision:
+	if host.pending or host.busy or host.focused or revision!=host.db.revision:
 		host._notify("The project changed. Choose Build standalone game again.",host.AMBER)
 		return
 	var problem=host.db.check_disk()

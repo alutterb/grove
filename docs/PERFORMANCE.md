@@ -9,7 +9,7 @@ Open **Grove** in Godot 4.8, or run `studio.tscn` with **F6**. If the focused ob
 1. Choose **Project → Voice study · Night Signal**. This opens a replacement preview. Export any world you want to keep before applying the sample.
 2. Select **Review performance** in the preview. Choose **Mira / Signal**, then **Compare with neutral** while she says “Three bells, then a whistle.” Her worried look disappears while her lips keep forming the same sounds. Select **Restore direction**.
 3. Choose **Mira / Signal / Morning** to hear the conditional version without playing through the scene. Switch the subtitle language to **es**. The words on screen change while the original English recording and mouth timing stay together.
-4. Choose **Done**. **Discard** keeps the previous world. To continue the exercise, choose **Apply** instead.
+4. Choose **Back**. **Discard** keeps the previous world. To continue the exercise, choose **Apply** instead.
 
 The [Night Signal brief](../examples/night_signal.brief.txt) contains the whole scene, including its voices, choices, alternate line and translations. You can use the same directions in any project with a [rigged actor](RIG.md).
 
@@ -17,7 +17,7 @@ The [Night Signal brief](../examples/night_signal.brief.txt) contains the whole 
 
 In **English**, enter `Review performance for Signal.` by itself and press **Preview**. This opens the review without proposing an edit. You can also use **Project → Review performance**, or select a rigged speaker or a line and follow **Review performance** in its details.
 
-Choose **Direct this line in English**. Grove selects the dialogue entry and fills in an example. Replace it with `Give Signal a curious expression at 40 percent.` Choose **Preview → Review performance** to hear the same recording with the new expression. Choose **Done → Apply** to keep the change or **Done → Discard** to abandon it. While a preview is pending, finish that decision before starting another edit.
+Choose **Direct this line in English**. Grove selects the dialogue entry and fills in an example. Replace it with `Give Signal a curious expression at 40 percent.` Choose **Preview → Review performance** to hear the same recording with the new expression. Choose **Back → Apply** to keep the change or **Back → Discard** to abandon it. While a preview is pending, finish that decision before starting another edit.
 
 | To do this | Enter in English |
 | --- | --- |
@@ -42,7 +42,7 @@ Use one instruction per line in **English**. In **Brief** you can combine senten
 | Click or drag on the waveform | Inspect the face at a particular time. |
 | **Left arrow**, **Right arrow** | Step through timed sounds. Compare the sound label with the mouth shape and lip opening. |
 | **Playback** | Slow the review to 0.75× or 0.5×. This also lowers the pitch during review. |
-| **Esc** or **Done** | Return to Studio. Review controls leave the project unchanged. |
+| **Esc** or **Back** | Return to Studio. Review controls leave the project unchanged. |
 
 For a quick check, choose **Home** and find the **M** in “Moon.” Look for **M / Closed** followed by **UW / Pucker**. Switch to **Profile** and step between the sounds. Grove blends neighboring mouth shapes, so the transition can begin before the sound boundary.
 

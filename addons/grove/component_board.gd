@@ -21,10 +21,7 @@ var selected=""
 var target=""
 var busy=false
 var closed=false
-var pending_prompt=""
-var prepared_focus={}
 var version=""
-var request_text=""
 var pages={}
 var tab="Rules"
 var tabs={}
@@ -74,7 +71,6 @@ var distance_slider
 var distance_label
 var readout
 var unsent
-var back_to_editor
 var waiting_for_replace=""
 var scene
 var art=Art.new()
@@ -183,7 +179,6 @@ func open(editor_host):
 	shared.tooltip_text="Apply changes to all objects sharing this component."
 	starter=host._button(control,"Try a sample",_sample)
 	unsent=host._label(control,"",host.SOFT,13,true)
-	back_to_editor=host._button(control,"Edit request",_cancel_prompt)
 	prepare=host._button(control,"Preview",submit,true)
 	entry=host._add(editor,TextEdit.new(),true)
 	entry.accessibility_name="Component description"
@@ -221,7 +216,7 @@ func _load():
 	scene=host._world()
 	var draft=not host.pending.is_empty()
 	host._font(badge,13,host.AMBER if draft else host.MINT)
-	badge.text="DRAFT" if draft else "SAVED"
+	badge.text="PREVIEW" if draft else "SAVED"
 	close_button.text="Back to review" if draft else "Back"
 	editor.visible=not draft
 	if not _eligible(target):target=""
@@ -338,7 +333,7 @@ func _inspect():
 	refs.sort()
 	attach.visible=not host.pending and (selected!="") and (target!="")
 	attach.text="Detach" if assigned else "Replace" if actual else "Attach"
-	attach.tooltip_text="Prepare an English request to change the attachment."
+	attach.tooltip_text="Prepare a command to change the attachment."
 	heading.text=scene.props[target].name if target else "Test sphere"
 	indicator.text="ATTACHED" if assigned else "ISOLATED TRIAL" if selected else "NO COMPONENT"
 	indicator.tooltip_text="Trial state is separate from the player and disappears when the preview closes."
@@ -468,7 +463,7 @@ func show_tab(label):
 
 func _copy():
 	DisplayServer.clipboard_set(source.text)
-	_say("Copied "+("the model request." if pending_prompt else tab+"."),host.MINT)
+	_say("Copied "+tab+".",host.MINT)
 
 func _stage(parent):
 	model_frame=host._add(parent,Control.new(),true,true)
@@ -592,71 +587,33 @@ func _display():
 
 
 func _mode():
-	var waiting=not pending_prompt.is_empty()
 	var active=host._configured_provider()
 	var has_ai=active != ""
 	var attached=scene.get("bindings",{}).get(target,{}).get("component","")
 	ai_label.text=host.ai_label.text
-	ai_button.disabled=busy or waiting
-	shared.visible=has_ai and (attached!="") and not waiting
+	ai_button.disabled=busy
+	shared.visible=has_ai and (attached!="")
 	close_button.text="Cancel" if busy else "Back"
-	for btn in [target_picker,attach,shared,starter]:btn.disabled=busy or waiting
-	chooser.disabled=busy or waiting or not selected
-	search.editable=not busy and not waiting
+	for btn in [target_picker,attach,shared,starter]:btn.disabled=busy
+	chooser.disabled=busy or not selected
+	search.editable=not busy
 	entry.editable=not busy
 	prepare.disabled=busy
-	starter.visible=not waiting
-	back_to_editor.visible=waiting
-	chips.visible=not waiting
-	if not waiting:
-		entry.placeholder_text="Describe what this object should do or how it should look." if has_ai else ("Connect an AI in AI setup." if host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT else "Enter component commands (one per line) or connect an AI.")
-		prepare.text="Working..." if busy else ("Generate" if has_ai else "Preview")
-		if has_ai:
-			unsent.text=("Edit "+attached if attached else "Create for "+target) if target else "Create reusable component"
-		else:
-			unsent.text=""
-		unsent.tooltip_text=unsent.text
+	starter.visible=true
+	chips.visible=true
+	entry.placeholder_text="Describe what this object should do or how it should look." if has_ai else ("Connect an AI in AI setup." if host.no_provider_mode == host.NoProviderMode.BLOCK_AND_PROMPT else "Enter component commands (one per line) or connect an AI.")
+	prepare.text="Working..." if busy else ("Generate" if has_ai else "Preview")
+	if has_ai:
+		unsent.text=("Edit "+attached if attached else "Create for "+target) if target else "Create reusable component"
 	else:
-		entry.placeholder_text="Paste the JSON object from your model."
-		prepare.text="Review reply"
-		unsent.text="Review context before sharing"
-		source_copy.text="Copy request"
-
-func _cancel_prompt():
-	if not pending_prompt:return
-	pending_prompt=""
-	entry.text=request_text
-	_inspect()
-	entry.grab_focus()
-
-func prepare_external(text:String):
-	if busy or closed or host.pending:return
-	var body=text.strip_edges()
-	if not body:return
-	var context=_focus()
-	var prompt=Specialist.prompt(body,scene,context)
-	if not prompt.contains("\n"):
-		_say(prompt,host.RED)
-		return
-	request_text=body
-	prepared_focus=context
-	pending_prompt=prompt
-	_mode()
-	origin.text="EXTERNAL REQUEST"
-	source.syntax_highlighter=null
-	source.text=prompt
-	source.scroll_vertical=0
-	report.text="Review the context before copying."
-	report.tooltip_text=report.text
-	entry.clear()
-	entry.grab_focus()
-	_say("Copy the request to your model, then paste its JSON reply below.",host.SOFT)
+		unsent.text=""
+	unsent.tooltip_text=unsent.text
 
 func submit():
 	if busy or closed or host.pending:return
 	var text=entry.text.strip_edges()
 	if not text:
-		_say("Paste the model reply first." if pending_prompt else "Describe a component or click Try a sample.",host.AMBER)
+		_say("Describe a component or click Try a sample.",host.AMBER)
 		return
 	if version!=host.db.revision or host.db.check_disk():
 		_say("Project changed on disk. Reload before making a new edit.",host.RED)
@@ -665,10 +622,7 @@ func submit():
 	var plan={}
 	var review={}
 	var active=host._configured_provider()
-	if pending_prompt:
-		var raw=text.trim_prefix("```json").trim_prefix("```").trim_suffix("```").strip_edges()
-		plan=Specialist.accept(raw,scene,prepared_focus)
-	elif active != "":
+	if active != "":
 		busy=true
 		_mode()
 		var names={"chatgpt":"ChatGPT","claude":"Claude","gemini":"Gemini","venice":"Venice"}
@@ -693,7 +647,7 @@ func submit():
 	var trial=Store.apply(scene,plan)
 	if trial.has("error"):
 		var msg=str(trial.error)
-		if active == "" and not pending_prompt:
+		if active == "":
 			msg="No AI connected. Open AI setup for free-form prompts. ("+msg+")"
 		_say(msg,host.RED)
 		return
@@ -716,7 +670,6 @@ func submit():
 	if review:
 		host.pending.model_request=review
 		host._controls()
-	pending_prompt=""
 	tab="Rules"
 	_load()
 
@@ -742,6 +695,5 @@ func _input(event):
 	if not is_visible_in_tree() or not event is InputEventKey or not event.pressed or event.echo:return
 	if event.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		if pending_prompt:_cancel_prompt()
-		else:dismiss()
+		dismiss()
 

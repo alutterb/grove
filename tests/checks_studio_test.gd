@@ -65,9 +65,6 @@ func run():
 	quit(int(failures>0))
 
 func exercise():
-	screen._file_command(8)
-	var ledger=Store.parse(FileAccess.get_file_as_string("res://docs/checkpoints.json"))
-	check(ledger.has("release") and screen.heading.text=="CHECKPOINT "+str(ledger.release)+"   /   PROGRESS","Tracker heading follows the current ledger")
 	screen._select("zones","grove")
 	screen.stage.pivot=Vector3(0,1.2,0)
 	screen.stage.radius=10

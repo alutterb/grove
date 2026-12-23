@@ -1,6 +1,6 @@
 # Review a change before saving it
 
-Choose **Project → Continuity** in the full Studio editor, or preview `Review continuity.` in **English** or **Brief**. The panel is read-only. **SAVED** means you are inspecting the last accepted project. After previewing an edit, use **Review pending impact** in the change list to inspect the **DRAFT**. Press **Esc** to return with the proposal intact.
+Choose **Project → Continuity** in the full Studio editor, or preview `Review continuity.` in **English** or **Brief**. The panel is read-only. **SAVED** means you are inspecting the last accepted project. After previewing an edit, use **Review pending impact** in the change list to inspect the **PREVIEW**. Press **Esc** to return with the proposal intact.
 
 | What you want to know | Ask in the panel |
 | --- | --- |

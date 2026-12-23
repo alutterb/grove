@@ -2,6 +2,7 @@ extends SceneTree
 ## Use the same menu, viewport, actor audition and allocation actions as the editor and player.
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 const Game=preload("res://runtime/game.gd")
 const Production=preload("res://addons/grove/production.gd")
 var path="user://grove-ui4-%s.json"%Time.get_ticks_usec()
@@ -23,7 +24,8 @@ func run():
 	root.add_child(s)
 	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await process_frame
-	s._file_command(17)
+	var archive=Brief.compile(FileAccess.get_file_as_string("res://examples/sun_archive.brief.txt"),Store.blank())
+	s._preview(archive.world,{},[],true)
 	expect(s.pending.world.title=="Sun Archive" and not s.db.world.actors,"preview sample")
 	s._follow("production")
 	expect("3 voiced lines" in s.info.get_parsed_text() and "2 rigs" in s.info.get_parsed_text(),"report includes cast")
@@ -40,7 +42,7 @@ func run():
 	s._select("props","storm")
 	var revision=s.db.revision
 	var old=s.db.world.duplicate(true)
-	s._follow("globe")
+	s._import_glb("res://examples/assets/Armillary.glb","Grove · original Armillary sample for this project",s.focus.get("id",""),s.db.revision)
 	expect(s.pending.world.props.storm.mesh.profile=="glb" and not s.pending.world.props.storm.mesh.credit.is_empty(),"import attributed geometry")
 	expect(s.db.world==old and s.db.revision==revision,"uncommitted import")
 	expect(s.pending.world.props.storm.finish==old.props.storm.finish and s.pending.world.props.storm.pos==old.props.storm.pos,"placement and material retained")
@@ -51,7 +53,8 @@ func run():
 	expect(s.db.world.props.storm.mesh.profile=="glb","GLB committed")
 	s._history(true)
 	expect(s.db.world==old,"undo import")
-	s._file_command(18)
+	var arena=Brief.compile(FileAccess.get_file_as_string("res://examples/relay_arena.brief.txt"),Store.blank())
+	s._preview(arena.world,{},[],true)
 	s._follow("production")
 	expect("PLAYER BUILDS" in s.info.get_parsed_text(),"build preview")
 	s._accept()

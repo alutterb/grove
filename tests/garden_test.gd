@@ -3,6 +3,7 @@ extends "res://tests/walk_test.gd"
 ## --capture adds reading time so this same check can drive Godot Movie Maker.
 const Studio=preload("res://addons/grove/studio.gd")
 const Store=preload("res://addons/grove/workspace.gd")
+const Brief=preload("res://addons/grove/brief.gd")
 const Explorer=preload("res://addons/grove/explorer.gd")
 const Migration=preload("res://runtime/migration.gd")
 var capture = "--capture" in OS.get_cmdline_user_args()
@@ -20,13 +21,13 @@ func _run() -> void:
 	root.add_child(desk)
 	desk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await _hold(85)
-	desk._file_command(26)
+	var compiled=Brief.compile(FileAccess.get_file_as_string("res://examples/prism_garden.brief.txt"),Store.blank())
+	desk._preview(compiled.world,{},[],true)
 	await _hold(105)
 	desk._follow("rules")
 	await _hold(180)
 	var first=desk.info.get_parsed_text()
 	desk._accept()
-	desk._reset_input_mode()
 	desk.input.text="Give Bloom a deadline of 6 seconds."
 	await _hold(103)
 	await desk._submit()

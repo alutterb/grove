@@ -8,7 +8,6 @@ const English=preload("res://addons/grove/english.gd")
 const Bake=preload("res://addons/grove/bake.gd")
 const Strip=preload("res://addons/grove/voice_strip.gd")
 const Playable=preload("res://runtime/playable.gd")
-const GOLD=Color("ffc787")
 const VIEWS=["Front","Three-quarter","Profile"]
 var host
 var previous:Control
@@ -85,7 +84,7 @@ func open(editor,w:Dictionary,options:Array,start:int):
 	var body=host._box(self,true,true,true,12)
 	var top=host._box(body,false,true,false,12)
 	host._label(top,"GROVE",host.MINT,16)
-	host._label(top,"/    Performance",host.TEXT,18,true)
+	host._label(top,"/ Performance",host.TEXT,20,true)
 	_selector(top,takes.map(func(r):return w.actors[r.who].name+"    /    "+r.label),select_take,picker)
 	picker.custom_minimum_size.x=220
 	var lang=Locales.available(w)
@@ -95,7 +94,7 @@ func open(editor,w:Dictionary,options:Array,start:int):
 	languages.select(maxi(0,lang.find(Locales.current(w))))
 	languages.tooltip_text="Subtitle language. The recording uses the original words."
 	_selector(top,VIEWS,func(i):yaw=[0.0,0.69,1.40][i]).custom_minimum_size.x=155
-	var done=host._button(top,"Done",dismiss,true,"Esc")
+	var done=host._button(top,"Back",dismiss,false,"Esc")
 	var main=host._box(body,false,true,true,12)
 	_portrait(main)
 	var side=host._box(host._card(main,host.PANEL,19,false,true),true,true,true,9)
@@ -115,7 +114,7 @@ func open(editor,w:Dictionary,options:Array,start:int):
 	direct=host._button(bar,"Hear with neutral face",_compare)
 	direct.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	host._add(side,Control.new(),true,true)
-	host._label(side,"SOUND    /    MOUTH SHAPE",GOLD,12)
+	host._label(side,"SOUND    /    MOUTH SHAPE",host.AMBER,12)
 	sound=host._label(side,"",host.TEXT,24,true)
 	shape=host._label(side,"",host.SOFT,14,true)
 	host._add(side,HSeparator.new())
@@ -222,7 +221,6 @@ func _edit():
 	var target=row.id
 	dismiss()
 	host._select("dialogue",target)
-	host._reset_input_mode()
 	host.input.text="Give dialogue."+target+" a happy expression at 80 percent."
 	host.input.select_all()
 	host.input.grab_focus()
