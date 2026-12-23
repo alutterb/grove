@@ -490,7 +490,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var sb := CleanMap.summarize_counts(rb.map)
 	_check(rb.ok and int(sb.levels) == 2 and int(sb.made_up) == 0, "Game B (scenes) finds 2 levels and 0 made-up names")
 	_check(rb.map.items.has("cargo_crate") and rb.map.items.cargo_crate.parts.size() == 2, "Game B collapses repeated CargoCrate instances with relations")
-	_check(rb.map.items.has("char_harbor_master") and rb.map.items.has("char_innkeeper"), "Game B finds scene characters")
+	_check(rb.map.items.has("harbormaster") and rb.map.items.has("innkeeper"), "Game B finds scene characters")
 	_check(rb.map.items.has("screen_hud") and str(rb.map.items.screen_hud.name) == "HUD", "Game B finds UI screen with proper HUD capitalization")
 	_check(rb.map.items.has("sound_foghorn"), "Game B finds sound file")
 	_check(not rb.map.items.has("prop_harbor_pier_pier_zone") and not rb.map.items.has("prop_lantern_tavern_bar_hall"), "Game B uses container Node3Ds as Places, not dummy Props")
@@ -501,7 +501,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var rc := await CleanMap.build_clean_map(host, pc, "", {"skip_pass2": true})
 	var sc := CleanMap.summarize_counts(rc.map)
 	_check(rc.ok and int(sc.levels) == 2 and int(sc.made_up) == 0, "Game C (scooter race) finds 2 tracks and 0 made-up names")
-	_check(rc.map.items.has("char_rider_scooter") and rc.map.items.char_rider_scooter.parts.size() == 3, "Game C collapses RiderScooter's 3 sub-parts (Frame, FrontWheel, RearWheel)")
+	_check(rc.map.items.has("riderscooter") and rc.map.items.riderscooter.parts.size() == 3, "Game C collapses RiderScooter's 3 sub-parts (Frame, FrontWheel, RearWheel)")
 	_check(rc.map.items.has("prop_coastal_loop_boost_pad") and rc.map.items.prop_coastal_loop_boost_pad.parts.size() == 2, "Game C groups repeated BoostPad instances")
 	_check(rc.map.items.has("screen_race_hud") and str(rc.map.items.screen_race_hud.name) == "Race HUD", "Game C finds Race HUD")
 
@@ -510,7 +510,7 @@ func test_stable_ids_gone_and_renames(host: Node, tmp: String) -> void:
 	_build_scene_game(proj)
 	var r1 := await CleanMap.build_clean_map(host, proj, "", {"skip_pass2": true})
 	var m1: Dictionary = r1.map
-	var ferry_id := "prop_harbor_pier_ferry_boat"
+	var ferry_id := "ferryboat"
 	var talk_id := "func_harbor_flow_talk_to_innkeeper"
 	_check(m1.items.has(ferry_id) and m1.items.has(talk_id), "Initial map contains FerryBoat and talk_to_innkeeper")
 
@@ -548,7 +548,7 @@ mesh = SubResource("2")
 	_check(r3.ok and r3.map.items.has(ferry_id), "Deleted item stays in map")
 	_check(str(r3.map.items[ferry_id].status) == "gone", "Deleted item is marked status=gone")
 	_check(str(r3.map.items[ferry_id].name) == "Old Salt Ferry", "Gone item keeps user rename")
-	_check(r3.map.items.has("prop_harbor_pier_kayak") and str(r3.map.items.prop_harbor_pier_kayak.status) == "present", "New item gets its own fresh ID, never reusing FerryBoat's gone ID")
+	_check(r3.map.items.has("kayak") and str(r3.map.items.kayak.status) == "present", "New item gets its own fresh ID, never reusing FerryBoat's gone ID")
 
 func test_play_visits_chat_context_and_overlay(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("play_ctx_proj")
@@ -617,7 +617,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	board.open(studio, proj)
 	# Wait for background low-priority CleanMap attach refresh to complete
 	var deadline := Time.get_ticks_msec() + 30000
-	while (board._clean_map.is_busy() or board._clean_map.current_map.is_empty()) and Time.get_ticks_msec() < deadline:
+	while (board._clean_map.is_busy() or board._clean_map.current_map.is_empty() or board._view_busy) and Time.get_ticks_msec() < deadline:
 		await process_frame
 
 	_check(board._has_clean_map(), "FreeBoard populated CleanMap asynchronously on open")
@@ -682,7 +682,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 
 	# Passing pre-built snap_dir to build_clean_map reuses it without re-snapshotting; silent call_ctx passed to model.ask_free
 	var snap_test := tmp.path_join("pre_snap")
-	var sr := FreeWatch.make_readonly_snapshot(dirs.game, "", dirs.godot_cache, snap_test, false)
+	var sr := FreeWatch.make_readonly_snapshot(dirs.game, "", dirs.godot_cache, snap_test)
 	_check(sr.ok, "Pre-built snapshot created")
 	_write_text(snap_test.path_join("sentinel_reuse.txt"), "kept")
 	var spy_script := GDScript.new()

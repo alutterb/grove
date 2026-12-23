@@ -542,7 +542,6 @@ func _choose_project_dir() -> void:
 		selected_item = ""
 		_selected_level_id = ""
 		last_view = {}
-		_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
 		if _watch != null: _watch.reset_project()
 		if _clean_map != null:
 			if clean_map_naming_override.is_valid(): _clean_map.naming_ask_override = clean_map_naming_override
@@ -1081,7 +1080,21 @@ func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
 	_render_moved_camera()
 
 func _watch_drives_view() -> bool:
-	return _watch != null and _watch.enabled and (busy or not _watch.last_good_view.is_empty())
+	if _watch == null or not _watch.enabled:
+		return false
+	if busy:
+		return true
+	if _watch.last_good_view.is_empty():
+		return false
+	var lv := _selected_level()
+	if not lv.is_empty():
+		if not CleanMap.level_call_arg(lv).is_empty():
+			return false
+		var lv_sc := str(lv.get("scene", ""))
+		var main_sc := str(index_data.get("main_scene", ""))
+		if not lv_sc.is_empty() and not main_sc.is_empty() and lv_sc != main_sc:
+			return false
+	return true
 
 func _render_moved_camera() -> void:
 	if _watch_drives_view():
@@ -1226,12 +1239,22 @@ func pick_view_pixel(local_px: Vector2) -> Dictionary:
 	var pid := ""
 	if _has_clean_map():
 		pid = str(picked.get("id", ""))
-		if not _clean_map_data().items.has(pid):
-			var cm_items: Dictionary = _clean_map_data().items
+		var cm_items: Dictionary = _clean_map_data().items
+		if not cm_items.has(pid):
+			var resolved := Index.resolve_view_item(index_data, picked)
+			if not resolved.is_empty() and cm_items.has(resolved):
+				pid = resolved
+		if not cm_items.has(pid):
+			var ppath := str(picked.get("path", pid))
+			for cid in cm_items:
+				var nodes: Array = cm_items[cid].get("nodes", [])
+				if ppath in nodes or pid in nodes:
+					pid = str(cid)
+					break
+		if not cm_items.has(pid):
 			var pslug := Index.slugify(str(picked.get("name", pid)))
 			for cid in cm_items:
-				var cit: Dictionary = cm_items[cid]
-				if Index.slugify(str(cit.get("name", ""))) == pslug or pid in cit.get("nodes", []):
+				if Index.slugify(str(cm_items[cid].get("name", ""))) == pslug:
 					pid = str(cid)
 					break
 	else:

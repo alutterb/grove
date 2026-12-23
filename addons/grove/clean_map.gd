@@ -321,7 +321,6 @@ static func _resolved_name(nd: Dictionary, gid: String, declared_rel: Dictionary
 	if d.is_empty() and not gid.is_empty() and declared_rel.get(gid) is Dictionary: d = str(declared_rel[gid].get("name", "")).strip_edges()
 	return d if not d.is_empty() else humanize_name(fallback)
 static func _is_backdrop_node(node: Dictionary) -> bool:
-	if str(node.get("name", "")).to_lower() in ["ground", "floor", "sky", "ocean", "sea", "terrain", "sun", "environment", "world"]: return true
 	var lo = node.get("aabb_min"); var hi = node.get("aabb_max")
 	if lo is Array and hi is Array and lo.size() >= 3 and hi.size() >= 3:
 		var sx := absf(float(hi[0]) - float(lo[0])); var sy := absf(float(hi[1]) - float(lo[1])); var sz := absf(float(hi[2]) - float(lo[2]))
@@ -473,6 +472,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 
 	var play_visits: Array = play_outputs.get("visited_levels", []) if play_outputs.get("visited_levels") is Array else []
 	var levels := discover_levels(proj, file_map, scenes, scripts, play_visits, verified_code_levels)
+	var base_by_node: Dictionary = Index.index_project(base_dir, upper_dir, [], sandbox_scenes).get("by_node", {})
 	var level_snaps: Dictionary = probe_data.get("levels", {}) if probe_data.get("levels") is Dictionary else {}
 	var declared_rel: Dictionary = rel_doc.get("items", {}) if rel_doc.get("items") is Dictionary else {}
 	var items := {}
@@ -541,7 +541,8 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				var dup_anon := nm.begins_with("@"); var ckey := (gid if not gid.is_empty() else Index.slugify(disp)) + (("_" + _qpos(nd.get("pos"), 1.0)) if dup_anon else "")
 				if not dup_anon and seen_actors.has(ckey) and str(items[seen_actors[ckey]].get("level_id", "")) != lid:
 					_add_unique(items[seen_actors[ckey]].nodes, npath); continue
-				var ch := _make_item(gid if not gid.is_empty() else ("char_" + ckey), disp, "character", "actor")
+				var idx_cid := str(base_by_node.get("%s|%s" % [lscene, npath], "")) if (gid.is_empty() and not dup_anon) else ""
+				var ch := _make_item(gid if not gid.is_empty() else (idx_cid if not idx_cid.is_empty() else ("char_" + ckey)), disp, "character", "actor")
 				ch.level_id = lid; ch.scene = nscene if is_inst else lscene; ch.pos = nd.get("pos"); ch.aabb_min = nd.get("aabb_min"); ch.aabb_max = nd.get("aabb_max")
 				ch.animations = nd.get("animations", []).duplicate(); ch.parts = nd.get("parts", []).duplicate()
 				_add_unique(ch.nodes, npath); _attach_node_files(ch, nd, entries, lscene); ch.unclear = dup_anon or is_made_up_name(disp)
@@ -559,7 +560,8 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 					continue
 				clean_nm = nscene.get_file().get_basename() if is_inst else nscr.get_file().get_basename()
 			var base_nm := RegEx.create_from_string("[_\\- ]*[0-9]+$").sub(clean_nm, "", true).strip_edges()
-			var gk := gid if not gid.is_empty() else Index.slugify(base_nm if not base_nm.is_empty() else clean_nm)
+			var has_num := base_nm != clean_nm
+			var gk := gid if not gid.is_empty() else (("inst|" + nscene) if is_inst else (("num|" + Index.slugify(base_nm)) if (has_num and not base_nm.is_empty()) else ("node|" + npath)))
 			if not repeated.has(gk): repeated[gk] = []
 			repeated[gk].append(nd)
 		var rkeys := repeated.keys(); rkeys.sort()
@@ -567,7 +569,8 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			var grp: Array = repeated[gk]; var first: Dictionary = grp[0]; var gid := str(first.get("grove_id", ""))
 			var bn := RegEx.create_from_string("[_\\- ]*[0-9]+$").sub(str(first.name), "", true).strip_edges()
 			var disp := _resolved_name(first, gid, declared_rel, bn if not bn.is_empty() else str(first.name))
-			var pit := _make_item(gid if not gid.is_empty() else ("prop_%s_%s" % [lslug, Index.slugify(disp)]), disp, "prop", "scene_prop" if not str(first.get("scene", "")).is_empty() else "prop")
+			var idx_pid := str(base_by_node.get("%s|%s" % [lscene, str(first.path)], "")) if (gid.is_empty() and grp.size() == 1) else ""
+			var pit := _make_item(gid if not gid.is_empty() else (idx_pid if not idx_pid.is_empty() else ("prop_%s_%s" % [lslug, Index.slugify(disp)])), disp, "prop", "scene_prop" if not str(first.get("scene", "")).is_empty() else "prop")
 			pit.level_id = lid; pit.scene = str(first.scene) if not str(first.get("scene", "")).is_empty() else lscene
 			pit.pos = first.get("pos"); pit.animations = first.get("animations", []).duplicate()
 			for nd in grp:
@@ -576,7 +579,8 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				elif nd.get("parts") is Array and not nd.parts.is_empty(): pit.parts = nd.parts.duplicate()
 			if not gid.is_empty() and declared_rel.get(gid) is Dictionary and declared_rel[gid].get("relations") is Dictionary: pit.relations = declared_rel[gid].relations.duplicate(true)
 			pit.unclear = is_made_up_name(disp) or disp.to_lower() in ["thing", "prop", "obj", "block", "shape", "piece"]
-			pit.match_keys = [("gid|" + gid) if not gid.is_empty() else ("prop|%s|%s" % [lid, Index.slugify(disp)]), "node|%s|%s" % [lid, str(first.path)]]
+			pit.match_keys = [("gid|" + gid) if not gid.is_empty() else ("node|%s|%s" % [lid, str(first.path)])]
+			if grp.size() > 1 or not gid.is_empty(): _add_unique(pit.match_keys, "prop|%s|%s" % [lid, Index.slugify(disp)])
 			add_item.call(pit); level_items.append(pit); anchors.append({"name": disp, "pos": pit.pos})
 		for cl in _group_loose_shapes(loose_shapes, anchors, lid, lscene): add_item.call(cl); level_items.append(cl)
 		_assign_places(lv, level_items, snap_nodes)
@@ -919,7 +923,7 @@ static func build_clean_map(host: Node, project_dir: String, upper_dir: String =
 	var snap_dir := str(opts.get("snap_dir", "")); var own_snap := snap_dir.is_empty()
 	if own_snap:
 		snap_dir = OS.get_temp_dir().path_join("grove-cmap-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
-		var sr := FreeWatch.make_readonly_snapshot(dirs.game, upper_dir, dirs.godot_cache, snap_dir, false)
+		var sr := FreeWatch.make_readonly_snapshot(dirs.game, upper_dir, dirs.godot_cache, snap_dir)
 		if not sr.ok: return {"ok": false, "error": str(sr.get("error", "Snapshot failed.")), "map": prev_map}
 	elif not DirAccess.dir_exists_absolute(snap_dir):
 		return {"ok": false, "error": "Snapshot directory missing.", "map": prev_map}
@@ -1049,7 +1053,7 @@ func _run_one_refresh(force: bool) -> void:
 		DirAccess.make_dir_recursive_absolute(_work_root)
 	_snap_slot = (_snap_slot + 1) % 2; var snap_dir := _work_root.path_join("snap_%d" % _snap_slot)
 	var snap_state := {"done": false, "res": {}}; var th := Thread.new()
-	th.start(func(): snap_state.res = FreeWatch.make_readonly_snapshot(dirs.game, upper, dirs.godot_cache, snap_dir, false); snap_state.done = true)
+	th.start(func(): snap_state.res = FreeWatch.make_readonly_snapshot(dirs.game, upper, dirs.godot_cache, snap_dir); snap_state.done = true)
 	while not bool(snap_state.done):
 		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): break
 		await _host.get_tree().process_frame

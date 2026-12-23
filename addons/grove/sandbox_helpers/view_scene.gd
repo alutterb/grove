@@ -720,7 +720,7 @@ func _setup_orbit_camera(scene_root: Node, items: Array) -> Camera3D:
 		return cam
 	var center := box.get_center()
 	var radius := maxf(box.size.length() * 0.65, 2.2)
-	var d := _dist if _dist > 0.0 else (clampf(radius * 2.0, 2.6, 16.0) if not is_whole else clampf(radius * 1.45, 2.5, 45.0))
+	var d := _dist if _dist > 0.0 else clampf(radius * 1.45, 2.5, 45.0)
 	_flight_dist = d
 	if not _manual_orbit and not is_whole:
 		var ex_node := _find_node_for_item(scene_root, focus.get("item", {}))
