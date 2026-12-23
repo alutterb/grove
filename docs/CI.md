@@ -24,7 +24,7 @@ python3 tools/ci.py --output ../full-run
 
 Both commands copy `world/game.json`, active pages in `world/game.json.parts` (if partitioned), and `world/checks.txt` into an isolated workspace. Commit those files together. Missing files, oversized inputs, or unsupported check lines fail the run. The CI runner ignores player save slots and AI model weights, and requires a trusted checkout.
 
-`--game-only` tests your saved game checks. Omitting `--game-only` runs the full offline Grove engine test suite after your game checks pass, using Godot 4.8, Python 3, and Node.js (set `GODOT` if `godot` is not on your PATH; full speech synthesis tests also need FFmpeg with Flite). [Live model tests](TESTING.md) run as a separate command.
+`--game-only` tests your saved game checks. Omitting `--game-only` runs the full Grove engine test suite after your game checks pass, using Godot 4.8, Python 3, and Node.js (set `GODOT` if `godot` is not on your PATH; full speech synthesis tests also need FFmpeg with Flite, and the free-made game tests need [Linux sandbox tools and internet access](TESTING.md#core-ui-streaming-and-ai-tests)). [Live model tests](TESTING.md) run as a separate command.
 
 ## Inspect the report
 

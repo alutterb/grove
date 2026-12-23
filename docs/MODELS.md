@@ -1,6 +1,6 @@
 # Local models (Ollama and GGUF)
 
-For **AI setup**, connecting a ChatGPT plan, and Claude or Gemini through the bridge, see [Connect ChatGPT or another AI provider](CP10-AI.md). This guide covers running local models on your own computer.
+For **AI setup**, connecting a ChatGPT plan, and Claude, Gemini, or Venice through the bridge, see [Connect ChatGPT or another AI provider](CP10-AI.md). This guide covers running local models on your own computer.
 
 You can build, preview, play, and export without any model. Offline commands handle structured instructions, while a connected local model interprets free-form prose and proposes edits in Grove's JSON schema. Grove ships no model weights, tokens, or background downloads.
 
@@ -31,7 +31,7 @@ npm install
 node bridge.mjs --gguf /models/writer.gguf --gguf /models/artist.gguf
 ```
 
-Substitute your actual `.gguf` paths. Without `--gguf`, `node bridge.mjs` serves only the [Claude and Gemini routes](CP10-AI.md#use-claude-or-gemini). Each file needs a unique basename. Loaded models stay in memory, and each request gets a fresh context. Stop any other service using port `4389` first. The bridge listens on `127.0.0.1:4389`, streams JSON deltas into Studio's **Steps** and **Edits** live view (GGUF models omit **Thinking**), accepts loaded filenames only, and serves no Godot project data.
+Substitute your actual `.gguf` paths. Without `--gguf`, `node bridge.mjs` serves only the [Claude, Gemini, and Venice routes](CP10-AI.md#use-claude-gemini-or-venice). Each file needs a unique basename. Loaded models stay in memory, and each request gets a fresh context. Stop any other service using port `4389` first. The bridge listens on `127.0.0.1:4389`, streams JSON deltas into Studio's **Steps** and **Edits** live view (GGUF models omit **Thinking**), accepts loaded filenames only, and serves no Godot project data.
 
 In **AI setup -> GGUF bridge**, click **Test connection**, pick a loaded `.gguf` file, and click **Use model** for the current session, or click **Use grove.agents.json defaults** for per-role GGUF assignments. The GGUF bridge has no effort control (so **AI setup** hides the **Effort** menu) and `node-llama-cpp` does not accept images (so Grove notes that once and carries on text-only).
 

@@ -37,7 +37,7 @@ Clicking **+ Object** in Focused editor previews a new box near your current foc
 
 ## AI providers in Focused editor
 
-View, search, cache, and mode commands run offline. Focused editor works with every connected provider: ChatGPT, Claude, Gemini, Ollama, the GGUF bridge, or `grove.agents.json` defaults. Edits (and preview pictures, when enabled in **AI setup**) go to the connected provider. With no provider connected, edits use offline commands.
+View, search, cache, and mode commands run offline. Focused editor works with every connected provider: ChatGPT, Claude, Gemini, Venice, Ollama, the GGUF bridge, or `grove.agents.json` defaults. Edits (and preview pictures, when enabled in **AI setup**) go to the connected provider. With no provider connected, edits use offline commands.
 
 **Project -> AI setup** and the **AI setup** button (plus **Manage usage** for ChatGPT) are available directly inside Focused editor. Choose **Project -> Open specialist configuration** to edit `grove.agents.json`.
 
