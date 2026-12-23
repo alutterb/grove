@@ -55,7 +55,7 @@ Drag the divider beside the scene to resize the live stream. Grove waits through
 
 ## Let the model build a whole game its own way
 
-On Linux, choose **Project -> Free-made game...** and describe the game in chat. The model writes an ordinary Godot project with its own scenes, scripts, characters and assets, and runs it in a sandbox while it works. Grove lists the items it finds so you can select one and ask for changes. Files stay out of the game until you click **Apply**. See [Free-made games](docs/CP10-AI.md#free-made-games) for requirements, internet access, and export.
+On Linux, choose **Project -> Free-made game...** and describe the game in chat. The model writes an ordinary Godot project with its own scenes, scripts, characters and assets, and runs it in a sandbox while it works. **Watch** moves the 3D view to what the model is changing. Grove lists the items it finds so you can select one and ask for changes. Files stay out of the game until you click **Apply**. See [Free-made games](docs/CP10-AI.md#free-made-games) for requirements, internet access, and export.
 
 ## Export a desktop game
 
