@@ -768,6 +768,10 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				if not dup_anon and not origin.is_empty() and seen_actors.has(akey) and str(items[seen_actors[akey]].level_id) != lid:
 					var seen: Dictionary = items[seen_actors[akey]]
 					seen.also_in[lid] = {"nodes": [npath], "pos": nd.get("pos"), "aabb_min": nd.get("aabb_min"), "aabb_max": nd.get("aabb_max")}
+					for part in nd.get("parts", []):
+						if not part.has("path"): continue
+						for own in seen.parts:
+							if own.has("id") and own.name == part.name: items[own.id].also_in[lid] = {"nodes": [part.path], "pos": part.pos, "aabb_min": part.aabb_min, "aabb_max": part.aabb_max}
 					_add_unique(seen.nodes, npath); _attach_node_files(seen, nd, entries, lscene); continue
 				var idx_cid := str(base_by_node.get("%s|%s" % [lscene, npath], "")) if (gid.is_empty() and not dup_anon) else ""
 				var ch := _make_item(gid if not gid.is_empty() else (idx_cid if not idx_cid.is_empty() else ("char_" + ckey)), disp, "character", "actor")
@@ -1182,7 +1186,19 @@ static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Di
 		if not str(items[id].user_name).is_empty(): continue
 		for mk in items[id].match_keys:
 			var into := str(absorber.get(str(mk), id))
-			if into != str(id) and items.has(into): _absorb(items[into], items[id]); items.erase(id); break
+			if into != str(id) and items.has(into): _absorb(items[into], items[id]); _erase_item(items, id); break
+
+static func _erase_item(items: Dictionary, id: String) -> void:
+	var it: Dictionary = items[id]; items.erase(id)
+	for up in [str(it.get("kind_id", "")), str(it.get("holder_id", ""))]:
+		if not items.has(up): continue
+		var row: Dictionary = items[up]; row.members.erase(id)
+		row.nodes = row.nodes.filter(func(np): return np not in it.nodes)
+		for path in it.get("copies", {}):
+			if not row.get("copies", {}).has(path): continue
+			row.copies[path] = row.copies[path].filter(func(i): return i not in it.copies[path])
+			if row.copies[path].is_empty(): row.copies.erase(path)
+		if row.members.is_empty() and up == str(it.get("kind_id", "")): _erase_item(items, up)
 
 static func _still_there(item: Dictionary, truth: Dictionary, probe_ok: bool) -> bool:
 	if not item.files.all(func(fp): return truth.file_lines.has(str(fp))): return false

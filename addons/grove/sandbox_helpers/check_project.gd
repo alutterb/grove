@@ -173,7 +173,7 @@ func _on_node_removed(node: Node) -> void:
 	var pid: int = rec.pid
 	if not _freed_meshes.has(pid):
 		_freed_meshes[pid] = []
-	_freed_meshes[pid].append({"mesh": node.mesh, "material": node.material_override, "xf": node.transform, "stack": rec.stack, "order": rec.order})
+	_freed_meshes[pid].append({"mesh": node.mesh, "materials": _materials(node, node.mesh), "xf": node.transform, "stack": rec.stack, "order": rec.order})
 	_freed_total += 1
 
 func _visual_count(node: Node) -> int:
@@ -398,10 +398,10 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 				if not rec.pieces.is_empty():
 					rec.pos = _v3(nb.box.get_center())
 			elif node is MeshInstance3D and node.mesh != null:
-				rec.pieces = [_piece(node.mesh, node.material_override, node.global_transform, _mesh_added.get(iid, {}), -1)]
+				rec.pieces = [_piece(node.mesh, _materials(node, node.mesh), node.global_transform, _mesh_added.get(iid, {}), -1)]
 			elif _engine_named(node) and not _has_identity(node):
 				var meshes := node.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
-				rec.pieces = meshes.map(func(m): return _piece(m.mesh, m.material_override, m.global_transform, _mesh_added.get(m.get_instance_id(), {}), -1))
+				rec.pieces = meshes.map(func(m): return _piece(m.mesh, _materials(m, m.mesh), m.global_transform, _mesh_added.get(m.get_instance_id(), {}), -1))
 			if nb.found:
 				rec.aabb_min = _v3(nb.box.position)
 				rec.aabb_max = _v3(nb.box.end)
@@ -460,20 +460,29 @@ func _geometry(mesh: Mesh) -> Dictionary:
 	_mesh_info[mesh] = {"id": hash(key), "points": points}
 	return _mesh_info[mesh]
 
+func _materials(node: GeometryInstance3D, mesh: Mesh) -> Array:
+	if mesh == null: return []
+	return range(mesh.get_surface_count()).map(func(i):
+		if node is MeshInstance3D: return node.get_active_material(i)
+		return node.material_override if node.material_override != null else mesh.surface_get_material(i))
+
 # Ordinary meshes and batched primitives share the same description. Runtime
 # instance indices are retained even when spatially identical copies overlap.
-func _piece(mesh: Mesh, mat: Material, xf: Transform3D, source: Dictionary, index: int) -> Dictionary:
+func _piece(mesh: Mesh, materials: Array, xf: Transform3D, source: Dictionary, index: int) -> Dictionary:
 	var b := xf * mesh.get_aabb()
 	var frame := _caller_frame(source.get("stack", []))
-	if mat == null and mesh.get_surface_count(): mat = mesh.surface_get_material(0)
-	var color := Color.GRAY
-	var material := mat.resource_path if mat != null else ""
-	if mat is BaseMaterial3D:
-		color = mat.albedo_color
-		material += str([mat.roughness, mat.metallic, mat.albedo_texture.resource_path if mat.albedo_texture else ""])
-	elif mat is ShaderMaterial and mat.shader: material += mat.shader.code.md5_text()
 	var geometry := _geometry(mesh)
-	var identity := hash([geometry.id, material, color])
+	var look := [geometry.id]
+	for mat in materials:
+		var tint := Color.GRAY
+		var material: String = mat.resource_path if mat != null else ""
+		if mat is BaseMaterial3D:
+			tint = mat.albedo_color
+			material += str([mat.roughness, mat.metallic, mat.albedo_texture.resource_path if mat.albedo_texture else ""])
+		elif mat is ShaderMaterial and mat.shader: material += mat.shader.code.md5_text()
+		look.append_array([material, tint])
+	var color: Color = look[2] if look.size() > 1 else Color.GRAY
+	var identity := hash(look)
 	var result := {"index": index, "order": source.get("order", 0), "lo": _v3(b.position), "hi": _v3(b.end),
 		"shape": mesh.get_class(), "color": color.to_html(), "signature": identity, "scale": _v3(xf.basis.get_scale().abs()),
 		"fn": frame.get("function", ""), "file": frame.get("source", ""), "line": frame.get("line", 0)}
@@ -489,7 +498,8 @@ func _copies(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
 	if mm == null or mm.mesh == null or mm.instance_count <= 0 or mm.visible_instance_count == 0 or mm.transform_format != MultiMesh.TRANSFORM_3D: return []
 	var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
 	var pid := node.get_parent().get_instance_id()
-	var freed: Array = _freed_meshes.get(pid, []).filter(func(fm): return fm.mesh == mm.mesh and fm.material == node.material_override)
+	var materials := _materials(node, mm.mesh)
+	var freed: Array = _freed_meshes.get(pid, []).filter(func(fm): return fm.mesh == mm.mesh and fm.materials == materials)
 	# A batcher may reorder the meshes. The renderer is authoritative for
 	# copy indices. Use creation records only to recover provenance.
 	if DisplayServer.get_name() == "headless":
@@ -508,7 +518,7 @@ func _copies(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
 		var b := world * mm.mesh.get_aabb()
 		bounds.box = bounds.box.merge(b) if bounds.found else b
 		bounds.found = true
-		var piece := _piece(mm.mesh, node.material_override, world, source, i)
+		var piece := _piece(mm.mesh, materials, world, source, i)
 		if mm.use_colors:
 			piece.color = (Color(piece.color) * mm.get_instance_color(i)).to_html()
 			piece.signature = hash([piece.signature, piece.color])

@@ -4,6 +4,8 @@ extends RefCounted
 ## A run ends when the builder starts over or the next shape stands apart.
 ## Without construction evidence, a MultiMesh slot stands on its own.
 
+const FLOOR_RATIO := 4.0
+
 static func _vector(v: Array) -> Vector3:
 	return Vector3(v[0], v[1], v[2])
 
@@ -46,6 +48,13 @@ static func groups(nodes: Array) -> Array:
 			current.box = current.box.merge(p.box)
 			current.parts.append(p)
 			current.last = p.line
+		var standing := []
+		for run in runs:
+			for own in _off_floors(run.parts, repeated):
+				var box: AABB = own[0].box
+				for p in own: box = box.merge(p.box)
+				standing.append({"parts": own, "box": box, "first": own[0].line})
+		runs = standing
 		# Use a builder name only when it describes one construction pattern.
 		var single := runs.all(func(run): return run.first == entry)
 		var variations := {}
@@ -76,6 +85,39 @@ static func _continues(run: Dictionary, p: Dictionary, repeated_lines: Dictionar
 	if p.line != last.line and run.first == run.last and run.parts.size() > 1: return false
 	# A new leg may touch the tabletop without touching the previous leg.
 	return run.box.grow(0.001).intersects(p.box) and run.parts.any(func(other): return other.box.grow(0.001).intersects(p.box))
+
+static func _footprint(box: AABB) -> float:
+	return box.size.x * box.size.z
+
+static func _rests(p: Dictionary, base: Dictionary) -> bool:
+	return p.box.grow(0.001).intersects(base.box) and p.box.position.y >= base.box.get_center().y - 0.001 and p.box.end.y > base.box.end.y
+
+static func _off_floors(parts: Array, repeated: bool) -> Array:
+	for base in parts:
+		var area := _footprint(base.box)
+		if area <= 0.0 or not parts.any(func(p): return _rests(p, base) and area >= FLOOR_RATIO * _footprint(p.box)): continue
+		if repeated and parts.any(func(p): return _rests(base, p)): continue
+		var left := parts.filter(func(p): return not is_same(p, base))
+		var kept := [base]
+		var out := []
+		while not left.is_empty():
+			var group := [left.pop_front()]
+			var box: AABB = group[0].box
+			for p in group:
+				var near := left.filter(func(other): return other.box.grow(0.001).intersects(p.box))
+				left = left.filter(func(other): return not other.box.grow(0.001).intersects(p.box))
+				group.append_array(near)
+				for other in near: box = box.merge(other.box)
+			if area >= FLOOR_RATIO * _footprint(box) and group.any(func(p): return _rests(p, base)): out.append(group)
+			else: kept.append_array(group)
+		if out.is_empty(): continue
+		out.push_front(kept)
+		var split := []
+		for group in out:
+			group.sort_custom(func(a, b): return a.order < b.order)
+			split.append_array(_off_floors(group, repeated))
+		return split
+	return [parts]
 
 static func _signature(run: Dictionary, repeated: bool) -> String:
 	# Repeated builder calls can randomize decoration counts and spacing.

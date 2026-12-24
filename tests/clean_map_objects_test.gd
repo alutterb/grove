@@ -9,6 +9,10 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_unnamed_copies_keep_their_renames_in_place(host, tmp)
 	await test_a_click_selects_the_whole_thing(tmp)
 	await test_clicks_work_right_after_a_watched_build(tmp)
+	await test_things_on_a_floor_stay_apart(host, tmp)
+	await test_a_copy_of_a_merged_piece_can_be_named(host, tmp)
+	await test_surface_colours_make_kinds(host, tmp)
+	await test_a_shared_actor_is_clicked_in_every_area(tmp)
 	await test_a_bare_verb_is_no_name(host, tmp)
 	await test_the_editor_stays_smooth_while_names_are_pending(tmp)
 
@@ -43,7 +47,7 @@ func _ready():
 	_piece(room, Vector3(0, -0.1, 60), Vector3(10, 0.2, 10))
 	_piece(room, Vector3(10, -0.1, 60), Vector3(10, 0.2, 10))
 	for x in [-5.1, 15.1]: _piece(room, Vector3(x, 1.5, 60), Vector3(0.2, 3, 10))
-	for x in [-3, 3]: _piece(room, Vector3(x, 0.6, 60), Vector3.ONE)
+	for x in [-3, 3]: _piece(room, Vector3(x, 0.5, 60), Vector3.ONE)
 	_group("Walls", [Vector3(0, 0, 100), Vector3(3, 0, 100)])
 	_group("Platforms", [Vector3(0, 0, 110), Vector3(3, 0, 110)])
 	for title in ["城", "塔"]: _group(title, [Vector3(0, 0, 120), Vector3(3, 0, 120)])
@@ -450,6 +454,12 @@ func _ready():
 	_piece(stall, "Counter", Vector3(0, 0.5, 0), Vector3(2, 1, 1))
 	_piece(stall, "Canopy", Vector3(0, 2, 0), Vector3(2.4, 0.2, 1.4))
 	for x in [-3, -5, -7]: _piece(self, "", Vector3(x, 0.5, 0), Vector3.ONE)
+	for x in [-4, -6]:
+		var bin := StaticBody3D.new()
+		bin.position = Vector3(x, 0, 3)
+		add_child(bin)
+		_piece(bin, "Can", Vector3(0, 0.4, 0), Vector3(0.6, 0.8, 0.6))
+		_piece(bin, "Lid", Vector3(0, 0.9, 0), Vector3(0.8, 0.2, 0.8))
 func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
 	var piece := MeshInstance3D.new()
 	if title: piece.name = title
@@ -465,24 +475,39 @@ func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
 	var items: Dictionary = board._clean_map_data().items
 	var shown: Dictionary = await board.select_level_by_id(str(board._clean_map_data().levels[0].id))
 	_check(shown.ok, "The harbor renders (%s)" % str(board.last_view.get("error", "")))
+	var kinds: Array = items.values().filter(func(it): return it.kind == "object_kind")
+	_check(kinds.size() == 2, "Crates and bins are two kinds (got %d)" % kinds.size())
+	for kind in kinds:
+		var all := Rect2()
+		for id in kind.members:
+			var box := await _outline(board, id)
+			var one := Rect2(box[0], box[1], box[2], box[3]) if box.size() == 4 else Rect2()
+			all = one if all.size == Vector2.ZERO else all.merge(one)
+		board.selected_item = kind.id
+		var shown_box := await _outline(board, kind.id)
+		_check(shown_box == [int(all.position.x), int(all.position.y), int(all.size.x), int(all.size.y)] and board._watch_overlay.highlight_rect == shown_box, "A selected kind outlines all its members (got %s, wanted %s)" % [shown_box, all])
+	board.selected_item = ""
 	var clicked := {}
 	var crates := 0
+	var bins := 0
 	for target in CleanMap.level_pick_targets(board._clean_map_data(), board._selected_level().id):
 		var item: Dictionary = items[target.id]
 		if not item.has("parent_id") and not item.has("kind_id"): continue
 		var point := _center(await _outline(board, item.id))
 		if item.has("kind_id"):
+			if item.nodes[0].begins_with("@StaticBody3D"): continue
 			crates += 1
 			await _click(board, point)
 			_check(board.selected_item == item.id, "A click on one crate selects that crate (got %s)" % board.selected_item)
 			continue
 		var owner_box := await _outline(board, item.parent_id)
 		await _click(board, point)
-		clicked[item.name] = items.get(board.selected_item, {}).get("name")
-		_check(board.selected_item == item.parent_id and board._watch_overlay.highlight_rect == owner_box, "A click on %s selects and outlines its owner (got %s)" % [item.name, clicked[item.name]])
+		if items[item.parent_id].has("kind_id"): bins += 1
+		else: clicked[item.name] = items.get(board.selected_item, {}).get("name")
+		_check(board.selected_item == item.parent_id and board._watch_overlay.highlight_rect == owner_box, "A click on %s selects and outlines its owner (got %s)" % [item.name, board.selected_item])
 		await _click(board, point)
 		_check(board.selected_item == item.id, "A second click on %s selects the part (got %s)" % [item.name, board.selected_item])
-	_check(crates == 3 and clicked == {"Legs": "Captain", "Spine 2": "Captain", "Head": "Captain", "Counter": "Fish Stall", "Canopy": "Fish Stall"}, "Every part was clicked (got %d crates, %s)" % [crates, clicked])
+	_check(crates == 3 and bins == 4 and clicked == {"Legs": "Captain", "Spine 2": "Captain", "Head": "Captain", "Counter": "Fish Stall", "Canopy": "Fish Stall"}, "Every part was clicked (got %d crates, %d bin parts, %s)" % [crates, bins, clicked])
 	board.close_board(); studio.queue_free()
 	await process_frame
 
@@ -551,6 +576,196 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3, tint: Color) -> MeshIn
 		await _click(board, point)
 		_check(board.selected_item == want and board._watch_overlay.highlight_rect == want_box, "Clicking %s selects and outlines %s (got %s)" % [item.name, items[want].name, board.selected_item])
 	_check(seen == {"house": 2, "captain": 2, "crate": 3}, "Every part and crate was clicked (got %s)" % seen)
+	board.close_board(); studio.queue_free()
+	await process_frame
+
+func _new_game(project: String, code: String) -> void:
+	FreeMake.init_project(project)
+	var game := project.path_join("game")
+	_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"World\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"World\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	_write_text(game.path_join("main.gd"), code)
+
+func test_things_on_a_floor_stay_apart(host: Node, tmp: String) -> void:
+	var box := """
+func _box(spot: Vector3, size: Vector3):
+	var piece := MeshInstance3D.new()
+	piece.mesh = BoxMesh.new()
+	piece.mesh.size = size
+	piece.position = spot
+	add_child(piece)
+"""
+	var table := """	_box(at + Vector3(0, 0.75, 0), Vector3(1.6, 0.1, 0.9))
+	_box(at + Vector3(-0.7, 0.35, 0), Vector3(0.1, 0.7, 0.8))
+	_box(at + Vector3(0.7, 0.35, 0), Vector3(0.12, 0.7, 0.8))
+"""
+	var stove := "	_box(Vector3(4, 0.45, 0), Vector3(0.8, 0.9, 0.7))\n"
+	var chest := "	_box(Vector3(0, 0.3, 4), Vector3(1, 0.6, 0.6))\n"
+	var crates := "	for x in [-4, -6]: _box(Vector3(x, 0.5, -4), Vector3.ONE)\n"
+	var floor_line := "	_box(Vector3(0, -0.1, 0), Vector3(20, 0.2, 20))\n"
+	var games := {
+		"room": ["extends Node3D\nfunc _ready():\n	var at := Vector3(-3, 0, 3)\n" + floor_line + stove + chest + table + crates + box, [1, 1, 1, 1, 1, 3]],
+		"helper": ["extends Node3D\nfunc _ready():\n	for one in [[0, -0.1, 0, 20, 0.2, 20], [-3, 0.4, 3, 1.6, 0.8, 0.9], [4, 0.45, 0, 0.8, 0.9, 0.7], [0, 0.3, 4, 1, 0.6, 0.6], [-4, 0.5, -4, 1, 1, 1], [-6, 0.5, -4, 1, 1, 1]]: _box(Vector3(one[0], one[1], one[2]), Vector3(one[3], one[4], one[5]))\n" + box, [1, 1, 1, 1, 1, 1]],
+		"loungers": ["""extends Node3D
+func _ready():
+	for x in 4: lounger(Vector3(x * 3, 0, 0))
+	for x in 3: planter(Vector3(x * 3, 0, 6))
+func lounger(at: Vector3):
+	_box(at + Vector3(0, 0.15, 0), Vector3(0.8, 0.3, 2))
+	_box(at + Vector3(0, 0.35, 0), Vector3(0.7, 0.1, 1.8))
+	_box(at + Vector3(0, 0.45, -0.7), Vector3(0.5, 0.1, 0.3))
+func planter(at: Vector3):
+	_box(at + Vector3(0, 0.25, 0), Vector3(1, 0.5, 1))
+	_box(at + Vector3(0, 0.75, 0), Vector3(0.1, 0.5, 0.1))
+	_box(at + Vector3(0, 1.3, 0), Vector3(0.9, 0.6, 0.9))
+""" + box, [3, 3, 3, 3, 3, 3, 3]],
+		"huts": ["""extends Node3D
+func _ready():
+	for x in 2: hut(Vector3(x * 10, 0, 0))
+func hut(at: Vector3):
+	_box(at + Vector3(0, -0.1, 0), Vector3(6, 0.2, 6))
+	_box(at + Vector3(-2.9, 1.5, 0), Vector3(0.2, 3, 6))
+	_box(at + Vector3(2.9, 1.5, 0), Vector3(0.2, 3, 6))
+	_box(at + Vector3(0, 3.1, 0), Vector3(6.4, 0.2, 6.4))
+	_box(at + Vector3(0, 0.25, 0), Vector3(0.5, 0.5, 0.5))
+""" + box, [1, 1, 4, 4]],
+	}
+	for key in games:
+		var project := tmp.path_join("floor_" + key)
+		_new_game(project, games[key][0])
+		var map: Dictionary = (await CleanMap.build_clean_map(host, project)).map
+		var sizes: Array = map.items.values().filter(func(it): return it.category == "prop" and not it.has("members")).map(func(it): return it.nodes.size())
+		sizes.sort()
+		_check(sizes == games[key][1], "%s: things on a floor are items and built things stay whole (got %s)" % [key, sizes])
+
+func test_a_copy_of_a_merged_piece_can_be_named(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("signs")
+	var code := """extends Node3D
+func _ready():
+	_body(Vector3(0, 1, 0), CylinderMesh.new())
+	for x in %s: _body(Vector3(x, 1, 0), BoxMesh.new())
+func _body(spot: Vector3, mesh: Mesh):
+	var body := StaticBody3D.new()
+	body.position = spot
+	add_child(body)
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	body.add_child(piece)
+"""
+	_new_game(project, code % "[3]")
+	var sent := func(prompt: String) -> Array:
+		return JSON.parse_string(prompt.get_slice("Pass-1 items: ", 1).get_slice("\nCode:", 0)).filter(func(row): return row.unclear)
+	var first := await CleanMap.build_clean_map(host, project, "", {"ask_fn": func(_sys, prompt, _images):
+		return {"raw": JSON.stringify({"merges": [{"ids": sent.call(prompt).map(func(row): return row.id), "name": "Signpost"}]})}
+	})
+	var post: Array = first.map.items.values().filter(func(it): return it.name == "Signpost")
+	_check(post.size() == 1 and post[0].nodes.size() == 2, "The two pieces are merged")
+	if post.size() != 1: return
+	_new_game(project, code % "[3, 8]")
+	var asked := []
+	var second := await CleanMap.build_clean_map(host, project, "", {"ask_fn": func(_sys, prompt, images):
+		asked.append_array(sent.call(prompt))
+		_check(images.size() == 1, "The new copy is pictured")
+		return {"raw": JSON.stringify({"names": {asked[0].id: "Notice"} if not asked.is_empty() else {}})}
+	})
+	_check(asked.size() == 1 and asked[0].has("picture") and asked[0].nodes.size() == 1, "Only the new copy is up for naming (got %s)" % str(asked))
+	var items: Dictionary = second.map.items
+	_check(items[post[0].id].name == "Signpost" and items[post[0].id].nodes.size() == 2, "The merged piece stays merged")
+	var fresh: Array = items.values().filter(func(it): return it.status == "present" and it.pos is Array and it.pos[0] == 8)
+	_check(fresh.size() == 1 and fresh[0].name == "Notice" and items[fresh[0].kind_id].members == [fresh[0].id] and items[fresh[0].kind_id].nodes == fresh[0].nodes, "The new copy is listed under its name")
+
+func test_surface_colours_make_kinds(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("colours")
+	_new_game(project, """extends Node3D
+func _ready():
+	var mesh := BoxMesh.new()
+	var two := ArrayMesh.new()
+	for i in 2: two.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.get_mesh_arrays())
+	var paints := [Color.RED, Color.GREEN].map(func(tint):
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = tint
+		return paint)
+	for i in 4:
+		_piece(self, mesh, Vector3(i * 3, 0, 0)).set_surface_override_material(0, paints[i % 2])
+		_piece(self, two, Vector3(i * 3, 0, 20)).set_surface_override_material(1, paints[i % 2])
+		var body := StaticBody3D.new()
+		body.position = Vector3(i * 3, 0, 10)
+		add_child(body)
+		_piece(body, mesh, Vector3.ZERO).set_surface_override_material(0, paints[i % 2])
+func _piece(parent: Node3D, mesh: Mesh, spot: Vector3) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.position = spot
+	parent.add_child(piece)
+	return piece
+""")
+	var tints := []
+	var result := await CleanMap.build_clean_map(host, project, "", {"ask_fn": func(_sys, prompt, images):
+		var rows: Array = JSON.parse_string(prompt.get_slice("Pass-1 items: ", 1).get_slice("\nCode:", 0)).filter(func(row): return row.has("picture"))
+		var sheet := Image.new()
+		sheet.load_png_from_buffer(Marshalls.base64_to_raw(images[0].data))
+		for i in rows.size():
+			var tint := sheet.get_pixel(i % 8 * 96 + 48, i / 8 * 96 + 48)
+			tints.append("red" if tint.r > 0.9 and tint.g < 0.1 else ("green" if tint.g > 0.9 and tint.r < 0.1 else "other"))
+		return {"raw": "{}"}
+	})
+	var kinds: Array = result.map.items.values().filter(func(it): return it.has("members")).map(func(it): return it.members.size())
+	_check(kinds == [2, 2, 2, 2, 2, 2], "Red and green things are separate kinds (got %s)" % str(kinds))
+	_check(tints.size() == 6 and tints.count("red") >= 2 and tints.count("green") >= 2, "The pictures show the drawn colours (got %s)" % str(tints))
+
+func test_a_shared_actor_is_clicked_in_every_area(tmp: String) -> void:
+	var project := tmp.path_join("four_areas")
+	_new_game(project, """extends Node3D
+const AREAS := ["Harbor", "Market", "Cellar", "Tower"]
+var area: Node3D
+func _ready() -> void:
+	open_area(0)
+func open_area(idx: int) -> void:
+	if area: remove_child(area); area.queue_free()
+	area = Node3D.new()
+	area.name = AREAS[idx]
+	add_child(area)
+	var captain := CharacterBody3D.new()
+	captain.name = "Captain"
+	captain.set_script(load("res://captain.gd"))
+	captain.position.x = idx * 5
+	area.add_child(captain)
+	_piece(captain, "Legs", Vector3(0, 0.4, 0), Vector3(0.5, 0.8, 0.4))
+	_piece(captain, "Body", Vector3(0, 1.2 + idx * 0.1, 0), Vector3(0.6, 0.8, 0.4))
+	if idx %% 2 == 0: _piece(captain, "Hat", Vector3(0, 2, 0), Vector3(0.4, 0.3, 0.4))
+func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3) -> void:
+	var piece := MeshInstance3D.new()
+	piece.name = title
+	piece.mesh = BoxMesh.new()
+	piece.mesh.size = size
+	piece.position = spot
+	parent.add_child(piece)
+""".replace("%%", "%"))
+	_write_text(project.path_join("game/captain.gd"), "extends CharacterBody3D\n")
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, project)
+	while board._clean_map.is_busy() or board._view_busy: await process_frame
+	var map: Dictionary = board._clean_map_data()
+	var items: Dictionary = map.items
+	var captains: Array = items.values().filter(func(it): return it.category == "character")
+	_check(map.levels.size() == 4 and captains.size() == 1, "One captain is listed for four areas (got %d areas, %d captains)" % [map.levels.size(), captains.size()])
+	if captains.size() == 1:
+		for i in map.levels.size():
+			var lid := str(map.levels[i].id)
+			var shown: Dictionary = await board.select_level_by_id(lid)
+			_check(shown.ok, "%s renders" % map.levels[i].name)
+			var parts: Array = CleanMap.level_pick_targets(map, lid).filter(func(t): return t.get("parent_id") == captains[0].id)
+			var titles: Array = parts.map(func(t): return t.name)
+			titles.sort()
+			_check(titles == (["Body", "Hat", "Legs"] if i % 2 == 0 else ["Body", "Legs"]), "%s offers the parts that exist there (got %s)" % [map.levels[i].name, titles])
+			for part in parts:
+				_check(absf(part.pos[0] - i * 5) < 0.01, "%s has its place in %s" % [part.name, map.levels[i].name])
+				var point := _center(await _outline(board, part.id))
+				await _click(board, point)
+				_check(board.selected_item == captains[0].id, "A click on %s in %s selects the captain (got %s)" % [part.name, map.levels[i].name, board.selected_item])
+				await _click(board, point)
+				_check(board.selected_item == part.id, "A second click on %s in %s selects it (got %s)" % [part.name, map.levels[i].name, board.selected_item])
 	board.close_board(); studio.queue_free()
 	await process_frame
 
