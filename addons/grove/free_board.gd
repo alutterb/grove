@@ -505,6 +505,9 @@ func _take_camera() -> void:
 		_watch.stop_following()
 		if _watch.is_render_busy():
 			_watch.cancel_pending()
+			if _live_view != null and _live_view.is_loading():
+				_live_view.stop(true)
+				_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
 
 func _orbit_cam_pos() -> Vector3:
 	return _cam_look - _cam_forward(view_yaw, view_pitch) * _cam_dist()
@@ -2074,6 +2077,8 @@ func _on_view_click(event: InputEvent) -> void:
 		if kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_Q, KEY_E, KEY_SHIFT]:
 			if event.pressed and not event.echo:
 				_move_keys[kc] = true
+				if kc != KEY_SHIFT:
+					_take_camera()
 			_view_rect.accept_event()
 		return
 	if event is InputEventMouseButton:

@@ -75,8 +75,6 @@ var _overlay := {}
 var _baseline_mtimes := {}
 var _scene_index := {}
 var _last_runtime_items := []
-var _last_rendered_target := ""
-var _last_rendered_scene := ""
 
 var _work_root := ""
 var _home_dir := ""
@@ -175,51 +173,18 @@ static func diff_mtimes(before: Dictionary, after: Dictionary) -> Dictionary:
 	deleted.sort()
 	return {"added": added, "modified": modified, "deleted": deleted}
 
-# Extract files (and named tracked items) the model wrote, viewed, or inspected
-# in read-only run commands (without adding anything to prompts or model requests).
-static func extract_looked_paths(tool_calls: Array, known_files: Dictionary, idx: Dictionary = {}) -> Dictionary:
+static func _viewed_images(tool_calls: Array) -> Array:
 	var images := []
-	var files := []
-	var items_hit := []
-	var path_re := RegEx.create_from_string("(?<![A-Za-z0-9_])(?:\\.?/)?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\\.[A-Za-z0-9]{1,10}(?![A-Za-z0-9_])")
-	var idx_items: Dictionary = idx.get("items", {}) if idx is Dictionary else {}
 	for tc in tool_calls:
-		if not tc is Dictionary: continue
-		var nm := str(tc.get("name", ""))
-		var args: Dictionary = tc.get("arguments", {}) if tc.get("arguments") is Dictionary else {}
-		if nm == "view_images":
-			var ps = args.get("paths", [])
-			if ps is String: ps = [ps]
-			if ps is Array:
-				for p in ps:
-					var clean := _clean_rel(str(p))
-					if not clean.is_empty() and clean not in images:
-						images.append(clean)
-		elif nm == "write_file":
-			var clean := _clean_rel(str(args.get("path", "")))
-			if not clean.is_empty() and clean not in files:
-				files.append(clean)
-		elif nm == "run":
-			var argv = args.get("argv", [])
-			if argv is Array:
-				var joined := " ".join(argv.map(func(x): return str(x)))
-				for m in path_re.search_all(joined):
-					var cand := _clean_rel(m.get_string(0))
-					if cand.is_empty(): continue
-					if known_files.has(cand) and cand not in files:
-						files.append(cand)
-				for raw_tok in joined.split(" ", false):
-					var tok := _clean_rel(str(raw_tok).strip_edges().trim_prefix("'").trim_suffix("'").trim_prefix("\"").trim_suffix("\"").trim_suffix(";").trim_suffix(","))
-					if known_files.has(tok) and tok not in files:
-						files.append(tok)
-				for id in idx_items:
-					var it = idx_items[id]
-					if not it is Dictionary: continue
-					if _is_unfocusable_kind(it): continue
-					var iname := str(it.get("name", id)).strip_edges()
-					if iname.length() >= 3 and iname in joined and str(id) not in items_hit:
-						items_hit.append(str(id))
-	return {"images": images, "files": files, "items": items_hit}
+		if not tc is Dictionary or tc.get("name") != "view_images" or not tc.get("arguments") is Dictionary: continue
+		var paths = tc.get("arguments", {}).get("paths", [])
+		if paths is String: paths = [paths]
+		if paths is Array:
+			for path in paths:
+				var clean := _clean_rel(str(path))
+				if not clean.is_empty() and clean not in images:
+					images.append(clean)
+	return images
 
 static func _clean_rel(raw: String) -> String:
 	var s := raw.strip_edges().trim_prefix("/work/").trim_prefix("res://").trim_prefix("./")
@@ -257,10 +222,8 @@ static func is_spatial_script(file_map: Dictionary, rel: String) -> bool:
 	if not low.ends_with(".gd"): return false
 	var txt := _read_file_text_from_map(file_map, rel, MAX_TEXT_READ_BYTES)
 	if txt.is_empty(): return false
-	if "extends RefCounted" in txt or "extends Resource" in txt:
-		return false
 	for kw in [
-		"extends Node3D", "extends CharacterBody3D", "extends StaticBody3D", "extends RigidBody3D",
+		"Node3D", "extends CharacterBody3D", "extends StaticBody3D", "extends RigidBody3D",
 		"extends Area3D", "extends MeshInstance3D", "extends Camera3D", "extends Light3D",
 		"MeshInstance3D", "StandardMaterial3D", "ShaderMaterial", "PlaneMesh", "BoxMesh",
 		"SphereMesh", "CylinderMesh", "CapsuleMesh", "ArrayMesh", "SurfaceTool", "GridMap",
@@ -438,7 +401,7 @@ static func _focus_target(focus_rel: String, main_rel: String, idx: Dictionary, 
 	}
 
 # Decide what Watch mode should show after a finished step.
-static func classify_step(project_dir: String, upper_dir: String, diff: Dictionary, tool_calls: Array, idx: Dictionary, file_map: Dictionary, has_good_world: bool, current_target: String = "", retry_world_after_import: bool = false, changed_items: Array = []) -> Dictionary:
+static func classify_step(project_dir: String, upper_dir: String, diff: Dictionary, tool_calls: Array, idx: Dictionary, file_map: Dictionary, has_good_world: bool, retry_world_after_import: bool = false, changed_items: Array = []) -> Dictionary:
 	var dirs := FreeMake.layout(project_dir)
 	var main_scene := has_project_main_scene(dirs.game, upper_dir)
 	var main_rel := main_scene.trim_prefix("res://")
@@ -451,10 +414,7 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 	changed_all.append_array(added)
 	changed_all.append_array(modified)
 	var changed_vis := _non_hidden(changed_all)
-	var looked := extract_looked_paths(tool_calls, file_map, idx)
-	var viewed_imgs: Array = looked.images
-	var looked_files: Array = _non_hidden(looked.files)
-	var looked_items: Array = looked.items
+	var viewed_imgs := _viewed_images(tool_calls) if not has_good_world else []
 
 	var verb := "Added" if (not added.is_empty() and modified.is_empty()) else "Editing"
 
@@ -474,7 +434,7 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 				if is_spatial_script(file_map, s) or not map_file_to_item(idx, s).is_empty():
 					spatial_ch.append(s)
 				elif is_audio_script(file_map, s):
-					pass
+					if has_good_world: audio_ch.append(s)
 				else:
 					text_ch.append(s)
 			elif ext in TEXT_EXTS:
@@ -533,14 +493,6 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 				"files": spatial_ch
 			}
 
-		# Pictures explicitly viewed via view_images when no 3D scene/script changed
-		if not viewed_imgs.is_empty() and spatial_ch.is_empty():
-			return {
-				"kind": "image", "action": "Viewing",
-				"label": "Viewing · %s%s" % [str(viewed_imgs[0]).get_file(), (" (+%d)" % (viewed_imgs.size() - 1)) if viewed_imgs.size() > 1 else ""],
-				"files": viewed_imgs
-			}
-
 		# Pictures changed (e.g. UI portraits / logos)
 		if not img_ch.is_empty() and text_ch.is_empty():
 			return {
@@ -555,28 +507,16 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 			var low_tf := tf.to_lower()
 			var tag := "Story" if ("story" in low_tf or "dialog" in low_tf or "lore" in low_tf) else ("Rules" if ("combat" in low_tf or "rule" in low_tf or "quest" in low_tf or "stat" in low_tf) else "Code")
 			var tname := _pretty_name(tf, {}, idx)
+			# A builder may only call other helpers, with no 3D types in this file.
+			if can_load_world and tag == "Code" and tf.ends_with(".gd"):
+				return {"kind": "world", "action": verb, "scene": main_scene, "target_script": "res://" + tf,
+					"label": "Code · " + tname, "files": text_ch}
 			var lbl := tag if tname.to_lower() == tag.to_lower() else ("%s · %s" % [tag, tname])
 			return {
 				"kind": "text", "action": verb,
 				"label": lbl,
 				"files": text_ch
 			}
-
-		# Fallback: audio script edited alongside existing audio files
-		for p in changed_vis:
-			if is_audio_script(file_map, str(p)):
-				var folder := str(p).get_base_dir()
-				var auds := []
-				for k in file_map:
-					if str(k).get_base_dir() == folder and str(k).get_extension().to_lower() in AUDIO_EXTS:
-						auds.append(str(k))
-				auds.sort()
-				if not auds.is_empty():
-					return {
-						"kind": "audio", "action": verb,
-						"label": "Sound · %s" % str(p).get_file(),
-						"files": auds
-					}
 
 	# 2) Pre-boot / preview pictures created in hidden .build/ or explicitly viewed via view_images
 	if not viewed_imgs.is_empty():
@@ -617,45 +557,6 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 			"scene": main_scene,
 			"files": [main_rel]
 		}
-
-	# 4) Step only looked at tracked items or files (e.g. cat/grep/ls in run) — camera may glide there!
-	if can_load_world and has_good_world and not looked_items.is_empty():
-		var lid := str(looked_items[0])
-		if lid != current_target:
-			var it_d: Dictionary = idx.get("items", {}).get(lid, {})
-			return {
-				"kind": "world", "action": "Looking at",
-				"label": "Looking at · %s" % _pretty_name(lid, it_d, idx),
-				"target_id": lid,
-				"target_script": "",
-				"target_pos": _world_pos(it_d, idx),
-				"scene": main_scene,
-				"files": looked_files
-			}
-	if not looked_files.is_empty():
-		var focus_rel := _prefer_primary_file(looked_files, main_rel)
-		var ext := focus_rel.get_extension().to_lower()
-		if can_load_world and has_good_world and (ext in MODEL_EXTS or is_spatial_script(file_map, focus_rel) or not map_file_to_item(idx, focus_rel).is_empty()):
-			var focus := _focus_target(focus_rel, main_rel, idx, changed_items)
-			var target_key: String = focus.target_id if not focus.target_id.is_empty() else (focus.target_script if not focus.target_script.is_empty() else focus_rel)
-			if not target_key.is_empty() and target_key == current_target:
-				return {"kind": "none"}
-			return {
-				"kind": "world", "action": "Looking at",
-				"label": "Looking at · %s" % focus.name,
-				"target_id": focus.target_id,
-				"target_items": focus.target_items,
-				"target_script": focus.target_script,
-				"target_pos": focus.target_pos,
-				"scene": main_scene,
-				"files": [focus_rel]
-			}
-		if ext in AUDIO_EXTS:
-			return {"kind": "audio", "action": "Looking at", "label": "Sound · %s" % focus_rel.get_file(), "files": [focus_rel]}
-		if ext in IMAGE_EXTS:
-			return {"kind": "image", "action": "Looking at", "label": "Picture · %s" % focus_rel.get_file(), "files": [focus_rel]}
-		if ext in TEXT_EXTS:
-			return {"kind": "text", "action": "Looking at", "label": "Reading · %s" % focus_rel.get_file(), "files": [focus_rel]}
 
 	return {"kind": "none"}
 
@@ -997,13 +898,18 @@ func on_step(ev: Dictionary) -> void:
 		var scene_index := Index.index_project(dirs.game, upper)
 		changed_items = changed_main_items(_scene_index, scene_index)
 		_scene_index = scene_index
-	var has_good := not last_good_view.is_empty()
-	var plan := classify_step(proj, upper, diff, ev.get("tool_calls", []), idx, after_mtimes, has_good, _last_rendered_target, _last_step_broken, changed_items)
+	var has_good := not last_view_result.is_empty() or not last_good_view.is_empty()
+	var plan := classify_step(proj, upper, diff, ev.get("tool_calls", []), idx, after_mtimes, has_good, _last_step_broken, changed_items)
 	plan.step = int(ev.get("step", stats.steps_seen))
 	plan.file_map = after_mtimes
 	plan.target_scenes = _target_scenes(idx, str(plan.get("target_id", "")))
 	if str(plan.get("kind", "none")) == "none":
 		stats.renders_skipped = int(stats.renders_skipped) + 1
+		return
+	# A caption must not cancel a flight or replace the destination waiting for Follow.
+	if plan.kind in ["text", "audio", "image"] and (has_good or is_render_busy()):
+		current_label = plan.label
+		state_changed.emit()
 		return
 	latest_focus = plan
 	if not following:
@@ -1038,6 +944,7 @@ func _apply_plan(plan: Dictionary) -> void:
 			"seq": _focus_seq,
 			"step": step_num,
 			"label": lbl,
+			"action": plan.action,
 			"scene": str(plan.get("scene", "")),
 			"model_file": str(plan.get("model_file", "")),
 			"target_id": str(plan.get("target_id", "")),
@@ -1100,10 +1007,44 @@ func _enqueue_render(job: Dictionary) -> void:
 		_pump_queued = true
 		call_deferred("_pump_render_queue")
 
+# Compare world-space bounds, not screen rectangles which change as we fly.
+static func changed_live_items(before: Array, after: Array) -> Array:
+	var old := {}
+	for item in before:
+		if item is Dictionary: old[item.get("path", "")] = item
+	var changed := []
+	for item in after:
+		if not item is Dictionary or not item.get("has_bounds", false): continue
+		if item.get("path", "") in ["", "."] or not item.has("name"): continue
+		var prev: Dictionary = old.get(item.path, {})
+		for key in ["aabb_min", "aabb_max", "pos"]:
+			if prev.get(key) != item.get(key):
+				changed.append(item)
+				break
+	return changed
+
 func _on_live_frame(info: Dictionary) -> void:
 	if _active_job.is_empty() or bool(_active_job.get("done", false)):
 		return
 	var job: Dictionary = _active_job.job
+	if _render_cancel or (not job.manual_orbit and not following): return
+	if _active_job.has("flight"):
+		var spec: Dictionary = _active_job.flight
+		_active_job.erase("flight")
+		var changed := changed_live_items(last_view_result.get("items", []), info.items)
+		if not changed.is_empty() and job.target_items.is_empty():
+			var first: Dictionary = changed[0]
+			job.label = "%s · %s" % [job.action, first.name]
+			job.target_items = changed.map(func(it): return it.path)
+			job.target_id = first.path
+			spec.target_items = job.target_items
+			spec.target = job.target_id
+			spec.highlight_id = job.target_id
+			if job.seq == _focus_seq:
+				latest_focus.merge({"target_items": job.target_items, "target_id": job.target_id, "label": job.label}, true)
+		if not job.target_items.is_empty() or not job.target_id.is_empty() or not job.target_scenes.is_empty():
+			_live_view.request_frame(spec)
+			return
 	var img: Image = info.get("image")
 	var snap_tex: Texture2D = ImageTexture.create_from_image(img) if img != null else info.get("texture")
 	var meta: Dictionary = info.get("meta", {}) if info.get("meta") is Dictionary else {}
@@ -1163,7 +1104,19 @@ func _run_live_attempt(lv, spec: Dictionary, job: Dictionary, is_manual: bool) -
 		"metas": [],
 		"final_info": {}
 	}
-	var gen: int = await lv.load_scene(spec)
+	# A script can build many items without any .tscn changes. Load once at the
+	# displayed pose, then use the live list to fly in that same process.
+	var launch := spec
+	if not is_manual and spec.has("from_pos") and not lv.same_world(spec) and (not job.target_script.is_empty() or job.target_id.is_empty()):
+		launch = spec.duplicate()
+		launch.keep_camera = true
+		launch.cam_pos = spec.from_pos
+		launch.flight_frames = 0
+		var cam: Dictionary = lv.last_meta.get("camera", {})
+		for key in ["yaw", "pitch", "dist"]:
+			if cam.has(key): launch[key] = cam[key]
+		_active_job.flight = spec
+	var gen: int = await lv.load_scene(launch)
 	while not bool(_active_job.get("done", false)):
 		if lv.load_gen() != gen or _render_cancel or not enabled or (not is_manual and not following):
 			_active_job.done = true
@@ -1221,8 +1174,9 @@ func _run_render_job(job: Dictionary) -> void:
 		snap_dir = next_snap
 
 	var lv = _ensure_live_view()
-	var prev_cam: Dictionary = last_good_view.get("camera", {}) if last_good_view.get("camera") is Dictionary else {}
-	var same_world := (not last_good_view.is_empty()) and (str(last_good_view.get("scene", "")) == str(job.get("scene", ""))) and (str(last_good_view.get("model_file", "")) == str(job.get("model_file", "")))
+	var prev_cam: Dictionary = lv.last_meta.get("camera", last_good_view.get("camera", {}))
+	var previous: Dictionary = lv.last_good_spec()
+	var same_world: bool = not previous.is_empty() and previous.get("scene", "") == job.scene and previous.get("model_file", "") == job.model_file
 	var has_cache := DirAccess.dir_exists_absolute(_home_dir.path_join(".cache"))
 	var spec := {
 		"source_key": "%s|%d" % [snap_dir, snap_rev],
@@ -1281,14 +1235,11 @@ func _run_render_job(job: Dictionary) -> void:
 		_last_step_broken = false
 	_active_snap_dir = snap_dir
 	_snap_rev = snap_rev
-	_last_rendered_target = str(job.get("target_id", "")) if not str(job.get("target_id", "")).is_empty() else str(job.get("target_script", ""))
-	_last_rendered_scene = str(job.get("scene", job.get("model_file", "")))
 	var final_info: Dictionary = attempt.get("final_info", {})
 	var meta: Dictionary = final_info.get("meta", {}) if final_info.get("meta") is Dictionary else {}
 	var final_items: Array = final_info.get("items", []) if final_info.get("items") is Array else []
 	var rt_items: Array = meta.get("runtime_items", []) if meta.get("runtime_items") is Array else []
-	if not rt_items.is_empty():
-		_last_runtime_items = rt_items
+	_last_runtime_items = rt_items
 
 	var cam: Dictionary = meta.get("camera", {}) if meta.get("camera") is Dictionary else {}
 	if not is_manual and cam.has("yaw"):
@@ -1484,8 +1435,6 @@ func reset_project() -> void:
 	last_view_result = {}
 	latest_focus = {}
 	_last_runtime_items = []
-	_last_rendered_target = ""
-	_last_rendered_scene = ""
 	_active_snap_dir = ""
 	_scene_index = {}
 	_last_step_broken = false
