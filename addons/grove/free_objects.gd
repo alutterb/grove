@@ -2,6 +2,7 @@
 extends RefCounted
 ## Reassemble primitives in construction order, across material batches.
 ## A run ends when the builder starts over or the next shape stands apart.
+## Unless a builder is called repeatedly, a wide base is split from what stands on it.
 ## Without construction evidence, a MultiMesh slot stands on its own.
 
 const FLOOR_RATIO := 4.0
