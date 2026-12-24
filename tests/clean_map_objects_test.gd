@@ -9,6 +9,8 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_unnamed_copies_keep_their_renames_in_place(host, tmp)
 	await test_a_click_selects_the_whole_thing(tmp)
 	await test_clicks_work_right_after_a_watched_build(tmp)
+	await test_a_bare_verb_is_no_name(host, tmp)
+	await test_the_editor_stays_smooth_while_names_are_pending(tmp)
 
 func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("camp")
@@ -553,5 +555,102 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3, tint: Color) -> MeshIn
 		var want: String = id if what == "crate" else item.parent_id
 		_check(board.selected_item == want and board._watch_overlay.highlight_rect == rects.get(want), "Clicking %s selects and outlines %s (got %s)" % [item.name, items[want].name, board.selected_item])
 	_check(seen == {"house": 2, "captain": 2, "crate": 3}, "Every part and crate was clicked (got %s)" % seen)
+	board.close_board(); studio.queue_free()
+	await process_frame
+
+func test_a_bare_verb_is_no_name(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("town")
+	FreeMake.init_project(project)
+	var game := project.path_join("game")
+	_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Town\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Town\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	_write_text(game.path_join("main.gd"), "extends Node3D\nfunc _ready():\n\tload(\"res://town.gd\").build(self)\n\tload(\"res://town.gd\").lamp_post(get_node(\"Walls\"))\n")
+	_write_text(game.path_join("kit.gd"), """extends RefCounted
+static func piece(parent: Node3D, mesh: Mesh, spot: Vector3) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = spot
+	parent.add_child(node)
+""")
+	_write_text(game.path_join("town.gd"), """extends RefCounted
+const Kit = preload("res://kit.gd")
+static func build(world: Node3D) -> void:
+	var walls := Node3D.new()
+	walls.name = "Walls"
+	world.add_child(walls)
+	for i in 5: Kit.piece(walls, BoxMesh.new(), Vector3(i * 4, 0, 0))
+static func lamp_post(parent: Node3D) -> void:
+	Kit.piece(parent, CylinderMesh.new(), Vector3(0, 0, 20))
+""")
+	var listed := func(map: Dictionary) -> Array:
+		var out: Array = map.items.values().filter(func(it): return it.category == "prop" and not it.has("kind_id")).map(func(it): return [it.name, it.get("members", []).size()])
+		out.sort()
+		return out
+	var result := await CleanMap.build_clean_map(host, project)
+	_check(listed.call(result.map) == [["Lamp Post", 0], ["Walls", 2], ["Walls", 5]], "Pieces made by build() carry their holder's name, a telling builder name stays (got %s)" % str(listed.call(result.map)))
+	var named := await CleanMap.build_clean_map(host, project, "", {"ask_fn": func(_sys, prompt, _images):
+		var names := {}
+		for row in JSON.parse_string(prompt.get_slice("Pass-1 items: ", 1).get_slice("\nCode:", 0)):
+			if row.unclear: names[row.id] = "Harbor Wall"
+		return {"raw": JSON.stringify({"names": names})}
+	})
+	_check(listed.call(named.map) == [["Harbor Wall", 5], ["Lamp Post", 0], ["Walls", 2]], "The model can name them (got %s)" % str(listed.call(named.map)))
+
+func test_the_editor_stays_smooth_while_names_are_pending(tmp: String) -> void:
+	var files := {
+		"project.godot": "config_version=5\n[application]\nconfig/name=\"Field\"\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n",
+		"main.tscn": "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Field\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n",
+		"main.gd": """extends Node3D
+func _ready():
+	var crates := MultiMeshInstance3D.new()
+	crates.name = "Crates"
+	crates.multimesh = MultiMesh.new()
+	crates.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	crates.multimesh.mesh = BoxMesh.new()
+	crates.multimesh.instance_count = 1200
+	for i in 1200: crates.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(i % 40 * 2, 0.5, i / 40 * 2)))
+	add_child(crates)
+"""}
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, tmp.path_join("field_build"))
+	var turns := [0]
+	board.ask_tools_override = func(_sys: String, _turns: Array, _tools: Array) -> Dictionary:
+		turns[0] += 1
+		var calls := [{"id": "end%d" % turns[0], "name": "finish", "arguments": {"summary": "Built the field."}}]
+		if turns[0] == 1:
+			calls = files.keys().map(func(rel): return {"id": rel, "name": "write_file", "arguments": {"path": rel, "content": files[rel]}})
+		return {"provider": "mock", "raw_items": [], "messages": ["Building."], "tool_calls": calls}
+	var naming := {"asked": false, "answer": false}
+	board.clean_map_naming_override = func(_sys: String, _prompt: String, _imgs: Array) -> Dictionary:
+		naming.asked = true
+		while not naming.answer: await process_frame
+		return {"raw": JSON.stringify({"names": {}})}
+	board._prompt_edit.text = "Build a field"
+	await board._on_send()
+	var level := func() -> String: return str(board._selected_level().get("id", ""))
+	var targets := func() -> Array: return CleanMap.level_pick_targets(board._clean_map_data(), level.call())
+	var loaded := func() -> bool: return board._live_view.last_good_spec().get("pick_targets", []).size() >= 1200
+	var limit := Time.get_ticks_msec() + 90000
+	while Time.get_ticks_msec() < limit and not (naming.asked and loaded.call() and not board._view_busy and not board._watch.is_render_busy()): await process_frame
+	_check(naming.asked and board._clean_map.is_busy() and loaded.call(), "The targets are loaded while the names are pending")
+	var started := Time.get_ticks_usec()
+	targets.call()
+	var one_pass := Time.get_ticks_usec() - started
+	for i in 30: await process_frame
+	var frames := []
+	var cap := Engine.max_fps
+	Engine.max_fps = 0
+	for i in 60:
+		started = Time.get_ticks_usec()
+		await process_frame
+		frames.append(Time.get_ticks_usec() - started)
+	Engine.max_fps = cap
+	frames.sort()
+	print("While names are pending: median frame %d us, one target pass %d us" % [frames[30], one_pass])
+	_check(frames[30] < one_pass, "Waiting for names does not compute the targets every frame (median frame %d us, one pass %d us)" % [frames[30], one_pass])
+	naming.answer = true
+	while board._clean_map.is_busy() and Time.get_ticks_msec() < limit: await process_frame
+	_check(not board._clean_map.is_busy(), "The names arrive")
 	board.close_board(); studio.queue_free()
 	await process_frame

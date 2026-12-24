@@ -444,6 +444,9 @@ static func _is_backdrop_node(node: Dictionary) -> bool:
 		if maxf(sx, sz) > 60.0 or (maxf(sx, sz) > 28.0 and sy < 1.2): return true
 	return false
 
+# A function called only this does not say what it builds.
+const BARE_VERBS := ["build", "create", "make", "setup", "set up", "generate", "spawn", "add", "place"]
+
 static func _object_items(nodes: Array, lid: String, lscene: String, shared: Dictionary) -> Array:
 	var out := []
 	for run in Objects.groups(nodes):
@@ -452,7 +455,7 @@ static func _object_items(nodes: Array, lid: String, lscene: String, shared: Dic
 		var pos := [center.x, center.y, center.z]
 		var first: Dictionary = run.parts[0]
 		var name := humanize_name(str(run.builder))
-		var unclear := is_made_up_name(name)
+		var unclear := is_made_up_name(name) or name.to_lower() in BARE_VERBS
 		var mm := int(first.index) >= 0
 		var centroid := Vector3.ZERO
 		for piece in run.parts: centroid += piece.box.get_center() / run.parts.size()

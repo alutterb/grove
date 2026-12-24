@@ -2291,21 +2291,26 @@ func _on_send() -> void:
 # map can still change after the last step.
 func _load_click_targets() -> void:
 	var tried := []
+	var compared := []
 	while is_inside_tree() and not _closing and not busy and not cancel_requested:
 		var map_done := not _clean_map.is_busy()
 		if not _view_busy and not _watch.is_render_busy():
-			var lv := _selected_level()
-			# A name alone is no reason to load the world again.
-			var unnamed := func(t: Dictionary) -> Dictionary: return t.merged({"name": ""}, true)
-			var targets := CleanMap.level_pick_targets(_clean_map_data(), str(lv.get("id", ""))).map(unnamed)
-			var shown: Array = _live_view.last_good_spec().get("pick_targets", []).map(unnamed)
-			if _view_rect.visible and not _view_is_picture and targets != shown and targets != tried:
-				tried = targets
-				var status := _status_lbl.text
-				var color := _status_lbl.get_theme_color("font_color")
-				await _refresh_view(false, _cam_ready and _watch_drives_view())
-				if not cancel_requested:
-					_set_status(status, color)
+			var now := [_clean_map_data(), _live_view.last_good_spec(), str(_selected_level().get("id", ""))]
+			# Comparing every target is slow in a large world, so do it once per map, view and level.
+			var changed: bool = compared.is_empty() or not is_same(now[0], compared[0]) or not is_same(now[1], compared[1]) or now[2] != compared[2]
+			if changed and _view_rect.visible and not _view_is_picture:
+				compared = now
+				# A name alone is no reason to load the world again.
+				var unnamed := func(t: Dictionary) -> Dictionary: return t.merged({"name": ""}, true)
+				var targets := CleanMap.level_pick_targets(now[0], now[2]).map(unnamed)
+				var shown: Array = now[1].get("pick_targets", []).map(unnamed)
+				if targets != shown and targets != tried:
+					tried = targets
+					var status := _status_lbl.text
+					var color := _status_lbl.get_theme_color("font_color")
+					await _refresh_view(false, _cam_ready and _watch_drives_view())
+					if not cancel_requested:
+						_set_status(status, color)
 			if map_done: return
 		await get_tree().process_frame
 
