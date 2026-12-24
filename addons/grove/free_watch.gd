@@ -3,9 +3,9 @@ extends RefCounted
 ## Live Watch mode controller for whole-game free-making builds.
 ## Watches finished steps via file diffs + read-only tool inspection (adding
 ## nothing to prompts or model traffic), snapshots a read-only copy of the
-## workspace, and films short smooth camera flights inside the existing bwrap
-## box and private Wayland display over the existing seq/ BoxIO picture path.
-## Never blocks a build step, runs at low priority (nice 19, <=30 FPS), draws
+## workspace, and shows short smooth camera flights through the board's shared
+## LiveView process (live_view.gd).
+## Never blocks a build step, starts its view loads at low priority (nice 19), draws
 ## nothing when hidden or unchanged, and keeps the last good view quietly if
 ## a step leaves the game broken.
 
@@ -885,7 +885,7 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 		remove_snapshot(_work_root)
 		_work_root = snap_root
 	# Reuse per-project views/watch as sandbox home so Mesa shader cache stays warm
-	# across refreshes (seq/ and view.* outputs are cleared before every render).
+	# across refreshes (LiveView clears its frame slots before every load).
 	_home_dir = str(dirs.root).path_join("views/watch")
 	DirAccess.make_dir_recursive_absolute(_home_dir)
 

@@ -3,6 +3,8 @@ extends SceneTree
 ## Boots main_scene (or loads --scene) for N frames, renders a PNG from an orbit camera, and writes
 ## plain JSON picking boxes + runtime-spawned items + optional var_to_bytes(false)
 ## plain geometry summary so Grove's host editor never calls ResourceLoader.load.
+## With --live it stays running instead: game rules are frozen, stdin commands move
+## the camera, and frames go to the slot files that live_view.gd reads.
 
 const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
 
