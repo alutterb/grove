@@ -31,7 +31,7 @@ For one target, add `--host Windows`, `--host Linux`, `--host Mac-Apple-Silicon`
 Use a fresh system account or disposable machine. Start with the archive as a tester would receive it. Keep the operating system’s protections enabled. If the operating system blocks startup, record the message and leave that trial open.
 
 - [ ] Record OS version, architecture, GPU, driver, window size, archive hash and the actual launch method. Omit names and account identifiers.
-- [ ] Extract to a location with a space and a non-ASCII character. Verify that the launcher opens the guide and the initial world is empty. Reopen by shortcut. Record any trust prompts.
+- [ ] Extract to a location with a space and a non-ASCII character. Verify that the launcher opens **Games** on Linux or the Welcome guide on Windows and macOS, and that the built-in world starts empty. Reopen by shortcut. Record any trust prompts.
 - [ ] Follow [Firefly Grove](docs/WELCOME.md), change one object, play through the objective and close. Launch again and check that the change persists.
 - [ ] Review a prior version and cancel. Confirm that nothing changed. Restore a previous version and then restore the latest. Use [the CP09 migration procedure](docs/RECOVERY.md) on a disposable copy of [Lantern Exchange](docs/measurements/09-demo/Lantern-Exchange.json) with its adjacent pages.
 - [ ] Enter `Build a standalone game.` in English. Copy the whole resulting game folder to a second target machine without Grove installed. Verify launch, input, the objective, saving, loading, exit and the license files.
