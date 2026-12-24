@@ -32,6 +32,7 @@ var _level_calls_path := ""
 var _level_specs := []
 var _level_idx := -1
 var _level_wait := 0
+var _level_slug := ""
 var _rich_levels := []
 var _id_re := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -289,6 +290,9 @@ func _is_mesh_only_prop(node: Node, labelled := false) -> bool:
 			return false
 	return has_mesh
 
+func _name_slug(raw: String) -> String:
+	return RegEx.create_from_string("[^a-z0-9]+").sub(raw.to_lower(), "_", true).trim_prefix("_").trim_suffix("_")
+
 func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out: Array) -> void:
 	if out.size() >= MAX_RICH_NODES or node == null:
 		return
@@ -309,7 +313,9 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 	var is_inst := not rel_path.is_empty() and not sc_path.is_empty()
 	var is_body := node is CharacterBody3D or node is CharacterBody2D or node is RigidBody3D or node is StaticBody3D or node is Area3D
 	var is_prop_grp := (not rel_path.is_empty()) and _is_mesh_only_prop(node)
-	var collapse_children := (not rel_path.is_empty()) and (has_skel or has_limbs or is_inst or is_body or is_prop_grp)
+	# The level's own node is not an item, so its children must be listed separately.
+	var is_level_node := not _level_slug.is_empty() and _name_slug(nm) == _level_slug
+	var collapse_children := (not rel_path.is_empty()) and not is_level_node and (has_skel or has_limbs or is_inst or is_body or is_prop_grp)
 	var rec := {
 		"path": rel_path,
 		"parent_path": parent_path,
@@ -483,6 +489,7 @@ func _capture_level_snapshot(spec: Dictionary) -> Dictionary:
 		return {"id": str(spec.get("id", "main")), "ok": false, "error": "No active scene.", "nodes": []}
 	_compute_character_owners(sc)
 	_needs_renderer = false
+	_level_slug = _name_slug(str(spec.get("name", "")))
 	var nodes := []
 	_collect_rich_nodes(sc, "", "", nodes)
 	return {

@@ -53,6 +53,7 @@ func _run() -> void:
 	await test_free_board_levels_picking_and_async(host, tmp)
 	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
 	await test_every_visible_mesh_has_one_item(host, tmp)
+	await test_small_code_built_rooms_keep_their_objects(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -1337,3 +1338,36 @@ func _process(dt: float) -> void:
 	_check(listed.size() == want.size() + 6 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
 	var picks := CleanMap.level_pick_targets(r.map, str(r.map.levels[0].id))
 	for it in listed: _check(picks.any(func(t): return str(t.id) == str(it.id)), "%s can be clicked" % str(it.name))
+
+func test_small_code_built_rooms_keep_their_objects(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("small_rooms")
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Small Rooms\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g.path_join("main.gd"), """extends Node3D
+const AREAS := ["Old Cellar", "Kitchen", "Crypt"]
+var area: Node3D
+func _ready() -> void:
+	open_area(0)
+func _mesh(par: Node3D, nm: String, p: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = BoxMesh.new(); mi.position = p; par.add_child(mi)
+func open_area(idx: int) -> void:
+	if area: remove_child(area); area.queue_free()
+	area = Node3D.new(); area.name = AREAS[idx]; add_child(area)
+	if idx == 0:
+		_mesh(area, "Floor", Vector3.ZERO); _mesh(area, "Barrel", Vector3(-1.5, 0.5, 0)); _mesh(area, "Chest", Vector3(1.5, 0.4, 0.5))
+	elif idx == 1:
+		_mesh(area, "Stove", Vector3(-1.2, 0.6, 0)); _mesh(area, "Table", Vector3(1.4, 0.4, 0))
+	else:
+		var keeper := Node3D.new(); keeper.name = "Keeper"; area.add_child(keeper)
+		var rig := Skeleton3D.new(); rig.name = "Rig"; keeper.add_child(rig); _mesh(rig, "Robe", Vector3.ZERO)
+""")
+	var r := await CleanMap.build_clean_map(host, proj, "")
+	var rooms := {}
+	for lv in r.map.levels:
+		var names: Array = r.map.items.values().filter(func(it): return str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
+		names.sort(); rooms[str(lv.name)] = names
+		var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
+		_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "Every object in %s can be clicked (got %s)" % [str(lv.name), str(picks)])
+	_check(rooms == {"Old Cellar": ["prop:Barrel", "prop:Chest", "prop:Floor"], "Kitchen": ["prop:Stove", "prop:Table"], "Crypt": ["character:Keeper"]}, "Small code-built rooms list each of their objects (got %s)" % str(rooms))
