@@ -463,24 +463,24 @@ static func _build_mm_cluster_items(clusters: Array, anchors: Array, lid: String
 	for c in clusters:
 		if c.get("pos") is Array and c.pos.size() >= 3: cx += float(c.pos[0]); cz += float(c.pos[2]); npos += 1
 	if npos > 0: cx /= float(npos); cz /= float(npos)
+	var sum_dx := 0.0; var sum_dz := 0.0
+	for c in clusters:
+		if c.get("pos") is Array and c.pos.size() >= 3: sum_dx += absf(float(c.pos[0]) - cx); sum_dz += absf(float(c.pos[2]) - cz)
+	var core_x := maxf(2.0, (sum_dx / float(maxi(1, npos))) * 0.45); var core_z := maxf(2.0, (sum_dz / float(maxi(1, npos))) * 0.45)
+	var sec_names := {"c": "Center", "w": "West", "e": "East", "n": "North", "s": "South", "main": "Main"}
 	var grouped := {}
 	for nd in clusters:
-		var pos = nd.get("pos"); var lo = nd.get("aabb_min"); var hi = nd.get("aabb_max"); var sz_b := "0x0"
-		if lo is Array and hi is Array and lo.size() >= 3 and hi.size() >= 3:
-			sz_b = "%dx%d" % [roundi(maxf(absf(float(hi[0]) - float(lo[0])), absf(float(hi[2]) - float(lo[2]))) * 0.5), roundi(absf(float(hi[1]) - float(lo[1])) * 0.5)]
-		var sec_k := "main"
+		var pos = nd.get("pos"); var sec_k := "main"
 		if pos is Array and pos.size() >= 3:
 			var dx := float(pos[0]) - cx; var dz := float(pos[2]) - cz
-			sec_k = "c" if (absf(dx) <= 4.5 and absf(dz) <= 5.5) else (("w" if dx < 0.0 else "e") if absf(dx) > absf(dz) * 1.15 else ("n" if dz < 0.0 else "s"))
-		var cfn := str(nd.get("creator_fn", "")); var broad := bool(nd.get("broad_builder", false))
-		var clear_fn := (not cfn.is_empty()) and (not broad) and (not is_made_up_name(cfn))
-		var tag := cfn if clear_fn else (str(nd.get("mesh_sig", "")) if not str(nd.get("mesh_sig", "")).is_empty() else str(nd.get("parent_path", "")))
-		var gk := "%s|%s|%s|%s" % [str(nd.get("parent_path", "")), tag, "fn" if clear_fn else sz_b, sec_k]
+			sec_k = "c" if (absf(dx) <= core_x and absf(dz) <= core_z) else (("w" if dx < 0.0 else "e") if absf(dx) > absf(dz) * 1.15 else ("n" if dz < 0.0 else "s"))
+		var cfn := str(nd.get("creator_fn", "")); var clear_fn := (not cfn.is_empty()) and (not bool(nd.get("broad_builder", false))) and (not is_made_up_name(cfn))
+		var gk := "%s|%s|%s" % [str(nd.get("parent_path", "")), ("fn:" + cfn) if clear_fn else "scenery", sec_k]
 		if not grouped.has(gk): grouped[gk] = []
 		grouped[gk].append(nd)
-	var out := []; var gkeys := grouped.keys(); gkeys.sort(); var idx := 0
+	var out := []; var gkeys := grouped.keys(); gkeys.sort(); var used_disp := {}; var idx := 0
 	for gk in gkeys:
-		idx += 1; var grp: Array = grouped[gk]; var first: Dictionary = grp[0]
+		idx += 1; var grp: Array = grouped[gk]; var first: Dictionary = grp[0]; var sec_k := str(gk).get_slice("|", 2)
 		var cfn := str(first.get("creator_fn", "")); var clear_fn := (not cfn.is_empty()) and (not bool(first.get("broad_builder", false))) and (not is_made_up_name(cfn))
 		var pleaf := str(first.get("parent_path", "")).get_slice("/", -1); var csum := Vector3.ZERO; var cnt := 0
 		for nd in grp:
@@ -488,12 +488,14 @@ static func _build_mm_cluster_items(clusters: Array, anchors: Array, lid: String
 		var c := csum / float(maxi(1, cnt)); var center := [snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01)]
 		var disp := humanize_name(cfn) if clear_fn else ""
 		if disp.is_empty():
-			var nlbl := ""; var ndist := 8.0
+			var nlbl := ""; var ndist := maxf(8.0, maxf(core_x, core_z) * 2.0)
 			for anc in anchors:
 				var d := _vec3_dist(center, anc.get("pos"))
 				if d < ndist: ndist = d; nlbl = str(anc.get("name", ""))
-			disp = ("Scenery near %s" % nlbl) if not nlbl.is_empty() else (("%s scenery %d" % [humanize_name(pleaf), idx]) if not pleaf.is_empty() else ("Scenery %d" % idx))
-		var sig := "%s|%s" % [cfn if clear_fn else str(first.get("mesh_sig", "mm")), str(gk).get_slice("|", 2)]; var qtag := _qpos(center, 2.0)
+			disp = ("Scenery near %s" % nlbl) if not nlbl.is_empty() else (("%s %s scenery" % [humanize_name(pleaf), str(sec_names.get(sec_k, ""))]).strip_edges() if not pleaf.is_empty() else ("%s scenery" % str(sec_names.get(sec_k, "Area"))))
+			if used_disp.has(disp): disp = "%s (%s)" % [disp, str(sec_names.get(sec_k, str(idx)))]
+			used_disp[disp] = true
+		var sig := "%s|%s" % [cfn if clear_fn else str(first.get("mesh_sig", "mm")), sec_k]; var qtag := _qpos(center, 2.0)
 		var it := _make_item("prop_%s_%s_%s" % [lslug, Index.slugify(disp), Index.slugify(qtag)], disp, "prop", "batched_scenery")
 		it.level_id = lid; it.scene = lscene; it.pos = center; it.unclear = not clear_fn; it.shape_sig = sig
 		for nd in grp:
@@ -1153,7 +1155,7 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 		if str(it.kind) == "batched_scenery" and it.get("parts") is Array and it.parts.any(func(p): return p is Dictionary and p.get("aabb_min") is Array and p.get("aabb_max") is Array):
 			for pr in it.parts:
 				if pr is Dictionary and pr.get("aabb_min") is Array and pr.get("aabb_max") is Array:
-					out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": true, "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
+					out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": _is_backdrop_node(pr), "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
 		elif spot.get("pos") is Array and spot.pos.size() >= 3:
 			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": _is_backdrop_node(spot)}
 			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max

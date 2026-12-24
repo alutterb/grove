@@ -898,15 +898,18 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 # Pick the tightest visible item box containing pixel (x, y) in the rendered view.
 static func pick_item(items: Array, pixel: Vector2) -> Dictionary:
 	var best := {}
+	var best_tier := 99
 	var best_area := INF
 	for it in items:
 		if not it is Dictionary: continue
+		var tier := 1 if str(it.get("type", "")) == "batched_scenery" else 0
 		for r in it.get("instance_rects", [it.get("screen_rect")]):
 			if not r is Array or r.size() < 4: continue
 			var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 			if rect.has_point(pixel):
 				var area := rect.size.x * rect.size.y
-				if area < best_area:
+				if tier < best_tier or (tier == best_tier and area < best_area):
+					best_tier = tier
 					best_area = area
 					best = it
 					if it.has("instance_rects"): best = it.merged({"screen_rect": r})

@@ -509,7 +509,7 @@ func _extract_mm_clusters(sc: Node, skip_mm_parents: Dictionary) -> Dictionary:
 			continue
 		if raw.is_empty():
 			continue
-		# Bounds-relative playable span S using median center + 75th-percentile radius.
+		# Bounds-relative playable span S from median center + unbounded 75th-percentile radius.
 		var xs := []; var zs := []
 		for r in raw:
 			var c: Vector3 = r.aabb.get_center()
@@ -522,9 +522,9 @@ func _extract_mm_clusters(sc: Node, skip_mm_parents: Dictionary) -> Dictionary:
 			rs.append(Vector2(c.x - mx, c.z - mz).length())
 		rs.sort()
 		var p75: float = rs[mini(rs.size() - 1, int(float(rs.size()) * 0.75))]
-		var span := clampf(p75 * 2.0, 12.0, 52.0)
+		var span := maxf(p75 * 2.0, 12.0)
 		var buckets := {}
-		var skipped_by_gk := {}
+		var has_terrain_slab := {}
 		for r in raw:
 			var b: AABB = r.aabb
 			var sz := b.size
@@ -532,27 +532,21 @@ func _extract_mm_clusters(sc: Node, skip_mm_parents: Dictionary) -> Dictionary:
 			var max_h := maxf(sz.x, sz.z)
 			var dist := Vector2(ctr.x - mx, ctr.z - mz).length()
 			var gk := ("%s::%s" % [r.src, r.fn]) if not str(r.fn).is_empty() else "mm"
-			if max_h > span * 0.35 or (max_h > span * 0.20 and sz.y < 0.65) or dist > span * 1.45:
-				skipped_by_gk[gk] = int(skipped_by_gk.get(gk, 0)) + 1
+			if max_h > span * 0.80:
+				has_terrain_slab[gk] = true
+			if max_h > span * 0.40 or (max_h > span * 0.25 and sz.y < max_h * 0.08) or dist > span * 2.5:
 				continue
 			if not buckets.has(gk): buckets[gk] = []
 			buckets[gk].append(r)
 		var p_path := str(sc.get_path_to(p)) if p != sc else ""
 		var p_clusters := []
 		for gk in buckets:
-			var b_cls := _cluster_aabbs(buckets[gk], 0.08)
-			var kept := []
-			for cl in b_cls:
+			var broad := bool(has_terrain_slab.get(gk, false))
+			for cl in _cluster_aabbs(buckets[gk], 0.08):
 				var b: AABB = cl.box
 				var max_h := maxf(b.size.x, b.size.z)
-				if b.size.y < 0.10 and max_h < 2.5:
+				if (b.size.y < 0.08 and max_h < 2.0) or (max_h > span * 0.55 and b.position.y < 0.5):
 					continue
-				if max_h > span * 0.55 and b.position.y < 0.5:
-					skipped_by_gk[gk] = int(skipped_by_gk.get(gk, 0)) + 1
-					continue
-				kept.append(cl)
-			var broad := int(skipped_by_gk.get(gk, 0)) >= 2
-			for cl in kept:
 				cl.broad = broad
 				p_clusters.append(cl)
 		p_clusters.sort_custom(func(a, b): return a.n > b.n)
@@ -685,17 +679,17 @@ func _emit_and_quit(payload: Dictionary, code: int) -> void:
 
 func _process(_dt: float) -> bool:
 	if _quitting:
-		return false
+		return true
 	if not _started:
 		_started = true
 		var main_scene := _scene_override if not _scene_override.is_empty() else str(ProjectSettings.get_setting("application/run/main_scene", ""))
 		if main_scene.is_empty():
 			_emit_and_quit({"ok": false, "error": "project.godot has no application/run/main_scene."}, 2)
-			return not _no_render_loop
+			return true
 		var err := change_scene_to_file(main_scene)
 		if err != OK:
 			_emit_and_quit({"ok": false, "error": "Could not load %s (err %d)." % [main_scene, err], "main_scene": main_scene}, 3)
-			return not _no_render_loop
+			return true
 		return false
 	_frames += 1
 	if _rich_mode:

@@ -1140,7 +1140,33 @@ func _batch(par: Node3D) -> void:
 	var pnames: Array = r2.map.items.values().filter(func(it): return str(it.kind) == "batched_scenery").map(func(it): return str(it.name))
 	_check("Workbench" in pnames and "Anvil Stand" in pnames, "Temp-mesh batched MultiMeshes recover builder names and standing positions in headless (got %s)" % str(pnames))
 	var picks2 := CleanMap.level_pick_targets(r2.map, str(r2.map.levels[0].id))
-	_check(picks2.any(func(t): return str(t.name) == "Workbench" and t.has("aabb_min") and t.has("aabb_max")), "Batched scenery clusters export tight pickable AABBs")
+	_check(picks2.any(func(t): return str(t.name) == "Workbench" and t.has("aabb_min") and t.has("aabb_max") and not bool(t.get("backdrop", true))), "Standing batched scenery clusters export tight non-backdrop pickable AABBs")
+
+	# 1b scale & sibling-dedup: large open-world (>100m) MultiMesh prop is not dropped by a fixed arena clamp
+	var p_open := tmp.path_join("standin_open_world")
+	FreeMake.init_project(p_open)
+	var g_open := p_open.path_join("game")
+	_write_text(g_open.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Open Steppe\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g_open.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://steppe.gd\" id=\"1\"]\n[node name=\"Steppe\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g_open.path_join("steppe.gd"), """extends Node3D
+var _box := BoxMesh.new()
+func _ready() -> void:
+	var geo := Node3D.new(); geo.name = "Land"; add_child(geo)
+	for x in [-110.0, -55.0, 0.0, 55.0, 110.0]:
+		cairn(geo, Vector3(x, 0.0, 0.0))
+	var xfs := []
+	for ch in geo.get_children():
+		if ch is MeshInstance3D: xfs.append(ch.transform); geo.remove_child(ch); ch.free()
+	var mmi := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box; mm.instance_count = xfs.size()
+	for i in xfs.size(): mm.set_instance_transform(i, xfs[i])
+	mmi.multimesh = mm; geo.add_child(mmi)
+func cairn(par: Node3D, p: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.mesh = _box; mi.position = p + Vector3(0, 1.0, 0); mi.scale = Vector3(1.5, 2.0, 1.5); par.add_child(mi)
+""")
+	var r_open := await CleanMap.build_clean_map(host, p_open, "")
+	var far_cairn := CleanMap.level_pick_targets(r_open.map, str(r_open.map.levels[0].id)).any(func(t): return t.get("pos") is Array and absf(float(t.pos[0])) > 100.0)
+	_check(r_open.ok and far_cairn, "Open-world MultiMesh props beyond 100 m are preserved without an arena-size cap")
 
 	# 1a + 1d + 1e: FreeBoard tree folds Rules & Code by script, shows 'not opened yet' on unprobed area,
 	# and preserves naming across fresh-folder single-step turn + Apply (including fallback persistence)
