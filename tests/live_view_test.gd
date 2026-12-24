@@ -252,6 +252,13 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 		OS.delay_msec(15)
 		await process_frame
 	_check(int(fb._live_view.stats.frames) == idle_f0, "Idle view draws 0 frames (before=%d after=%d)" % [idle_f0, int(fb._live_view.stats.frames)])
+	var select_ms := []
+	for _i in 3:
+		await create_timer(0.6).timeout
+		var asked := Time.get_ticks_msec()
+		_check((await _ask(fb._live_view, "pillar")).get("id") == "pillar", "An idle view answers a selection")
+		select_ms.append(Time.get_ticks_msec() - asked)
+	_check(select_ms.min() < 250, "An idle Compatibility view answers without a noticeable delay (got %s ms)" % [select_ms])
 
 	# 3) Click view -> focus -> WASD + E + Shift moves camera continuously on SAME process!
 	var click_ev := InputEventMouseButton.new()

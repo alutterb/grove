@@ -370,7 +370,8 @@ func load_scene(spec: Dictionary) -> int:
 	var ren := str(spec.get("rendering_method", "")).strip_edges()
 	if not ren.is_empty():
 		raw_argv.append_array(["--rendering-method", ren])
-	raw_argv.append_array(["--windowed", "--resolution", "64x64", "--script", "/opt/grove/helpers/view_scene.gd", "--"])
+	# With vsync, a Compatibility view that draws nothing waits on it and answers commands late.
+	raw_argv.append_array(["--windowed", "--disable-vsync", "--resolution", "64x64", "--script", "/opt/grove/helpers/view_scene.gd", "--"])
 	for a in uargs:
 		raw_argv.append(a)
 
