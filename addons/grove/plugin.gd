@@ -32,15 +32,6 @@ func _setup_screen():
 	var settings = EditorInterface.get_editor_settings()
 	screen.panels_hidden = settings.get_project_metadata("grove", "hide_panels", true)
 	screen.update_panels_button()
-	if not settings.get_project_metadata("grove", "started", false):
-		settings.set_project_metadata("grove", "started", true)
-		if not FileAccess.file_exists("res://.godot/editor/editor_layout.cfg"):
-			_maximize_first_window.call_deferred()
-
-func _maximize_first_window():
-	var window = EditorInterface.get_base_control().get_window()
-	if window.mode == Window.MODE_WINDOWED:
-		window.mode = Window.MODE_MAXIMIZED
 
 func _toggle_panels():
 	screen.panels_hidden = not EditorInterface.distraction_free_mode

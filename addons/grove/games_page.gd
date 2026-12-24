@@ -4,6 +4,8 @@ extends Control
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const LIST := "grove-games.json"
+const PICTURE := "views/latest/view.png"
+const PICTURE_SIZE := Vector2i(128, 72)
 
 signal open_requested(path: String)
 signal new_requested(prompt: String)
@@ -90,15 +92,21 @@ func _title(path: String) -> String:
 	var file := BoxIO.read_regular_text(path, "game/project.godot")
 	return Index._parse_project_godot(file.text).title if file.ok else path.get_file()
 
+func save_picture(path: String, png: PackedByteArray) -> void:
+	var image := Image.new()
+	if png.is_empty() or image.load_png_from_buffer(png) != OK: return
+	image.resize(PICTURE_SIZE.x, PICTURE_SIZE.y, Image.INTERPOLATE_LANCZOS)
+	BoxIO.write_regular_bytes(path, PICTURE, image.save_png_to_buffer())
+
 func _picture(path: String) -> Texture2D:
-	var file := BoxIO.read_regular_bytes(path, "views/latest/view.png", BoxIO.DEFAULT_MAX_IMAGE_BYTES)
+	var file := BoxIO.read_regular_bytes(path, PICTURE, BoxIO.DEFAULT_MAX_IMAGE_BYTES)
 	if not file.ok: return null
 	var header := BoxIO.probe_image_header(file.bytes, "png")
 	if not header.ok or header.width > BoxIO.MAX_IMAGE_DIM or header.height > BoxIO.MAX_IMAGE_DIM or header.width * header.height > BoxIO.MAX_IMAGE_PIXELS:
 		return null
 	var image := Image.new()
 	if image.load_png_from_buffer(file.bytes) != OK: return null
-	image.resize(128, 72, Image.INTERPOLATE_BILINEAR)
+	image.resize(PICTURE_SIZE.x, PICTURE_SIZE.y, Image.INTERPOLATE_BILINEAR)
 	return ImageTexture.create_from_image(image)
 
 func refresh() -> void:

@@ -666,9 +666,23 @@ func _run():
 	var tag := "w-%d-" % host_pid
 	_check(bpid > 0 and not _pid_alive(bpid) and not _pid_alive(mpid) and not _pid_alive(wpid) and _count_procs(tag) == 0, "SIGKILL crash of Grove leaves 0 orphan bwrap/mutter/proxy processes (bwrap=%s mutter=%s proxy=%s)" % [str(_pid_alive(bpid)), str(_pid_alive(mpid)), str(_pid_alive(wpid))])
 
+func _shows_current_picture(fb) -> bool:
+	fb._games.refresh()
+	var icon: Texture2D = fb._games._rows.get_child(0).get_child(0).icon
+	if icon == null: return false
+	var seen := Image.new()
+	if seen.load_png_from_buffer(fb._live_view.ensure_crisp_png()) != OK: return false
+	seen.resize(icon.get_width(), icon.get_height(), Image.INTERPOLATE_LANCZOS)
+	var shown := icon.get_image()
+	shown.convert(seen.get_format())
+	return shown.get_data() == seen.get_data()
+
 func test_open_landscape_and_single_process(tmp: String) -> void:
 	var proj := tmp.path_join("open_valley")
 	_build_open_landscape_game(proj)
+	var stale := Image.create(128, 72, false, Image.FORMAT_RGB8)
+	stale.fill(Color.MAGENTA)
+	BoxIO.write_regular_bytes(proj, "views/latest/view.png", stale.save_png_to_buffer())
 	var studio := Studio.new()
 	root.add_child(studio)
 	await process_frame
@@ -681,6 +695,15 @@ func test_open_landscape_and_single_process(tmp: String) -> void:
 	studio.show()
 	await _wait_board_idle(fb)
 	_check(fb._view_rect.texture != null and fb._live_view.stats.loads == 1, "First show renders once")
+	_check(_shows_current_picture(fb), "A freshly opened game has its own picture on the Games page")
+	fb._orbit(60.0, 0.0, 0.0)
+	await _wait_board_idle(fb)
+	await _wait_crisp_idle(fb)
+	_check(not _shows_current_picture(fb), "Turning the view gives a new picture")
+	fb._request_games()
+	_check(_shows_current_picture(fb), "Returning to Games updates the picture")
+	fb._open_folder(proj)
+	await _wait_board_idle(fb)
 
 	# Fire 3 rapid reloads in a row -> serialized so strictly <= 1 view process runs!
 	var g: String = str(FreeMake.layout(proj).game)

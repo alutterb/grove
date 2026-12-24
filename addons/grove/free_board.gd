@@ -626,6 +626,7 @@ func close_board() -> void:
 	while busy or _view_busy or _play_waiting:
 		await get_tree().process_frame
 	_stop_watch_audio()
+	_save_picture()
 	if _watch != null:
 		_watch.dispose()
 	if _live_view != null:
@@ -816,6 +817,7 @@ func _show_games() -> void:
 	_stop_watch_audio()
 	if not _play_handle.is_empty(): _finish_play()
 	if not project_dir.is_empty():
+		_save_picture()
 		if _prompt_edit.text or pending_attachments or attach_view_next:
 			_drafts[project_dir] = {"text": _prompt_edit.text, "pictures": pending_attachments, "view": attach_view_next}
 		_prompt_edit.clear()
@@ -847,6 +849,10 @@ func _new_game(text: String) -> void:
 	_prompt_edit.text = text
 	_games.prompt.clear()
 	_on_send()
+
+func _save_picture() -> void:
+	if _live_view == null or not str(_live_view.last_good_spec().get("model_file", "")).is_empty(): return
+	_games.save_picture(project_dir, _live_view.ensure_crisp_png())
 
 func _forget_live_world(keep_display: bool) -> void:
 	_end_orbit_wait()
@@ -1930,6 +1936,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		return
 	if _live_refresh_ok:
 		last_view.png_bytes = _live_view.ensure_crisp_png()
+		_save_picture()
 		_show_plain_view()
 		_last_pick_camera = {}
 		_show_frame_selection(last_view.meta)
