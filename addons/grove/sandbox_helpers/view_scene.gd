@@ -343,6 +343,32 @@ func _apply_screen_calls(scene_root: Node) -> void:
 	for ci in scene_root.find_children("*", "CanvasItem", true, false):
 		ci.queue_redraw()
 
+# The view draws the game's own menus: its 2D canvas and layers, laid out at the game's size.
+func _share_screen_canvas(scene_root: Node) -> void:
+	_live_vp.world_2d = root.world_2d
+	_live_vp.size_2d_override = root.content_scale_size
+	_live_vp.size_2d_override_stretch = true
+	for layer in scene_root.find_children("*", "CanvasLayer", true, false):
+		if layer.custom_viewport == null:
+			layer.custom_viewport = _live_vp
+
+# Looks through the game's own camera.
+func _match_screen_camera() -> void:
+	if _screen_cam == null or _orbit_cam == null:
+		return
+	_orbit_cam.global_transform = _screen_cam.global_transform
+	_orbit_cam.projection = _screen_cam.projection
+	_orbit_cam.fov = _screen_cam.fov
+	_orbit_cam.size = _screen_cam.size
+	_orbit_cam.near = _screen_cam.near
+	_orbit_cam.far = _screen_cam.far
+	_orbit_cam.keep_aspect = _screen_cam.keep_aspect
+	if _screen_cam.environment != null:
+		_orbit_cam.environment = _screen_cam.environment
+	if _screen_cam.attributes != null:
+		_orbit_cam.attributes = _screen_cam.attributes
+	_orbit_cam.current = true
+
 func _node_gid(node: Node) -> String:
 	for k in ["grove_id", "character_id", "item_id"]:
 		if node.has_meta(k):
@@ -1484,6 +1510,10 @@ func _live_process() -> bool:
 		return false
 	if _screen and not _level_call_done:
 		_level_call_done = true
+		# Lay menus out at the view size when the game sets no size of its own.
+		if root.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED or root.content_scale_size == Vector2i.ZERO:
+			root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+			root.content_scale_size = Vector2i(_live_w, _live_h)
 		_apply_screen_calls(sc)
 		return false
 	if not _level_call.is_empty() and not _level_call_done:
@@ -1524,8 +1554,8 @@ func _live_process() -> bool:
 			if all_ab.found:
 				world_rad = maxf(world_rad, all_ab.box.size.length() * 0.5)
 		_live_scene_radius = fg_rad
-		_live_has_3d = _scene_has_3d_geometry(sc) and not _screen
-		if _live_has_3d:
+		_live_has_3d = _scene_has_3d_geometry(sc)
+		if _live_has_3d or _screen:
 			var msaa := root.msaa_3d
 			_live_vp = SubViewport.new()
 			_live_vp.name = "_GroveLiveVP"
@@ -1535,9 +1565,11 @@ func _live_process() -> bool:
 			_live_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 			root.disable_3d = true
 			root.add_child(_live_vp)
+			if _screen:
+				_share_screen_canvas(sc)
 		else:
 			DisplayServer.window_set_size(Vector2i(_live_w, _live_h))
-		if _live_has_3d and sc.find_children("*", "Light3D", true, false).is_empty():
+		if _live_has_3d and not _screen and sc.find_children("*", "Light3D", true, false).is_empty():
 			_fill_light = DirectionalLight3D.new()
 			_fill_light.name = "_GrovePreviewLight"
 			_fill_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
@@ -1562,8 +1594,7 @@ func _live_process() -> bool:
 			_live_flight_crisp_h = _live_h
 		else:
 			_setup_orbit_camera(sc, _live_items)
-		if _screen_cam != null:
-			_screen_cam.current = true
+		_match_screen_camera()
 		_freeze_game_rules(sc)
 		RenderingServer.render_loop_enabled = false
 		if _live_flight_active:

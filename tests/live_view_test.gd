@@ -15,6 +15,7 @@ const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
 const CleanMap = preload("res://addons/grove/clean_map.gd")
 const LiveView = preload("res://addons/grove/live_view.gd")
+const FreeBoard = preload("res://addons/grove/free_board.gd")
 const Studio = preload("res://addons/grove/studio.gd")
 const LivePick = preload("res://addons/grove/sandbox_helpers/live_pick.gd")
 const Needs = preload("res://tests/sandbox_needs.gd")
@@ -1062,6 +1063,91 @@ func load_level(n):
 	_check(rows.size() == 4, "The ground and three crates are listed (got %s)" % [rows])
 	await _close_board(studio)
 
+func _pick_row(fb, id: String) -> void:
+	var stack: Array = [fb._item_tree.get_root()]
+	while not stack.is_empty():
+		var row: TreeItem = stack.pop_back()
+		if row == null: continue
+		if not (row.get_metadata(0) is Dictionary) and str(row.get_metadata(0)) == id:
+			row.select(0)
+			break
+		stack.append_array(row.get_children())
+	await process_frame
+	await _wait_board_idle(fb)
+	await _wait_crisp_idle(fb)
+
+func _center_color(fb) -> Color:
+	# A headless test cannot read a texture back, so look at the last decoded frame.
+	var img: Image = fb._live_view._last_crisp_image
+	if img == null or img.is_empty(): return Color.BLACK
+	return img.get_pixel(img.get_width() / 2, img.get_height() / 2)
+
+func test_screens(tmp: String) -> void:
+	var proj := tmp.path_join("screens")
+	FreeMake.init_project(proj)
+	var g := str(FreeMake.layout(proj).game)
+	BoxIO.write_regular_text(g, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
+	BoxIO.write_regular_text(g, "main.tscn", """[gd_scene format=3]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[node name="Stage" type="Node3D"]
+script = ExtResource("1")
+""")
+	BoxIO.write_regular_text(g, "main.gd", """extends Node3D
+func _ready():
+	var ground = MeshInstance3D.new()
+	ground.name = "Ground"
+	ground.mesh = BoxMesh.new()
+	ground.mesh.size = Vector3(20, 0.2, 20)
+	add_child(ground)
+	var cam = Camera3D.new()
+	add_child(cam)
+	cam.position = Vector3(0, 6, 10)
+	cam.look_at(Vector3.ZERO)
+	cam.current = true
+	for c in [["Menu", Color.RED, true], ["Pause", Color.BLUE, false]]:
+		var r = ColorRect.new()
+		r.name = c[0]
+		r.color = c[1]
+		r.visible = c[2]
+		add_child(r)
+		r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func open_pause():
+	var pause = get_node("Pause")
+	pause.visible = true
+	get_node("Menu").visible = false
+	print("paused")
+""")
+	BoxIO.write_regular_text(g, "grove.relations.json", JSON.stringify({"items": {"pause_menu": {"name": "Pause Menu", "show": {"calls": ["open_pause"]}}}}))
+	var map := CleanMap.build_pass1(g)
+	_check(map.items.get("func_main_open_pause", {}).get("show", {}) == {"calls": ["open_pause"]}, "A no-argument function of the main script knows how to open itself")
+	_check(map.items.get("pause_menu", {}).get("category", "") == "screen", "A declared item with a show entry is a screen")
+	map.levels = [{"id": "level_main", "name": "Main", "source": "scene", "scene": "res://main.tscn", "places": []}]
+	for row in [["hud", "Race HUD", "screen", {}], ["broken", "Broken", "screen", {"calls": ["nope"]}], ["ground", "Ground", "prop", {}]]:
+		var it: Dictionary = CleanMap._make_item(row[0], row[1], row[2], row[2])
+		if not row[3].is_empty(): it.show = row[3]
+		if row[2] == "prop": it.level_id = "level_main"; it.pos = [0, 0, 0]; it.nodes = ["Ground"]
+		map.items[row[0]] = it
+	var studio = await _open_board(proj)
+	var fb = studio.free_board
+	await _wait_until(fb, func(): return not fb._clean_map.is_busy(), 30000)
+	fb._clean_map.current_map = map
+	fb._selected_level_id = "level_main"
+	fb._populate_tree()
+	await fb._refresh_view()
+	await _wait_crisp_idle(fb)
+	var world := _center_color(fb)
+	_check(world.r < 0.9 or world.g > 0.1, "The world view hides the game's menus (got %s)" % world)
+	await _pick_row(fb, "hud")
+	_check(_center_color(fb).is_equal_approx(Color.RED) and FreeBoard.PLAY_NOTE in fb._view_hint.text and "Race HUD" in fb._view_hint.text, "A screen with no way in shows the opening screen and says Play will show it (%s, %s)" % [_center_color(fb), fb._view_hint.text])
+	await _pick_row(fb, "pause_menu")
+	_check(_center_color(fb).is_equal_approx(Color.BLUE) and not FreeBoard.PLAY_NOTE in fb._view_hint.text, "A declared screen opens through its calls (%s, %s)" % [_center_color(fb), fb._view_hint.text])
+	await _pick_row(fb, "broken")
+	_check(_center_color(fb).is_equal_approx(Color.RED) and "nope" in fb._view_hint.text, "A missing call falls back to the opening screen (%s, %s)" % [_center_color(fb), fb._view_hint.text])
+	await _pick_row(fb, "ground")
+	_check(fb._screen_id.is_empty() and _center_color(fb).is_equal_approx(world), "A world item brings back the world view (%s)" % _center_color(fb))
+	await _close_board(studio)
+
 func _view_pids(pid: int) -> Array:
 	var out := [pid]
 	var found := []
@@ -1223,6 +1309,7 @@ func _run() -> void:
 		await test_other_visuals_and_stalls(tmp)
 		await test_selection_across_worlds(tmp)
 		await test_unnamed_shapes_in_second_level(tmp)
+		await test_screens(tmp)
 		await test_small_tscn_game_and_controls(tmp)
 		await test_input_and_camera_ownership(tmp)
 		await test_interrupted_and_forgotten_worlds(tmp)
