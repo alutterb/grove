@@ -178,10 +178,18 @@ func _visual_count(node: Node) -> int:
 
 func _figure_root(near: Node3D, sc: Node) -> Node3D:
 	var cur := near
-	while cur.position.is_zero_approx():
+	var own := near
+	var rigged := not near.find_children("*", "Skeleton3D", true, false).is_empty()
+	while cur.get_script() == null and not _has_label(cur):
+		var is_inst := not str(cur.scene_file_path).is_empty()
+		if is_inst:
+			own = cur
+		var is_pivot := _moved_ids.has(cur.get_instance_id()) and not is_inst and not rigged
+		if not cur.position.is_zero_approx() and not is_pivot:
+			return cur
 		var p := cur.get_parent()
 		if p == sc or not (p is Node3D) or _visual_count(p) != _visual_count(cur):
-			return near
+			return own
 		cur = p
 	return cur
 
