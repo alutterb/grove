@@ -48,13 +48,14 @@ static func groups(nodes: Array) -> Array:
 			current.box = current.box.merge(p.box)
 			current.parts.append(p)
 			current.last = p.line
-		var standing := []
-		for run in runs:
-			for own in _off_floors(run.parts, repeated):
-				var box: AABB = own[0].box
-				for p in own: box = box.merge(p.box)
-				standing.append({"parts": own, "box": box, "first": own[0].line})
-		runs = standing
+		if not repeated:
+			var standing := []
+			for run in runs:
+				for own in _off_floors(run.parts):
+					var box: AABB = own[0].box
+					for p in own: box = box.merge(p.box)
+					standing.append({"parts": own, "box": box, "first": own[0].line})
+			runs = standing
 		# Use a builder name only when it describes one construction pattern.
 		var single := runs.all(func(run): return run.first == entry)
 		var variations := {}
@@ -92,11 +93,10 @@ static func _footprint(box: AABB) -> float:
 static func _rests(p: Dictionary, base: Dictionary) -> bool:
 	return p.box.grow(0.001).intersects(base.box) and p.box.position.y >= base.box.get_center().y - 0.001 and p.box.end.y > base.box.end.y
 
-static func _off_floors(parts: Array, repeated: bool) -> Array:
+static func _off_floors(parts: Array) -> Array:
 	for base in parts:
 		var area := _footprint(base.box)
 		if area <= 0.0 or not parts.any(func(p): return _rests(p, base) and area >= FLOOR_RATIO * _footprint(p.box)): continue
-		if repeated and parts.any(func(p): return _rests(base, p)): continue
 		var left := parts.filter(func(p): return not is_same(p, base))
 		var kept := [base]
 		var out := []
@@ -115,7 +115,7 @@ static func _off_floors(parts: Array, repeated: bool) -> Array:
 		var split := []
 		for group in out:
 			group.sort_custom(func(a, b): return a.order < b.order)
-			split.append_array(_off_floors(group, repeated))
+			split.append_array(_off_floors(group))
 		return split
 	return [parts]
 

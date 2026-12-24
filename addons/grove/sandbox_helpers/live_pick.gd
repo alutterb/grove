@@ -10,7 +10,7 @@ const MAX_POINTS := 40000
 var _pieces := []
 var _items := {}
 var _parents := {}
-var _kinds := {}
+var _rows := {}
 var _categories := {}
 var _meshes := {}
 var _images := {}
@@ -43,15 +43,15 @@ func _init(scene: Node, targets: Array, items: Array) -> void:
 				_copies[path][int(index)] = id
 		if target.has("parent_id"):
 			_parents[id] = str(target.parent_id)
-		if target.has("kind_id"):
-			_kinds[id] = str(target.kind_id)
+		_rows[id] = ([target.kind_id] if target.has("kind_id") else []) + target.get("holder_ids", [])
 	_collect(scene, scene, ".", ".", "", "", "", [])
 	for piece in _pieces:
 		var ids := _chain(piece.id)
 		for id in piece.line:
 			if id not in ids: ids.append(id)
 		for id in ids.duplicate():
-			if _kinds.has(id) and _kinds[id] not in ids: ids.append(_kinds[id])
+			for row in _rows.get(id, []):
+				if row not in ids: ids.append(row)
 		for id in ids:
 			if not _items.has(id): _items[id] = {"pieces": [], "decals": []}
 			_items[id]["decals" if piece.decal else "pieces"].append(piece)

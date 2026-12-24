@@ -460,6 +460,16 @@ func _ready():
 		add_child(bin)
 		_piece(bin, "Can", Vector3(0, 0.4, 0), Vector3(0.6, 0.8, 0.6))
 		_piece(bin, "Lid", Vector3(0, 0.9, 0), Vector3(0.8, 0.2, 0.8))
+	var fire := Node3D.new()
+	fire.name = "Campfire"
+	add_child(fire)
+	for x in [-1, 1]: _piece(fire, "", Vector3(x, 0.1, 5), Vector3(0.5, 0.2, 0.5))
+	_piece(fire, "", Vector3(3, 0.3, 5), Vector3(0.6, 0.6, 0.6))
+	var grate := Node3D.new()
+	grate.name = "Grate"
+	fire.add_child(grate)
+	_piece(grate, "", Vector3(5, 0.2, 5), Vector3(0.7, 0.4, 0.7))
+	_piece(grate, "", Vector3(6.5, 0.4, 5), Vector3(0.3, 0.8, 0.3))
 func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
 	var piece := MeshInstance3D.new()
 	if title: piece.name = title
@@ -475,17 +485,25 @@ func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
 	var items: Dictionary = board._clean_map_data().items
 	var shown: Dictionary = await board.select_level_by_id(str(board._clean_map_data().levels[0].id))
 	_check(shown.ok, "The harbor renders (%s)" % str(board.last_view.get("error", "")))
-	var kinds: Array = items.values().filter(func(it): return it.kind == "object_kind")
-	_check(kinds.size() == 2, "Crates and bins are two kinds (got %d)" % kinds.size())
-	for kind in kinds:
+	var rows: Array = items.values().filter(func(it): return it.has("members"))
+	var names: Array = rows.filter(func(it): return it.kind == "holder").map(func(it): return it.name)
+	names.sort()
+	_check(rows.size() == 5 and names == ["Campfire", "Grate"], "Three kinds and two holders are listed (got %d rows, holders %s)" % [rows.size(), names])
+	for kind in rows:
 		var all := Rect2()
-		for id in kind.members:
+		var leaves: Array = kind.members.duplicate()
+		while leaves.any(func(id): return items[id].has("members")):
+			var inner := []
+			for id in leaves: inner.append_array(items[id].get("members", [id]))
+			leaves = inner
+		_check(kind.name != "Campfire" or leaves.size() == 5, "The campfire holds its logs, its pot and its grate (got %d)" % leaves.size())
+		for id in leaves:
 			var box := await _outline(board, id)
 			var one := Rect2(box[0], box[1], box[2], box[3]) if box.size() == 4 else Rect2()
 			all = one if all.size == Vector2.ZERO else all.merge(one)
 		board.selected_item = kind.id
 		var shown_box := await _outline(board, kind.id)
-		_check(shown_box == [int(all.position.x), int(all.position.y), int(all.size.x), int(all.size.y)] and board._watch_overlay.highlight_rect == shown_box, "A selected kind outlines all its members (got %s, wanted %s)" % [shown_box, all])
+		_check(shown_box == [int(all.position.x), int(all.position.y), int(all.size.x), int(all.size.y)] and board._watch_overlay.highlight_rect == shown_box, "Selecting %s outlines all its members (got %s, wanted %s)" % [kind.name, shown_box, all])
 	board.selected_item = ""
 	var clicked := {}
 	var crates := 0
@@ -507,7 +525,7 @@ func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
 		_check(board.selected_item == item.parent_id and board._watch_overlay.highlight_rect == owner_box, "A click on %s selects and outlines its owner (got %s)" % [item.name, board.selected_item])
 		await _click(board, point)
 		_check(board.selected_item == item.id, "A second click on %s selects the part (got %s)" % [item.name, board.selected_item])
-	_check(crates == 3 and bins == 4 and clicked == {"Legs": "Captain", "Spine 2": "Captain", "Head": "Captain", "Counter": "Fish Stall", "Canopy": "Fish Stall"}, "Every part was clicked (got %d crates, %d bin parts, %s)" % [crates, bins, clicked])
+	_check(crates == 5 and bins == 4 and clicked == {"Legs": "Captain", "Spine 2": "Captain", "Head": "Captain", "Counter": "Fish Stall", "Canopy": "Fish Stall"}, "Every part was clicked (got %d crates, %d bin parts, %s)" % [crates, bins, clicked])
 	board.close_board(); studio.queue_free()
 	await process_frame
 
@@ -628,15 +646,27 @@ func hut(at: Vector3):
 	_box(at + Vector3(2.9, 1.5, 0), Vector3(0.2, 3, 6))
 	_box(at + Vector3(0, 3.1, 0), Vector3(6.4, 0.2, 6.4))
 	_box(at + Vector3(0, 0.25, 0), Vector3(0.5, 0.5, 0.5))
-""" + box, [1, 1, 4, 4]],
+""" + box, [5, 5], ["Hut", "Hut"]],
+		"lamps": ["""extends Node3D
+func _ready():
+	for x in 3: street_lamp(Vector3(x * 4, 0, 0))
+func street_lamp(at: Vector3):
+	_box(at + Vector3(0, 0.05, 0), Vector3(0.6, 0.1, 0.6))
+	_box(at + Vector3(0, 1.6, 0), Vector3(0.1, 3, 0.1))
+	_box(at + Vector3(0, 3.2, 0), Vector3(0.25, 0.2, 0.25))
+""" + box, [3, 3, 3], ["Street Lamp", "Street Lamp", "Street Lamp"]],
 	}
 	for key in games:
 		var project := tmp.path_join("floor_" + key)
 		_new_game(project, games[key][0])
 		var map: Dictionary = (await CleanMap.build_clean_map(host, project)).map
-		var sizes: Array = map.items.values().filter(func(it): return it.category == "prop" and not it.has("members")).map(func(it): return it.nodes.size())
+		var things: Array = map.items.values().filter(func(it): return it.category == "prop" and not it.has("members"))
+		var sizes: Array = things.map(func(it): return it.nodes.size())
 		sizes.sort()
 		_check(sizes == games[key][1], "%s: things on a floor are items and built things stay whole (got %s)" % [key, sizes])
+		if games[key].size() > 2:
+			var names: Array = things.map(func(it): return it.name)
+			_check(names == games[key][2], "%s: what a builder made keeps its name (got %s)" % [key, names])
 
 func test_a_copy_of_a_merged_piece_can_be_named(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("signs")

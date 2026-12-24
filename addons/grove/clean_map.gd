@@ -1356,6 +1356,10 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 			var owned: Array = it.parts.filter(func(p): return p.has("id")).map(func(p): return p.path)
 			rec.nodes = rec.nodes.filter(func(path): return path not in owned)
 		if it.has("kind_id"): rec.kind_id = it.kind_id
+		var holder := str(items.get(it.get("kind_id", ""), it).get("holder_id", ""))
+		while items.has(holder):
+			rec.get_or_add("holder_ids", []).append(holder)
+			holder = str(items[holder].get("holder_id", ""))
 		if spot.get("pos") is Array: rec.pos = spot.pos
 		if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max
 		if rec.has("pos") or not rec.copies.is_empty() or (not rec.nodes.is_empty() and rec.category in ["prop", "character"]): out.append(rec)
