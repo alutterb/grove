@@ -59,6 +59,9 @@ const ContinuityBoard=preload("res://addons/grove/continuity_board.gd")
 var continuity_board
 const FreeBoard=preload("res://addons/grove/free_board.gd")
 var free_board
+var games_btn:Button
+## Set by the editor plugin; the application opens on games when it is the main scene.
+var opens_on_games:=false
 const ComponentBoard=preload("res://addons/grove/component_board.gd")
 var component_board
 const TravelBoard=preload("res://addons/grove/travel_board.gd")
@@ -262,11 +265,11 @@ func _ready():
 	var page = _box(outer,true,true,true,2)
 	upper = _box(_card(page,PANEL,8),false,true,false,6)
 	_label(upper,"  GROVE  ",MINT,16)
+	games_btn = _button(upper,"← Games",_file_command.bind(63),true,"Back to your games")
 	file_menu = _add(upper,MenuButton.new())
 	file_menu.text = "Project ▾"
 	_style_button(file_menu)
 	var m = file_menu.get_popup()
-	m.add_item("Games...",63)
 	m.add_item("New empty scene",0)
 	m.add_item("Open sample (Last Relay)",1)
 	m.add_item("Import JSON...",2)
@@ -309,7 +312,7 @@ func _ready():
 	if Engine.is_editor_hint():
 		add_panels_button(upper)
 		godot_btn = _button(upper,"Open in Godot",func(): godot_view_pressed.emit(),false,"Move this zone's objects with Godot's 3D tools")
-	blocked = [file_menu,play_btn]
+	blocked = [games_btn,file_menu,play_btn]
 	var split = _add(page,HSplitContainer.new(),true,true)
 	var work = _box(split,false,true,true,2)
 	outline = _card(work,PANEL,10,false,true)
@@ -417,6 +420,7 @@ func _ready():
 	model.internet_access = FreeBoard.Sandbox.load_internet_enabled(model.internet_prefs_path)
 	welcome.install(self)
 	_ai_changed()
+	_open_first_page.call_deferred()
 	var meta=PageLens.probe(db.path)
 	var pref=FocusDesk.preferences(db.path)
 	if meta.get("partitioned",false) and pref.get("mode","focused" if meta.total>=FocusDesk.BIG else "full")=="focused":
@@ -765,7 +769,7 @@ func _controls():
 	var lock = _exclusive_busy or review
 	var job_lock = lock or has_jobs
 	stage.editing_enabled = not lock and not focused and not db.failure and not db.world.is_empty()
-	for b in blocked: b.disabled = job_lock if (b == file_menu or b == ai_button) else lock
+	for b in blocked: b.disabled = job_lock if (b == file_menu or b == games_btn or b == ai_button) else lock
 	if godot_btn: godot_btn.disabled = focused != null or db.failure != ""
 	history_buttons[0].disabled = lock or db.history.is_empty()
 	history_buttons[1].disabled = lock or db.future.is_empty()
@@ -2577,6 +2581,11 @@ func _performance(ref:Dictionary):
 	add_child(performance)
 	performance.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	performance.open(self,_world(),rows,start)
+
+# On Linux, Grove opens on the games page; the built-in world stays underneath it.
+func _open_first_page():
+	if DisplayServer.get_name()=="headless" or OS.get_name()!="Linux": return
+	if opens_on_games or (not Engine.is_editor_hint() and get_tree().current_scene==self): _free_make()
 
 func _free_make(dir_path:String=""):
 	if busy or free_board: return

@@ -101,12 +101,18 @@ def build(args, host):
             else:
                 script = (HERE / "launch.sh").read_text().replace("@EDITOR@", editor)
             write(z, launch, script.encode(), True)
+            if platform == "Linux":
+                first = """Describe a game under "Make a game". For the sample, open
+   Project > Built-in world and tools, then
+   Project > Help > Welcome guide."""
+            else:
+                first = """Choose Preview scene in the Studio guide. Apply & save to keep the
+   design, or choose Open empty sky before previewing to start fresh."""
             guide = f"""{TITLE}   /   {host}
 
 1. Extract this complete folder to a local drive.
 2. Open "{launch}". Keep the Files folder beside it.
-3. Choose Preview scene in the Studio guide. Apply & save to keep the
-   design, or choose Open empty sky before previewing to start fresh.
+3. {first}
    In English, try this request and choose Preview, then Apply.
 
    Add a gold lantern named Beacon at (0, 0).
