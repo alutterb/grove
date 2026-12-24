@@ -188,7 +188,7 @@ func has_last_good_snapshot() -> bool:
 func same_world(spec: Dictionary) -> bool:
 	if not is_running() or _loading or _current_spec.is_empty():
 		return false
-	for k in ["source_key", "game_dir", "scene", "level_call", "model_file", "hide_ui", "rendering_method"]:
+	for k in ["source_key", "game_dir", "scene", "level_call", "model_file", "hide_ui", "rendering_method", "screen", "screen_calls"]:
 		if str(_current_spec.get(k, "")) != str(spec.get(k, "")):
 			return false
 	return true
@@ -226,6 +226,10 @@ func _build_launch_uargs(spec: Dictionary, home_dir: String) -> PackedStringArra
 		uargs.append_array(["--level-call", str(spec.level_call)])
 	if bool(spec.get("hide_ui", false)):
 		uargs.append("--hide-ui")
+	if bool(spec.get("screen", false)):
+		uargs.append("--screen")
+		for call in spec.get("screen_calls", []):
+			uargs.append_array(["--screen-call", str(call)])
 	if spec.get("pick_targets") is Array and not spec.pick_targets.is_empty():
 		var wr := BoxIO.write_host_file_safe(home_dir.path_join("pick_targets.json"), JSON.stringify(spec.pick_targets).to_utf8_buffer())
 		if wr.ok:

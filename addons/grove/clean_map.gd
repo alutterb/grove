@@ -19,7 +19,7 @@ const FreeWatch = preload("res://addons/grove/free_watch.gd")
 const SCHEMA_VERSION := 1
 const MAX_MAP_BYTES := 256 * 1024 * 1024
 # Raise this when listing or grouping changes.
-const LIST_RULES := 2
+const LIST_RULES := 3
 const MAP_NICE := 19
 const PROBE_TIMEOUT_MS := 45000
 const RECONCILE_DIST := 2.6
@@ -386,6 +386,7 @@ static func _absorb(keep: Dictionary, drop: Dictionary) -> void:
 	for fp in drop.get("files", []): _add_unique(keep.files, str(fp))
 	for mk in drop.get("match_keys", []) + drop.get("absorbs", []):
 		if _match_pass(str(mk)) < 3: _add_unique(keep.absorbs, str(mk))
+	if drop.has("show") and (not keep.has("show") or str(drop.get("group", "")) == "grove.relations.json"): keep.show = drop.show
 	_merge_aabb(keep, drop.get("aabb_min"), drop.get("aabb_max"))
 
 static func shown_in(item: Dictionary, level_id: String) -> bool:
@@ -772,13 +773,15 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 		it.id = cid; items[cid] = it
 
 	var sc_keys := scenes.keys(); sc_keys.sort()
+	var main_nodes: Array = scenes.get(str(proj.main_scene).trim_prefix("res://"), {}).get("nodes", [])
+	var main_script := str(main_nodes[0].get("script", "")).trim_prefix("res://") if not main_nodes.is_empty() else ""
 	for srel in sc_keys:
 		var nodes: Array = scenes[srel].get("nodes", [])
 		if not nodes.is_empty() and str(nodes[0].get("type", "")) in UI_TYPES:
 			var disp := str(nodes[0].get("display_name", "")).strip_edges()
 			if disp.is_empty(): disp = humanize_name(str(srel).get_file().get_basename())
 			var it := _make_item("screen_" + Index.slugify(str(srel).get_file().get_basename()), disp, "screen", "ui_scene")
-			it.scene = "res://" + str(srel); _add_unique(it.files, str(srel))
+			it.scene = "res://" + str(srel); it.show = {"scene": it.scene}; _add_unique(it.files, str(srel))
 			if not str(nodes[0].get("script", "")).is_empty(): _add_unique(it.files, str(nodes[0].script).trim_prefix("res://"))
 			it.nodes = [str(nodes[0].get("name", ""))]; it.match_keys = ["screen|scene|" + str(srel)]; add_item.call(it)
 
@@ -797,6 +800,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			if is_made_up_name(disp) or disp.length() <= 2: disp = "%s: %s" % [humanize_name(fstem), disp]
 			var it := _make_item("func_%s_%s" % [Index.slugify(fstem), Index.slugify(fname)], disp, "rule", "function")
 			it.group = str(srel).get_file(); _add_span(it, str(srel), int(fn.start_line), int(fn.end_line))
+			if srel == main_script and fn.get("params", []).is_empty(): it.show = {"calls": [fname]}
 			it.match_keys = ["func|%s|%s" % [str(srel), fname]]; add_item.call(it)
 		if kept == 0:
 			var it := _make_item("script_" + Index.slugify(fstem), humanize_name(fstem) + " Script", "rule", "script")
@@ -959,9 +963,11 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 		var d: Dictionary = declared_rel[raw_id]
 		if items.has(did):
 			if d.get("relations") is Dictionary: items[did].relations = d.relations.duplicate(true)
+			if d.get("show") is Dictionary: items[did].show = d.show.duplicate(true)
 			continue
 		if d.has("copies") or d.has("surfaces"): continue
-		var it := _make_item(did, str(d.get("name", humanize_name(did))), "rule", str(d.get("kind", "declared")))
+		var it := _make_item(did, str(d.get("name", humanize_name(did))), "screen" if d.get("show") is Dictionary else "rule", str(d.get("kind", "declared")))
+		if d.get("show") is Dictionary: it.show = d.show.duplicate(true)
 		it.group = "grove.relations.json"; it.scene = str(d.get("scene", ""))
 		if d.get("files") is Array:
 			for fp in d.files: _add_unique(it.files, str(fp).trim_prefix("res://"))
@@ -1287,7 +1293,7 @@ static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Di
 		var c: Dictionary = prev_items[pid].duplicate(true)
 		if items.has(pid): continue
 		if not _still_there(c, truth, probe_ok): continue
-		c.status = "present"; c.erase("gone_at"); c.place_id = ""
+		c.status = "present"; c.erase("gone_at"); c.erase("show"); c.place_id = ""
 		if str(c.level_id) not in level_ids: c.level_id = ""
 		items[pid] = c; now[pid] = pid
 		if not str(c.level_id).is_empty(): _apply_verified_place(map_data, c, str(c.get("model_place", "")))
