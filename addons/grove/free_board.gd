@@ -1156,20 +1156,40 @@ func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 	var row := _item_tree.create_item(parent)
 	var lbl := str(it.get("name", id))
 	var parts: Array = it.get("parts", []) if it.get("parts") is Array else []
-	if parts.size() > 1:
-		lbl += " ×%d" % parts.size()
+	var members: Array = it.get("members", [])
+	var items: Dictionary = _clean_map_data().items
+	var selected: Dictionary = items.get(selected_item, {})
+	if it.get("unclear", false) and str(lbl).begins_with("Unnamed kind "):
+		var sample: Dictionary = items.get(members[0], it) if not members.is_empty() else it
+		var shapes := PackedStringArray()
+		for piece in sample.get("parts", []):
+			var shape := str(piece.name).trim_suffix("Mesh")
+			if shape not in shapes: shapes.append(shape)
+		if not shapes.is_empty(): lbl += " · " + ", ".join(shapes)
+	if not members.is_empty():
+		lbl += " ×%d" % members.size()
+	elif it.has("kind_id") and it.get("pos") is Array:
+		lbl += "  (%.2f, %.2f, %.2f)" % it.pos
 	row.set_text(0, lbl)
 	row.set_metadata(0, id)
-	if not parts.is_empty():
+	if not members.is_empty():
+		row.collapsed = selected_item not in members and selected.get("parent_id", "") not in members
+		for mid in members:
+			if items.has(mid) and items[mid].get("status") == "present":
+				_add_map_item_row(row, items[mid])
+	elif not parts.is_empty() and (not it.has("copies") or parts[0].has("id")):
+		row.collapsed = selected.get("parent_id", "") != id
 		for pt in parts:
 			if not (pt is Dictionary): continue
+			if pt.has("id") and items.has(pt.id):
+				_add_map_item_row(row, items[pt.id])
+				continue
 			var prow := _item_tree.create_item(row)
 			var pnm := str(pt.get("name", ""))
 			var ptp := str(pt.get("type", ""))
 			prow.set_text(0, "%s (%s)" % [pnm, ptp] if not ptp.is_empty() else pnm)
 			prow.set_custom_color(0, host.SOFT)
 			prow.set_metadata(0, id)
-		row.collapsed = true
 	if id == selected_item:
 		row.select(0)
 	return row
@@ -1218,12 +1238,12 @@ func _populate_tree() -> void:
 					var p_items := []
 					for iid in cmap_items:
 						var it: Dictionary = cmap_items[iid]
-						if str(it.get("level_id", "")) == lid and str(it.get("place_id", "")) == pid and str(it.get("category", "")) in ["prop", "character"]:
+						if not it.has("kind_id") and str(it.get("level_id", "")) == lid and str(it.get("place_id", "")) == pid and str(it.get("category", "")) in ["prop", "character"]:
 							p_items.append(it)
 							placed_here[str(iid)] = true
 					if p_items.is_empty(): continue
 					p_items.sort_custom(func(a, b):
-						return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower()
+						return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0
 					)
 					var pl_row := _item_tree.create_item(lv_row)
 					pl_row.set_text(0, "%s (%d)" % [str(pl.get("name", pid)), p_items.size()])
@@ -1236,9 +1256,9 @@ func _populate_tree() -> void:
 				for iid in cmap_items:
 					if placed_here.has(str(iid)): continue
 					var it: Dictionary = cmap_items[iid]
-					if CleanMap.shown_in(it, lid) and str(it.get("category", "")) in ["prop", "character"]:
+					if not it.has("kind_id") and CleanMap.shown_in(it, lid) and str(it.get("category", "")) in ["prop", "character"]:
 						loose_lv.append(it)
-				loose_lv.sort_custom(func(a, b): return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower())
+				loose_lv.sort_custom(func(a, b): return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0)
 				for it in loose_lv:
 					_add_map_item_row(lv_row, it)
 				if not lv_probed and placed_here.is_empty() and loose_lv.is_empty():
@@ -1252,11 +1272,11 @@ func _populate_tree() -> void:
 			var cat_items := []
 			for iid in cmap_items:
 				var it: Dictionary = cmap_items[iid]
-				if str(it.get("category", "")) == cat:
+				if not it.has("kind_id") and str(it.get("category", "")) == cat:
 					cat_items.append(it)
 			if cat_items.is_empty(): continue
 			cat_items.sort_custom(func(a, b):
-				return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower()
+				return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0
 			)
 			var sec := _item_tree.create_item(root_it)
 			sec.set_text(0, "%s (%d)" % [str(CleanMap.CATEGORY_LABELS.get(cat, cat.capitalize())), cat_items.size()])
@@ -1550,6 +1570,8 @@ func _render_details() -> void:
 		var nodes: Array = sel_ctx.get("nodes", []) if sel_ctx.get("nodes") is Array else []
 		if not nodes.is_empty():
 			lines.append("Nodes (%d): %s\n" % [nodes.size(), ", ".join(nodes.slice(0, 8))])
+		if sel_ctx.get("pos") is Array: lines.append("Position: %s\n" % str(sel_ctx.pos))
+		if not sel_ctx.get("members", []).is_empty(): lines.append("Items: %d\n" % sel_ctx.members.size())
 		var parts: Array = cm_it.get("parts", []) if cm_it.get("parts") is Array else []
 		if not parts.is_empty():
 			var pnames := PackedStringArray()

@@ -6,9 +6,7 @@ extends SceneTree
 
 const SKIP_3D_TYPES := ["Camera3D", "DirectionalLight3D", "OmniLight3D", "SpotLight3D", "WorldEnvironment", "CollisionShape3D", "AnimationPlayer", "AudioStreamPlayer", "AudioStreamPlayer3D", "Timer"]
 const GENERIC_NAMES := ["Node", "Node2D", "Node3D", "MeshInstance3D", "StaticBody3D", "CharacterBody3D", "RigidBody3D", "Area3D", "CanvasLayer", "Control", "ColorRect", "Label", "Panel", "PanelContainer"]
-const MAX_RICH_NODES := 600
 const MAX_FREED_MESHES := 24000
-const MAX_MM_CLUSTERS := 120
 
 var _started := false
 var _frames := 0
@@ -19,6 +17,7 @@ var _creator_by_id := {}
 var _mesh_added := {}
 var _freed_meshes := {}
 var _freed_total := 0
+var _creation_order := 0
 var _xf_snap := {}
 var _moved_ids := {}
 var _skel_owners := {}
@@ -27,6 +26,8 @@ var _scene_override := ""
 var _out_path := ""
 var _rich_mode := false
 var _needs_renderer := false
+var _portraits := false
+var _mesh_info := {}
 var _no_render_loop := false
 var _quitting := false
 var _level_calls_path := ""
@@ -41,6 +42,7 @@ var _id_re := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$")
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
+	_portraits = "--portraits" in args
 	var i := 0
 	while i < args.size():
 		if args[i] == "--frames" and i + 1 < args.size():
@@ -115,7 +117,8 @@ func _on_node_added(node: Node) -> void:
 	if not _started or node == root or node == current_scene:
 		return
 	if _rich_mode and node is MeshInstance3D and node.get_parent() != null and _freed_total < MAX_FREED_MESHES:
-		_mesh_added[node.get_instance_id()] = {"pid": node.get_parent().get_instance_id(), "stack": _clean_stack()}
+		_creation_order += 1
+		_mesh_added[node.get_instance_id()] = {"order": _creation_order, "pid": node.get_parent().get_instance_id(), "stack": _clean_stack()}
 	if _seen_nodes.has(node):
 		return
 	var nm := str(node.name)
@@ -170,7 +173,7 @@ func _on_node_removed(node: Node) -> void:
 	var pid: int = rec.pid
 	if not _freed_meshes.has(pid):
 		_freed_meshes[pid] = []
-	_freed_meshes[pid].append({"mesh": node.mesh, "xf": node.transform, "stack": rec.stack})
+	_freed_meshes[pid].append({"mesh": node.mesh, "material": node.material_override, "xf": node.transform, "stack": rec.stack, "order": rec.order})
 	_freed_total += 1
 
 func _visual_count(node: Node) -> int:
@@ -240,6 +243,7 @@ func _node_bounds(node: Node3D) -> Dictionary:
 	var stack := [node]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
+		if cur is Node3D and not cur.is_visible_in_tree(): continue
 		if cur is MeshInstance3D and cur.mesh != null:
 			var b: AABB = cur.global_transform * cur.get_aabb()
 			box = b if not found else box.merge(b)
@@ -249,6 +253,10 @@ func _node_bounds(node: Node3D) -> Dictionary:
 			if mb.size.length_squared() > 0.0001:
 				box = mb if not found else box.merge(mb)
 				found = true
+		elif cur is Label3D:
+			var lb: AABB = cur.global_transform * cur.get_aabb()
+			box = box.merge(lb) if found else lb
+			found = true
 		elif cur is CSGShape3D:
 			var cb: AABB = cur.global_transform * cur.get_aabb()
 			if cb.size.length_squared() > 0.0001:
@@ -261,15 +269,21 @@ func _node_bounds(node: Node3D) -> Dictionary:
 func _v3(v: Vector3) -> Array:
 	return [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
 
-func _summarize_parts(node: Node) -> Array:
+func _summarize_parts(node: Node, path: String) -> Array:
 	var parts := []
 	for ch in node.get_children():
 		var nm := str(ch.name)
 		if nm.begins_with("@") or nm.begins_with("_Grove"):
 			continue
-		parts.append({"name": nm, "type": ch.get_class()})
-		if parts.size() >= 16:
-			break
+		var part := {"name": nm, "type": ch.get_class()}
+		if ch is Node3D and ch.is_visible_in_tree() and _node_gid(ch).is_empty():
+			var bounds := _node_bounds(ch)
+			if bounds.found:
+				part.path = path.path_join(nm)
+				part.pos = _v3(ch.global_position)
+				part.aabb_min = _v3(bounds.box.position)
+				part.aabb_max = _v3(bounds.box.end)
+		parts.append(part)
 	return parts
 
 func _has_label(node: Node) -> bool:
@@ -319,8 +333,17 @@ func _find_level_node(sc: Node, spec: Dictionary) -> Node:
 		i += 1
 	return null
 
+# Generated @Class@number names change between processes. Match the live
+# picker's zero-based ordinal among all direct siblings of the same class.
+func _child_key(path: String, ch: Node, counts: Dictionary) -> String:
+	var cls := ch.get_class()
+	var ordinal := int(counts.get(cls, 0))
+	counts[cls] = ordinal + 1
+	var segment := "@%s#%d" % [cls, ordinal] if str(ch.name).begins_with("@") else str(ch.name)
+	return segment if path.is_empty() else path.path_join(segment)
+
 func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out: Array) -> void:
-	if out.size() >= MAX_RICH_NODES or node == null:
+	if node == null:
 		return
 	var nm := str(node.name)
 	if nm.begins_with("_Grove"):
@@ -330,15 +353,19 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 	var iid := node.get_instance_id()
 	var has_skel := _skel_owners.has(iid)
 	var has_limbs := _limb_owners.has(iid)
+	var counts := {}
 	if nm.begins_with("@") and not (has_skel or has_limbs or scr != null or not sc_path.is_empty() or node is Label3D or node is MeshInstance3D or node is MultiMeshInstance3D or node is CSGShape3D or node is CharacterBody3D or node is RigidBody3D or node is StaticBody3D):
 		for ch in node.get_children():
-			var cnm := str(ch.name)
-			var cpath := cnm if rel_path.is_empty() else (rel_path + "/" + cnm)
+			var cpath := _child_key(rel_path, ch, counts)
 			_collect_rich_nodes(ch, cpath, rel_path, out)
 		return
 	var is_inst := not rel_path.is_empty() and not sc_path.is_empty()
 	var is_body := node is CharacterBody3D or node is CharacterBody2D or node is RigidBody3D or node is StaticBody3D or node is Area3D
-	var is_prop_grp := (not rel_path.is_empty()) and _is_mesh_only_prop(node)
+	var is_prop_grp := not rel_path.is_empty() and _is_mesh_only_prop(node)
+	if is_prop_grp and not _has_identity(node) and node.get_child_count() > 1:
+		# A container of loose primitives needs the same grouping as a batch.
+		if node.get_children().all(func(ch): return ch is MeshInstance3D and str(ch.name).begins_with("@")):
+			is_prop_grp = false
 	# The level's own node is not an item, so its children must be listed separately.
 	var is_level_node := node == _level_node
 	var collapse_children := (not rel_path.is_empty()) and not is_level_node and (has_skel or has_limbs or is_inst or is_body or is_prop_grp)
@@ -360,13 +387,15 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 	}
 	if node is Node3D:
 		rec.pos = _v3(node.global_position)
-		rec.visible = node.visible
+		rec.visible = node.is_visible_in_tree()
 		if collapse_children or node is MeshInstance3D or node is MultiMeshInstance3D or node is CSGShape3D or node is Label3D:
 			var nb := _node_bounds(node)
 			if node is MultiMeshInstance3D:
-				rec.clusters = _mm_clusters(node, nb)
-				if not rec.clusters.is_empty():
+				rec.pieces = _copies(node, nb)
+				if not rec.pieces.is_empty():
 					rec.pos = _v3(nb.box.get_center())
+			elif node is MeshInstance3D and node.mesh != null:
+				rec.pieces = [_piece(node.mesh, node.material_override, node.global_transform, _mesh_added.get(iid, {}), -1)]
 			if nb.found:
 				rec.aabb_min = _v3(nb.box.position)
 				rec.aabb_max = _v3(nb.box.end)
@@ -385,11 +414,10 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 		rec.multimesh_count = int(node.multimesh.instance_count)
 		rec.mesh_size = _v3(node.multimesh.mesh.get_aabb().size) if node.multimesh.mesh != null else []
 	if collapse_children:
-		rec.parts = _summarize_parts(node)
+		rec.parts = _summarize_parts(node, rel_path)
 	out.append(rec)
 	for ch in node.get_children():
-		var cnm := str(ch.name)
-		var cpath := cnm if rel_path.is_empty() else (rel_path + "/" + cnm)
+		var cpath := _child_key(rel_path, ch, counts)
 		if collapse_children:
 			if not _node_gid(ch).is_empty():
 				_collect_rich_nodes(ch, cpath, rel_path, out)
@@ -409,106 +437,77 @@ func _caller_frame(stack: Array) -> Dictionary:
 			return fr
 	return stack[0]
 
-func _aabb_touch(a: AABB, b: AABB, pad: float) -> bool:
-	return (a.position.x - pad <= b.end.x and a.end.x + pad >= b.position.x and
-		a.position.y - pad <= b.end.y and a.end.y + pad >= b.position.y and
-		a.position.z - pad <= b.end.z and a.end.z + pad >= b.position.z)
+# Cache shared geometry once. Only the naming pass needs the projected
+# outline. Bound its vertex sample independently of the source mesh size.
+func _geometry(mesh: Mesh) -> Dictionary:
+	if _mesh_info.has(mesh): return _mesh_info[mesh]
+	var points := PackedVector3Array()
+	var key := [mesh.get_class(), mesh.resource_path]
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		if arrays.is_empty() or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array: continue
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		key.append(hash(vertices))
+		if _portraits:
+			for j in range(0, vertices.size(), maxi(1, ceili(vertices.size() / 128.0))):
+				points.append(vertices[j])
+	_mesh_info[mesh] = {"id": hash(key), "points": points}
+	return _mesh_info[mesh]
 
-func _cluster_aabbs(boxes: Array, pad: float) -> Array:
-	if boxes.is_empty():
-		return []
-	var cell := 1.5
-	var grid := {}
-	for i in boxes.size():
-		var b: AABB = boxes[i].aabb
-		var x0 := floori((b.position.x - pad) / cell); var x1 := floori((b.end.x + pad) / cell)
-		var y0 := floori((b.position.y - pad) / cell); var y1 := floori((b.end.y + pad) / cell)
-		var z0 := floori((b.position.z - pad) / cell); var z1 := floori((b.end.z + pad) / cell)
-		if (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 256:
-			continue
-		for gx in range(x0, x1 + 1):
-			for gy in range(y0, y1 + 1):
-				for gz in range(z0, z1 + 1):
-					var gk := Vector3i(gx, gy, gz)
-					if not grid.has(gk): grid[gk] = []
-					grid[gk].append(i)
-	var par := PackedInt32Array(); par.resize(boxes.size())
-	for i in boxes.size(): par[i] = i
-	for gk in grid:
-		var bucket: Array = grid[gk]
-		if bucket.size() < 2: continue
-		for a_i in bucket.size():
-			var ia: int = bucket[a_i]; var ba: AABB = boxes[ia].aabb
-			for b_i in range(a_i + 1, bucket.size()):
-				var ib: int = bucket[b_i]
-				var ra := ia
-				while par[ra] != ra: par[ra] = par[par[ra]]; ra = par[ra]
-				var rb := ib
-				while par[rb] != rb: par[rb] = par[par[rb]]; rb = par[rb]
-				if ra != rb and _aabb_touch(ba, boxes[ib].aabb, pad):
-					par[ra] = rb
-	var comps := {}
-	for i in boxes.size():
-		var r := i
-		while par[r] != r: par[r] = par[par[r]]; r = par[r]
-		if not comps.has(r): comps[r] = []
-		comps[r].append(i)
-	var out := []
-	for r in comps:
-		var idxs: Array = comps[r]
-		var box: AABB = boxes[idxs[0]].aabb
-		var piece := 0.0
-		for ii in idxs:
-			var b: AABB = boxes[ii].aabb
-			box = box.merge(b)
-			piece = maxf(piece, maxf(b.size.x, b.size.z))
-		out.append({"count": idxs.size(), "box": box, "piece": piece, "frame": boxes[idxs[0]].frame})
-	return out
+# Ordinary meshes and batched primitives share the same description. Runtime
+# instance indices are retained even when spatially identical copies overlap.
+func _piece(mesh: Mesh, mat: Material, xf: Transform3D, source: Dictionary, index: int) -> Dictionary:
+	var b := xf * mesh.get_aabb()
+	var frame := _caller_frame(source.get("stack", []))
+	if mat == null and mesh.get_surface_count(): mat = mesh.surface_get_material(0)
+	var color := Color.GRAY
+	var material := mat.resource_path if mat != null else ""
+	if mat is BaseMaterial3D:
+		color = mat.albedo_color
+		material += str([mat.roughness, mat.metallic, mat.albedo_texture.resource_path if mat.albedo_texture else ""])
+	elif mat is ShaderMaterial and mat.shader: material += mat.shader.code.md5_text()
+	var geometry := _geometry(mesh)
+	var identity := hash([geometry.id, material, color])
+	var result := {"index": index, "order": source.get("order", 0), "lo": _v3(b.position), "hi": _v3(b.end),
+		"shape": mesh.get_class(), "color": color.to_html(), "signature": identity, "scale": _v3(xf.basis.get_scale().abs()),
+		"fn": frame.get("function", ""), "file": frame.get("source", ""), "line": frame.get("line", 0)}
+	if not geometry.points.is_empty():
+		var projected := PackedVector2Array()
+		for v in xf * geometry.points:
+			projected.append(Vector2(v.x - v.z * 0.5, -v.y + v.x * 0.25 + v.z * 0.5))
+		result.outline = Marshalls.raw_to_base64(Geometry2D.convex_hull(projected).to_byte_array())
+	return result
 
-func _mm_clusters(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
+func _copies(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
 	var mm := node.multimesh
-	if mm == null or mm.mesh == null or mm.instance_count <= 0:
-		return []
+	if mm == null or mm.mesh == null or mm.instance_count <= 0 or mm.visible_instance_count == 0 or mm.transform_format != MultiMesh.TRANSFORM_3D: return []
+	var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
 	var pid := node.get_parent().get_instance_id()
-	var freed: Array = _freed_meshes.get(pid, []).filter(func(fm): return fm.mesh == mm.mesh)
-	var placed := []
-	if DisplayServer.get_name().to_lower() == "headless":
-		if freed.size() != mm.instance_count:
-			_needs_renderer = true
-			return []
-		placed = freed
-		_freed_meshes[pid] = _freed_meshes[pid].filter(func(fm): return fm.mesh != mm.mesh)
-	else:
-		var stacks := {}
-		for fm in freed:
-			stacks[Vector3i((fm.xf.origin * 50.0).round())] = fm.stack
-		for i in mm.instance_count:
-			var xf := mm.get_instance_transform(i)
-			placed.append({"xf": xf, "stack": stacks.get(Vector3i((xf.origin * 50.0).round()), [])})
-	var buckets := {}
-	for pl in placed:
-		var fr := _caller_frame(pl.stack)
-		var gk := "%s::%s" % [fr.get("source", ""), fr.get("function", "")]
-		if not buckets.has(gk): buckets[gk] = []
-		buckets[gk].append({"aabb": (node.global_transform * pl.xf) * mm.mesh.get_aabb(), "frame": fr})
-	var found := []
-	for gk in buckets:
-		found.append_array(_cluster_aabbs(buckets[gk], 0.08))
-	found.sort_custom(func(a, b): return a.count > b.count)
-	while found.size() > MAX_MM_CLUSTERS:
-		var last: Dictionary = found.pop_back()
-		found[-1].box = found[-1].box.merge(last.box)
-		found[-1].count += last.count
-	var out := []
-	for cl in found:
-		var b: AABB = cl.box
+	var freed: Array = _freed_meshes.get(pid, []).filter(func(fm): return fm.mesh == mm.mesh and fm.material == node.material_override)
+	# A batcher may reorder the meshes. The renderer is authoritative for
+	# copy indices. Use creation records only to recover provenance.
+	if DisplayServer.get_name() == "headless":
+		_needs_renderer = true
+		return []
+	var by_transform := {}
+	for fm in freed:
+		if not by_transform.has(fm.xf): by_transform[fm.xf] = []
+		by_transform[fm.xf].append(fm)
+	var pieces := []
+	for i in count:
+		var xf := mm.get_instance_transform(i)
+		var matches: Array = by_transform.get(xf, [])
+		var source: Dictionary = matches.pop_front() if not matches.is_empty() else {}
+		var world := node.global_transform * xf
+		var b := world * mm.mesh.get_aabb()
 		bounds.box = bounds.box.merge(b) if bounds.found else b
 		bounds.found = true
-		var rec := {"count": cl.count, "piece": cl.piece, "creator_fn": str(cl.frame.get("function", "")), "pos": _v3(b.get_center()), "aabb_min": _v3(b.position), "aabb_max": _v3(b.end)}
-		if not cl.frame.is_empty():
-			rec.creator = "%s:%d" % [cl.frame.source, int(cl.frame.line)]
-		out.append(rec)
-	return out
+		var piece := _piece(mm.mesh, node.material_override, world, source, i)
+		if mm.use_colors:
+			piece.color = (Color(piece.color) * mm.get_instance_color(i)).to_html()
+			piece.signature = hash([piece.signature, piece.color])
+		pieces.append(piece)
+	return pieces
 
 func _capture_level_snapshot(spec: Dictionary) -> Dictionary:
 	var sc := current_scene
