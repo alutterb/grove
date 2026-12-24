@@ -28,6 +28,7 @@ var _rich_mode := false
 var _needs_renderer := false
 var _portraits := false
 var _mesh_info := {}
+var _batch_paths := {}
 var _no_render_loop := false
 var _quitting := false
 var _level_calls_path := ""
@@ -69,6 +70,14 @@ func _init() -> void:
 	node_added.connect(_on_node_added)
 	if _rich_mode:
 		node_removed.connect(_on_node_removed)
+		if FileAccess.file_exists("res://grove.relations.json"):
+			var doc = JSON.parse_string(FileAccess.get_file_as_string("res://grove.relations.json"))
+			if doc is Dictionary and doc.get("items") is Dictionary:
+				for item in doc.items.values():
+					if not item is Dictionary: continue
+					for field in ["copies", "surfaces"]:
+						if item.get(field) is Dictionary:
+							for path in item[field]: _batch_paths[path] = true
 
 func _node_gid(node: Node) -> String:
 	for k in ["grove_id", "character_id", "item_id"]:
@@ -398,6 +407,7 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 				if not rec.pieces.is_empty():
 					rec.pos = _v3(nb.box.get_center())
 			elif node is MeshInstance3D and node.mesh != null:
+				if _batch_paths.has(rel_path): rec.surfaces = _surface_bounds(node)
 				rec.pieces = [_piece(node.mesh, _materials(node, node.mesh), node.global_transform, _mesh_added.get(iid, {}), -1)]
 			elif _engine_named(node) and not _has_identity(node):
 				var meshes := node.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
@@ -493,6 +503,18 @@ func _piece(mesh: Mesh, materials: Array, xf: Transform3D, source: Dictionary, i
 		result.outline = Marshalls.raw_to_base64(Geometry2D.convex_hull(projected).to_byte_array())
 	return result
 
+# Only measure individual surfaces for meshes mentioned in the build.
+func _surface_bounds(node: MeshInstance3D) -> Array:
+	var out := []
+	for i in node.mesh.get_surface_count():
+		var arrays := node.mesh.surface_get_arrays(i)
+		if arrays.is_empty() or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array or arrays[Mesh.ARRAY_VERTEX].is_empty(): return []
+		var points: PackedVector3Array = node.global_transform * arrays[Mesh.ARRAY_VERTEX]
+		var box := AABB(points[0], Vector3.ZERO)
+		for v in points: box = box.expand(v)
+		out.append({"lo": _v3(box.position), "hi": _v3(box.end)})
+	return out
+
 func _copies(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
 	var mm := node.multimesh
 	if mm == null or mm.mesh == null or mm.instance_count <= 0 or mm.visible_instance_count == 0 or mm.transform_format != MultiMesh.TRANSFORM_3D: return []
@@ -534,6 +556,20 @@ func _capture_level_snapshot(spec: Dictionary) -> Dictionary:
 	_level_node = _find_level_node(sc, spec)
 	var nodes := []
 	_collect_rich_nodes(sc, "", "", nodes)
+	# A batch can be inside a body or an instanced scene whose children
+	# normally collapse into one row. Expose it only for resolving claims.
+	if not _batch_paths.is_empty():
+		var present := {}
+		for rec in nodes: present[rec.path] = true
+		for path in _batch_paths:
+			if present.has(path) or path.is_empty() or path.begins_with("/") or ":" in path or ".." in path.split("/"): continue
+			var child := sc.get_node_or_null(NodePath(path))
+			if not (child is MeshInstance3D or child is MultiMeshInstance3D) or str(sc.get_path_to(child)) != path: continue
+			var extra := []
+			_collect_rich_nodes(child, path, path.get_base_dir(), extra)
+			if extra.is_empty(): continue
+			extra[0].batch_only = true
+			nodes.append(extra[0])
 	return {
 		"id": str(spec.get("id", "main")),
 		"name": str(spec.get("name", sc.name)),

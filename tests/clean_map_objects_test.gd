@@ -10,6 +10,7 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_a_click_selects_the_whole_thing(tmp)
 	await test_clicks_work_right_after_a_watched_build(tmp)
 	await test_things_on_a_floor_stay_apart(host, tmp)
+	await test_named_batches(host, tmp)
 	await test_a_copy_of_a_merged_piece_can_be_named(host, tmp)
 	await test_surface_colours_make_kinds(host, tmp)
 	await test_a_shared_actor_is_clicked_in_every_area(tmp)
@@ -900,3 +901,68 @@ func _ready():
 	_check(not board._clean_map.is_busy(), "The names arrive")
 	board.close_board(); studio.queue_free()
 	await process_frame
+
+func test_named_batches(host: Node, tmp: String) -> void:
+	for prompt in [FreeMake.TOOLS_SYSTEM_TEMPLATE, FreeMake.GUIDE_TEMPLATE]:
+		_check("grove.relations.json" in prompt and "copies" in prompt and "surfaces" in prompt and "grove_id" in prompt, "Both build prompts explain optional tracking")
+	var project := tmp.path_join("batches")
+	_new_game(project, """extends Node3D
+func _ready():
+	var boxes := MultiMeshInstance3D.new()
+	boxes.name = "Boxes"
+	boxes.multimesh = MultiMesh.new()
+	boxes.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	boxes.multimesh.mesh = BoxMesh.new()
+	boxes.multimesh.instance_count = 4
+	for i in 4: boxes.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(i, 0, 0)))
+	add_child(boxes)
+	var details := MeshInstance3D.new()
+	details.name = "Details"
+	details.mesh = ArrayMesh.new()
+	for x in [0, 2, 4]:
+		var arrays := BoxMesh.new().surface_get_arrays(0)
+		arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, Vector3(x, 1, 0)) * arrays[Mesh.ARRAY_VERTEX]
+		details.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	add_child(details)
+""")
+	var declarations := {
+		"stove": {"name": "Iron stove", "copies": {"Boxes": [0, 1]}, "surfaces": {"Details": [0]}},
+		"pot": {"name": "Copper pot", "surfaces": {"Details": [1]}},
+		"stale": {"name": "Missing", "copies": {"Boxes": [2, 4]}},
+		"bad": {"name": "Invalid", "surfaces": {"Details": [2.5]}},
+		"first": {"name": "First", "copies": {"Boxes": [3]}},
+		"second": {"name": "Second", "copies": {"Boxes": [3]}}
+	}
+	_write_text(project.path_join("game/grove.relations.json"), JSON.stringify({"items": declarations}))
+	var result := await CleanMap.build_clean_map(host, project)
+	var map: Dictionary = result.map
+	_check(map.items.has("stove") and map.items.has("pot"), "Named things have their own IDs")
+	if not map.items.has("stove") or not map.items.has("pot"): return
+	var stove: Dictionary = map.items.stove
+	_check(stove.name == "Iron stove" and stove.aabb_min == [-0.5, -0.5, -0.5] and stove.aabb_max == [1.5, 1.5, 0.5], "Only the declared pieces contribute to the measured bounds")
+	var targets := CleanMap.level_pick_targets(map, stove.level_id)
+	var copies := []; var surfaces := []
+	for t in targets:
+		copies.append_array(t.copies.get("Boxes", []))
+		surfaces.append_array(t.surfaces.get("Details", []))
+	copies.sort(); surfaces.sort()
+	_check(copies == [0, 1, 2, 3] and surfaces == [0, 1, 2], "Unclaimed copies and surfaces are still selectable exactly once")
+	_check(["stale", "bad", "first", "second"].all(func(id): return not map.items.has(id)), "Invalid or conflicting declarations leave no phantom rules")
+	var context := CleanMap.item_chat_context(map, "stove")
+	var prompt := FreeMake._workspace_snapshot({"files": [], "items": {}}, "stove", context)
+	_check('"Boxes":[0,1]' in prompt and '"Details":[0]' in prompt, "Chat receives exact indices")
+	CleanMap.apply_user_rename(map, "stove", "Range")
+	var fresh := CleanMap.build_pass1(project.path_join("game"), "", result.probe)
+	_check(CleanMap.reconcile(map, fresh).items.stove.name == "Range", "The declared ID keeps a user rename")
+	var scene := Node3D.new(); host.add_child(scene)
+	var details := MeshInstance3D.new()
+	details.name = "Details"; details.mesh = ArrayMesh.new(); scene.add_child(details)
+	for x in [0, 2, 4]:
+		var arrays := BoxMesh.new().surface_get_arrays(0)
+		arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, Vector3(x, 1, 0)) * arrays[Mesh.ARRAY_VERTEX]
+		details.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var picker = preload("res://addons/grove/sandbox_helpers/live_pick.gd").new(scene, targets, [])
+	for x in [0, 2]:
+		var hit = picker.pick(Transform3D.IDENTITY, Vector3(x, 1, 5), Vector3(x, 1, -5), "")
+		_check(hit == ("stove" if x == 0 else "pot"), "A surface click selects only its declared item (got %s)" % hit)
+	scene.free()

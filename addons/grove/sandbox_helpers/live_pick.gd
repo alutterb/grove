@@ -18,6 +18,8 @@ var _paths := {}
 var _unnamed := {}
 var _aliases := {}
 var _copies := {}
+var _surfaces := {}
+var _split_materials := {}
 var _shared := {} # MultiMesh paths that no single item owns
 var _runtime := {}
 var _box_faces := BoxMesh.new().get_faces()
@@ -36,11 +38,12 @@ func _init(scene: Node, targets: Array, items: Array) -> void:
 				if _paths.get_or_add(path, id) != id: _shared[path] = true
 			elif target.get("clustered", false):
 				_shared[kind] = true
-		for path in target.get("copies", {}):
-			if _unnumbered(path) != path: continue
-			if not _copies.has(path): _copies[path] = {}
-			for index in target.copies[path]:
-				_copies[path][int(index)] = id
+		for field in ["copies", "surfaces"]:
+			var owners := _copies if field == "copies" else _surfaces
+			for path in target.get(field, {}):
+				if _unnumbered(path) != path: continue
+				var indices: Dictionary = owners.get_or_add(path, {})
+				for index in target[field][path]: indices[int(index)] = id
 		if target.has("parent_id"):
 			_parents[id] = str(target.parent_id)
 		_rows[id] = ([target.kind_id] if target.has("kind_id") else []) + target.get("holder_ids", [])
@@ -133,7 +136,16 @@ func _collect(scene: Node, node: Node, stable: String, ordinal: String, owner: S
 				mesh = node.bake_mesh_from_current_skeleton_pose()
 			elif node.get_blend_shape_count() > 0:
 				mesh = node.bake_mesh_from_current_blend_shape_mix()
-			_add(key, line, node, mesh, node.global_transform)
+			var surfaces: Dictionary = _surfaces.get(stable, {})
+			if surfaces.is_empty() or mesh == null:
+				_add(key, line, node, mesh, node.global_transform)
+			else:
+				# Split only the pick geometry. The renderer keeps the original batch.
+				for i in mesh.get_surface_count():
+					var part := ArrayMesh.new()
+					part.add_surface_from_arrays(mesh.surface_get_primitive_type(i) if mesh is ArrayMesh else Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+					_split_materials[part] = _material(node, mesh, i)
+					_add(surfaces.get(i, key), line, node, part, node.global_transform)
 		elif node is MultiMeshInstance3D and node.multimesh != null:
 			var mm: MultiMesh = node.multimesh
 			if mm.mesh != null and mm.transform_format == MultiMesh.TRANSFORM_3D:
@@ -203,6 +215,7 @@ func _add_boxes(line: Array, node: Node3D, boxes) -> void:
 		_pieces.append({"id": id, "line": line, "decal": false, "node": node, "mesh": null, "bounds": boxes[id], "fixed": false})
 
 func _material(node: Node3D, mesh: Mesh, surface: int) -> Material:
+	if _split_materials.has(mesh): return _split_materials[mesh]
 	if node is MeshInstance3D and surface < node.get_surface_override_material_count(): return node.get_active_material(surface)
 	if node is GeometryInstance3D and node.material_override != null: return node.material_override
 	return mesh.surface_get_material(surface)

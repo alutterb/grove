@@ -447,6 +447,55 @@ static func _is_backdrop_node(node: Dictionary) -> bool:
 # A function called only this does not say what it builds.
 const BARE_VERBS := ["build", "create", "make", "setup", "set up", "generate", "spawn", "add", "place"]
 
+# Validate the whole declaration before reserving any piece. Two owners
+# claiming the same index are ambiguous, regardless of JSON key order.
+static func _batch_item(id: String, d: Dictionary, by_path: Dictionary, lv: Dictionary, entries: Array) -> Dictionary:
+	if id.is_empty() or id != id.strip_edges() or not d.get("name") is String or d.name.strip_edges().is_empty(): return {}
+	if d.has("scene") and d.scene != lv.scene: return {}
+	var it := _make_item(id, d.name.strip_edges(), "prop", "batched_scenery")
+	it.level_id = lv.id; it.scene = lv.scene; it.match_keys = ["gid|" + id]
+	it.copies = {}; it.surfaces = {}
+	for field in ["copies", "surfaces"]:
+		if not d.has(field): continue
+		if not d[field] is Dictionary or d[field].is_empty(): return {}
+		for path in d[field]:
+			var nd: Dictionary = by_path.get(path, {})
+			if nd.get("type") != ("MultiMeshInstance3D" if field == "copies" else "MeshInstance3D"): return {}
+			var pieces: Array = nd.get("pieces" if field == "copies" else "surfaces", [])
+			var indices = d[field][path]
+			if not indices is Array or indices.is_empty(): return {}
+			var seen := {}
+			for i in indices:
+				if not (i is int or i is float) or i < 0 or i >= pieces.size() or i != int(i) or seen.has(int(i)): return {}
+				seen[int(i)] = true
+				var p: Dictionary = pieces[int(i)]
+				_merge_aabb(it, p.lo, p.hi)
+				if p.get("line", 0) > 0: _add_span(it, p.file, int(p.line), int(p.line))
+			it[field][path] = seen.keys()
+			_attach_node_files(it, nd, entries, lv.scene)
+	if it.aabb_min == null: return {}
+	it.pos = range(3).map(func(i): return (it.aabb_min[i] + it.aabb_max[i]) * 0.5)
+	if d.get("files") is Array:
+		for file in d.files: _add_unique(it.files, str(file).trim_prefix("res://"))
+	return it
+
+static func _named_batches(declared: Dictionary, by_path: Dictionary, lv: Dictionary, entries: Array, items: Dictionary) -> Array:
+	var candidates := []; var owners := {}; var conflicts := {}
+	for id in declared:
+		var d = declared[id]
+		if not d is Dictionary or not (d.has("copies") or d.has("surfaces")) or items.has(id): continue
+		var it := _batch_item(id, d, by_path, lv, entries)
+		if it.is_empty(): continue
+		candidates.append(it)
+		for batch in [it.copies, it.surfaces]:
+			for path in batch:
+				for index in batch[path]:
+					var key := [path, index]
+					if owners.has(key):
+						conflicts[id] = true; conflicts[owners[key]] = true
+					owners[key] = id
+	return candidates.filter(func(it): return not conflicts.has(it.id))
+
 static func _object_items(nodes: Array, lid: String, lscene: String, shared: Dictionary) -> Array:
 	var out := []
 	for run in Objects.groups(nodes):
@@ -549,7 +598,7 @@ static func _add_holders(level_items: Array, folded: Array, by_path: Dictionary,
 	for it in level_items + folded:
 		if it.has("kind_id") or it.category != "prop": continue
 		var at := {}
-		for path in it.nodes + it.get("copies", {}).keys():
+		for path in it.nodes + it.get("copies", {}).keys() + it.get("surfaces", {}).keys():
 			at[path if rows.has(path) and rows[path].kind == "holder" and it.kind != "holder" else str(_holder(path, by_path).get("path", ""))] = true
 		if at.size() == 1 and below.has(at.keys()[0]): below[at.keys()[0]].append(it)
 	for path in paths:
@@ -737,8 +786,34 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			var nd: Dictionary = by_path[path]
 			return _path_keys("node", lid, path, "" if nd.get("aabb_min") == null and containers.has(path) else _look(nd), nd.get("pos"), shared)
 		var level_items := []; var loose_shapes := []; var unnamed := []; var repeated := {}
+		var claimed := {}
+		for it in _named_batches(declared_rel, by_path, lv, entries, items):
+			add_item.call(it); level_items.append(it)
+			for batch in [it.copies, it.surfaces]:
+				for path in batch:
+					var taken: Dictionary = claimed.get_or_add(path, {})
+					for index in batch[path]: taken[index] = true
 		for nd in snap_nodes:
 			if not (nd is Dictionary) or str(nd.get("path", "")).is_empty(): continue
+			if claimed.has(nd.path):
+				var taken: Dictionary = claimed[nd.path]
+				if nd.type == "MultiMeshInstance3D":
+					nd = nd.duplicate()
+					nd.pieces = nd.pieces.filter(func(p): return not taken.has(int(p.index)))
+					if not nd.pieces.is_empty(): loose_shapes.append(nd)
+				else:
+					# A mesh normally has one owner. Keep its remaining surfaces together.
+					var rest := range(nd.surfaces.size()).filter(func(i): return not taken.has(i))
+					if not rest.is_empty():
+						var gid := str(nd.get("grove_id", ""))
+						var name := _resolved_name(nd, gid, declared_rel, nd.name)
+						var id := gid if not gid.is_empty() else "prop_%s_%s" % [lslug, Index.slugify(nd.path)]
+						var it := _batch_item(id, {"name": name, "surfaces": {nd.path: rest}}, by_path, lv, entries)
+						if it.is_empty(): continue
+						if gid.is_empty(): it.match_keys = node_keys.call(nd.path)
+						add_item.call(it); level_items.append(it)
+				continue
+			if nd.get("batch_only", false): continue
 			var npath := str(nd.path); var nm := str(nd.get("name", "")); var ntype := str(nd.get("type", "")); var gid := str(nd.get("grove_id", ""))
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
 			var has_skel := bool(nd.get("has_skeleton", false)); var has_limbs := bool(nd.get("has_moving_limbs", false)); var is_inst := not nscene.is_empty()
@@ -834,7 +909,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			if it.has("members"): continue
 			for i in it.parts.size():
 				var part: Dictionary = it.parts[i]
-				if not part.has("path") or not part.has("aabb_min"): continue
+				if not part.has("path") or not part.has("aabb_min") or claimed.has(part.path): continue
 				var child := _make_item(it.id + "_" + Index.slugify(part.name), "Part %d" % (i + 1) if _is_engine_name(part.name) else humanize_name(part.name), "part", "part")
 				child.parent_id = it.id
 				child.level_id = lid; child.scene = it.scene; child.nodes = [part.path]
@@ -851,6 +926,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 		if items.has(did):
 			if d.get("relations") is Dictionary: items[did].relations = d.relations.duplicate(true)
 			continue
+		if d.has("copies") or d.has("surfaces"): continue
 		var it := _make_item(did, str(d.get("name", humanize_name(did))), "rule", str(d.get("kind", "declared")))
 		it.group = "grove.relations.json"; it.scene = str(d.get("scene", ""))
 		if d.get("files") is Array:
@@ -880,6 +956,8 @@ static func _pair_items(prev_items: Dictionary, items: Dictionary) -> Dictionary
 			if known.is_empty() or (str(prev_items[known].get("status", "")) == "gone" and str(prev_items[pid].get("status", "")) != "gone"): by_key[side + str(mk)] = str(pid)
 	var can_resemble := func(pid: String, fit: Dictionary) -> bool:
 		var pit: Dictionary = prev_items[pid]
+		# Proximity must never replace an explicit batch ID or transfer its rename.
+		if fit.has("surfaces") or pit.has("surfaces"): return false
 		return str(pit.get("category", "")) == str(fit.get("category", "")) and _is_row(pit) == _is_row(fit) and not fit.has("members") and not pit.has("members")
 	for step in 4:
 		for fid in fids:
@@ -1337,7 +1415,7 @@ static func item_chat_context(map_data: Dictionary, item_id: String) -> Dictiona
 			for pl in lv.get("places", []):
 				if str(pl.get("id", "")) == str(it.get("place_id", "")): pl_name = str(pl.get("name", "")); break
 			break
-	return {"id": str(it.id), "name": str(it.name), "copies": it.get("copies", {}), "members": it.get("members", []), "category": str(it.category), "kind": str(it.kind), "level": lv_name, "level_id": str(it.get("level_id", "")), "place": pl_name, "scene": str(it.get("scene", "")), "files": it.get("files", []).duplicate(), "lines": it.get("lines", []).duplicate(true), "nodes": it.get("nodes", []).duplicate(), "pos": it.get("pos"), "relations": it.get("relations", {}).duplicate(true), "status": str(it.get("status", "present"))}
+	return {"id": str(it.id), "name": str(it.name), "copies": it.get("copies", {}), "surfaces": it.get("surfaces", {}), "members": it.get("members", []), "category": str(it.category), "kind": str(it.kind), "level": lv_name, "level_id": str(it.get("level_id", "")), "place": pl_name, "scene": str(it.get("scene", "")), "files": it.get("files", []).duplicate(), "lines": it.get("lines", []).duplicate(true), "nodes": it.get("nodes", []).duplicate(), "pos": it.get("pos"), "relations": it.get("relations", {}).duplicate(true), "status": str(it.get("status", "present"))}
 
 static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 	var out := []; var items: Dictionary = map_data.get("items", {}); var ids: Array = items.keys(); ids.sort()
@@ -1347,7 +1425,7 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 		if it.has("members"): continue
 		var spot: Dictionary = it.get("also_in", {}).get(level_id, it)
 		var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "category": str(it.category),
-			"nodes": spot.get("nodes", it.nodes), "copies": it.get("copies", {}),
+			"nodes": spot.get("nodes", it.nodes), "copies": it.get("copies", {}), "surfaces": it.get("surfaces", {}),
 			"backdrop": str(it.kind) == "batched_scenery" or _is_backdrop_node(spot)}
 		if it.has("parent_id"): rec.parent_id = it.parent_id
 		if it.get("copies", null) is Dictionary and it.copies.is_empty() and not it.parts.is_empty():
