@@ -894,7 +894,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 			w_rect = it.screen_rect; break
 	_check(w_rect.size() == 4, "Courtyard render projects clickable screen_rect for Watchman")
 	if w_rect.size() == 4:
-		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.9))
+		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.5))
 		_check(str(pick0.get("id", "")) == "char_watchman" and board.selected_item == "char_watchman", "Clicking Watchman on Level 0 selects char_watchman")
 
 	# The right-most batched block stands clear of other items: clicking it selects the scenery.
@@ -922,7 +922,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 			a_rect = it.screen_rect; break
 	_check(a_rect.size() == 4, "Vault render projects clickable screen_rect for Archivist")
 	if a_rect.size() == 4:
-		var pick1: Dictionary = board.pick_view_pixel(Vector2(float(a_rect[0]) + float(a_rect[2]) * 0.5, float(a_rect[1]) + float(a_rect[3]) * 0.9))
+		var pick1: Dictionary = board.pick_view_pixel(Vector2(float(a_rect[0]) + float(a_rect[2]) * 0.5, float(a_rect[1]) + float(a_rect[3]) * 0.5))
 		_check(str(pick1.get("id", "")) == "char_archivist" and board.selected_item == "char_archivist", "Clicking Archivist on Level 1 selects char_archivist")
 
 	# Turning the camera on a level changes the rendered angle; choosing a level resets it.
@@ -1143,7 +1143,7 @@ func _batch(par: Node3D) -> void:
 	var pnames: Array = r2.map.items.values().filter(func(it): return str(it.kind) == "batched_scenery").map(func(it): return str(it.name))
 	_check("Workbench" in pnames and "Anvil Stand" in pnames, "Temp-mesh batched MultiMeshes recover builder names and standing positions in headless (got %s)" % str(pnames))
 	var picks2 := CleanMap.level_pick_targets(r2.map, str(r2.map.levels[0].id))
-	_check(picks2.any(func(t): return str(t.name) == "Workbench" and t.has("aabb_min") and t.has("aabb_max") and not bool(t.get("backdrop", true))), "Standing batched scenery clusters export tight non-backdrop pickable AABBs")
+	_check(picks2.any(func(t): return str(t.name) == "Workbench" and t.has("aabb_min") and t.has("aabb_max") and bool(t.get("backdrop", false))), "Nameless scenery exports tight pickable AABBs as backdrop, so characters win a click")
 
 	# 1b scale & sibling-dedup: large open-world (>100m) MultiMesh prop is not dropped by a fixed arena clamp
 	var p_open := tmp.path_join("standin_open_world")
@@ -1246,6 +1246,16 @@ func _ready() -> void:
 	var tiles := MultiMeshInstance3D.new(); tiles.multimesh = mm; add_child(tiles)
 """)
 	_write_text(g.path_join("house.tscn"), "[gd_scene load_steps=3 format=3]\n[ext_resource type=\"Script\" path=\"res://house.gd\" id=\"1\"]\n[sub_resource type=\"BoxMesh\" id=\"2\"]\n[node name=\"House\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n[node name=\"Shell\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"2\")\n")
+	_write_text(g.path_join("forest.gd"), """extends Node3D
+func _ready() -> void:
+	for spec in [["Firs", 1.0], ["Stones", 0.5], ["", 0.25]]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = BoxMesh.new(); mm.mesh.size = Vector3.ONE * float(spec[1]); mm.instance_count = 3
+		for i in 3: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(i * 4.0, 0.5, 60.0 + float(spec[1]) * 20.0)))
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+		if not str(spec[0]).is_empty(): mmi.name = str(spec[0])
+		add_child(mmi)
+""")
+	_write_text(g.path_join("valley.gd"), "extends Node3D\n")
 	_write_text(g.path_join("main.gd"), """extends Node3D
 var coins := []
 func _mesh(par: Node3D, nm: String, p: Vector3) -> MeshInstance3D:
@@ -1276,6 +1286,10 @@ func _ready() -> void:
 	_many(plaza, "", Vector3(0.2, 0.2, 0.2), [Vector3(1, 0, 30), Vector3(4, 0, 30), Vector3(8, 0, 30)])
 	var bank := Node3D.new(); bank.name = "Bank"; bank.set_meta("grove_id", "old_bank"); add_child(bank)
 	_many(bank, "", Vector3.ONE, [Vector3(0, 0.5, 50)])
+	var forest: Node3D = load("res://forest.gd").new(); forest.name = "Forest"; add_child(forest)
+	var valley: Node3D = load("res://valley.gd").new(); valley.name = "Valley"; add_child(valley)
+	var slope := Node3D.new(); slope.name = "Slope"; valley.add_child(slope)
+	_many(slope, "Shrubs", Vector3(0.4, 0.4, 0.4), [Vector3(0, 0.2, 90), Vector3(3, 0.2, 90)])
 	var block := StaticBody3D.new(); block.name = "Boulder"; add_child(block)
 	_many(block, "", Vector3.ONE, [Vector3(20, 0.5, 50)])
 	var house: Node3D = load("res://house.tscn").instantiate(); house.position = Vector3(-20, 0, 0); add_child(house)
@@ -1317,8 +1331,9 @@ func _process(dt: float) -> void:
 	var by_name := func(nm: String) -> Array: return listed.filter(func(it): return str(it.name) == nm)
 	_check(copies.call(by_name.call("Pines")) == 300 and copies.call(by_name.call("Walls")) == 40 and copies.call(by_name.call("Crates")) == 3 and copies.call(by_name.call("Old Lamps")) == 1, "Every copy hangs below its named MultiMesh")
 	var scenery: Array = listed.filter(func(it): return str(it.kind) == "batched_scenery")
-	_check(copies.call(scenery) == 47, "Every copy of the nameless MultiMeshes is listed once, and none from inside another item (got %d)" % copies.call(scenery))
+	_check(copies.call(by_name.call("Firs")) == 3 and copies.call(by_name.call("Stones")) == 3 and copies.call(by_name.call("Shrubs")) == 2 and by_name.call("Forest").size() == 1 and by_name.call("Valley").size() == 1, "A scripted group stays listed and so does every MultiMesh below it")
+	_check(copies.call(scenery) == 50, "Every copy of the nameless MultiMeshes is listed once, and none from inside another item (got %d)" % copies.call(scenery))
 	_check(copies.call(by_name.call("Market Stall")) == 2, "Copies of batched shapes keep their builder's name beside a direct MultiMesh")
-	_check(listed.size() == want.size() + 1 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
+	_check(listed.size() == want.size() + 6 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
 	var picks := CleanMap.level_pick_targets(r.map, str(r.map.levels[0].id))
 	for it in listed: _check(picks.any(func(t): return str(t.id) == str(it.id)), "%s can be clicked" % str(it.name))

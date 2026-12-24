@@ -260,11 +260,14 @@ func _summarize_parts(node: Node) -> Array:
 			break
 	return parts
 
-func _has_identity(node: Node) -> bool:
-	return node.get_script() != null or not str(node.scene_file_path).is_empty() or not _node_gid(node).is_empty() or not str(node.get_meta("display_name", "")).strip_edges().is_empty()
+func _has_label(node: Node) -> bool:
+	return not _node_gid(node).is_empty() or not str(node.get_meta("display_name", "")).strip_edges().is_empty()
 
-func _is_mesh_only_prop(node: Node, named := false) -> bool:
-	named = named or _has_identity(node)
+func _has_identity(node: Node) -> bool:
+	return node.get_script() != null or not str(node.scene_file_path).is_empty() or _has_label(node)
+
+func _is_mesh_only_prop(node: Node, labelled := false) -> bool:
+	labelled = labelled or _has_label(node)
 	if node.get_class() != "Node3D":
 		return false
 	var chs := node.get_children()
@@ -272,7 +275,7 @@ func _is_mesh_only_prop(node: Node, named := false) -> bool:
 		return false
 	var has_mesh := false
 	for ch in chs:
-		if not str(ch.scene_file_path).is_empty() or ch.get_script() != null or ch is Label3D or (ch is MultiMeshInstance3D and not named):
+		if not str(ch.scene_file_path).is_empty() or ch.get_script() != null or ch is Label3D or (ch is MultiMeshInstance3D and not labelled):
 			return false
 		if ch is CharacterBody3D or ch is RigidBody3D or ch is Area3D or ch is StaticBody3D:
 			return false
@@ -282,7 +285,7 @@ func _is_mesh_only_prop(node: Node, named := false) -> bool:
 			has_mesh = true
 		elif ch is CollisionShape3D or ch is Light3D or ch is AudioStreamPlayer3D:
 			pass
-		elif not _is_mesh_only_prop(ch, named):
+		elif not _is_mesh_only_prop(ch, labelled):
 			return false
 	return has_mesh
 

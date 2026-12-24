@@ -1154,15 +1154,15 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 	for id in ids:
 		var it: Dictionary = items[id]
 		if str(it.get("status", "present")) != "present" or not shown_in(it, level_id): continue
-		var spot: Dictionary = it.get("also_in", {}).get(level_id, it)
+		var spot: Dictionary = it.get("also_in", {}).get(level_id, it); var scenery := str(it.kind) == "batched_scenery"
 		if not it.get("parts", []).is_empty() and it.parts.all(func(p): return p.get("aabb_min") is Array):
 			for pr in it.parts:
-				out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": _is_backdrop_node(pr), "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
+				out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": scenery or _is_backdrop_node(pr), "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
 		elif spot.get("pos") is Array and spot.pos.size() >= 3:
-			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": _is_backdrop_node(spot)}
+			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": scenery or _is_backdrop_node(spot)}
 			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max
 			out.append(rec)
-		elif str(it.kind) == "batched_scenery":
+		elif scenery:
 			# The probe runs without a renderer and cannot read block positions, so the view finds the blocks by node.
 			out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "backdrop": true, "nodes": it.nodes})
 	var width := func(t: Dictionary) -> float: return maxf(float(t.aabb_max[0]) - float(t.aabb_min[0]), float(t.aabb_max[2]) - float(t.aabb_min[2])) if t.has("aabb_min") else 0.0
