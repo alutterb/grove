@@ -874,39 +874,121 @@ func test_pick_rules_and_bounds() -> void:
 	dense.rings = 400
 	picker = LivePick.new(scene, [{"id": "ball", "nodes": ["Ball"]}], [])
 	_check(_shoot(picker, Vector3.ZERO) == "ball", "A mesh too dense for triangle tests is picked by its box")
+	var wall := _mesh_node(scene, "Wall", Vector3(0, 0, -5), _box(Vector3(4, 4, 0.1)))
+	var pole := _mesh_node(scene, "Pole", Vector3(0, 0, 3), _box(Vector3(0.1, 0.1, 0.1)))
+	picker = LivePick.new(scene, [{"id": "ball", "nodes": ["Ball"]}, {"id": "wall", "nodes": ["Wall"]}, {"id": "pole", "nodes": ["Pole"]}], [])
+	_check(_shoot(picker, Vector3(0.3, 0, 0)) == "ball" and _shoot(picker, Vector3.ZERO) == "pole" and _shoot(picker, Vector3(1.5, 0, 0)) == "wall", "A dense mesh hides what is behind it but not what is in front")
+	wall.free()
+	pole.free()
 	ball.free()
 	var clear_mat := StandardMaterial3D.new()
 	clear_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	clear_mat.albedo_color.a = 0.0
 	var veil := Node3D.new()
+	veil.name = "Veil"
 	scene.add_child(veil)
 	for i in LivePick.MAX_RAYS:
 		_mesh_node(veil, "Veil%d" % i, Vector3(0, 0, 4.0 - i * 0.01), _box(Vector3(1, 1, 0.001))).material_override = clear_mat
 	_mesh_node(scene, "Hidden", Vector3(0, 0, -5), _box(Vector3.ONE))
-	picker = LivePick.new(scene, [{"id": "hidden", "nodes": ["Hidden"]}, {"id": "veil", "nodes": [str(scene.get_path_to(veil))]}], [])
+	picker = LivePick.new(scene, [{"id": "hidden", "nodes": ["Hidden"]}, {"id": "veil", "nodes": ["Veil"]}], [])
 	_check(_shoot(picker, Vector3.ZERO) == "veil", "A click through endless clear layers ends with the nearest box")
 
-	# The probe gave these nodes other numbers, and one of them holds nothing listed.
+	# The item map never saw the guard's own unnamed parts, and every number differs.
 	var anon := Node3D.new()
 	vp.add_child(anon)
-	var paths := []
+	var body := CharacterBody3D.new()
+	body.name = "Guard"
+	body.position.y = 3
+	anon.add_child(body)
+	for i in 6: _unnamed_box(body, Vector3.ZERO)
+	var targets := []
 	for i in 4:
-		var area := Area3D.new()
-		anon.add_child(area)
-		if i == 0: continue
-		var part := MeshInstance3D.new()
-		part.mesh = _box(Vector3.ONE)
-		part.position.x = i * 2
-		area.add_child(part)
-		var saved := []
-		for bit in str(anon.get_path_to(part)).split("/"):
-			var bits: PackedStringArray = bit.split("@")
-			saved.append("@%s@%d" % [bits[1], int(bits[2]) + 2])
-		paths.append("/".join(saved))
-	picker = LivePick.new(anon, [{"id": "a", "nodes": [paths[0]]}, {"id": "b", "nodes": [paths[1]]}, {"id": "c", "nodes": [paths[2]]}], [])
-	_check([_shoot(picker, Vector3(2, 0, 0)), _shoot(picker, Vector3(4, 0, 0)), _shoot(picker, Vector3(6, 0, 0))] == ["a", "b", "c"], "Unnamed shapes keep their items when their numbers change")
-	_check(picker.rect(cam, "b").size() == 4, "The row of an unnamed shape has an outline")
+		var crate := _unnamed_box(anon, Vector3(i * 2 - 3, 0, 0))
+		targets.append({"id": "crate%d" % i, "nodes": ["@MeshInstance3D@%d" % (int(str(crate.name).get_slice("@", 2)) + 1)], "pos": [i * 2 - 3, 0, 0]})
+	picker = LivePick.new(anon, targets, [])
+	_check(range(4).map(func(i): return _shoot(picker, Vector3(i * 2 - 3, 0, 0))) == ["crate0", "crate1", "crate2", "crate3"], "Unnamed shapes keep their items when their numbers change")
+	_check(picker.rect(cam, "crate1").size() == 4, "The row of an unnamed shape has an outline")
+	targets[0].pos = [-3, 0.5, 0]
+	targets[2].pos = targets[1].pos
+	_unnamed_box(anon, Vector3(3, 0, 0))
+	picker = LivePick.new(anon, targets, [])
+	_check(range(4).map(func(i): return _shoot(picker, Vector3(i * 2 - 3, 0, 0))) == ["", "", "", ""], "A moved, doubly listed or doubled unnamed shape belongs to no item")
+	picker = LivePick.new(anon, targets + [{"id": "second", "nodes": ["@MeshInstance3D#1"]}], [])
+	_check(_shoot(picker, Vector3(-1, 0, 0)) == "second", "Parent path and order come before the position")
 	vp.free()
+
+func _unnamed_box(parent: Node, pos: Vector3) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = _box(Vector3.ONE)
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+func test_late_selection_reply() -> void:
+	var lv := LiveView.new()
+	var out := {}
+	lv.selection_ready.connect(func(id, r, _picked): out[id] = r)
+	lv.last_meta = {"frame": 8, "camera": {"highlight_id": "crate"}, "highlight_rect": [10, 20, 30, 40]}
+	for id in ["crate", "other"]:
+		lv._selection_seq += 1
+		lv._selection_result(JSON.stringify({"request": lv._selection_seq, "id": id, "frame": 7, "rect": [1, 2, 3, 4]}))
+	_check(out == {"crate": [10, 20, 30, 40], "other": []}, "A reply for an older frame uses the outline of the shown frame (got %s)" % [out])
+
+func test_unnamed_shapes_in_second_level(tmp: String) -> void:
+	var proj := tmp.path_join("unnamed")
+	FreeMake.init_project(proj)
+	var g := str(FreeMake.layout(proj).game)
+	BoxIO.write_regular_text(g, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
+	BoxIO.write_regular_text(g, "main.tscn", """[gd_scene format=3]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[node name="Stage" type="Node3D"]
+script = ExtResource("1")
+""")
+	BoxIO.write_regular_text(g, "main.gd", """extends Node3D
+var crates = []
+func shape(parent, pos, size):
+	var n = MeshInstance3D.new()
+	n.mesh = BoxMesh.new()
+	n.mesh.size = size
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+func _ready():
+	var guard = CharacterBody3D.new()
+	guard.name = "Guard"
+	guard.position = Vector3(0, 0.5, -6)
+	add_child(guard)
+	for i in 6: shape(guard, Vector3(0, i * 0.2, 0), Vector3.ONE)
+	shape(self, Vector3(0, -0.6, 0), Vector3(40, 0.2, 40))
+
+func load_level(n):
+	for c in crates: c.free()
+	crates = []
+	for i in n + 1: crates.append(shape(self, Vector3(i * 4 - 4, 0, 0), Vector3.ONE))
+""")
+	var levels := []
+	for n in [1, 2]:
+		levels.append({"id": "level_%d" % n, "name": "Level %d" % n, "index": n - 1, "source": "method", "scene": "res://main.tscn", "loader": {"method": "load_level", "arg": n, "arg_type": "int"}, "play_only": false, "places": []})
+	var studio = await _open_board(proj)
+	var fb = studio.free_board
+	await _wait_until(fb, func(): return not fb._clean_map.is_busy(), 30000)
+	var probe := await CleanMap.probe_levels_sandboxed(root, g, levels)
+	fb._clean_map.current_map = CleanMap.build_pass1(g, "", probe, {}, levels)
+	fb._selected_level_id = "level_2"
+	await fb._refresh_view()
+	var rows := []
+	for id in fb._clean_map.current_map.items:
+		var item: Dictionary = fb._clean_map.current_map.items[id]
+		if str(item.level_id) != "level_2" or item.category != "prop": continue
+		rows.append(id)
+		var r: Array = (await _ask(fb._live_view, id)).get("rect", [])
+		_check(r.size() == 4, "Unnamed %s %s of the second level has an outline" % [id, item.nodes])
+		if r.size() != 4 or r[2] > 700: continue
+		var hit := await _ask(fb._live_view, "", Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) / Vector2(1280, 720))
+		_check(hit.get("id") == id, "Clicking %s selects it (got %s)" % [id, hit])
+	_check(rows.size() == 4, "The ground and three crates are listed (got %s)" % [rows])
+	await _close_board(studio)
 
 func _view_pids(pid: int) -> Array:
 	var out := [pid]
@@ -1063,10 +1145,12 @@ func _run() -> void:
 
 	test_raw_frame_and_box_security(tmp)
 	test_pick_rules_and_bounds()
+	test_late_selection_reply()
 	if not Needs.skip("live_view_test sandbox tests"):
 		await test_surface_picking(tmp)
 		await test_other_visuals_and_stalls(tmp)
 		await test_selection_across_worlds(tmp)
+		await test_unnamed_shapes_in_second_level(tmp)
 		await test_small_tscn_game_and_controls(tmp)
 		await test_input_and_camera_ownership(tmp)
 		await test_interrupted_and_forgotten_worlds(tmp)

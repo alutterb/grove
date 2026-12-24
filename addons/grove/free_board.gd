@@ -1811,8 +1811,10 @@ func _render_moved_camera() -> void:
 func _level_targets(level_id: String) -> Array:
 	var targets := CleanMap.level_pick_targets(_clean_map_data(), level_id)
 	for target in targets:
+		var item: Dictionary = _clean_map_data().items[target.id]
 		if not target.has("nodes"):
-			target.nodes = _clean_map_data().items[target.id].get("nodes", [])
+			target.nodes = item.get("nodes", [])
+		target.places = item.get("parts", []).map(func(part): return part.get("pos")).filter(func(pos): return pos is Array)
 	return targets
 
 # Watch loads worlds without a level, and the item map can arrive after any world.
@@ -1961,13 +1963,14 @@ func _clean_item_for_pick(picked: Dictionary) -> String:
 	var cm_items: Dictionary = _clean_map_data().items
 	var lid := str(last_view.get("level_id", "")); var raw_id := str(picked.get("id", ""))
 	if not _clean_map_data().levels.any(func(lv): return str(lv.id) == lid): lid = ""
+	if "@" in str(picked.get("path", raw_id)) and not picked.get("explicit_id", false): return ""
 	var fits := func(cid) -> bool:
 		return cm_items.has(cid) and str(cm_items[cid].get("status", "")) == "present" and (lid.is_empty() or CleanMap.shown_in(cm_items[cid], lid))
 	for cid in [raw_id, Index.resolve_view_item(index_data, picked)]:
 		if fits.call(cid): return cid
 	for cid in cm_items:
 		var nodes: Array = cm_items[cid].get("nodes", [])
-		if "@" not in raw_id and fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes): return cid
+		if fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes): return cid
 	var pslug := Index.slugify(str(picked.get("name", raw_id)))
 	for cid in cm_items:
 		if fits.call(cid) and Index.slugify(str(cm_items[cid].get("name", ""))) == pslug: return cid

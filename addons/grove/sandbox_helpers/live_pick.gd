@@ -14,6 +14,7 @@ var _categories := {}
 var _meshes := {}
 var _images := {}
 var _paths := {}
+var _unnamed := {}
 var _aliases := {}
 var _copies := {}
 var _runtime := {}
@@ -23,21 +24,20 @@ func _init(scene: Node, targets: Array, items: Array) -> void:
 	for item in items:
 		if item.has("path"):
 			_runtime[item.path] = item
-	var shift := _name_shift(scene, targets)
+	_find_unnamed(scene, targets)
 	for target in targets:
 		var id := str(target.id)
 		_categories[id] = str(target.get("category", ""))
 		for path in target.get("nodes", []):
-			path = _live_path(path, shift)
-			if not _paths.has(path): _paths[path] = id
+			if _unnumbered(path) == path and not _paths.has(path): _paths[path] = id
 		for path in target.get("copies", {}):
-			var live := _live_path(path, shift)
-			if not _copies.has(live): _copies[live] = {}
+			if _unnumbered(path) != path: continue
+			if not _copies.has(path): _copies[path] = {}
 			for index in target.copies[path]:
-				_copies[live][int(index)] = id
+				_copies[path][int(index)] = id
 		if target.has("parent_id"):
 			_parents[id] = str(target.parent_id)
-	_collect(scene, scene, "", "", "", [])
+	_collect(scene, scene, ".", ".", "", "", "", [])
 	for piece in _pieces:
 		var ids := _chain(piece.id)
 		for id in piece.line:
@@ -50,39 +50,40 @@ func _init(scene: Node, targets: Array, items: Array) -> void:
 		item.box = item.pieces[0].bounds
 		for piece in item.pieces: item.box = item.box.merge(piece.bounds)
 
-# Generated names (@Class@23) count up through the whole process, so one level's
-# numbers all move by the same amount between the probe and this view.
-func _name_shift(scene: Node, targets: Array) -> int:
-	var saved := {}
-	for target in targets:
-		for path in target.get("nodes", []) + target.get("copies", {}).keys():
-			for part in str(path).split("/"):
-				var bits := part.split("@")
-				if bits.size() == 3: saved[int(bits[2])] = bits[1]
-	if saved.is_empty(): return 0
-	var live := {}
-	for node in scene.find_children("@*", "", true, false):
-		var bits := str(node.name).split("@")
-		if bits.size() != 3: continue
-		if not live.has(bits[1]): live[bits[1]] = []
-		live[bits[1]].append(int(bits[2]))
-	var numbers := saved.keys()
-	numbers.sort()
-	var votes := {}
-	for number in numbers.slice(0, 32):
-		for other in live.get(saved[number], []):
-			votes[other - number] = votes.get(other - number, 0) + 1
-	var best := 0
-	for shift in votes:
-		if votes[shift] > votes.get(best, 0) or (votes[shift] == votes.get(best, 0) and shift < best): best = shift
-	return best
-
-func _live_path(path: String, shift: int) -> String:
+# Generated names (@Class@23) get other numbers on every load, so the number says nothing.
+func _unnumbered(path: String) -> String:
 	var parts := path.split("/")
 	for i in parts.size():
 		var bits := parts[i].split("@")
-		if bits.size() == 3: parts[i] = "@%s@%d" % [bits[1], int(bits[2]) + shift]
+		if bits.size() == 3: parts[i] = "@" + bits[1]
 	return "/".join(parts)
+
+func _spot(pos) -> Vector3i:
+	return Vector3i(roundi(snappedf(pos[0], 0.001) * 1000), roundi(snappedf(pos[1], 0.001) * 1000), roundi(snappedf(pos[2], 0.001) * 1000))
+
+# An unnamed node is an item's node when parent path, class and position agree with that item only.
+func _find_unnamed(scene: Node, targets: Array) -> void:
+	var saved := {}
+	for target in targets:
+		var spots: Array = target.get("places", []).duplicate()
+		if target.get("pos") is Array and target.pos not in spots: spots.append(target.pos)
+		var kinds := {}
+		for path in target.get("nodes", []):
+			if _unnumbered(path) != path: kinds[_unnumbered(path)] = true
+		for kind in kinds:
+			for pos in spots:
+				var key := [kind, _spot(pos)]
+				if not saved.has(key): saved[key] = {}
+				saved[key][str(target.id)] = saved[key].get(str(target.id), 0) + 1
+	if saved.is_empty(): return
+	var live := {}
+	for node in scene.find_children("*", "Node3D", true, false):
+		var key := [_unnumbered(str(scene.get_path_to(node))), _spot(node.global_position)]
+		if saved.has(key): live.get_or_add(key, []).append(node)
+	for key in live:
+		var ids: Dictionary = saved[key]
+		if ids.size() == 1 and live[key].size() <= ids.values()[0]:
+			for node in live[key]: _unnamed[node] = ids.keys()[0]
 
 # From the whole asset down to this item. Only parts climb; characters never do.
 func _chain(id: String) -> Array:
@@ -92,10 +93,12 @@ func _chain(id: String) -> Array:
 		id = "" if _categories.get(id) == "character" else _parents.get(id, "")
 	return chain
 
-func _collect(scene: Node, node: Node, owner: String, fallback: String, actor: String, line: Array, ordinal := 0) -> void:
+# In stable, unnamed nodes go by class and order: Props/@MeshInstance3D#2. In ordinal, this node always does.
+func _collect(scene: Node, node: Node, stable: String, ordinal: String, owner: String, fallback: String, actor: String, line: Array) -> void:
 	var path := str(scene.get_path_to(node))
-	if _paths.has(path):
-		owner = _paths[path]
+	var listed: String = _paths.get(stable, _unnamed.get(node, ""))
+	if not listed.is_empty():
+		owner = listed
 		if not actor.is_empty() and not _parents.has(owner): _parents[owner] = actor
 		if _categories[owner] == "character": actor = owner
 		_aliases[path] = owner
@@ -117,9 +120,7 @@ func _collect(scene: Node, node: Node, owner: String, fallback: String, actor: S
 		elif node is MultiMeshInstance3D and node.multimesh != null:
 			var mm: MultiMesh = node.multimesh
 			if mm.mesh != null and mm.transform_format == MultiMesh.TRANSFORM_3D:
-				# Anonymous node numbers differ when the probe loaded earlier levels.
-				var stable := path.get_base_dir().path_join("@MultiMeshInstance3D#%d" % ordinal)
-				var copies: Dictionary = _copies.get(stable, _copies.get(path, {}))
+				var copies: Dictionary = _copies.get(ordinal, _copies.get(stable, {}))
 				var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
 				var boxes = {} if _pieces.size() + count > MAX_PIECES else null
 				for i in count:
@@ -143,10 +144,14 @@ func _collect(scene: Node, node: Node, owner: String, fallback: String, actor: S
 		for i in range(0, cells.size(), 2):
 			_add(key, line, node, cells[i + 1], node.global_transform * cells[i], boxes)
 		_add_boxes(line, node, boxes)
-	var index := 0
+	var counts := {}
 	for child in node.get_children():
-		_collect(scene, child, owner, fallback, actor, line, index)
-		if child is MultiMeshInstance3D: index += 1
+		var kind := child.get_class()
+		var base := "" if stable == "." else stable + "/"
+		var numbered := base + "@%s#%d" % [kind, counts.get(kind, 0)]
+		counts[kind] = counts.get(kind, 0) + 1
+		var named := str(child.name).split("@").size() != 3
+		_collect(scene, child, base + str(child.name) if named else numbered, numbered, owner, fallback, actor, line)
 
 func _add(id: String, line: Array, node: Node3D, mesh: Mesh, transform: Transform3D, boxes = null) -> void:
 	if mesh == null or mesh.get_surface_count() == 0: return
@@ -290,6 +295,11 @@ func pick(eye: Transform3D, origin: Vector3, end: Vector3, drill: String) -> Str
 		var piece: Dictionary = _pieces[entry[1]]
 		var tree := _tree(piece) if rays > 0 else null
 		if tree == null:
+			var too_dense: bool = piece.mesh != null and _geometry(piece.mesh).corners > MAX_TRIANGLES * 3
+			if too_dense and entry[0] > 0.0:
+				best = piece.id
+				nearest = entry[0]
+				break
 			if boxed.is_empty(): boxed = piece.id
 			if rays == 0: break
 			continue

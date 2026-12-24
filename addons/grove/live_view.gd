@@ -610,9 +610,11 @@ func _selection_result(line: String) -> void:
 	if not result.get("id") is String or not result.get("frame") is float: return
 	var id: String = result.id
 	var rect: Array = []
-	if result.frame == last_meta.get("frame", -1) and result.get("rect") is Array and result.rect.size() == 4:
-		for n in result.rect:
-			if not n is float or not is_finite(n) or absf(n) > 1920: return
+	var shown = result.get("rect") if result.frame == last_meta.get("frame", -1) else null
+	if shown == null and last_meta.get("camera", {}).get("highlight_id") == id: shown = last_meta.get("highlight_rect")
+	if shown is Array and shown.size() == 4:
+		for n in shown:
+			if not (n is float or n is int) or not is_finite(n) or absf(n) > 1920: return
 			rect.append(int(n))
 	if not _desired_pose.is_empty() and not id.is_empty():
 		_desired_pose.highlight_id = id
