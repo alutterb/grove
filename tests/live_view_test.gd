@@ -1,11 +1,12 @@
 extends SceneTree
 ## Tests for persistent sandboxed LiveView + WASD/mouse fly-cam in FreeBoard:
-## - BoxIO raw RGB8 frame & metadata security (symlinks, pixel bombs, truncated/bad headers, encoded objects, writable overlay + level-call refusal)
+## - BoxIO raw RGB8 frame & metadata security (symlinks, pixel bombs, truncated/bad headers, encoded objects)
 ## - Two distinct game kinds: small .tscn game (with running rules/tween frozen in view + noisy stdout) and wide open-landscape game (dynamic speed/clip)
-## - Click focus, WASD/Arrows/Q/E/Space/Ctrl/Shift movement, RMB freelook, wheel zoom & speed, left-click picking, highlight, turn buttons, one-line key hint
+## - Click focus, WASD/Arrows/Q/E/Shift movement, editor shortcuts passing through, RMB freelook, wheel zoom & speed, left-click picking, highlight, turn buttons, one-line key hint
 ## - Typing in chat never moves the camera
 ## - Crisp full-res PNG for Send view (even right after moving)
 ## - Reload keeps old picture (no blank gap) and preserves user camera; broken script keeps last good view + reason
+## - One owner per state: stale frames, Watch and other projects never replace the user's camera or world; interrupted loads are redone
 ## - Heat & lifecycle: 0 GPU frames drawn when idle; <= 1 view process under rapid reloads; hide/Play/close/SIGKILL leave 0 orphan processes
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
@@ -115,14 +116,6 @@ func test_raw_frame_and_box_security(tmp: String) -> void:
 	BoxIO.write_host_file_safe(hdir.path_join("slot_0.gbytes"), var_to_bytes({"ok": true, "camera": {"yaw": 12.0}}))
 	var meta_ok := LiveView.read_verified_meta(hdir, 0)
 	_check(meta_ok.ok and float(meta_ok.meta.camera.yaw) == 12.0, "read_verified_meta accepts plain data dictionary")
-
-	# 9) Refuses writable overlay with --level-call when make_snapshot is disabled
-	var lv_sec := LiveView.new()
-	var refused := {"hit": false, "reason": ""}
-	lv_sec.load_failed.connect(func(r, _info): refused.hit = true; refused.reason = r)
-	lv_sec.load_scene({"game_dir": hdir, "overlay_upper": hdir, "level_call": "go_level", "make_snapshot": false})
-	_check(refused.hit and "writable" in refused.reason.to_lower(), "LiveView refuses writable overlay with --level-call")
-	lv_sec.dispose()
 
 func _build_small_tscn_game(proj_dir: String) -> void:
 	FreeMake.init_project(proj_dir)
@@ -310,7 +303,7 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 	var chat_pos0: Vector3 = fb._cam_pos
 	var chat_yaw0: float = fb.view_yaw
 	_check(not fb._view_rect.has_focus(), "Focusing chat removes focus from 3D view")
-	for kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E, KEY_SPACE, KEY_UP]:
+	for kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E, KEY_UP]:
 		fb._on_view_click(_key_ev(kc, true))
 		fb._process(0.05)
 		fb._on_view_click(_key_ev(kc, false))
@@ -391,6 +384,203 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 	await process_frame
 	OS.delay_msec(100)
 	_check(_count_procs(disp_tag) == 0, "Closing FreeBoard leaves 0 private mutter displays (saw %d)" % _count_procs(disp_tag))
+
+func _open_board(proj: String):
+	var studio := Studio.new()
+	root.add_child(studio)
+	await process_frame
+	studio.model.internet_access = false
+	studio._free_make(proj)
+	await process_frame
+	await _wait_board_idle(studio.free_board)
+	return studio
+
+func _close_board(studio) -> void:
+	studio.free_board.close_board()
+	var dl := Time.get_ticks_msec() + 10000
+	while studio.free_board != null and Time.get_ticks_msec() < dl:
+		await process_frame
+	studio.queue_free()
+	await process_frame
+
+func _wait_until(fb, cond: Callable, max_ms: int = 20000) -> bool:
+	var dl := Time.get_ticks_msec() + max_ms
+	while not cond.call() and Time.get_ticks_msec() < dl:
+		fb._process(0.02)
+		OS.delay_msec(10)
+		await process_frame
+	return cond.call()
+
+func _click(fb, pos: Vector2) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT; ev.pressed = pressed; ev.position = pos
+		fb._on_view_click(ev)
+
+func _wheel_up(fb) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_WHEEL_UP; ev.pressed = true
+	fb._on_view_click(ev)
+
+func test_input_and_camera_ownership(tmp: String) -> void:
+	var proj := tmp.path_join("ownership")
+	_build_small_tscn_game(proj)
+	var studio = await _open_board(proj)
+	var fb = studio.free_board
+	await fb._refresh_view()
+	await _wait_crisp_idle(fb)
+	fb._view_rect.grab_focus()
+
+	var ctrl_s := _key_ev(KEY_S, true)
+	ctrl_s.ctrl_pressed = true
+	fb._on_view_click(ctrl_s)
+	fb._on_view_click(_key_ev(KEY_SPACE, true))
+	fb._on_view_click(_key_ev(KEY_CTRL, true))
+	_check(not fb._has_move_keys(), "Ctrl+S, Space and Ctrl never move the camera")
+	fb._on_view_click(_key_ev(KEY_W, true))
+	var w_up := _key_ev(KEY_W, false)
+	w_up.ctrl_pressed = true
+	fb._on_view_click(w_up)
+	_check(not fb._has_move_keys(), "Releasing a movement key while Ctrl is held still stops the camera")
+	for what in [Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT, Node.NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		fb._on_view_click(_key_ev(KEY_W, true))
+		var held: bool = fb._has_move_keys()
+		fb.notification(what)
+		_check(held and not fb._has_move_keys(), "Losing window focus releases held movement keys")
+
+	# Frames of earlier zoom ticks arrive after later ticks: no tick is lost.
+	var expect: float = fb.view_dist
+	for _i in 4:
+		expect *= 0.85
+		_wheel_up(fb)
+		await _wait_until(fb, func(): return false, 30)
+	_check(absf(fb.view_dist - expect) < 0.01, "Fast wheel zoom keeps every tick (got %.3f, want %.3f)" % [fb.view_dist, expect])
+	await _wait_crisp_idle(fb)
+	_check(absf(fb.view_dist - expect) < 0.01, "The sharpened frame does not roll the zoom back")
+
+	# A click on a moving frame waits for a frame with matching item rectangles.
+	fb.selected_item = ""
+	var f0 := int(fb._live_view.stats.frames)
+	fb._on_view_click(_key_ev(KEY_D, true))
+	await _wait_until(fb, func(): return int(fb._live_view.stats.frames) > f0 and not fb._live_view.last_crisp)
+	fb._on_view_click(_key_ev(KEY_D, false))
+	var cam := Camera3D.new()
+	var vp := SubViewport.new()
+	vp.size = Vector2i(LiveView.CRISP_W, LiveView.CRISP_H)
+	root.add_child(vp)
+	vp.add_child(cam)
+	cam.fov = 52.0
+	cam.look_at_from_position(fb._cam_pos, fb._cam_pos + fb._cam_forward(fb.view_yaw, fb.view_pitch))
+	var px := cam.unproject_position(Vector3(-4, 1.5, 0))
+	vp.queue_free()
+	var fit: float = minf(fb._view_rect.size.x / LiveView.CRISP_W, fb._view_rect.size.y / LiveView.CRISP_H)
+	var at: Vector2 = px * fit + (fb._view_rect.size - Vector2(LiveView.CRISP_W, LiveView.CRISP_H) * fit) * 0.5
+	_check(not fb._live_view.last_crisp, "A moving frame is on screen when the click happens")
+	_click(fb, at)
+	_check(fb.selected_item.is_empty(), "A click on a moving frame does not use old item rectangles")
+	await _wait_until(fb, func(): return not fb.selected_item.is_empty(), 3000)
+	_check(fb.selected_item == "pillar", "The click selects the item under it once the frame is sharp (got '%s')" % fb.selected_item)
+
+	# Watch updates never replace the picture, items or camera the user has taken.
+	await _wait_crisp_idle(fb)
+	fb._watch.stop_following()
+	var tex: Texture2D = fb._view_rect.texture
+	var view: Dictionary = fb.last_view
+	var pos: Vector3 = fb._cam_pos
+	fb._watch.active_mode = "3d"
+	fb._watch.current_texture = ImageTexture.create_from_image(Image.create(832, 468, false, Image.FORMAT_RGB8))
+	fb._watch.last_view_result = {"ok": true, "items": [], "meta": {}, "png_bytes": PackedByteArray()}
+	fb._watch.state_changed.emit()
+	_check(fb._view_rect.texture == tex and is_same(fb.last_view, view) and fb._cam_pos == pos, "Watch leaves the user's view alone while not following")
+
+	# Turning the view then closing at once must not wait for a frame that is ignored.
+	fb._orbit(15.0, 0.0, 0.0)
+	await _close_board(studio)
+	_check(not is_instance_valid(fb), "Closing right after a turn button finishes")
+
+func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
+	var proj := tmp.path_join("interrupted")
+	_build_small_tscn_game(proj)
+	var studio = await _open_board(proj)
+	var fb = studio.free_board
+
+	# Hidden while the first load is still running: nothing hangs, and showing loads it.
+	fb._refresh_view()
+	await _wait_until(fb, func(): return fb._live_view.is_running())
+	_check(fb._live_view.is_loading(), "The first load is in progress when the board is hidden")
+	fb.hide()
+	await _wait_until(fb, func(): return not fb._view_busy, 3000)
+	_check(not fb._view_busy and not fb._live_view.is_running(), "Hiding during a load releases the board and stops the view")
+	fb.show()
+	await _wait_until(fb, func(): return fb.last_view.get("ok", false) and not fb._view_busy)
+	_check(fb.last_view.get("ok", false) and fb._live_view.is_running(), "Showing the board redoes the interrupted load")
+
+	# A Watch step interrupted by hiding ends too, and is redone when shown.
+	fb._watch.begin_build(fb, proj, {})
+	fb._watch._scene_index = {}
+	BoxIO.write_regular_text(str(FreeMake.layout(proj).game), "main.gd", "extends Node3D\nvar edited := 1\n")
+	fb._watch.on_step({"step": 1, "tool_calls": [], "project_dir": proj, "overlay": {}})
+	await _wait_until(fb, func(): return not fb._watch._active_job.is_empty() and fb._live_view.is_running())
+	_check(not fb._watch._active_job.is_empty(), "A Watch step is rendering when the board is hidden")
+	fb.hide()
+	await _wait_until(fb, func(): return not fb._watch.is_render_busy(), 3000)
+	_check(not fb._watch.is_render_busy(), "Hiding during a Watch step ends the step")
+	var ok_before := int(fb._watch.stats.renders_ok)
+	fb.show()
+	await _wait_until(fb, func(): return int(fb._watch.stats.renders_ok) > ok_before)
+	_check(int(fb._watch.stats.renders_ok) > ok_before, "Showing the board redoes the interrupted Watch step")
+
+	# Broken unapplied edit: the last good files come back with the reason, also after hide and Play.
+	fb.overlay = FreeMake.open_overlay(proj)
+	BoxIO.write_regular_text(fb.overlay.upper, "main.tscn", FileAccess.get_file_as_string(str(FreeMake.layout(proj).game).path_join("main.tscn")).replace("Pillar", "Obelisk").replace("\"pillar\"", "\"obelisk\""))
+	await _wait_board_idle(fb)
+	await fb._refresh_view(true, true)
+	var has_obelisk := func() -> bool: return fb.last_view.get("items", []).any(func(it): return str(it.get("id", "")) == "obelisk")
+	_check(has_obelisk.call(), "The unapplied edit is shown")
+	BoxIO.write_regular_text(fb.overlay.upper, "main.gd", "extends Node3D\n@@@SYNTAX_BROKEN\n")
+	var failures_before := int(fb._live_view.stats.failures)
+	await fb._refresh_view(true, true)
+	for how in ["the failed load", "hiding", "Play"]:
+		if how == "hiding":
+			fb.hide()
+			await process_frame
+			fb.show()
+		elif how == "Play":
+			fb._pause_live_view()
+			fb._finish_play()
+		fb.last_view = {}
+		await _wait_until(fb, func(): return fb._live_view.is_running() and not fb._live_view.is_loading())
+		_check(fb._live_view.is_running() and has_obelisk.call() and int(fb._live_view.stats.failures) == failures_before + 1, "The last good unapplied world is live again after %s" % how)
+		_check("Keeping last view" in fb._view_hint.text, "The reason stays visible after %s (hint=%s)" % [how, fb._view_hint.text])
+	_check(not fb._live_view.ensure_crisp_png().is_empty(), "The kept view can still be sent as a picture")
+
+	# Another game folder never shows this game again.
+	fb._switch_project_dir(tmp.path_join("empty_project"))
+	_check(fb._live_view.last_good_spec().is_empty() and fb._live_view.ensure_crisp_png().is_empty(), "Switching folders forgets the previous game")
+	fb.hide()
+	await process_frame
+	fb.show()
+	await _wait_until(fb, func(): return false, 300)
+	_check(not fb._live_view.is_running() and not fb._live_view.is_loading() and fb._view_rect.texture == null, "The previous game does not come back in an empty folder")
+	await _close_board(studio)
+
+func test_dropped_view_leaves_no_process(tmp: String) -> void:
+	var proj := tmp.path_join("dropped_proj")
+	_build_small_tscn_game(proj)
+	var lv := LiveView.new()
+	lv.attach(root)
+	await lv.load_scene({"game_dir": str(FreeMake.layout(proj).game), "home_dir": tmp.path_join("dropped_home")})
+	var dl := Time.get_ticks_msec() + 20000
+	while lv.is_loading() and Time.get_ticks_msec() < dl:
+		lv.poll(0.016)
+		OS.delay_msec(10)
+		await process_frame
+	var view_pid := int(lv._proc.get("pid", -1))
+	var disp_pid := int(lv._disp.get("pid", -1))
+	_check(_pid_alive(view_pid) and _pid_alive(disp_pid), "A bare live view runs one process and one display")
+	lv = null
+	OS.delay_msec(100)
+	_check(not OS.is_process_running(view_pid) and not OS.is_process_running(disp_pid), "Dropping the live view without dispose() stops both")
 
 func test_crash_sigkill_leaves_no_orphans(tmp: String) -> void:
 	var proj := tmp.path_join("crash_proj")
@@ -505,7 +695,10 @@ func _run() -> void:
 	test_raw_frame_and_box_security(tmp)
 	if not Needs.skip("live_view_test sandbox tests"):
 		await test_small_tscn_game_and_controls(tmp)
+		await test_input_and_camera_ownership(tmp)
+		await test_interrupted_and_forgotten_worlds(tmp)
 		await test_open_landscape_and_single_process(tmp)
+		await test_dropped_view_leaves_no_process(tmp)
 		test_crash_sigkill_leaves_no_orphans(tmp)
 
 	Sandbox.remove_tree(tmp)

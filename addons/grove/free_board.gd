@@ -167,6 +167,10 @@ var _live_refresh_done := false
 var _live_refresh_ok := false
 var _live_refresh_err := ""
 var _live_refresh_level_err := ""
+var _live_reload_needed := false
+var _live_fail_reason := ""
+var _pending_pick_seq := -1
+var _pending_pick_pos := Vector2.ZERO
 var _live_world_rev := 0
 var _was_visible := true
 
@@ -416,7 +420,6 @@ func open(editor, dir_path: String = "") -> void:
 	_live_view = LiveView.new()
 	_live_view.attach(self)
 	_live_view.frame_ready.connect(_on_live_view_frame)
-	_live_view.crisp_png_ready.connect(_on_live_png_ready)
 	_live_view.load_failed.connect(_on_live_view_failed)
 
 	_watch = FreeWatch.new()
@@ -466,20 +469,67 @@ func _clear_move_input() -> void:
 	_drag_active = false
 	_drag_moved = false
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_clear_move_input()
+
 func _on_board_visibility_changed() -> void:
 	var vis := is_visible_in_tree()
 	if vis == _was_visible:
 		return
 	_was_visible = vis
-	if _watch != null:
-		_watch.set_panel_visible(vis)
-	if not vis:
-		_clear_move_input()
-		if _live_view != null:
-			_live_view.suspend()
-	elif _play_handle.is_empty() and _live_view != null and not _view_is_picture and _view_rect != null and _view_rect.visible and (_cam_ready or not _live_view.last_good_spec().is_empty()):
-		_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
+	if vis:
+		_resume_live_view()
+	else:
+		_pause_live_view()
 	_sync_controls_hint()
+
+func _pause_live_view() -> void:
+	_clear_move_input()
+	_end_orbit_wait()
+	_pending_pick_seq = -1
+	if _watch != null:
+		_watch.set_panel_visible(false)
+	if _live_view != null:
+		_live_view.suspend()
+
+func _resume_live_view() -> void:
+	if _closing or _live_view == null or not is_visible_in_tree() or not _play_handle.is_empty():
+		return
+	if _watch != null:
+		_watch.set_panel_visible(true)
+	if _live_refresh_waiting:
+		return
+	if _live_reload_needed and not busy and not _view_busy:
+		_refresh_view(true, _manual_orbit and _cam_ready)
+		return
+	if _view_is_picture or not _view_rect.visible or (_watch != null and _watch.is_render_busy()):
+		return
+	_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
+
+func _end_orbit_wait() -> void:
+	if _orbit_wait_seq < 0:
+		return
+	_orbit_wait_seq = -1
+	_view_busy = false
+	_update_controls()
+
+func _user_has_camera() -> bool:
+	return _manual_orbit and _cam_ready and (_watch == null or not _watch.enabled or not _watch.following)
+
+func _take_camera() -> void:
+	if _live_view != null and _live_view.is_flight_active() and not _live_view.is_loading():
+		_sync_cam_from_meta(_live_view.last_meta, true)
+	if _watch != null and _watch.enabled:
+		_watch.stop_following()
+		if _watch.is_render_busy():
+			_watch.cancel_pending()
+
+func _orbit_cam_pos() -> Vector3:
+	return _cam_look - _cam_forward(view_yaw, view_pitch) * _cam_dist()
+
+func _cam_dist() -> float:
+	return view_dist if view_dist > 0.5 else maxf(_cam_pos.distance_to(_cam_look), 4.0)
 
 func _on_view_focus_changed() -> void:
 	if _view_rect == null or not _view_rect.has_focus():
@@ -507,7 +557,7 @@ func _sync_controls_hint() -> void:
 		return
 	var focused := _view_rect.has_focus()
 	var prefix := "Flying" if focused else "Click view"
-	_watch_overlay.set_controls_hint("%s · WASD/Arrows move · Q/E or Ctrl/Space down/up · Right-drag look · Wheel zoom/speed · Shift fast · Left-click pick" % prefix, focused)
+	_watch_overlay.set_controls_hint("%s · WASD/Arrows move · Q/E down/up · Right-drag look · Wheel zoom/speed · Shift fast · Left-click pick" % prefix, focused)
 
 func _cam_forward(yaw_deg: float, pitch_deg: float) -> Vector3:
 	var yr := deg_to_rad(yaw_deg)
@@ -518,7 +568,7 @@ func _key_down(kc: Key) -> bool:
 	return bool(_move_keys.get(kc, false))
 
 func _has_move_keys() -> bool:
-	for k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_Q, KEY_E, KEY_SPACE, KEY_CTRL]:
+	for k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_Q, KEY_E]:
 		if _key_down(k):
 			return true
 	return false
@@ -528,16 +578,16 @@ func _current_highlight_id() -> String:
 		return Index.view_target(index_data, selected_item)
 	return ""
 
-func _push_live_camera(crisp_now: bool = false) -> void:
-	if _live_view == null: return
-	if _live_view.is_running() and not _live_view.is_loading():
-		var d := view_dist if view_dist > 0.5 else maxf(_cam_pos.distance_to(_cam_look), 4.0)
-		_live_view.set_camera(_cam_pos, view_yaw, view_pitch, d, _current_highlight_id(), crisp_now)
-	elif not _live_view.is_loading():
-		if not _live_view.last_good_spec().is_empty():
-			_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
-		elif not busy and not _view_busy and _has_project_files():
-			_refresh_view(true, _cam_ready)
+func _push_live_camera() -> void:
+	if _live_view == null or _live_view.is_loading(): return
+	if _live_view.is_running():
+		_live_view.set_camera(_cam_pos, view_yaw, view_pitch, _cam_dist(), _current_highlight_id())
+	elif not _live_fail_reason.is_empty():
+		return
+	elif not _live_view.last_good_spec().is_empty():
+		_resume_live_view()
+	elif not busy and not _view_busy and _has_project_files():
+		_refresh_view(true, _cam_ready)
 
 func _process(dt: float) -> void:
 	var vis := is_visible_in_tree()
@@ -546,15 +596,14 @@ func _process(dt: float) -> void:
 	if _live_view != null:
 		_live_view.poll(dt)
 	if vis and _can_fly_camera() and _has_move_keys():
-		if _watch != null and _watch.enabled and _watch.following:
-			_watch.stop_following()
-		if _cam_ready:
+		_take_camera()
+		if _cam_ready and _live_view != null and _live_view.is_running() and not _live_view.is_loading():
 			var fwd := _cam_forward(view_yaw, view_pitch)
 			var yr := deg_to_rad(view_yaw)
 			var right := Vector3(cos(yr), 0.0, -sin(yr))
 			var fwd_in := float(int(_key_down(KEY_W) or _key_down(KEY_UP)) - int(_key_down(KEY_S) or _key_down(KEY_DOWN)))
 			var side_in := float(int(_key_down(KEY_D) or _key_down(KEY_RIGHT)) - int(_key_down(KEY_A) or _key_down(KEY_LEFT)))
-			var up_in := float(int(_key_down(KEY_E) or _key_down(KEY_SPACE)) - int(_key_down(KEY_Q) or _key_down(KEY_CTRL)))
+			var up_in := float(int(_key_down(KEY_E)) - int(_key_down(KEY_Q)))
 			var dir := fwd * fwd_in + right * side_in + Vector3.UP * up_in
 			if dir.length_squared() > 0.0001:
 				var mult := 2.5 if _key_down(KEY_SHIFT) else 1.0
@@ -562,9 +611,9 @@ func _process(dt: float) -> void:
 				_cam_pos += step_vec
 				_cam_look += step_vec
 				_manual_orbit = true
-				_push_live_camera(false)
-		elif _live_view != null and not _live_view.is_loading() and _has_project_files():
-			_push_live_camera(false)
+				_push_live_camera()
+		else:
+			_push_live_camera()
 	if _watch != null:
 		if vis and _watch.enabled:
 			_watch.tick(dt)
@@ -655,13 +704,13 @@ func _sync_watch_ui() -> void:
 		_follow_btn.visible = _watch.enabled and not _watch.following
 	if not _watch.enabled:
 		return
+	if not _watch.following:
+		_watch_overlay.update_overlay(_watch_overlay.highlight_rect, _watch_overlay.badge_label, _watch.quiet_notice)
+		var pending_lbl := str(_watch.latest_focus.get("label", ""))
+		_view_hint.text = _watch.quiet_notice if not _watch.quiet_notice.is_empty() else "Camera paused (click Follow to resume)%s" % ((" · Model: " + pending_lbl) if not pending_lbl.is_empty() else "")
+		return
 	if not _watch.last_view_result.is_empty():
 		last_view = _watch.last_view_result
-	if _watch_drives_view() and not _drag_active and _wheel_pending_ms == 0:
-		view_yaw = _watch.view_yaw
-		view_pitch = _watch.view_pitch
-		if _watch.view_dist > 0.0:
-			view_dist = _watch.view_dist
 	var mode := _watch.active_mode
 	if mode == "text":
 		_stop_watch_audio()
@@ -695,9 +744,6 @@ func _sync_watch_ui() -> void:
 		_sync_controls_hint()
 		if not _watch.quiet_notice.is_empty():
 			_view_hint.text = _watch.quiet_notice
-		elif not _watch.following:
-			var pending_lbl := str(_watch.latest_focus.get("label", ""))
-			_view_hint.text = "Camera paused (click Follow to resume)%s" % ((" · Model: " + pending_lbl) if not pending_lbl.is_empty() else "")
 		elif not _watch.current_label.is_empty():
 			_view_hint.text = "Watching · %s · click view to fly" % _watch.current_label
 
@@ -780,13 +826,19 @@ func _sync_empty_start() -> void:
 	if _view_hint:
 		_view_hint.text = "Choose or make a game folder above, then type your prompt below."
 
+func _forget_live_world(keep_display: bool) -> void:
+	_end_orbit_wait()
+	_pending_pick_seq = -1
+	_live_reload_needed = false
+	_live_fail_reason = ""
+	if _live_view != null:
+		_live_view.forget_world(keep_display)
+
 func _switch_project_dir(p: String) -> void:
 	_clear_move_input()
-	if _live_view != null:
-		_live_view.stop(false)
+	_forget_live_world(false)
 	_cam_ready = false
 	_cam_speed_custom = false
-	_live_world_rev += 1
 	project_dir = p
 	FreeMake.init_project(project_dir)
 	overlay = FreeMake.resume_overlay(project_dir)
@@ -1259,7 +1311,7 @@ func _sync_selected_highlight() -> void:
 	if _live_view != null:
 		_live_view.set_highlight(_current_highlight_id())
 	if _watch_overlay == null: return
-	if selected_item.is_empty() or last_view.is_empty() or not last_view.get("ok", false):
+	if selected_item.is_empty() or last_view.is_empty() or not last_view.get("ok", false) or not _live_view.last_crisp:
 		_watch_overlay.update_overlay([], "", "")
 		return
 	for vit in last_view.get("items", []):
@@ -1548,7 +1600,7 @@ func _update_controls() -> void:
 	if _rename_btn: _rename_btn.disabled = active or selected_item.is_empty() or not _has_clean_map() or not _clean_map_data().items.has(selected_item)
 	_play_btn.text = "■ Stop Play" if playing else ("■ Cancel Play" if _play_waiting else "▶ Play")
 
-func _sync_cam_from_meta(meta: Dictionary, force_pose: bool = false) -> void:
+func _sync_cam_from_meta(meta: Dictionary, adopt_pose: bool) -> void:
 	var cam: Dictionary = meta.get("camera", {}) if meta.get("camera") is Dictionary else {}
 	if cam.is_empty(): return
 	var sr := float(cam.get("scene_radius", 0.0))
@@ -1557,8 +1609,7 @@ func _sync_cam_from_meta(meta: Dictionary, force_pose: bool = false) -> void:
 		_cam_scene_radius = sr
 		if not _cam_speed_custom or changed_scale:
 			_cam_speed = clampf(sr * 0.45, 2.5, 45.0)
-	var user_moving := _rmb_look or _drag_active or _has_move_keys()
-	if not force_pose and _cam_ready and user_moving:
+	if not adopt_pose:
 		return
 	var pos_a = cam.get("pos")
 	var look_a = cam.get("look")
@@ -1576,20 +1627,22 @@ func _sync_cam_from_meta(meta: Dictionary, force_pose: bool = false) -> void:
 		view_dist = maxf(0.5, _cam_pos.distance_to(_cam_look))
 	_cam_ready = true
 
-func _on_live_png_ready(bytes: PackedByteArray) -> void:
-	if not bytes.is_empty() and last_view is Dictionary and last_view.get("ok", false):
-		last_view.png_bytes = bytes
-
 func _on_live_view_frame(info: Dictionary) -> void:
 	if not is_instance_valid(self) or _closing:
 		return
 	var meta: Dictionary = info.get("meta", {}) if info.get("meta") is Dictionary else {}
 	var was_loading := bool(info.get("was_loading", false))
-	var is_flight := bool(info.get("is_flight", false))
-	_sync_cam_from_meta(meta, was_loading or is_flight or not _cam_ready)
+	var fseq := int(info.get("seq", -1))
+	var flight_ended := bool(info.get("flight_done", false)) and (_watch == null or not _watch.has_pending_render())
+	_sync_cam_from_meta(meta, was_loading or flight_ended or not _cam_ready)
+	if was_loading or fseq >= _orbit_wait_seq:
+		_end_orbit_wait()
 
-	# When Watch owns an active step/flight job, FreeWatch updates UI via state_changed.
-	if _watch != null and not _watch._active_job.is_empty():
+	# While Watch follows the build, FreeWatch updates UI via state_changed.
+	if _watch != null and _watch.following and not _watch._active_job.is_empty():
+		if was_loading:
+			_live_reload_needed = false
+			_live_fail_reason = ""
 		return
 
 	var tex: Texture2D = info.get("texture")
@@ -1603,11 +1656,9 @@ func _on_live_view_frame(info: Dictionary) -> void:
 		_view_rect.show()
 		_view_is_picture = false
 
-	var lv := _selected_level()
-	var lv_id := str(lv.get("id", ""))
-	var lv_name := str(lv.get("name", ""))
-	var prev_png: PackedByteArray = last_view.get("png_bytes", PackedByteArray()) if last_view is Dictionary else PackedByteArray()
-	var new_png: PackedByteArray = info.get("view_result", {}).get("png_bytes", PackedByteArray())
+	var world := _live_view.last_good_spec()
+	var lv_id := str(world.get("level_id", ""))
+	var lv_name := str(world.get("level_name", ""))
 	var items_arr: Array = info.get("items", []) if info.get("items") is Array else []
 	last_view = {
 		"ok": true,
@@ -1615,9 +1666,9 @@ func _on_live_view_frame(info: Dictionary) -> void:
 		"meta": meta,
 		"items": items_arr,
 		"runtime_items": meta.get("runtime_items", []) if meta.get("runtime_items") is Array else [],
-		"png_bytes": new_png if not new_png.is_empty() else prev_png
+		"png_bytes": PackedByteArray()
 	}
-	if _watch != null and was_loading:
+	if _watch != null and was_loading and _live_refresh_waiting:
 		_watch.show_refreshed_view(last_view, tex)
 
 	var hrect: Array = info.get("highlight_rect", []) if info.get("highlight_rect") is Array else []
@@ -1632,6 +1683,8 @@ func _on_live_view_frame(info: Dictionary) -> void:
 				_watch_overlay.update_overlay([], "", "")
 		else:
 			_watch_overlay.update_overlay([], "", "")
+		if not _live_fail_reason.is_empty():
+			_watch_overlay.update_overlay(_watch_overlay.highlight_rect, _watch_overlay.badge_label, "Could not load view: " + _live_fail_reason)
 	_sync_controls_hint()
 
 	var perf: Dictionary = meta.get("perf", {}) if meta.get("perf") is Dictionary else {}
@@ -1644,18 +1697,19 @@ func _on_live_view_frame(info: Dictionary) -> void:
 	if sw: pstr += " · software renderer"
 	var lv_tag := (lv_name + " · ") if not lv_name.is_empty() else ""
 	_view_hint.text = "%s%d items clickable · yaw %d° pitch %d°%s" % [lv_tag, items_arr.size(), roundi(view_yaw), roundi(view_pitch), pstr]
-	if was_loading:
+	if not _live_fail_reason.is_empty():
+		_view_hint.text = "Keeping last view · " + _live_fail_reason
+	elif was_loading:
 		if sw:
 			_set_status("View updated using software renderer (%s) — graphics card was not used." % str(perf.get("adapter", "unknown")), host.AMBER)
 		else:
 			_set_status("View updated%s." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 
-	var fseq := int(info.get("seq", -1))
-	if _orbit_wait_seq >= 0 and fseq >= _orbit_wait_seq and bool(info.get("is_crisp", false)):
-		_orbit_wait_seq = -1
-		if not _live_refresh_waiting:
-			_view_busy = false
-			_update_controls()
+	if _pending_pick_seq >= 0 and (was_loading or fseq >= _pending_pick_seq):
+		var is_picked_frame := not was_loading and fseq == _pending_pick_seq
+		_pending_pick_seq = -1
+		if is_picked_frame:
+			_pick_view_item(_pending_pick_pos)
 	if _live_refresh_waiting and was_loading:
 		_live_refresh_ok = true
 		_live_refresh_err = ""
@@ -1665,19 +1719,16 @@ func _on_live_view_frame(info: Dictionary) -> void:
 func _on_live_view_failed(reason: String, info: Dictionary) -> void:
 	if not is_instance_valid(self) or _closing:
 		return
-	if _watch != null and not _watch._active_job.is_empty():
-		return
+	_end_orbit_wait()
+	_pending_pick_seq = -1
 	var lv_err := str(info.get("level_error", "")).strip_edges()
-	if _orbit_wait_seq >= 0:
-		_orbit_wait_seq = -1
-		if not _live_refresh_waiting:
-			_view_busy = false
-			_update_controls()
 	if _live_refresh_waiting:
 		_live_refresh_ok = false
 		_live_refresh_err = reason
 		_live_refresh_level_err = lv_err
 		_live_refresh_done = true
+		return
+	if _watch != null and not _watch._active_job.is_empty():
 		return
 	# Keep last good view on screen with the reason.
 	if not lv_err.is_empty():
@@ -1693,19 +1744,20 @@ func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
 	view_yaw = fposmod(view_yaw + dyaw, 360.0)
 	view_pitch = clampf(view_pitch + dpitch, -55.0, 80.0)
 	if ddist != 0.0: view_dist = maxf(0.5, view_dist + ddist)
+	var watch_turns := _watch_drives_view() and (not _user_has_camera() or _watch.is_render_busy())
 	_manual_orbit = true
-	if _watch_drives_view():
+	if _cam_ready:
+		_cam_pos = _orbit_cam_pos()
+	if watch_turns:
 		var vt := Index.view_target(index_data, selected_item) if not selected_item.is_empty() else ""
 		_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
 		return
 	if _live_view != null and _live_view.is_running() and not _live_view.is_loading() and _cam_ready:
-		var d := view_dist if view_dist > 0.5 else maxf(_cam_pos.distance_to(_cam_look), 4.0)
-		var fwd := _cam_forward(view_yaw, view_pitch)
-		_cam_pos = _cam_look - fwd * d
-		_live_view.set_camera(_cam_pos, view_yaw, view_pitch, d, _current_highlight_id(), true)
-		_orbit_wait_seq = _live_view._seq
-		_view_busy = true
-		_update_controls()
+		var sent := _live_view.set_camera(_cam_pos, view_yaw, view_pitch, _cam_dist(), _current_highlight_id(), true)
+		if sent and (not _view_busy or _orbit_wait_seq >= 0):
+			_orbit_wait_seq = _live_view._seq
+			_view_busy = true
+			_update_controls()
 		return
 	if busy or _view_busy: return
 	_refresh_view()
@@ -1734,7 +1786,7 @@ func _render_moved_camera() -> void:
 		_watch.request_manual_orbit(view_yaw, view_pitch, view_dist, vt)
 		return
 	if _live_view != null and _live_view.is_running() and not _live_view.is_loading() and _cam_ready:
-		_push_live_camera(false)
+		_push_live_camera()
 		return
 	if busy or _view_busy: return
 	_refresh_view()
@@ -1747,9 +1799,15 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	if not FileAccess.file_exists(dirs.game.path_join("project.godot")) and (upper.is_empty() or not FileAccess.file_exists(upper.path_join("project.godot"))):
 		_view_hint.text = "No Godot project yet. Send a prompt below to build one."
 		return
+	if not is_visible_in_tree() or not _play_handle.is_empty():
+		_live_reload_needed = true
+		if not _play_handle.is_empty():
+			_view_hint.text = "The 3D view updates when Play ends."
+		return
 	var lv := _selected_level()
 	_view_busy = true
-	_orbit_wait_seq = -1
+	_live_reload_needed = false
+	_live_fail_reason = ""
 	if reset_cancel:
 		cancel_requested = false
 	_update_controls()
@@ -1760,6 +1818,8 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	var pick_targets := CleanMap.level_pick_targets(_clean_map_data(), str(lv.get("id", ""))) if not lv.is_empty() else []
 	_live_world_rev += 1
 	var spec := {
+		"level_id": str(lv.get("id", "")),
+		"level_name": lv_name,
 		"source_key": "board|%s|%s|%d" % [project_dir, upper, _live_world_rev],
 		"game_dir": str(dirs.game),
 		"godot_cache_dir": str(dirs.godot_cache),
@@ -1798,14 +1858,10 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	_live_refresh_ok = false
 	_live_refresh_err = ""
 	_live_refresh_level_err = ""
-	await _live_view.load_scene(spec)
-	if _live_refresh_waiting and not _live_refresh_done and not _live_view.is_loading() and not _live_view.is_flight_active() and _live_view._in_flight_seq < 0:
-		_live_refresh_waiting = false
-	while _live_refresh_waiting and not _live_refresh_done:
-		if cancel_requested or _closing or not is_instance_valid(self) or not is_inside_tree():
-			_live_refresh_waiting = false
-			if _live_view != null:
-				_live_view.stop(true)
+	var gen: int = await _live_view.load_scene(spec)
+	while not _live_refresh_done and _live_view.load_gen() == gen:
+		if cancel_requested or _closing or not is_inside_tree():
+			_live_view.stop(true)
 			break
 		if DisplayServer.get_name() == "headless":
 			_live_view.poll(0.016)
@@ -1818,14 +1874,17 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		_view_hint.text = "3D view stopped."
 		_set_status("Stopped.", host.AMBER)
 		return
+	if not _live_refresh_done or _live_view.load_gen() != gen:
+		_view_hint.text = "3D view loading was interrupted."
+		_live_reload_needed = _watch == null or not _watch.is_render_busy()
+		_resume_live_view()
+		return
 	if not _live_refresh_level_err.is_empty():
 		last_view = {"ok": false, "level_id": str(lv.get("id", "")), "level_error": _live_refresh_level_err, "items": [], "meta": {}, "png_bytes": PackedByteArray()}
 		_show_level_unavailable(lv_name, _live_refresh_level_err)
 		return
 	if _live_refresh_ok:
-		var crisp_png := _live_view.ensure_crisp_png()
-		if not crisp_png.is_empty():
-			last_view.png_bytes = crisp_png
+		last_view.png_bytes = _live_view.ensure_crisp_png()
 		_show_plain_view()
 		_sync_selected_highlight()
 		_sync_controls_hint()
@@ -1836,11 +1895,18 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 			_watch_overlay.update_overlay(_watch_overlay.highlight_rect, _watch_overlay.badge_label, "Could not load view: " + err_s)
 		_view_hint.text = "Could not render view: " + err_s
 		_set_status(err_s, host.AMBER)
-		if not _live_view.last_good_spec().is_empty():
+		_live_fail_reason = err_s
+		if not _live_view.has_last_good_snapshot() or str(_live_view.last_good_spec().get("level_id", "")) != str(lv.get("id", "")):
+			_live_reload_needed = true
+		else:
 			_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
 
 func _pick_view_item(click_pos: Vector2) -> void:
 	if last_view.is_empty() or not last_view.get("ok", false) or _view_rect.texture == null or _view_is_picture:
+		return
+	if not _live_view.last_crisp:
+		_pending_pick_seq = _live_view.request_crisp_now()
+		_pending_pick_pos = click_pos
 		return
 	var tex_sz := _view_rect.texture.get_size()
 	var rect_sz := _view_rect.size
@@ -1894,19 +1960,19 @@ func pick_view_pixel(local_px: Vector2) -> Dictionary:
 
 func _on_view_click(event: InputEvent) -> void:
 	if event is InputEventKey:
-		if not _can_fly_camera():
-			return
 		var kc: Key = event.keycode
+		if not event.pressed:
+			_move_keys.erase(kc)
+		if event.ctrl_pressed or event.alt_pressed or event.meta_pressed or not _can_fly_camera():
+			return
 		if kc == KEY_ESCAPE and event.pressed:
 			_clear_move_input()
 			_view_rect.release_focus()
 			_view_rect.accept_event()
 			return
-		if kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_Q, KEY_E, KEY_SPACE, KEY_CTRL, KEY_SHIFT]:
-			if not event.echo or not event.pressed:
-				_move_keys[kc] = event.pressed
-			if event.pressed and _watch != null and _watch.enabled and _watch.following:
-				_watch.stop_following()
+		if kc in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_Q, KEY_E, KEY_SHIFT]:
+			if event.pressed and not event.echo:
+				_move_keys[kc] = true
 			_view_rect.accept_event()
 		return
 	if event is InputEventMouseButton:
@@ -1921,11 +1987,10 @@ func _on_view_click(event: InputEvent) -> void:
 				_view_hint.text = "Fly speed · %.1f m/s" % _cam_speed
 				_view_rect.accept_event()
 				return
-			if _watch != null and _watch.enabled and _watch.following:
-				_watch.stop_following()
+			_take_camera()
 			var cur_d := view_dist if view_dist > 0.0 else float(last_view.get("meta", {}).get("camera", {}).get("dist", 8.0))
 			var max_d := maxf(120.0, _cam_scene_radius * 8.0)
-			if _cam_ready and _live_view != null and _live_view.is_running() and not _live_view.is_loading():
+			if _cam_ready:
 				var fwd := _cam_forward(view_yaw, view_pitch)
 				if up and cur_d <= 0.85:
 					var glide := maxf(0.4, _cam_speed * 0.12)
@@ -1935,7 +2000,7 @@ func _on_view_click(event: InputEvent) -> void:
 					view_dist = clampf(cur_d * (0.85 if up else 1.18), 0.8, max_d)
 					_cam_pos = _cam_look - fwd * view_dist
 				_manual_orbit = true
-				_push_live_camera(false)
+				_push_live_camera()
 			else:
 				view_dist = clampf(cur_d * (0.85 if up else 1.18), 1.5, max_d)
 				_wheel_pending_ms = Time.get_ticks_msec() + 140
@@ -1963,7 +2028,7 @@ func _on_view_click(event: InputEvent) -> void:
 				_drag_active = false
 				_drag_moved = false
 				if was_drag:
-					if _live_view == null or not _live_view.is_running() or not _cam_ready:
+					if not _cam_ready:
 						_render_moved_camera()
 				else:
 					_pick_view_item(event.position)
@@ -1971,15 +2036,13 @@ func _on_view_click(event: InputEvent) -> void:
 		if _rmb_look:
 			var delta: Vector2 = event.position - _drag_last
 			_drag_last = event.position
-			if _watch != null and _watch.enabled and _watch.following:
-				_watch.stop_following()
+			_take_camera()
 			view_yaw = fposmod(view_yaw - delta.x * 0.28, 360.0)
 			view_pitch = clampf(view_pitch + delta.y * 0.25, -82.0, 82.0)
 			_manual_orbit = true
 			if _cam_ready:
-				var d := view_dist if view_dist > 0.5 else maxf(_cam_pos.distance_to(_cam_look), 4.0)
-				_cam_look = _cam_pos + _cam_forward(view_yaw, view_pitch) * d
-				_push_live_camera(false)
+				_cam_look = _cam_pos + _cam_forward(view_yaw, view_pitch) * _cam_dist()
+				_push_live_camera()
 			else:
 				_view_hint.text = "Manual camera · yaw %d° pitch %d°" % [roundi(view_yaw), roundi(view_pitch)]
 			return
@@ -1988,16 +2051,14 @@ func _on_view_click(event: InputEvent) -> void:
 			_drag_last = event.position
 			if not _drag_moved and event.position.distance_to(_drag_start) >= 6.0:
 				_drag_moved = true
-				if _watch_drives_view():
-					_watch.stop_following()
+				_take_camera()
 			if _drag_moved:
 				view_yaw = fposmod(view_yaw - delta.x * 0.42, 360.0)
 				view_pitch = clampf(view_pitch + delta.y * 0.34, -55.0, 80.0)
 				_manual_orbit = true
-				if _cam_ready and _live_view != null and _live_view.is_running() and not _live_view.is_loading():
-					var d := view_dist if view_dist > 0.5 else maxf(_cam_pos.distance_to(_cam_look), 4.0)
-					_cam_pos = _cam_look - _cam_forward(view_yaw, view_pitch) * d
-					_push_live_camera(false)
+				if _cam_ready:
+					_cam_pos = _orbit_cam_pos()
+					_push_live_camera()
 				else:
 					_view_hint.text = "Manual camera · yaw %d° pitch %d° (release to render)" % [roundi(view_yaw), roundi(view_pitch)]
 
@@ -2075,15 +2136,12 @@ func _on_send() -> void:
 		if _live_view != null and _live_view.is_running() and not _live_view.is_loading() and (not _live_view.last_crisp or _live_view._needs_sharpen or _live_view._camera_dirty):
 			_live_view.request_crisp_now()
 			var cdl := Time.get_ticks_msec() + 2000
-			while _live_view.is_running() and (_live_view._in_flight_seq >= 0 or not _live_view.last_crisp) and Time.get_ticks_msec() < cdl and not cancel_requested:
+			while _live_view.is_running() and (_live_view.is_awaiting_frame() or not _live_view.last_crisp) and Time.get_ticks_msec() < cdl and not cancel_requested:
 				if DisplayServer.get_name() == "headless":
 					_live_view.poll(0.016)
 					OS.delay_msec(10)
 				await get_tree().process_frame
-		if _live_view != null:
-			var crisp_png := _live_view.ensure_crisp_png()
-			if not crisp_png.is_empty():
-				last_view.png_bytes = crisp_png
+		last_view.png_bytes = _live_view.ensure_crisp_png()
 		turn_opts.sent_view = {
 			"png_bytes": last_view.png_bytes,
 			"scene": str(last_view.get("meta", {}).get("scene", "")),
@@ -2131,12 +2189,13 @@ func _on_send() -> void:
 		if not stopped and res.get("ok", false): _request_names(turn_ai, false)
 		else: _clean_map.request_refresh(false)
 	if not stopped and res.get("ok", false) and not res.get("asked_user", false):
-		var watch_handled := _watch != null and _watch.enabled and _watch.following and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
+		var watch_handled := _watch != null and _watch.enabled and _watch.following and _watch.panel_visible and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
 		if not watch_handled:
 			await _refresh_view(false, _manual_orbit and _cam_ready)
 
 func _on_stop() -> void:
 	cancel_requested = true
+	_end_orbit_wait()
 	if _watch != null:
 		_watch.cancel_pending()
 	if _live_view != null and _live_view.is_loading():
@@ -2207,7 +2266,7 @@ func _discard_confirmed() -> void:
 	FreeMake.discard_overlay(overlay)
 	overlay = {}
 	if _watch != null: _watch.reset_project()
-	if _live_view != null: _live_view.stop(true)
+	_forget_live_world(true)
 	if _clean_map != null:
 		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 	_refresh_all()
@@ -2285,9 +2344,7 @@ func _toggle_play() -> void:
 			if _play_wait_id == my_wait and not _closing:
 				_set_status("Stopped." if cancel_requested else "Play cancelled.", host.AMBER)
 			return
-	_clear_move_input()
-	if _live_view != null:
-		_live_view.suspend()
+	_pause_live_view()
 	var dirs := FreeMake.layout(project_dir)
 	var res := Sandbox.start_play({
 		"game_dir": dirs.game,
@@ -2297,8 +2354,7 @@ func _toggle_play() -> void:
 		"internet": _internet_enabled()
 	})
 	if not res.ok:
-		if _live_view != null and is_visible_in_tree() and (_cam_ready or not _live_view.last_good_spec().is_empty()):
-			_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
+		_resume_live_view()
 		_set_status(str(res.error), host.RED)
 		return
 	_play_handle = res
@@ -2319,8 +2375,7 @@ func _finish_play() -> void:
 		_clean_map.request_refresh(true, _last_play_outputs)
 	_update_controls()
 	_refresh_all()
-	if not _closing and is_visible_in_tree() and _live_view != null and (_cam_ready or not _live_view.last_good_spec().is_empty()):
-		_live_view.resume(_cam_pos, view_yaw, view_pitch, view_dist, _cam_ready)
+	_resume_live_view()
 	_set_status("Play ended (exit %d). Use 'Inspect Play log/saves' before sharing any play output with a model." % int(end_info.get("exit_code", 0)))
 
 func _inspect_play_modal() -> void:

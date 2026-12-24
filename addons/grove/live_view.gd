@@ -9,7 +9,6 @@ extends RefCounted
 ## hidden, during Play, or on close/predelete.
 
 signal frame_ready(info: Dictionary)
-signal crisp_png_ready(bytes: PackedByteArray)
 signal load_failed(reason: String, info: Dictionary)
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
@@ -45,14 +44,10 @@ var _current_spec := {}
 var _last_good_spec := {}
 var _active_owned_snap := ""
 var _last_good_owned_snap := ""
-var _suspended := false
 var _disposed := false
 
 var _seq := 0
-var _in_flight_seq := -1
-var _in_flight_sent_ms := 0
 var _in_flight_times := {} # seq -> sent_ms (up to MAX_MOVE_IN_FLIGHT while moving)
-var _in_flight_is_crisp := false
 var _last_move_rx_ms := 0
 var _flight_active := false
 var _flight_seq := -1
@@ -67,12 +62,6 @@ var _fast_streak := 0
 var _texture: ImageTexture
 var _last_crisp_image: Image
 var _cached_crisp_png := PackedByteArray()
-var _png_thread: Thread
-var _png_mutex := Mutex.new()
-var _png_done := false
-var _png_result := PackedByteArray()
-var _png_gen := 0
-var _png_result_gen := 0
 
 var last_frame_ms := 0.0
 var last_e2e_ms := 0.0
@@ -90,31 +79,7 @@ func attach(host_node: Node) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and not _disposed:
 		_disposed = true
-		if not _proc.is_empty():
-			var pid := int(_proc.get("pid", -1))
-			var su := str(_proc.get("scope_unit", ""))
-			if pid > 0 and OS.is_process_running(pid):
-				if not su.is_empty() and FileAccess.file_exists(Sandbox.SYSTEMCTL):
-					OS.execute(Sandbox.SYSTEMCTL, ["--user", "kill", "-s", "KILL", su])
-				Sandbox._kill_proc_tree(pid)
-			var rx = _proc.get("rx")
-			if rx is Dictionary and rx.has("mutex"):
-				rx.mutex.lock(); rx.stop = true; rx.mutex.unlock()
-			for t in _proc.get("threads", []):
-				if t is Thread and t.is_started(): t.wait_to_finish()
-			if _proc.get("stdio") is FileAccess and _proc.stdio.is_open(): _proc.stdio.close()
-			if _proc.get("stderr") is FileAccess and _proc.stderr.is_open(): _proc.stderr.close()
-			_proc = {}
-		if not _disp.is_empty():
-			Sandbox.stop_private_display(_disp)
-			_disp = {}
-		if _png_thread != null:
-			_png_thread.wait_to_finish()
-			_png_thread = null
-		if not _active_owned_snap.is_empty():
-			Sandbox.remove_tree(_active_owned_snap)
-		if not _last_good_owned_snap.is_empty() and _last_good_owned_snap != _active_owned_snap:
-			Sandbox.remove_tree(_last_good_owned_snap)
+		_teardown(_proc, _disp, [_active_owned_snap, _last_good_owned_snap])
 
 # Strictly validate and decode a raw RGB8 slot file produced inside /home/sandbox.
 # Refuses symlinks, non-regular files, bad headers, oversized pixel bombs, and wrong lengths.
@@ -175,44 +140,27 @@ func is_running() -> bool:
 func is_loading() -> bool:
 	return _loading
 
+func load_gen() -> int:
+	return _reload_gen
+
 func is_flight_active() -> bool:
 	return _flight_active
 
-func is_busy() -> bool:
-	return _loading or _flight_active
+func is_awaiting_frame() -> bool:
+	return not _in_flight_times.is_empty()
 
 func is_idle() -> bool:
 	return is_running() and not _loading and not _flight_active and _in_flight_times.is_empty() and not _camera_dirty and not _needs_sharpen
 
 func _mark_sent(seq: int) -> void:
-	var now_ms := Time.get_ticks_msec()
-	_in_flight_times[seq] = now_ms
-	_in_flight_seq = seq
-	_in_flight_sent_ms = now_ms
+	_in_flight_times[seq] = Time.get_ticks_msec()
 
 func _clear_in_flight_up_to(seq: int) -> int:
 	var sent_ms := int(_in_flight_times.get(seq, 0))
-	var to_del := []
-	for k in _in_flight_times:
+	for k in _in_flight_times.keys():
 		if int(k) <= seq:
-			to_del.append(k)
-	for k in to_del:
-		_in_flight_times.erase(k)
-	if _in_flight_times.is_empty():
-		_in_flight_seq = -1
-		_in_flight_sent_ms = 0
-	else:
-		var max_k := -1
-		for k in _in_flight_times:
-			if int(k) > max_k: max_k = int(k)
-		_in_flight_seq = max_k
-		_in_flight_sent_ms = int(_in_flight_times[max_k])
+			_in_flight_times.erase(k)
 	return sent_ms
-
-func _clear_all_in_flight() -> void:
-	_in_flight_times.clear()
-	_in_flight_seq = -1
-	_in_flight_sent_ms = 0
 
 func _oldest_in_flight_ms() -> int:
 	var oldest := 0
@@ -225,11 +173,11 @@ func _oldest_in_flight_ms() -> int:
 func current_texture() -> Texture2D:
 	return _texture
 
-func current_spec() -> Dictionary:
-	return _current_spec
-
 func last_good_spec() -> Dictionary:
 	return _last_good_spec
+
+func has_last_good_snapshot() -> bool:
+	return not _last_good_owned_snap.is_empty()
 
 func same_world(spec: Dictionary) -> bool:
 	if not is_running() or _loading or _current_spec.is_empty():
@@ -239,7 +187,7 @@ func same_world(spec: Dictionary) -> bool:
 			return false
 	return true
 
-func _clear_slots(home_dir: String) -> void:
+static func _clear_slots(home_dir: String) -> void:
 	if home_dir.is_empty() or not DirAccess.dir_exists_absolute(home_dir) or BoxIO.is_symlink(home_dir):
 		return
 	for i in 3:
@@ -307,33 +255,28 @@ func _build_launch_uargs(spec: Dictionary, home_dir: String) -> PackedStringArra
 
 # Load (or reload) a read-only game/level/model into the single persistent view process.
 # Serialized via _reload_gen so rapid changes can never leave 2 processes running.
-func load_scene(spec: Dictionary) -> void:
-	if _disposed: return
-	_suspended = false
-	if spec.has("overlay_upper") and not str(spec.get("overlay_upper", "")).is_empty() and not str(spec.get("level_call", "")).is_empty() and not bool(spec.get("make_snapshot", true)):
-		stats.failures = int(stats.failures) + 1
-		load_failed.emit("Refused writable overlay mount with --level-call; use a read-only snapshot.", {"level_error": "Refused writable overlay mount with --level-call."})
-		return
-
+func load_scene(spec: Dictionary) -> int:
+	if _disposed: return -1
 	var av := Sandbox.available()
 	if not av.ok:
 		stats.failures = int(stats.failures) + 1
 		load_failed.emit(str(av.error), {})
-		return
+		return _reload_gen
 
 	# Fast path: same loaded world already running -> re-frame/flight over stdin without restarting!
 	if not bool(spec.get("force_reload", false)) and same_world(spec):
 		request_frame(spec)
-		return
+		return _reload_gen
 
 	_reload_gen += 1
 	var my_gen := _reload_gen
 	_loading = true
 	_flight_active = false
-	_clear_all_in_flight()
+	_in_flight_times.clear()
 	_last_move_rx_ms = 0
 	_camera_dirty = false
 	_needs_sharpen = false
+	_desired_pose = {}
 	_load_started_ms = Time.get_ticks_msec()
 
 	# Always stop the previous bwrap view process BEFORE starting the new one (strictly <= 1 process).
@@ -360,14 +303,14 @@ func load_scene(spec: Dictionary) -> void:
 		st.wait_to_finish()
 		if my_gen != _reload_gen or _disposed:
 			Sandbox.remove_tree(owned_snap)
-			return
+			return my_gen
 		var sr: Dictionary = snap_out.res if snap_out.res is Dictionary else {"ok": false, "error": "Snapshot failed."}
 		if not sr.get("ok", false):
 			Sandbox.remove_tree(owned_snap)
 			_loading = false
 			stats.failures = int(stats.failures) + 1
 			load_failed.emit(str(sr.get("error", "Could not snapshot workspace.")), {})
-			return
+			return my_gen
 		game_ro = owned_snap
 		gcache = ""
 
@@ -376,20 +319,20 @@ func load_scene(spec: Dictionary) -> void:
 		_loading = false
 		stats.failures = int(stats.failures) + 1
 		load_failed.emit("Missing game folder for 3D view.", {})
-		return
+		return my_gen
 
 	# Ensure our single private headless Wayland display is alive (serialized so at most 1 starts).
 	while _starting_display:
 		if my_gen != _reload_gen or _disposed:
 			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-			return
+			return my_gen
 		if _host != null and is_instance_valid(_host) and _host.is_inside_tree():
 			await _host.get_tree().process_frame
 		else:
 			OS.delay_msec(10)
 	if my_gen != _reload_gen or _disposed:
 		if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-		return
+		return my_gen
 	if _disp.is_empty() or not Sandbox.is_display_alive(_disp):
 		if not _disp.is_empty():
 			Sandbox.stop_private_display(_disp)
@@ -400,13 +343,13 @@ func load_scene(spec: Dictionary) -> void:
 		if my_gen != _reload_gen or _disposed:
 			if not started.is_empty(): Sandbox.stop_private_display(started)
 			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-			return
+			return my_gen
 		if not started.get("ok", false):
 			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
 			_loading = false
 			stats.failures = int(stats.failures) + 1
 			load_failed.emit(str(started.get("error", "Could not start private display.")), {})
-			return
+			return my_gen
 		_disp = started
 
 	var home_dir := str(spec.get("home_dir", ""))
@@ -447,11 +390,11 @@ func load_scene(spec: Dictionary) -> void:
 		_loading = false
 		stats.failures = int(stats.failures) + 1
 		load_failed.emit("Could not launch sandboxed editor view.", {})
-		return
+		return my_gen
 
 	if not _active_owned_snap.is_empty() and _active_owned_snap != _last_good_owned_snap:
 		Sandbox.remove_tree(_active_owned_snap)
-	_active_owned_snap = owned_snap
+	_active_owned_snap = game_ro if not owned_snap.is_empty() or game_ro == _last_good_owned_snap else ""
 
 	var pid := int(info.pid)
 	var stdio: FileAccess = info.stdio
@@ -537,8 +480,9 @@ func load_scene(spec: Dictionary) -> void:
 
 	var launched_spec := spec.duplicate(true)
 	launched_spec.home_dir = home_dir
-	launched_spec.resolved_game_ro = game_ro
-	launched_spec.resolved_gcache = gcache
+	launched_spec.game_dir = game_ro
+	launched_spec.godot_cache_dir = gcache
+	launched_spec.erase("overlay_upper")
 	_current_spec = launched_spec
 	_proc = {
 		"pid": pid,
@@ -555,6 +499,7 @@ func load_scene(spec: Dictionary) -> void:
 	_flight_seq = 0 if _flight_active else -1
 	_seq = 0
 	stats.loads = int(stats.loads) + 1
+	return my_gen
 
 func _send_cmd(cmd: Dictionary) -> bool:
 	if not is_running(): return false
@@ -565,8 +510,7 @@ func _send_cmd(cmd: Dictionary) -> bool:
 	return stdio.get_error() == OK
 
 func request_frame(spec: Dictionary) -> void:
-	if not is_running() or _loading:
-		return
+	_desired_pose = {}
 	_seq += 1
 	var my_seq := _seq
 	var ff := maxi(0, int(spec.get("flight_frames", 0)))
@@ -599,11 +543,12 @@ func request_frame(spec: Dictionary) -> void:
 		_camera_dirty = false
 		_needs_sharpen = false
 		_mark_sent(my_seq)
-		_in_flight_is_crisp = ff < 2
 		_flight_active = ff >= 2
 		_flight_seq = my_seq if _flight_active else -1
+	else:
+		_fail_and_stop("Editor view stopped responding.", {})
 
-func set_camera(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, highlight_id: String = "", crisp_immediately: bool = false) -> void:
+func set_camera(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, highlight_id: String = "", crisp_immediately: bool = false) -> bool:
 	_desired_pose = {
 		"pos": [pos.x, pos.y, pos.z],
 		"yaw": yaw_deg,
@@ -614,12 +559,12 @@ func set_camera(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, hig
 	_last_move_ms = Time.get_ticks_msec()
 	_flight_active = false
 	if crisp_immediately and is_running() and not _loading:
-		_send_pose(CRISP_W, CRISP_H, true)
-	else:
-		_camera_dirty = true
-		_needs_sharpen = true
-		if is_running() and not _loading and _in_flight_times.size() < MAX_MOVE_IN_FLIGHT:
-			_send_pose(_move_size.x, _move_size.y, false)
+		return _send_pose(CRISP_W, CRISP_H, true)
+	_camera_dirty = true
+	_needs_sharpen = true
+	if is_running() and not _loading and _in_flight_times.size() < MAX_MOVE_IN_FLIGHT:
+		return _send_pose(_move_size.x, _move_size.y, false)
+	return false
 
 func set_highlight(highlight_id: String) -> void:
 	if not _desired_pose.is_empty():
@@ -627,20 +572,19 @@ func set_highlight(highlight_id: String) -> void:
 	if is_running() and not _loading:
 		_send_cmd({"op": "highlight", "highlight_id": highlight_id})
 
-func request_crisp_now() -> bool:
-	if not is_running() or _loading:
-		return false
+func request_crisp_now() -> int:
+	if not is_running() or _loading or _flight_active:
+		return -1
 	if _desired_pose.is_empty():
 		_seq += 1
 		var my_seq := _seq
 		if _send_cmd({"op": "pick", "seq": my_seq, "w": CRISP_W, "h": CRISP_H}):
 			_mark_sent(my_seq)
-			_in_flight_is_crisp = true
 			_needs_sharpen = false
 			_camera_dirty = false
-			return true
-		return false
-	return _send_pose(CRISP_W, CRISP_H, true)
+			return my_seq
+		return -1
+	return _seq if _send_pose(CRISP_W, CRISP_H, true) else -1
 
 func _send_pose(w: int, h: int, want_items: bool) -> bool:
 	if not is_running() or _loading or _desired_pose.is_empty():
@@ -663,58 +607,11 @@ func _send_pose(w: int, h: int, want_items: bool) -> bool:
 		return false
 	_camera_dirty = false
 	_mark_sent(my_seq)
-	_in_flight_is_crisp = want_items
 	if want_items:
 		_needs_sharpen = false
 	return true
 
-func _start_png_encode(img: Image) -> void:
-	if img == null or img.is_empty(): return
-	_join_png_thread()
-	_png_gen += 1
-	var my_gen := _png_gen
-	var copy_img: Image = img.duplicate() as Image
-	_png_mutex.lock()
-	_png_done = false
-	_png_result = PackedByteArray()
-	_png_mutex.unlock()
-	_png_thread = Thread.new()
-	_png_thread.start(func():
-		var bytes := copy_img.save_png_to_buffer()
-		_png_mutex.lock()
-		_png_result = bytes
-		_png_result_gen = my_gen
-		_png_done = true
-		_png_mutex.unlock()
-	)
-
-func _poll_png_thread() -> void:
-	if _png_thread == null: return
-	_png_mutex.lock()
-	var done := _png_done
-	var res := _png_result
-	var rgen := _png_result_gen
-	_png_mutex.unlock()
-	if done:
-		_png_thread.wait_to_finish()
-		_png_thread = null
-		if rgen == _png_gen and not res.is_empty():
-			_cached_crisp_png = res
-			crisp_png_ready.emit(res)
-
-func _join_png_thread() -> void:
-	if _png_thread == null: return
-	_png_thread.wait_to_finish()
-	_png_thread = null
-	_png_mutex.lock()
-	var res := _png_result
-	var rgen := _png_result_gen
-	_png_mutex.unlock()
-	if rgen == _png_gen and not res.is_empty():
-		_cached_crisp_png = res
-
 func ensure_crisp_png() -> PackedByteArray:
-	_join_png_thread()
 	if _cached_crisp_png.is_empty() and _last_crisp_image != null and not _last_crisp_image.is_empty():
 		_cached_crisp_png = _last_crisp_image.save_png_to_buffer()
 	return _cached_crisp_png
@@ -738,6 +635,9 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	var ftotal := int(ev.get("flight_total", 0))
 	var is_flight := ftotal >= 2
 	var flight_done := is_flight and fstep >= ftotal
+
+	if is_flight and not _loading and not (_flight_active and fseq == _flight_seq):
+		return
 
 	# On the initial frame of a load, reject broken scripts cleanly (keeping last good view).
 	var was_loading := _loading
@@ -833,17 +733,9 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	if is_crisp:
 		_last_crisp_image = img
 		_cached_crisp_png = PackedByteArray()
-		_start_png_encode(img)
 
 	stats.frames = int(stats.frames) + 1
 	var hrect: Array = meta.get("highlight_rect", []) if meta.get("highlight_rect") is Array else []
-	var view_res := {
-		"ok": true,
-		"meta": meta,
-		"items": last_items,
-		"runtime_items": last_runtime_items,
-		"png_bytes": _cached_crisp_png
-	}
 	frame_ready.emit({
 		"texture": _texture,
 		"image": img,
@@ -862,8 +754,7 @@ func _handle_frame_event(ev: Dictionary) -> void:
 		"e2e_ms": last_e2e_ms,
 		"fps": last_fps,
 		"width": iw,
-		"height": ih,
-		"view_result": view_res
+		"height": ih
 	})
 
 func _fail_and_stop(reason: String, extra: Dictionary) -> void:
@@ -871,7 +762,7 @@ func _fail_and_stop(reason: String, extra: Dictionary) -> void:
 	var failed_snap := _active_owned_snap
 	_loading = false
 	_flight_active = false
-	_clear_all_in_flight()
+	_in_flight_times.clear()
 	_last_move_rx_ms = 0
 	_camera_dirty = false
 	_needs_sharpen = false
@@ -885,7 +776,6 @@ func _fail_and_stop(reason: String, extra: Dictionary) -> void:
 	load_failed.emit(reason, info)
 
 func poll(_dt: float) -> void:
-	_poll_png_thread()
 	if _proc.is_empty():
 		return
 	var rx: Dictionary = _proc.rx
@@ -905,16 +795,17 @@ func poll(_dt: float) -> void:
 		return
 
 	if not events.is_empty():
-		# Process every flight frame cleanly, and coalesce stale non-flight frames.
-		var latest_non_flight := {}
+		# Process every flight and pickable frame, and coalesce stale moving frames.
+		var latest_move := {}
 		for ev in events:
-			if int(ev.get("flight_total", 0)) >= 2:
+			if int(ev.get("flight_total", 0)) >= 2 or bool(ev.get("has_items", false)):
+				latest_move = {}
 				_handle_frame_event(ev)
 				if _proc.is_empty(): return
 			else:
-				latest_non_flight = ev
-		if not latest_non_flight.is_empty():
-			_handle_frame_event(latest_non_flight)
+				latest_move = ev
+		if not latest_move.is_empty():
+			_handle_frame_event(latest_move)
 			if _proc.is_empty(): return
 
 	var now_ms := Time.get_ticks_msec()
@@ -933,7 +824,7 @@ func poll(_dt: float) -> void:
 		_stop_proc()
 		_loading = false
 		_flight_active = false
-		_clear_all_in_flight()
+		_in_flight_times.clear()
 		if was_busy:
 			stats.failures = int(stats.failures) + 1
 			load_failed.emit("Editor view exited unexpectedly.", {"output": out_txt})
@@ -945,66 +836,68 @@ func poll(_dt: float) -> void:
 		elif _needs_sharpen and _in_flight_times.is_empty() and now_ms - _last_move_ms >= SHARPEN_DELAY_MS:
 			_send_pose(CRISP_W, CRISP_H, true)
 
-func _stop_proc() -> void:
-	if _proc.is_empty(): return
-	var p := _proc
-	_proc = {}
-	var pid := int(p.get("pid", -1))
-	var scope_unit := str(p.get("scope_unit", ""))
-	var stdio: FileAccess = p.get("stdio")
-	var stderr_f: FileAccess = p.get("stderr")
-	var rx: Dictionary = p.get("rx", {})
-	if stdio != null and stdio.is_open() and pid > 0 and OS.is_process_running(pid):
-		stdio.store_string("{\"op\":\"quit\"}\n")
-		stdio.flush()
-		var dl := Time.get_ticks_msec() + 180
-		while OS.is_process_running(pid) and Time.get_ticks_msec() < dl:
-			OS.delay_msec(10)
-	if pid > 0 and OS.is_process_running(pid):
+static func _teardown(proc: Dictionary, disp: Dictionary = {}, snaps: Array = []) -> void:
+	if not proc.is_empty():
+		var pid := int(proc.get("pid", -1))
+		var scope_unit := str(proc.get("scope_unit", ""))
+		var stdio: FileAccess = proc.get("stdio")
+		var stderr_f: FileAccess = proc.get("stderr")
+		var rx: Dictionary = proc.rx
+		if stdio != null and stdio.is_open() and pid > 0 and OS.is_process_running(pid):
+			stdio.store_string("{\"op\":\"quit\"}\n")
+			stdio.flush()
+			var dl := Time.get_ticks_msec() + 180
+			while OS.is_process_running(pid) and Time.get_ticks_msec() < dl:
+				OS.delay_msec(10)
+		if pid > 0 and OS.is_process_running(pid):
+			if not scope_unit.is_empty() and FileAccess.file_exists(Sandbox.SYSTEMCTL):
+				OS.execute(Sandbox.SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+			Sandbox._kill_proc_tree(pid)
 		if not scope_unit.is_empty() and FileAccess.file_exists(Sandbox.SYSTEMCTL):
-			OS.execute(Sandbox.SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
-		Sandbox._kill_proc_tree(pid)
-	if not scope_unit.is_empty() and FileAccess.file_exists(Sandbox.SYSTEMCTL):
-		OS.execute(Sandbox.SYSTEMCTL, ["--user", "reset-failed", scope_unit])
-	if rx is Dictionary and rx.has("mutex"):
+			OS.execute(Sandbox.SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 		rx.mutex.lock()
 		rx.stop = true
 		rx.mutex.unlock()
-	for t in p.get("threads", []):
-		if t is Thread and t.is_started():
-			t.wait_to_finish()
-	if stdio != null and stdio.is_open(): stdio.close()
-	if stderr_f != null and stderr_f.is_open(): stderr_f.close()
-	_clear_slots(str(p.get("home_dir", "")))
+		for t in proc.get("threads", []):
+			if t is Thread and t.is_started():
+				t.wait_to_finish()
+		if stdio != null and stdio.is_open(): stdio.close()
+		if stderr_f != null and stderr_f.is_open(): stderr_f.close()
+		_clear_slots(str(proc.get("home_dir", "")))
+	if not disp.is_empty():
+		Sandbox.stop_private_display(disp)
+	for snap in snaps:
+		if not str(snap).is_empty():
+			Sandbox.remove_tree(str(snap))
+
+func _stop_proc() -> void:
+	var p := _proc
+	_proc = {}
+	_teardown(p)
 
 func stop(keep_display: bool = false) -> void:
 	_reload_gen += 1
 	_loading = false
 	_flight_active = false
-	_clear_all_in_flight()
+	_in_flight_times.clear()
 	_last_move_rx_ms = 0
 	_camera_dirty = false
 	_needs_sharpen = false
 	_stop_proc()
-	if not keep_display and not _disp.is_empty():
-		Sandbox.stop_private_display(_disp)
+	if not keep_display:
+		var d := _disp
 		_disp = {}
+		_teardown({}, d)
 
 # Pause/stop view process + private display when hidden or Play runs, keeping
 # last texture and camera pose so resume() comes back without a blank gap.
 func suspend() -> void:
-	_suspended = true
 	stop(false)
 
 func resume(cam_pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, has_cam: bool = true) -> void:
-	if _disposed: return
-	_suspended = false
-	if is_running() or _loading:
+	if _disposed or is_running() or _loading or _last_good_spec.is_empty():
 		return
-	var spec := _last_good_spec if not _last_good_spec.is_empty() else _current_spec
-	if spec.is_empty():
-		return
-	var restart := spec.duplicate(true)
+	var restart := _last_good_spec.duplicate(true)
 	restart.force_reload = true
 	restart.flight_frames = 0
 	if has_cam:
@@ -1015,15 +908,21 @@ func resume(cam_pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, has
 		restart.dist = dist
 	load_scene(restart)
 
-func dispose() -> void:
-	_disposed = true
-	stop(false)
-	_join_png_thread()
-	if not _active_owned_snap.is_empty():
-		Sandbox.remove_tree(_active_owned_snap)
-		_active_owned_snap = ""
-	if not _last_good_owned_snap.is_empty():
-		Sandbox.remove_tree(_last_good_owned_snap)
-		_last_good_owned_snap = ""
+func forget_world(keep_display: bool = false) -> void:
+	stop(keep_display)
+	_teardown({}, {}, [_active_owned_snap, _last_good_owned_snap])
+	_active_owned_snap = ""
+	_last_good_owned_snap = ""
 	_current_spec = {}
 	_last_good_spec = {}
+	_desired_pose = {}
+	_last_crisp_image = null
+	_cached_crisp_png = PackedByteArray()
+	last_crisp = false
+	last_meta = {}
+	last_items = []
+	last_runtime_items = []
+
+func dispose() -> void:
+	_disposed = true
+	forget_world(false)

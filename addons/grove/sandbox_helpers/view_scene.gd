@@ -76,7 +76,6 @@ var _live_flight_move_w := 896
 var _live_flight_move_h := 504
 var _live_flight_crisp_w := 1280
 var _live_flight_crisp_h := 720
-var _live_last_flight_ms := 0
 var _live_settled_frames := 0
 var _live_active_seq := 0
 var _live_last_cmd_ms := 0
@@ -1349,7 +1348,6 @@ func _live_apply_frame_cmd(cmd: Dictionary) -> void:
 
 func _step_live_flight() -> void:
 	if not _live_flight_active: return
-	_live_last_flight_ms = Time.get_ticks_msec()
 	_live_flight_step += 1
 	var total := maxi(2, _live_flight_total)
 	var u := float(_live_flight_step - 1) / float(total - 1)

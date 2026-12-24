@@ -18,8 +18,6 @@ const FreeMake = preload("res://addons/grove/free_make.gd")
 
 const WATCH_W := 832
 const WATCH_H := 468
-const WATCH_RES := "832x468"
-const WATCH_MAX_FPS := 30
 const FLIGHT_FRAMES := 14
 const ORBIT_FLIGHT_FRAMES := 6
 const PLAYBACK_FPS := 24.0
@@ -966,6 +964,9 @@ func cancel_pending() -> void:
 func is_flight_playing() -> bool:
 	return _flight_playing
 
+func has_pending_render() -> bool:
+	return not _pending_job.is_empty()
+
 func is_render_busy() -> bool:
 	return _render_running or not _pending_job.is_empty()
 
@@ -1151,12 +1152,9 @@ func _pump_render_queue() -> void:
 		await _run_render_job(job)
 	_render_running = false
 
-func _run_live_attempt(lv, spec: Dictionary, job: Dictionary, snap_dir: String, snap_rev: int, is_manual: bool) -> Dictionary:
+func _run_live_attempt(lv, spec: Dictionary, job: Dictionary, is_manual: bool) -> Dictionary:
 	_active_job = {
 		"job": job,
-		"snap_dir": snap_dir,
-		"snap_rev": snap_rev,
-		"is_manual": is_manual,
 		"done": false,
 		"ok": false,
 		"err": "",
@@ -1165,12 +1163,9 @@ func _run_live_attempt(lv, spec: Dictionary, job: Dictionary, snap_dir: String, 
 		"metas": [],
 		"final_info": {}
 	}
-	await lv.load_scene(spec)
-	if not bool(_active_job.get("done", false)) and not lv.is_loading() and not lv.is_flight_active() and lv._in_flight_seq < 0:
-		_active_job.done = true
-		_active_job.cancelled = true
+	var gen: int = await lv.load_scene(spec)
 	while not bool(_active_job.get("done", false)):
-		if _render_cancel or not enabled or (not is_manual and not following):
+		if lv.load_gen() != gen or _render_cancel or not enabled or (not is_manual and not following):
 			_active_job.done = true
 			_active_job.cancelled = true
 			break
@@ -1201,8 +1196,11 @@ func _run_render_job(job: Dictionary) -> void:
 	var snap_rev := _snap_rev
 	if (not is_manual and _snap_rev != _files_rev) or snap_dir.is_empty() or not DirAccess.dir_exists_absolute(snap_dir):
 		snap_rev = _files_rev
-		var next_snap := _work_root.path_join("snap_0")
-		if next_snap == _active_snap_dir: next_snap = _work_root.path_join("snap_1")
+		var in_use := [_active_snap_dir, str(_live_view.last_good_spec().get("game_dir", "")) if _live_view != null else ""]
+		var next_snap := ""
+		for i in 3:
+			next_snap = _work_root.path_join("snap_%d" % i)
+			if next_snap not in in_use: break
 		var snap_out := {"done": false, "res": {}}
 		var snap_t := Thread.new()
 		snap_t.start(func():
@@ -1257,14 +1255,14 @@ func _run_render_job(job: Dictionary) -> void:
 		spec.from_pos = prev_cam.pos
 		spec.from_look = prev_cam.look
 
-	var attempt := await _run_live_attempt(lv, spec, job, snap_dir, snap_rev, is_manual)
+	var attempt := await _run_live_attempt(lv, spec, job, is_manual)
 	if not bool(attempt.get("cancelled", false)) and not bool(attempt.get("ok", false)) and bool(attempt.get("timed_out", false)) and attempt.frames.is_empty() and not _fallback_gl_compat and not _render_cancel and enabled and (is_manual or following):
 		_fallback_gl_compat = true
 		lv.stop(false)
 		spec.rendering_method = "gl_compatibility"
 		spec.timeout_ms = RENDER_TIMEOUT_MS
 		spec.force_reload = true
-		attempt = await _run_live_attempt(lv, spec, job, snap_dir, snap_rev, is_manual)
+		attempt = await _run_live_attempt(lv, spec, job, is_manual)
 
 	stats.last_render_ms = Time.get_ticks_msec() - t0
 	if bool(attempt.get("cancelled", false)) or _render_cancel or not enabled:
@@ -1313,14 +1311,11 @@ func _run_render_job(job: Dictionary) -> void:
 		"model_file": str(job.get("model_file", "")),
 		"snapshot_dir": snap_dir
 	}
-	var png_bytes: PackedByteArray = lv.ensure_crisp_png()
-	if png_bytes.is_empty() and texs[-1] != null:
-		png_bytes = texs[-1].get_image().save_png_to_buffer()
 	last_view_result = {
 		"ok": true,
 		"items": final_items,
 		"meta": meta,
-		"png_bytes": png_bytes
+		"png_bytes": PackedByteArray()
 	}
 
 	var job_seq := int(job.get("seq", _focus_seq))
