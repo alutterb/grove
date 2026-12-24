@@ -1056,7 +1056,8 @@ func _on_live_frame(info: Dictionary) -> void:
 		"cam_look": cam.get("look", [])
 	})
 	if int(job.get("seq", _focus_seq)) == _focus_seq:
-		if not _last_step_broken:
+		# Keep the warning on manual moves around the old snapshot only.
+		if not _last_step_broken or _live_view.last_good_spec().get("game_dir") != _active_snap_dir:
 			quiet_notice = ""
 		active_mode = "3d"
 		current_label = str(job.get("label", ""))
