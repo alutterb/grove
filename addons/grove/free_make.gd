@@ -101,12 +101,14 @@ const TOOLS := [
 	}
 ]
 
+const TRACKING := """Tracking: Please give each separate thing a clear node name or grove_id metadata, including things created in code. If you batch things for speed, please list each named item's zero-based MultiMesh copies or mesh surfaces by node path from the scene root in grove.relations.json, e.g. {"items":{"stove":{"name":"Stove","copies":{"Kitchen/Boxes":[2,3]}},"table":{"name":"Table","surfaces":{"Furniture":[0,1]}}}}. If a path exists in more than one level, please add "scene":"res://<level>.tscn" to the item. Items there can also have optional "kind":"<any words>", "relations":{...} to other items or the world, and "files":[...]. Where practical, please keep each item's scenes and generator scripts together under items/<id>/."""
+
 const TOOLS_SYSTEM_TEMPLATE := """You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder (cwd is /work). Build the whole game (or edit the selected item) however you know best — any scenes, scripts, shaders, meshes, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
 Available in /work: %s.
 Network: %s.
 Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any non-headless command, not only godot). Attached reference pictures are read-only in .grove_ref/ (private to chat, never applied or exported). Long command logs are read-only under .grove_logs/.
 Use the provided tools (run, write_file, view_images, ask_user, finish). Keep working until the game is ready; this turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
-Tracking: give meaningful scene or runtime-spawned nodes clear names (or metadata/grove_id). Put only what scenes/code cannot say in grove.relations.json: {"items":{"<id>":{"kind":"<any words>","relations":{...},"files":[...]}}}. Keep each item's scenes and generator scripts together under items/<id>/ so future edits can rebuild it cleanly."""
+""" + TRACKING
 
 # Plain-text fallback for local models (Ollama / GGUF) without native tool calls.
 const SYSTEM_PROMPT := "You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder. Reply with plain prose, === FILE: path === blocks, and optional === ACTIONS === JSON. Never rely on Grove kits or schemas."
@@ -120,7 +122,8 @@ Reply in plain prose, write files as plain text blocks, and optionally include a
 === ACTIONS ===
 {"run":[["godot","--headless","--import"],["cat","scenes/main.gd"]],"show":["out/f1.png"],"delete":["old.gd"]}
 === END ACTIONS ===
-All ACTIONS keys are optional; omit ACTIONS (or send only show + prose) to hand the turn back to the user. Give meaningful nodes clear names or metadata/grove_id and keep item scenes and generator scripts together under items/<id>/."""
+All ACTIONS keys are optional; omit ACTIONS (or send only show + prose) to hand the turn back to the user.
+""" + TRACKING
 
 static func _fmt_bytes(n: int) -> String:
 	if n >= 1048576: return "%.1f MiB" % (float(n) / 1048576.0)
@@ -328,6 +331,8 @@ static func _workspace_snapshot(idx: Dictionary, selected_item: String, selected
 			extra += " Position: %s." % JSON.stringify(selected_context.pos)
 		if not selected_context.get("copies", {}).is_empty():
 			extra += " MultiMesh indices: %s." % JSON.stringify(selected_context.copies)
+		if not selected_context.get("surfaces", {}).is_empty():
+			extra += " Mesh surfaces: %s." % JSON.stringify(selected_context.surfaces)
 		if not selected_context.get("members", []).is_empty():
 			extra += " Members: %s." % JSON.stringify(selected_context.members)
 		var sc_files: Array = selected_context.get("files", []) if selected_context.get("files") is Array else []

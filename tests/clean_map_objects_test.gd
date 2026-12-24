@@ -10,6 +10,9 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_a_click_selects_the_whole_thing(tmp)
 	await test_clicks_work_right_after_a_watched_build(tmp)
 	await test_things_on_a_floor_stay_apart(host, tmp)
+	await test_named_batches(host, tmp)
+	await test_a_batch_name_needs_one_level(host, tmp)
+	await test_unclaimed_pieces_keep_their_owner(host, tmp)
 	await test_a_copy_of_a_merged_piece_can_be_named(host, tmp)
 	await test_surface_colours_make_kinds(host, tmp)
 	await test_a_shared_actor_is_clicked_in_every_area(tmp)
@@ -622,6 +625,16 @@ func _box(spot: Vector3, size: Vector3):
 	var crates := "	for x in [-4, -6]: _box(Vector3(x, 0.5, -4), Vector3.ONE)\n"
 	var floor_line := "	_box(Vector3(0, -0.1, 0), Vector3(20, 0.2, 20))\n"
 	var games := {
+		"bottle": ["""extends Node3D
+func _ready():
+	_box(Vector3(0, 0.15, 0), Vector3(0.1, 0.3, 0.1))
+	_box(Vector3(0, 0.35, 0), Vector3(0.04, 0.1, 0.04))
+""" + box, [2]],
+		"counter": ["""extends Node3D
+func _ready():
+	_box(Vector3(0, 0.45, 0), Vector3(3, 0.9, 0.6))
+	_box(Vector3(0.5, 1.05, 0), Vector3(0.3, 0.3, 0.3))
+""" + box, [1, 1]],
 		"room": ["extends Node3D\nfunc _ready():\n	var at := Vector3(-3, 0, 3)\n" + floor_line + stove + chest + table + crates + box, [1, 1, 1, 1, 1, 3]],
 		"helper": ["extends Node3D\nfunc _ready():\n	for one in [[0, -0.1, 0, 20, 0.2, 20], [-3, 0.4, 3, 1.6, 0.8, 0.9], [4, 0.45, 0, 0.8, 0.9, 0.7], [0, 0.3, 4, 1, 0.6, 0.6], [-4, 0.5, -4, 1, 1, 1], [-6, 0.5, -4, 1, 1, 1]]: _box(Vector3(one[0], one[1], one[2]), Vector3(one[3], one[4], one[5]))\n" + box, [1, 1, 1, 1, 1, 1]],
 		"loungers": ["""extends Node3D
@@ -893,5 +906,180 @@ func _ready():
 	naming.answer = true
 	while board._clean_map.is_busy() and Time.get_ticks_msec() < limit: await process_frame
 	_check(not board._clean_map.is_busy(), "The names arrive")
+	board.close_board(); studio.queue_free()
+	await process_frame
+
+func test_named_batches(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("batches")
+	_new_game(project, """extends Node3D
+func _ready():
+	var boxes := MultiMeshInstance3D.new()
+	boxes.name = "Boxes"
+	boxes.multimesh = MultiMesh.new()
+	boxes.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	boxes.multimesh.mesh = BoxMesh.new()
+	boxes.multimesh.instance_count = 4
+	for i in 4: boxes.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(i, 0, 0)))
+	add_child(boxes)
+	var details := MeshInstance3D.new()
+	details.name = "Details"
+	details.mesh = ArrayMesh.new()
+	for x in [0, 2, 4]:
+		var arrays := BoxMesh.new().surface_get_arrays(0)
+		arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, Vector3(x, 1, 0)) * arrays[Mesh.ARRAY_VERTEX]
+		details.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	add_child(details)
+""")
+	var declarations := {
+		"stove": {"name": "Iron stove", "copies": {"Boxes": [0, 1]}, "surfaces": {"Details": [0]}},
+		"pot": {"name": "Copper pot", "surfaces": {"Details": [1]}},
+		"stale": {"name": "Missing", "copies": {"Boxes": [2, 4]}},
+		"bad": {"name": "Invalid", "surfaces": {"Details": [2.5]}},
+		"first": {"name": "First", "copies": {"Boxes": [3]}},
+		"second": {"name": "Second", "copies": {"Boxes": [3]}}
+	}
+	_write_text(project.path_join("game/grove.relations.json"), JSON.stringify({"items": declarations}))
+	var result := await CleanMap.build_clean_map(host, project)
+	var map: Dictionary = result.map
+	_check(map.items.has("stove") and map.items.has("pot"), "Named things have their own IDs")
+	if not map.items.has("stove") or not map.items.has("pot"): return
+	var stove: Dictionary = map.items.stove
+	_check(stove.name == "Iron stove" and stove.aabb_min == [-0.5, -0.5, -0.5] and stove.aabb_max == [1.5, 1.5, 0.5], "Only the declared pieces contribute to the measured bounds")
+	var targets := CleanMap.level_pick_targets(map, stove.level_id)
+	var copies := []
+	for t in targets: copies.append_array(t.copies.get("Boxes", []))
+	copies.sort()
+	_check(copies == [0, 1, 2, 3], "Every copy is selectable exactly once")
+	_check(["stale", "bad", "first", "second"].all(func(id): return not map.items.has(id)), "Invalid or conflicting declarations leave no phantom rules")
+	var context := CleanMap.item_chat_context(map, "stove")
+	var prompt := FreeMake._workspace_snapshot({"files": [], "items": {}}, "stove", context)
+	_check('"Boxes":[0,1]' in prompt and '"Details":[0]' in prompt, "Chat receives exact indices")
+	CleanMap.apply_user_rename(map, "stove", "Range")
+	var fresh := CleanMap.build_pass1(project.path_join("game"), "", result.probe)
+	_check(CleanMap.reconcile(map, fresh).items.stove.name == "Range", "The declared ID keeps a user rename")
+	var scene := Node3D.new(); host.add_child(scene)
+	var details := MeshInstance3D.new()
+	details.name = "Details"; details.mesh = ArrayMesh.new(); scene.add_child(details)
+	for x in [0, 2, 4]:
+		var arrays := BoxMesh.new().surface_get_arrays(0)
+		arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, Vector3(x, 1, 0)) * arrays[Mesh.ARRAY_VERTEX]
+		details.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var picker = preload("res://addons/grove/sandbox_helpers/live_pick.gd").new(scene, targets, [])
+	var rest: Array = targets.filter(func(t): return t.name == "Details").map(func(t): return t.id)
+	_check(rest.size() == 1, "The unclaimed surface keeps the mesh's name")
+	var owners := {0: "stove", 2: "pot", 4: "" if rest.is_empty() else rest[0]}
+	for x in owners:
+		var hit = picker.pick(Transform3D.IDENTITY, Vector3(x, 1, 5), Vector3(x, 1, -5), "")
+		_check(hit == owners[x], "A surface click selects only its item (got %s)" % hit)
+	scene.free()
+
+func test_a_batch_name_needs_one_level(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("batch_levels")
+	_new_game(project, """extends Node3D
+func _ready():
+	var props := MultiMeshInstance3D.new()
+	props.name = "Props"
+	props.multimesh = MultiMesh.new()
+	props.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	props.multimesh.mesh = BoxMesh.new()
+	props.multimesh.instance_count = 4
+	for i in 4: props.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(i * 3, 0, 0)))
+	add_child(props)
+""")
+	var game := project.path_join("game")
+	_write_text(game.path_join("levels/level_two.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"LevelTwo\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	var declare := func(stove: Dictionary) -> void:
+		_write_text(game.path_join("grove.relations.json"), JSON.stringify({"items": {"stove": stove}}))
+	var stove := {"name": "Stove", "copies": {"Props": [2, 3]}}
+	declare.call(stove)
+	var result := await CleanMap.build_clean_map(host, project)
+	var map: Dictionary = result.map
+	_check(map.levels.size() == 2 and map.levels.all(func(lv): return lv.probed), "Both levels are read")
+	_check(not map.items.values().any(func(it): return it.name == "Stove"), "A path in two levels names nothing without its scene")
+	for lv in map.levels:
+		var copies := []
+		for t in CleanMap.level_pick_targets(map, lv.id): copies.append_array(t.copies.get("Props", []))
+		copies.sort()
+		_check(copies.is_empty() or copies == [0, 1, 2, 3], "%s keeps its normal grouping (got %s)" % [lv.name, copies])
+	for lv in map.levels:
+		stove.scene = lv.scene
+		declare.call(stove)
+		var named := CleanMap.build_pass1(game, "", result.probe)
+		_check(named.items.has("stove") and named.items.stove.level_id == lv.id and named.items.stove.copies == {"Props": [2, 3]}, "The scene picks %s" % lv.name)
+
+func test_unclaimed_pieces_keep_their_owner(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("partial_claims")
+	var code := """extends Node3D
+func _ready():
+	_batch(self, "Pines", 0)
+	_batch(self, "Oaks", 3).set_meta("grove_id", "oak_forest")
+	var house := $House
+	_batch(house, "Bricks", 6)
+	var shell := MeshInstance3D.new()
+	shell.name = "Shell"
+	shell.mesh = ArrayMesh.new()
+	for x in 2:
+		var arrays := BoxMesh.new().surface_get_arrays(0)
+		arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, Vector3(x * 3, 9, 0)) * arrays[Mesh.ARRAY_VERTEX]
+		shell.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	house.add_child(shell)
+func _batch(parent: Node, title: String, y: float) -> MultiMeshInstance3D:
+	var batch := MultiMeshInstance3D.new()
+	batch.name = title
+	batch.multimesh = MultiMesh.new()
+	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	batch.multimesh.mesh = BoxMesh.new()
+	batch.multimesh.instance_count = 2
+	for i in 2: batch.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(i * 3, y, 0)))
+	parent.add_child(batch)
+	return batch
+"""
+	_new_game(project, code)
+	var game := project.path_join("game")
+	_write_text(game.path_join("house.tscn"), "[gd_scene format=3]\n[node name=\"House\" type=\"Node3D\"]\n")
+	_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://house.tscn\" id=\"2\"]\n[node name=\"World\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n[node name=\"House\" parent=\".\" instance=ExtResource(\"2\")]\n")
+	var claims := {
+		"giant_pine": {"name": "Giant Pine", "copies": {"Pines": [0]}},
+		"old_oak": {"name": "Old Oak", "copies": {"Oaks": [0]}},
+		"lamp": {"name": "Lamp", "copies": {"House/Bricks": [0]}},
+		"door": {"name": "Door", "surfaces": {"House/Shell": [0]}}
+	}
+	_write_text(game.path_join("grove.relations.json"), JSON.stringify({"items": claims}))
+	var result := await CleanMap.build_clean_map(host, project)
+	var map: Dictionary = result.map
+	_check(map.items.has_all(claims.keys()), "Every claim is listed")
+	DirAccess.remove_absolute(game.path_join("grove.relations.json"))
+	var plain: Dictionary = CleanMap.build_pass1(game, "", result.probe).items
+	var added: Array = map.items.keys().filter(func(id): return not plain.has(id) and not claims.has(id))
+	_check(added.is_empty(), "A claim adds no other item (got %s)" % str(added))
+	var lost: Array = plain.values().filter(func(it): return not map.items.has(it.id))
+	_check(lost.size() == 2 and lost.all(func(it): return it.kind == "instance"), "Only the claimed copies leave their batch (got %s)" % str(lost.map(func(it): return it.id)))
+	for id in plain:
+		if map.items.has(id): _check(map.items[id].name == plain[id].name and map.items[id].get("parent_id") == plain[id].get("parent_id"), "%s keeps its name and owner" % id)
+
+	_write_text(game.path_join("grove.relations.json"), JSON.stringify({"items": claims}))
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, project)
+	while board._clean_map.is_busy() or board._view_busy: await process_frame
+	var items: Dictionary = board._clean_map_data().items
+	var shown: Dictionary = await board.select_level_by_id(items.door.level_id)
+	_check(shown.ok, "The batches render (%s)" % str(board.last_view.get("error", "")))
+	var owners := {}
+	for target in CleanMap.level_pick_targets(board._clean_map_data(), items.door.level_id):
+		if target.name == "House": continue
+		var point := _center(await _outline(board, target.id))
+		await _click(board, point)
+		owners[target.name] = items.get(board.selected_item, {}).get("name")
+		if not target.has("parent_id"):
+			_check(board.selected_item == target.id, "A click on %s selects it (got %s)" % [target.name, board.selected_item])
+			continue
+		var house := await _outline(board, target.parent_id)
+		for id in ["lamp", "door"]:
+			var own := await _outline(board, id)
+			_check(own.size() == 4 and house.size() == 4 and not Rect2i(own[0], own[1], own[2], own[3]).intersects(Rect2i(house[0], house[1], house[2], house[3])), "%s is outlined apart from its house (got %s and %s)" % [id, own, house])
+		await _click(board, point)
+		_check(board.selected_item == target.id, "A second click on %s selects the part (got %s)" % [target.name, board.selected_item])
+	_check(owners == {"Giant Pine": "Giant Pine", "Old Oak": "Old Oak", "Lamp": "Lamp", "Door": "Door", "Pines": "Pines", "Oaks": "Oaks", "Bricks": "House", "Shell": "House"}, "Claimed and unclaimed pieces select their own item (got %s)" % str(owners))
 	board.close_board(); studio.queue_free()
 	await process_frame
