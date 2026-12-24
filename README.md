@@ -7,7 +7,7 @@ Grove is a Godot 4.8 plugin for building 3D games with AI staff. You direct the 
 1. Install [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/), or download a packaged desktop bundle using [the install guide](docs/INSTALL.md).
 2. [Download the source ZIP](https://github.com/alutterb/grove/archive/refs/heads/main.zip) and extract it, or run `git clone https://github.com/alutterb/grove.git`.
 3. Open Godot's Project Manager, click **Import**, select `project.godot` in that folder, and open the project.
-4. Click **Grove** in Godot's top toolbar.
+4. Click **Grove** in Godot's top toolbar. Grove hides the editor docks by default. **Show Godot panels** brings them back and remembers your choice. Leaving Grove restores the previous Godot layout.
 
 On a fresh empty scene, Grove opens the [Welcome guide](docs/WELCOME.md) with a three-step starter project (Firefly Grove). Click **Preview scene**, then **Apply & save** to follow that tutorial, or click **Open empty scene** to go to the editor.
 
@@ -49,7 +49,7 @@ Models with documented effort levels show an **Effort** menu beside the model li
 
 ## Build a game from one prompt
 
-On Linux, choose **Project -> Build game from prompt...** (at the top of the **Project** menu), choose or create a game folder, and describe the game in chat. The model writes an ordinary Godot project with its own scenes, scripts, characters and assets, and runs it in a sandbox while it works. While each step runs, chat streams the model's thinking (or summary), text, tool calls with files or commands, and elapsed time; finished steps fold into one clickable line. **Watch** moves the 3D view to what the model is changing. Grove lists the items it finds so you can select one and ask for changes. Files stay out of the game until you click **Apply**. See [Build a game from a prompt](docs/CP10-AI.md#free-made-games) for requirements, internet access, and export.
+On Linux, choose **Project -> Games...** to open a recent game or a folder. To start a new game, describe it in **New game** and click **Build game**. The model writes an ordinary Godot project with its own scenes, scripts, characters and assets, and runs it in a sandbox while it works. While each step runs, chat streams the model's thinking (or summary), text, tool calls with files or commands, and elapsed time; finished steps fold into one clickable line. **Watch** moves the 3D view to what the model is changing. Grove lists the items it finds so you can select one and ask for changes. Files stay out of the game until you click **Apply**. See [Build a game from a prompt](docs/CP10-AI.md#free-made-games) for requirements, internet access, and export.
 
 ## Export a desktop game
 

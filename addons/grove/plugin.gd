@@ -5,6 +5,7 @@ const ZoneView = preload("res://addons/grove/zone_view.gd")
 const SceneSync = preload("res://addons/grove/scene_sync.gd")
 const VIEW_PATH = "res://world/grove_view.tscn"
 var screen
+var _prior_distraction_free = null
 # The zone view's state (see zone_view.gd), empty while the view is closed.
 var view = {}
 
@@ -24,6 +25,31 @@ func _setup_screen():
 	main_screen_changed.connect(_on_main_screen_changed)
 	scene_changed.connect(_on_scene_changed)
 	screen.godot_view_pressed.connect(_on_godot_view_pressed)
+	screen.panels_requested.connect(_toggle_panels)
+	# In Godot 4.8 the main-screen dock can change visibility independently
+	# of _make_visible. Let the editor finish switching layouts first.
+	screen.visibility_changed.connect(_sync_panels, CONNECT_DEFERRED)
+	var settings = EditorInterface.get_editor_settings()
+	screen.panels_hidden = settings.get_project_metadata("grove", "hide_panels", true)
+	screen.update_panels_button()
+
+func _toggle_panels():
+	screen.panels_hidden = not EditorInterface.distraction_free_mode
+	EditorInterface.distraction_free_mode = screen.panels_hidden
+	EditorInterface.get_editor_settings().set_project_metadata("grove", "hide_panels", screen.panels_hidden)
+	screen.update_panels_button()
+
+func _sync_panels():
+	if is_instance_valid(screen):
+		_grove_visible(screen.is_visible_in_tree())
+
+func _grove_visible(value: bool):
+	if value and _prior_distraction_free == null:
+		_prior_distraction_free = EditorInterface.distraction_free_mode
+		EditorInterface.distraction_free_mode = screen.panels_hidden
+	elif not value and _prior_distraction_free != null:
+		EditorInterface.distraction_free_mode = _prior_distraction_free
+		_prior_distraction_free = null
 
 func _on_main_screen_changed(screen_name: String):
 	if not is_instance_valid(screen): return
@@ -102,6 +128,7 @@ func _reconcile() -> Dictionary:
 	return r
 
 func _exit_tree():
+	_grove_visible(false)
 	if not is_instance_valid(screen): return
 	# Godot 4.8's legacy main screen proxy can detach its dedicated
 	# EditorDock before unloading the plugin. Release that wrapper only
