@@ -3,9 +3,9 @@ extends RefCounted
 ## Live Watch mode controller for whole-game free-making builds.
 ## Watches finished steps via file diffs + read-only tool inspection (adding
 ## nothing to prompts or model traffic), snapshots a read-only copy of the
-## workspace, and films short smooth camera flights inside the existing bwrap
-## box and private Wayland display over the existing seq/ BoxIO picture path.
-## Never blocks a build step, runs at low priority (nice 19, <=30 FPS), draws
+## workspace, and shows short smooth camera flights through the board's shared
+## LiveView process (live_view.gd).
+## Never blocks a build step, starts its view loads at low priority (nice 19), draws
 ## nothing when hidden or unchanged, and keeps the last good view quietly if
 ## a step leaves the game broken.
 
@@ -16,8 +16,8 @@ const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
 
-const WATCH_RES := "832x468"
-const WATCH_MAX_FPS := 30
+const WATCH_W := 832
+const WATCH_H := 468
 const FLIGHT_FRAMES := 14
 const ORBIT_FLIGHT_FRAMES := 6
 const PLAYBACK_FPS := 24.0
@@ -83,7 +83,9 @@ var _home_dir := ""
 var _active_snap_dir := ""
 var _files_rev := 0
 var _snap_rev := -1
-var _disp := {}
+var _live_view = null
+var _owns_live_view := false
+var _active_job := {}
 
 var _render_running := false
 var _render_cancel := false
@@ -883,9 +885,34 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 		remove_snapshot(_work_root)
 		_work_root = snap_root
 	# Reuse per-project views/watch as sandbox home so Mesa shader cache stays warm
-	# across refreshes (seq/ and view.* outputs are cleared before every render).
+	# across refreshes (LiveView clears its frame slots before every load).
 	_home_dir = str(dirs.root).path_join("views/watch")
 	DirAccess.make_dir_recursive_absolute(_home_dir)
+
+func set_live_view(lv) -> void:
+	if _live_view == lv: return
+	if _live_view != null:
+		if _live_view.frame_ready.is_connected(_on_live_frame):
+			_live_view.frame_ready.disconnect(_on_live_frame)
+		if _live_view.load_failed.is_connected(_on_live_failed):
+			_live_view.load_failed.disconnect(_on_live_failed)
+		if _owns_live_view:
+			_live_view.dispose()
+	_live_view = lv
+	_owns_live_view = false
+	if _live_view != null:
+		_live_view.frame_ready.connect(_on_live_frame)
+		_live_view.load_failed.connect(_on_live_failed)
+
+func _ensure_live_view():
+	if _live_view == null:
+		var cls = load("res://addons/grove/live_view.gd")
+		_live_view = cls.new()
+		_live_view.attach(_host)
+		_live_view.frame_ready.connect(_on_live_frame)
+		_live_view.load_failed.connect(_on_live_failed)
+		_owns_live_view = true
+	return _live_view
 
 func show_refreshed_view(result: Dictionary, texture: Texture2D) -> void:
 	_stop_playback()
@@ -905,7 +932,8 @@ func set_enabled(on: bool) -> void:
 	if not enabled:
 		_stop_playback()
 		cancel_pending()
-		_stop_display()
+		if _owns_live_view and _live_view != null:
+			_live_view.stop(false)
 	state_changed.emit()
 
 func set_panel_visible(vis: bool) -> void:
@@ -935,6 +963,9 @@ func cancel_pending() -> void:
 
 func is_flight_playing() -> bool:
 	return _flight_playing
+
+func has_pending_render() -> bool:
+	return not _pending_job.is_empty()
 
 func is_render_busy() -> bool:
 	return _render_running or not _pending_job.is_empty()
@@ -1069,23 +1100,44 @@ func _enqueue_render(job: Dictionary) -> void:
 		_pump_queued = true
 		call_deferred("_pump_render_queue")
 
-func _ensure_display() -> String:
-	if not _disp.is_empty() and Sandbox.is_display_alive(_disp):
-		return str(_disp.wayland_socket)
-	if not _disp.is_empty():
-		Sandbox.stop_private_display(_disp)
-		_disp = {}
-	var started := await Sandbox.start_private_display(_host, 0, func(): return _render_cancel or not enabled)
-	if _render_cancel or not enabled:
-		if not started.is_empty(): Sandbox.stop_private_display(started)
-		return ""
-	_disp = started
-	return str(started.wayland_socket) if started.get("ok", false) else ""
+func _on_live_frame(info: Dictionary) -> void:
+	if _active_job.is_empty() or bool(_active_job.get("done", false)):
+		return
+	var job: Dictionary = _active_job.job
+	var img: Image = info.get("image")
+	var snap_tex: Texture2D = ImageTexture.create_from_image(img) if img != null else info.get("texture")
+	var meta: Dictionary = info.get("meta", {}) if info.get("meta") is Dictionary else {}
+	var cam: Dictionary = meta.get("camera", {}) if meta.get("camera") is Dictionary else {}
+	var hrect: Array = info.get("highlight_rect", []) if info.get("highlight_rect") is Array else []
+	_active_job.frames.append(snap_tex)
+	_active_job.metas.append({
+		"highlight_rect": hrect,
+		"cam_pos": cam.get("pos", []),
+		"cam_look": cam.get("look", [])
+	})
+	if int(job.get("seq", _focus_seq)) == _focus_seq:
+		if not _last_step_broken:
+			quiet_notice = ""
+		active_mode = "3d"
+		current_label = str(job.get("label", ""))
+		current_texture = info.get("texture", snap_tex)
+		current_highlight_rect = hrect
+		stats.frames_drawn = int(stats.frames_drawn) + 1
+		state_changed.emit()
+	var is_flight := bool(info.get("is_flight", false))
+	var flight_done := bool(info.get("flight_done", false))
+	if (not is_flight) or flight_done:
+		_active_job.ok = true
+		_active_job.final_info = info
+		_active_job.done = true
 
-func _stop_display() -> void:
-	if not _disp.is_empty():
-		Sandbox.stop_private_display(_disp)
-		_disp = {}
+func _on_live_failed(reason: String, info: Dictionary) -> void:
+	if _active_job.is_empty() or bool(_active_job.get("done", false)):
+		return
+	_active_job.ok = false
+	_active_job.err = reason
+	_active_job.timed_out = bool(info.get("timed_out", false))
+	_active_job.done = true
 
 func _pump_render_queue() -> void:
 	_pump_queued = false
@@ -1099,6 +1151,36 @@ func _pump_render_queue() -> void:
 		_pending_job = {}
 		await _run_render_job(job)
 	_render_running = false
+
+func _run_live_attempt(lv, spec: Dictionary, job: Dictionary, is_manual: bool) -> Dictionary:
+	_active_job = {
+		"job": job,
+		"done": false,
+		"ok": false,
+		"err": "",
+		"timed_out": false,
+		"frames": [],
+		"metas": [],
+		"final_info": {}
+	}
+	var gen: int = await lv.load_scene(spec)
+	while not bool(_active_job.get("done", false)):
+		if lv.load_gen() != gen or _render_cancel or not enabled or (not is_manual and not following):
+			_active_job.done = true
+			_active_job.cancelled = true
+			break
+		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree():
+			_active_job.done = true
+			_active_job.cancelled = true
+			break
+		if _owns_live_view or DisplayServer.get_name() == "headless":
+			lv.poll(0.016)
+			if DisplayServer.get_name() == "headless":
+				OS.delay_msec(10)
+		await _host.get_tree().process_frame
+	var out := _active_job
+	_active_job = {}
+	return out
 
 func _run_render_job(job: Dictionary) -> void:
 	if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree():
@@ -1114,8 +1196,11 @@ func _run_render_job(job: Dictionary) -> void:
 	var snap_rev := _snap_rev
 	if (not is_manual and _snap_rev != _files_rev) or snap_dir.is_empty() or not DirAccess.dir_exists_absolute(snap_dir):
 		snap_rev = _files_rev
-		var next_snap := _work_root.path_join("snap_0")
-		if next_snap == _active_snap_dir: next_snap = _work_root.path_join("snap_1")
+		var in_use := [_active_snap_dir, str(_live_view.last_good_spec().get("game_dir", "")) if _live_view != null else ""]
+		var next_snap := ""
+		for i in 3:
+			next_snap = _work_root.path_join("snap_%d" % i)
+			if next_snap not in in_use: break
 		var snap_out := {"done": false, "res": {}}
 		var snap_t := Thread.new()
 		snap_t.start(func():
@@ -1135,23 +1220,19 @@ func _run_render_job(job: Dictionary) -> void:
 			return
 		snap_dir = next_snap
 
-	var wsock := await _ensure_display()
-	if _render_cancel or not enabled or wsock.is_empty() or _host == null or not is_instance_valid(_host) or not _host.is_inside_tree():
-		return
-
+	var lv = _ensure_live_view()
 	var prev_cam: Dictionary = last_good_view.get("camera", {}) if last_good_view.get("camera") is Dictionary else {}
 	var same_world := (not last_good_view.is_empty()) and (str(last_good_view.get("scene", "")) == str(job.get("scene", ""))) and (str(last_good_view.get("model_file", "")) == str(job.get("model_file", "")))
 	var has_cache := DirAccess.dir_exists_absolute(_home_dir.path_join(".cache"))
-	var ropts := {
+	var spec := {
+		"source_key": "%s|%d" % [snap_dir, snap_rev],
 		"game_dir": snap_dir,
-		"out_dir": _home_dir,
-		"clear_outputs": true,
-		"wayland_socket": wsock,
-		"resolution": WATCH_RES,
-		"max_fps": WATCH_MAX_FPS,
+		"home_dir": _home_dir,
+		"move_w": WATCH_W,
+		"move_h": WATCH_H,
+		"crisp_w": WATCH_W,
+		"crisp_h": WATCH_H,
 		"flight_frames": int(job.get("flight_frames", FLIGHT_FRAMES)),
-		"seq_format": "jpg",
-		"skip_main_png": true,
 		"yaw": float(job.get("yaw", view_yaw)),
 		"pitch": float(job.get("pitch", view_pitch)),
 		"dist": float(job.get("dist", 0.0)),
@@ -1164,56 +1245,35 @@ func _run_render_job(job: Dictionary) -> void:
 		"model_file": str(job.get("model_file", "")),
 		"manual_orbit": is_manual,
 		"timeout_ms": RENDER_TIMEOUT_MS if has_cache else COLD_CACHE_TIMEOUT_MS,
-		"nice_level": WATCH_NICE,
-		"cancelled": func(): return _render_cancel or not enabled or (not is_manual and not following)
+		"nice_level": WATCH_NICE
 	}
 	if _fallback_gl_compat:
-		ropts.rendering_method = "gl_compatibility"
+		spec.rendering_method = "gl_compatibility"
 	if job.get("target_pos") is Array and job.target_pos.size() >= 3:
-		ropts.target_pos = job.target_pos
+		spec.target_pos = job.target_pos
 	if same_world and prev_cam.get("pos") is Array and prev_cam.get("look") is Array:
-		ropts.from_pos = prev_cam.pos
-		ropts.from_look = prev_cam.look
+		spec.from_pos = prev_cam.pos
+		spec.from_look = prev_cam.look
 
-	var res := await Index.render_view(_host, ropts)
-	if not res.get("cancelled", false) and not _render_cancel and enabled and (is_manual or following):
-		var pre_seq: Array = res.get("sequence_images", []) if res.get("sequence_images") is Array else []
-		if bool(res.get("timed_out", false)) and pre_seq.is_empty() and not _fallback_gl_compat:
-			# Recover from headless Wayland/Vulkan presentation stalls by resetting
-			# the private display and falling back to gl_compatibility for this session.
-			_fallback_gl_compat = true
-			_stop_display()
-			var ws2 := await _ensure_display()
-			if not ws2.is_empty() and not _render_cancel and enabled and _host != null and is_instance_valid(_host) and _host.is_inside_tree():
-				ropts.wayland_socket = ws2
-				ropts.rendering_method = "gl_compatibility"
-				ropts.timeout_ms = RENDER_TIMEOUT_MS
-				res = await Index.render_view(_host, ropts)
+	var attempt := await _run_live_attempt(lv, spec, job, is_manual)
+	if not bool(attempt.get("cancelled", false)) and not bool(attempt.get("ok", false)) and bool(attempt.get("timed_out", false)) and attempt.frames.is_empty() and not _fallback_gl_compat and not _render_cancel and enabled and (is_manual or following):
+		_fallback_gl_compat = true
+		lv.stop(false)
+		spec.rendering_method = "gl_compatibility"
+		spec.timeout_ms = RENDER_TIMEOUT_MS
+		spec.force_reload = true
+		attempt = await _run_live_attempt(lv, spec, job, is_manual)
+
 	stats.last_render_ms = Time.get_ticks_msec() - t0
-	if res.get("cancelled", false) or _render_cancel or not enabled:
+	if bool(attempt.get("cancelled", false)) or _render_cancel or not enabled:
 		return
 	if not is_manual and not following:
 		return
 
-	var seq_imgs: Array = res.get("sequence_images", []) if res.get("sequence_images") is Array else []
-	var broken: bool = (not bool(res.get("ok", false))) or has_render_error(str(res.get("output", ""))) or seq_imgs.is_empty()
-	if broken:
-		_handle_broken_step(job, snap_rev, str(res.get("error", "")))
-		return
-
-	# Decode flight frames into ImageTextures (host-side only, verified by BoxIO).
-	var texs := []
-	for simg in res.get("sequence_images", []):
-		if not simg is Dictionary: continue
-		var raw: PackedByteArray = simg.get("bytes", PackedByteArray())
-		if raw.is_empty(): continue
-		var img := Image.new()
-		var mime := str(simg.get("mime_type", "image/jpeg"))
-		var err := img.load_jpg_from_buffer(raw) if mime == "image/jpeg" else (img.load_webp_from_buffer(raw) if mime == "image/webp" else img.load_png_from_buffer(raw))
-		if err == OK and not img.is_empty():
-			texs.append(ImageTexture.create_from_image(img))
-	if texs.is_empty():
-		_handle_broken_step(job, snap_rev, "No decoded frames.")
+	var texs: Array = attempt.get("frames", [])
+	var flight_meta: Array = attempt.get("metas", [])
+	if not bool(attempt.get("ok", false)) or texs.is_empty():
+		_handle_broken_step(job, snap_rev, str(attempt.get("err", "View failed.")))
 		return
 
 	stats.renders_ok = int(stats.renders_ok) + 1
@@ -1223,12 +1283,14 @@ func _run_render_job(job: Dictionary) -> void:
 	_snap_rev = snap_rev
 	_last_rendered_target = str(job.get("target_id", "")) if not str(job.get("target_id", "")).is_empty() else str(job.get("target_script", ""))
 	_last_rendered_scene = str(job.get("scene", job.get("model_file", "")))
-	if res.get("runtime_items") is Array and not res.runtime_items.is_empty():
-		_last_runtime_items = res.runtime_items
+	var final_info: Dictionary = attempt.get("final_info", {})
+	var meta: Dictionary = final_info.get("meta", {}) if final_info.get("meta") is Dictionary else {}
+	var final_items: Array = final_info.get("items", []) if final_info.get("items") is Array else []
+	var rt_items: Array = meta.get("runtime_items", []) if meta.get("runtime_items") is Array else []
+	if not rt_items.is_empty():
+		_last_runtime_items = rt_items
 
-	var meta: Dictionary = res.get("meta", {}) if res.get("meta") is Dictionary else {}
 	var cam: Dictionary = meta.get("camera", {}) if meta.get("camera") is Dictionary else {}
-	var flight_meta: Array = meta.get("flight_frames", []) if meta.get("flight_frames") is Array else []
 	if not is_manual and cam.has("yaw"):
 		view_yaw = float(cam.yaw)
 		view_pitch = float(cam.pitch)
@@ -1238,7 +1300,7 @@ func _run_render_job(job: Dictionary) -> void:
 	last_good_view = {
 		"step": int(job.get("step", 0)),
 		"texture": texs[-1],
-		"items": res.get("items", []),
+		"items": final_items,
 		"camera": cam,
 		"label": str(job.get("label", "")),
 		"highlight_id": str(job.get("target_id", "")),
@@ -1249,16 +1311,13 @@ func _run_render_job(job: Dictionary) -> void:
 		"model_file": str(job.get("model_file", "")),
 		"snapshot_dir": snap_dir
 	}
-	# Populate FreeBoard-compatible last_view (convert last frame to PNG bytes for Send view)
 	last_view_result = {
 		"ok": true,
-		"items": res.get("items", []),
+		"items": final_items,
 		"meta": meta,
-		"png_bytes": texs[-1].get_image().save_png_to_buffer()
+		"png_bytes": PackedByteArray()
 	}
 
-	# If a newer non-spatial preview or newer job superseded this render, keep
-	# last_good_view updated without stealing the screen from the newer step.
 	var job_seq := int(job.get("seq", _focus_seq))
 	if job_seq != _focus_seq:
 		return
@@ -1266,14 +1325,13 @@ func _run_render_job(job: Dictionary) -> void:
 	if not _last_step_broken: quiet_notice = ""
 	active_mode = "3d"
 	current_label = str(job.get("label", ""))
-
-	# Start smooth 24 FPS playback of the camera flight!
 	_flight_textures = texs
 	_flight_frames_meta = flight_meta
-	_flight_idx = 0
+	_flight_idx = texs.size() - 1
 	_flight_accum = 0.0
-	_flight_playing = texs.size() > 1
-	_apply_flight_frame(0)
+	_flight_playing = false
+	current_texture = texs[-1]
+	current_highlight_rect = flight_meta[-1].get("highlight_rect", []) if not flight_meta.is_empty() else []
 	state_changed.emit()
 
 func _handle_broken_step(job: Dictionary, snap_rev: int, _err: String) -> void:
@@ -1411,7 +1469,9 @@ func load_audio_track(index: int = 0) -> Dictionary:
 
 func reset_project() -> void:
 	cancel_pending()
-	_stop_display()
+	_active_job = {}
+	if _owns_live_view and _live_view != null:
+		_live_view.stop(false)
 	active_mode = "empty"
 	current_texture = null
 	current_highlight_rect = []
@@ -1434,7 +1494,16 @@ func reset_project() -> void:
 
 func dispose() -> void:
 	cancel_pending()
-	_stop_display()
+	_active_job = {}
+	if _live_view != null:
+		if _live_view.frame_ready.is_connected(_on_live_frame):
+			_live_view.frame_ready.disconnect(_on_live_frame)
+		if _live_view.load_failed.is_connected(_on_live_failed):
+			_live_view.load_failed.disconnect(_on_live_failed)
+		if _owns_live_view:
+			_live_view.dispose()
+		_live_view = null
+		_owns_live_view = false
 	if not _work_root.is_empty():
 		remove_snapshot(_work_root)
 		_work_root = ""

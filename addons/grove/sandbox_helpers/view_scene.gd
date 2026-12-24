@@ -3,6 +3,8 @@ extends SceneTree
 ## Boots main_scene (or loads --scene) for N frames, renders a PNG from an orbit camera, and writes
 ## plain JSON picking boxes + runtime-spawned items + optional var_to_bytes(false)
 ## plain geometry summary so Grove's host editor never calls ResourceLoader.load.
+## With --live it stays running instead: game rules are frozen, stdin commands move
+## the camera, and frames go to the slot files that live_view.gd reads.
 
 const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
 
@@ -39,6 +41,14 @@ var _manual_orbit := false
 var _use_game_cam := false
 var _frames := 8
 var _seq_every := 0
+var _live := false
+var _live_w := 1280
+var _live_h := 720
+var _live_flight_w := 896
+var _live_flight_h := 504
+var _keep_camera := false
+var _has_init_cam_pos := false
+var _init_cam_pos := Vector3.ZERO
 
 var _started := false
 var _cam_ready := false
@@ -50,6 +60,27 @@ var _runtime_items := []
 var _creator_by_id := {} # instance_id -> "res://Script.gd:line"
 var _orbit_cam: Camera3D
 var _fill_light: DirectionalLight3D
+var _live_vp: SubViewport
+var _live_has_3d := true
+var _live_items := []
+var _live_slot := 0
+var _live_scene_radius := 12.0
+var _live_mutex: Mutex
+var _live_stdin_thread: Thread
+var _live_pending_pose := {}
+var _live_cmd_queue := []
+var _live_eof := false
+var _live_flight_active := false
+var _live_flight_seq := 0
+var _live_flight_step := 0
+var _live_flight_total := 0
+var _live_flight_move_w := 896
+var _live_flight_move_h := 504
+var _live_flight_crisp_w := 1280
+var _live_flight_crisp_h := 720
+var _live_settled_frames := 0
+var _live_active_seq := 0
+var _live_last_cmd_ms := 0
 var _shot_paths := []
 var _flight_meta := []
 var _flight_from_pos := Vector3.ZERO
@@ -112,7 +143,21 @@ func _init() -> void:
 			"--frames": _frames = maxi(2, int(v)); i += 1
 			"--manual-orbit": _manual_orbit = true
 			"--game-camera": _use_game_cam = true
+			"--live": _live = true
+			"--live-w": _live_w = clampi(int(v), 64, 1920); i += 1
+			"--live-h": _live_h = clampi(int(v), 64, 1080); i += 1
+			"--flight-w": _live_flight_w = clampi(int(v), 64, 1920); i += 1
+			"--flight-h": _live_flight_h = clampi(int(v), 64, 1080); i += 1
+			"--keep-camera": _keep_camera = true
+			"--cam-pos":
+				var cp := _parse_vec3(v)
+				if cp.ok: _has_init_cam_pos = true; _init_cam_pos = cp.vec
+				i += 1
 		i += 1
+	if _live:
+		_live_mutex = Mutex.new()
+		_live_stdin_thread = Thread.new()
+		_live_stdin_thread.start(_live_read_stdin)
 	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
 		_seq_format = "png"
 	if not _pick_targets_path.is_empty() and FileAccess.file_exists(_pick_targets_path):
@@ -146,7 +191,7 @@ func _slug(raw: String) -> String:
 	return out.trim_suffix("_")
 
 func _on_node_added(node: Node) -> void:
-	if not _started or node == root or node == current_scene or node == _orbit_cam or node == _fill_light:
+	if not _started or node == root or node == current_scene or node == _orbit_cam or node == _fill_light or node == _live_vp:
 		return
 	var creator := ""
 	for frame in get_stack():
@@ -592,7 +637,9 @@ func _sync_angles_from_pose(pos: Vector3, look: Vector3) -> void:
 	var horiz := Vector2(rel.x, rel.z).length()
 	if rel.length_squared() > 0.001:
 		_final_yaw_deg = fmod(rad_to_deg(atan2(rel.x, rel.z)) + 360.0, 360.0)
-		_final_pitch_deg = clampf(rad_to_deg(atan2(rel.y, maxf(horiz, 0.001))), -55.0, 80.0)
+		var p_lo := -85.0 if _live else -55.0
+		var p_hi := 85.0 if _live else 80.0
+		_final_pitch_deg = clampf(rad_to_deg(atan2(rel.y, maxf(horiz, 0.001))), p_lo, p_hi)
 
 func _close_up_dist(box: AABB) -> float:
 	return maxf(box.size.length() * 0.65, 1.6) * 2.15
@@ -722,14 +769,18 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 		box = AABB(Vector3(-4, 0, -4), Vector3(8, 3, 8))
 	return {"box": box, "item": matched_item, "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
 
+func _view_vp() -> Viewport:
+	return _live_vp if _live_vp != null else root
+
 func _ensure_orbit_camera(scene_root: Node) -> Camera3D:
 	var existing := root.get_camera_3d()
 	if _orbit_cam == null:
 		_orbit_cam = Camera3D.new()
 		_orbit_cam.name = "_GroveOrbitCam"
 		_orbit_cam.fov = 52.0
-		_orbit_cam.far = 500.0
-		root.add_child(_orbit_cam)
+		_orbit_cam.far = maxf(500.0, _live_scene_radius * 12.0)
+		_orbit_cam.near = clampf(_live_scene_radius * 0.002, 0.05, 0.35)
+		_view_vp().add_child(_orbit_cam)
 	var env_src: Camera3D = existing if (existing != null and existing != _orbit_cam and existing.environment != null) else null
 	if env_src == null and scene_root != null:
 		for c in scene_root.find_children("*", "Camera3D", true, false):
@@ -845,15 +896,16 @@ func _apply_flight_camera(u_raw: float) -> Camera3D:
 	return _orbit_cam
 
 func _unproject_scale() -> Vector2:
-	var img_sz := Vector2(root.size)
-	var vis_sz := root.get_visible_rect().size
+	var vp := _view_vp()
+	var img_sz := Vector2(vp.size)
+	var vis_sz := vp.get_visible_rect().size
 	if vis_sz.x <= 0.0 or vis_sz.y <= 0.0:
 		return Vector2.ONE
 	return Vector2(img_sz.x / vis_sz.x, img_sz.y / vis_sz.y)
 
 func _project_one_box(cam: Camera3D, lo: Vector3, hi: Vector3) -> Array:
 	if cam == null: return []
-	var img_sz := Vector2(root.size)
+	var img_sz := Vector2(_view_vp().size)
 	var sc := _unproject_scale()
 	var b := AABB(lo, hi - lo)
 	var min2 := Vector2(INF, INF)
@@ -909,9 +961,10 @@ func _project_highlight(cam: Camera3D, items: Array) -> Array:
 
 func _project_boxes(cam: Camera3D, items: Array) -> void:
 	if cam == null: return
-	var img_sz := Vector2(root.size)
+	var img_sz := Vector2(_view_vp().size)
 	var sc := _unproject_scale()
 	for it in items:
+		it.erase("screen_rect")
 		if not it.has_bounds: continue
 		var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 		var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
@@ -1086,7 +1139,416 @@ func _write_payload(items: Array, png_ok: bool) -> void:
 			bf.store_buffer(var_to_bytes(payload))
 			bf.close()
 
+func _live_read_stdin() -> void:
+	while true:
+		var raw := OS.read_string_from_stdin(65536)
+		if raw.is_empty():
+			_live_mutex.lock()
+			_live_eof = true
+			_live_mutex.unlock()
+			break
+		var ln := raw.strip_edges()
+		if ln.is_empty():
+			continue
+		var parsed = JSON.parse_string(ln)
+		if parsed is Dictionary:
+			var op := str(parsed.get("op", ""))
+			_live_mutex.lock()
+			if op == "pose":
+				_live_pending_pose = parsed
+			else:
+				if op == "frame" or op == "quit":
+					_live_pending_pose = {}
+				if _live_cmd_queue.size() < 64:
+					_live_cmd_queue.append(parsed)
+			_live_mutex.unlock()
+
+func _freeze_game_rules(scene_root: Node) -> void:
+	paused = true
+	for tw in get_processed_tweens():
+		if tw != null and tw.is_valid():
+			tw.kill()
+	if scene_root == null: return
+	var stack := [scene_root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur == _live_vp or cur == _orbit_cam or cur == _fill_light:
+			continue
+		cur.process_mode = Node.PROCESS_MODE_DISABLED
+		cur.set_process(false)
+		cur.set_physics_process(false)
+		cur.set_process_input(false)
+		cur.set_process_unhandled_input(false)
+		cur.set_process_unhandled_key_input(false)
+		if cur is AudioStreamPlayer or cur is AudioStreamPlayer3D:
+			cur.stop()
+		for ch in cur.get_children():
+			stack.append(ch)
+
+func _apply_live_pose(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float) -> void:
+	if _orbit_cam == null: return
+	var cl_pitch := clampf(pitch_deg, -85.0, 85.0)
+	var yr := deg_to_rad(yaw_deg)
+	var pr := deg_to_rad(cl_pitch)
+	var fwd := Vector3(-sin(yr) * cos(pr), -sin(pr), -cos(yr) * cos(pr)).normalized()
+	if fwd.length_squared() < 0.001:
+		fwd = Vector3.FORWARD
+	var use_dist := maxf(dist, 0.5)
+	var look := pos + fwd * use_dist
+	var up := Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.995 else Vector3.FORWARD
+	_orbit_cam.position = pos
+	_orbit_cam.look_at(look, up)
+	_orbit_cam.current = true
+	_final_cam_pos = pos
+	_final_cam_look = look
+	_final_yaw_deg = fposmod(yaw_deg, 360.0)
+	_final_pitch_deg = cl_pitch
+	_flight_dist = use_dist
+
+func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: int = 0, flight_total: int = 0) -> void:
+	var sc := _active_scene()
+	var t0 := Time.get_ticks_usec()
+	if _live_vp != null:
+		var tw := clampi(w, 64, 1920)
+		var th := clampi(h, 64, 1080)
+		if _live_vp.size != Vector2i(tw, th):
+			_live_vp.size = Vector2i(tw, th)
+		_live_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _orbit_cam != null:
+		_orbit_cam.force_update_transform()
+	RenderingServer.force_draw(false)
+	var tex := _view_vp().get_texture()
+	if tex == null: return
+	var img := tex.get_image()
+	if img == null or img.is_empty(): return
+	if img.get_format() != Image.FORMAT_RGB8:
+		img.convert(Image.FORMAT_RGB8)
+	var iw := img.get_width()
+	var ih := img.get_height()
+	var raw := img.get_data()
+	var hdr := PackedByteArray()
+	hdr.resize(16)
+	hdr.encode_u32(0, 0x47525646) # "GRVF"
+	hdr.encode_u32(4, seq)
+	hdr.encode_u32(8, iw)
+	hdr.encode_u32(12, ih)
+	var slot := _live_slot
+	_live_slot = (_live_slot + 1) % 3
+	var raw_tmp := "/home/sandbox/.tmp_slot_%d.raw" % slot
+	var raw_path := "/home/sandbox/slot_%d.raw" % slot
+	var rf := FileAccess.open(raw_tmp, FileAccess.WRITE)
+	if rf == null: return
+	rf.store_buffer(hdr)
+	rf.store_buffer(raw)
+	rf.close()
+	DirAccess.rename_absolute(raw_tmp, raw_path)
+
+	var frame_ms := snappedf(float(Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+	var fps := snappedf(1000.0 / maxf(frame_ms, 0.1), 0.1)
+	var tris := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var adapter := RenderingServer.get_video_adapter_name()
+	var alow := adapter.to_lower()
+	var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
+	var sc_path := _model_file if _standalone_root != null else (str(sc.scene_file_path) if sc else _scene_path)
+	var hrect := _project_highlight(_orbit_cam, _live_items) if _orbit_cam != null else []
+	var out_items := []
+	if want_items and _orbit_cam != null:
+		_project_boxes(_orbit_cam, _live_items)
+		out_items = _live_items.duplicate()
+		out_items.append_array(_collect_batched_targets(sc, _orbit_cam))
+	var meta := {
+		"ok": _level_error.is_empty(),
+		"level_error": _level_error,
+		"scene": sc_path,
+		"frame": _step,
+		"seq": seq,
+		"width": iw,
+		"height": ih,
+		"png_ok": true,
+		"has_items": want_items,
+		"highlight_rect": hrect,
+		"flight_step": flight_step,
+		"flight_total": flight_total,
+		"camera": {
+			"yaw": snappedf(_final_yaw_deg, 0.1),
+			"pitch": snappedf(_final_pitch_deg, 0.1),
+			"dist": snappedf(_flight_dist, 0.01),
+			"scene_radius": snappedf(_live_scene_radius, 0.01),
+			"pos": [snappedf(_final_cam_pos.x, 0.001), snappedf(_final_cam_pos.y, 0.001), snappedf(_final_cam_pos.z, 0.001)],
+			"look": [snappedf(_final_cam_look.x, 0.001), snappedf(_final_cam_look.y, 0.001), snappedf(_final_cam_look.z, 0.001)],
+			"target": _target_id,
+			"highlight_id": _highlight_id
+		},
+		"perf": {"fps": fps, "frame_ms": frame_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
+		"items": out_items,
+		"runtime_items": _runtime_items if want_items else []
+	}
+	var gb_tmp := "/home/sandbox/.tmp_slot_%d.gbytes" % slot
+	var gb_path := "/home/sandbox/slot_%d.gbytes" % slot
+	var bf := FileAccess.open(gb_tmp, FileAccess.WRITE)
+	if bf:
+		bf.store_buffer(var_to_bytes(meta))
+		bf.close()
+		DirAccess.rename_absolute(gb_tmp, gb_path)
+	print("GROVE_LIVE_FRAME %d %d %d %d %d %d %d" % [seq, slot, iw, ih, 1 if want_items else 0, flight_step, flight_total])
+
+func _live_apply_frame_cmd(cmd: Dictionary) -> void:
+	var sc := _active_scene()
+	if sc == null: return
+	_live_flight_active = false
+	var seq := int(cmd.get("seq", _live_active_seq + 1))
+	_live_active_seq = seq
+	_target_id = str(cmd.get("target", ""))
+	_target_items = cmd.get("target_items", []) if cmd.get("target_items") is Array else []
+	_target_scenes = cmd.get("target_scenes", []) if cmd.get("target_scenes") is Array else []
+	_target_script = str(cmd.get("target_script", ""))
+	_highlight_id = str(cmd.get("highlight_id", ""))
+	var tp = cmd.get("target_pos")
+	if tp is Array and tp.size() >= 3:
+		_has_target_pos = true
+		_target_pos = Vector3(float(tp[0]), float(tp[1]), float(tp[2]))
+	else:
+		_has_target_pos = false
+	var fp = cmd.get("from_pos")
+	var fl = cmd.get("from_look")
+	if fp is Array and fp.size() >= 3 and fl is Array and fl.size() >= 3:
+		_has_from_pos = true
+		_from_pos = Vector3(float(fp[0]), float(fp[1]), float(fp[2]))
+		_has_from_look = true
+		_from_look = Vector3(float(fl[0]), float(fl[1]), float(fl[2]))
+	else:
+		_has_from_pos = true
+		_from_pos = _final_cam_pos
+		_has_from_look = true
+		_from_look = _final_cam_look
+	if cmd.has("yaw"): _yaw_deg = float(cmd.get("yaw", _final_yaw_deg))
+	if cmd.has("pitch"): _pitch_deg = float(cmd.get("pitch", _final_pitch_deg))
+	_dist = float(cmd.get("dist", 0.0))
+	_manual_orbit = bool(cmd.get("manual_orbit", false))
+	_use_game_cam = bool(cmd.get("game_camera", false))
+	var ff := maxi(0, int(cmd.get("flight_frames", 0)))
+	var cw := clampi(int(cmd.get("crisp_w", _live_w)), 64, 1920)
+	var ch := clampi(int(cmd.get("crisp_h", _live_h)), 64, 1080)
+	var mw := clampi(int(cmd.get("move_w", _live_flight_w)), 64, 1920)
+	var mh := clampi(int(cmd.get("move_h", _live_flight_h)), 64, 1080)
+	if ff >= 2:
+		_prepare_flight(sc, _live_items)
+		_live_flight_active = true
+		_live_flight_seq = seq
+		_live_flight_step = 0
+		_live_flight_total = ff
+		_live_flight_move_w = mw
+		_live_flight_move_h = mh
+		_live_flight_crisp_w = cw
+		_live_flight_crisp_h = ch
+		_step_live_flight()
+	else:
+		_flight_target_item = {}
+		_setup_orbit_camera(sc, _live_items)
+		_emit_live_frame(seq, cw, ch, true, 0, 0)
+
+func _step_live_flight() -> void:
+	if not _live_flight_active: return
+	_live_flight_step += 1
+	var total := maxi(2, _live_flight_total)
+	var u := float(_live_flight_step - 1) / float(total - 1)
+	_apply_flight_camera(u)
+	var is_last := _live_flight_step >= total
+	var w := _live_flight_crisp_w if is_last else _live_flight_move_w
+	var h := _live_flight_crisp_h if is_last else _live_flight_move_h
+	_emit_live_frame(_live_flight_seq, w, h, is_last, _live_flight_step, total)
+	if is_last:
+		_live_flight_active = false
+
+func _live_quit() -> void:
+	if _quitting: return
+	_quitting = true
+	RenderingServer.render_loop_enabled = true
+	if _live_vp != null and is_instance_valid(_live_vp):
+		_live_vp.free()
+		_live_vp = null
+	quit(0)
+
+func _live_process() -> bool:
+	if _quitting:
+		return true
+	if not _started:
+		_started = true
+		_start_msec = Time.get_ticks_msec()
+		# Pause SceneTree BEFORE loading the scene so _ready() and call_deferred()
+		# build the world normally while _process() / _physics_process() / Tweens
+		# never advance even one frame of game rules.
+		paused = true
+		if not _model_file.is_empty():
+			if not _load_standalone_model(_model_file):
+				var msg := "could not load standalone model %s." % _model_file
+				print("GROVE_LIVE_ERROR " + msg)
+				printerr("GROVE_VIEW_ERROR: " + msg)
+				quit(3)
+				return true
+			return false
+		var target := _scene_path if not _scene_path.is_empty() else str(ProjectSettings.get_setting("application/run/main_scene", ""))
+		if target.is_empty():
+			var msg := "no scene specified and no main_scene configured."
+			print("GROVE_LIVE_ERROR " + msg)
+			printerr("GROVE_VIEW_ERROR: " + msg)
+			quit(2)
+			return true
+		var err := change_scene_to_file(target)
+		if err != OK:
+			var msg := "could not load scene %s (err %d)." % [target, err]
+			print("GROVE_LIVE_ERROR " + msg)
+			printerr("GROVE_VIEW_ERROR: " + msg)
+			quit(3)
+			return true
+		return false
+
+	var sc := _active_scene()
+	if sc == null:
+		return false
+	if not _level_call.is_empty() and not _level_call_done:
+		_apply_level_call(sc)
+		_has_game_cam = false
+		if not _level_error.is_empty():
+			var err_meta := {"ok": false, "level_error": _level_error, "scene": _scene_path}
+			var bf := FileAccess.open("/home/sandbox/slot_0.gbytes", FileAccess.WRITE)
+			if bf:
+				bf.store_buffer(var_to_bytes(err_meta))
+				bf.close()
+			print("GROVE_LIVE_ERROR LEVEL: " + _level_error)
+			quit(4)
+			return true
+		return false
+
+	_step += 1
+	if not _cam_ready:
+		# Freeze rules immediately so _process / _physics_process / tweens never advance
+		# during the settle frame, while still letting deferred builders and meshes settle.
+		_freeze_game_rules(sc)
+		_live_settled_frames += 1
+		if _live_settled_frames < 2:
+			return false
+		_freeze_game_rules(sc)
+		_cam_ready = true
+		_capture_initial_game_cam(sc)
+		_live_items = _collect_items(sc)
+		var fg_box: AABB = _find_focus_box(sc, _live_items).box
+		var fg_rad := clampf(fg_box.size.length() * 0.5, 2.0, 200.0)
+		var world_rad := fg_rad
+		if sc is Node3D:
+			var all_ab := _node_aabb(sc)
+			if all_ab.found:
+				world_rad = maxf(world_rad, all_ab.box.size.length() * 0.5)
+		_live_scene_radius = fg_rad
+		_live_has_3d = _scene_has_3d_geometry(sc)
+		if _live_has_3d:
+			var msaa := root.msaa_3d
+			_live_vp = SubViewport.new()
+			_live_vp.name = "_GroveLiveVP"
+			_live_vp.own_world_3d = false
+			_live_vp.msaa_3d = msaa
+			_live_vp.size = Vector2i(_live_w, _live_h)
+			_live_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+			root.disable_3d = true
+			root.add_child(_live_vp)
+		else:
+			DisplayServer.window_set_size(Vector2i(_live_w, _live_h))
+		if _live_has_3d and sc.find_children("*", "Light3D", true, false).is_empty():
+			_fill_light = DirectionalLight3D.new()
+			_fill_light.name = "_GrovePreviewLight"
+			_fill_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
+			_fill_light.light_energy = 1.15
+			root.add_child(_fill_light)
+		var cam := _ensure_orbit_camera(sc)
+		cam.far = maxf(500.0, world_rad * 6.0)
+		cam.near = clampf(fg_rad * 0.002, 0.05, 0.35)
+		if _hide_ui:
+			_hide_2d_overlays(sc)
+		if _keep_camera and _has_init_cam_pos:
+			_apply_live_pose(_init_cam_pos, _yaw_deg, _pitch_deg, _dist if _dist > 0.0 else maxf(fg_rad * 1.4, 4.0))
+		elif _flight_frames >= 2:
+			_prepare_flight(sc, _live_items)
+			_live_flight_active = true
+			_live_flight_seq = 0
+			_live_flight_step = 0
+			_live_flight_total = _flight_frames
+			_live_flight_move_w = _live_flight_w
+			_live_flight_move_h = _live_flight_h
+			_live_flight_crisp_w = _live_w
+			_live_flight_crisp_h = _live_h
+		else:
+			_setup_orbit_camera(sc, _live_items)
+		_freeze_game_rules(sc)
+		RenderingServer.render_loop_enabled = false
+		if _live_flight_active:
+			_step_live_flight()
+		else:
+			_emit_live_frame(0, _live_w, _live_h, true, 0, 0)
+		return false
+
+	_live_mutex.lock()
+	var is_eof := _live_eof
+	var cmd := {}
+	if not _live_cmd_queue.is_empty():
+		cmd = _live_cmd_queue.pop_front()
+	var pose_cmd := _live_pending_pose
+	if cmd.is_empty():
+		_live_pending_pose = {}
+	_live_mutex.unlock()
+
+	if is_eof:
+		_live_quit()
+		return true
+
+	if not cmd.is_empty():
+		_live_last_cmd_ms = Time.get_ticks_msec()
+		var op := str(cmd.get("op", ""))
+		if op == "quit":
+			_live_quit()
+			return true
+		if op == "frame":
+			_live_apply_frame_cmd(cmd)
+			return false
+		if op == "flight_next":
+			if _live_flight_active and int(cmd.get("seq", _live_flight_seq)) == _live_flight_seq:
+				_step_live_flight()
+			return false
+		if op == "pick":
+			_live_flight_active = false
+			var pseq := int(cmd.get("seq", _live_active_seq + 1))
+			_live_active_seq = pseq
+			_emit_live_frame(pseq, clampi(int(cmd.get("w", _live_w)), 64, 1920), clampi(int(cmd.get("h", _live_h)), 64, 1080), true, 0, 0)
+			return false
+		if op == "highlight":
+			_highlight_id = str(cmd.get("highlight_id", ""))
+			return false
+
+	if not pose_cmd.is_empty():
+		_live_last_cmd_ms = Time.get_ticks_msec()
+		_live_flight_active = false
+		var pseq := int(pose_cmd.get("seq", _live_active_seq + 1))
+		_live_active_seq = pseq
+		var pa = pose_cmd.get("pos", [_final_cam_pos.x, _final_cam_pos.y, _final_cam_pos.z])
+		var pos := Vector3(float(pa[0]), float(pa[1]), float(pa[2])) if (pa is Array and pa.size() >= 3) else _final_cam_pos
+		var yaw := float(pose_cmd.get("yaw", _final_yaw_deg))
+		var pitch := float(pose_cmd.get("pitch", _final_pitch_deg))
+		var dist := float(pose_cmd.get("dist", _flight_dist))
+		if pose_cmd.has("highlight_id"):
+			_highlight_id = str(pose_cmd.get("highlight_id", ""))
+		_apply_live_pose(pos, yaw, pitch, dist)
+		var pw := clampi(int(pose_cmd.get("w", _live_flight_w)), 64, 1920)
+		var ph := clampi(int(pose_cmd.get("h", _live_flight_h)), 64, 1080)
+		var want_items := bool(pose_cmd.get("want_items", false))
+		_emit_live_frame(pseq, pw, ph, want_items, 0, 0)
+		return false
+
+	OS.delay_msec(1 if (Time.get_ticks_msec() - _live_last_cmd_ms) < 400 else 16)
+	return false
+
 func _process(_dt: float) -> bool:
+	if _live:
+		return _live_process()
 	if _quitting:
 		return false
 	if not _started:
