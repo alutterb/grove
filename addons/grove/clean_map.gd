@@ -52,7 +52,7 @@ var _play_outputs := {}
 # --- Persistence, naming & utilities ---
 
 static func empty_map(title: String = "Untitled Game", main_scene: String = "") -> Dictionary:
-	return {"version": SCHEMA_VERSION, "title": title, "main_scene": main_scene, "source_fingerprint": "", "built_at": "", "build_ms": 0, "probe_ms": 0, "pass1_ms": 0, "pass2_ms": 0, "model_used": "", "model_status": "none", "levels": [], "items": {}, "user_renames": {}}
+	return {"version": SCHEMA_VERSION, "title": title, "main_scene": main_scene, "source_fingerprint": "", "content_fingerprint": "", "built_at": "", "build_ms": 0, "probe_ms": 0, "pass1_ms": 0, "pass2_ms": 0, "model_used": "", "model_status": "none", "model_error": "", "levels": [], "items": {}, "user_renames": {}}
 
 static func map_path(project_dir: String) -> String: return FreeMake.layout(project_dir).root.path_join("clean_map.json")
 
@@ -123,6 +123,18 @@ static func _compute_fingerprint(mtimes: Dictionary, play_visits: Array = []) ->
 	for k in keys:
 		var rec: Dictionary = mtimes[k]
 		h.update(("%s|%d|%d\n" % [str(k), int(rec.get("size", 0)), int(rec.get("mtime", 0))]).to_utf8_buffer())
+	for pv in play_visits:
+		if pv is Dictionary: h.update(("pv|%s|%s\n" % [str(pv.get("scene", "")), str(pv.get("name", ""))]).to_utf8_buffer())
+	return h.finish().hex_encode()
+
+static func _compute_content_fingerprint(snap_dir: String, play_visits: Array = []) -> String:
+	var entries := Index.effective_files(snap_dir); entries.sort_custom(func(a, b): return str(a.rel) < str(b.rel))
+	var h := HashingContext.new(); h.start(HashingContext.HASH_SHA256)
+	for e in entries:
+		var rel := str(e.rel)
+		if rel.begins_with(".") or "/." in rel or Sandbox.is_working_path(rel) or rel.ends_with(".import") or rel.ends_with(".uid"): continue
+		var rr := BoxIO.read_regular_bytes(str(e.root), rel, 1048576)
+		h.update((rel + "|").to_utf8_buffer()); h.update(rr.bytes if (rr.ok and rr.get("bytes") is PackedByteArray) else str(int(e.get("size", 0))).to_utf8_buffer()); h.update("\n".to_utf8_buffer())
 	for pv in play_visits:
 		if pv is Dictionary: h.update(("pv|%s|%s\n" % [str(pv.get("scene", "")), str(pv.get("name", ""))]).to_utf8_buffer())
 	return h.finish().hex_encode()
@@ -223,6 +235,38 @@ static func discover_levels(proj: Dictionary, file_map: Dictionary, scenes: Dict
 		taken[cid] = true; lv.id = cid
 	return levels
 
+static func _extract_static_code_levels(main_scene: String, scenes: Dictionary, scripts: Dictionary, truth_text: Dictionary) -> Array:
+	var mrel := main_scene.trim_prefix("res://")
+	if not scenes.has(mrel): return []
+	var cscripts := []
+	for nd in scenes[mrel].get("nodes", []):
+		if str(nd.get("parent", "")) in ["", "."]: _add_unique(cscripts, str(nd.get("script", "")).trim_prefix("res://"))
+	var re_arr := RegEx.create_from_string("^const\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?::[^=]*)?=\\s*\\[([^\\]]+)\\]")
+	var re_str := RegEx.create_from_string("[\"']([^\"']+)[\"']")
+	var out := []
+	for srel in cscripts:
+		var lns: PackedStringArray = truth_text.get(srel, PackedStringArray()); var sc: Dictionary = scripts.get(srel, {})
+		if lns.is_empty() or sc.is_empty(): continue
+		var const_arrays := {}
+		for ln in lns:
+			var ma := re_arr.search(ln.strip_edges()); if ma == null: continue
+			var vals := []
+			for ms in re_str.search_all(ma.get_string(2)):
+				var v := _sanitize_label(ms.get_string(1), 48); if v.length() >= 2: vals.append(v)
+			if vals.size() >= 2 and vals.size() <= 24: const_arrays[ma.get_string(1)] = vals
+		if const_arrays.is_empty(): continue
+		for fn in sc.get("funcs", []):
+			var fname := str(fn.get("name", ""))
+			if fn.get("params", []).size() != 1 or fname.begins_with("_"): continue
+			var body := "\n".join(lns.slice(maxi(0, int(fn.start_line) - 1), mini(lns.size(), int(fn.end_line))))
+			if "add_child(" not in body: continue
+			for cname in const_arrays:
+				if (str(cname) + "[") not in body: continue
+				var vals: Array = const_arrays[cname]; var group := []
+				for ki in vals.size(): group.append({"id": "level_" + Index.slugify(str(vals[ki])), "name": str(vals[ki]), "index": ki, "source": "method", "scene": main_scene, "loader": {"method": fname, "arg": ki, "arg_type": "int"}, "play_only": false, "probed": false, "places": []})
+				out.append(group)
+	return out
+
 # --- Read-only multi-level sandbox probe (nice 19, offline, closed bwrap) ---
 
 static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, opts: Dictionary = {}) -> Dictionary:
@@ -253,6 +297,21 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 		if pr.ok and pr.data is Dictionary and pr.data.get("levels") is Array:
 			for snap in pr.data.levels:
 				if snap is Dictionary and snap.has("id"): level_snaps[str(snap.id)] = snap
+	# When headless finds MultiMeshInstance3D nodes with unrecovered transforms (DummyMeshStorage),
+	# re-run once on a tiny 64x64 private display with render_loop_enabled=false (0 GPU frames).
+	var need_mm_ren := level_snaps.values().any(func(sn): return bool(sn.get("needs_renderer_mm", false)))
+	if need_mm_ren and not res.get("cancelled", false) and not bool(opts.get("skip_renderer_fallback", false)):
+		var ren_run := base_run.duplicate()
+		ren_run.private_display = true; ren_run.gpu = true
+		var rargv := ["godot", "--path", "/work", "--rendering-driver", "opengl3", "--rendering-method", "gl_compatibility", "--windowed", "--resolution", "64x64", "--max-fps", "30", "--script", "/opt/grove/helpers/check_project.gd", "--", "--rich", "--no-render-loop", "--frames", "4", "--out", "/home/sandbox/clean_probe_mm.json"]
+		if specs_written: rargv.append_array(["--level-calls", "/home/sandbox/level_calls.json"])
+		ren_run.argv = rargv
+		var rres := await Sandbox.run_command(host, ren_run)
+		if not rres.get("cancelled", false):
+			var rpr := BoxIO.read_plain_json(out_dir, "clean_probe_mm.json")
+			if rpr.ok and rpr.data is Dictionary and rpr.data.get("levels") is Array:
+				for rsnap in rpr.data.levels:
+					if rsnap is Dictionary and rsnap.has("id") and bool(rsnap.get("ok", false)): level_snaps[str(rsnap.id)] = rsnap
 	var scene_index := {}
 	if bool(opts.get("has_binary_scn", false)) and not res.get("cancelled", false):
 		var idx_run := base_run.duplicate(); idx_run.argv = ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/index_scenes.gd", "--", "--out", "/home/sandbox/scene_index.json"]
@@ -398,6 +457,52 @@ static func _group_loose_shapes(loose_nodes: Array, anchors: Array, level_id: St
 			out.append(it)
 	return out
 
+static func _build_mm_cluster_items(clusters: Array, anchors: Array, lid: String, lslug: String, lscene: String, entries: Array) -> Array:
+	if clusters.is_empty(): return []
+	var cx := 0.0; var cz := 0.0; var npos := 0
+	for c in clusters:
+		if c.get("pos") is Array and c.pos.size() >= 3: cx += float(c.pos[0]); cz += float(c.pos[2]); npos += 1
+	if npos > 0: cx /= float(npos); cz /= float(npos)
+	var grouped := {}
+	for nd in clusters:
+		var pos = nd.get("pos"); var lo = nd.get("aabb_min"); var hi = nd.get("aabb_max"); var sz_b := "0x0"
+		if lo is Array and hi is Array and lo.size() >= 3 and hi.size() >= 3:
+			sz_b = "%dx%d" % [roundi(maxf(absf(float(hi[0]) - float(lo[0])), absf(float(hi[2]) - float(lo[2]))) * 0.5), roundi(absf(float(hi[1]) - float(lo[1])) * 0.5)]
+		var sec_k := "main"
+		if pos is Array and pos.size() >= 3:
+			var dx := float(pos[0]) - cx; var dz := float(pos[2]) - cz
+			sec_k = "c" if (absf(dx) <= 4.5 and absf(dz) <= 5.5) else (("w" if dx < 0.0 else "e") if absf(dx) > absf(dz) * 1.15 else ("n" if dz < 0.0 else "s"))
+		var cfn := str(nd.get("creator_fn", "")); var broad := bool(nd.get("broad_builder", false))
+		var clear_fn := (not cfn.is_empty()) and (not broad) and (not is_made_up_name(cfn))
+		var tag := cfn if clear_fn else (str(nd.get("mesh_sig", "")) if not str(nd.get("mesh_sig", "")).is_empty() else str(nd.get("parent_path", "")))
+		var gk := "%s|%s|%s|%s" % [str(nd.get("parent_path", "")), tag, "fn" if clear_fn else sz_b, sec_k]
+		if not grouped.has(gk): grouped[gk] = []
+		grouped[gk].append(nd)
+	var out := []; var gkeys := grouped.keys(); gkeys.sort(); var idx := 0
+	for gk in gkeys:
+		idx += 1; var grp: Array = grouped[gk]; var first: Dictionary = grp[0]
+		var cfn := str(first.get("creator_fn", "")); var clear_fn := (not cfn.is_empty()) and (not bool(first.get("broad_builder", false))) and (not is_made_up_name(cfn))
+		var pleaf := str(first.get("parent_path", "")).get_slice("/", -1); var csum := Vector3.ZERO; var cnt := 0
+		for nd in grp:
+			if nd.get("pos") is Array and nd.pos.size() >= 3: csum += Vector3(float(nd.pos[0]), float(nd.pos[1]), float(nd.pos[2])); cnt += 1
+		var c := csum / float(maxi(1, cnt)); var center := [snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01)]
+		var disp := humanize_name(cfn) if clear_fn else ""
+		if disp.is_empty():
+			var nlbl := ""; var ndist := 8.0
+			for anc in anchors:
+				var d := _vec3_dist(center, anc.get("pos"))
+				if d < ndist: ndist = d; nlbl = str(anc.get("name", ""))
+			disp = ("Scenery near %s" % nlbl) if not nlbl.is_empty() else (("%s scenery %d" % [humanize_name(pleaf), idx]) if not pleaf.is_empty() else ("Scenery %d" % idx))
+		var sig := "%s|%s" % [cfn if clear_fn else str(first.get("mesh_sig", "mm")), str(gk).get_slice("|", 2)]; var qtag := _qpos(center, 2.0)
+		var it := _make_item("prop_%s_%s_%s" % [lslug, Index.slugify(disp), Index.slugify(qtag)], disp, "prop", "batched_scenery")
+		it.level_id = lid; it.scene = lscene; it.pos = center; it.unclear = not clear_fn; it.shape_sig = sig
+		for nd in grp:
+			_merge_aabb(it, nd.get("aabb_min"), nd.get("aabb_max")); _attach_node_files(it, nd, entries, lscene)
+			for sn in nd.get("source_nodes", []): _add_unique(it.nodes, str(sn))
+			it.parts.append({"name": disp, "type": "MultiMeshCluster", "pos": nd.get("pos"), "aabb_min": nd.get("aabb_min"), "aabb_max": nd.get("aabb_max"), "count": int(nd.get("instance_count", 1))})
+		it.match_keys = ["mm|%s|%s|%s" % [lid, sig, qtag]]; out.append(it)
+	return out
+
 static func _assign_places(level: Dictionary, level_items: Array, snap_nodes: Array) -> void:
 	var places := {}; var anchors := []; var lslug := str(level.id).trim_prefix("level_")
 	for nd in snap_nodes:
@@ -520,24 +625,30 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 	var seen_actors := {}
 	for lv in levels:
 		var lid := str(lv.id); var lslug := lid.trim_prefix("level_"); var lscene := str(lv.get("scene", ""))
-		var snap_nodes: Array = level_snaps.get(lid, {}).get("nodes", []) if level_snaps.get(lid) is Dictionary else []
+		var snap_dict: Dictionary = level_snaps.get(lid, {}) if level_snaps.get(lid) is Dictionary else {}
+		var snap_nodes: Array = snap_dict.get("nodes", []) if snap_dict.get("nodes") is Array else []
+		lv.probed = bool(snap_dict.get("ok", false)) and not snap_nodes.is_empty()
 		if snap_nodes.is_empty() and str(lv.get("source", "")) == "scene" and scenes.has(lscene.trim_prefix("res://")):
+			lv.probed = true
 			for rn in scenes[lscene.trim_prefix("res://")].get("nodes", []):
 				var par := str(rn.get("parent", ""))
 				if not par.is_empty():
-					snap_nodes.append({"path": str(rn.name) if par == "." else (par + "/" + str(rn.name)), "parent_path": "" if par == "." else par, "name": str(rn.name), "display_name": str(rn.get("display_name", "")), "type": str(rn.type), "scene": str(rn.get("instance", "")), "script": str(rn.get("script", "")), "grove_id": str(rn.get("grove_id", "")), "pos": rn.get("pos"), "animations": rn.get("animations", []), "has_skeleton": false, "creator": ""})
+					snap_nodes.append({"path": str(rn.name) if par == "." else (par + "/" + str(rn.name)), "parent_path": "" if par == "." else par, "name": str(rn.name), "display_name": str(rn.get("display_name", "")), "type": str(rn.type), "scene": str(rn.get("instance", "")), "script": str(rn.get("script", "")), "grove_id": str(rn.get("grove_id", "")), "pos": rn.get("pos"), "animations": rn.get("animations", []), "has_skeleton": bool(rn.get("has_skeleton", false)), "has_moving_limbs": false, "creator": ""})
 		var child_counts := {}
 		for nd in snap_nodes:
 			if nd is Dictionary and not str(nd.get("parent_path", "")).is_empty(): child_counts[str(nd.parent_path)] = int(child_counts.get(str(nd.parent_path), 0)) + 1
-		var level_items := []; var anchors := []; var loose_shapes := []; var repeated := {}
+		var level_items := []; var anchors := []; var loose_shapes := []; var mm_clusters := []; var repeated := {}
 		for nd in snap_nodes:
 			if not (nd is Dictionary) or str(nd.get("path", "")).is_empty(): continue
 			var npath := str(nd.path); var nm := str(nd.get("name", "")); var ntype := str(nd.get("type", "")); var gid := str(nd.get("grove_id", ""))
+			if ntype == "MultiMeshCluster":
+				mm_clusters.append(nd); continue
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
-			var has_skel := bool(nd.get("has_skeleton", false)); var is_inst := not nscene.is_empty()
+			var has_skel := bool(nd.get("has_skeleton", false)); var has_limbs := bool(nd.get("has_moving_limbs", false)); var is_inst := not nscene.is_empty()
 			if ntype in SKIP_NODE_TYPES or ntype in UI_TYPES or ntype in ["Label3D", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Node"] or Index.slugify(nm) == Index.slugify(str(lv.name)): continue
-			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0: continue
-			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel:
+			if ntype == "StaticBody3D" and nd.get("aabb_min") == null and gid.is_empty() and nscr.is_empty() and not is_inst: continue
+			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0: continue
+			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs:
 				if nm.begins_with("@") and ntype not in ["CharacterBody3D", "CharacterBody2D"]:
 					var cr_tag := str(nd.get("creator", "")).strip_edges(); var kin := []
 					for egk in repeated:
@@ -547,7 +658,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 					continue
 				if is_made_up_name(nm) and ntype in ["MeshInstance3D", "MultiMeshInstance3D", "CSGBox3D", "CSGSphere3D", "CSGCylinder3D", "CSGMesh3D", "StaticBody3D"]:
 					loose_shapes.append(nd); continue
-			if has_skel or ntype in ["CharacterBody3D", "CharacterBody2D"]:
+			if has_skel or has_limbs or ntype in ["CharacterBody3D", "CharacterBody2D"]:
 				var raw_n := nm if not nm.begins_with("@") else (nscene.get_file().get_basename() if is_inst else (nscr.get_file().get_basename() if not nscr.is_empty() else "Character"))
 				var disp := _resolved_name(nd, gid, declared_rel, raw_n)
 				var dup_anon := nm.begins_with("@"); var ckey := (gid if not gid.is_empty() else Index.slugify(disp)) + (("_" + _qpos(nd.get("pos"), 1.0)) if dup_anon else "")
@@ -591,6 +702,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			pit.match_keys = [("gid|" + gid) if not gid.is_empty() else ("node|%s|%s" % [lid, str(first.path)])]
 			if grp.size() > 1 or not gid.is_empty(): _add_unique(pit.match_keys, "prop|%s|%s" % [lid, Index.slugify(disp)])
 			add_item.call(pit); level_items.append(pit); anchors.append({"name": disp, "pos": pit.pos})
+		for cl in _build_mm_cluster_items(mm_clusters, anchors, lid, lslug, lscene, entries): add_item.call(cl); level_items.append(cl)
 		for cl in _group_loose_shapes(loose_shapes, anchors, lid, lscene): add_item.call(cl); level_items.append(cl)
 		if not snap_nodes.is_empty() or str(lv.source) != "method": _assign_places(lv, level_items, snap_nodes)
 
@@ -723,8 +835,12 @@ static func naming_ask(host: Node) -> Callable:
 		var model = host.model; var lowest := ""
 		for level in ["none", "minimal", "low", "medium", "high", "xhigh", "max"]:
 			if level in model.efforts: lowest = level; break
-		if not imgs.is_empty() and not (await model.vision_capability({"provider": "ollama", "model": ""}, str(host.ai_model))).supported: imgs = []
-		return await model.ask_free(sys, prompt, imgs, str(host.ai_model), {}, {"effort": lowest})
+		var chosen := str(host.ai_model).strip_edges()
+		if chosen.is_empty() and model.get("plan_account") != null and bool(model.plan_account.enabled):
+			chosen = str(model.plan_account.selected).strip_edges()
+		if not imgs.is_empty() and not (await model.vision_capability({"provider": "ollama", "model": ""}, chosen)).supported: imgs = []
+		var silent_ctx := {"effort": lowest, "on_delta": func(_t): pass, "on_thinking": func(_t): pass}
+		return await model.ask_free(sys, prompt, imgs, chosen, {}, silent_ctx)
 
 static func _collect_snapshot_truth(snap_dir: String) -> Dictionary:
 	var file_lines := {}; var text := {}
@@ -770,13 +886,21 @@ static func build_model_packet(map_data: Dictionary, truth: Dictionary) -> Dicti
 
 static func parse_model_json(raw_reply: String) -> Dictionary:
 	var s := raw_reply.strip_edges()
-	if s.begins_with("```"):
-		s = s.trim_prefix("```json").trim_prefix("```")
-		if s.ends_with("```"): s = s.substr(0, s.length() - 3)
-		s = s.strip_edges()
 	if s.is_empty(): return {"ok": false, "error": "Empty model reply."}
-	var j := JSON.new()
-	return {"ok": true, "doc": j.data} if (j.parse(s) == OK and j.data is Dictionary) else {"ok": false, "error": "Model reply is not valid JSON."}
+	var candidates := [s]
+	var f0 := s.find("```")
+	if f0 >= 0:
+		var inner := s.substr(f0 + 3)
+		if inner.begins_with("json"): inner = inner.substr(4)
+		var f1 := inner.find("```")
+		if f1 >= 0: candidates.append(inner.substr(0, f1).strip_edges())
+	var b0 := s.find("{"); var b1 := s.rfind("}")
+	if b0 >= 0 and b1 > b0: candidates.append(s.substr(b0, b1 - b0 + 1).strip_edges())
+	for cand in candidates:
+		if cand.is_empty(): continue
+		var j := JSON.new()
+		if j.parse(cand) == OK and j.data is Dictionary: return {"ok": true, "doc": j.data}
+	return {"ok": false, "error": "Model reply is not valid JSON."}
 
 static func extract_candidate_code_levels(doc: Dictionary, main_scene: String, file_lines: Dictionary) -> Array:
 	var out := []; var id_re := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$")
@@ -1026,7 +1150,11 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 		var it: Dictionary = items[id]
 		if str(it.get("status", "present")) != "present" or not shown_in(it, level_id): continue
 		var spot: Dictionary = it.get("also_in", {}).get(level_id, it)
-		if spot.get("pos") is Array and spot.pos.size() >= 3:
+		if str(it.kind) == "batched_scenery" and it.get("parts") is Array and it.parts.any(func(p): return p is Dictionary and p.get("aabb_min") is Array and p.get("aabb_max") is Array):
+			for pr in it.parts:
+				if pr is Dictionary and pr.get("aabb_min") is Array and pr.get("aabb_max") is Array:
+					out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": true, "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
+		elif spot.get("pos") is Array and spot.pos.size() >= 3:
 			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": _is_backdrop_node(spot)}
 			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max
 			out.append(rec)
@@ -1082,22 +1210,54 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 		if str(plv.get("source", "")) == "method": known.append(plv)
 		if bool(plv.get("play_only", false)): play.visited_levels.append(plv)
 	var can_probe := host != null and not bool(opts.get("skip_sandbox_probe", false))
+	var truth := _collect_snapshot_truth(snap_dir); var cfp := _compute_content_fingerprint(snap_dir, visits); var static_groups := []
+	if known.is_empty() and can_probe:
+		var boot_p1 := build_pass1(snap_dir, "", {}, play, [])
+		var mrel := str(boot_p1.main_scene).trim_prefix("res://")
+		if not mrel.is_empty():
+			var m_scenes := {mrel: Index.scan_tscn_text(BoxIO.read_regular_text(snap_dir, mrel).get("text", ""), mrel)}; var m_scripts := {}
+			for srel in truth.text: m_scripts[srel] = scan_gdscript_facts("\n".join(truth.text[srel]), srel)
+			static_groups = _extract_static_code_levels(str(boot_p1.main_scene), m_scenes, m_scripts, truth.text)
 	var probe := {"ok": false, "levels": {}, "scene_index": {}, "ms": 0}
 	if can_probe:
 		var popts := opts.duplicate(); popts.has_binary_scn = has_scn
+		if not static_groups.is_empty(): popts.skip_renderer_fallback = true
 		probe = await probe_levels_sandboxed(host, snap_dir, build_pass1(snap_dir, "", {}, play, known).levels, popts)
 		if stopped.call(): return stop_res
-	var truth := _collect_snapshot_truth(snap_dir)
 	var loads := func(res: Dictionary, lv: Dictionary) -> bool:
 		var sn: Dictionary = res.levels.get(str(lv.id), {})
 		return bool(sn.get("ok", false)) and not sn.get("nodes", []).is_empty()
 	known = known.filter(func(lv):
 		var def := RegEx.create_from_string("^func\\s+%s\\s*\\(" % str(lv.loader.method))
 		return loads.call(probe, lv) or (not probe.ok and truth.text.values().any(func(lns): return Array(lns).any(func(ln): return def.search(ln) != null))))
-	var raw := build_pass1(snap_dir, "", probe, play, known); truth.valid_nodes = _valid_nodes(raw, probe.levels)
+	var raw := build_pass1(snap_dir, "", probe, play, known)
+	if known.is_empty() and can_probe and probe.ok and not static_groups.is_empty():
+		var boot_names := {}
+		for sn in probe.levels.values():
+			for nd in sn.get("nodes", []):
+				if nd is Dictionary: boot_names[Index.slugify(str(nd.get("name", "")))] = true
+		for grp in static_groups:
+			if not grp.any(func(clv): return boot_names.has(Index.slugify(str(clv.name)))): continue
+			var popts_s := opts.duplicate(); popts_s.has_binary_scn = false
+			var lp_s := await probe_levels_sandboxed(host, snap_dir, grp, popts_s); probe.ms = int(probe.get("ms", 0)) + int(lp_s.get("ms", 0))
+			if stopped.call(): return stop_res
+			var ok_grp: Array = grp.filter(func(clv): return loads.call(lp_s, clv) and lp_s.levels[str(clv.id)].get("nodes", []).any(func(nd): return nd is Dictionary and Index.slugify(str(nd.get("name", ""))) == Index.slugify(str(clv.name))))
+			if ok_grp.size() >= 2:
+				known = ok_grp; probe.levels.merge(lp_s.levels, true); raw = build_pass1(snap_dir, "", probe, play, known); break
+		if known.is_empty() and probe.levels.values().any(func(sn): return bool(sn.get("needs_renderer_mm", false))):
+			var popts_r := opts.duplicate(); popts_r.has_binary_scn = false
+			var pr_r := await probe_levels_sandboxed(host, snap_dir, raw.levels, popts_r); probe.ms = int(probe.get("ms", 0)) + int(pr_r.get("ms", 0))
+			if stopped.call(): return stop_res
+			probe.levels.merge(pr_r.levels, true); raw = build_pass1(snap_dir, "", probe, play, known)
+	truth.valid_nodes = _valid_nodes(raw, probe.levels)
 
 	var probe_ms := int(probe.get("ms", 0)); var pass2_ms := 0; var doc := {}; var answered := false; var rej_lvs := []; var moved := {}
-	var pass2_res := {"ok": true, "called": false}; var status := "refined" if str(prev_map.get("model_status", "")) == "refined" and str(prev_map.source_fingerprint) == fp else "not_asked"
+	var prev_cfp := str(prev_map.get("content_fingerprint", ""))
+	var same_content := (not prev_cfp.is_empty() and prev_cfp == cfp) or (prev_cfp.is_empty() and str(prev_map.get("source_fingerprint", "")) == fp)
+	var prev_st := str(prev_map.get("model_status", ""))
+	var pass2_res := {"ok": true, "called": false}
+	var status := prev_st if (same_content and prev_st in ["refined", "fallback_after_error", "fallback_invalid_reply"]) else "not_asked"
+	var model_err := str(prev_map.get("model_error", "")) if (same_content and status.begins_with("fallback_")) else ""
 	var ask_fn: Callable = opts.get("ask_fn", Callable()); var may_ask: Callable = opts.get("may_ask", Callable())
 	if ask_fn.is_valid() and (not may_ask.is_valid() or bool(may_ask.call())):
 		var shown := raw.duplicate(true); _carry_model_facts(prev_map, shown, truth, probe.ok)
@@ -1109,9 +1269,10 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 		var pj := {"ok": false, "error": str(reply.error)} if reply.has("error") else parse_model_json(str(reply.get("raw", reply.get("text", ""))))
 		if not pj.ok:
 			status = "fallback_after_error" if reply.has("error") else "fallback_invalid_reply"
+			model_err = str(pj.error).left(240)
 			pass2_res = {"ok": false, "called": true, "fallback": true, "error": str(pj.error)}
 		else:
-			doc = pj.doc; answered = true; status = "refined"; var fresh_lvs := []
+			doc = pj.doc; answered = true; status = "refined"; model_err = ""; var fresh_lvs := []
 			var cands := _new_code_levels(extract_candidate_code_levels(doc, str(raw.main_scene), truth.file_lines), raw) if can_probe else []
 			if not cands.is_empty():
 				var popts2 := opts.duplicate(); popts2.has_binary_scn = false
@@ -1133,19 +1294,23 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	if answered:
 		var applied := apply_model_answer(raw, doc, truth); raw.model_used = str(opts.get("model_label", "stand-in"))
 		pass2_res = {"ok": true, "called": true, "model": raw.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
-	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.model_status = status
+	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.content_fingerprint = cfp; raw.model_status = status; raw.model_error = model_err
 	var reconciled := reconcile(prev_map, raw, probe.ok); reconciled.build_ms = Time.get_ticks_msec() - t0
 	if not bool(opts.get("no_save", false)): save_map(project_dir, reconciled)
 	return {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2_res}
 
 # --- Async Low-Priority Background Controller ---
 
+func set_overlay(ov: Dictionary) -> void:
+	_overlay = ov
+
 func attach(host_node: Node, project_dir: String, overlay: Dictionary = {}, play_outputs: Dictionary = {}) -> Dictionary:
-	if project_dir != _project_dir: cancel()
+	var same_proj := project_dir == _project_dir
+	if not same_proj: cancel()
 	_host = host_node; _project_dir = project_dir; _overlay = overlay; _play_outputs = play_outputs
 	var dirs := FreeMake.layout(project_dir); var upper := str(overlay.get("upper", ""))
 	_baseline_mtimes = FreeWatch.scan_workspace_mtimes(dirs.game, upper)
-	current_map = _saved_map(project_dir)
+	if not (same_proj and _running): current_map = _saved_map(project_dir)
 	var fp := _compute_fingerprint(_baseline_mtimes, _play_outputs.get("visited_levels", []))
 	if not FreeWatch.has_project_main_scene(dirs.game, upper).is_empty() and (current_map.is_empty() or str(current_map.get("source_fingerprint", "")) != fp):
 		request_refresh(false)
@@ -1201,7 +1366,9 @@ func _run_one_refresh(force: bool) -> void:
 	_names_ask = Callable(); _names_allowed = Callable()
 	var stale := func() -> bool: return generation != _generation
 	var dirs := FreeMake.layout(project_dir); var upper := str(_overlay.get("upper", ""))
-	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty(): return
+	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty():
+		if ask_fn.is_valid() and not stale.call() and not _names_ask.is_valid(): _names_ask = ask_fn; _names_allowed = may_ask
+		return
 	var fp := _compute_fingerprint(FreeWatch.scan_workspace_mtimes(dirs.game, upper), _play_outputs.get("visited_levels", []))
 	var up_to_date := not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp and (not ask_fn.is_valid() or str(current_map.get("model_status", "")) == "refined")
 	if up_to_date and not force: stats.skipped = int(stats.skipped) + 1; return
@@ -1216,7 +1383,9 @@ func _run_one_refresh(force: bool) -> void:
 		await _host.get_tree().process_frame
 	th.wait_to_finish()
 	if stale.call(): Sandbox.remove_tree(snap_dir); return
-	if not bool(snap_state.res.get("ok", false)): return
+	if not bool(snap_state.res.get("ok", false)):
+		if ask_fn.is_valid() and not _names_ask.is_valid(): _names_ask = ask_fn; _names_allowed = may_ask
+		return
 	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": stale, "ask_fn": ask_fn, "may_ask": may_ask}
 	if _host.get("host") != null and _host.host.has_method("_configured_provider"): opts.model_label = "%s:%s" % [str(_host.host._configured_provider()), str(_host.host.get("ai_model"))]
 	if _host.get("last_view") is Dictionary and _host.last_view.get("png_bytes") is PackedByteArray: opts.level_png_bytes = _host.last_view.png_bytes

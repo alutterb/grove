@@ -970,6 +970,7 @@ func _populate_tree() -> void:
 				var lid := str(lv.get("id", ""))
 				var lv_row := _item_tree.create_item(lv_sec)
 				var lv_lbl := str(lv.get("name", lid))
+				var lv_probed := bool(lv.get("probed", true))
 				lv_row.set_text(0, lv_lbl)
 				lv_row.set_metadata(0, {"kind": "level", "id": lid})
 				# Collapse before adding rows: collapsing over a selected row selects this level.
@@ -1008,6 +1009,12 @@ func _populate_tree() -> void:
 				loose_lv.sort_custom(func(a, b): return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower())
 				for it in loose_lv:
 					_add_map_item_row(lv_row, it)
+				if not lv_probed and placed_here.is_empty() and loose_lv.is_empty():
+					lv_row.set_text(0, "%s (not opened yet)" % lv_lbl)
+					var note_row := _item_tree.create_item(lv_row)
+					note_row.set_text(0, "not opened yet")
+					note_row.set_custom_color(0, host.SOFT)
+					note_row.set_metadata(0, {"kind": "level", "id": lid})
 		# 2) Category sections (Characters, Fights, Conversations, Screens, Sounds, Rules & Code)
 		for cat in CleanMap.CATEGORY_ORDER:
 			var cat_items := []
@@ -1026,12 +1033,15 @@ func _populate_tree() -> void:
 			sec.set_text(0, "%s (%d)" % [str(CleanMap.CATEGORY_LABELS.get(cat, cat.capitalize())), cat_items.size()])
 			sec.set_custom_color(0, host.MINT)
 			sec.set_metadata(0, {"kind": "section", "category": cat})
+			if cat == "rule":
+				sec.collapsed = true
 			var groups := {}
 			for it in cat_items:
 				var g := str(it.get("group", "")).strip_edges()
 				if not groups.has(g): groups[g] = []
 				groups[g].append(it)
-			if groups.size() > 1 or (groups.size() == 1 and not str(groups.keys()[0]).is_empty() and cat_items.size() > 8):
+			var fold_by_group: bool = cat == "rule" or groups.size() > 1 or (groups.size() == 1 and not str(groups.keys()[0]).is_empty() and cat_items.size() > 8)
+			if fold_by_group:
 				var gkeys: Array = groups.keys(); gkeys.sort()
 				for gk in gkeys:
 					var glist: Array = groups[gk]
@@ -1043,12 +1053,15 @@ func _populate_tree() -> void:
 						gparent.set_metadata(0, {"kind": "group", "name": str(gk)})
 						gparent.collapsed = true
 					for it in glist:
-						var row := _add_map_item_row(gparent, it)
-						if str(it.get("id", "")) == selected_item and gparent != sec:
-							gparent.collapsed = false
+						_add_map_item_row(gparent, it)
+						if str(it.get("id", "")) == selected_item:
+							if gparent != sec: gparent.collapsed = false
+							sec.collapsed = false
 			else:
 				for it in cat_items:
 					_add_map_item_row(sec, it)
+					if str(it.get("id", "")) == selected_item:
+						sec.collapsed = false
 		return
 
 	var items: Dictionary = index_data.get("items", {})
@@ -1614,6 +1627,7 @@ func _on_send() -> void:
 			_set_status(str(ov.error), host.RED)
 			return
 		overlay = ov
+		if _clean_map != null: _clean_map.set_overlay(overlay)
 	busy = true
 	cancel_requested = false
 	_chat_stick_to_bottom = true
@@ -1756,6 +1770,7 @@ func _on_apply(allow_large: bool = false) -> void:
 		_set_status(str(res.error), host.RED)
 		return
 	overlay = {}
+	if _clean_map != null: _clean_map.set_overlay(overlay)
 	_view_busy = true
 	cancel_requested = false
 	_update_controls()

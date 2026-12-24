@@ -51,6 +51,7 @@ func _run() -> void:
 	await test_code_shapes_backdrops_and_shared_names(host, tmp)
 	await test_play_visits_chat_context_and_overlay(host, tmp)
 	await test_free_board_levels_picking_and_async(host, tmp)
+	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -439,9 +440,9 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var has_collapsed_mm := false
 	for id in ra1.map.items:
 		var it: Dictionary = ra1.map.items[id]
-		if str(it.kind) == "batched_scenery" and it.parts.size() == 4:
+		if str(it.kind) == "batched_scenery" and it.parts.size() == 3 and it.pos != null and it.aabb_min != null:
 			has_collapsed_mm = true
-	_check(has_collapsed_mm, "Game A collapses 4 batched hex MultiMesh primitives into 1 expandable scenery item")
+	_check(has_collapsed_mm, "Game A clusters 4 overlapping batched MultiMeshes into 3 standing picks in 1 scenery item")
 
 	# Find the two unclear loose-shape clusters on Courtyard for merge / far-merge testing
 	var near_cluster_id := ""
@@ -973,7 +974,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	_check(p2_calls.n == 1, "A finished turn asks for names once (calls=%d)" % p2_calls.n)
 	await board._on_apply()
 	await settle.call()
-	_check(board.overlay.is_empty() and p2_calls.n == 1, "Apply asks no model")
+	_check(board.overlay.is_empty() and p2_calls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Apply asks no model and preserves refined model_status across mtime changes (got %s)" % str(board._clean_map_data().model_status))
 	await board._on_undo()
 	await settle.call()
 	_check(p2_calls.n == 1 and board._clean_map_data().levels.size() == 2 and str(board._clean_map_data().items.conv_watchman.status) == "present", "Undo asks no model and keeps known levels and conversations")
@@ -1014,9 +1015,189 @@ func ask_free(_sys: String, _q: String, _imgs: Array = [], m: String = "", _cfg:
 	})
 	_check(r_snap.ok and FileAccess.file_exists(snap_test.path_join("sentinel_reuse.txt")), "build_clean_map reuses caller-supplied snap_dir without re-snapshotting")
 	var got_ctx: Dictionary = spy_model.get("captured_ctx")
-	_check(str(got_ctx.get("effort", "")) == "low" and str(spy_model.get("captured_model")) == "big-model", "Naming uses the chosen model at its lowest effort")
+	_check(str(got_ctx.get("effort", "")) == "low" and str(spy_model.get("captured_model")) == "big-model" and got_ctx.get("on_delta") is Callable and got_ctx.on_delta.is_valid(), "Naming uses the chosen model at its lowest effort with silent stream callbacks")
 	fake_mhost.queue_free()
 	Sandbox.remove_tree(snap_test)
+
+	board._clean_map.cancel()
+	board.close_board()
+	studio.queue_free()
+	await process_frame
+
+func test_part1_naming_scenery_characters_areas_and_tree(host: Node, tmp: String) -> void:
+	# 1a: parse_model_json handles prose around fenced or plain JSON objects
+	var pj1 := CleanMap.parse_model_json("Here is the map:\n```json\n{\"names\":{\"a\":{\"name\":\"Lantern\"}}}\n```\nDone.")
+	var pj2 := CleanMap.parse_model_json("Result: {\"levels\":[]} thanks")
+	_check(pj1.ok and pj1.doc.has("names") and pj2.ok and pj2.doc.has("levels"), "parse_model_json extracts JSON wrapped in prose or fences")
+
+	# 1b + 1c + 1e: Stand-in Game 1 (direct MultiMesh + nested Skeleton3D + moving limbs + rotating prop + 3 code-built chambers + 2-arg decoy)
+	var p1 := tmp.path_join("standin_diorama")
+	FreeMake.init_project(p1)
+	var g1 := p1.path_join("game")
+	_write_text(g1.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Sun Court\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g1.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g1.path_join("rules.gd"), "extends RefCounted\nstatic func score_gems(n: int) -> int:\n\tvar v := n * 10\n\tif v < 0: return 0\n\treturn v\n")
+	_write_text(g1.path_join("sentinel.gd"), """extends Node3D
+var _t := 0.0
+var _a: Node3D
+var _b: Node3D
+func _ready() -> void:
+	var torso := MeshInstance3D.new(); torso.name = "Torso"; torso.mesh = BoxMesh.new(); torso.position = Vector3(0, 1.0, 0); add_child(torso)
+	_a = Node3D.new(); _a.name = "LeftArm"; _a.position = Vector3(-0.4, 1.2, 0); add_child(_a)
+	var ma := MeshInstance3D.new(); ma.mesh = BoxMesh.new(); ma.mesh.size = Vector3(0.2, 0.6, 0.2); _a.add_child(ma)
+	_b = Node3D.new(); _b.name = "RightArm"; _b.position = Vector3(0.4, 1.2, 0); add_child(_b)
+	var mb := MeshInstance3D.new(); mb.mesh = BoxMesh.new(); mb.mesh.size = Vector3(0.2, 0.6, 0.2); _b.add_child(mb)
+func _process(dt: float) -> void:
+	_t += maxf(dt, 0.03) * 4.0
+	if _a: _a.rotation.x = sin(_t) * 0.5
+	if _b: _b.rotation.x = -sin(_t) * 0.5
+""")
+	_write_text(g1.path_join("windmill.gd"), """extends Node3D
+func _ready() -> void:
+	var blade := MeshInstance3D.new(); blade.name = "Blade"; blade.mesh = BoxMesh.new(); blade.mesh.size = Vector3(2.0, 0.2, 0.1); add_child(blade)
+func _process(dt: float) -> void:
+	rotate_z(maxf(dt, 0.03) * 1.5)
+""")
+	_write_text(g1.path_join("main.gd"), """extends Node3D
+const Sentinel = preload("res://sentinel.gd")
+const Windmill = preload("res://windmill.gd")
+const CHAMBERS := ["Sun Court", "Amber Vault", "Bell Spire"]
+const DECOY := ["Slime", "Bat"]
+var cur: Node3D
+func _ready() -> void:
+	open_chamber(0)
+func spawn_foe(idx: int, pos: Vector3) -> void:
+	var f := Node3D.new(); f.name = DECOY[idx % DECOY.size()]; f.position = pos; add_child(f)
+func _add_mm(par: Node3D, nm: String, mesh: Mesh, xfs: Array) -> void:
+	var mmi := MultiMeshInstance3D.new(); mmi.name = nm
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh; mm.instance_count = xfs.size()
+	for i in xfs.size(): mm.set_instance_transform(i, xfs[i])
+	mmi.multimesh = mm; par.add_child(mmi)
+func open_chamber(idx: int) -> void:
+	if is_instance_valid(cur): remove_child(cur); cur.queue_free()
+	var c := clampi(idx, 0, CHAMBERS.size() - 1)
+	cur = Node3D.new(); cur.name = CHAMBERS[c]; add_child(cur)
+	var bm := BoxMesh.new(); var cm := CylinderMesh.new()
+	_add_mm(cur, "Floor", bm, [Transform3D(Basis.from_scale(Vector3(28, 0.4, 28)), Vector3(0, -0.2, 0))])
+	if c == 0:
+		_add_mm(cur, "Blocks", bm, [Transform3D(Basis.from_scale(Vector3(1.2, 3.0, 1.2)), Vector3(-6, 1.5, -3)), Transform3D(Basis.from_scale(Vector3(2.2, 1.1, 1.2)), Vector3(6, 0.55, -3))])
+		_add_mm(cur, "Posts", cm, [Transform3D(Basis.from_scale(Vector3(2.0, 0.8, 2.0)), Vector3(0, 0.4, 0))])
+		var arch := Node3D.new(); arch.name = "Archivist"; arch.position = Vector3(-2, 0, 3); cur.add_child(arch)
+		var rig := Node3D.new(); rig.name = "VisualRig"; arch.add_child(rig)
+		var sk := Skeleton3D.new(); sk.name = "Skeleton3D"; rig.add_child(sk)
+		var robe := MeshInstance3D.new(); robe.name = "Robe"; robe.mesh = CapsuleMesh.new(); robe.position = Vector3(0, 0.9, 0); sk.add_child(robe)
+		var sent := Sentinel.new(); sent.name = "ClockworkSentinel"; sent.position = Vector3(2.5, 0, 3); cur.add_child(sent)
+		var wm := Windmill.new(); wm.name = "WindmillVane"; wm.position = Vector3(0, 3.5, -6); cur.add_child(wm)
+	else:
+		_add_mm(cur, "Altar", bm, [Transform3D(Basis.from_scale(Vector3(2.0, 1.2, 1.4)), Vector3(0, 0.6, -2 - c * 2))])
+""")
+	var r1 := await CleanMap.build_clean_map(host, p1, "")
+	var lv_names: Array = r1.map.levels.map(func(lv): return str(lv.name))
+	_check(r1.ok and lv_names == ["Sun Court", "Amber Vault", "Bell Spire"], "Static 1-arg code-built areas discovered and verified without matching 2-arg decoy (got %s)" % str(lv_names))
+	var chars := {}
+	for id in r1.map.items:
+		var it: Dictionary = r1.map.items[id]
+		if str(it.category) == "character": chars[str(it.name)] = it
+	_check(chars.has("Archivist") and chars.has("Clockwork Sentinel"), "Nested Skeleton3D and moving-limb figure both classify as characters (got %s)" % str(chars.keys()))
+	_check(not chars.has("Windmill Vane") and r1.map.items.values().any(func(it): return str(it.name) == "Windmill Vane" and str(it.category) == "prop"), "Root-only rotating prop stays a prop, not a character")
+	_check(not r1.map.items.values().any(func(it): return str(it.name) in ["Torso", "Left Arm", "Right Arm", "Visual Rig", "Robe"]), "No character body parts leak to top level")
+	var sun_scenery: Array = r1.map.items.values().filter(func(it): return str(it.kind) == "batched_scenery" and str(it.level_id) == "level_sun_court" and it.aabb_min != null)
+	_check(sun_scenery.size() == 3, "Direct MultiMesh standing objects clustered with real AABBs while floor slab excluded (got %d)" % sun_scenery.size())
+
+	# 1b: Stand-in Game 2 (temp MeshInstance3D batched into MultiMesh with builder provenance)
+	var p2 := tmp.path_join("standin_workshop")
+	FreeMake.init_project(p2)
+	var g2 := p2.path_join("game")
+	_write_text(g2.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Iron Workshop\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g2.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://workshop.gd\" id=\"1\"]\n[node name=\"Workshop\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g2.path_join("workshop.gd"), """extends Node3D
+var _box := BoxMesh.new()
+func _ready() -> void:
+	var geo := Node3D.new(); geo.name = "Props"; add_child(geo)
+	_put(geo, Vector3(0, -0.2, 0), Vector3(24, 0.4, 24))
+	workbench(geo, Vector3(-4, 0, -1))
+	anvil_stand(geo, Vector3(4, 0, 1))
+	_batch(geo)
+func _put(par: Node3D, p: Vector3, s: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.mesh = _box; mi.position = p; mi.scale = s; par.add_child(mi)
+func workbench(par: Node3D, p: Vector3) -> void:
+	_put(par, p + Vector3(0, 0.85, 0), Vector3(2.0, 0.14, 1.0))
+	_put(par, p + Vector3(-0.8, 0.4, 0), Vector3(0.15, 0.8, 0.8))
+	_put(par, p + Vector3(0.8, 0.4, 0), Vector3(0.15, 0.8, 0.8))
+func anvil_stand(par: Node3D, p: Vector3) -> void:
+	_put(par, p + Vector3(0, 0.45, 0), Vector3(0.6, 0.9, 0.6))
+func _batch(par: Node3D) -> void:
+	var xfs := []
+	for ch in par.get_children():
+		if ch is MeshInstance3D: xfs.append(ch.transform); par.remove_child(ch); ch.free()
+	var mmi := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box; mm.instance_count = xfs.size()
+	for i in xfs.size(): mm.set_instance_transform(i, xfs[i])
+	mmi.multimesh = mm; par.add_child(mmi)
+""")
+	var r2 := await CleanMap.build_clean_map(host, p2, "")
+	var pnames: Array = r2.map.items.values().filter(func(it): return str(it.kind) == "batched_scenery").map(func(it): return str(it.name))
+	_check("Workbench" in pnames and "Anvil Stand" in pnames, "Temp-mesh batched MultiMeshes recover builder names and standing positions in headless (got %s)" % str(pnames))
+	var picks2 := CleanMap.level_pick_targets(r2.map, str(r2.map.levels[0].id))
+	_check(picks2.any(func(t): return str(t.name) == "Workbench" and t.has("aabb_min") and t.has("aabb_max")), "Batched scenery clusters export tight pickable AABBs")
+
+	# 1a + 1d + 1e: FreeBoard tree folds Rules & Code by script, shows 'not opened yet' on unprobed area,
+	# and preserves naming across fresh-folder single-step turn + Apply (including fallback persistence)
+	var p3 := tmp.path_join("standin_fresh_ui")
+	FreeMake.init_project(p3)
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	var ncalls := {"n": 0, "fail": false}
+	board.clean_map_naming_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
+		ncalls.n += 1
+		if ncalls.fail: return {"error": "simulated model error"}
+		return {"raw": "Here:\n```json\n{\"names\":{}}\n```"}
+	board.open(studio, p3)
+	var wait_cm := func() -> void:
+		var until := Time.get_ticks_msec() + 25000
+		await process_frame
+		while (board._clean_map.is_busy() or board._view_busy) and Time.get_ticks_msec() < until: await process_frame
+	await wait_cm.call()
+	board.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
+		if board.overlay.is_empty() or not FileAccess.file_exists(str(board.overlay.upper).path_join("project.godot")):
+			return {"raw": "=== FILE: project.godot ===\nconfig_version=5\n[application]\nconfig/name=\"Fresh\"\nrun/main_scene=\"res://main.tscn\"\n=== END FILE ===\n=== FILE: main.tscn ===\n[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://logic.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n=== END FILE ===\n=== FILE: logic.gd ===\nextends Node3D\nfunc helper_calc(a: int) -> int:\n\tvar x := a + 1\n\tvar y := x * 2\n\treturn y\n=== END FILE ==="}
+		return {"raw": "Created fresh game."}
+	board._prompt_edit.text = "Make a tiny game"
+	await board._on_send()
+	await wait_cm.call()
+	_check(ncalls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Single-step build on brand-new folder runs naming once without losing overlay (calls=%d status=%s)" % [ncalls.n, str(board._clean_map_data().model_status)])
+	await board._on_apply()
+	await wait_cm.call()
+	_check(ncalls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Apply after fresh build keeps refined model_status without re-asking")
+
+	# Fallback status also survives plain refresh / mtime change
+	ncalls.fail = true
+	board._name_items_btn.pressed.emit()
+	await wait_cm.call()
+	_check(str(board._clean_map_data().model_status) == "fallback_after_error" and not str(board._clean_map_data().get("model_error", "")).is_empty(), "Naming failure records fallback_after_error and model_error")
+	board._clean_map.request_refresh(true)
+	await wait_cm.call()
+	_check(str(board._clean_map_data().model_status) == "fallback_after_error", "Plain refresh on unchanged content preserves fallback status instead of wiping to not_asked")
+
+	# 1d + 1e tree UI assertions: Rules & Code collapsed + grouped by script; unprobed area shows 'not opened yet'
+	board._clean_map.current_map.levels.append({"id": "level_unopened", "name": "Secret Vault", "index": 1, "source": "method", "scene": "res://main.tscn", "loader": {"method": "load_vault", "arg": 1, "arg_type": "int"}, "play_only": false, "probed": false, "places": []})
+	board._populate_tree()
+	var rules_row: TreeItem = null
+	var unopened_lbl := ""
+	var r0: TreeItem = board._item_tree.get_root()
+	var ch := r0.get_first_child() if r0 != null else null
+	while ch != null:
+		if ch.get_text(0).begins_with("Rules & Code"): rules_row = ch
+		if ch.get_text(0).begins_with("Levels"):
+			var lch := ch.get_first_child()
+			while lch != null:
+				if "Secret Vault" in lch.get_text(0): unopened_lbl = lch.get_text(0)
+				lch = lch.get_next()
+		ch = ch.get_next()
+	var has_script_sub := rules_row != null and rules_row.get_first_child() != null and rules_row.get_first_child().get_text(0).begins_with("logic.gd") and rules_row.get_first_child().collapsed
+	_check(rules_row != null and rules_row.collapsed and has_script_sub, "Rules & Code starts collapsed with collapsed per-script subfolders")
+	_check("not opened yet" in unopened_lbl, "Unprobed area shows 'not opened yet' in item tree (got %s)" % unopened_lbl)
 
 	board._clean_map.cancel()
 	board.close_board()
