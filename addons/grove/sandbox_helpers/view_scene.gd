@@ -380,6 +380,7 @@ func _collect_items(scene_root: Node) -> Array:
 						var b: AABB = ab.box
 						item.aabb_min = [snappedf(b.position.x, 0.001), snappedf(b.position.y, 0.001), snappedf(b.position.z, 0.001)]
 						item.aabb_max = [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)]
+						item.backdrop = _is_backdrop_box(b.size)
 					out.append(item)
 				if is_inst or has_skel:
 					# Only inspect nested children of an instanced scene or rigged actor if they carry an explicit grove_id.

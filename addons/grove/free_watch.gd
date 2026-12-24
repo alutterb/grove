@@ -214,7 +214,7 @@ static func _looked_item(tool_calls: Array, live_items: Array, main_rel: String)
 		if not named and item.scene not in files: continue
 		if not found.is_empty(): return {}
 		found = item
-	if found.is_empty() or files.any(func(f): return f != found.scene): return {}
+	if found.is_empty() or found.get("backdrop", false) or files.any(func(f): return f != found.scene): return {}
 	return found
 
 static func _clean_rel(raw: String) -> String:
@@ -1196,7 +1196,7 @@ func _run_render_job(job: Dictionary) -> void:
 	var upper := str(_overlay.get("upper", ""))
 	var snap_dir := _active_snap_dir
 	var snap_rev := _snap_rev
-	if (not is_manual and job.action != LOOKING and _snap_rev != _files_rev) or snap_dir.is_empty() or not DirAccess.dir_exists_absolute(snap_dir):
+	if (not is_manual and _snap_rev != _files_rev) or snap_dir.is_empty() or not DirAccess.dir_exists_absolute(snap_dir):
 		snap_rev = _files_rev
 		var in_use := [_active_snap_dir, str(_live_view.last_good_spec().get("game_dir", "")) if _live_view != null else ""]
 		var next_snap := ""

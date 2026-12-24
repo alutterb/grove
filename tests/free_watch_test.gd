@@ -501,11 +501,19 @@ func _ready():
 	_edit(fb, proj, 30, "", "", read_tower)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Looking at Tower" and _look(fb).distance_to(Vector3(-7, 2, -5)) < 0.1 and w.active_mode == "3d" and fb._live_view.load_gen() == loads, "Reading about the tower glides to it (got %s at %s)" % [w.current_label, _look(fb)])
+	var held = w.current_texture
+	_edit(fb, proj, 30, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Ground", "scenes/main.tscn"]}}])
+	_check(not w.is_render_busy() and w.current_texture == held and w.current_label == "Looking at Tower", "Reading about ground too wide to frame changes nothing (got %s)" % w.current_label)
+	w.set_panel_visible(false)
+	_edit(fb, proj, 30, "town.gd", unnamed % 14)
+	w.set_panel_visible(true)
+	await _wait_watch_idle(fb)
+	_check(w.last_good_view.items.any(func(it): return it.pos == [14.0, 1.0, 3.0]), "Edits made while the panel was hidden are in the world when it returns")
 	_edit(fb, proj, 30, "town.gd", unnamed % 10)
 	_edit(fb, proj, 30, "", "", read_tower)
 	await _wait_watch_idle(fb)
 	_check(w.latest_focus.action == "Editing" and _look(fb).distance_to(Vector3(10, 1, 3)) < 0.1, "Reading does not replace a change that is still loading (got %s)" % _look(fb))
-	var held = w.current_texture
+	held = w.current_texture
 	_edit(fb, proj, 31, "rules.gd", "extends RefCounted\nconst SCORE = 10\n")
 	_check(w.active_mode == "3d" and w.current_texture == held and w.current_label == "Rules", "Rules only change the caption")
 	fb._view_rect.grab_focus()
