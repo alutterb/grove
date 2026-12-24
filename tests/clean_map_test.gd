@@ -580,7 +580,24 @@ func test_stable_ids_gone_and_renames(host: Node, tmp: String) -> void:
 	var rn1 := CleanMap.apply_user_rename(m1, ferry_id, "Old Salt Ferry")
 	var rn2 := CleanMap.apply_user_rename(m1, talk_id, "Innkeeper Rumors")
 	_check(rn1.ok and rn2.ok, "User renames succeed")
+	# Recreate the file-only fingerprint saved before listing rules were versioned.
+	var files := FreeWatch.scan_workspace_mtimes(proj.path_join("game"))
+	var paths := files.keys()
+	paths.sort()
+	var legacy := ""
+	for path in paths:
+		legacy += "%s|%d|%d\n" % [path, files[path].size, files[path].mtime]
+	m1.source_fingerprint = legacy.sha256_text()
 	CleanMap.save_map(proj, m1)
+	var cm := CleanMap.new()
+	cm.attach(host, proj)
+	while cm.is_busy(): await process_frame
+	var reopened := CleanMap.load_map(proj)
+	_check(cm.stats.runs == 1 and reopened.map.source_fingerprint != m1.source_fingerprint, "Opening unchanged files rebuilds a list saved under old rules")
+	_check(reopened.map.items.get(ferry_id, {}).get("name") == "Old Salt Ferry", "The rebuilt list retains the renamed item under its original ID")
+	cm.attach(host, proj)
+	_check(not cm.is_busy(), "Reopening with the current listing rules reuses the saved list")
+	cm.dispose()
 
 	# Edit 1: shift script lines down by 15 lines & add a new prop -> IDs and user renames MUST hold!
 	var g := proj.path_join("game")

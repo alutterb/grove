@@ -16,6 +16,8 @@ const FreeMake = preload("res://addons/grove/free_make.gd")
 const FreeWatch = preload("res://addons/grove/free_watch.gd")
 
 const SCHEMA_VERSION := 1
+# Raise this when listing or grouping changes.
+const LIST_RULES := 2
 const MAP_NICE := 19
 const PROBE_TIMEOUT_MS := 45000
 const RECONCILE_DIST := 2.6
@@ -126,6 +128,7 @@ static func _qpos(pos: Variant, step: float = 1.0) -> String:
 static func _compute_fingerprint(mtimes: Dictionary, play_visits: Array = []) -> String:
 	var keys := mtimes.keys(); keys.sort()
 	var h := HashingContext.new(); h.start(HashingContext.HASH_SHA256)
+	h.update(("list_rules|%d\n" % LIST_RULES).to_utf8_buffer())
 	for k in keys:
 		var rec: Dictionary = mtimes[k]
 		h.update(("%s|%d|%d\n" % [str(k), int(rec.get("size", 0)), int(rec.get("mtime", 0))]).to_utf8_buffer())
