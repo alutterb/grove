@@ -1,5 +1,6 @@
 extends SceneTree
-## Runs inside the closed bwrap box (headless) to verify a free-made Godot
+## Runs inside the closed bwrap box (headless, or on a private display when
+## MultiMesh positions need a renderer) to verify a free-made Godot
 ## project boots cleanly and discover items created at boot (run-first!),
 ## including the creator script:line for each procedurally added node.
 
