@@ -480,9 +480,8 @@ static func classify_step(project_dir: String, upper_dir: String, diff: Dictiona
 				else:
 					text_ch.append(s)
 			elif ext in IMAGE_EXTS:
-				# Textures inside a 3D item/world folder trigger 3D refresh once world loads
-				# (unless the step explicitly asked to inspect an image via view_images);
-				# UI/portrait images or pre-boot textures show as pictures.
+				# Textures inside a 3D item/world folder trigger 3D refresh once world loads.
+				# UI/portrait images only change the caption then; pre-boot images show as pictures.
 				var is_ui_img := ("interface/" in s.to_lower() or "ui/" in s.to_lower() or "portrait" in s.to_lower())
 				if can_load_world and has_good_world and not is_ui_img and viewed_imgs.is_empty():
 					spatial_ch.append(s)
