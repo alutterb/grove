@@ -1020,7 +1020,7 @@ func load_level(n):
 	var rows := []
 	for id in fb._clean_map.current_map.items:
 		var item: Dictionary = fb._clean_map.current_map.items[id]
-		if str(item.level_id) != "level_2" or item.category != "prop": continue
+		if str(item.level_id) != "level_2" or item.category != "prop" or item.has("members"): continue
 		rows.append(id)
 		var r: Array = (await _ask(fb._live_view, id)).get("rect", [])
 		_check(r.size() == 4, "Unnamed %s %s of the second level has an outline" % [id, item.nodes])

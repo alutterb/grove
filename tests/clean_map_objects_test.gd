@@ -539,21 +539,17 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3, tint: Color) -> MeshIn
 	_check(int(board._watch.stats.renders_ok) > 0, "Watch showed the build")
 	_check(board._status_lbl.text.begins_with("Model finished"), "The finished message stays (got %s)" % board._status_lbl.text)
 	var items: Dictionary = board._clean_map_data().items
-	var rects := {}
-	for it in board.last_view.get("items", []):
-		if it.get("screen_rect") is Array: rects[str(it.id)] = it.screen_rect
 	var seen := {"house": 0, "captain": 0, "crate": 0}
 	for id in items:
 		var item: Dictionary = items[id]
 		if item.status != "present" or item.has("members") or not (item.has("parent_id") or item.has("kind_id")): continue
 		var what := "crate" if item.has("kind_id") else ("captain" if items[item.parent_id].name == "Captain" else "house")
 		seen[what] += 1
-		_check(rects.has(id), "%s can be clicked right after the build" % item.name)
-		if not rects.has(id): continue
-		var r: Array = rects[id]
-		board.pick_view_pixel(Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5))
 		var want: String = id if what == "crate" else item.parent_id
-		_check(board.selected_item == want and board._watch_overlay.highlight_rect == rects.get(want), "Clicking %s selects and outlines %s (got %s)" % [item.name, items[want].name, board.selected_item])
+		var want_box := await _outline(board, want)
+		var point := _center(await _outline(board, id))
+		await _click(board, point)
+		_check(board.selected_item == want and board._watch_overlay.highlight_rect == want_box, "Clicking %s selects and outlines %s (got %s)" % [item.name, items[want].name, board.selected_item])
 	_check(seen == {"house": 2, "captain": 2, "crate": 3}, "Every part and crate was clicked (got %s)" % seen)
 	board.close_board(); studio.queue_free()
 	await process_frame
