@@ -486,6 +486,8 @@ func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
 	_check(fb != null and is_instance_valid(fb), "016 #1b: FreeBoard opened for Stop race test")
 	if fb != null:
 		await _wait_idle(fb)
+		var loaded := int(fb._live_view.stats.loads)
+		var first_view: Dictionary = fb.last_view
 		var st2 := {"asked": false}
 		fb.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
 			st2.asked = true
@@ -506,7 +508,7 @@ func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
 			OS.delay_msec(10)
 			await process_frame
 		_check(not fb.busy and not fb._view_busy, "016 #1b: FreeBoard finishes idle after Stop in final indexing")
-		_check(fb.last_view.is_empty() and not FileAccess.file_exists(dirs.root.path_join("views/latest/view.png")), "016 #1b: Stop during final indexing never starts preview")
+		_check(int(fb._live_view.stats.loads) == loaded, "016 #1b: Stop during final indexing never starts preview")
 		_check("Stopped" in fb._status_lbl.text, "016 #1b: status reports Stopped after final-index cancel (got: %s)" % fb._status_lbl.text)
 		_check(not fb._stop_btn.visible, "016 #1b: Stop button hides once cancelled turn finishes")
 
@@ -521,7 +523,7 @@ func test_stop_cancellation_races_and_preview(host: Node, tmp: String) -> void:
 			OS.delay_msec(10)
 			await process_frame
 		_check(not fb._view_busy and not fb._stop_btn.visible, "016 #1c: Stop cancels preview and hides Stop button")
-		_check("stopped" in fb._view_hint.text.to_lower() and fb.last_view.is_empty(), "016 #1c: cancelled preview does not overwrite view (hint: %s)" % fb._view_hint.text)
+		_check("stopped" in fb._view_hint.text.to_lower() and is_same(first_view, fb.last_view), "016 #1c: cancelled preview does not overwrite view (hint: %s)" % fb._view_hint.text)
 		fb.close_board()
 	studio.queue_free()
 	await process_frame
@@ -938,6 +940,8 @@ func test_board_play_waits_for_import(tmp: String) -> void:
 
 	# 3) The skipped import is still known after switching folders and after reopening the board.
 	for step in [[tmp.path_join("board_play_other_proj"), false], [proj, true]]:
+		FreeMake.init_project(step[0])
+		fb._request_games()
 		fb._choose_project_dir()
 		var picker: FileDialog = fb.find_children("*", "FileDialog", false, false).back()
 		picker.dir_selected.emit(step[0])

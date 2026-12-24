@@ -233,8 +233,7 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 	await _wait_board_idle(fb)
 
 	# 1) Load live view & verify rules frozen (Spinner stays at pos ~(3,1,0), NOT flown to y>100 or x=25!)
-	await fb._refresh_view()
-	_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "Small tscn game loads into live view")
+	_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "Opening renders the world without Play or Refresh")
 	_check(fb._live_view.is_running() and int(fb._live_view.stats.loads) == 1, "Single persistent live view process started")
 	_check(not fb._watch_overlay.controls_hint.is_empty(), "One-line controls hint shown inside 3D view")
 	var spinner_pos := []
@@ -549,6 +548,7 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 	BoxIO.write_regular_text(fb.overlay.upper, "main.gd", "extends Node3D\n@@@SYNTAX_BROKEN\n")
 	var failures_before := int(fb._live_view.stats.failures)
 	await fb._refresh_view(true, true)
+	_check(fb._retry_btn.visible and not fb._live_fail_reason.is_empty(), "A failed world load explains why and offers a retry")
 	for how in ["the failed load", "hiding", "Play"]:
 		if how == "hiding":
 			fb.hide()
@@ -562,6 +562,11 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 		_check(fb._live_view.is_running() and has_obelisk.call() and int(fb._live_view.stats.failures) == failures_before + 1, "The last good unapplied world is live again after %s" % how)
 		_check("Keeping last view" in fb._view_hint.text, "The reason stays visible after %s (hint=%s)" % [how, fb._view_hint.text])
 	_check(not fb._live_view.ensure_crisp_png().is_empty(), "The kept view can still be sent as a picture")
+
+	BoxIO.write_regular_text(fb.overlay.upper, "main.gd", "extends Node3D\n")
+	fb._retry_btn.pressed.emit()
+	await _wait_board_idle(fb)
+	_check(has_obelisk.call() and not fb._retry_btn.visible and fb._live_fail_reason.is_empty(), "Try again loads the repaired world")
 
 	# Another game folder never shows this game again.
 	fb._switch_project_dir(tmp.path_join("empty_project"))
@@ -661,16 +666,43 @@ func _run():
 	var tag := "w-%d-" % host_pid
 	_check(bpid > 0 and not _pid_alive(bpid) and not _pid_alive(mpid) and not _pid_alive(wpid) and _count_procs(tag) == 0, "SIGKILL crash of Grove leaves 0 orphan bwrap/mutter/proxy processes (bwrap=%s mutter=%s proxy=%s)" % [str(_pid_alive(bpid)), str(_pid_alive(mpid)), str(_pid_alive(wpid))])
 
+func _shows_current_picture(fb) -> bool:
+	fb._games.refresh()
+	var icon: Texture2D = fb._games._rows.get_child(0).get_child(0).icon
+	if icon == null: return false
+	var seen := Image.new()
+	if seen.load_png_from_buffer(fb._live_view.ensure_crisp_png()) != OK: return false
+	seen.resize(icon.get_width(), icon.get_height(), Image.INTERPOLATE_LANCZOS)
+	var shown := icon.get_image()
+	shown.convert(seen.get_format())
+	return shown.get_data() == seen.get_data()
+
 func test_open_landscape_and_single_process(tmp: String) -> void:
 	var proj := tmp.path_join("open_valley")
 	_build_open_landscape_game(proj)
+	var stale := Image.create(128, 72, false, Image.FORMAT_RGB8)
+	stale.fill(Color.MAGENTA)
+	BoxIO.write_regular_bytes(proj, "views/latest/view.png", stale.save_png_to_buffer())
 	var studio := Studio.new()
 	root.add_child(studio)
 	await process_frame
 	studio.model.internet_access = false
+	studio.hide()
 	studio._free_make(proj)
-	await process_frame
 	var fb = studio.free_board
+	await _wait_board_idle(fb)
+	_check(fb._live_reload_needed and not fb._live_view.is_running(), "Opening while hidden defers rendering")
+	studio.show()
+	await _wait_board_idle(fb)
+	_check(fb._view_rect.texture != null and fb._live_view.stats.loads == 1, "First show renders once")
+	_check(_shows_current_picture(fb), "A freshly opened game has its own picture on the Games page")
+	fb._orbit(60.0, 0.0, 0.0)
+	await _wait_board_idle(fb)
+	await _wait_crisp_idle(fb)
+	_check(not _shows_current_picture(fb), "Turning the view gives a new picture")
+	fb._request_games()
+	_check(_shows_current_picture(fb), "Returning to Games updates the picture")
+	fb._open_folder(proj)
 	await _wait_board_idle(fb)
 
 	# Fire 3 rapid reloads in a row -> serialized so strictly <= 1 view process runs!

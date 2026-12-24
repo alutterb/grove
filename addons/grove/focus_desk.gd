@@ -110,6 +110,7 @@ func _ready():
 	host._label(top,"",host.TEXT,15,true,title)
 	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	host._button(top,"Objects",_toggle)
+	host.add_panels_button(top)
 	play_btn=host._button(top,"▶   Play",_play,true)
 	var row=host._box(base,false,true,true,2)
 	left=host._card(row,host.PANEL,10,false,true)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Tests for the unified "Build game from prompt..." menu entry, empty-folder
+## Tests for the unified "Games..." menu entry, recent games
 ## start screen, and live streaming in FreeBoard across every provider format
 ## (ChatGPT, Claude, Gemini, Venice, Ollama, GGUF) using slow chunked stand-ins.
 
@@ -71,7 +71,7 @@ func _run() -> void:
 
 func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	var menu: PopupMenu = studio.file_menu.get_popup()
-	_check(menu.get_item_count() > 0 and menu.get_item_text(0) == "Build game from prompt...", "Top of Project menu is 'Build game from prompt...' (got: %s)" % menu.get_item_text(0))
+	_check(menu.get_item_count() > 0 and menu.get_item_text(0) == "Games...", "Top of Project menu is 'Games...' (got: %s)" % menu.get_item_text(0))
 	_check(menu.get_item_id(0) == 63, "Top entry uses free-made menu id 63")
 	var all_labels := []
 	for i in menu.get_item_count():
@@ -79,31 +79,53 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	_check("Draft game from prompt..." not in all_labels, "Old 'Draft game from prompt...' entry is removed from menu")
 	_check("Free-made game..." not in all_labels, "Duplicate 'Free-made game...' entry is removed from menu")
 
-	var empty_proj := tmp.path_join("fresh_empty_proj")
-	studio._free_make(empty_proj)
-	await process_frame
+	var legacy := tmp.path_join("grove-free-game")
+	var game: String = FreeMake.init_project(legacy).dirs.game
+	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n[application]\nconfig/name=\"Harbor\"\n")
+	studio._free_make()
 	var fb = studio.free_board
-	_check(fb != null and is_instance_valid(fb), "FreeBoard opens cleanly")
-	_check(fb.is_start_screen_visible(), "Opening an empty folder shows the clear Start screen")
-	_check(fb._start_choose_btn != null and fb._start_new_btn != null, "Start screen offers Choose folder... and New folder...")
-	_check(empty_proj in fb._start_dir_lbl.text, "Start screen displays the current folder path")
-	_check("Build game from prompt" in fb._title_lbl.text, "Window title uses 'Build game from prompt' before a game exists")
-
-	var bad_mkdir: Dictionary = fb.create_project_folder(tmp, "../escape")
-	_check(not bad_mkdir.ok, "New folder rejects unsafe traversal names")
-	var good_mkdir: Dictionary = fb.create_project_folder(tmp, "harbor-tavern")
-	_check(good_mkdir.ok and fb.project_dir == tmp.path_join("harbor-tavern"), "New folder creates and switches to the new folder")
-	_check(fb.is_start_screen_visible() and "harbor-tavern" in fb._start_dir_lbl.text, "Start screen updates to the new folder")
-	var dup_mkdir: Dictionary = fb.create_project_folder(tmp, "harbor-tavern")
-	_check(not dup_mkdir.ok, "New folder refuses clobbering an existing folder")
-
-	# Folder with an existing project.godot hides the Start screen immediately.
-	var existing_proj := tmp.path_join("existing_proj")
-	var edirs: Dictionary = FreeMake.init_project(existing_proj).dirs
-	BoxIO.write_regular_text(edirs.game, "project.godot", "config_version=5\n[application]\nconfig/name=\"Existing\"\n")
-	fb._switch_project_dir(existing_proj)
-	await process_frame
-	_check(not fb.is_start_screen_visible(), "Opening an existing game folder hides the Start screen")
+	var games = fb._games
+	games.data_dir = tmp
+	games.refresh()
+	_check(games.visible and not fb._workspace.visible and fb.project_dir.is_empty(), "Menu opens Games without loading a project")
+	_check(games._recent.size() == 1 and games._recent[0].title == "Harbor", "Existing default game appears by name")
+	var first := tmp.path_join("first")
+	var other := tmp.path_join("other")
+	FreeMake.init_project(first)
+	FreeMake.init_project(other)
+	games.prompt.text = "A new game"
+	fb._open_folder(first)
+	fb.busy = true
+	fb._request_games()
+	var confirm = fb.find_children("*", "ConfirmationDialog", false, false).back()
+	_check(confirm.visible and fb.busy and not games.visible, "Games asks before interrupting a build")
+	confirm.hide()
+	fb.busy = false
+	fb._prompt_edit.text = "Keep my edits"
+	fb.pending_attachments = ["ref.png"]
+	var ov := FreeMake.open_overlay(first)
+	fb.overlay = ov
+	fb._request_games()
+	_check(games.visible and games.prompt.text == "A new game", "New game prompt survives opening a game")
+	fb._open_folder(other)
+	_check(fb._prompt_edit.text.is_empty() and fb.pending_attachments.is_empty() and fb.overlay.is_empty(), "Drafts and changes never cross folders")
+	fb._request_games()
+	games._rows.get_child(1).get_child(0).pressed.emit()
+	_check(fb.project_dir == first and fb.overlay.id == ov.id and fb._prompt_edit.text == "Keep my edits" and fb.pending_attachments == ["ref.png"], "One click resumes draft, attachments and unapplied changes")
+	fb._request_games()
+	_check(games._recent.size() == 3 and games._recent[0].path == first and games._recent[0].opened != "", "History is deduplicated, dated and most recent first")
+	var moved := tmp.path_join("moved")
+	DirAccess.rename_absolute(other, moved)
+	games.refresh()
+	var row = games._rows.get_child(1)
+	_check(row.get_child(0).disabled and "Missing" in row.get_child(0).text, "Missing game stays listed")
+	row.get_child(1).pressed.emit()
+	games.refresh()
+	_check(games._recent.size() == 2 and DirAccess.dir_exists_absolute(moved) and not DirAccess.dir_exists_absolute(other), "Remove only changes the list")
+	fb.ask_override = func(_s, _p, _i): return {"raw": "Ready."}
+	fb._new_game("A new game")
+	var created: String = fb.project_dir
+	_check(created.get_base_dir() == tmp.path_join("games") and DirAccess.dir_exists_absolute(created) and games.prompt.text.is_empty(), "New game gets its own folder and submits the prompt")
 	fb.close_board()
 	while studio.free_board != null:
 		await process_frame
