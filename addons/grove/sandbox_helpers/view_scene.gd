@@ -1517,12 +1517,15 @@ func _live_process() -> bool:
 			_screen_calls_checked = true
 			_check_screen_calls(sc)
 			_screen_call_ms = Time.get_ticks_msec()
+			# Let the game run while its screen opens; the freeze below stops it again.
+			paused = false
+			Engine.time_scale = 1.0
 			return false
 		# Run the calls one at a time with the game drawing in between, so a screen
 		# the game fades or wipes in arrives as the game draws it, not mid-fade.
 		var now_ms := Time.get_ticks_msec()
 		if _screen_call_next < _screen_calls.size():
-			if now_ms - _screen_call_ms >= 250:
+			if now_ms - _screen_call_ms >= 450:
 				sc.call(str(_screen_calls[_screen_call_next]))
 				_screen_call_next += 1
 				_screen_call_ms = now_ms
@@ -1530,6 +1533,8 @@ func _live_process() -> bool:
 					ci.queue_redraw()
 			return false
 		if now_ms - _screen_call_ms >= 500:
+			paused = true
+			Engine.time_scale = 0.0
 			_level_call_done = true
 		return false
 	if not _level_call.is_empty() and not _level_call_done:
