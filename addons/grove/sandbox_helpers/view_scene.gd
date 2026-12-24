@@ -1423,8 +1423,10 @@ func _live_process() -> bool:
 		_start_msec = Time.get_ticks_msec()
 		# Pause SceneTree BEFORE loading the scene so _ready() and call_deferred()
 		# build the world normally while _process() / _physics_process() / Tweens
-		# never advance even one frame of game rules.
+		# never advance even one frame of game rules. Timers ignore the pause, and the
+		# first frame's delta includes the load time, so stop the clock here too.
 		paused = true
+		Engine.time_scale = 0.0
 		if not _model_file.is_empty():
 			if not _load_standalone_model(_model_file):
 				var msg := "could not load standalone model %s." % _model_file

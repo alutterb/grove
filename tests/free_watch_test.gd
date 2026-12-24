@@ -470,6 +470,7 @@ static func build(world):
 	BoxIO.write_regular_text(fb.overlay.upper, "scenes/main.gd", """extends Node3D
 func _ready():
 	load("res://town.gd").build(self)
+	OS.delay_msec(600) # a big world takes a while to build
 	await get_tree().create_timer(0.2).timeout
 	get_tree().quit()
 """)
