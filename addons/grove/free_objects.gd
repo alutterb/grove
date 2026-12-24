@@ -97,7 +97,7 @@ static func _rests(p: Dictionary, base: Dictionary) -> bool:
 static func _off_floors(parts: Array) -> Array:
 	for base in parts:
 		var size: Vector3 = base.box.size
-		if size.y >= minf(size.x, size.z): continue
+		if size.y >= maxf(size.x, size.z): continue
 		var area := _footprint(base.box)
 		if area <= 0.0 or not parts.any(func(p): return _rests(p, base) and area >= FLOOR_RATIO * _footprint(p.box)): continue
 		var left := parts.filter(func(p): return not is_same(p, base))

@@ -11,6 +11,7 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_clicks_work_right_after_a_watched_build(tmp)
 	await test_things_on_a_floor_stay_apart(host, tmp)
 	await test_named_batches(host, tmp)
+	await test_a_batch_name_needs_one_level(host, tmp)
 	await test_a_copy_of_a_merged_piece_can_be_named(host, tmp)
 	await test_surface_colours_make_kinds(host, tmp)
 	await test_a_shared_actor_is_clicked_in_every_area(tmp)
@@ -628,6 +629,11 @@ func _ready():
 	_box(Vector3(0, 0.15, 0), Vector3(0.1, 0.3, 0.1))
 	_box(Vector3(0, 0.35, 0), Vector3(0.04, 0.1, 0.04))
 """ + box, [2]],
+		"counter": ["""extends Node3D
+func _ready():
+	_box(Vector3(0, 0.45, 0), Vector3(3, 0.9, 0.6))
+	_box(Vector3(0.5, 1.05, 0), Vector3(0.3, 0.3, 0.3))
+""" + box, [1, 1]],
 		"room": ["extends Node3D\nfunc _ready():\n	var at := Vector3(-3, 0, 3)\n" + floor_line + stove + chest + table + crates + box, [1, 1, 1, 1, 1, 3]],
 		"helper": ["extends Node3D\nfunc _ready():\n	for one in [[0, -0.1, 0, 20, 0.2, 20], [-3, 0.4, 3, 1.6, 0.8, 0.9], [4, 0.45, 0, 0.8, 0.9, 0.7], [0, 0.3, 4, 1, 0.6, 0.6], [-4, 0.5, -4, 1, 1, 1], [-6, 0.5, -4, 1, 1, 1]]: _box(Vector3(one[0], one[1], one[2]), Vector3(one[3], one[4], one[5]))\n" + box, [1, 1, 1, 1, 1, 1]],
 		"loungers": ["""extends Node3D
@@ -966,3 +972,37 @@ func _ready():
 		var hit = picker.pick(Transform3D.IDENTITY, Vector3(x, 1, 5), Vector3(x, 1, -5), "")
 		_check(hit == ("stove" if x == 0 else "pot"), "A surface click selects only its declared item (got %s)" % hit)
 	scene.free()
+
+func test_a_batch_name_needs_one_level(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("batch_levels")
+	_new_game(project, """extends Node3D
+func _ready():
+	var props := MultiMeshInstance3D.new()
+	props.name = "Props"
+	props.multimesh = MultiMesh.new()
+	props.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	props.multimesh.mesh = BoxMesh.new()
+	props.multimesh.instance_count = 4
+	for i in 4: props.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(i * 3, 0, 0)))
+	add_child(props)
+""")
+	var game := project.path_join("game")
+	_write_text(game.path_join("levels/level_two.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"LevelTwo\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	var declare := func(stove: Dictionary) -> void:
+		_write_text(game.path_join("grove.relations.json"), JSON.stringify({"items": {"stove": stove}}))
+	var stove := {"name": "Stove", "copies": {"Props": [2, 3]}}
+	declare.call(stove)
+	var result := await CleanMap.build_clean_map(host, project)
+	var map: Dictionary = result.map
+	_check(map.levels.size() == 2 and map.levels.all(func(lv): return lv.probed), "Both levels are read")
+	_check(not map.items.values().any(func(it): return it.name == "Stove"), "A path in two levels names nothing without its scene")
+	for lv in map.levels:
+		var copies := []
+		for t in CleanMap.level_pick_targets(map, lv.id): copies.append_array(t.copies.get("Props", []))
+		copies.sort()
+		_check(copies.is_empty() or copies == [0, 1, 2, 3], "%s keeps its normal grouping (got %s)" % [lv.name, copies])
+	for lv in map.levels:
+		stove.scene = lv.scene
+		declare.call(stove)
+		var named := CleanMap.build_pass1(game, "", result.probe)
+		_check(named.items.has("stove") and named.items.stove.level_id == lv.id and named.items.stove.copies == {"Props": [2, 3]}, "The scene picks %s" % lv.name)

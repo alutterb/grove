@@ -451,7 +451,6 @@ const BARE_VERBS := ["build", "create", "make", "setup", "set up", "generate", "
 # claiming the same index are ambiguous, regardless of JSON key order.
 static func _batch_item(id: String, d: Dictionary, by_path: Dictionary, lv: Dictionary, entries: Array) -> Dictionary:
 	if id.is_empty() or id != id.strip_edges() or not d.get("name") is String or d.name.strip_edges().is_empty(): return {}
-	if d.has("scene") and d.scene != lv.scene: return {}
 	var it := _make_item(id, d.name.strip_edges(), "prop", "batched_scenery")
 	it.level_id = lv.id; it.scene = lv.scene; it.match_keys = ["gid|" + id]
 	it.copies = {}; it.surfaces = {}
@@ -479,12 +478,19 @@ static func _batch_item(id: String, d: Dictionary, by_path: Dictionary, lv: Dict
 		for file in d.files: _add_unique(it.files, str(file).trim_prefix("res://"))
 	return it
 
-static func _named_batches(declared: Dictionary, by_path: Dictionary, lv: Dictionary, entries: Array, items: Dictionary) -> Array:
+static func _batch_level(d: Dictionary, levels: Array, level_paths: Dictionary) -> String:
+	var types := {"copies": "MultiMeshInstance3D", "surfaces": "MeshInstance3D"}
+	var fits := levels.filter(func(lv): return str(d.get("scene", lv.scene)) == lv.scene and types.keys().all(func(field):
+		return not d.get(field) is Dictionary or d[field].keys().all(func(path): return level_paths[lv.id].get(path, {}).get("type") == types[field])))
+	return fits[0].id if fits.size() == 1 else ""
+
+static func _named_batches(declared: Dictionary, levels: Array, level_paths: Dictionary, lv: Dictionary, entries: Array, items: Dictionary) -> Array:
 	var candidates := []; var owners := {}; var conflicts := {}
 	for id in declared:
 		var d = declared[id]
 		if not d is Dictionary or not (d.has("copies") or d.has("surfaces")) or items.has(id): continue
-		var it := _batch_item(id, d, by_path, lv, entries)
+		if _batch_level(d, levels, level_paths) != lv.id: continue
+		var it := _batch_item(id, d, level_paths[lv.id], lv, entries)
 		if it.is_empty(): continue
 		candidates.append(it)
 		for batch in [it.copies, it.surfaces]:
@@ -763,9 +769,9 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			var it := _make_item("script_" + Index.slugify(fstem), humanize_name(fstem) + " Script", "rule", "script")
 			it.group = str(srel).get_file(); _add_span(it, str(srel), 1, int(sc.line_count)); it.match_keys = ["script|" + str(srel)]; add_item.call(it)
 
-	var seen_actors := {}
+	var level_nodes := {}; var level_paths := {}
 	for lv in levels:
-		var lid := str(lv.id); var lslug := lid.trim_prefix("level_"); var lscene := str(lv.get("scene", ""))
+		var lid := str(lv.id); var lscene := str(lv.get("scene", ""))
 		var snap_dict: Dictionary = level_snaps.get(lid, {}) if level_snaps.get(lid) is Dictionary else {}
 		var snap_nodes: Array = snap_dict.get("nodes", []) if snap_dict.get("nodes") is Array else []
 		lv.probed = bool(snap_dict.get("ok", false)) and not snap_nodes.is_empty()
@@ -775,10 +781,17 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				var par := str(rn.get("parent", ""))
 				if not par.is_empty():
 					snap_nodes.append({"path": str(rn.name) if par == "." else (par + "/" + str(rn.name)), "parent_path": "" if par == "." else par, "name": str(rn.name), "display_name": str(rn.get("display_name", "")), "type": str(rn.type), "scene": str(rn.get("instance", "")), "script": str(rn.get("script", "")), "grove_id": str(rn.get("grove_id", "")), "pos": rn.get("pos"), "animations": rn.get("animations", []), "has_skeleton": false, "creator": ""})
-		var by_path := {}; var containers := {}
+		level_nodes[lid] = snap_nodes; level_paths[lid] = {}
+		for nd in snap_nodes:
+			if nd is Dictionary: level_paths[lid][str(nd.get("path", ""))] = nd
+
+	var seen_actors := {}
+	for lv in levels:
+		var lid := str(lv.id); var lslug := lid.trim_prefix("level_"); var lscene := str(lv.get("scene", ""))
+		var snap_nodes: Array = level_nodes[lid]; var by_path: Dictionary = level_paths[lid]
+		var containers := {}
 		for nd in snap_nodes:
 			if not (nd is Dictionary): continue
-			by_path[str(nd.get("path", ""))] = nd
 			var above := str(nd.get("parent_path", ""))
 			while not above.is_empty(): containers[above] = true; above = above.get_base_dir()
 		var shared := _shared_names(snap_nodes, scenes)
@@ -787,7 +800,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			return _path_keys("node", lid, path, "" if nd.get("aabb_min") == null and containers.has(path) else _look(nd), nd.get("pos"), shared)
 		var level_items := []; var loose_shapes := []; var unnamed := []; var repeated := {}
 		var claimed := {}
-		for it in _named_batches(declared_rel, by_path, lv, entries, items):
+		for it in _named_batches(declared_rel, levels, level_paths, lv, entries, items):
 			add_item.call(it); level_items.append(it)
 			for batch in [it.copies, it.surfaces]:
 				for path in batch:
