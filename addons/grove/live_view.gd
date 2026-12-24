@@ -5,6 +5,7 @@ extends RefCounted
 ## display alive per FreeBoard. Commands go in over execute_with_pipe stdin;
 ## raw RGB8 frames + var_to_bytes(false) metadata come out via the existing
 ## sandbox home_dir (/home/sandbox), validated strictly through BoxIO.
+## Picks and outlines are answered between frames as GROVE_LIVE_SELECT stdout lines.
 ## Draws 0 GPU frames while idle; stops both bwrap and private display when
 ## hidden, during Play, or on close/predelete.
 
