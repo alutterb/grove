@@ -17,6 +17,9 @@ var _hide_ui := false
 var _screen := false # Show the game's own camera and menus instead of the world view.
 var _screen_calls := []
 var _screen_error := ""
+var _screen_calls_checked := false
+var _screen_call_next := 0
+var _screen_call_ms := 0
 var _screen_cam: Camera3D
 var _pick_targets_path := ""
 var _pick_targets := []
@@ -328,20 +331,17 @@ func _apply_level_call(scene_root: Node) -> bool:
 func _is_method_name(method: String) -> bool:
 	return RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$").search(method) != null
 
-# Runs the screen's calls on the scene root only when every one exists and needs no arguments,
+# Checks the screen's calls on the scene root: every one must exist and need no arguments,
 # so a bad call leaves the game on its opening screen.
-func _apply_screen_calls(scene_root: Node) -> void:
+func _check_screen_calls(scene_root: Node) -> void:
 	var needs := {}
 	for m in scene_root.get_method_list():
 		needs[str(m.name)] = m.args.size() - m.default_args.size()
 	for m in _screen_calls:
 		if not _is_method_name(str(m)) or int(needs.get(str(m), -1)) != 0:
 			_screen_error = "The game has no '%s' to open this screen." % str(m)
+			_screen_call_next = _screen_calls.size()
 			return
-	for m in _screen_calls:
-		scene_root.call(str(m))
-	for ci in scene_root.find_children("*", "CanvasItem", true, false):
-		ci.queue_redraw()
 
 # The view draws the game's own menus: its 2D canvas and layers, laid out at the game's size.
 func _share_screen_canvas(scene_root: Node) -> void:
@@ -1509,12 +1509,28 @@ func _live_process() -> bool:
 	if sc == null:
 		return false
 	if _screen and not _level_call_done:
-		_level_call_done = true
 		# Lay menus out at the view size when the game sets no size of its own.
 		if root.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED or root.content_scale_size == Vector2i.ZERO:
 			root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 			root.content_scale_size = Vector2i(_live_w, _live_h)
-		_apply_screen_calls(sc)
+		if not _screen_calls_checked:
+			_screen_calls_checked = true
+			_check_screen_calls(sc)
+			_screen_call_ms = Time.get_ticks_msec()
+			return false
+		# Run the calls one at a time with the game drawing in between, so a screen
+		# the game fades or wipes in arrives as the game draws it, not mid-fade.
+		var now_ms := Time.get_ticks_msec()
+		if _screen_call_next < _screen_calls.size():
+			if now_ms - _screen_call_ms >= 250:
+				sc.call(str(_screen_calls[_screen_call_next]))
+				_screen_call_next += 1
+				_screen_call_ms = now_ms
+				for ci in sc.find_children("*", "CanvasItem", true, false):
+					ci.queue_redraw()
+			return false
+		if now_ms - _screen_call_ms >= 500:
+			_level_call_done = true
 		return false
 	if not _level_call.is_empty() and not _level_call_done:
 		_apply_level_call(sc)
