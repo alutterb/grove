@@ -1360,7 +1360,9 @@ func _pump() -> void:
 	_running = true
 	while _pending:
 		_pending = false
-		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): break
+		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree():
+			_names_ask = Callable(); _names_allowed = Callable()
+			break
 		var force := _pending_force; _pending_force = false
 		await _run_one_refresh(force)
 	_running = false
@@ -1368,12 +1370,11 @@ func _pump() -> void:
 func _run_one_refresh(force: bool) -> void:
 	if _project_dir.is_empty(): return
 	var project_dir := _project_dir; var generation := _generation; var ask_fn := _names_ask; var may_ask := _names_allowed
+	# A request that cannot run now is dropped: a later ordinary refresh must never send it.
 	_names_ask = Callable(); _names_allowed = Callable()
 	var stale := func() -> bool: return generation != _generation
 	var dirs := FreeMake.layout(project_dir); var upper := str(_overlay.get("upper", ""))
-	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty():
-		if ask_fn.is_valid() and not stale.call() and not _names_ask.is_valid(): _names_ask = ask_fn; _names_allowed = may_ask
-		return
+	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty(): return
 	var fp := _compute_fingerprint(FreeWatch.scan_workspace_mtimes(dirs.game, upper), _play_outputs.get("visited_levels", []))
 	var up_to_date := not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp and (not ask_fn.is_valid() or str(current_map.get("model_status", "")) == "refined")
 	if up_to_date and not force: stats.skipped = int(stats.skipped) + 1; return
@@ -1388,9 +1389,7 @@ func _run_one_refresh(force: bool) -> void:
 		await _host.get_tree().process_frame
 	th.wait_to_finish()
 	if stale.call(): Sandbox.remove_tree(snap_dir); return
-	if not bool(snap_state.res.get("ok", false)):
-		if ask_fn.is_valid() and not _names_ask.is_valid(): _names_ask = ask_fn; _names_allowed = may_ask
-		return
+	if not bool(snap_state.res.get("ok", false)): return
 	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": stale, "ask_fn": ask_fn, "may_ask": may_ask}
 	if _host.get("host") != null and _host.host.has_method("_configured_provider"): opts.model_label = "%s:%s" % [str(_host.host._configured_provider()), str(_host.host.get("ai_model"))]
 	if _host.get("last_view") is Dictionary and _host.last_view.get("png_bytes") is PackedByteArray: opts.level_png_bytes = _host.last_view.png_bytes

@@ -47,6 +47,7 @@ func _run() -> void:
 	await test_three_games_and_pass2(host, tmp)
 	await test_stable_ids_gone_and_renames(host, tmp)
 	await test_names_survive_plain_refreshes(host, tmp)
+	await test_unsent_naming_request_is_dropped(host, tmp)
 	await test_cancel_rename_and_switch(host, tmp)
 	await test_code_shapes_backdrops_and_shared_names(host, tmp)
 	await test_play_visits_chat_context_and_overlay(host, tmp)
@@ -669,6 +670,44 @@ func test_names_survive_plain_refreshes(host: Node, tmp: String) -> void:
 	DirAccess.remove_absolute(story)
 	var cut := await CleanMap.build_clean_map(host, proj)
 	_check(cut.map.levels.size() == 3 and str(cut.map.items.conv_watchman.status) == "gone", "A conversation whose file is deleted is gone")
+
+func test_unsent_naming_request_is_dropped(host: Node, tmp: String) -> void:
+	var calls := {"n": 0}
+	var ask := func(_s, _p, _i): calls.n += 1; return {"raw": "{\"names\":{}}"}
+	var allowed := func(): return true
+	for blocked_by in ["missing main scene", "failed snapshot", "closed view"]:
+		calls.n = 0
+		var proj := tmp.path_join("dropped_" + blocked_by.replace(" ", "_"))
+		_build_scene_game(proj)
+		var settings := proj.path_join("game/project.godot"); var ready_text := FileAccess.get_file_as_string(settings)
+		if blocked_by == "missing main scene": _write_text(settings, "config_version=5\n")
+		var cm := CleanMap.new(); var board := Node.new(); root.add_child(board)
+		cm.attach(board, proj); cm.cancel()
+		while cm._pump_queued: await process_frame
+		var copies := proj.path_join("copies"); var locked := [copies.path_join("snap_0"), copies.path_join("snap_1"), copies]
+		if blocked_by == "failed snapshot":
+			# Read-only folders make the copy fail.
+			for d in locked: DirAccess.make_dir_recursive_absolute(d)
+			for d in locked: FileAccess.set_unix_permissions(d, 0x16D) # 0555
+			cm._work_root = copies
+		cm.request_names(ask, allowed)
+		if blocked_by == "closed view": root.remove_child(board)
+		while cm._pump_queued or cm.is_busy(): await process_frame
+		_check(calls.n == 0 and cm.current_map.is_empty(), "A %s stops the naming request (calls=%d)" % [blocked_by, calls.n])
+		if blocked_by == "missing main scene": _write_text(settings, ready_text)
+		if blocked_by == "failed snapshot":
+			for d in locked: FileAccess.set_unix_permissions(d, 0x1C0) # 0700
+		if blocked_by == "closed view": root.add_child(board)
+		for i in 2:
+			cm.request_refresh(true)
+			while cm._pump_queued or cm.is_busy(): await process_frame
+		_check(not cm.current_map.is_empty() and calls.n == 0, "Ordinary refreshes after a %s update the list without a model call (calls=%d)" % [blocked_by, calls.n])
+		cm.request_names(ask, allowed, true)
+		while cm._pump_queued or cm.is_busy(): await process_frame
+		cm.request_refresh(true)
+		while cm._pump_queued or cm.is_busy(): await process_frame
+		_check(calls.n == 1 and str(cm.current_map.model_status) == "refined", "Name items after a %s asks once (calls=%d)" % [blocked_by, calls.n])
+		cm.dispose(); board.free()
 
 func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("race_proj")
