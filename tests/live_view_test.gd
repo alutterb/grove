@@ -13,8 +13,10 @@ const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeMake = preload("res://addons/grove/free_make.gd")
+const CleanMap = preload("res://addons/grove/clean_map.gd")
 const LiveView = preload("res://addons/grove/live_view.gd")
 const Studio = preload("res://addons/grove/studio.gd")
+const LivePick = preload("res://addons/grove/sandbox_helpers/live_pick.gd")
 const Needs = preload("res://tests/sandbox_needs.gd")
 
 var checks := 0
@@ -790,14 +792,281 @@ func _ready():
 		_check(lv.stats.frames == frames, "Picking and changing the selection draw no extra game frames")
 	lv.dispose()
 
+func _mesh_node(parent: Node, label: String, pos: Vector3, mesh: Mesh) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.name = label
+	n.mesh = mesh
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+func _box(size: Vector3) -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return mesh
+
+func _shoot(picker, at: Vector3, drill := "") -> String:
+	return picker.pick(Transform3D(Basis(), Vector3(0, 0, 10)), Vector3(at.x, at.y, 10), Vector3(at.x, at.y, -90), drill)
+
+func test_pick_rules_and_bounds() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	root.add_child(vp)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 0, 10)
+	cam.fov = 52.0
+	vp.add_child(cam)
+	var scene := Node3D.new()
+	vp.add_child(scene)
+	var world := Node3D.new()
+	world.name = "World"
+	scene.add_child(world)
+	var guard := _mesh_node(world, "Guard", Vector3(-3, 0, 0), _box(Vector3.ONE))
+	_mesh_node(guard, "Arm", Vector3(0, 1, 0), _box(Vector3.ONE))
+	var shop := _mesh_node(world, "Shop", Vector3(3, 0, 0), _box(Vector3.ONE))
+	_mesh_node(shop, "Sign", Vector3(0, 1, 0), _box(Vector3.ONE))
+	var picker = LivePick.new(scene, [
+		{"id": "world", "category": "prop", "nodes": ["World"]},
+		{"id": "guard", "category": "character", "nodes": ["World/Guard"]},
+		{"id": "arm", "category": "prop", "nodes": ["World/Guard/Arm"]},
+		{"id": "shop", "category": "prop", "nodes": ["World/Shop"]},
+		{"id": "sign", "category": "prop", "nodes": ["World/Shop/Sign"]}], [])
+	_check(_shoot(picker, Vector3(-3, 1, 0)) == "guard", "Clicking a limb selects the guard, not the world")
+	_check(_shoot(picker, Vector3(-3, 1, 0), "guard") == "arm", "A second click selects the limb")
+	_check(_shoot(picker, Vector3(3, 0, 0)) == "shop" and _shoot(picker, Vector3(3, 0, 0), "world") == "shop", "Clicking the shop selects the shop")
+	_check(_shoot(picker, Vector3(3, 1, 0)) == "sign", "An item inside a prop is not a part of it")
+	_check(picker.rect(cam, "guard")[2] < 120 and picker.rect(cam, "world")[2] > 400, "The guard outline is tight and the world row outlines its contents")
+
+	# The floor's near corners are behind the camera.
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(40, 40)
+	var floor_node := _mesh_node(scene, "Floor", Vector3(0, -1.5, 0), plane)
+	picker = LivePick.new(scene, [{"id": "floor", "nodes": ["Floor"]}], [])
+	var r: Array = picker.rect(cam, "floor")
+	_check(r.size() == 4 and r[0] == 0 and r[2] == 1280 and r[1] + r[3] == 720, "A floor under the camera is outlined up to the edge of the view (got %s)" % [r])
+	floor_node.free()
+
+	# Non-finite geometry never answers or hides what is behind it.
+	var broken := _mesh_node(scene, "Broken", Vector3(NAN, 0, 0), _box(Vector3.ONE))
+	var corners := PackedVector3Array([Vector3(-9, -9, 5), Vector3(9, -9, 5), Vector3(NAN, 9, 5)])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = corners
+	var bad_mesh := ArrayMesh.new()
+	bad_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var bad := _mesh_node(scene, "Bad", Vector3.ZERO, bad_mesh)
+	picker = LivePick.new(scene, [{"id": "shop", "nodes": ["World/Shop"]}, {"id": "broken", "nodes": ["Broken"]}, {"id": "bad", "nodes": ["Bad"]}], [])
+	_check(_shoot(picker, Vector3(3, 0, 0)) == "shop" and picker.rect(cam, "broken").is_empty(), "Non-finite geometry is skipped")
+	picker.rect(cam, "bad")
+	broken.free()
+	bad.free()
+
+	# Heavy geometry falls back to the item's box.
+	var dense := SphereMesh.new()
+	dense.radial_segments = 300
+	dense.rings = 200
+	var ball := _mesh_node(scene, "Ball", Vector3.ZERO, dense)
+	ball.rotation.z = PI / 4
+	picker = LivePick.new(scene, [{"id": "ball", "nodes": ["Ball"]}], [])
+	r = picker.rect(cam, "ball")
+	_check(dense.get_mesh_arrays()[Mesh.ARRAY_VERTEX].size() > LivePick.MAX_POINTS and r.size() == 4 and r[2] > 100 and r[2] < 125, "A very dense item is outlined by its box (got %s)" % [r])
+	dense.radial_segments = 600
+	dense.rings = 400
+	picker = LivePick.new(scene, [{"id": "ball", "nodes": ["Ball"]}], [])
+	_check(_shoot(picker, Vector3.ZERO) == "ball", "A mesh too dense for triangle tests is picked by its box")
+	ball.free()
+	var clear_mat := StandardMaterial3D.new()
+	clear_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	clear_mat.albedo_color.a = 0.0
+	var veil := Node3D.new()
+	scene.add_child(veil)
+	for i in LivePick.MAX_RAYS:
+		_mesh_node(veil, "Veil%d" % i, Vector3(0, 0, 4.0 - i * 0.01), _box(Vector3(1, 1, 0.001))).material_override = clear_mat
+	_mesh_node(scene, "Hidden", Vector3(0, 0, -5), _box(Vector3.ONE))
+	picker = LivePick.new(scene, [{"id": "hidden", "nodes": ["Hidden"]}, {"id": "veil", "nodes": [str(scene.get_path_to(veil))]}], [])
+	_check(_shoot(picker, Vector3.ZERO) == "veil", "A click through endless clear layers ends with the nearest box")
+
+	# The probe gave these nodes other numbers, and one of them holds nothing listed.
+	var anon := Node3D.new()
+	vp.add_child(anon)
+	var paths := []
+	for i in 4:
+		var area := Area3D.new()
+		anon.add_child(area)
+		if i == 0: continue
+		var part := MeshInstance3D.new()
+		part.mesh = _box(Vector3.ONE)
+		part.position.x = i * 2
+		area.add_child(part)
+		var saved := []
+		for bit in str(anon.get_path_to(part)).split("/"):
+			var bits: PackedStringArray = bit.split("@")
+			saved.append("@%s@%d" % [bits[1], int(bits[2]) + 2])
+		paths.append("/".join(saved))
+	picker = LivePick.new(anon, [{"id": "a", "nodes": [paths[0]]}, {"id": "b", "nodes": [paths[1]]}, {"id": "c", "nodes": [paths[2]]}], [])
+	_check([_shoot(picker, Vector3(2, 0, 0)), _shoot(picker, Vector3(4, 0, 0)), _shoot(picker, Vector3(6, 0, 0))] == ["a", "b", "c"], "Unnamed shapes keep their items when their numbers change")
+	_check(picker.rect(cam, "b").size() == 4, "The row of an unnamed shape has an outline")
+	vp.free()
+
+func _view_pids(pid: int) -> Array:
+	var out := [pid]
+	var found := []
+	OS.execute("/usr/bin/pgrep", ["-P", str(pid)], found)
+	for child in str(found[0]).split("\n", false):
+		out.append_array(_view_pids(int(child)))
+	return out
+
+func _ask(lv, id: String, at := Vector2.INF, max_ms := 3000) -> Dictionary:
+	var out := {}
+	var answer := func(got, r, _picked): out.id = got; out.rect = r
+	lv.selection_ready.connect(answer)
+	lv.set_highlight(id, at)
+	var deadline := Time.get_ticks_msec() + max_ms
+	while out.is_empty() and Time.get_ticks_msec() < deadline:
+		lv.poll(0.01)
+		await process_frame
+	lv.selection_ready.disconnect(answer)
+	return out
+
+func test_other_visuals_and_stalls(tmp: String) -> void:
+	var dirs: Dictionary = FreeMake.init_project(tmp.path_join("visuals")).dirs
+	BoxIO.write_regular_text(dirs.game, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
+	BoxIO.write_regular_text(dirs.game, "main.tscn", """[gd_scene format=3]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[node name="Stage" type="Node3D"]
+script = ExtResource("1")
+""")
+	BoxIO.write_regular_text(dirs.game, "main.gd", """extends Node3D
+func add(label, node, pos):
+	node.name = label
+	node.position = pos
+	add_child(node)
+	return node
+
+func _ready():
+	var wall = add("Wall", MeshInstance3D.new(), Vector3(0,0,-9))
+	wall.mesh = BoxMesh.new()
+	wall.mesh.size = Vector3(60,40,0.1)
+	var image = Image.create(100,100,false,Image.FORMAT_RGBA8)
+	image.fill(Color.RED)
+	var hero = add("Hero", CharacterBody3D.new(), Vector3(-2,0,0))
+	hero.rotation_degrees.y = 90
+	var sprite = Sprite3D.new()
+	sprite.texture = ImageTexture.create_from_image(image)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	hero.add_child(sprite)
+	var sign = add("Sign", Label3D.new(), Vector3(0,0,0))
+	sign.text = "SHOP"
+	sign.font_size = 128
+	var tiles = GridMap.new()
+	tiles.mesh_library = MeshLibrary.new()
+	tiles.mesh_library.create_item(0)
+	tiles.mesh_library.set_item_mesh(0, BoxMesh.new())
+	tiles.cell_size = Vector3.ONE
+	tiles.set_cell_item(Vector3i.ZERO, 0)
+	add("Tiles", tiles, Vector3(1.5,-0.5,-0.5))
+	var field = MultiMeshInstance3D.new()
+	field.multimesh = MultiMesh.new()
+	field.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	field.multimesh.mesh = BoxMesh.new()
+	field.multimesh.instance_count = %d
+	for i in field.multimesh.instance_count: field.multimesh.set_instance_transform(i, Transform3D(Basis(), Vector3(4 if i > 0 else NAN,0,0)))
+	add("Field", field, Vector3.ZERO)
+""" % (LivePick.MAX_PIECES + 1))
+	var lv := LiveView.new()
+	lv.attach(root)
+	await lv.load_scene({"game_dir": dirs.game, "godot_cache_dir": dirs.godot_cache, "home_dir": dirs.root.path_join("views/latest"), "keep_camera": true, "cam_pos": [0, 0, 8], "yaw": 0, "pitch": 0})
+	while lv.is_loading():
+		lv.poll(0.01)
+		await process_frame
+	_check(lv.is_running(), "Scene with sprites, signs and tiles loads")
+	if lv.is_running():
+		# The item map arrives after the world.
+		_check((await _ask(lv, "hero")).get("rect") == [], "A world without targets does not know the item")
+		_check(lv.set_pick_targets([{"id": "hero", "category": "character", "nodes": ["Hero"]}, {"id": "sign", "nodes": ["Sign"]}, {"id": "tiles", "nodes": ["Tiles"]}, {"id": "field", "nodes": ["Field"]}]), "Targets reach the running world")
+		_check(not lv.set_pick_targets(lv.last_good_spec().pick_targets), "Unchanged targets are not sent again")
+		for sample in [["hero", 455, 70], ["sign", 640, 60], ["tiles", 823, 80]]:
+			var row := await _ask(lv, sample[0])
+			var r: Array = row.get("rect", [])
+			_check(r.size() == 4 and absf(r[0] + r[2] * 0.5 - sample[1]) < 25 and r[2] >= sample[2], "%s has an outline (got %s)" % [sample[0], r])
+			if r.size() == 4:
+				var hit := await _ask(lv, "", Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) / Vector2(1280, 720))
+				_check(hit.get("id") == sample[0], "Clicking %s selects it (got %s)" % [sample[0], hit])
+		var field := await _ask(lv, "field")
+		_check(field.get("rect", []).size() == 4 and field.rect[2] < 200, "Too many copies are outlined by one box, without the non-finite copy (got %s)" % [field])
+
+		# A select that never answers while nothing is drawn ends by itself.
+		var pids := _view_pids(int(lv._proc.pid))
+		for pid in pids: OS.execute("/usr/bin/kill", ["-STOP", str(pid)])
+		var t0 := Time.get_ticks_msec()
+		var stalled := await _ask(lv, "", Vector2(0.5, 0.5), LiveView.FRAME_RESPONSE_TIMEOUT_MS + 3000)
+		for pid in pids: OS.execute("/usr/bin/kill", ["-CONT", str(pid)])
+		_check(stalled.get("id") == "" and Time.get_ticks_msec() - t0 >= LiveView.FRAME_RESPONSE_TIMEOUT_MS, "A stalled click ends at the time limit (got %s)" % [stalled])
+		_check(lv.is_running() and (await _ask(lv, "", Vector2(0.5, 0.5))).get("id") == "sign", "The next click works")
+	lv.dispose()
+
+func test_selection_across_worlds(tmp: String) -> void:
+	var proj := tmp.path_join("selection")
+	_build_small_tscn_game(proj)
+	var studio = await _open_board(proj)
+	var fb = studio.free_board
+	var outline := func(): return fb._watch_overlay.highlight_rect
+	await fb._refresh_view()
+	fb.selected_item = "pillar"
+	fb._sync_selected_highlight()
+	await _wait_until(fb, func(): return outline.call().size() == 4, 3000)
+	var pillar: Array = outline.call()
+	fb.selected_item = "spinner"
+	fb._sync_selected_highlight()
+	await _wait_until(fb, func(): return outline.call().size() == 4, 3000)
+	var spinner: Array = outline.call()
+	_check(pillar.size() == 4 and spinner.size() == 4 and pillar != spinner, "Both rows have their own outline (%s, %s)" % [pillar, spinner])
+
+	fb._live_view.suspend()
+	fb._live_view.resume(fb._cam_pos, fb.view_yaw, fb.view_pitch, fb.view_dist)
+	await _wait_until(fb, func(): return not fb._live_view.is_loading() and outline.call().size() == 4 and fb._live_view._selection_sent_ms == 0, 30000)
+	var resumed: Array = outline.call()
+	fb.selected_item = "pillar"
+	fb._live_view.suspend()
+	fb._live_view.resume(fb._cam_pos, fb.view_yaw, fb.view_pitch, fb.view_dist)
+	fb.selected_item = "spinner"
+	fb._sync_selected_highlight()
+	await _wait_until(fb, func(): return not fb._live_view.is_loading() and outline.call().size() == 4, 30000)
+	_check(resumed.size() == 4 and outline.call() == resumed, "The current item is outlined after a resume and after a change while loading (%s, %s)" % [resumed, outline.call()])
+
+	# Watch loads its worlds without a level or targets.
+	var map := CleanMap.empty_map("t", "res://main.tscn")
+	map.levels = [{"id": "level_main", "name": "Main", "source": "scene", "scene": "res://main.tscn", "places": []}]
+	var item: Dictionary = CleanMap._make_item("tall_post", "Tall Post", "prop", "prop")
+	item.level_id = "level_main"
+	item.pos = [0, 0, 0]
+	item.nodes = ["Pillar"]
+	map.items = {"tall_post": item}
+	fb._clean_map.current_map = map
+	var spec: Dictionary = fb._live_view.last_good_spec().duplicate(true)
+	spec.erase("level_id")
+	spec.erase("pick_targets")
+	spec.force_reload = true
+	fb.selected_item = "tall_post"
+	await fb._live_view.load_scene(spec)
+	await _wait_until(fb, func(): return not fb._live_view.is_loading() and outline.call().size() == 4, 30000)
+	_check(outline.call().size() == 4, "A mapped item is outlined in a world loaded without targets")
+	fb._live_view.set_camera(fb._cam_pos + Vector3(0.2, 0, 0), fb.view_yaw, fb.view_pitch, fb.view_dist, fb._current_highlight_id())
+	await _wait_crisp_idle(fb)
+	_check(outline.call().size() == 4, "The outline stays while the camera moves")
+	await _close_board(studio)
+
 func _run() -> void:
 	var tmp := OS.get_temp_dir().path_join("grove-live-view-test-%d" % OS.get_process_id())
 	Sandbox.remove_tree(tmp)
 	DirAccess.make_dir_recursive_absolute(tmp)
 
 	test_raw_frame_and_box_security(tmp)
+	test_pick_rules_and_bounds()
 	if not Needs.skip("live_view_test sandbox tests"):
 		await test_surface_picking(tmp)
+		await test_other_visuals_and_stalls(tmp)
+		await test_selection_across_worlds(tmp)
 		await test_small_tscn_game_and_controls(tmp)
 		await test_input_and_camera_ownership(tmp)
 		await test_interrupted_and_forgotten_worlds(tmp)

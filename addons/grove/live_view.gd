@@ -50,6 +50,7 @@ var _disposed := false
 var _seq := 0
 var _selection_seq := 0
 var _picking := false
+var _selection_sent_ms := 0
 var _applied_selection := 0
 var _in_flight_times := {} # seq -> sent_ms (up to MAX_MOVE_IN_FLIGHT while moving)
 var _last_move_rx_ms := 0
@@ -585,7 +586,22 @@ func set_highlight(highlight_id: String, uv := Vector2.INF, drill := "") -> void
 		cmd.drill = drill
 	elif not _desired_pose.is_empty():
 		_desired_pose.highlight_id = highlight_id
-	_send_cmd(cmd)
+	_selection_sent_ms = Time.get_ticks_msec() if _send_cmd(cmd) else 0
+
+func _cancel_selection() -> void:
+	_selection_sent_ms = 0
+	_selection_seq += 1
+	_applied_selection = _selection_seq
+	selection_ready.emit("", [], _picking)
+
+# Tell the loaded world which nodes belong to which item, without reloading it.
+func set_pick_targets(targets: Array) -> bool:
+	if not is_running() or _loading or targets == _current_spec.get("pick_targets", []): return false
+	var path := str(_proc.home_dir).path_join("pick_targets.json")
+	if not BoxIO.write_host_file_safe(path, JSON.stringify(targets).to_utf8_buffer()).ok or not _send_cmd({"op": "targets"}): return false
+	_current_spec.pick_targets = targets.duplicate(true)
+	_last_good_spec.pick_targets = _current_spec.pick_targets
+	return true
 
 func _selection_result(line: String) -> void:
 	var result = JSON.parse_string(line)
@@ -601,6 +617,7 @@ func _selection_result(line: String) -> void:
 	if not _desired_pose.is_empty() and not id.is_empty():
 		_desired_pose.highlight_id = id
 	_applied_selection = _selection_seq
+	_selection_sent_ms = 0
 	selection_ready.emit(id, rect, _picking)
 
 func request_crisp_now() -> int:
@@ -852,10 +869,12 @@ func poll(_dt: float) -> void:
 	if not _loading and oldest_ms > 0 and now_ms - oldest_ms >= FRAME_RESPONSE_TIMEOUT_MS:
 		_fail_and_stop("Editor view stopped responding.", {"timed_out": true})
 		return
+	if _selection_sent_ms > 0 and now_ms - _selection_sent_ms >= FRAME_RESPONSE_TIMEOUT_MS:
+		_cancel_selection()
 
 	var pid := int(_proc.get("pid", -1))
 	if pid <= 0 or not OS.is_process_running(pid):
-		var was_busy := _loading or not _in_flight_times.is_empty() or _flight_active
+		var was_busy := _loading or not _in_flight_times.is_empty() or _flight_active or _selection_sent_ms > 0
 		var out_txt := _combined_output()
 		_stop_proc()
 		_loading = false
@@ -909,6 +928,7 @@ static func _teardown(proc: Dictionary, disp: Dictionary = {}, snaps: Array = []
 func _stop_proc() -> void:
 	var p := _proc
 	_proc = {}
+	_selection_sent_ms = 0
 	_teardown(p)
 
 func stop(keep_display: bool = false) -> void:

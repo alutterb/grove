@@ -6,6 +6,7 @@ extends SceneTree
 ## With --live it stays running instead: game rules are frozen, stdin commands move
 ## the camera, and frames go to the slot files that live_view.gd reads.
 
+const LivePick = preload("live_pick.gd")
 const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
 
 var _scene_path := ""
@@ -163,6 +164,10 @@ func _init() -> void:
 		_live_stdin_thread.start(_live_read_stdin)
 	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
 		_seq_format = "png"
+	_read_pick_targets()
+	node_added.connect(_on_node_added)
+
+func _read_pick_targets() -> void:
 	if not _pick_targets_path.is_empty() and FileAccess.file_exists(_pick_targets_path):
 		var pf := FileAccess.open(_pick_targets_path, FileAccess.READ)
 		if pf:
@@ -170,7 +175,6 @@ func _init() -> void:
 			pf.close()
 			if parsed is Array:
 				_pick_targets = parsed
-	node_added.connect(_on_node_added)
 
 func _parse_vec3(raw: String) -> Dictionary:
 	var parts := raw.split(",")
@@ -1214,7 +1218,7 @@ func _remember_view() -> void:
 	var origin := _orbit_cam.global_position
 	var corner := _orbit_cam.project_position(Vector2.ZERO, 1.0)
 	_views[_step] = {
-		"origin": origin, "ray": corner - origin,
+		"eye": _orbit_cam.global_transform, "origin": origin, "ray": corner - origin,
 		"dx": _orbit_cam.project_position(Vector2(size.x, 0), 1.0) - corner,
 		"dy": _orbit_cam.project_position(Vector2(0, size.y), 1.0) - corner
 	}
@@ -1224,10 +1228,10 @@ func _select(cmd: Dictionary) -> void:
 	var id := str(cmd.get("highlight_id", ""))
 	if cmd.has("uv"):
 		var frame := int(cmd.frame)
-		if not _views.has(frame): return
-		var view: Dictionary = _views[frame]
-		var dir: Vector3 = view.ray + view.dx * float(cmd.uv[0]) + view.dy * float(cmd.uv[1])
-		id = _picker.pick(view.origin + dir * _orbit_cam.near, view.origin + dir * _orbit_cam.far, str(cmd.drill))
+		if _views.has(frame):
+			var view: Dictionary = _views[frame]
+			var dir: Vector3 = view.ray + view.dx * float(cmd.uv[0]) + view.dy * float(cmd.uv[1])
+			id = _picker.pick(view.eye, view.origin + dir * _orbit_cam.near, view.origin + dir * _orbit_cam.far, str(cmd.drill))
 	_selection_request = int(cmd.request)
 	if not cmd.has("uv") or not id.is_empty():
 		_highlight_id = id
@@ -1281,7 +1285,7 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 	var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
 	var sc_path := _model_file if _standalone_root != null else (str(sc.scene_file_path) if sc else _scene_path)
 	if _picker == null:
-		_picker = preload("live_pick.gd").new(sc, _pick_targets, _live_items)
+		_picker = LivePick.new(sc, _pick_targets, _live_items)
 	_remember_view()
 	var hrect: Array = _picker.rect(_orbit_cam, _highlight_id)
 	# Watch flights can follow a script, scene or group without a selectable row.
@@ -1554,6 +1558,11 @@ func _live_process() -> bool:
 			return false
 		if op == "select":
 			_select(cmd)
+			return false
+		if op == "targets":
+			_pick_targets_path = "/home/sandbox/pick_targets.json"
+			_read_pick_targets()
+			_picker = LivePick.new(sc, _pick_targets, _live_items)
 			return false
 
 	if not pose_cmd.is_empty():
