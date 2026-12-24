@@ -19,6 +19,7 @@ const LiveView = preload("res://addons/grove/live_view.gd")
 const CleanMap = preload("res://addons/grove/clean_map.gd")
 const ModelJobs = preload("res://addons/grove/model_jobs.gd")
 const FreeStream = preload("res://addons/grove/free_stream.gd")
+const SAVE_NOTICE_MS := 10000
 
 class WatchOverlay extends Control:
 	var highlight_rect := []
@@ -194,6 +195,8 @@ var _chat_scroll_gen := 0
 var _title_lbl: Label
 var _ai_btn: Button
 var _status_lbl: Label
+var _last_status := ["", Color.TRANSPARENT]
+var _notice_until_ms := 0
 var _usage_lbl: Label
 var _left_card: Control
 var _right_card: Control
@@ -421,7 +424,7 @@ func open(editor, dir_path: String = "") -> void:
 
 	_clean_map = CleanMap.new()
 	_clean_map.map_updated.connect(_on_clean_map_updated)
-	_clean_map.save_notice.connect(func(message: String): _set_status(message, host.AMBER))
+	_clean_map.save_notice.connect(_show_save_notice)
 
 	_apply_watch_layout()
 	_games = GamesPage.new()
@@ -577,6 +580,9 @@ func _process(dt: float) -> void:
 	var vis := is_visible_in_tree()
 	if vis != _was_visible:
 		_on_board_visibility_changed()
+	if _notice_until_ms > 0 and Time.get_ticks_msec() >= _notice_until_ms:
+		_notice_until_ms = 0
+		_paint_status(_last_status[0], _last_status[1])
 	if _live_view != null:
 		_live_view.poll(dt)
 	if vis and _can_fly_camera() and _has_move_keys():
@@ -772,7 +778,17 @@ func _on_watch_audio_finished() -> void:
 	if _audio_play_btn:
 		_audio_play_btn.text = "▶ Play"
 
-func _set_status(msg: String, color: Color = Color.TRANSPARENT) -> void:
+func _set_status(msg: String, color: Color = Color.TRANSPARENT, routine := false) -> void:
+	_last_status = [msg, color]
+	if _notice_until_ms > 0 and (routine or color not in [host.AMBER, host.RED]): return
+	_notice_until_ms = 0
+	_paint_status(msg, color)
+
+func _show_save_notice(msg: String) -> void:
+	_notice_until_ms = Time.get_ticks_msec() + SAVE_NOTICE_MS
+	_paint_status(msg, host.AMBER)
+
+func _paint_status(msg: String, color: Color) -> void:
 	if _status_lbl == null: return
 	_status_lbl.text = msg
 	host._font(_status_lbl, 12, host.SOFT if color == Color.TRANSPARENT else color)
@@ -898,6 +914,7 @@ func _switch_project_dir(p: String) -> void:
 	attach_view_next = draft.get("view", false)
 	host._style_button(_send_view_btn, attach_view_next)
 	_update_attach_label()
+	_notice_until_ms = 0
 	_set_status("")
 	_view_hint.text = "Describe your game in chat to begin."
 	_view_hint.tooltip_text = ""
@@ -1402,7 +1419,7 @@ func _on_rename_item() -> void:
 	add_child(dlg)
 	dlg.confirmed.connect(func():
 		var r := _clean_map.rename_item(selected_item, edit.text)
-		if not str(r.get("notice", "")).is_empty(): _set_status(r.notice, host.AMBER)
+		if not str(r.get("notice", "")).is_empty(): _show_save_notice(r.notice)
 		elif r.ok: _set_status("Renamed to %s." % str(r.name), host.MINT)
 		else: _set_status(str(r.get("error", "Rename failed.")), host.AMBER)
 	)
@@ -1493,10 +1510,10 @@ func _sync_live_status(step: Dictionary, now_ms: int) -> void:
 		return
 	var notice := FreeStream.quiet_notice(step, now_ms)
 	if not notice.is_empty():
-		_set_status("Step %d · %s" % [int(step.step_num), notice], host.AMBER)
+		_set_status("Step %d · %s" % [int(step.step_num), notice], host.AMBER, true)
 	else:
 		var secs := FreeStream.elapsed_seconds(step, now_ms)
-		_set_status("Step %d · %s · %d s" % [int(step.step_num), str(step.provider), secs], host.AMBER)
+		_set_status("Step %d · %s · %d s" % [int(step.step_num), str(step.provider), secs], host.AMBER, true)
 
 func _on_stream_thinking(delta: String) -> void:
 	if cancel_requested or not is_instance_valid(self):
@@ -1759,7 +1776,7 @@ func _on_live_view_frame(info: Dictionary) -> void:
 		_view_hint.text = "Keeping last view · " + _live_fail_reason
 	elif was_loading:
 		if sw:
-			_set_status("View updated using software renderer (%s) — graphics card was not used." % str(perf.get("adapter", "unknown")), host.AMBER)
+			_set_status("View updated using software renderer (%s) — graphics card was not used." % str(perf.get("adapter", "unknown")), host.AMBER, true)
 		else:
 			_set_status("View updated%s." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 

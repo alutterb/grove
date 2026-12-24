@@ -951,10 +951,31 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String, turns := 
 		await _check_board_turns(host, tmp, board, proj, dirs, p2_calls, settle)
 	else:
 		await _check_board_picking(board, settle)
+		await _check_save_notice(board, proj, tmp, settle)
 	board._clean_map.cancel()
 	board.close_board()
 	studio.queue_free()
 	await process_frame
+
+func _check_save_notice(board, proj: String, tmp: String, settle: Callable) -> void:
+	_write_text(CleanMap.map_path(proj), "{broken")
+	board._clean_map.request_refresh(true)
+	await settle.call()
+	var notice: String = board._status_lbl.text
+	_check("clean_map.json.old" in notice, "A damaged list shows the backup notice (got %s)" % notice)
+	board._notice_until_ms = Time.get_ticks_msec() + 60000
+	await board._on_refresh(false)
+	_check(board._status_lbl.text == notice, "Loading the view keeps the backup notice (got %s)" % board._status_lbl.text)
+	board._notice_until_ms = Time.get_ticks_msec()
+	await process_frame
+	await process_frame
+	_check(board._status_lbl.text.begins_with("View updated"), "The latest status returns after the notice (got %s)" % board._status_lbl.text)
+	board._clean_map.save_notice.emit(notice)
+	board._set_status("Could not load 3D view.", board.host.RED)
+	_check(board._status_lbl.text == "Could not load 3D view.", "An error replaces the backup notice")
+	board._clean_map.save_notice.emit(notice)
+	await board._switch_project_dir(tmp.path_join("empty_proj"))
+	_check(board._status_lbl.text != notice, "Another project does not show the backup notice")
 
 func _check_board_picking(board, settle: Callable) -> void:
 	# A click is ignored while a render runs, so the picker and picture always agree.
