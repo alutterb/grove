@@ -2582,9 +2582,9 @@ func _performance(ref:Dictionary):
 	performance.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	performance.open(self,_world(),rows,start)
 
-# Grove opens on the games page; the built-in world stays underneath it.
+# On Linux, Grove opens on the games page; the built-in world stays underneath it.
 func _open_first_page():
-	if DisplayServer.get_name()=="headless": return
+	if DisplayServer.get_name()=="headless" or OS.get_name()!="Linux": return
 	if opens_on_games or (not Engine.is_editor_hint() and get_tree().current_scene==self): _free_make()
 
 func _free_make(dir_path:String=""):

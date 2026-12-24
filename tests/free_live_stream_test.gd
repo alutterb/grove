@@ -120,6 +120,7 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	_check(games.visible and games.prompt.text == "A new game", "New game prompt survives opening a game")
 	fb._open_folder(other)
 	_check(fb._prompt_edit.text.is_empty() and fb.pending_attachments.is_empty() and fb.overlay.is_empty(), "Drafts and changes never cross folders")
+	_check(not fb._workspace.find_children("*", "Button", true, false).any(func(b): return b.text == "Close"), "An open game only leads back to Games")
 	_check(fb._target_lbl.text.contains("Whole game") and not fb._whole_btn.visible, "With nothing picked the chat targets the whole game")
 	fb.selected_item = "crate_1"
 	fb._update_controls()

@@ -13,7 +13,7 @@ On macOS, **Apple menu -> About This Mac** lists the chip or processor; the two 
 
 1. Download from a source you trust and verify any published archive hash. Extract the whole ZIP to a local drive, keeping the launcher next to the `Files` folder.
 2. Run the launcher (Linux file managers may prompt **Run** or **Run in Terminal**). First launch copies and verifies your editable project inside your personal data directory without administrator privileges. Keep the terminal window open while it starts.
-3. In the [Welcome guide](WELCOME.md), click **Preview scene** to try Firefly Grove without saving, or click **Open empty scene** to go to the editor.
+3. On Linux, Grove opens on **Games**: choose **Project -> Built-in world and tools**, then **Project -> Help -> Welcome guide**. On Windows and macOS, the guide opens by itself. In the [Welcome guide](WELCOME.md), click **Preview scene** to try Firefly Grove without saving, or click **Open empty scene** to go to the editor.
 4. With no AI connected, enter `Add a gold lantern named Beacon at (0, 0).` in the prompt box, click **Preview**, then **Apply**, then **Play**. See [Place and edit objects](ROOMS.md) and [Offline commands](PHRASES.md) next.
 
 Use the **Grove Studio CP10** desktop shortcut (or Linux applications menu entry) to reopen Grove later. If system policy blocks desktop shortcuts, run the original launcher again; it opens the same personal project.

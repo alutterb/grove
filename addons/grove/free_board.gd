@@ -259,7 +259,6 @@ func open(editor, dir_path: String = "") -> void:
 	_play_btn = host._button(top, "▶ Play", _toggle_play, true, "Play inside Linux bubblewrap sandbox with piped audio")
 	_export_btn = host._button(top, "Export...", _open_export_confirm)
 	host.add_panels_button(top)
-	host._button(top, "Close", _request_close)
 
 	var body = host._add(page, HSplitContainer.new(), true, true)
 	# Left: tracked item list
@@ -812,7 +811,7 @@ func _confirm_leave(action: Callable, closing: bool) -> void:
 	var warnings := PackedStringArray()
 	if busy: warnings.append("Stop the running build?")
 	if not _play_handle.is_empty() or _play_waiting: warnings.append("End Play?")
-	if closing and (not _drafts.is_empty() or _prompt_edit.text or _games.prompt.text or pending_attachments or attach_view_next):
+	if closing and (not _drafts.is_empty() or _games.prompt.text):
 		warnings.append("Discard unsent prompts and attachments?")
 	if warnings.is_empty():
 		action.call()

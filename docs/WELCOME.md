@@ -1,8 +1,8 @@
 # Welcome guide
 
-Open **Project -> Help -> Welcome guide** in Studio. With no AI connected, you can also enter `Show the guide.` and click **Preview**.
+Open **Project -> Help -> Welcome guide** in the built-in world. On Linux, Grove opens on **Games**; choose **Project -> Built-in world and tools** there first. With no AI connected, you can also enter `Show the guide.` and click **Preview**.
 
-On a fresh install with an untouched empty scene, Grove opens this guide once on first launch. The preview marked **Example** runs in its own viewport without changing your project. Click **Show empty scene** to compare it with your blank world, or click **Open empty scene** to go to the editor and start from scratch with **+ Object**.
+On Windows and macOS, on a fresh install with an untouched empty scene, Grove opens this guide once on first launch. The preview marked **Example** runs in its own viewport without changing your project. Click **Show empty scene** to compare it with your blank world, or click **Open empty scene** to go to the editor and start from scratch with **+ Object**.
 
 If your project already contains a scene, the guide opens on your saved work so you can play or edit it without loading Firefly Grove. Use a separate clean copy of Grove to run the starter tutorial from an empty scene.
 

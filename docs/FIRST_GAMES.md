@@ -12,7 +12,7 @@ All three games run offline in Godot 4.8 with no AI model, account, or extra dow
 
 ## Build one
 
-1. Open a spare copy of Grove in Godot 4.8 and select **Grove** in the top toolbar. If the Welcome guide opens, click **Open empty scene** (or **Back to editor**). To clear an existing scene in this copy, choose **Project -> New empty scene**, then **Apply**.
+1. Open a spare copy of Grove in Godot 4.8 and select **Grove** in the top toolbar. If Grove opens on **Games**, choose **Project -> Built-in world and tools**. If the Welcome guide opens, click **Open empty scene** (or **Back to editor**). To clear an existing scene in this copy, choose **Project -> New empty scene**, then **Apply**.
 2. Confirm the prompt bar shows `No AI · offline commands` (if a model is active, click **AI setup** and choose **No AI (offline)**). Copy one instruction file into the prompt box, keeping line breaks, and click **Preview**.
 3. Review the title, objects, and rules in the diff. Click **Discard** to adjust the text, or **Apply** to save.
 4. Click **Play** and follow the route below. Move with **WASD**, sprint with **Shift**, and look with the mouse (or **Left/Right** and **Page Up/Down**). Press **E** when the object prompt appears; step closer if out of reach.
