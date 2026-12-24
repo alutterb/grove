@@ -183,6 +183,10 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	title.text = "Taken"
 	title.text_submitted.emit(title.text)
 	_check(games.visible and title.visible and DirAccess.get_directories_at(taken).is_empty() and BoxIO.read_regular_text(taken, ".keep").text == "original", "Even hidden files keep a folder off limits")
+	await process_frame
+	await process_frame
+	var reason: Label = games.find_children("*", "Label", true, false).filter(func(l): return l.is_visible_in_tree() and "Choose another name or folder" in l.text).front()
+	_check(reason != null and reason.size.y >= reason.get_line_height(), "A taken folder is explained with text tall enough to read")
 	_check(not FreeMake.create_blank(parent, "../Outside").ok, "A name cannot leave the chosen folder")
 	var meadow := parent.path_join("Quiet Meadow")
 	DirAccess.make_dir_absolute(meadow)

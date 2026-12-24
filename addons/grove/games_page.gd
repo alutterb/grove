@@ -78,6 +78,7 @@ func _show_blank(start: Control, board) -> void:
 	var buttons = _host._box(blank, false, true)
 	var problem: Label = _host._label(buttons, "", _host.AMBER, 13, true)
 	problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	problem.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	var back := func():
 		blank.queue_free()
 		start.show()
