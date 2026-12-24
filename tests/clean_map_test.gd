@@ -54,6 +54,7 @@ func _run() -> void:
 	await test_free_board_levels_picking_and_async(host, tmp)
 	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
 	await test_every_visible_mesh_has_one_item(host, tmp)
+	await test_animated_figure_owner(host, tmp)
 	await test_small_code_built_rooms_keep_their_objects(host, tmp)
 	await test_objects_and_areas_with_awkward_names_stay_listed(host, tmp)
 
@@ -1462,3 +1463,50 @@ func open_area(idx: int) -> void:
 				var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
 				_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "%s: every object in %s can be clicked (got %s)" % [key, str(lv.name), str(picks)])
 			_check(rooms == games[key][1], "%s, %s: every object is listed in its area (got %s)" % [key, pass_name, str(rooms)])
+
+func test_animated_figure_owner(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("animated_figure")
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Stage\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g.path_join("main.gd"), """extends Node3D
+class Puppet extends Node3D:
+	var rig := Node3D.new()
+	func _process(dt):
+		rig.position.y += dt
+		for arm in rig.get_children(): arm.rotate_z(dt)
+func batch(parent):
+	var node := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = BoxMesh.new()
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	node.multimesh = mm
+	parent.add_child(node)
+func _ready():
+	for i in 2:
+		var actor := Puppet.new()
+		actor.name = ["Dancer", "Juggler"][i]
+		actor.position.x = i * 4
+		add_child(actor)
+		actor.rig.name = "Pivot"
+		actor.add_child(actor.rig)
+		for side in [-1, 1]:
+			var arm := Node3D.new()
+			arm.position.x = side
+			actor.rig.add_child(arm)
+			if i: batch(arm)
+			else:
+				var shape := MeshInstance3D.new()
+				shape.mesh = BoxMesh.new()
+				arm.add_child(shape)
+	batch(self)
+""")
+	var res := await CleanMap.build_clean_map(host, proj)
+	var items: Array = res.map.items.values()
+	for actor in ["Dancer", "Juggler"]:
+		_check(items.any(func(it): return it.category == "character" and it.nodes == [actor]), "Moving rig belongs to %s" % actor)
+	_check(not items.any(func(it): return it.name == "Pivot"), "No animated torso in the top-level list")
+	_check(items.any(func(it): return it.kind == "batched_scenery"), "Unlabelled scenery beside a figure stays listed")
