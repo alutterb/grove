@@ -361,7 +361,8 @@ func open(editor, dir_path: String = "") -> void:
 	_chat_log.custom_minimum_size.y = 120
 	_chat_log.bbcode_enabled = false
 	_chat_log.selection_enabled = true
-	_chat_log.scroll_following = false
+	# Godot 4.8 otherwise reuses the last drawn paragraph on resize after clear().
+	_chat_log.scroll_following = true
 	_chat_log.add_theme_color_override("default_color", host.TEXT)
 	_chat_log.meta_clicked.connect(_on_chat_meta_clicked)
 	_chat_log.gui_input.connect(_on_chat_gui_input)

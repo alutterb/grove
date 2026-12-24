@@ -105,17 +105,24 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 		fb._new_game(no_ai)
 		var setup := studio.get_node_or_null("LaunchTools")
 		_check(setup != null and games.visible and games.prompt.text == no_ai and fb.project_dir.is_empty() and "AI setup" in games.message.text, "Without AI, building keeps the text and opens AI setup")
-		if setup != null: setup.free()
+		if setup != null: setup.close()
 		games.prompt.clear()
 	var world_menu: PopupMenu = games.find_children("*", "MenuButton", true, false)[0].get_popup()
 	_check(world_menu.get_item_text(0) == "Built-in world and tools", "The Games menu leads to the built-in world")
 	_check(games._recent.size() == 1 and games._recent[0].title == "Harbor", "Existing default game appears by name")
 	var first := tmp.path_join("first")
 	var other := tmp.path_join("other")
-	FreeMake.init_project(first)
+	var first_game: String = FreeMake.init_project(first).dirs.game
+	BoxIO.write_regular_text(first_game, "crate.tscn", '[gd_scene format=3]\n[node name="Crate" type="Node3D"]\nmetadata/grove_id = "crate"\n')
+	FreeMake.save_chat(first, [{"role": "user", "text": "Add a crate.\n".repeat(60)}])
 	FreeMake.init_project(other)
 	games.prompt.text = "A new game"
 	fb._open_folder(first)
+	fb._item_tree.get_root().get_child(1).select(0)
+	# Draw the scrolled chat before switching to a game with no messages.
+	for i in 3: await process_frame
+	var chat: RichTextLabel = fb._chat_log
+	_check(fb.selected_item == "crate" and chat.get_v_scroll_bar().value > chat.get_paragraph_offset(2), "The first game has a picked item and a scrolled chat")
 	fb.busy = true
 	fb._request_games()
 	var confirm = fb.find_children("*", "ConfirmationDialog", false, false).back()
@@ -129,6 +136,10 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	fb._request_games()
 	_check(games.visible and games.prompt.text == "A new game", "New game prompt survives opening a game")
 	fb._open_folder(other)
+	# Force the layout change that hiding the Whole game button can cause.
+	chat.size.x += 1
+	await process_frame
+	_check(fb.selected_item.is_empty() and "No messages yet" in chat.get_parsed_text(), "Opening another game clears the selected item and shows its own chat")
 	_check(fb._prompt_edit.text.is_empty() and fb.pending_attachments.is_empty() and fb.overlay.is_empty(), "Drafts and changes never cross folders")
 	_check(not fb._workspace.find_children("*", "Button", true, false).any(func(b): return b.text == "Close"), "An open game only leads back to Games")
 	_check(fb._target_lbl.text.contains("Whole game") and not fb._whole_btn.visible, "With nothing picked the chat targets the whole game")
