@@ -29,7 +29,11 @@ func setup(host, board) -> void:
 	host._label(top, "/ Games", host.TEXT, 15, true)
 	host._button(top, "AI setup", board._open_ai_setup)
 	host.add_panels_button(top)
-	host._button(top, "Close", board._request_close)
+	var menu: MenuButton = host._add(top, MenuButton.new())
+	menu.text = "Project ▾"
+	host._style_button(menu)
+	menu.get_popup().add_item("Built-in world and tools")
+	menu.get_popup().id_pressed.connect(func(_id): board._request_close())
 	var band = host._box(page, false, true, true)
 	host._add(band, Control.new(), true)
 	var content = host._box(band, true, true, true, 14)
@@ -37,11 +41,11 @@ func setup(host, board) -> void:
 	content.size_flags_stretch_ratio = 2
 	host._add(band, Control.new(), true)
 	var start = host._box(host._card(content, host.PANEL, 18), true, true, false, 10)
-	host._label(start, "New game", host.TEXT, 21)
+	host._label(start, "Make a game", host.TEXT, 21)
 	prompt = host._add(start, TextEdit.new(), true)
 	host._entry(prompt)
 	prompt.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	prompt.placeholder_text = "Describe the game you want to build…"
+	prompt.placeholder_text = "Describe any game and Grove builds the whole thing. Every item it makes stays listed so you can change it later."
 	prompt.custom_minimum_size.y = 96
 	var actions = host._box(start, false, true)
 	message = host._label(actions, "", host.AMBER, 13, true)

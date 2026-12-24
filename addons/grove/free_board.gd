@@ -225,6 +225,8 @@ var _loading: Label
 var _retry_btn: Button
 var _send_view_btn: Button
 var _chat_log: RichTextLabel
+var _target_lbl: Label
+var _whole_btn: Button
 var _prompt_edit: TextEdit
 var _send_btn: Button
 var _stop_btn: Button
@@ -351,7 +353,11 @@ func open(editor, dir_path: String = "") -> void:
 
 	_chat_card = host._card(center, host.PANEL, 8, true, true)
 	var chat_box = host._box(_chat_card, true, true, true, 6)
-	host._label(chat_box, "CHAT", host.MINT, 12, true)
+	var chat_head = host._box(chat_box, false, true, false, 6)
+	host._label(chat_head, "CHAT", host.MINT, 12)
+	_target_lbl = host._label(chat_head, "", host.TEXT, 12, true)
+	_whole_btn = host._button(chat_head, "← Whole game", _chat_whole_game, false, "Chat about the whole game instead of the picked item")
+	_whole_btn.hide()
 	_chat_log = host._add(chat_box, RichTextLabel.new(), true, true)
 	_chat_log.custom_minimum_size.y = 120
 	_chat_log.bbcode_enabled = false
@@ -367,7 +373,6 @@ func open(editor, dir_path: String = "") -> void:
 	host._entry(_prompt_edit)
 	_prompt_edit.custom_minimum_size.y = 66
 	_prompt_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_prompt_edit.placeholder_text = "Describe the whole game to build, or chat about the selected item..."
 	var cbar = host._box(chat_box, false, true, false, 6)
 	host._button(cbar, "Attach picture...", _choose_attachment)
 	_attach_lbl = host._label(cbar, "", host.SOFT, 12, true)
@@ -461,6 +466,7 @@ func _on_board_visibility_changed() -> void:
 	_was_visible = vis
 	if vis:
 		_resume_live_view()
+		if _games != null and _games.visible: _games.prompt.grab_focus()
 	else:
 		_pause_live_view()
 	_sync_controls_hint()
@@ -812,9 +818,9 @@ func _confirm_leave(action: Callable, closing: bool) -> void:
 		action.call()
 		return
 	var dialog := ConfirmationDialog.new()
-	dialog.title = "Close Games" if closing else "Return to Games"
+	dialog.title = "Built-in world" if closing else "Return to Games"
 	dialog.dialog_text = "\n".join(warnings) + "\nUnapplied changes stay in their game folders."
-	dialog.ok_button_text = "Close" if closing else "Return to Games"
+	dialog.ok_button_text = "Go to built-in world" if closing else "Return to Games"
 	dialog.confirmed.connect(action)
 	dialog.visibility_changed.connect(func(): if not dialog.visible: dialog.queue_free())
 	add_child(dialog)
@@ -855,7 +861,7 @@ func _open_folder(path: String) -> void:
 
 func _new_game(text: String) -> void:
 	if text.is_empty() or not _games.visible: return
-	if not ask_override.is_valid() and not ask_tools_override.is_valid() and host._configured_provider().is_empty():
+	if _needs_ai_setup():
 		_games.message.text = "Choose a model in AI setup to build your game."
 		_open_ai_setup()
 		return
@@ -869,6 +875,9 @@ func _new_game(text: String) -> void:
 	_prompt_edit.text = text
 	_games.prompt.clear()
 	_on_send()
+
+func _needs_ai_setup() -> bool:
+	return not ask_override.is_valid() and not ask_tools_override.is_valid() and host != null and host.has_method("_configured_provider") and str(host._configured_provider()).is_empty()
 
 func _save_picture() -> void:
 	if _live_view == null or not str(_live_view.last_good_spec().get("model_file", "")).is_empty(): return
@@ -1680,6 +1689,28 @@ func _update_controls() -> void:
 	if _name_items_btn: _name_items_btn.disabled = active or not _has_clean_map() or not _can_name_items()
 	if _rename_btn: _rename_btn.disabled = active or selected_item.is_empty() or not _has_clean_map() or not _clean_map_data().items.has(selected_item)
 	_play_btn.text = "■ Stop Play" if playing else ("■ Cancel Play" if _play_waiting else "▶ Play")
+	_sync_chat_target()
+
+# The chat always shows what a message will change: the whole game or the picked item.
+func _sync_chat_target() -> void:
+	if _target_lbl == null: return
+	var picked := not selected_item.is_empty()
+	var item_name := _selection_name() if picked else ""
+	_target_lbl.text = "·  Changing " + item_name if picked else "·  Whole game"
+	_target_lbl.tooltip_text = selected_item
+	_whole_btn.visible = picked
+	_prompt_edit.placeholder_text = "Describe a change to %s..." % item_name if picked else "Describe a whole game to build, or anything to change across it..."
+
+func _chat_whole_game() -> void:
+	var root := _item_tree.get_root()
+	var whole := root.get_first_child() if root != null else null
+	if whole != null:
+		whole.select(0)
+		return
+	selected_item = ""
+	_render_details()
+	_update_controls()
+	_sync_selected_highlight()
 
 func _sync_cam_from_meta(meta: Dictionary, adopt_pose: bool) -> void:
 	var cam: Dictionary = meta.get("camera", {}) if meta.get("camera") is Dictionary else {}
@@ -2194,6 +2225,10 @@ func _on_send() -> void:
 	if busy or _view_busy: return
 	var text := _prompt_edit.text.strip_edges()
 	if text.is_empty(): return
+	if _needs_ai_setup():
+		_set_status("Choose a model in AI setup to send this.", host.AMBER)
+		_open_ai_setup()
+		return
 	if overlay.is_empty():
 		var ov := FreeMake.open_overlay(project_dir)
 		if not ov.ok:

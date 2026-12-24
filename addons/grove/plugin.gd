@@ -18,6 +18,7 @@ func _setup_screen():
 	screen = Studio.new()
 	screen.name = "Grove"
 	screen.visible = false
+	screen.opens_on_games = true
 	EditorInterface.get_editor_main_screen().add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL

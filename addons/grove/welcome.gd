@@ -101,7 +101,7 @@ func start(in_application=false):
 
 func show_guide():
 	if visible or host.busy or host.pending or host.focused or not host.full_screen.visible:return
-	if host.travel_board or host.level_board or host.component_board or host.continuity_board or host.checks_board or host.atelier_board or host.lineup or host.performance:return
+	if host.travel_board or host.level_board or host.component_board or host.continuity_board or host.checks_board or host.atelier_board or host.lineup or host.performance or host.free_board:return
 	host.preview_voice.stop_line()
 	_initial_focus=get_viewport().gui_get_focus_owner()
 	if _initial_focus:_initial_focus.release_focus()

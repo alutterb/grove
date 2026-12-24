@@ -1,5 +1,5 @@
 extends SceneTree
-## Tests for the unified "Games..." menu entry, recent games
+## Tests for the Games button, recent games
 ## start screen, and live streaming in FreeBoard across every provider format
 ## (ChatGPT, Claude, Gemini, Venice, Ollama, GGUF) using slow chunked stand-ins.
 
@@ -71,23 +71,34 @@ func _run() -> void:
 
 func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	var menu: PopupMenu = studio.file_menu.get_popup()
-	_check(menu.get_item_count() > 0 and menu.get_item_text(0) == "Games...", "Top of Project menu is 'Games...' (got: %s)" % menu.get_item_text(0))
-	_check(menu.get_item_id(0) == 63, "Top entry uses free-made menu id 63")
+	_check(studio.free_board == null, "A studio that is not the main scene stays on the built-in world")
+	_check(studio.games_btn.visible and studio.games_btn.text.contains("Games"), "The built-in world has a visible way back to Games")
 	var all_labels := []
 	for i in menu.get_item_count():
 		all_labels.append(menu.get_item_text(i))
 	_check("Draft game from prompt..." not in all_labels, "Old 'Draft game from prompt...' entry is removed from menu")
 	_check("Free-made game..." not in all_labels, "Duplicate 'Free-made game...' entry is removed from menu")
+	_check("Games..." not in all_labels, "Games moved from the Project menu to its own button")
 
 	var legacy := tmp.path_join("grove-free-game")
 	var game: String = FreeMake.init_project(legacy).dirs.game
 	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n[application]\nconfig/name=\"Harbor\"\n")
-	studio._free_make()
+	studio.games_btn.pressed.emit()
 	var fb = studio.free_board
 	var games = fb._games
 	games.data_dir = tmp
 	games.refresh()
-	_check(games.visible and not fb._workspace.visible and fb.project_dir.is_empty(), "Menu opens Games without loading a project")
+	_check(games.visible and not fb._workspace.visible and fb.project_dir.is_empty(), "Games button opens Games without loading a project")
+	if studio._configured_provider().is_empty():
+		var no_ai := "A small racing game"
+		games.prompt.text = no_ai
+		fb._new_game(no_ai)
+		var setup := studio.get_node_or_null("LaunchTools")
+		_check(setup != null and games.visible and games.prompt.text == no_ai and fb.project_dir.is_empty() and "AI setup" in games.message.text, "Without AI, building keeps the text and opens AI setup")
+		if setup != null: setup.free()
+		games.prompt.clear()
+	var world_menu: PopupMenu = games.find_children("*", "MenuButton", true, false)[0].get_popup()
+	_check(world_menu.get_item_text(0) == "Built-in world and tools", "The Games menu leads to the built-in world")
 	_check(games._recent.size() == 1 and games._recent[0].title == "Harbor", "Existing default game appears by name")
 	var first := tmp.path_join("first")
 	var other := tmp.path_join("other")
@@ -109,6 +120,12 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	_check(games.visible and games.prompt.text == "A new game", "New game prompt survives opening a game")
 	fb._open_folder(other)
 	_check(fb._prompt_edit.text.is_empty() and fb.pending_attachments.is_empty() and fb.overlay.is_empty(), "Drafts and changes never cross folders")
+	_check(fb._target_lbl.text.contains("Whole game") and not fb._whole_btn.visible, "With nothing picked the chat targets the whole game")
+	fb.selected_item = "crate_1"
+	fb._update_controls()
+	_check(fb._target_lbl.text.contains("crate_1") and fb._prompt_edit.placeholder_text.contains("crate_1") and fb._whole_btn.visible, "A picked item is named in the chat")
+	fb._whole_btn.pressed.emit()
+	_check(fb.selected_item.is_empty() and fb._target_lbl.text.contains("Whole game") and not fb._whole_btn.visible, "One click returns the chat to the whole game")
 	fb._request_games()
 	games._rows.get_child(1).get_child(0).pressed.emit()
 	_check(fb.project_dir == first and fb.overlay.id == ov.id and fb._prompt_edit.text == "Keep my edits" and fb.pending_attachments == ["ref.png"], "One click resumes draft, attachments and unapplied changes")
