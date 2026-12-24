@@ -220,6 +220,8 @@ var _watch_btn: Button
 var _follow_btn: Button
 var _level_pick: OptionButton
 var _view_hint: Label
+var _loading: Label
+var _retry_btn: Button
 var _send_view_btn: Button
 var _chat_log: RichTextLabel
 var _prompt_edit: TextEdit
@@ -239,7 +241,6 @@ var _export_btn: Button
 
 func open(editor, dir_path: String = "") -> void:
 	host = editor
-	project_dir = dir_path if not dir_path.is_empty() else OS.get_user_data_dir().path_join("grove-free-game")
 	mouse_filter = MOUSE_FILTER_STOP
 	var sheet = host._card(self, host.INK, 10, true, true)
 	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -355,7 +356,16 @@ func open(editor, dir_path: String = "") -> void:
 	_start_ai_btn = host._button(sb_ai_row, "Open AI setup", _open_ai_setup)
 	_empty_start_box.hide()
 
-	_view_hint = host._label(view_box, "Click any item to select, drag to orbit camera, or chat below to build a game.", host.SOFT, 12, true)
+	_loading = host._label(_view_stage, "", host.MINT, 16)
+	_loading.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_loading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loading.hide()
+	var hint_row = host._box(view_box, false, true)
+	_view_hint = host._label(hint_row, "Click any item to select, drag to orbit camera, or chat below to build a game.", host.SOFT, 12, true)
+
+	_retry_btn = host._button(hint_row, "Try again", _on_refresh, true)
+	_retry_btn.hide()
 
 	_chat_card = host._card(center, host.PANEL, 8, true, true)
 	var chat_box = host._box(_chat_card, true, true, true, 6)
@@ -433,30 +443,8 @@ func open(editor, dir_path: String = "") -> void:
 	_clean_map = CleanMap.new()
 	_clean_map.map_updated.connect(_on_clean_map_updated)
 
-	var init_res := FreeMake.init_project(project_dir)
-	var ready := false
-	if not init_res.ok:
-		_set_status(str(init_res.error), host.RED)
-	else:
-		_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
-		overlay = FreeMake.resume_overlay(project_dir)
-		var av := Sandbox.available()
-		if not av.ok:
-			_set_status(av.error, host.RED)
-		else:
-			ready = true
-	if _clean_map != null and init_res.ok:
-		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
-	_refresh_all()
 	_apply_watch_layout()
-	if is_start_screen_visible() and _prompt_edit != null:
-		_prompt_edit.grab_focus()
-	if ready:
-		await _reindex()
-		if not is_instance_valid(self) or not is_inside_tree() or _closing:
-			return
-		if not cancel_requested:
-			_set_status("Ready in closed Linux bubblewrap box (%s)." % project_dir)
+	await _switch_project_dir(dir_path if not dir_path.is_empty() else OS.get_user_data_dir().path_join("grove-free-game"))
 
 func _exit_tree() -> void:
 	_clear_move_input()
@@ -839,12 +827,19 @@ func _forget_live_world(keep_display: bool) -> void:
 		_live_view.forget_world(keep_display)
 
 func _switch_project_dir(p: String) -> void:
+	if busy or _view_busy or _play_waiting or not _play_handle.is_empty() or _closing: return
+	var init := FreeMake.init_project(p)
+	if not init.ok:
+		_set_status(init.error, host.RED)
+		return
+	_loading.hide()
+	_retry_btn.hide()
+	_show_plain_view()
 	_clear_move_input()
 	_forget_live_world(false)
 	_cam_ready = false
 	_cam_speed_custom = false
 	project_dir = p
-	FreeMake.init_project(project_dir)
 	overlay = FreeMake.resume_overlay(project_dir)
 	_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
 	index_data = {}
@@ -862,7 +857,7 @@ func _switch_project_dir(p: String) -> void:
 		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 	_refresh_all()
 	if _has_project_files():
-		_on_refresh()
+		await _on_refresh(false)
 	elif _prompt_edit != null:
 		_prompt_edit.grab_focus()
 
@@ -1011,11 +1006,28 @@ func _reindex() -> void:
 	if cancel_requested:
 		_set_status("Stopped.", host.AMBER)
 
-func _on_refresh() -> void:
-	if busy or _view_busy: return
+func _view_message(message: String, retry := false) -> void:
+	_view_hint.text = message
+	_view_hint.tooltip_text = message
+	_loading.text = message.left(300)
+	_loading.visible = _view_rect.visible and _view_rect.texture == null
+	_retry_btn.visible = retry
+
+func _on_refresh(force_map := true) -> void:
+	if busy or _view_busy or _closing: return
 	cancel_requested = false
-	if _clean_map != null: _clean_map.request_refresh(true, _last_play_outputs)
+	var sandbox := Sandbox.available()
+	if not sandbox.ok:
+		_view_message(sandbox.error, true)
+		_set_status(sandbox.error, host.RED)
+		return
+	_view_message("Finding items in the game…")
+	if force_map and _clean_map != null: _clean_map.request_refresh(true, _last_play_outputs)
 	await _reindex()
+	if not is_instance_valid(self) or _closing or not is_inside_tree(): return
+	if cancel_requested:
+		_view_message("Loading stopped.", true)
+		return
 	await _refresh_view(false)
 
 func _clean_map_data() -> Dictionary:
@@ -1116,7 +1128,7 @@ func _show_level_unavailable(level_name: String, reason: String) -> void:
 	_text_preview_box.show()
 	_text_preview_hdr.text = "Level: %s (cannot be shown)" % level_name
 	BoxIO.show_plain_text(_text_preview_lbl, reason)
-	_view_hint.text = "%s · %s" % [level_name, reason]
+	_view_message("%s · %s" % [level_name, reason], true)
 	_set_status(reason, host.AMBER)
 
 func _open_ai_setup() -> void:
@@ -1675,6 +1687,9 @@ func _on_live_view_frame(info: Dictionary) -> void:
 
 	var tex: Texture2D = info.get("texture")
 	if tex != null and _view_rect != null:
+		_loading.hide()
+		_retry_btn.visible = not _live_fail_reason.is_empty()
+		_view_hint.tooltip_text = _live_fail_reason
 		_stop_watch_audio()
 		_text_preview_box.hide()
 		_audio_preview_box.hide()
@@ -1751,7 +1766,7 @@ func _on_live_view_failed(reason: String, info: Dictionary) -> void:
 	else:
 		if _watch_overlay != null and _view_rect != null and _view_rect.texture != null:
 			_watch_overlay.update_overlay(_watch_overlay.highlight_rect, _watch_overlay.badge_label, "View error: " + reason)
-		_view_hint.text = "Keeping last view · " + reason
+		_view_message("View error · " + reason, true)
 		_set_status(reason, host.AMBER)
 
 func _orbit(dyaw: float, dpitch: float, ddist: float) -> void:
@@ -1839,7 +1854,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	var dirs := FreeMake.layout(project_dir)
 	var upper := str(overlay.get("upper", ""))
 	if not FileAccess.file_exists(dirs.game.path_join("project.godot")) and (upper.is_empty() or not FileAccess.file_exists(upper.path_join("project.godot"))):
-		_view_hint.text = "No Godot project yet. Send a prompt below to build one."
+		_view_message("No Godot project yet. Send a prompt below to build one.")
 		return
 	if not is_visible_in_tree() or not _play_handle.is_empty():
 		_live_reload_needed = true
@@ -1855,6 +1870,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		cancel_requested = false
 	_update_controls()
 	var lv_name := str(lv.get("name", ""))
+	_view_message("Loading the world…")
 	_set_status("Loading live 3D view%s inside bwrap..." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 	var lv_call := CleanMap.level_call_arg(lv) if not lv.is_empty() else ""
 	var lv_scene := str(lv.get("scene", "")) if not lv.is_empty() else ""
@@ -1914,7 +1930,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	_view_busy = false
 	_update_controls()
 	if cancel_requested or _closing or not is_instance_valid(self):
-		_view_hint.text = "3D view stopped."
+		_view_message("3D view stopped.", true)
 		_set_status("Stopped.", host.AMBER)
 		return
 	if not _live_refresh_done or _live_view.load_gen() != gen:
@@ -1937,7 +1953,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		var err_s := _live_refresh_err if not _live_refresh_err.is_empty() else "Could not load 3D view."
 		if _watch_overlay != null and _view_rect != null and _view_rect.texture != null:
 			_watch_overlay.update_overlay(_watch_overlay.highlight_rect, _watch_overlay.badge_label, "Could not load view: " + err_s)
-		_view_hint.text = "Could not render view: " + err_s
+		_view_message("Could not render view: " + err_s, true)
 		_set_status(err_s, host.AMBER)
 		_live_fail_reason = err_s
 		if not _live_view.has_last_good_snapshot() or str(_live_view.last_good_spec().get("level_id", "")) != str(lv.get("id", "")):
@@ -2141,6 +2157,8 @@ func _on_send() -> void:
 			return
 		overlay = ov
 		if _clean_map != null: _clean_map.set_overlay(overlay)
+	_loading.hide()
+	_retry_btn.hide()
 	busy = true
 	cancel_requested = false
 	_chat_stick_to_bottom = true

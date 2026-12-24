@@ -233,8 +233,7 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 	await _wait_board_idle(fb)
 
 	# 1) Load live view & verify rules frozen (Spinner stays at pos ~(3,1,0), NOT flown to y>100 or x=25!)
-	await fb._refresh_view()
-	_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "Small tscn game loads into live view")
+	_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "Opening renders the world without Play or Refresh")
 	_check(fb._live_view.is_running() and int(fb._live_view.stats.loads) == 1, "Single persistent live view process started")
 	_check(not fb._watch_overlay.controls_hint.is_empty(), "One-line controls hint shown inside 3D view")
 	var spinner_pos := []
@@ -668,10 +667,14 @@ func test_open_landscape_and_single_process(tmp: String) -> void:
 	root.add_child(studio)
 	await process_frame
 	studio.model.internet_access = false
+	studio.hide()
 	studio._free_make(proj)
-	await process_frame
 	var fb = studio.free_board
 	await _wait_board_idle(fb)
+	_check(fb._live_reload_needed and not fb._live_view.is_running(), "Opening while hidden defers rendering")
+	studio.show()
+	await _wait_board_idle(fb)
+	_check(fb._view_rect.texture != null and fb._live_view.stats.loads == 1, "First show renders once")
 
 	# Fire 3 rapid reloads in a row -> serialized so strictly <= 1 view process runs!
 	var g: String = str(FreeMake.layout(proj).game)
