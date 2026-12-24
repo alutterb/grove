@@ -156,6 +156,10 @@ var _selected_level_id := ""
 var _manual_orbit := false
 
 var _cam_pos := Vector3.ZERO
+var _screen_id := "" # The screen item the view shows, or empty for the world.
+var _screen_note := ""
+var _world_cam := {}
+const PLAY_NOTE := "This screen appears during play; Play will show it."
 var _cam_look := Vector3.ZERO
 var _cam_ready := false
 var _cam_speed := 8.0
@@ -1139,6 +1143,7 @@ func select_level_by_id(level_id: String) -> Dictionary:
 				_level_pick.select(i)
 			if _watch != null and _watch.enabled:
 				_watch.stop_following()
+			_leave_screen(false)
 			view_dist = 0.0
 			_manual_orbit = false
 			await _refresh_view()
@@ -1377,11 +1382,51 @@ func _on_tree_selected() -> void:
 			var lid := str(meta.get("id", ""))
 			if not lid.is_empty() and lid != _selected_level_id:
 				select_level_by_id(lid)
+			else:
+				_leave_screen()
 		return
 	selected_item = str(meta)
 	_render_details()
 	_update_controls()
 	_sync_selected_highlight()
+	if not _screen_item(selected_item).is_empty():
+		if _screen_id.is_empty():
+			_world_cam = {"pos": _cam_pos, "yaw": view_yaw, "pitch": view_pitch, "dist": view_dist, "manual": _manual_orbit, "ready": _cam_ready}
+		_screen_id = selected_item
+		_refresh_view()
+	else:
+		_leave_screen()
+
+func _screen_item(id: String) -> Dictionary:
+	if id.is_empty() or not _has_clean_map(): return {}
+	var it = _clean_map_data().items.get(id)
+	return it if it is Dictionary and str(it.get("category", "")) == "screen" else {}
+
+# Back to the world view and camera from before the first screen was picked.
+func _leave_screen(refresh := true) -> void:
+	if _screen_id.is_empty(): return
+	_screen_id = ""
+	_screen_note = ""
+	if not _world_cam.is_empty():
+		_cam_pos = _world_cam.pos; view_yaw = _world_cam.yaw; view_pitch = _world_cam.pitch
+		view_dist = _world_cam.dist; _manual_orbit = _world_cam.manual; _cam_ready = _world_cam.ready
+	if refresh: _refresh_view(true, _cam_ready)
+
+# The game's own entry, the item's scene, or its no-argument main function; else the opening screen.
+func _screen_plan() -> Dictionary:
+	var it := _screen_item(_screen_id)
+	if it.is_empty(): return {}
+	var show: Dictionary = it.show if it.get("show") is Dictionary else {}
+	var calls := []
+	if show.get("calls") is Array:
+		calls = show.calls.map(func(c): return str(c))
+	_screen_note = "" if show.has("calls") or show.has("scene") else PLAY_NOTE
+	return {"scene": str(show.get("scene", "")), "calls": calls}
+
+func _screen_caption() -> String:
+	var meta: Dictionary = last_view.get("meta", {}) if last_view.get("meta") is Dictionary else {}
+	var note := _screen_note if str(meta.get("screen_error", "")).is_empty() else "%s %s" % [meta.screen_error, PLAY_NOTE]
+	return "Screen · %s%s" % [str(_screen_item(_screen_id).get("name", _screen_id)), (" · " + note) if not note.is_empty() else ""]
 
 func _sync_selected_highlight() -> void:
 	_last_pick_camera = {}
@@ -1805,6 +1850,8 @@ func _on_live_view_frame(info: Dictionary) -> void:
 	_view_hint.text = "%s%d items clickable · yaw %d° pitch %d°%s" % [lv_tag, items_arr.size(), roundi(view_yaw), roundi(view_pitch), pstr]
 	if not _live_fail_reason.is_empty():
 		_view_hint.text = "Keeping last view · " + _live_fail_reason
+	elif not _screen_id.is_empty():
+		_view_hint.text = _screen_caption()
 	elif was_loading:
 		if sw:
 			_set_status("View updated using software renderer (%s) — graphics card was not used." % str(perf.get("adapter", "unknown")), host.AMBER, true)
@@ -1868,6 +1915,8 @@ func _watch_drives_view() -> bool:
 		return false
 	if busy:
 		return true
+	if not _screen_id.is_empty():
+		return false
 	if _watch.last_good_view.is_empty():
 		return false
 	var lv := _selected_level()
@@ -1975,6 +2024,15 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		spec.hide_ui = true
 	if not pick_targets.is_empty():
 		spec.pick_targets = pick_targets
+	var shown := _screen_plan()
+	if not shown.is_empty():
+		for k in ["level_call", "hide_ui", "pick_targets", "scene"]:
+			spec.erase(k)
+		spec.screen = true
+		spec.screen_calls = shown.calls
+		spec.target = ""
+		if not str(shown.scene).is_empty():
+			spec.scene = shown.scene
 	if preserve_camera and _cam_ready:
 		spec.keep_camera = true
 		spec.cam_pos = [_cam_pos.x, _cam_pos.y, _cam_pos.z]
@@ -2021,6 +2079,9 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		_last_pick_camera = {}
 		_show_frame_selection(last_view.meta)
 		_sync_controls_hint()
+		if not shown.is_empty():
+			_view_hint.text = _screen_caption()
+			_set_status(_view_hint.text, host.MINT)
 	else:
 		# Keep the last good picture on screen with the failure reason, and restore last good world if any.
 		var err_s := _live_refresh_err if not _live_refresh_err.is_empty() else "Could not load 3D view."
