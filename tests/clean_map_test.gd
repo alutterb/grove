@@ -588,7 +588,10 @@ func test_stable_ids_gone_and_renames(host: Node, tmp: String) -> void:
 	for path in paths:
 		legacy += "%s|%d|%d\n" % [path, files[path].size, files[path].mtime]
 	m1.source_fingerprint = legacy.sha256_text()
-	CleanMap.save_map(proj, m1)
+	# Old indented maps could exceed the default JSON limit on an unchanged game.
+	var saved_path := CleanMap.map_path(proj)
+	_write_text(saved_path, JSON.stringify(m1, "  ") + " ".repeat(BoxIO.DEFAULT_MAX_JSON_BYTES))
+	_check(CleanMap.load_map(proj).map.items.get(ferry_id, {}).get("name") == "Old Salt Ferry", "A list over 16 MiB loads with its original ID and rename")
 	var cm := CleanMap.new()
 	cm.attach(host, proj)
 	while cm.is_busy(): await process_frame
@@ -598,6 +601,15 @@ func test_stable_ids_gone_and_renames(host: Node, tmp: String) -> void:
 	cm.attach(host, proj)
 	_check(not cm.is_busy(), "Reopening with the current listing rules reuses the saved list")
 	cm.dispose()
+
+	var damaged := tmp.path_join("damaged")
+	var original := CleanMap.map_path(damaged)
+	DirAccess.make_dir_recursive_absolute(damaged)
+	_write_text(original, "{broken")
+	var repaired := CleanMap.save_map(damaged, m1)
+	_check(repaired.ok and "clean_map.json.old" in repaired.get("notice", "") and FileAccess.get_file_as_string(original + ".old") == "{broken", "An unreadable list is backed up with a notice")
+	_write_text(original, "{again")
+	_check(not CleanMap.save_map(damaged, m1).ok and FileAccess.get_file_as_string(original + ".old") == "{broken" and FileAccess.get_file_as_string(original) == "{again", "Neither unreadable list is lost when the backup already exists")
 
 	# Edit 1: shift script lines down by 15 lines & add a new prop -> IDs and user renames MUST hold!
 	var g := proj.path_join("game")

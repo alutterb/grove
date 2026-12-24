@@ -421,6 +421,7 @@ func open(editor, dir_path: String = "") -> void:
 
 	_clean_map = CleanMap.new()
 	_clean_map.map_updated.connect(_on_clean_map_updated)
+	_clean_map.save_notice.connect(func(message: String): _set_status(message, host.AMBER))
 
 	_apply_watch_layout()
 	_games = GamesPage.new()
@@ -1401,7 +1402,8 @@ func _on_rename_item() -> void:
 	add_child(dlg)
 	dlg.confirmed.connect(func():
 		var r := _clean_map.rename_item(selected_item, edit.text)
-		if r.ok: _set_status("Renamed to %s." % str(r.name), host.MINT)
+		if not str(r.get("notice", "")).is_empty(): _set_status(r.notice, host.AMBER)
+		elif r.ok: _set_status("Renamed to %s." % str(r.name), host.MINT)
 		else: _set_status(str(r.get("error", "Rename failed.")), host.AMBER)
 	)
 	dlg.visibility_changed.connect(func(): if not dlg.visible: dlg.queue_free())

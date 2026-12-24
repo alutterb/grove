@@ -7,6 +7,7 @@ extends RefCounted
 ## sees for sure; Pass 2 asks the selected model one question, verified against real facts.
 
 signal map_updated(map_data: Dictionary)
+signal save_notice(message: String)
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
@@ -16,6 +17,7 @@ const FreeMake = preload("res://addons/grove/free_make.gd")
 const FreeWatch = preload("res://addons/grove/free_watch.gd")
 
 const SCHEMA_VERSION := 1
+const MAX_MAP_BYTES := 256 * 1024 * 1024
 # Raise this when listing or grouping changes.
 const LIST_RULES := 2
 const MAP_NICE := 19
@@ -59,7 +61,7 @@ static func empty_map(title: String = "Untitled Game", main_scene: String = "") 
 static func map_path(project_dir: String) -> String: return FreeMake.layout(project_dir).root.path_join("clean_map.json")
 
 static func load_map(project_dir: String) -> Dictionary:
-	var r := BoxIO.read_plain_json(FreeMake.layout(project_dir).root, "clean_map.json")
+	var r := BoxIO.read_plain_json(FreeMake.layout(project_dir).root, "clean_map.json", MAX_MAP_BYTES)
 	if not r.ok or not (r.data is Dictionary): return {"ok": false, "map": empty_map(), "error": str(r.get("error", ""))}
 	var d: Dictionary = r.data
 	if int(d.get("version", 0)) != SCHEMA_VERSION or not (d.get("items") is Dictionary) or not (d.get("levels") is Array):
@@ -67,12 +69,25 @@ static func load_map(project_dir: String) -> Dictionary:
 	if not (d.get("user_renames") is Dictionary): d.user_renames = {}
 	return {"ok": true, "map": d}
 
-static func save_map(project_dir: String, data: Dictionary) -> Dictionary:
+static func save_map(project_dir: String, data: Dictionary, previous: Dictionary = {}) -> Dictionary:
 	var p := map_path(project_dir); var dirs := FreeMake.layout(project_dir)
 	var g := str(dirs.game).simplify_path(); var o := str(dirs.overlays).simplify_path()
 	if p == g or p.begins_with(g + "/") or p == o or p.begins_with(o + "/"):
 		return {"ok": false, "error": "Refused writing clean_map.json inside game/ or overlays/."}
-	return BoxIO.write_host_file_safe(p, (JSON.stringify(data, "  ") + "\n").to_utf8_buffer())
+	var bytes := (JSON.stringify(data) + "\n").to_utf8_buffer()
+	if bytes.size() > MAX_MAP_BYTES:
+		return {"ok": false, "error": "The item list exceeds the 256 MiB limit."}
+	var notice := ""
+	# Reuse the list just read for reconciliation. A rename may be saving independently.
+	if previous.is_empty() and FileAccess.file_exists(p) and not load_map(project_dir).ok:
+		var backup := p + ".old"
+		if BoxIO.is_symlink(p) or BoxIO.is_symlink(p.get_base_dir()) or BoxIO.is_symlink(backup) or FileAccess.file_exists(backup) or DirAccess.rename_absolute(p, backup) != OK:
+			return {"ok": false, "error": "Could not read or back up clean_map.json. The saved list was left untouched."}
+		notice = "Could not read the item list. Kept the original as clean_map.json.old."
+	var result := BoxIO.write_host_file_safe(p, bytes)
+	if not result.ok: notice = (notice + " Item list not saved. " + str(result.error)).strip_edges()
+	result.notice = notice
+	return result
 
 static func _is_engine_name(raw: String) -> bool:
 	if raw.begins_with("@"): return true
@@ -306,7 +321,7 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 	var probe_run := base_run.duplicate(); probe_run.argv = argv
 	var res := await Sandbox.run_command(host, probe_run); var level_snaps := {}
 	if not res.get("cancelled", false):
-		var pr := BoxIO.read_plain_json(out_dir, "clean_probe.json")
+		var pr := BoxIO.read_plain_json(out_dir, "clean_probe.json", MAX_MAP_BYTES)
 		if pr.ok and pr.data is Dictionary and pr.data.get("levels") is Array:
 			for snap in pr.data.levels:
 				if snap is Dictionary and snap.has("id"): level_snaps[str(snap.id)] = snap
@@ -322,7 +337,7 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 		ren_run.argv = rargv
 		var rres := await Sandbox.run_command(host, ren_run)
 		if not rres.get("cancelled", false):
-			var rpr := BoxIO.read_plain_json(out_dir, "clean_probe_mm.json")
+			var rpr := BoxIO.read_plain_json(out_dir, "clean_probe_mm.json", MAX_MAP_BYTES)
 			if rpr.ok and rpr.data is Dictionary and rpr.data.get("levels") is Array:
 				for rsnap in rpr.data.levels:
 					if rsnap is Dictionary and rsnap.has("id") and bool(rsnap.get("ok", false)): level_snaps[str(rsnap.id)] = rsnap
@@ -331,7 +346,7 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 		var idx_run := base_run.duplicate(); idx_run.argv = ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/index_scenes.gd", "--", "--out", "/home/sandbox/scene_index.json"]
 		var idx_res := await Sandbox.run_command(host, idx_run)
 		if not idx_res.get("cancelled", false):
-			var ir := BoxIO.read_plain_json(out_dir, "scene_index.json")
+			var ir := BoxIO.read_plain_json(out_dir, "scene_index.json", MAX_MAP_BYTES)
 			if ir.ok and ir.data is Dictionary and ir.data.get("scenes") is Dictionary: scene_index = ir.data.scenes
 	Sandbox.remove_tree(out_dir)
 	return {"ok": level_snaps.values().any(func(sn): return bool(sn.get("ok", false))), "cancelled": bool(res.get("cancelled", false)), "levels": level_snaps, "scene_index": scene_index, "ms": Time.get_ticks_msec() - t0}
@@ -1596,8 +1611,11 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 		pass2_res = {"ok": true, "called": true, "model": raw.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
 	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.content_fingerprint = cfp; raw.model_status = status
 	var reconciled := reconcile(prev_map, raw, probe.ok); reconciled.build_ms = Time.get_ticks_msec() - t0
-	if not bool(opts.get("no_save", false)): save_map(project_dir, reconciled)
-	return {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2_res}
+	var result := {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2_res}
+	if not bool(opts.get("no_save", false)):
+		var saved := save_map(project_dir, reconciled, prev_map)
+		result.notice = saved.get("notice", saved.get("error", ""))
+	return result
 
 # --- Async Low-Priority Background Controller ---
 
@@ -1646,7 +1664,11 @@ func dispose() -> void:
 
 func rename_item(item_id: String, new_name: String) -> Dictionary:
 	var r := apply_user_rename(current_map, item_id, new_name)
-	if r.ok and not _project_dir.is_empty(): save_map(_project_dir, current_map); map_updated.emit(current_map)
+	if r.ok and not _project_dir.is_empty():
+		var saved := save_map(_project_dir, current_map)
+		map_updated.emit(current_map)
+		if not saved.ok: return saved
+		r.notice = saved.notice
 	return r
 
 func _pump() -> void:
@@ -1694,3 +1716,4 @@ func _run_one_refresh(force: bool) -> void:
 	stats.runs = int(stats.runs) + 1; stats.last_ms = int(current_map.get("build_ms", 0))
 	stats.last_probe_ms = int(current_map.get("probe_ms", 0)); stats.last_pass1_ms = int(current_map.get("pass1_ms", 0)); stats.last_pass2_ms = int(current_map.get("pass2_ms", 0))
 	map_updated.emit(current_map)
+	if not str(res.get("notice", "")).is_empty(): save_notice.emit(res.notice)
