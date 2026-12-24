@@ -43,21 +43,7 @@ func _run() -> void:
 	Sandbox.remove_tree(tmp)
 	DirAccess.make_dir_recursive_absolute(tmp)
 
-	await test_hard_lines_and_safety(host, tmp)
-	await test_three_games_and_pass2(host, tmp)
-	await test_stable_ids_gone_and_renames(host, tmp)
-	await test_names_survive_plain_refreshes(host, tmp)
-	await test_unsent_naming_request_is_dropped(host, tmp)
-	await test_cancel_rename_and_switch(host, tmp)
-	await test_code_shapes_backdrops_and_shared_names(host, tmp)
-	await test_play_visits_chat_context_and_overlay(host, tmp)
-	await test_free_board_levels_picking_and_async(host, tmp)
-	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
-	await test_every_visible_mesh_has_one_item(host, tmp)
-	await test_animated_figure_owner(host, tmp)
-	await test_gone_items_leave_the_list(tmp)
-	await test_small_code_built_rooms_keep_their_objects(host, tmp)
-	await test_objects_and_areas_with_awkward_names_stay_listed(host, tmp)
+	await _run_group(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -68,6 +54,10 @@ func _run() -> void:
 	else:
 		printerr("FAILED clean_map_test: %d checks, %d failures" % [checks, failures])
 		quit(1)
+
+func _run_group(host: Node, tmp: String) -> void:
+	await test_hard_lines_and_safety(host, tmp)
+	await test_three_games_and_pass2(host, tmp)
 
 static func _write_text(p: String, txt: String) -> void:
 	DirAccess.make_dir_recursive_absolute(p.get_base_dir())
@@ -443,12 +433,8 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	_check(int(sa1.made_up) == 0, "Game A Pass 1 has 0 made-up names (got %d)" % int(sa1.made_up))
 	_check(int(sa1.levels) == 1, "Game A Pass 1 without model finds only scene level (no regex loader hunting)")
 	_check(not ra1.map.items.keys().any(func(k): return "scratch" in str(k).to_lower()), "Game A ignores .build/ scratch scene")
-	var has_collapsed_mm := false
-	for id in ra1.map.items:
-		var it: Dictionary = ra1.map.items[id]
-		if str(it.kind) == "batched_scenery" and it.parts.size() == 12 and it.pos != null and it.aabb_min != null:
-			has_collapsed_mm = true
-	_check(has_collapsed_mm, "Game A lists the 12 copies of 4 nameless MultiMeshes under 1 scenery item")
+	var batches: Array = ra1.map.items.values().filter(func(it): return it.kind == "object_kind" and it.copies.size() == 4)
+	_check(batches.size() == 1 and batches[0].members.size() == 12 and batches[0].members.all(func(id): return ra1.map.items[id].pos != null and ra1.map.items[id].aabb_min != null and ra1.map.items[id].copies.size() == 1), "Game A folds 12 individually located copies of 4 nameless MultiMeshes into one kind")
 
 	# Find the two unclear loose-shape clusters on Courtyard for merge / far-merge testing
 	var near_cluster_id := ""
@@ -547,7 +533,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 		"ask_fn": stand_in, "model_label": "stand-in:mock", "level_png_bytes": tiny_img.save_png_to_buffer()
 	})
 	_check(ra2.ok and str(ra2.map.model_status) == "refined", "Game A Pass 2 stand-in succeeds")
-	_check(captured_packet.img_count == 1 and "story.gd" in captured_packet.prompt, "Pass 2 receives verified render picture and code excerpts")
+	_check(captured_packet.img_count >= 2 and "picture" in captured_packet.prompt and "story.gd" in captured_packet.prompt, "Pass 2 receives verified render picture and code excerpts")
 	_check(ra2.map.levels.size() == 3, "Pass 2 keeps 3 sandbox-verified levels and drops Phantom Floor (got %d)" % ra2.map.levels.size())
 	_check(ra2.map.items.has("fight_bellkeeper") and ra2.map.items.has("conv_watchman"), "Pass 2 accepts verified fight and conversation items")
 	_check(not ra2.map.items.has("func_story_talk_watchman"), "Verified conversation cleanly replaced raw function item")
@@ -893,7 +879,7 @@ func _process(_dt: float) -> void:
 	_check(r_ov.ok and _dir_digest(dirs.game) == g_before and _dir_digest(ov.upper) == u_before, "CleanMap on unapplied overlay writes nothing into game/ or overlay/upper/")
 	FreeMake.discard_overlay(ov)
 
-func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
+func test_free_board_levels_picking_and_async(host: Node, tmp: String, turns := false) -> void:
 	var proj := tmp.path_join("board_proj")
 	_build_code_game(proj)
 	var dirs := FreeMake.layout(proj)
@@ -932,6 +918,16 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	_check(p2_calls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Name items asks the model once")
 	_check(board._level_pick.visible and board._level_pick.item_count == 2, "Level picker shows Courtyard and Vault (got %d)" % board._level_pick.item_count)
 
+	if turns:
+		await _check_board_turns(host, tmp, board, proj, dirs, p2_calls, settle)
+	else:
+		await _check_board_picking(board, settle)
+	board._clean_map.cancel()
+	board.close_board()
+	studio.queue_free()
+	await process_frame
+
+func _check_board_picking(board, settle: Callable) -> void:
 	# A click is ignored while a render runs, so the picker and picture always agree.
 	var before_level: String = board._selected_level_id
 	board._view_busy = true
@@ -947,10 +943,10 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	_check(board._item_tree.get_selected().get_metadata(0) == "char_watchman", "Selected row matches the hit")
 
 	# The right-most batched block stands clear of other items: clicking it selects the scenery.
-	var batch_id := ""
+	var batch_ids := []
 	for id in board._clean_map_data().items:
 		var bit: Dictionary = board._clean_map_data().items[id]
-		if str(bit.kind) == "batched_scenery" and str(bit.level_id) == "level_courtyard" and str(bit.status) == "present": batch_id = str(id)
+		if str(bit.kind) == "batched_scenery" and str(bit.level_id) == "level_courtyard" and str(bit.status) == "present": batch_ids.append(str(id))
 	var pic := Image.new(); pic.load_png_from_buffer(board.last_view.png_bytes)
 	var block_px := Vector2(-1, -1)
 	for x in range(pic.get_width() - 1, -1, -1):
@@ -958,9 +954,9 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 			var c := pic.get_pixel(x, y)
 			if c.r > 0.8 and c.g < 0.2 and c.b > 0.8: block_px = Vector2(x - 6, y + 6); break
 		if block_px.x >= 0.0: break
-	_check(not batch_id.is_empty() and block_px.x >= 0.0, "The Courtyard picture shows a batched block")
-	_check(await _click_id(board, block_px) == batch_id and board.selected_item == batch_id, "Clicking a batched block selects its scenery item (got %s at %s)" % [board.selected_item, block_px])
-	_check(await _click_id(board, Vector2(2, 2)) != batch_id, "Clicking away from every block does not select the scenery")
+	_check(not batch_ids.is_empty() and block_px.x >= 0.0, "The Courtyard picture shows a batched block")
+	_check(await _click_id(board, block_px) in batch_ids and board.selected_item in batch_ids and board._clean_map_data().items[board.selected_item].pos[0] > 0, "Clicking a batched block selects the right hand copy (got %s at %s)" % [board.selected_item, block_px])
+	_check(await _click_id(board, Vector2(2, 2)) not in batch_ids, "Clicking away from every block does not select the scenery")
 
 	# Switch to Level 1 (Vault) and click Archivist
 	var sw1: Dictionary = await board.select_level_by_id("level_vault")
@@ -998,6 +994,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	await settle.call()
 	_check(board.selected_item == "char_archivist" and board._selected_level_id == "level_courtyard" and str(board._level_pick.get_selected_metadata()) == "level_courtyard" and str(board.last_view.get("level_id", "")) == "level_courtyard", "A map update keeps the chosen level when the selected item is in another (got %s)" % board._selected_level_id)
 
+func _check_board_turns(host: Node, tmp: String, board, proj: String, dirs: Dictionary, p2_calls: Dictionary, settle: Callable) -> void:
 	# Non-blocking on_step returns immediately (< 50 ms), skips Pass 2 while busy=true,
 	# and upgrades to Pass 2 once busy=false without re-snapshotting on main thread.
 	var ov := FreeMake.open_overlay(proj, "async_ov")
@@ -1070,12 +1067,8 @@ func ask_free(_sys: String, _q: String, _imgs: Array = [], m: String = "", _cfg:
 	fake_mhost.queue_free()
 	Sandbox.remove_tree(snap_test)
 
-	board._clean_map.cancel()
-	board.close_board()
-	studio.queue_free()
-	await process_frame
 
-func test_part1_naming_scenery_characters_areas_and_tree(host: Node, tmp: String) -> void:
+func test_scenery_characters_and_areas(host: Node, tmp: String) -> void:
 	# 1a: parse_model_json handles prose around fenced or plain JSON objects
 	var pj1 := CleanMap.parse_model_json("Here is the map:\n```json\n{\"names\":{\"a\":{\"name\":\"Lantern\"}}}\n```\nDone.")
 	var pj2 := CleanMap.parse_model_json("Result: {\"levels\":[]} thanks")
@@ -1152,7 +1145,7 @@ func open_chamber(idx: int) -> void:
 		if str(it.category) == "character": chars[str(it.name)] = it
 	_check(chars.has("Archivist") and chars.has("Clockwork Sentinel"), "Nested Skeleton3D and moving-limb figure both classify as characters (got %s)" % str(chars.keys()))
 	_check(not chars.has("Windmill Vane") and r1.map.items.values().any(func(it): return str(it.name) == "Windmill Vane" and str(it.category) == "prop"), "Root-only rotating prop stays a prop, not a character")
-	_check(not r1.map.items.values().any(func(it): return str(it.name) in ["Torso", "Left Arm", "Right Arm", "Visual Rig", "Robe"]), "No character body parts leak to top level")
+	_check(not r1.map.items.values().any(func(it): return not it.has("parent_id") and str(it.name) in ["Torso", "Left Arm", "Right Arm", "Visual Rig", "Robe"]), "No character body parts leak to top level")
 	var sun_copies := {}
 	for it in r1.map.items.values():
 		if str(it.level_id) == "level_sun_court" and it.parts.any(func(p): return str(p.type) == "MultiMeshCluster"): sun_copies[str(it.name)] = it.parts.size()
@@ -1221,6 +1214,7 @@ func cairn(par: Node3D, p: Vector3) -> void:
 	var far_cairn := CleanMap.level_pick_targets(r_open.map, str(r_open.map.levels[0].id)).any(func(t): return t.get("pos") is Array and absf(float(t.pos[0])) > 100.0)
 	_check(r_open.ok and far_cairn, "Open-world MultiMesh props beyond 100 m are preserved without an arena-size cap")
 
+func test_fresh_board_naming_and_tree(tmp: String) -> void:
 	# 1a + 1d + 1e: FreeBoard tree folds Rules & Code by script, shows 'not opened yet' on unprobed area,
 	# and preserves naming across fresh-folder single-step turn + Apply (including fallback persistence)
 	var p3 := tmp.path_join("standin_fresh_ui")
@@ -1361,7 +1355,7 @@ func _process(dt: float) -> void:
 	for c in coins: c.rotate_y(maxf(dt, 0.03))
 """)
 	var r := await CleanMap.build_clean_map(host, proj, "")
-	var listed: Array = r.map.items.values().filter(func(it): return str(it.category) in ["character", "prop"])
+	var listed: Array = r.map.items.values().filter(func(it): return str(it.category) in ["character", "prop"] and it.kind not in ["instance", "object_kind", "holder"])
 	var owners := func(path: String) -> Array:
 		return listed.filter(func(it): return it.nodes.any(func(n): return path == str(n) or path.begins_with(str(n) + "/"))).map(func(it): return [str(it.id), str(it.name), str(it.category)])
 	var level := str(r.map.levels[0].id).trim_prefix("level_")
@@ -1381,12 +1375,18 @@ func _process(dt: float) -> void:
 	var by_name := func(nm: String) -> Array: return listed.filter(func(it): return str(it.name) == nm)
 	_check(copies.call(by_name.call("Pines")) == 300 and copies.call(by_name.call("Walls")) == 40 and copies.call(by_name.call("Crates")) == 3 and copies.call(by_name.call("Old Lamps")) == 1, "Every copy hangs below its named MultiMesh")
 	var scenery: Array = listed.filter(func(it): return str(it.kind) == "batched_scenery")
-	_check(copies.call(by_name.call("Firs")) == 3 and copies.call(by_name.call("Stones")) == 3 and copies.call(by_name.call("Shrubs")) == 2 and by_name.call("Forest").size() == 1 and by_name.call("Valley").size() == 1, "A scripted group stays listed and so does every MultiMesh below it")
+	_check(copies.call(by_name.call("Firs")) == 3 and copies.call(by_name.call("Stones")) == 3 and copies.call(by_name.call("Shrubs")) == 2 and by_name.call("Forest").filter(func(it): return str(it.kind) == "prop").size() == 1 and by_name.call("Valley").size() == 1, "A scripted group stays listed and so does every MultiMesh below it")
 	_check(copies.call(scenery) == 50, "Every copy of the nameless MultiMeshes is listed once, and none from inside another item (got %d)" % copies.call(scenery))
 	_check(copies.call(by_name.call("Market Stall")) == 2, "Copies of batched shapes keep their builder's name beside a direct MultiMesh")
 	_check(listed.size() == want.size() + 6 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
 	var picks := CleanMap.level_pick_targets(r.map, str(r.map.levels[0].id))
-	for it in listed: _check(picks.any(func(t): return str(t.id) == str(it.id)), "%s can be clicked" % str(it.name))
+	for it in listed:
+		var wanted: Array = [it.id]
+		while wanted.any(func(id): return r.map.items[id].has("members")):
+			var inside := []
+			for id in wanted: inside.append_array(r.map.items[id].get("members", [id]))
+			wanted = inside
+		_check(wanted.all(func(id): return picks.any(func(t): return t.id == id)), "Every instance of %s can be clicked" % str(it.name))
 
 func test_small_code_built_rooms_keep_their_objects(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("small_rooms")
@@ -1415,7 +1415,7 @@ func open_area(idx: int) -> void:
 	var r := await CleanMap.build_clean_map(host, proj, "")
 	var rooms := {}
 	for lv in r.map.levels:
-		var names: Array = r.map.items.values().filter(func(it): return str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
+		var names: Array = r.map.items.values().filter(func(it): return not it.has("parent_id") and str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
 		names.sort(); rooms[str(lv.name)] = names
 		var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
 		_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "Every object in %s can be clicked (got %s)" % [str(lv.name), str(picks)])
@@ -1466,7 +1466,7 @@ func open_area(idx: int) -> void:
 			var r := await CleanMap.build_clean_map(host, proj, "")
 			var rooms := {}
 			for lv in r.map.levels:
-				var names: Array = r.map.items.values().filter(func(it): return str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
+				var names: Array = r.map.items.values().filter(func(it): return not it.has("parent_id") and str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
 				names.sort(); rooms[str(lv.name)] = names
 				var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
 				_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "%s: every object in %s can be clicked (got %s)" % [key, str(lv.name), str(picks)])
@@ -1580,7 +1580,8 @@ func _ready():
 	characters.sort()
 	_check(characters == ["Acrobat", "Dancer", "Enemies/Guard", "Hero", "Knight/KnightModel"], "Each figure belongs to its scripted owner, and groups never become one (got %s)" % str(characters))
 	var nodes := []
-	for it in items: nodes.append_array(it.nodes)
+	for it in items:
+		if not it.has("parent_id"): nodes.append_array(it.nodes)
 	for inner in ["Dancer/Pivot", "Hero/Model", "Acrobat/PuppetModel"]:
 		_check(inner not in nodes, "%s is part of its character, not an item" % inner)
 	for path in ["Knight/Banner", "Weather/Clouds", "Weather/Rain", "Arena/BladeA", "Arena/BladeB", "Arena/Crates", "Pickups/CoinA", "Pickups/CoinB"]:

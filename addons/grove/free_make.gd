@@ -324,6 +324,12 @@ static func _workspace_snapshot(idx: Dictionary, selected_item: String, selected
 		var nodes: Array = selected_context.get("nodes", []) if selected_context.get("nodes") is Array else []
 		if not nodes.is_empty():
 			extra += " Nodes: %s." % ", ".join(nodes.slice(0, 12))
+		if selected_context.get("pos") is Array:
+			extra += " Position: %s." % JSON.stringify(selected_context.pos)
+		if not selected_context.get("copies", {}).is_empty():
+			extra += " MultiMesh indices: %s." % JSON.stringify(selected_context.copies)
+		if not selected_context.get("members", []).is_empty():
+			extra += " Members: %s." % JSON.stringify(selected_context.members)
 		var sc_files: Array = selected_context.get("files", []) if selected_context.get("files") is Array else []
 		var sc_rels: Dictionary = selected_context.get("relations", {}) if selected_context.get("relations") is Dictionary else {}
 		parts.append("Selected item to focus on: %s (%s).%s Its files: %s. Relations: %s." % [
