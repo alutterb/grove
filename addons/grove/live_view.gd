@@ -5,9 +5,11 @@ extends RefCounted
 ## display alive per FreeBoard. Commands go in over execute_with_pipe stdin;
 ## raw RGB8 frames + var_to_bytes(false) metadata come out via the existing
 ## sandbox home_dir (/home/sandbox), validated strictly through BoxIO.
+## Picks and outlines are answered between frames as GROVE_LIVE_SELECT stdout lines.
 ## Draws 0 GPU frames while idle; stops both bwrap and private display when
 ## hidden, during Play, or on close/predelete.
 
+signal selection_ready(id: String, rect: Array, picked: bool)
 signal frame_ready(info: Dictionary)
 signal load_failed(reason: String, info: Dictionary)
 
@@ -47,6 +49,10 @@ var _last_good_owned_snap := ""
 var _disposed := false
 
 var _seq := 0
+var _selection_seq := 0
+var _picking := false
+var _selection_sent_ms := 0
+var _applied_selection := 0
 var _in_flight_times := {} # seq -> sent_ms (up to MAX_MOVE_IN_FLIGHT while moving)
 var _last_move_rx_ms := 0
 var _flight_active := false
@@ -365,7 +371,8 @@ func load_scene(spec: Dictionary) -> int:
 	var ren := str(spec.get("rendering_method", "")).strip_edges()
 	if not ren.is_empty():
 		raw_argv.append_array(["--rendering-method", ren])
-	raw_argv.append_array(["--windowed", "--resolution", "64x64", "--script", "/opt/grove/helpers/view_scene.gd", "--"])
+	# With vsync, a Compatibility view that draws nothing waits on it and answers commands late.
+	raw_argv.append_array(["--windowed", "--disable-vsync", "--resolution", "64x64", "--script", "/opt/grove/helpers/view_scene.gd", "--"])
 	for a in uargs:
 		raw_argv.append(a)
 
@@ -452,6 +459,10 @@ func load_scene(spec: Dictionary) -> int:
 							rx.frames.pop_front()
 						rx.frames.append(ev)
 						rx.mutex.unlock()
+				elif ln.begins_with("GROVE_LIVE_SELECT "):
+					rx.mutex.lock()
+					rx.selection = ln.trim_prefix("GROVE_LIVE_SELECT ")
+					rx.mutex.unlock()
 				elif ln.begins_with("GROVE_LIVE_ERROR "):
 					rx.mutex.lock()
 					rx.error_line = ln.substr(17).strip_edges()
@@ -566,11 +577,52 @@ func set_camera(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, hig
 		return _send_pose(_move_size.x, _move_size.y, false)
 	return false
 
-func set_highlight(highlight_id: String) -> void:
-	if not _desired_pose.is_empty():
+func set_highlight(highlight_id: String, uv := Vector2.INF, drill := "") -> void:
+	if not is_running() or _loading: return
+	_selection_seq += 1
+	_picking = uv.is_finite()
+	var cmd := {"op": "select", "request": _selection_seq, "highlight_id": highlight_id}
+	if _picking:
+		cmd.uv = [uv.x, uv.y]
+		cmd.frame = last_meta.get("frame", -1)
+		cmd.drill = drill
+	elif not _desired_pose.is_empty():
 		_desired_pose.highlight_id = highlight_id
-	if is_running() and not _loading:
-		_send_cmd({"op": "highlight", "highlight_id": highlight_id})
+	_selection_sent_ms = Time.get_ticks_msec() if _send_cmd(cmd) else 0
+
+func _cancel_selection() -> void:
+	_selection_sent_ms = 0
+	_selection_seq += 1
+	_applied_selection = _selection_seq
+	selection_ready.emit("", [], _picking)
+
+# Tell the loaded world which nodes belong to which item, without reloading it.
+func set_pick_targets(targets: Array) -> bool:
+	if not is_running() or _loading or targets == _current_spec.get("pick_targets", []): return false
+	var path := str(_proc.home_dir).path_join("pick_targets.json")
+	if not BoxIO.write_host_file_safe(path, JSON.stringify(targets).to_utf8_buffer()).ok or not _send_cmd({"op": "targets"}): return false
+	_current_spec.pick_targets = targets.duplicate(true)
+	_last_good_spec.pick_targets = _current_spec.pick_targets
+	return true
+
+func _selection_result(line: String) -> void:
+	var result = JSON.parse_string(line)
+	if not result is Dictionary or not result.get("request") is float: return
+	if result.request != _selection_seq or _selection_seq <= _applied_selection: return
+	if not result.get("id") is String or not result.get("frame") is float: return
+	var id: String = result.id
+	var rect: Array = []
+	var shown = result.get("rect") if result.frame == last_meta.get("frame", -1) else null
+	if shown == null and last_meta.get("camera", {}).get("highlight_id") == id: shown = last_meta.get("highlight_rect")
+	if shown is Array and shown.size() == 4:
+		for n in shown:
+			if not (n is float or n is int) or not is_finite(n) or absf(n) > 1920: return
+			rect.append(int(n))
+	if not _desired_pose.is_empty() and not id.is_empty():
+		_desired_pose.highlight_id = id
+	_applied_selection = _selection_seq
+	_selection_sent_ms = 0
+	selection_ready.emit(id, rect, _picking)
 
 func request_crisp_now() -> int:
 	if not is_running() or _loading or _flight_active:
@@ -593,6 +645,7 @@ func _send_pose(w: int, h: int, want_items: bool) -> bool:
 	var my_seq := _seq
 	var cmd := {
 		"op": "pose",
+		"selection": _applied_selection,
 		"seq": my_seq,
 		"pos": _desired_pose.pos,
 		"yaw": float(_desired_pose.yaw),
@@ -785,6 +838,8 @@ func poll(_dt: float) -> void:
 	if not rx.frames.is_empty():
 		events = rx.frames.duplicate()
 		rx.frames.clear()
+	var selection := str(rx.get("selection", ""))
+	rx.selection = ""
 	err_line = str(rx.error_line)
 	rx.error_line = ""
 	rx.mutex.unlock()
@@ -808,6 +863,8 @@ func poll(_dt: float) -> void:
 			_handle_frame_event(latest_move)
 			if _proc.is_empty(): return
 
+	if not selection.is_empty(): _selection_result(selection)
+
 	var now_ms := Time.get_ticks_msec()
 	if _loading and now_ms - _load_started_ms >= _load_timeout_ms:
 		_fail_and_stop("Editor view timed out.", {"timed_out": true})
@@ -816,10 +873,12 @@ func poll(_dt: float) -> void:
 	if not _loading and oldest_ms > 0 and now_ms - oldest_ms >= FRAME_RESPONSE_TIMEOUT_MS:
 		_fail_and_stop("Editor view stopped responding.", {"timed_out": true})
 		return
+	if _selection_sent_ms > 0 and now_ms - _selection_sent_ms >= FRAME_RESPONSE_TIMEOUT_MS:
+		_cancel_selection()
 
 	var pid := int(_proc.get("pid", -1))
 	if pid <= 0 or not OS.is_process_running(pid):
-		var was_busy := _loading or not _in_flight_times.is_empty() or _flight_active
+		var was_busy := _loading or not _in_flight_times.is_empty() or _flight_active or _selection_sent_ms > 0
 		var out_txt := _combined_output()
 		_stop_proc()
 		_loading = false
@@ -873,6 +932,7 @@ static func _teardown(proc: Dictionary, disp: Dictionary = {}, snaps: Array = []
 func _stop_proc() -> void:
 	var p := _proc
 	_proc = {}
+	_selection_sent_ms = 0
 	_teardown(p)
 
 func stop(keep_display: bool = false) -> void:

@@ -268,9 +268,10 @@ func _mouse(fb, pressed: bool, pos: Vector2) -> void:
 	fb._on_view_click(ev)
 
 func _item_view_pos(fb, id: String) -> Vector2:
-	for it in fb.last_view.get("items", []):
-		if str(it.get("id", "")) != id or not it.has("screen_rect"): continue
-		var r: Array = it.screen_rect
+	fb._live_view.set_highlight(id)
+	var result: Array = await fb._live_view.selection_ready
+	var r: Array = result[1]
+	if not r.is_empty():
 		var tex: Vector2 = fb._view_rect.texture.get_size()
 		var fit: Vector2 = fb._view_rect.size / tex
 		var sc := maxf(fit.x, fit.y) if fb._view_rect.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED else minf(fit.x, fit.y)
@@ -416,7 +417,7 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	_check(absf(float(cam.dist) - pos.distance_to(look)) < 0.1, "Refresh reports the real camera distance (got %s, real %s)" % [cam.dist, pos.distance_to(look)])
 
 	# Click selects, drag does not, and a state change never undoes a drag in progress.
-	var at := _item_view_pos(fb, "tower")
+	var at := await _item_view_pos(fb, "tower")
 	_mouse(fb, true, at)
 	var mv := InputEventMouseMotion.new()
 	mv.position = at + Vector2(60, 0)
@@ -428,9 +429,10 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	_mouse(fb, false, mv.position)
 	_check(fb.selected_item.is_empty(), "Dragging does not select an item (got %s)" % fb.selected_item)
 	await _wait_watch_idle(fb)
-	at = _item_view_pos(fb, "tower")
+	at = await _item_view_pos(fb, "tower")
 	_mouse(fb, true, at)
 	_mouse(fb, false, at)
+	await fb._live_view.selection_ready
 	_check(fb.selected_item == "tower", "Clicking an item selects it (got %s)" % fb.selected_item)
 
 	# A concept picture is not a map of the world.

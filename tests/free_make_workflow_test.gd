@@ -707,20 +707,21 @@ func _wait_idle(fb) -> void:
 	while is_instance_valid(fb) and (fb.busy or fb._view_busy) and Time.get_ticks_msec() < dl:
 		await process_frame
 
-func _click_item(fb, node_name: String) -> void:
-	for it in fb.last_view.get("items", []):
-		if str(it.name) != node_name: continue
-		var r: Array = it.screen_rect
-		var tex: Vector2 = fb._view_rect.texture.get_size()
-		var scale := minf(fb._view_rect.size.x / tex.x, fb._view_rect.size.y / tex.y)
-		var ev := InputEventMouseButton.new()
-		ev.button_index = MOUSE_BUTTON_LEFT
-		ev.pressed = true
-		ev.position = Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) * scale + (fb._view_rect.size - tex * scale) * 0.5
-		fb._on_view_click(ev)
-		var up: InputEventMouseButton = ev.duplicate()
-		up.pressed = false
-		fb._on_view_click(up)
+func _click_item(fb, item_id: String) -> void:
+	fb._live_view.set_highlight(item_id if fb._has_clean_map() else Index.view_target(fb.index_data, item_id))
+	var result: Array = await fb._live_view.selection_ready
+	var r: Array = result[1]
+	if r.is_empty(): return
+	var tex: Vector2 = fb._view_rect.texture.get_size()
+	var scale := minf(fb._view_rect.size.x / tex.x, fb._view_rect.size.y / tex.y)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) * scale + (fb._view_rect.size - tex * scale) * 0.5
+	fb._on_view_click(ev)
+	ev.pressed = false
+	fb._on_view_click(ev)
+	await fb._live_view.selection_ready
 
 # Clicking a plain named node selects its indexed item, and unapplied work
 # survives Close (even mid-build) until Discard is confirmed.
@@ -740,20 +741,17 @@ func test_board_selection_and_kept_changes(tmp: String) -> void:
 	await _wait_idle(fb)
 	_check(fb.last_view.get("ok", false), "board: 3D view rendered: " + str(fb.last_view.get("error", "")))
 	for pair in [["RedLamp", "redlamp"], ["Redlamp", "redlamp_2"]]:
-		_click_item(fb, pair[0])
+		await _click_item(fb, pair[1])
 		_check(fb.selected_item == pair[1] and fb.index_data.items.has(pair[1]), "board: clicking %s selects indexed item %s (got %s)" % [pair[0], pair[1], fb.selected_item])
 		var row: TreeItem = fb._item_tree.get_selected()
 		_check(row != null and str(row.get_metadata(0)) == pair[1], "board: tree row highlighted for %s" % pair[1])
 		_check(("(%s)" % pair[1]) in fb._details_lbl.get_parsed_text(), "board: Details shows %s" % pair[1])
 		_check(("Selected item to focus on: %s " % pair[1]) in FreeMake._workspace_snapshot(fb.index_data, fb.selected_item), "board: model is told %s is selected" % pair[1])
-	var wide: Dictionary = fb.last_view
+	var wide: Array = fb._watch_overlay.highlight_rect
 	fb._refresh_view()
 	await _wait_idle(fb)
-	var width_of := func(v: Dictionary) -> float:
-		for it in v.get("items", []):
-			if str(it.name) == "Redlamp" and it.has("screen_rect"): return float(it.screen_rect[2])
-		return 0.0
-	_check(width_of.call(fb.last_view) > width_of.call(wide), "board: refreshing with a selected item frames that item")
+	var close: Array = fb.last_view.meta.highlight_rect
+	_check(wide.size() == 4 and close.size() == 4 and close[2] > wide[2], "board: refreshing with a selected item frames that item")
 
 	# Close mid-build: stops first, then frees; the overlay and its files stay.
 	var st := {"n": 0}
@@ -825,7 +823,7 @@ func test_board_keeps_code_spawned_items(tmp: String) -> void:
 	_check(fb.index_data.items.has("pip"), "spawn: listed after Undo")
 	await fb._on_redo()
 	_check(fb.index_data.items.has("pip"), "spawn: listed after Redo")
-	_click_item(fb, "Pip")
+	await _click_item(fb, "pip")
 	_check(fb.selected_item == "pip" and "Item: Pip (pip)" in fb._details_lbl.get_parsed_text(), "spawn: clicking the character selects it (got '%s')" % fb.selected_item)
 
 	var dirs := FreeMake.layout(proj)

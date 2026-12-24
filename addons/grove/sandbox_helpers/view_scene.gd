@@ -6,6 +6,7 @@ extends SceneTree
 ## With --live it stays running instead: game rules are frozen, stdin commands move
 ## the camera, and frames go to the slot files that live_view.gd reads.
 
+const LivePick = preload("live_pick.gd")
 const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
 
 var _scene_path := ""
@@ -64,6 +65,9 @@ var _live_vp: SubViewport
 var _live_has_3d := true
 var _live_items := []
 var _live_slot := 0
+var _picker: RefCounted
+var _views := {}
+var _selection_request := 0
 var _live_scene_radius := 12.0
 var _live_mutex: Mutex
 var _live_stdin_thread: Thread
@@ -160,6 +164,10 @@ func _init() -> void:
 		_live_stdin_thread.start(_live_read_stdin)
 	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
 		_seq_format = "png"
+	_read_pick_targets()
+	node_added.connect(_on_node_added)
+
+func _read_pick_targets() -> void:
 	if not _pick_targets_path.is_empty() and FileAccess.file_exists(_pick_targets_path):
 		var pf := FileAccess.open(_pick_targets_path, FileAccess.READ)
 		if pf:
@@ -167,7 +175,6 @@ func _init() -> void:
 			pf.close()
 			if parsed is Array:
 				_pick_targets = parsed
-	node_added.connect(_on_node_added)
 
 func _parse_vec3(raw: String) -> Dictionary:
 	var parts := raw.split(",")
@@ -1205,6 +1212,32 @@ func _apply_live_pose(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: floa
 	_final_pitch_deg = cl_pitch
 	_flight_dist = use_dist
 
+# Remember the displayed projection while up to two more poses are in flight.
+func _remember_view() -> void:
+	var size := Vector2(_view_vp().size)
+	var origin := _orbit_cam.global_position
+	var corner := _orbit_cam.project_position(Vector2.ZERO, 1.0)
+	_views[_step] = {
+		"eye": _orbit_cam.global_transform, "origin": origin, "ray": corner - origin,
+		"dx": _orbit_cam.project_position(Vector2(size.x, 0), 1.0) - corner,
+		"dy": _orbit_cam.project_position(Vector2(0, size.y), 1.0) - corner
+	}
+	if _views.size() > 3: _views.erase(_views.keys()[0])
+
+func _select(cmd: Dictionary) -> void:
+	var id := str(cmd.get("highlight_id", ""))
+	if cmd.has("uv"):
+		var frame := int(cmd.frame)
+		if _views.has(frame):
+			var view: Dictionary = _views[frame]
+			var dir: Vector3 = view.ray + view.dx * float(cmd.uv[0]) + view.dy * float(cmd.uv[1])
+			id = _picker.pick(view.eye, view.origin + dir * _orbit_cam.near, view.origin + dir * _orbit_cam.far, str(cmd.drill))
+	_selection_request = int(cmd.request)
+	if not cmd.has("uv") or not id.is_empty():
+		_highlight_id = id
+	var result := {"request": cmd.request, "id": id, "frame": _views.keys().back(), "rect": _picker.rect(_orbit_cam, id)}
+	print("GROVE_LIVE_SELECT " + JSON.stringify(result))
+
 func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: int = 0, flight_total: int = 0) -> void:
 	var sc := _active_scene()
 	var t0 := Time.get_ticks_usec()
@@ -1251,12 +1284,15 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 	var alow := adapter.to_lower()
 	var sw_ren := adapter.is_empty() or ("llvmpipe" in alow) or ("softpipe" in alow) or ("swiftshader" in alow)
 	var sc_path := _model_file if _standalone_root != null else (str(sc.scene_file_path) if sc else _scene_path)
-	var hrect := _project_highlight(_orbit_cam, _live_items) if _orbit_cam != null else []
-	var out_items := []
-	if want_items and _orbit_cam != null:
+	if _picker == null:
+		_picker = LivePick.new(sc, _pick_targets, _live_items)
+	_remember_view()
+	var hrect: Array = _picker.rect(_orbit_cam, _highlight_id)
+	# Watch flights can follow a script, scene or group without a selectable row.
+	if flight_total >= 2 and (hrect.is_empty() or not _target_items.is_empty()):
+		hrect = _project_highlight(_orbit_cam, _live_items)
+	if flight_total >= 2 and want_items:
 		_project_boxes(_orbit_cam, _live_items)
-		out_items = _live_items.duplicate()
-		out_items.append_array(_collect_batched_targets(sc, _orbit_cam))
 	var meta := {
 		"ok": _level_error.is_empty(),
 		"level_error": _level_error,
@@ -1281,7 +1317,7 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 			"highlight_id": _highlight_id
 		},
 		"perf": {"fps": fps, "frame_ms": frame_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
-		"items": out_items,
+		"items": _live_items if want_items else [],
 		"runtime_items": _runtime_items if want_items else []
 	}
 	var gb_tmp := "/home/sandbox/.tmp_slot_%d.gbytes" % slot
@@ -1520,8 +1556,13 @@ func _live_process() -> bool:
 			_live_active_seq = pseq
 			_emit_live_frame(pseq, clampi(int(cmd.get("w", _live_w)), 64, 1920), clampi(int(cmd.get("h", _live_h)), 64, 1080), true, 0, 0)
 			return false
-		if op == "highlight":
-			_highlight_id = str(cmd.get("highlight_id", ""))
+		if op == "select":
+			_select(cmd)
+			return false
+		if op == "targets":
+			_pick_targets_path = "/home/sandbox/pick_targets.json"
+			_read_pick_targets()
+			_picker = LivePick.new(sc, _pick_targets, _live_items)
 			return false
 
 	if not pose_cmd.is_empty():
@@ -1534,7 +1575,8 @@ func _live_process() -> bool:
 		var yaw := float(pose_cmd.get("yaw", _final_yaw_deg))
 		var pitch := float(pose_cmd.get("pitch", _final_pitch_deg))
 		var dist := float(pose_cmd.get("dist", _flight_dist))
-		if pose_cmd.has("highlight_id"):
+		# Camera input already in flight can still carry the previous selection.
+		if int(pose_cmd.get("selection", 0)) >= _selection_request:
 			_highlight_id = str(pose_cmd.get("highlight_id", ""))
 		_apply_live_pose(pos, yaw, pitch, dist)
 		var pw := clampi(int(pose_cmd.get("w", _live_flight_w)), 64, 1920)

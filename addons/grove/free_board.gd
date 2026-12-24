@@ -66,9 +66,9 @@ class WatchOverlay extends Control:
 				var ry := off.y + float(highlight_rect[1]) * sc
 				var rw := float(highlight_rect[2]) * sc
 				var rh := float(highlight_rect[3]) * sc
-				if rw >= 6.0 and rh >= 6.0:
+				if rw > 0.0 and rh > 0.0:
 					mapped = Rect2(rx, ry, rw, rh).intersection(Rect2(Vector2.ZERO, rect_sz))
-					has_box = mapped.size.x >= 6.0 and mapped.size.y >= 6.0
+					has_box = mapped.has_area()
 		if has_box:
 			var fill_c := Color(accent_color.r, accent_color.g, accent_color.b, 0.08)
 			draw_rect(mapped, fill_c, true)
@@ -169,8 +169,9 @@ var _live_refresh_err := ""
 var _live_refresh_level_err := ""
 var _live_reload_needed := false
 var _live_fail_reason := ""
-var _pending_pick_seq := -1
-var _pending_pick_pos := Vector2.ZERO
+var _last_pick_pos := Vector2.INF
+var _last_pick_camera := {}
+var _view_ids := {} # item -> the ID the loaded world gave it when it was clicked
 var _live_world_rev := 0
 var _was_visible := true
 
@@ -419,6 +420,7 @@ func open(editor, dir_path: String = "") -> void:
 
 	_live_view = LiveView.new()
 	_live_view.attach(self)
+	_live_view.selection_ready.connect(_on_selection_ready)
 	_live_view.frame_ready.connect(_on_live_view_frame)
 	_live_view.load_failed.connect(_on_live_view_failed)
 
@@ -487,7 +489,7 @@ func _on_board_visibility_changed() -> void:
 func _pause_live_view() -> void:
 	_clear_move_input()
 	_end_orbit_wait()
-	_pending_pick_seq = -1
+	_last_pick_camera = {}
 	if _watch != null:
 		_watch.set_panel_visible(false)
 	if _live_view != null:
@@ -574,8 +576,9 @@ func _has_move_keys() -> bool:
 	return false
 
 func _current_highlight_id() -> String:
+	if _view_ids.has(selected_item): return _view_ids[selected_item]
 	if not selected_item.is_empty():
-		return Index.view_target(index_data, selected_item)
+		return selected_item if _has_clean_map() else Index.view_target(index_data, selected_item)
 	return ""
 
 func _push_live_camera() -> void:
@@ -828,7 +831,8 @@ func _sync_empty_start() -> void:
 
 func _forget_live_world(keep_display: bool) -> void:
 	_end_orbit_wait()
-	_pending_pick_seq = -1
+	_last_pick_camera = {}
+	_view_ids = {}
 	_live_reload_needed = false
 	_live_fail_reason = ""
 	if _live_view != null:
@@ -1054,6 +1058,7 @@ func _on_clean_map_updated(_map_data: Dictionary) -> void:
 	_populate_tree()
 	_render_details()
 	_update_controls()
+	if _sync_pick_targets() and (_watch == null or not _watch.enabled or not _watch.following): _live_view.set_highlight(_current_highlight_id())
 	if str(_map_data.get("model_status", "")).begins_with("fallback_"):
 		_set_status("The model could not name the items. Click Name items to try again.", host.AMBER)
 
@@ -1319,17 +1324,29 @@ func _on_tree_selected() -> void:
 	_sync_selected_highlight()
 
 func _sync_selected_highlight() -> void:
+	_last_pick_camera = {}
 	if _live_view != null:
 		_live_view.set_highlight(_current_highlight_id())
-	if _watch_overlay == null: return
-	if selected_item.is_empty() or last_view.is_empty() or not last_view.get("ok", false) or not _live_view.last_crisp:
+	if _watch_overlay != null:
 		_watch_overlay.update_overlay([], "", "")
-		return
-	for vit in last_view.get("items", []):
-		if vit is Dictionary and str(vit.get("id", "")) == selected_item and vit.get("screen_rect") is Array:
-			_watch_overlay.update_overlay(vit.screen_rect, str(vit.get("name", selected_item)), "")
-			return
-	_watch_overlay.update_overlay([], "", "")
+
+func _selection_name() -> String:
+	var label := selected_item
+	if _has_clean_map() and _clean_map_data().items.has(selected_item):
+		label = str(_clean_map_data().items[selected_item].name)
+	elif index_data.get("items", {}).has(selected_item):
+		label = str(index_data.items[selected_item].name)
+	return label
+
+func _show_selection(rect: Array) -> void:
+	if _watch_overlay != null:
+		_watch_overlay.update_overlay(rect, _selection_name() if not rect.is_empty() else "", "")
+
+# A frame can still outline an earlier selection.
+func _show_frame_selection(meta: Dictionary) -> bool:
+	var matches := str(meta.get("camera", {}).get("highlight_id", "")) == _current_highlight_id()
+	_show_selection(meta.get("highlight_rect", []) if matches and not selected_item.is_empty() else [])
+	return matches
 
 func _on_rename_item() -> void:
 	if selected_item.is_empty() or not _has_clean_map(): return
@@ -1647,6 +1664,7 @@ func _on_live_view_frame(info: Dictionary) -> void:
 	_sync_cam_from_meta(meta, was_loading or flight_ended or not _cam_ready)
 	if was_loading or fseq >= _orbit_wait_seq:
 		_end_orbit_wait()
+	var retargeted := was_loading and _sync_pick_targets()
 
 	# While Watch follows the build, FreeWatch updates UI via state_changed.
 	if _watch != null and _watch.following and not _watch._active_job.is_empty():
@@ -1681,18 +1699,9 @@ func _on_live_view_frame(info: Dictionary) -> void:
 	if _watch != null and was_loading and _live_refresh_waiting:
 		_watch.show_refreshed_view(last_view, tex)
 
-	var hrect: Array = info.get("highlight_rect", []) if info.get("highlight_rect") is Array else []
 	if _watch_overlay != null:
-		if not selected_item.is_empty():
-			var sel_lbl := str(_clean_map_data().items[selected_item].name) if (_has_clean_map() and _clean_map_data().items.has(selected_item)) else selected_item
-			if hrect.size() >= 4:
-				_watch_overlay.update_overlay(hrect, sel_lbl, "")
-			elif bool(info.get("has_items", false)):
-				_sync_selected_highlight()
-			else:
-				_watch_overlay.update_overlay([], "", "")
-		else:
-			_watch_overlay.update_overlay([], "", "")
+		var matches := _show_frame_selection(meta)
+		if retargeted or (was_loading and not matches): _live_view.set_highlight(_current_highlight_id())
 		if not _live_fail_reason.is_empty():
 			_watch_overlay.update_overlay(_watch_overlay.highlight_rect, _watch_overlay.badge_label, "Could not load view: " + _live_fail_reason)
 	_sync_controls_hint()
@@ -1715,11 +1724,6 @@ func _on_live_view_frame(info: Dictionary) -> void:
 		else:
 			_set_status("View updated%s." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 
-	if _pending_pick_seq >= 0 and (was_loading or fseq >= _pending_pick_seq):
-		var is_picked_frame := not was_loading and fseq == _pending_pick_seq
-		_pending_pick_seq = -1
-		if is_picked_frame:
-			_pick_view_item(_pending_pick_pos)
 	if _live_refresh_waiting and was_loading:
 		_live_refresh_ok = true
 		_live_refresh_err = ""
@@ -1730,7 +1734,7 @@ func _on_live_view_failed(reason: String, info: Dictionary) -> void:
 	if not is_instance_valid(self) or _closing:
 		return
 	_end_orbit_wait()
-	_pending_pick_seq = -1
+	_last_pick_camera = {}
 	var lv_err := str(info.get("level_error", "")).strip_edges()
 	if _live_refresh_waiting:
 		_live_refresh_ok = false
@@ -1801,6 +1805,34 @@ func _render_moved_camera() -> void:
 	if busy or _view_busy: return
 	_refresh_view()
 
+func _level_targets(level_id: String) -> Array:
+	var targets := CleanMap.level_pick_targets(_clean_map_data(), level_id)
+	for target in targets:
+		var item: Dictionary = _clean_map_data().items[target.id]
+		if not target.has("nodes"):
+			target.nodes = item.get("nodes", [])
+		var parts: Array = item.get("parts", [])
+		var nodes := parts.filter(func(part): return str(part.get("type", "")) != "MultiMeshCluster")
+		target.clustered = nodes.size() < parts.size()
+		target.places = nodes.map(func(part): return part.get("pos")).filter(func(pos): return pos is Array)
+	return targets
+
+# Watch loads worlds without a level, and the item map can arrive after any world.
+func _sync_pick_targets() -> bool:
+	if _live_view == null: return false
+	var world := _live_view.last_good_spec()
+	if not _has_clean_map() or world.is_empty() or not str(world.get("model_file", "")).is_empty(): return false
+	var level_id := str(world.get("level_id", ""))
+	var scene := str(world.get("scene", ""))
+	if scene.is_empty(): scene = str(index_data.get("main_scene", ""))
+	var targets := []
+	for lv in _clean_map_data().levels:
+		if (str(lv.id) == level_id) if not level_id.is_empty() else (str(lv.get("scene", "")) == scene):
+			targets.append_array(_level_targets(str(lv.id)))
+	if targets.is_empty() or not _live_view.set_pick_targets(targets): return false
+	_view_ids = {}
+	return true
+
 func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> void:
 	if busy or _view_busy or _live_view == null: return
 	if not reset_cancel and cancel_requested: return
@@ -1816,6 +1848,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		return
 	var lv := _selected_level()
 	_view_busy = true
+	_view_ids = {}
 	_live_reload_needed = false
 	_live_fail_reason = ""
 	if reset_cancel:
@@ -1825,7 +1858,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	_set_status("Loading live 3D view%s inside bwrap..." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 	var lv_call := CleanMap.level_call_arg(lv) if not lv.is_empty() else ""
 	var lv_scene := str(lv.get("scene", "")) if not lv.is_empty() else ""
-	var pick_targets := CleanMap.level_pick_targets(_clean_map_data(), str(lv.get("id", ""))) if not lv.is_empty() else []
+	var pick_targets := _level_targets(str(lv.get("id", ""))) if not lv.is_empty() else []
 	_live_world_rev += 1
 	var spec := {
 		"level_id": str(lv.get("id", "")),
@@ -1896,7 +1929,8 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	if _live_refresh_ok:
 		last_view.png_bytes = _live_view.ensure_crisp_png()
 		_show_plain_view()
-		_sync_selected_highlight()
+		_last_pick_camera = {}
+		_show_frame_selection(last_view.meta)
 		_sync_controls_hint()
 	else:
 		# Keep the last good picture on screen with the failure reason, and restore last good world if any.
@@ -1914,10 +1948,6 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 func _pick_view_item(click_pos: Vector2) -> void:
 	if last_view.is_empty() or not last_view.get("ok", false) or _view_rect.texture == null or _view_is_picture:
 		return
-	if not _live_view.last_crisp:
-		_pending_pick_seq = _live_view.request_crisp_now()
-		_pending_pick_pos = click_pos
-		return
 	var tex_sz := _view_rect.texture.get_size()
 	var rect_sz := _view_rect.size
 	if tex_sz.x <= 0 or tex_sz.y <= 0 or rect_sz.x <= 0 or rect_sz.y <= 0: return
@@ -1933,40 +1963,65 @@ func _clean_item_for_pick(picked: Dictionary) -> String:
 	var cm_items: Dictionary = _clean_map_data().items
 	var lid := str(last_view.get("level_id", "")); var raw_id := str(picked.get("id", ""))
 	if not _clean_map_data().levels.any(func(lv): return str(lv.id) == lid): lid = ""
+	if "@" in str(picked.get("path", raw_id)) and not picked.get("explicit_id", false): return ""
 	var fits := func(cid) -> bool:
 		return cm_items.has(cid) and str(cm_items[cid].get("status", "")) == "present" and (lid.is_empty() or CleanMap.shown_in(cm_items[cid], lid))
 	for cid in [raw_id, Index.resolve_view_item(index_data, picked)]:
 		if fits.call(cid): return cid
-	for cid in cm_items:
+	var owners := cm_items.keys().filter(func(cid):
 		var nodes: Array = cm_items[cid].get("nodes", [])
-		if fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes): return cid
+		return fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes))
+	if owners.size() > 1 and owners.slice(1).any(func(cid): return cm_items[cid].get("level_id") == cm_items[owners[0]].get("level_id")): return ""
+	if not owners.is_empty(): return owners[0]
 	var pslug := Index.slugify(str(picked.get("name", raw_id)))
 	for cid in cm_items:
 		if fits.call(cid) and Index.slugify(str(cm_items[cid].get("name", ""))) == pslug: return cid
 	return ""
 
-func pick_view_pixel(local_px: Vector2) -> Dictionary:
-	if last_view.is_empty() or not last_view.get("ok", false):
-		return {}
-	var all_items: Array = last_view.get("items", [])
-	var picked := Index.pick_item(all_items.filter(func(it): return it is Dictionary and bool(it.get("clean_map_target", false)) and not bool(it.get("backdrop", false))), local_px)
-	if picked.is_empty():
-		picked = Index.pick_item(all_items, local_px)
-	if picked.is_empty():
-		return {}
-	var pid := _clean_item_for_pick(picked) if _has_clean_map() else Index.resolve_view_item(index_data, picked)
-	if pid.is_empty():
-		_set_status("%s is not a tracked item yet." % str(picked.get("name", "")), host.AMBER)
-		return {}
-	selected_item = pid
-	_populate_tree()
-	_render_details()
-	_update_controls()
-	var disp_name := str(_clean_map_data().items[pid].name) if (_has_clean_map() and _clean_map_data().items.has(pid)) else str(picked.get("name", pid))
-	if _watch_overlay != null and picked.get("screen_rect") is Array:
-		_watch_overlay.update_overlay(picked.screen_rect, disp_name, "")
-	_set_status("Selected %s (%s)." % [disp_name, selected_item], host.MINT)
-	return {"id": selected_item, "name": disp_name, "picked": picked}
+func pick_view_pixel(local_px: Vector2) -> void:
+	if _live_view == null or _view_rect.texture == null: return
+	var camera: Dictionary = last_view.get("meta", {}).get("camera", {})
+	var uv := local_px / _view_rect.texture.get_size()
+	# Sharpening changes frame number and resolution without changing the view.
+	var repeat: bool = camera.get("pos") == _last_pick_camera.get("pos") and camera.get("look") == _last_pick_camera.get("look")
+	repeat = repeat and ((uv - _last_pick_pos) * _view_rect.size).length() <= 3.0
+	_last_pick_pos = uv
+	_last_pick_camera = camera
+	_live_view.set_highlight("", uv, _current_highlight_id() if repeat else "")
+
+func _on_selection_ready(id: String, rect: Array, picked: bool) -> void:
+	if picked:
+		if id.is_empty():
+			_last_pick_camera = {}
+			return
+		var hit := {"id": id, "path": id}
+		for item in last_view.get("items", []):
+			if item.get("path") == id or item.get("id") == id:
+				hit = item
+				break
+		var pid := _clean_item_for_pick(hit) if _has_clean_map() else Index.resolve_view_item(index_data, hit)
+		if pid.is_empty():
+			_set_status("%s is not a tracked item yet." % id, host.AMBER)
+			return
+		_view_ids[pid] = id
+		if selected_item != pid:
+			selected_item = pid
+			var row := _item_tree.get_root()
+			while row != null:
+				if row.get_metadata(0) is String and row.get_metadata(0) == pid:
+					_item_tree.set_block_signals(true)
+					row.uncollapse_tree()
+					row.select(0)
+					_item_tree.set_block_signals(false)
+					_item_tree.scroll_to_item(row)
+					break
+				row = row.get_next_in_tree()
+			_render_details()
+			_update_controls()
+		_show_selection(rect)
+		_set_status("Selected %s (%s)." % [_selection_name(), selected_item], host.MINT)
+	elif id == _current_highlight_id():
+		_show_selection(rect)
 
 func _on_view_click(event: InputEvent) -> void:
 	if event is InputEventKey:
