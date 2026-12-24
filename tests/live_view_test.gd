@@ -548,6 +548,7 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 	BoxIO.write_regular_text(fb.overlay.upper, "main.gd", "extends Node3D\n@@@SYNTAX_BROKEN\n")
 	var failures_before := int(fb._live_view.stats.failures)
 	await fb._refresh_view(true, true)
+	_check(fb._retry_btn.visible and not fb._live_fail_reason.is_empty(), "A failed world load explains why and offers a retry")
 	for how in ["the failed load", "hiding", "Play"]:
 		if how == "hiding":
 			fb.hide()
@@ -561,6 +562,11 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 		_check(fb._live_view.is_running() and has_obelisk.call() and int(fb._live_view.stats.failures) == failures_before + 1, "The last good unapplied world is live again after %s" % how)
 		_check("Keeping last view" in fb._view_hint.text, "The reason stays visible after %s (hint=%s)" % [how, fb._view_hint.text])
 	_check(not fb._live_view.ensure_crisp_png().is_empty(), "The kept view can still be sent as a picture")
+
+	BoxIO.write_regular_text(fb.overlay.upper, "main.gd", "extends Node3D\n")
+	fb._retry_btn.pressed.emit()
+	await _wait_board_idle(fb)
+	_check(has_obelisk.call() and not fb._retry_btn.visible and fb._live_fail_reason.is_empty(), "Try again loads the repaired world")
 
 	# Another game folder never shows this game again.
 	fb._switch_project_dir(tmp.path_join("empty_project"))

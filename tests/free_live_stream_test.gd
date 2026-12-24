@@ -95,6 +95,12 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	FreeMake.init_project(other)
 	games.prompt.text = "A new game"
 	fb._open_folder(first)
+	fb.busy = true
+	fb._request_games()
+	var confirm = fb.find_children("*", "ConfirmationDialog", false, false).back()
+	_check(confirm.visible and fb.busy and not games.visible, "Games asks before interrupting a build")
+	confirm.hide()
+	fb.busy = false
 	fb._prompt_edit.text = "Keep my edits"
 	fb.pending_attachments = ["ref.png"]
 	var ov := FreeMake.open_overlay(first)

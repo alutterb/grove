@@ -253,6 +253,7 @@ func open(editor, dir_path: String = "") -> void:
 	_redo_btn = host._button(top, "Redo", _on_redo)
 	_play_btn = host._button(top, "▶ Play", _toggle_play, true, "Play inside Linux bubblewrap sandbox with piped audio")
 	_export_btn = host._button(top, "Export...", _open_export_confirm)
+	host.add_panels_button(top)
 	host._button(top, "Close", _request_close)
 
 	var body = host._add(page, HSplitContainer.new(), true, true)
@@ -274,7 +275,8 @@ func open(editor, dir_path: String = "") -> void:
 	var center = host._add(body, VSplitContainer.new(), true, true)
 	_view_card = host._card(center, host.PANEL, 6, true, true)
 	var view_box = host._box(_view_card, true, true, true, 4)
-	var vbar = host._box(view_box, false, true, false, 5)
+	var vbar = host._add(view_box, HFlowContainer.new(), true, false)
+	vbar.add_theme_constant_override("h_separation", 5)
 	host._label(vbar, "SAFE 3D VIEW", host.MINT, 12, true)
 	_level_pick = host._add(vbar, OptionButton.new(), false, false)
 	_level_pick.custom_minimum_size.x = 148
@@ -291,7 +293,7 @@ func open(editor, dir_path: String = "") -> void:
 	host._button(vbar, "Refresh", _on_refresh)
 	_send_view_btn = host._button(vbar, "Send view", _toggle_send_view, false, "Include the exact 3D view you are looking at in your next chat message")
 	_view_stage = host._add(view_box, Control.new(), true, true)
-	_view_stage.custom_minimum_size = Vector2(320, 210)
+	_view_stage.custom_minimum_size = Vector2(320, 180)
 	_view_rect = TextureRect.new()
 	_view_stage.add_child(_view_rect)
 	_view_rect.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -801,6 +803,7 @@ func _request_games() -> void:
 
 func _show_games() -> void:
 	if busy or _view_busy or _play_waiting:
+		_end_orbit_wait()
 		_on_stop()
 		while busy or _view_busy or _play_waiting:
 			await get_tree().process_frame
@@ -861,7 +864,6 @@ func _switch_project_dir(p: String) -> void:
 		return
 	_games.hide()
 	_workspace.show()
-	_watch.set_panel_visible(is_visible_in_tree())
 	_loading.hide()
 	_retry_btn.hide()
 	_show_plain_view()
@@ -869,6 +871,12 @@ func _switch_project_dir(p: String) -> void:
 	_forget_live_world(false)
 	_cam_ready = false
 	_cam_speed_custom = false
+	view_yaw = 24.0
+	view_pitch = 18.0
+	view_dist = 0.0
+	_view_is_picture = false
+	_wheel_pending_ms = 0
+	_level_pick.clear()
 	project_dir = p.simplify_path()
 	var draft: Dictionary = _drafts.get(project_dir, {})
 	_drafts.erase(project_dir)
@@ -891,12 +899,14 @@ func _switch_project_dir(p: String) -> void:
 	_chat_rows = []
 	_chat_stick_to_bottom = true
 	if _view_rect: _view_rect.texture = null
-	if _watch != null: _watch.reset_project()
+	_watch.reset_project()
+	_watch.set_panel_visible(is_visible_in_tree())
 	_sync_controls_hint()
 	if _clean_map != null:
 		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 	_refresh_all()
-	if not _games.remember(project_dir, str(index_data.get("title", project_dir.get_file())) if _has_project_files() else project_dir.get_file()):
+	var title := str(index_data.get("title", "Untitled game")) if _has_project_files() else project_dir.get_file()
+	if not _games.remember(project_dir, title):
 		_set_status("Could not update recent games.", host.AMBER)
 	if _has_project_files():
 		await _on_refresh(false)

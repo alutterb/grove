@@ -26,6 +26,7 @@ func setup(host, board) -> void:
 	host._label(top, "GROVE", host.MINT, 15)
 	host._label(top, "/ Games", host.TEXT, 15, true)
 	host._button(top, "AI setup", board._open_ai_setup)
+	host.add_panels_button(top)
 	host._button(top, "Close", board._request_close)
 	var band = host._box(page, false, true, true)
 	host._add(band, Control.new(), true)

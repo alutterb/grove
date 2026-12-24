@@ -3,6 +3,9 @@ extends Control
 ## Native Godot main screen. Also runs independently via studio.tscn.
 # The editor plugin opens or syncs the Godot zone view (zone_view.gd).
 signal godot_view_pressed
+signal panels_requested
+signal panels_changed(label: String)
+var panels_hidden := true
 const Saves=preload("res://runtime/saves.gd")
 const Locales=preload("res://runtime/locales.gd")
 const Lore=preload("res://runtime/lore.gd")
@@ -211,6 +214,15 @@ func _button(parent,s,action,accent=false,tip=""):
 	_style_button(b,accent)
 	return b
 
+func add_panels_button(bar):
+	if not Engine.is_editor_hint(): return
+	var button = _button(bar,"",func(): panels_requested.emit())
+	panels_changed.connect(button.set_text)
+	update_panels_button()
+
+func update_panels_button():
+	panels_changed.emit("Show Godot panels" if panels_hidden else "Hide Godot panels")
+
 func _style_button(b,accent=false):
 	_font(b,13,INK if accent else TEXT)
 	b.add_theme_color_override("font_hover_color",INK if accent else MINT)
@@ -295,6 +307,7 @@ func _ready():
 	inspector_btn = _button(upper,"Details",_toggle_inspector)
 	play_btn = _button(upper,"▶   Play",_play,true,"Play saved scene")
 	if Engine.is_editor_hint():
+		add_panels_button(upper)
 		godot_btn = _button(upper,"Open in Godot",func(): godot_view_pressed.emit(),false,"Move this zone's objects with Godot's 3D tools")
 	blocked = [file_menu,play_btn]
 	var split = _add(page,HSplitContainer.new(),true,true)

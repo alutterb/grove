@@ -7,7 +7,7 @@ Grove is a Godot 4.8 plugin for building 3D games with AI staff. You direct the 
 1. Install [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/), or download a packaged desktop bundle using [the install guide](docs/INSTALL.md).
 2. [Download the source ZIP](https://github.com/alutterb/grove/archive/refs/heads/main.zip) and extract it, or run `git clone https://github.com/alutterb/grove.git`.
 3. Open Godot's Project Manager, click **Import**, select `project.godot` in that folder, and open the project.
-4. Click **Grove** in Godot's top toolbar.
+4. Click **Grove** in Godot's top toolbar. Grove hides the editor docks by default. **Show Godot panels** brings them back and remembers your choice. Leaving Grove restores the previous Godot layout.
 
 On a fresh empty scene, Grove opens the [Welcome guide](docs/WELCOME.md) with a three-step starter project (Firefly Grove). Click **Preview scene**, then **Apply & save** to follow that tutorial, or click **Open empty scene** to go to the editor.
 
