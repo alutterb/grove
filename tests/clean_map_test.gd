@@ -47,10 +47,15 @@ func _run() -> void:
 	await test_three_games_and_pass2(host, tmp)
 	await test_stable_ids_gone_and_renames(host, tmp)
 	await test_names_survive_plain_refreshes(host, tmp)
+	await test_unsent_naming_request_is_dropped(host, tmp)
 	await test_cancel_rename_and_switch(host, tmp)
 	await test_code_shapes_backdrops_and_shared_names(host, tmp)
 	await test_play_visits_chat_context_and_overlay(host, tmp)
 	await test_free_board_levels_picking_and_async(host, tmp)
+	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
+	await test_every_visible_mesh_has_one_item(host, tmp)
+	await test_small_code_built_rooms_keep_their_objects(host, tmp)
+	await test_objects_and_areas_with_awkward_names_stay_listed(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -439,9 +444,9 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var has_collapsed_mm := false
 	for id in ra1.map.items:
 		var it: Dictionary = ra1.map.items[id]
-		if str(it.kind) == "batched_scenery" and it.parts.size() == 4:
+		if str(it.kind) == "batched_scenery" and it.parts.size() == 12 and it.pos != null and it.aabb_min != null:
 			has_collapsed_mm = true
-	_check(has_collapsed_mm, "Game A collapses 4 batched hex MultiMesh primitives into 1 expandable scenery item")
+	_check(has_collapsed_mm, "Game A lists the 12 copies of 4 nameless MultiMeshes under 1 scenery item")
 
 	# Find the two unclear loose-shape clusters on Courtyard for merge / far-merge testing
 	var near_cluster_id := ""
@@ -665,6 +670,44 @@ func test_names_survive_plain_refreshes(host: Node, tmp: String) -> void:
 	DirAccess.remove_absolute(story)
 	var cut := await CleanMap.build_clean_map(host, proj)
 	_check(cut.map.levels.size() == 3 and str(cut.map.items.conv_watchman.status) == "gone", "A conversation whose file is deleted is gone")
+
+func test_unsent_naming_request_is_dropped(host: Node, tmp: String) -> void:
+	var calls := {"n": 0}
+	var ask := func(_s, _p, _i): calls.n += 1; return {"raw": "{\"names\":{}}"}
+	var allowed := func(): return true
+	for blocked_by in ["missing main scene", "failed snapshot", "closed view"]:
+		calls.n = 0
+		var proj := tmp.path_join("dropped_" + blocked_by.replace(" ", "_"))
+		_build_scene_game(proj)
+		var settings := proj.path_join("game/project.godot"); var ready_text := FileAccess.get_file_as_string(settings)
+		if blocked_by == "missing main scene": _write_text(settings, "config_version=5\n")
+		var cm := CleanMap.new(); var board := Node.new(); root.add_child(board)
+		cm.attach(board, proj); cm.cancel()
+		while cm._pump_queued: await process_frame
+		var copies := proj.path_join("copies"); var locked := [copies.path_join("snap_0"), copies.path_join("snap_1"), copies]
+		if blocked_by == "failed snapshot":
+			# Read-only folders make the copy fail.
+			for d in locked: DirAccess.make_dir_recursive_absolute(d)
+			for d in locked: FileAccess.set_unix_permissions(d, 0x16D) # 0555
+			cm._work_root = copies
+		cm.request_names(ask, allowed)
+		if blocked_by == "closed view": root.remove_child(board)
+		while cm._pump_queued or cm.is_busy(): await process_frame
+		_check(calls.n == 0 and cm.current_map.is_empty(), "A %s stops the naming request (calls=%d)" % [blocked_by, calls.n])
+		if blocked_by == "missing main scene": _write_text(settings, ready_text)
+		if blocked_by == "failed snapshot":
+			for d in locked: FileAccess.set_unix_permissions(d, 0x1C0) # 0700
+		if blocked_by == "closed view": root.add_child(board)
+		for i in 2:
+			cm.request_refresh(true)
+			while cm._pump_queued or cm.is_busy(): await process_frame
+		_check(not cm.current_map.is_empty() and calls.n == 0, "Ordinary refreshes after a %s update the list without a model call (calls=%d)" % [blocked_by, calls.n])
+		cm.request_names(ask, allowed, true)
+		while cm._pump_queued or cm.is_busy(): await process_frame
+		cm.request_refresh(true)
+		while cm._pump_queued or cm.is_busy(): await process_frame
+		_check(calls.n == 1 and str(cm.current_map.model_status) == "refined", "Name items after a %s asks once (calls=%d)" % [blocked_by, calls.n])
+		cm.dispose(); board.free()
 
 func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("race_proj")
@@ -973,7 +1016,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	_check(p2_calls.n == 1, "A finished turn asks for names once (calls=%d)" % p2_calls.n)
 	await board._on_apply()
 	await settle.call()
-	_check(board.overlay.is_empty() and p2_calls.n == 1, "Apply asks no model")
+	_check(board.overlay.is_empty() and p2_calls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Apply asks no model and preserves refined model_status across mtime changes (got %s)" % str(board._clean_map_data().model_status))
 	await board._on_undo()
 	await settle.call()
 	_check(p2_calls.n == 1 and board._clean_map_data().levels.size() == 2 and str(board._clean_map_data().items.conv_watchman.status) == "present", "Undo asks no model and keeps known levels and conversations")
@@ -1014,7 +1057,7 @@ func ask_free(_sys: String, _q: String, _imgs: Array = [], m: String = "", _cfg:
 	})
 	_check(r_snap.ok and FileAccess.file_exists(snap_test.path_join("sentinel_reuse.txt")), "build_clean_map reuses caller-supplied snap_dir without re-snapshotting")
 	var got_ctx: Dictionary = spy_model.get("captured_ctx")
-	_check(str(got_ctx.get("effort", "")) == "low" and str(spy_model.get("captured_model")) == "big-model", "Naming uses the chosen model at its lowest effort")
+	_check(str(got_ctx.get("effort", "")) == "low" and str(spy_model.get("captured_model")) == "big-model" and got_ctx.get("on_delta") is Callable and got_ctx.on_delta.is_valid(), "Naming uses the chosen model at its lowest effort with silent stream callbacks")
 	fake_mhost.queue_free()
 	Sandbox.remove_tree(snap_test)
 
@@ -1022,3 +1065,400 @@ func ask_free(_sys: String, _q: String, _imgs: Array = [], m: String = "", _cfg:
 	board.close_board()
 	studio.queue_free()
 	await process_frame
+
+func test_part1_naming_scenery_characters_areas_and_tree(host: Node, tmp: String) -> void:
+	# 1a: parse_model_json handles prose around fenced or plain JSON objects
+	var pj1 := CleanMap.parse_model_json("Here is the map:\n```json\n{\"names\":{\"a\":{\"name\":\"Lantern\"}}}\n```\nDone.")
+	var pj2 := CleanMap.parse_model_json("Result: {\"levels\":[]} thanks")
+	_check(pj1.ok and pj1.doc.has("names") and pj2.ok and pj2.doc.has("levels"), "parse_model_json extracts JSON wrapped in prose or fences")
+
+	# 1b + 1c + 1e: Stand-in Game 1 (direct MultiMesh + nested Skeleton3D + moving limbs + rotating prop + 3 code-built chambers + 2-arg decoy)
+	var p1 := tmp.path_join("standin_diorama")
+	FreeMake.init_project(p1)
+	var g1 := p1.path_join("game")
+	_write_text(g1.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Sun Court\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g1.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g1.path_join("rules.gd"), "extends RefCounted\nstatic func score_gems(n: int) -> int:\n\tvar v := n * 10\n\tif v < 0: return 0\n\treturn v\n")
+	_write_text(g1.path_join("sentinel.gd"), """extends Node3D
+var _t := 0.0
+var _a: Node3D
+var _b: Node3D
+func _ready() -> void:
+	var torso := MeshInstance3D.new(); torso.name = "Torso"; torso.mesh = BoxMesh.new(); torso.position = Vector3(0, 1.0, 0); add_child(torso)
+	_a = Node3D.new(); _a.name = "LeftArm"; _a.position = Vector3(-0.4, 1.2, 0); add_child(_a)
+	var ma := MeshInstance3D.new(); ma.mesh = BoxMesh.new(); ma.mesh.size = Vector3(0.2, 0.6, 0.2); _a.add_child(ma)
+	_b = Node3D.new(); _b.name = "RightArm"; _b.position = Vector3(0.4, 1.2, 0); add_child(_b)
+	var mb := MeshInstance3D.new(); mb.mesh = BoxMesh.new(); mb.mesh.size = Vector3(0.2, 0.6, 0.2); _b.add_child(mb)
+func _process(dt: float) -> void:
+	_t += maxf(dt, 0.03) * 4.0
+	if _a: _a.rotation.x = sin(_t) * 0.5
+	if _b: _b.rotation.x = -sin(_t) * 0.5
+""")
+	_write_text(g1.path_join("windmill.gd"), """extends Node3D
+func _ready() -> void:
+	var blade := MeshInstance3D.new(); blade.name = "Blade"; blade.mesh = BoxMesh.new(); blade.mesh.size = Vector3(2.0, 0.2, 0.1); add_child(blade)
+func _process(dt: float) -> void:
+	rotate_z(maxf(dt, 0.03) * 1.5)
+""")
+	_write_text(g1.path_join("main.gd"), """extends Node3D
+const Sentinel = preload("res://sentinel.gd")
+const Windmill = preload("res://windmill.gd")
+const CHAMBERS := ["Sun Court", "Amber Vault", "Bell Spire"]
+const DECOY := ["Slime", "Bat"]
+var cur: Node3D
+func _ready() -> void:
+	open_chamber(0)
+func spawn_foe(idx: int, pos: Vector3) -> void:
+	var f := Node3D.new(); f.name = DECOY[idx % DECOY.size()]; f.position = pos; add_child(f)
+func _add_mm(par: Node3D, nm: String, mesh: Mesh, xfs: Array) -> void:
+	var mmi := MultiMeshInstance3D.new(); mmi.name = nm
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh; mm.instance_count = xfs.size()
+	for i in xfs.size(): mm.set_instance_transform(i, xfs[i])
+	mmi.multimesh = mm; par.add_child(mmi)
+func open_chamber(idx: int) -> void:
+	if is_instance_valid(cur): remove_child(cur); cur.queue_free()
+	var c := clampi(idx, 0, CHAMBERS.size() - 1)
+	cur = Node3D.new(); cur.name = CHAMBERS[c]; add_child(cur)
+	var bm := BoxMesh.new(); var cm := CylinderMesh.new()
+	_add_mm(cur, "Floor", bm, [Transform3D(Basis.from_scale(Vector3(28, 0.4, 28)), Vector3(0, -0.2, 0))])
+	if c == 0:
+		_add_mm(cur, "Blocks", bm, [Transform3D(Basis.from_scale(Vector3(1.2, 3.0, 1.2)), Vector3(-6, 1.5, -3)), Transform3D(Basis.from_scale(Vector3(2.2, 1.1, 1.2)), Vector3(6, 0.55, -3))])
+		_add_mm(cur, "Posts", cm, [Transform3D(Basis.from_scale(Vector3(2.0, 0.8, 2.0)), Vector3(0, 0.4, 0))])
+		var arch := Node3D.new(); arch.name = "Archivist"; arch.position = Vector3(-2, 0, 3); cur.add_child(arch)
+		var rig := Node3D.new(); rig.name = "VisualRig"; arch.add_child(rig)
+		var sk := Skeleton3D.new(); sk.name = "Skeleton3D"; rig.add_child(sk)
+		var robe := MeshInstance3D.new(); robe.name = "Robe"; robe.mesh = CapsuleMesh.new(); robe.position = Vector3(0, 0.9, 0); sk.add_child(robe)
+		var sent := Sentinel.new(); sent.name = "ClockworkSentinel"; sent.position = Vector3(2.5, 0, 3); cur.add_child(sent)
+		var wm := Windmill.new(); wm.name = "WindmillVane"; wm.position = Vector3(0, 3.5, -6); cur.add_child(wm)
+	else:
+		_add_mm(cur, "Altar", bm, [Transform3D(Basis.from_scale(Vector3(2.0, 1.2, 1.4)), Vector3(0, 0.6, -2 - c * 2))])
+""")
+	var r1 := await CleanMap.build_clean_map(host, p1, "")
+	var lv_names: Array = r1.map.levels.map(func(lv): return str(lv.name))
+	_check(r1.ok and lv_names == ["Sun Court", "Amber Vault", "Bell Spire"], "Static 1-arg code-built areas discovered and verified without matching 2-arg decoy (got %s)" % str(lv_names))
+	var chars := {}
+	for id in r1.map.items:
+		var it: Dictionary = r1.map.items[id]
+		if str(it.category) == "character": chars[str(it.name)] = it
+	_check(chars.has("Archivist") and chars.has("Clockwork Sentinel"), "Nested Skeleton3D and moving-limb figure both classify as characters (got %s)" % str(chars.keys()))
+	_check(not chars.has("Windmill Vane") and r1.map.items.values().any(func(it): return str(it.name) == "Windmill Vane" and str(it.category) == "prop"), "Root-only rotating prop stays a prop, not a character")
+	_check(not r1.map.items.values().any(func(it): return str(it.name) in ["Torso", "Left Arm", "Right Arm", "Visual Rig", "Robe"]), "No character body parts leak to top level")
+	var sun_copies := {}
+	for it in r1.map.items.values():
+		if str(it.level_id) == "level_sun_court" and it.parts.any(func(p): return str(p.type) == "MultiMeshCluster"): sun_copies[str(it.name)] = it.parts.size()
+	_check(sun_copies == {"Floor": 1, "Blocks": 2, "Posts": 1}, "Named MultiMeshes stay their own items with their copies below them (got %s)" % str(sun_copies))
+
+	# 1b: Stand-in Game 2 (temp MeshInstance3D batched into MultiMesh with builder provenance)
+	var p2 := tmp.path_join("standin_workshop")
+	FreeMake.init_project(p2)
+	var g2 := p2.path_join("game")
+	_write_text(g2.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Iron Workshop\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g2.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://workshop.gd\" id=\"1\"]\n[node name=\"Workshop\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g2.path_join("workshop.gd"), """extends Node3D
+var _box := BoxMesh.new()
+func _ready() -> void:
+	var geo := Node3D.new(); geo.name = "Props"; add_child(geo)
+	_put(geo, Vector3(0, -0.2, 0), Vector3(24, 0.4, 24))
+	workbench(geo, Vector3(-4, 0, -1))
+	anvil_stand(geo, Vector3(4, 0, 1))
+	_batch(geo)
+func _put(par: Node3D, p: Vector3, s: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.mesh = _box; mi.position = p; mi.scale = s; par.add_child(mi)
+func workbench(par: Node3D, p: Vector3) -> void:
+	_put(par, p + Vector3(0, 0.85, 0), Vector3(2.0, 0.14, 1.0))
+	_put(par, p + Vector3(-0.8, 0.4, 0), Vector3(0.15, 0.8, 0.8))
+	_put(par, p + Vector3(0.8, 0.4, 0), Vector3(0.15, 0.8, 0.8))
+func anvil_stand(par: Node3D, p: Vector3) -> void:
+	_put(par, p + Vector3(0, 0.45, 0), Vector3(0.6, 0.9, 0.6))
+func _batch(par: Node3D) -> void:
+	var xfs := []
+	for ch in par.get_children():
+		if ch is MeshInstance3D: xfs.append(ch.transform); par.remove_child(ch); ch.free()
+	var mmi := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box; mm.instance_count = xfs.size()
+	for i in xfs.size(): mm.set_instance_transform(i, xfs[i])
+	mmi.multimesh = mm; par.add_child(mmi)
+""")
+	var r2 := await CleanMap.build_clean_map(host, p2, "")
+	var pnames: Array = r2.map.items.values().filter(func(it): return str(it.kind) == "batched_scenery").map(func(it): return str(it.name))
+	_check("Workbench" in pnames and "Anvil Stand" in pnames, "Temp-mesh batched MultiMeshes recover builder names and standing positions in headless (got %s)" % str(pnames))
+	var picks2 := CleanMap.level_pick_targets(r2.map, str(r2.map.levels[0].id))
+	_check(picks2.any(func(t): return str(t.name) == "Workbench" and t.has("aabb_min") and t.has("aabb_max") and bool(t.get("backdrop", false))), "Nameless scenery exports tight pickable AABBs as backdrop, so characters win a click")
+
+	# 1b scale & sibling-dedup: large open-world (>100m) MultiMesh prop is not dropped by a fixed arena clamp
+	var p_open := tmp.path_join("standin_open_world")
+	FreeMake.init_project(p_open)
+	var g_open := p_open.path_join("game")
+	_write_text(g_open.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Open Steppe\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g_open.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://steppe.gd\" id=\"1\"]\n[node name=\"Steppe\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g_open.path_join("steppe.gd"), """extends Node3D
+var _box := BoxMesh.new()
+func _ready() -> void:
+	var geo := Node3D.new(); geo.name = "Land"; add_child(geo)
+	for x in [-110.0, -55.0, 0.0, 55.0, 110.0]:
+		cairn(geo, Vector3(x, 0.0, 0.0))
+	var xfs := []
+	for ch in geo.get_children():
+		if ch is MeshInstance3D: xfs.append(ch.transform); geo.remove_child(ch); ch.free()
+	var mmi := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box; mm.instance_count = xfs.size()
+	for i in xfs.size(): mm.set_instance_transform(i, xfs[i])
+	mmi.multimesh = mm; geo.add_child(mmi)
+func cairn(par: Node3D, p: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.mesh = _box; mi.position = p + Vector3(0, 1.0, 0); mi.scale = Vector3(1.5, 2.0, 1.5); par.add_child(mi)
+""")
+	var r_open := await CleanMap.build_clean_map(host, p_open, "")
+	var far_cairn := CleanMap.level_pick_targets(r_open.map, str(r_open.map.levels[0].id)).any(func(t): return t.get("pos") is Array and absf(float(t.pos[0])) > 100.0)
+	_check(r_open.ok and far_cairn, "Open-world MultiMesh props beyond 100 m are preserved without an arena-size cap")
+
+	# 1a + 1d + 1e: FreeBoard tree folds Rules & Code by script, shows 'not opened yet' on unprobed area,
+	# and preserves naming across fresh-folder single-step turn + Apply (including fallback persistence)
+	var p3 := tmp.path_join("standin_fresh_ui")
+	FreeMake.init_project(p3)
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	var ncalls := {"n": 0, "fail": false}
+	board.clean_map_naming_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
+		ncalls.n += 1
+		if ncalls.fail: return {"error": "simulated model error"}
+		return {"raw": "Here:\n```json\n{\"names\":{}}\n```"}
+	board.open(studio, p3)
+	var wait_cm := func() -> void:
+		var until := Time.get_ticks_msec() + 25000
+		await process_frame
+		while (board._clean_map.is_busy() or board._view_busy) and Time.get_ticks_msec() < until: await process_frame
+	await wait_cm.call()
+	board.ask_override = func(_s: String, _p: String, _i: Array) -> Dictionary:
+		if board.overlay.is_empty() or not FileAccess.file_exists(str(board.overlay.upper).path_join("project.godot")):
+			return {"raw": "=== FILE: project.godot ===\nconfig_version=5\n[application]\nconfig/name=\"Fresh\"\nrun/main_scene=\"res://main.tscn\"\n=== END FILE ===\n=== FILE: main.tscn ===\n[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://logic.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n=== END FILE ===\n=== FILE: logic.gd ===\nextends Node3D\nfunc helper_calc(a: int) -> int:\n\tvar x := a + 1\n\tvar y := x * 2\n\treturn y\n=== END FILE ==="}
+		return {"raw": "Created fresh game."}
+	board._prompt_edit.text = "Make a tiny game"
+	await board._on_send()
+	await wait_cm.call()
+	_check(ncalls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Single-step build on brand-new folder runs naming once without losing overlay (calls=%d status=%s)" % [ncalls.n, str(board._clean_map_data().model_status)])
+	await board._on_apply()
+	await wait_cm.call()
+	_check(ncalls.n == 1 and str(board._clean_map_data().model_status) == "refined", "Apply after fresh build keeps refined model_status without re-asking")
+
+	# Fallback status also survives plain refresh / mtime change
+	ncalls.fail = true
+	board._name_items_btn.pressed.emit()
+	await wait_cm.call()
+	_check(str(board._clean_map_data().model_status) == "fallback_after_error", "Naming failure records fallback_after_error")
+	board._clean_map.request_refresh(true)
+	await wait_cm.call()
+	_check(str(board._clean_map_data().model_status) == "fallback_after_error", "Plain refresh on unchanged content preserves fallback status instead of wiping to not_asked")
+
+	# 1d + 1e tree UI assertions: Rules & Code collapsed + grouped by script; unprobed area shows 'not opened yet'
+	board._clean_map.current_map.levels.append({"id": "level_unopened", "name": "Secret Vault", "index": 1, "source": "method", "scene": "res://main.tscn", "loader": {"method": "load_vault", "arg": 1, "arg_type": "int"}, "play_only": false, "probed": false, "places": []})
+	board._populate_tree()
+	var rules_row: TreeItem = null
+	var unopened_lbl := ""
+	var r0: TreeItem = board._item_tree.get_root()
+	var ch := r0.get_first_child() if r0 != null else null
+	while ch != null:
+		if ch.get_text(0).begins_with("Rules & Code"): rules_row = ch
+		if ch.get_text(0).begins_with("Levels"):
+			var lch := ch.get_first_child()
+			while lch != null:
+				if "Secret Vault" in lch.get_text(0): unopened_lbl = lch.get_text(0)
+				lch = lch.get_next()
+		ch = ch.get_next()
+	var has_script_sub := rules_row != null and rules_row.get_first_child() != null and rules_row.get_first_child().get_text(0).begins_with("logic.gd") and rules_row.get_first_child().collapsed
+	_check(rules_row != null and rules_row.collapsed and has_script_sub, "Rules & Code starts collapsed with collapsed per-script subfolders")
+	_check("not opened yet" in unopened_lbl, "Unprobed area shows 'not opened yet' in item tree (got %s)" % unopened_lbl)
+
+	board._clean_map.cancel()
+	board.close_board()
+	studio.queue_free()
+	await process_frame
+
+func test_every_visible_mesh_has_one_item(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("one_item_each")
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Hamlet\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g.path_join("house.gd"), """extends Node3D
+func _ready() -> void:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = BoxMesh.new(); mm.instance_count = 4
+	for i in 4: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(i, 3, 0)))
+	var tiles := MultiMeshInstance3D.new(); tiles.multimesh = mm; add_child(tiles)
+""")
+	_write_text(g.path_join("house.tscn"), "[gd_scene load_steps=3 format=3]\n[ext_resource type=\"Script\" path=\"res://house.gd\" id=\"1\"]\n[sub_resource type=\"BoxMesh\" id=\"2\"]\n[node name=\"House\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n[node name=\"Shell\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"2\")\n")
+	_write_text(g.path_join("forest.gd"), """extends Node3D
+func _ready() -> void:
+	for spec in [["Firs", 1.0], ["Stones", 0.5], ["", 0.25]]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = BoxMesh.new(); mm.mesh.size = Vector3.ONE * float(spec[1]); mm.instance_count = 3
+		for i in 3: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(i * 4.0, 0.5, 60.0 + float(spec[1]) * 20.0)))
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+		if not str(spec[0]).is_empty(): mmi.name = str(spec[0])
+		add_child(mmi)
+""")
+	_write_text(g.path_join("valley.gd"), "extends Node3D\n")
+	_write_text(g.path_join("main.gd"), """extends Node3D
+var coins := []
+func _mesh(par: Node3D, nm: String, p: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = BoxMesh.new(); mi.position = p; par.add_child(mi); return mi
+func _many(par: Node3D, nm: String, size: Vector3, spots: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = BoxMesh.new(); mm.mesh.size = size; mm.instance_count = spots.size()
+	for i in spots.size(): mm.set_instance_transform(i, Transform3D(Basis(), spots[i]))
+	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+	if not nm.is_empty(): mmi.name = nm
+	par.add_child(mmi); return mmi
+func _ready() -> void:
+	var land := Node3D.new(); land.name = "Land"; add_child(land)
+	var grid := []
+	for i in 300: grid.append(Vector3((i % 20) * 3.0, 1, (i / 20) * 3.0))
+	_many(land, "Pines", Vector3(1, 2, 1), grid).set_meta("grove_id", "pine_forest")
+	_many(land, "Crates", Vector3.ONE, [Vector3(-6, 0.5, 0), Vector3(-9, 0.5, 0)])
+	_many(land, "Crates", Vector3.ONE, [Vector3(-12, 0.5, 0)])
+	_many(land, "", Vector3(0.3, 1, 0.3), [Vector3(-4, 0.5, 4)]).set_meta("display_name", "Old Lamps")
+	var ring := []
+	for i in 10:
+		var d := i * 2.0 - 9.0
+		ring.append_array([Vector3(d, 1, -10), Vector3(d, 1, 10), Vector3(-10, 1, d), Vector3(10, 1, d)])
+	_many(land, "Walls", Vector3(2, 2, 2), ring)
+	_many(land, "", Vector3(2, 1, 2), ring)
+	_many(land, "", Vector3(6, 6, 6), [Vector3(0, 3, 0), Vector3(90, 3, 0)])
+	var plaza := Node3D.new(); plaza.name = "Plaza"; add_child(plaza)
+	_stall(plaza)
+	_many(plaza, "", Vector3(0.2, 0.2, 0.2), [Vector3(1, 0, 30), Vector3(4, 0, 30), Vector3(8, 0, 30)])
+	var bank := Node3D.new(); bank.name = "Bank"; bank.set_meta("grove_id", "old_bank"); add_child(bank)
+	_many(bank, "", Vector3.ONE, [Vector3(0, 0.5, 50)])
+	var forest: Node3D = load("res://forest.gd").new(); forest.name = "Forest"; add_child(forest)
+	var valley: Node3D = load("res://valley.gd").new(); valley.name = "Valley"; add_child(valley)
+	var slope := Node3D.new(); slope.name = "Slope"; valley.add_child(slope)
+	_many(slope, "Shrubs", Vector3(0.4, 0.4, 0.4), [Vector3(0, 0.2, 90), Vector3(3, 0.2, 90)])
+	var block := StaticBody3D.new(); block.name = "Boulder"; add_child(block)
+	_many(block, "", Vector3.ONE, [Vector3(20, 0.5, 50)])
+	var house: Node3D = load("res://house.tscn").instantiate(); house.position = Vector3(-20, 0, 0); add_child(house)
+	var world := Node3D.new(); world.name = "World"; add_child(world)
+	coins = [_mesh(world, "GoldCoin", Vector3(1, 1, 1)), _mesh(world, "SilverCoin", Vector3(3, 1, 1))]
+	_mesh(world, "Oak", Vector3(5, 1, 5)); _mesh(world, "Birch", Vector3(-5, 1, 5))
+	var player := CharacterBody3D.new(); player.name = "Player"; world.add_child(player); _mesh(player, "Body", Vector3.ZERO)
+	var sage := Node3D.new(); sage.name = "Sage"; sage.position = Vector3(2, 0, 6); world.add_child(sage)
+	var rig := Skeleton3D.new(); rig.name = "Rig"; sage.add_child(rig); _mesh(rig, "Robe", Vector3.ZERO)
+func _stall(par: Node3D) -> void:
+	market_stall(par)
+	var spots := []; var shared: Mesh
+	for ch in par.get_children(): spots.append(ch.transform); shared = ch.mesh; par.remove_child(ch); ch.free()
+	var mmi := _many(par, "", Vector3.ONE, [Vector3(0, 0, 0), Vector3(0, 0, 0)]); mmi.multimesh.mesh = shared
+	for i in 2: mmi.multimesh.set_instance_transform(i, spots[i])
+func market_stall(par: Node3D) -> void:
+	var top := _mesh(par, "Top", Vector3(0, 1.5, 20)); _mesh(par, "Leg", Vector3(0, 0.5, 20)).mesh = top.mesh
+func _process(dt: float) -> void:
+	for c in coins: c.rotate_y(maxf(dt, 0.03))
+""")
+	var r := await CleanMap.build_clean_map(host, proj, "")
+	var listed: Array = r.map.items.values().filter(func(it): return str(it.category) in ["character", "prop"])
+	var owners := func(path: String) -> Array:
+		return listed.filter(func(it): return it.nodes.any(func(n): return path == str(n) or path.begins_with(str(n) + "/"))).map(func(it): return [str(it.id), str(it.name), str(it.category)])
+	var level := str(r.map.levels[0].id).trim_prefix("level_")
+	var want := {
+		"Land/Pines": ["pine_forest", "Pines", "prop"], "Land/Crates": ["prop_%s_crates" % level, "Crates", "prop"], "Land/Walls": ["prop_%s_walls" % level, "Walls", "prop"],
+		"Bank/tiles": ["old_bank", "Bank", "prop"], "Boulder/tiles": ["prop_%s_boulder" % level, "Boulder", "prop"], "House/Shell": ["prop_%s_house" % level, "House", "prop"],
+		"World/GoldCoin": ["prop_%s_gold_coin" % level, "Gold Coin", "prop"], "World/SilverCoin": ["prop_%s_silver_coin" % level, "Silver Coin", "prop"],
+		"World/Oak": ["prop_%s_oak" % level, "Oak", "prop"], "World/Birch": ["prop_%s_birch" % level, "Birch", "prop"],
+		"World/Player/Body": ["char_player", "Player", "character"], "World/Sage/Rig/Robe": ["char_sage", "Sage", "character"]
+	}
+	for path in want: _check(owners.call(path) == [want[path]], "%s belongs to exactly one item with its own ID and name (got %s)" % [path, str(owners.call(path))])
+	var copies := func(items: Array) -> int:
+		var n := 0
+		for it in items:
+			for p in it.parts: n += int(p.get("count", 0))
+		return n
+	var by_name := func(nm: String) -> Array: return listed.filter(func(it): return str(it.name) == nm)
+	_check(copies.call(by_name.call("Pines")) == 300 and copies.call(by_name.call("Walls")) == 40 and copies.call(by_name.call("Crates")) == 3 and copies.call(by_name.call("Old Lamps")) == 1, "Every copy hangs below its named MultiMesh")
+	var scenery: Array = listed.filter(func(it): return str(it.kind) == "batched_scenery")
+	_check(copies.call(by_name.call("Firs")) == 3 and copies.call(by_name.call("Stones")) == 3 and copies.call(by_name.call("Shrubs")) == 2 and by_name.call("Forest").size() == 1 and by_name.call("Valley").size() == 1, "A scripted group stays listed and so does every MultiMesh below it")
+	_check(copies.call(scenery) == 50, "Every copy of the nameless MultiMeshes is listed once, and none from inside another item (got %d)" % copies.call(scenery))
+	_check(copies.call(by_name.call("Market Stall")) == 2, "Copies of batched shapes keep their builder's name beside a direct MultiMesh")
+	_check(listed.size() == want.size() + 6 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
+	var picks := CleanMap.level_pick_targets(r.map, str(r.map.levels[0].id))
+	for it in listed: _check(picks.any(func(t): return str(t.id) == str(it.id)), "%s can be clicked" % str(it.name))
+
+func test_small_code_built_rooms_keep_their_objects(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("small_rooms")
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Small Rooms\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g.path_join("main.gd"), """extends Node3D
+const AREAS := ["Old Cellar", "Kitchen", "Crypt"]
+var area: Node3D
+func _ready() -> void:
+	open_area(0)
+func _mesh(par: Node3D, nm: String, p: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = BoxMesh.new(); mi.position = p; par.add_child(mi)
+func open_area(idx: int) -> void:
+	if area: remove_child(area); area.queue_free()
+	area = Node3D.new(); area.name = AREAS[idx]; add_child(area)
+	if idx == 0:
+		_mesh(area, "Floor", Vector3.ZERO); _mesh(area, "Barrel", Vector3(-1.5, 0.5, 0)); _mesh(area, "Chest", Vector3(1.5, 0.4, 0.5))
+	elif idx == 1:
+		_mesh(area, "Stove", Vector3(-1.2, 0.6, 0)); _mesh(area, "Table", Vector3(1.4, 0.4, 0))
+	else:
+		var keeper := Node3D.new(); keeper.name = "Keeper"; area.add_child(keeper)
+		var rig := Skeleton3D.new(); rig.name = "Rig"; keeper.add_child(rig); _mesh(rig, "Robe", Vector3.ZERO)
+""")
+	var r := await CleanMap.build_clean_map(host, proj, "")
+	var rooms := {}
+	for lv in r.map.levels:
+		var names: Array = r.map.items.values().filter(func(it): return str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
+		names.sort(); rooms[str(lv.name)] = names
+		var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
+		_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "Every object in %s can be clicked (got %s)" % [str(lv.name), str(picks)])
+	_check(rooms == {"Old Cellar": ["prop:Barrel", "prop:Chest", "prop:Floor"], "Kitchen": ["prop:Stove", "prop:Table"], "Crypt": ["character:Keeper"]}, "Small code-built rooms list each of their objects (got %s)" % str(rooms))
+
+func test_objects_and_areas_with_awkward_names_stay_listed(host: Node, tmp: String) -> void:
+	var head := """extends Node3D
+var area: Node3D
+func _ready() -> void:
+	open_area(0)
+func _mesh(par: Node3D, nm: String, p: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = BoxMesh.new(); mi.position = p; par.add_child(mi)
+func _clear() -> void:
+	if area: remove_child(area); area.queue_free()
+"""
+	var games := {
+		"same_name": ["""const AREAS := ["Lighthouse", "Windmill"]
+func open_area(idx: int) -> void:
+	_clear(); area = Node3D.new(); area.name = AREAS[idx]; add_child(area)
+	_mesh(area, "Ground", Vector3.ZERO)
+	if idx == 0:
+		_mesh(area, "Lighthouse", Vector3(-3.5, 2.5, -1))
+	else:
+		var mill := Node3D.new(); mill.name = "Windmill"; mill.position.x = 4.0; area.add_child(mill)
+		_mesh(mill, "Tower", Vector3.ZERO); _mesh(mill, "Sails", Vector3.UP)
+""", {"Lighthouse": ["prop:Ground", "prop:Lighthouse"], "Windmill": ["prop:Ground", "prop:Windmill"]}],
+		"non_latin": ["""const AREAS := ["地下室", "台所"]
+func open_area(idx: int) -> void:
+	_clear(); area = Node3D.new(); area.name = AREAS[idx]; add_child(area)
+	_mesh(area, "Floor", Vector3.ZERO)
+	_mesh(area, ["宝箱", "Stove"][idx], Vector3(1.5, 0.4, 0.5))
+""", {"地下室": ["prop:Floor", "prop:宝箱"], "台所": ["prop:Floor", "prop:Stove"]}],
+		"spawned_enemies": ["""const ENEMIES := ["Goblin", "Orc"]
+func open_area(idx: int) -> void:
+	_clear(); area = CharacterBody3D.new(); area.name = ENEMIES[idx]; add_child(area)
+	_mesh(area, "Body", Vector3.ZERO)
+""", {"Main": ["character:Goblin"]}],
+	}
+	for key in games:
+		var proj := tmp.path_join(key)
+		FreeMake.init_project(proj)
+		var g := proj.path_join("game")
+		_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Rooms\"\nrun/main_scene=\"res://main.tscn\"\n")
+		_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+		_write_text(g.path_join("main.gd"), head + str(games[key][0]))
+		# The second build reads the areas back from the saved map.
+		for pass_name in ["first build", "refresh"]:
+			var r := await CleanMap.build_clean_map(host, proj, "")
+			var rooms := {}
+			for lv in r.map.levels:
+				var names: Array = r.map.items.values().filter(func(it): return str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
+				names.sort(); rooms[str(lv.name)] = names
+				var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
+				_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "%s: every object in %s can be clicked (got %s)" % [key, str(lv.name), str(picks)])
+			_check(rooms == games[key][1], "%s, %s: every object is listed in its area (got %s)" % [key, pass_name, str(rooms)])
