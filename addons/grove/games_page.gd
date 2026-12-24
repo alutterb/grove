@@ -49,6 +49,7 @@ func setup(host, board) -> void:
 	prompt.custom_minimum_size.y = 96
 	var actions = host._box(start, false, true)
 	message = host._label(actions, "", host.AMBER, 13, true)
+	host._button(actions, "Blank project", _show_blank.bind(start, board))
 	_build = host._button(actions, "Build game", func(): new_requested.emit(prompt.text.strip_edges()), true)
 	_build.disabled = true
 	prompt.text_changed.connect(func(): _build.disabled = prompt.text.strip_edges().is_empty())
@@ -58,6 +59,46 @@ func setup(host, board) -> void:
 	var scroll = host._add(content, ScrollContainer.new(), true, true)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_rows = host._box(scroll, true, true, false, 8)
+
+func _show_blank(start: Control, board) -> void:
+	var blank = _host._box(start.get_parent(), true, true, false, 10)
+	start.hide()
+	_host._label(blank, "Blank project", _host.TEXT, 21)
+	_host._label(blank, "Project name", _host.SOFT)
+	var title: LineEdit = _host._add(blank, LineEdit.new(), true)
+	title.name = "BlankProjectName"
+	_host._entry(title)
+	_host._label(blank, "Create a folder with this name in", _host.SOFT)
+	var location = _host._box(blank, false, true)
+	var folder: Label = _host._label(location, "", _host.TEXT, 14, true)
+	folder.name = "BlankProjectParent"
+	folder.text = data_dir.path_join("games")
+	_host._button(location, "Browse...", _choose_parent.bind(folder))
+	var buttons = _host._box(blank, false, true)
+	var problem: Label = _host._label(buttons, "", _host.AMBER, 13, true)
+	problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var back := func():
+		blank.queue_free()
+		start.show()
+		if is_visible_in_tree(): prompt.grab_focus()
+	_host._button(buttons, "Cancel", back)
+	var create := func():
+		problem.text = board._create_blank(folder.text, title.text.strip_edges())
+		if problem.text.is_empty(): back.call()
+	_host._button(buttons, "Create", create, true)
+	title.text_submitted.connect(func(_text): create.call())
+	title.grab_focus()
+
+func _choose_parent(folder: Label) -> void:
+	var picker := FileDialog.new()
+	picker.title = "Choose a parent folder"
+	picker.access = FileDialog.ACCESS_FILESYSTEM
+	picker.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	picker.current_dir = folder.text if DirAccess.dir_exists_absolute(folder.text) else data_dir
+	add_child(picker)
+	picker.dir_selected.connect(folder.set_text)
+	picker.visibility_changed.connect(func(): if not picker.visible: picker.queue_free())
+	picker.popup_centered_ratio(0.7)
 
 func _read() -> void:
 	_recent.clear()

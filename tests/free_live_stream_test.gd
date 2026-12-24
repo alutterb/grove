@@ -161,6 +161,30 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	row.get_child(1).pressed.emit()
 	games.refresh()
 	_check(games._recent.size() == 2 and DirAccess.dir_exists_absolute(moved) and not DirAccess.dir_exists_absolute(other), "Remove only changes the list")
+	var parent := tmp.path_join("games")
+	var taken := parent.path_join("Taken")
+	DirAccess.make_dir_recursive_absolute(taken)
+	BoxIO.write_regular_text(taken, ".keep", "original")
+	var blank = games.find_children("*", "Button", true, false).filter(func(b): return b.text == "Blank project").front()
+	_check(blank.visible and blank.get_parent() == games._build.get_parent(), "Blank project sits beside Build game")
+	blank.pressed.emit()
+	var title: LineEdit = games.find_child("BlankProjectName", true, false)
+	var folder: Label = games.find_child("BlankProjectParent", true, false)
+	_check(folder.text == parent, "Blank projects default to the usual games folder")
+	title.text = "Taken"
+	title.text_submitted.emit(title.text)
+	_check(games.visible and title.visible and DirAccess.get_directories_at(taken).is_empty() and BoxIO.read_regular_text(taken, ".keep").text == "original", "Even hidden files keep a folder off limits")
+	_check(not FreeMake.create_blank(parent, "../Outside").ok, "A name cannot leave the chosen folder")
+	var meadow := parent.path_join("Quiet Meadow")
+	DirAccess.make_dir_absolute(meadow)
+	title.text = "Quiet Meadow"
+	title.text_submitted.emit(title.text)
+	while fb._view_busy:
+		await process_frame
+	_check(fb._workspace.visible and fb.project_dir == meadow and fb.overlay.is_empty() and FreeMake.load_chat(meadow).is_empty(), "Retry opens an empty folder without a model turn")
+	_check(fb.index_data.main_scene == "res://world.tscn" and fb.index_data.files.size() == 2 and "one thing" in fb._prompt_edit.placeholder_text and "whole game" in fb._prompt_edit.placeholder_text, "One scene and a chat for either size of request")
+	fb._request_games()
+	_check(games._recent.front().title == "Quiet Meadow" and games.prompt.text == "A new game", "Blank project is recent and preserves the game draft")
 	fb.ask_override = func(_s, _p, _i): return {"raw": "Ready."}
 	fb._new_game("A new game")
 	var created: String = fb.project_dir

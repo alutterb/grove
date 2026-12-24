@@ -866,6 +866,12 @@ func _open_folder(path: String) -> void:
 		return
 	_switch_project_dir(path)
 
+func _create_blank(parent: String, title: String) -> String:
+	var result := FreeMake.create_blank(parent, title)
+	if not result.ok: return result.error
+	_open_folder(result.path)
+	return ""
+
 func _new_game(text: String) -> void:
 	if text.is_empty() or not _games.visible: return
 	if _needs_ai_setup():
@@ -1773,7 +1779,7 @@ func _sync_chat_target() -> void:
 	_target_lbl.text = "·  Changing " + item_name if picked else "·  Whole game"
 	_target_lbl.tooltip_text = selected_item
 	_whole_btn.visible = picked
-	_prompt_edit.placeholder_text = "Describe a change to %s..." % item_name if picked else "Describe a whole game to build, or anything to change across it..."
+	_prompt_edit.placeholder_text = "Describe a change to %s..." % item_name if picked else "Add one thing, or describe a whole game..."
 
 func _chat_whole_game() -> void:
 	var root := _item_tree.get_root()

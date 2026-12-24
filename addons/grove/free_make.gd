@@ -103,16 +103,16 @@ const TOOLS := [
 
 const TRACKING := """Tracking: Please give each separate thing a clear node name or grove_id metadata, including things created in code. If you batch things for speed, please list each named item's zero-based MultiMesh copies or mesh surfaces by node path from the scene root in grove.relations.json, e.g. {"items":{"stove":{"name":"Stove","copies":{"Kitchen/Boxes":[2,3]}},"table":{"name":"Table","surfaces":{"Furniture":[0,1]}}}}. If a path exists in more than one level, please add "scene":"res://<level>.tscn" to the item. Items there can also have optional "kind":"<any words>", "relations":{...} to other items or the world, and "files":[...]. If you like, please give each menu or screen an item there with "show":{"scene":"res://<scene>.tscn","calls":["<method>"]}, naming methods on that scene's root that take no arguments and open the screen when called in order. Where practical, please keep each item's scenes and generator scripts together under items/<id>/."""
 
-const TOOLS_SYSTEM_TEMPLATE := """You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder (cwd is /work). Build the whole game (or edit the selected item) however you know best — any scenes, scripts, shaders, meshes, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
+const TOOLS_SYSTEM_TEMPLATE := """You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder (cwd is /work). Requests range from adding or editing one item to building a whole game. Use whatever fits — any scenes, scripts, shaders, meshes, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
 Available in /work: %s.
 Network: %s.
 Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any non-headless command, not only godot). Attached reference pictures are read-only in .grove_ref/ (private to chat, never applied or exported). Long command logs are read-only under .grove_logs/.
-Use the provided tools (run, write_file, view_images, ask_user, finish). Keep working until the game is ready; this turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
+Use the provided tools (run, write_file, view_images, ask_user, finish). This turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
 """ + TRACKING
 
 # Plain-text fallback for local models (Ollama / GGUF) without native tool calls.
 const SYSTEM_PROMPT := "You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder. Reply with plain prose, === FILE: path === blocks, and optional === ACTIONS === JSON. Never rely on Grove kits or schemas."
-const GUIDE_TEMPLATE := """/work is an ordinary Godot 4.8 project (cwd is /work). Build the whole game (or edit the selected item) however you know best — any scenes, scripts, shaders, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
+const GUIDE_TEMPLATE := """/work is an ordinary Godot 4.8 project (cwd is /work). Requests range from adding or editing one item to building a whole game. Use whatever fits — any scenes, scripts, shaders, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
 Available in /work: %s.
 Network: %s. Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any non-headless command). Reference pictures are read-only in .grove_ref/; full command logs are read-only in .grove_logs/.
 Reply in plain prose, write files as plain text blocks, and optionally include an ACTIONS block:
@@ -145,6 +145,83 @@ static func layout(project_dir: String) -> Dictionary:
 		"active_overlay": root.path_join("active_overlay.json"), "imports_dirty": root.path_join("imports_dirty"),
 		"clean_map": root.path_join("clean_map.json")
 	}
+
+const BLANK_SCENE := """[gd_scene format=3]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
+sky_top_color = Color(0.25, 0.58, 0.91, 1)
+sky_horizon_color = Color(0.86, 0.94, 1, 1)
+ground_horizon_color = Color(0.86, 0.94, 1, 1)
+ground_bottom_color = Color(0.61, 0.73, 0.56, 1)
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMaterial")
+
+[sub_resource type="Environment" id="Daylight"]
+background_mode = 2
+sky = SubResource("Sky")
+
+[sub_resource type="StandardMaterial3D" id="Grass"]
+albedo_color = Color(0.36, 0.45, 0.29, 1)
+
+[sub_resource type="PlaneMesh" id="Plane"]
+material = SubResource("Grass")
+size = Vector2(300, 300)
+
+[sub_resource type="WorldBoundaryShape3D" id="Floor"]
+
+[node name="World" type="Node3D"]
+
+[node name="Sky" type="WorldEnvironment" parent="."]
+environment = SubResource("Daylight")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, -0.6, 0)
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("Plane")
+
+[node name="Body" type="StaticBody3D" parent="Ground"]
+
+[node name="Floor" type="CollisionShape3D" parent="Ground/Body"]
+shape = SubResource("Floor")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(2, 1.9, 4.5)
+rotation = Vector3(-0.22, 0.418, 0)
+"""
+
+static func create_blank(parent: String, title: String) -> Dictionary:
+	if not BoxIO.is_safe_name_segment(title) or not title.is_valid_filename():
+		return {"ok": false, "error": "Enter a project name that works as a folder name."}
+	var path := parent.path_join(title)
+	if BoxIO.is_symlink(path) or FileAccess.file_exists(path):
+		return {"ok": false, "error": "That name is taken. Choose another name or folder."}
+	if DirAccess.dir_exists_absolute(path):
+		var folder := DirAccess.open(path)
+		if folder == null:
+			return {"ok": false, "error": "Could not check that folder. Choose another folder."}
+		folder.include_hidden = true
+		if folder.list_dir_begin() != OK or not folder.get_next().is_empty():
+			return {"ok": false, "error": "That folder isn’t empty. Choose another name or folder."}
+	var game := path.path_join("game")
+	if DirAccess.make_dir_recursive_absolute(path) != OK or DirAccess.make_dir_absolute(game) != OK:
+		return {"ok": false, "error": "Could not create the project. Choose another folder."}
+	var config := """config_version=5
+
+[application]
+config/name=%s
+run/main_scene="res://world.tscn"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+""" % JSON.stringify(title)
+	var scene := BoxIO.write_regular_text(game, "world.tscn", BLANK_SCENE)
+	if not scene.ok: return scene
+	var project := BoxIO.write_regular_text(game, "project.godot", config)
+	if not project.ok: return project
+	return {"ok": true, "path": path}
 
 static func init_project(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
