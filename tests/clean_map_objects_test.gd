@@ -3,6 +3,7 @@ extends "res://tests/clean_map_test.gd"
 func _run_group(host: Node, tmp: String) -> void:
 	await test_kinds_and_batches(host, tmp)
 	await test_unnamed_things_and_holders(host, tmp)
+	await test_a_new_holder_is_never_an_old_one(host, tmp)
 
 func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("camp")
@@ -143,6 +144,53 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3):
 	_check(row != null and row.get_metadata(0) == crate and not row.get_parent().collapsed and row.get_parent().get_parent().get_metadata(0) == holders.Room.id and not row.get_parent().get_parent().collapsed and row.get_parent().get_parent().get_text(0) == "Cellar", "The tree opens the holder and kind around a selected piece")
 	board._clean_map.cancel(); board.close_board(); studio.queue_free()
 	await process_frame
+
+func test_a_new_holder_is_never_an_old_one(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("swap")
+	FreeMake.init_project(project)
+	var game := project.path_join("game")
+	_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Swap\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Swap\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	_write_text(game.path_join("group.gd"), "extends Node3D\n")
+	var build := func(paths: Array) -> Dictionary:
+		_write_text(game.path_join("main.gd"), """extends Node3D
+func _ready():
+	for path in %s:
+		var parent: Node3D = self
+		for title in path.split("/"):
+			var node := parent.get_node_or_null(title)
+			if node == null:
+				node = Node3D.new()
+				node.name = title
+				if title in ["Forest", "Thicket"]: node.set_script(load("res://group.gd"))
+				parent.add_child(node)
+			parent = node
+		for x in [0, 4]:
+			var piece := MeshInstance3D.new()
+			piece.mesh = BoxMesh.new()
+			piece.position = Vector3(x, 0, 0)
+			parent.add_child(piece)
+""" % JSON.stringify(paths))
+		return (await CleanMap.build_clean_map(host, project)).map
+	var row := func(map: Dictionary, path: String) -> Dictionary:
+		var found: Array = map.items.values().filter(func(it): return it.nodes == [path] and it.has("members") and it.status == "present")
+		return found[0] if found.size() == 1 else {}
+	var old := ["Walls", "城", "Forest", "East/Props"]
+	var new := ["Fences", "塔", "Thicket", "West/Props"]
+	var first: Dictionary = await build.call(old)
+	var ids: Array = old.map(func(path): return row.call(first, path).get("id", ""))
+	_check("" not in ids, "Every holder has a row (got %s)" % str(ids))
+	if "" in ids: return
+	for i in 4: CleanMap.apply_user_rename(first, ids[i], "Mine %d" % i)
+	CleanMap.save_map(project, first)
+	var swapped: Dictionary = await build.call(new)
+	for i in 4:
+		var now: Dictionary = row.call(swapped, new[i])
+		var gone: Dictionary = swapped.items[ids[i]]
+		_check(not now.is_empty() and now.id != ids[i] and now.name == new[i].get_file() and now.members.all(func(id): return not swapped.items[id].name.begins_with("Mine")), "%s is a new row with its own name (got %s)" % [new[i], str([now.get("id"), now.get("name")])])
+		_check(gone.status == "gone" and gone.name == "Mine %d" % i, "%s is kept as gone with its rename" % old[i])
+	var back: Dictionary = await build.call(old)
+	_check(range(4).all(func(i): return row.call(back, old[i]).get("id") == ids[i] and back.items[ids[i]].name == "Mine %d" % i), "A returning holder gets its ID and rename back")
 
 func test_kinds_and_batches(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("patrol")

@@ -826,6 +826,9 @@ static func _by_match_key(items: Dictionary) -> Dictionary:
 			if not str(mk).is_empty() and not out.has(str(mk)): out[str(mk)] = str(id)
 	return out
 
+static func _is_holder(it: Dictionary) -> bool:
+	return it.has("members") and it.get("parts", []).is_empty() and str(it.get("shape_sig", "")).is_empty()
+
 static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: bool = true) -> Dictionary:
 	if prev_map.is_empty() or not (prev_map.get("items") is Dictionary) or prev_map.items.is_empty():
 		var first: Dictionary = fresh_map.duplicate(true)
@@ -849,12 +852,14 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 	var claimed := {}; var f2p := {}; var fids: Array = fresh_items.keys(); fids.sort()
 	var can_claim := func(c: String, fit: Dictionary) -> bool:
 		return (not c.is_empty()) and (not claimed.has(c)) and prev_items.has(c) and str(prev_items[c].get("category", "")) == str(fit.get("category", ""))
+	var can_resemble := func(c: String, fit: Dictionary) -> bool:
+		return can_claim.call(c, fit) and not _is_holder(fit) and not _is_holder(prev_items[c])
 	for fid in fids:
 		var fit: Dictionary = fresh_items[fid]; var m := ""
 		for mk in fit.get("match_keys", []):
 			var c := str(prev_by_key.get(str(mk), ""))
 			if not c.is_empty() and not claimed.has(c): m = c; break
-		if m.is_empty() and can_claim.call(str(fid), fit): m = str(fid)
+		if m.is_empty() and can_resemble.call(str(fid), fit): m = str(fid)
 		if not m.is_empty(): claimed[m] = true; f2p[fid] = m
 	for fid in fids:
 		if f2p.has(fid): continue
@@ -866,7 +871,7 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 		if f2p.has(fid): continue
 		var fit: Dictionary = fresh_items[fid]; var bpid := ""; var bsc := INF
 		for pid in prev_items:
-			if not can_claim.call(str(pid), fit) or str(prev_items[pid].get("level_id", "")) != str(fit.get("level_id", "")): continue
+			if not can_resemble.call(str(pid), fit) or str(prev_items[pid].get("level_id", "")) != str(fit.get("level_id", "")): continue
 			var pit: Dictionary = prev_items[pid]
 			if pit.has("members") != fit.has("members"): continue
 			var d := _vec3_dist(fit.get("pos"), pit.get("pos"))
