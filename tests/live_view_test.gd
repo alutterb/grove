@@ -1220,6 +1220,10 @@ anchor_bottom = 1.0
 anchor_right = 1.0
 anchor_bottom = 0.8
 color = Color(1, 0, 0, 1)
+[node name="Title" type="Label" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+text = "HILL HILL HILL"
 [node name="Bottom" type="ColorRect" parent="."]
 anchor_top = 0.8
 anchor_right = 1.0
@@ -1235,6 +1239,12 @@ color = Color(0, 0, 1, 1)
 	await _pick_row(fb, "screen_main")
 	var shot: Image = fb._live_view._last_crisp_image
 	_check(shot.get_pixel(shot.get_width() / 2, int(shot.get_height() * 0.9)).is_equal_approx(Color.BLUE) and _center_color(fb).is_equal_approx(Color.RED), "A menu in an expanding window is shown whole (%s)" % fb._view_hint.text)
+	# White letters on red: sharp text goes from one to the other between two pixels.
+	var sharp := 0
+	for y in range(20, 50):
+		for x in range(20, 200):
+			if absf(shot.get_pixel(x + 1, y).g - shot.get_pixel(x, y).g) > 0.5: sharp += 1
+	_check(sharp > 50, "Menu text is as sharp as the game draws it (%d sharp edges)" % sharp)
 	await _close_board(studio)
 
 func _view_pids(pid: int) -> Array:

@@ -1517,6 +1517,8 @@ func _live_process() -> bool:
 			root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 			root.content_scale_size = Vector2i(_live_w, _live_h)
 		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		# Draw text and edges for the view's size, not for this process's tiny window.
+		root.oversampling_override = float(_live_h) / root.content_scale_size.y
 		if not _screen_calls_checked:
 			_screen_calls_checked = true
 			_check_screen_calls(sc)
