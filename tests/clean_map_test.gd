@@ -52,6 +52,7 @@ func _run() -> void:
 	await test_play_visits_chat_context_and_overlay(host, tmp)
 	await test_free_board_levels_picking_and_async(host, tmp)
 	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
+	await test_every_visible_mesh_has_one_item(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -440,9 +441,9 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var has_collapsed_mm := false
 	for id in ra1.map.items:
 		var it: Dictionary = ra1.map.items[id]
-		if str(it.kind) == "batched_scenery" and it.parts.size() == 3 and it.pos != null and it.aabb_min != null:
+		if str(it.kind) == "batched_scenery" and it.parts.size() == 12 and it.pos != null and it.aabb_min != null:
 			has_collapsed_mm = true
-	_check(has_collapsed_mm, "Game A clusters 4 overlapping batched MultiMeshes into 3 standing picks in 1 scenery item")
+	_check(has_collapsed_mm, "Game A lists the 12 copies of 4 nameless MultiMeshes under 1 scenery item")
 
 	# Find the two unclear loose-shape clusters on Courtyard for merge / far-merge testing
 	var near_cluster_id := ""
@@ -893,7 +894,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 			w_rect = it.screen_rect; break
 	_check(w_rect.size() == 4, "Courtyard render projects clickable screen_rect for Watchman")
 	if w_rect.size() == 4:
-		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.5))
+		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.9))
 		_check(str(pick0.get("id", "")) == "char_watchman" and board.selected_item == "char_watchman", "Clicking Watchman on Level 0 selects char_watchman")
 
 	# The right-most batched block stands clear of other items: clicking it selects the scenery.
@@ -921,7 +922,7 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 			a_rect = it.screen_rect; break
 	_check(a_rect.size() == 4, "Vault render projects clickable screen_rect for Archivist")
 	if a_rect.size() == 4:
-		var pick1: Dictionary = board.pick_view_pixel(Vector2(float(a_rect[0]) + float(a_rect[2]) * 0.5, float(a_rect[1]) + float(a_rect[3]) * 0.5))
+		var pick1: Dictionary = board.pick_view_pixel(Vector2(float(a_rect[0]) + float(a_rect[2]) * 0.5, float(a_rect[1]) + float(a_rect[3]) * 0.9))
 		_check(str(pick1.get("id", "")) == "char_archivist" and board.selected_item == "char_archivist", "Clicking Archivist on Level 1 selects char_archivist")
 
 	# Turning the camera on a level changes the rendered angle; choosing a level resets it.
@@ -1102,8 +1103,10 @@ func open_chamber(idx: int) -> void:
 	_check(chars.has("Archivist") and chars.has("Clockwork Sentinel"), "Nested Skeleton3D and moving-limb figure both classify as characters (got %s)" % str(chars.keys()))
 	_check(not chars.has("Windmill Vane") and r1.map.items.values().any(func(it): return str(it.name) == "Windmill Vane" and str(it.category) == "prop"), "Root-only rotating prop stays a prop, not a character")
 	_check(not r1.map.items.values().any(func(it): return str(it.name) in ["Torso", "Left Arm", "Right Arm", "Visual Rig", "Robe"]), "No character body parts leak to top level")
-	var sun_scenery: Array = r1.map.items.values().filter(func(it): return str(it.kind) == "batched_scenery" and str(it.level_id) == "level_sun_court" and it.aabb_min != null)
-	_check(sun_scenery.size() == 3, "Direct MultiMesh standing objects clustered with real AABBs while floor slab excluded (got %d)" % sun_scenery.size())
+	var sun_copies := {}
+	for it in r1.map.items.values():
+		if str(it.level_id) == "level_sun_court" and it.parts.any(func(p): return str(p.type) == "MultiMeshCluster"): sun_copies[str(it.name)] = it.parts.size()
+	_check(sun_copies == {"Floor": 1, "Blocks": 2, "Posts": 1}, "Named MultiMeshes stay their own items with their copies below them (got %s)" % str(sun_copies))
 
 	# 1b: Stand-in Game 2 (temp MeshInstance3D batched into MultiMesh with builder provenance)
 	var p2 := tmp.path_join("standin_workshop")
@@ -1201,7 +1204,7 @@ func cairn(par: Node3D, p: Vector3) -> void:
 	ncalls.fail = true
 	board._name_items_btn.pressed.emit()
 	await wait_cm.call()
-	_check(str(board._clean_map_data().model_status) == "fallback_after_error" and not str(board._clean_map_data().get("model_error", "")).is_empty(), "Naming failure records fallback_after_error and model_error")
+	_check(str(board._clean_map_data().model_status) == "fallback_after_error", "Naming failure records fallback_after_error")
 	board._clean_map.request_refresh(true)
 	await wait_cm.call()
 	_check(str(board._clean_map_data().model_status) == "fallback_after_error", "Plain refresh on unchanged content preserves fallback status instead of wiping to not_asked")
@@ -1229,3 +1232,93 @@ func cairn(par: Node3D, p: Vector3) -> void:
 	board.close_board()
 	studio.queue_free()
 	await process_frame
+
+func test_every_visible_mesh_has_one_item(host: Node, tmp: String) -> void:
+	var proj := tmp.path_join("one_item_each")
+	FreeMake.init_project(proj)
+	var g := proj.path_join("game")
+	_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Hamlet\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g.path_join("house.gd"), """extends Node3D
+func _ready() -> void:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = BoxMesh.new(); mm.instance_count = 4
+	for i in 4: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(i, 3, 0)))
+	var tiles := MultiMeshInstance3D.new(); tiles.multimesh = mm; add_child(tiles)
+""")
+	_write_text(g.path_join("house.tscn"), "[gd_scene load_steps=3 format=3]\n[ext_resource type=\"Script\" path=\"res://house.gd\" id=\"1\"]\n[sub_resource type=\"BoxMesh\" id=\"2\"]\n[node name=\"House\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n[node name=\"Shell\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"2\")\n")
+	_write_text(g.path_join("main.gd"), """extends Node3D
+var coins := []
+func _mesh(par: Node3D, nm: String, p: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = BoxMesh.new(); mi.position = p; par.add_child(mi); return mi
+func _many(par: Node3D, nm: String, size: Vector3, spots: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = BoxMesh.new(); mm.mesh.size = size; mm.instance_count = spots.size()
+	for i in spots.size(): mm.set_instance_transform(i, Transform3D(Basis(), spots[i]))
+	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+	if not nm.is_empty(): mmi.name = nm
+	par.add_child(mmi); return mmi
+func _ready() -> void:
+	var land := Node3D.new(); land.name = "Land"; add_child(land)
+	var grid := []
+	for i in 300: grid.append(Vector3((i % 20) * 3.0, 1, (i / 20) * 3.0))
+	_many(land, "Pines", Vector3(1, 2, 1), grid).set_meta("grove_id", "pine_forest")
+	_many(land, "Crates", Vector3.ONE, [Vector3(-6, 0.5, 0), Vector3(-9, 0.5, 0)])
+	_many(land, "Crates", Vector3.ONE, [Vector3(-12, 0.5, 0)])
+	_many(land, "", Vector3(0.3, 1, 0.3), [Vector3(-4, 0.5, 4)]).set_meta("display_name", "Old Lamps")
+	var ring := []
+	for i in 10:
+		var d := i * 2.0 - 9.0
+		ring.append_array([Vector3(d, 1, -10), Vector3(d, 1, 10), Vector3(-10, 1, d), Vector3(10, 1, d)])
+	_many(land, "Walls", Vector3(2, 2, 2), ring)
+	_many(land, "", Vector3(2, 1, 2), ring)
+	_many(land, "", Vector3(6, 6, 6), [Vector3(0, 3, 0), Vector3(90, 3, 0)])
+	var plaza := Node3D.new(); plaza.name = "Plaza"; add_child(plaza)
+	_stall(plaza)
+	_many(plaza, "", Vector3(0.2, 0.2, 0.2), [Vector3(1, 0, 30), Vector3(4, 0, 30), Vector3(8, 0, 30)])
+	var bank := Node3D.new(); bank.name = "Bank"; bank.set_meta("grove_id", "old_bank"); add_child(bank)
+	_many(bank, "", Vector3.ONE, [Vector3(0, 0.5, 50)])
+	var block := StaticBody3D.new(); block.name = "Boulder"; add_child(block)
+	_many(block, "", Vector3.ONE, [Vector3(20, 0.5, 50)])
+	var house: Node3D = load("res://house.tscn").instantiate(); house.position = Vector3(-20, 0, 0); add_child(house)
+	var world := Node3D.new(); world.name = "World"; add_child(world)
+	coins = [_mesh(world, "GoldCoin", Vector3(1, 1, 1)), _mesh(world, "SilverCoin", Vector3(3, 1, 1))]
+	_mesh(world, "Oak", Vector3(5, 1, 5)); _mesh(world, "Birch", Vector3(-5, 1, 5))
+	var player := CharacterBody3D.new(); player.name = "Player"; world.add_child(player); _mesh(player, "Body", Vector3.ZERO)
+	var sage := Node3D.new(); sage.name = "Sage"; sage.position = Vector3(2, 0, 6); world.add_child(sage)
+	var rig := Skeleton3D.new(); rig.name = "Rig"; sage.add_child(rig); _mesh(rig, "Robe", Vector3.ZERO)
+func _stall(par: Node3D) -> void:
+	market_stall(par)
+	var spots := []; var shared: Mesh
+	for ch in par.get_children(): spots.append(ch.transform); shared = ch.mesh; par.remove_child(ch); ch.free()
+	var mmi := _many(par, "", Vector3.ONE, [Vector3(0, 0, 0), Vector3(0, 0, 0)]); mmi.multimesh.mesh = shared
+	for i in 2: mmi.multimesh.set_instance_transform(i, spots[i])
+func market_stall(par: Node3D) -> void:
+	var top := _mesh(par, "Top", Vector3(0, 1.5, 20)); _mesh(par, "Leg", Vector3(0, 0.5, 20)).mesh = top.mesh
+func _process(dt: float) -> void:
+	for c in coins: c.rotate_y(maxf(dt, 0.03))
+""")
+	var r := await CleanMap.build_clean_map(host, proj, "")
+	var listed: Array = r.map.items.values().filter(func(it): return str(it.category) in ["character", "prop"])
+	var owners := func(path: String) -> Array:
+		return listed.filter(func(it): return it.nodes.any(func(n): return path == str(n) or path.begins_with(str(n) + "/"))).map(func(it): return [str(it.id), str(it.name), str(it.category)])
+	var level := str(r.map.levels[0].id).trim_prefix("level_")
+	var want := {
+		"Land/Pines": ["pine_forest", "Pines", "prop"], "Land/Crates": ["prop_%s_crates" % level, "Crates", "prop"], "Land/Walls": ["prop_%s_walls" % level, "Walls", "prop"],
+		"Bank/tiles": ["old_bank", "Bank", "prop"], "Boulder/tiles": ["prop_%s_boulder" % level, "Boulder", "prop"], "House/Shell": ["prop_%s_house" % level, "House", "prop"],
+		"World/GoldCoin": ["prop_%s_gold_coin" % level, "Gold Coin", "prop"], "World/SilverCoin": ["prop_%s_silver_coin" % level, "Silver Coin", "prop"],
+		"World/Oak": ["prop_%s_oak" % level, "Oak", "prop"], "World/Birch": ["prop_%s_birch" % level, "Birch", "prop"],
+		"World/Player/Body": ["char_player", "Player", "character"], "World/Sage/Rig/Robe": ["char_sage", "Sage", "character"]
+	}
+	for path in want: _check(owners.call(path) == [want[path]], "%s belongs to exactly one item with its own ID and name (got %s)" % [path, str(owners.call(path))])
+	var copies := func(items: Array) -> int:
+		var n := 0
+		for it in items:
+			for p in it.parts: n += int(p.get("count", 0))
+		return n
+	var by_name := func(nm: String) -> Array: return listed.filter(func(it): return str(it.name) == nm)
+	_check(copies.call(by_name.call("Pines")) == 300 and copies.call(by_name.call("Walls")) == 40 and copies.call(by_name.call("Crates")) == 3 and copies.call(by_name.call("Old Lamps")) == 1, "Every copy hangs below its named MultiMesh")
+	var scenery: Array = listed.filter(func(it): return str(it.kind) == "batched_scenery")
+	_check(copies.call(scenery) == 47, "Every copy of the nameless MultiMeshes is listed once, and none from inside another item (got %d)" % copies.call(scenery))
+	_check(copies.call(by_name.call("Market Stall")) == 2, "Copies of batched shapes keep their builder's name beside a direct MultiMesh")
+	_check(listed.size() == want.size() + 1 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
+	var picks := CleanMap.level_pick_targets(r.map, str(r.map.levels[0].id))
+	for it in listed: _check(picks.any(func(t): return str(t.id) == str(it.id)), "%s can be clicked" % str(it.name))

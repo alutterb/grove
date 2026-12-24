@@ -7,7 +7,7 @@ const SKIP_3D_TYPES := ["Camera3D", "DirectionalLight3D", "OmniLight3D", "SpotLi
 const GENERIC_NAMES := ["Node", "Node2D", "Node3D", "MeshInstance3D", "StaticBody3D", "CharacterBody3D", "RigidBody3D", "Area3D", "CanvasLayer", "Control", "ColorRect", "Label", "Panel", "PanelContainer"]
 const MAX_RICH_NODES := 600
 const MAX_FREED_MESHES := 24000
-const MAX_MM_CLUSTERS_PER_PARENT := 120
+const MAX_MM_CLUSTERS := 120
 
 var _started := false
 var _frames := 0
@@ -25,6 +25,7 @@ var _limb_owners := {}
 var _scene_override := ""
 var _out_path := ""
 var _rich_mode := false
+var _needs_renderer := false
 var _no_render_loop := false
 var _quitting := false
 var _level_calls_path := ""
@@ -165,69 +166,32 @@ func _on_node_removed(node: Node) -> void:
 	var pid: int = rec.pid
 	if not _freed_meshes.has(pid):
 		_freed_meshes[pid] = []
-	var mat: Material = node.material_override if node.material_override != null else (node.mesh.surface_get_material(0) if node.mesh.get_surface_count() > 0 else null)
-	_freed_meshes[pid].append({
-		"mesh_id": node.mesh.get_instance_id(),
-		"mesh": node.mesh,
-		"mat_id": mat.get_instance_id() if mat != null else 0,
-		"xf": node.transform,
-		"stack": rec.stack
-	})
+	_freed_meshes[pid].append({"mesh": node.mesh, "xf": node.transform, "stack": rec.stack})
 	_freed_total += 1
 
-func _is_world_container(node: Node, sc: Node) -> bool:
-	if node == null or node == sc or node == root:
-		return true
-	var mm_n := 0
-	var ent_n := 0
-	for ch in node.get_children():
-		if ch is MultiMeshInstance3D:
-			mm_n += 1
-		elif ch is CharacterBody3D or ch is CharacterBody2D or not str(ch.scene_file_path).is_empty() or ch.get_script() != null:
-			ent_n += 1
-		elif ch is Node3D and ch.find_children("*", "MultiMeshInstance3D", false, false).size() > 0:
-			return true
-	return mm_n > 0 or ent_n >= 2
+func _visual_count(node: Node) -> int:
+	return node.find_children("*", "GeometryInstance3D", true, false).size()
 
-func _entity_root_for(node: Node, sc: Node) -> Node:
-	var cur := node.get_parent()
-	var best: Node = null
-	while cur != null and cur != sc and cur != root:
-		if _is_world_container(cur, sc):
-			break
-		best = cur
-		if cur is CharacterBody3D or cur is CharacterBody2D or not str(cur.scene_file_path).is_empty() or not _node_gid(cur).is_empty() or cur.get_script() != null:
-			return cur
-		cur = cur.get_parent()
-	return best
+func _figure_root(near: Node3D, sc: Node) -> Node3D:
+	var cur := near
+	while cur.position.is_zero_approx():
+		var p := cur.get_parent()
+		if p == sc or not (p is Node3D) or _visual_count(p) != _visual_count(cur):
+			return near
+		cur = p
+	return cur
 
 func _compute_character_owners(sc: Node) -> void:
 	_skel_owners.clear()
 	_limb_owners.clear()
-	if sc == null:
-		return
 	for sk in sc.find_children("*", "Skeleton3D", true, false):
-		var own := _entity_root_for(sk, sc)
-		if own != null:
-			_skel_owners[own.get_instance_id()] = true
-	if _moved_ids.is_empty():
-		return
-	var moving_by_owner := {}
-	var stack := [sc]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur != sc and cur is Node3D and _moved_ids.has(cur.get_instance_id()):
-			var own := _entity_root_for(cur, sc)
-			if own != null and own != cur:
-				var oid := own.get_instance_id()
-				if not moving_by_owner.has(oid):
-					moving_by_owner[oid] = {}
-				moving_by_owner[oid][cur.get_instance_id()] = true
-		for ch in cur.get_children():
-			stack.append(ch)
-	for oid in moving_by_owner:
-		if moving_by_owner[oid].size() >= 2:
-			_limb_owners[oid] = true
+		if sk.get_parent() is Node3D and sk.get_parent() != sc:
+			_skel_owners[_figure_root(sk.get_parent(), sc).get_instance_id()] = true
+	for node in sc.find_children("*", "Node3D", true, false):
+		if node.get_children().filter(func(ch): return _moved_ids.has(ch.get_instance_id())).size() >= 2 and _is_mesh_only_prop(node):
+			var own := _figure_root(node, sc)
+			if _has_identity(own):
+				_limb_owners[own.get_instance_id()] = true
 
 func _snapshot_local_xfs(sc: Node) -> void:
 	_xf_snap.clear()
@@ -282,6 +246,9 @@ func _node_bounds(node: Node3D) -> Dictionary:
 			stack.append(ch)
 	return {"found": found, "box": box}
 
+func _v3(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
+
 func _summarize_parts(node: Node) -> Array:
 	var parts := []
 	for ch in node.get_children():
@@ -293,7 +260,11 @@ func _summarize_parts(node: Node) -> Array:
 			break
 	return parts
 
-func _is_mesh_only_prop(node: Node) -> bool:
+func _has_identity(node: Node) -> bool:
+	return node.get_script() != null or not str(node.scene_file_path).is_empty() or not _node_gid(node).is_empty() or not str(node.get_meta("display_name", "")).strip_edges().is_empty()
+
+func _is_mesh_only_prop(node: Node, named := false) -> bool:
+	named = named or _has_identity(node)
 	if node.get_class() != "Node3D":
 		return false
 	var chs := node.get_children()
@@ -301,29 +272,25 @@ func _is_mesh_only_prop(node: Node) -> bool:
 		return false
 	var has_mesh := false
 	for ch in chs:
-		if not str(ch.scene_file_path).is_empty() or ch.get_script() != null or ch is Label3D or ch is MultiMeshInstance3D or ch is Skeleton3D:
+		if not str(ch.scene_file_path).is_empty() or ch.get_script() != null or ch is Label3D or (ch is MultiMeshInstance3D and not named):
 			return false
 		if ch is CharacterBody3D or ch is RigidBody3D or ch is Area3D or ch is StaticBody3D:
 			return false
 		if ch is Node3D and chs.size() > 1 and ch.position.length() > 2.5:
 			return false
-		if ch is MeshInstance3D or ch is CSGShape3D:
+		if ch is MeshInstance3D or ch is MultiMeshInstance3D or ch is CSGShape3D:
 			has_mesh = true
 		elif ch is CollisionShape3D or ch is Light3D or ch is AudioStreamPlayer3D:
 			pass
-		elif _is_mesh_only_prop(ch):
-			has_mesh = true
-		else:
+		elif not _is_mesh_only_prop(ch, named):
 			return false
 	return has_mesh
 
-func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out: Array, skip_mm_parents: Dictionary) -> void:
+func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out: Array) -> void:
 	if out.size() >= MAX_RICH_NODES or node == null:
 		return
 	var nm := str(node.name)
 	if nm.begins_with("_Grove"):
-		return
-	if node is MultiMeshInstance3D and node.get_parent() != null and skip_mm_parents.has(node.get_parent().get_instance_id()):
 		return
 	var scr: Script = node.get_script()
 	var sc_path := str(node.scene_file_path)
@@ -334,7 +301,7 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 		for ch in node.get_children():
 			var cnm := str(ch.name)
 			var cpath := cnm if rel_path.is_empty() else (rel_path + "/" + cnm)
-			_collect_rich_nodes(ch, cpath, rel_path, out, skip_mm_parents)
+			_collect_rich_nodes(ch, cpath, rel_path, out)
 		return
 	var is_inst := not rel_path.is_empty() and not sc_path.is_empty()
 	var is_body := node is CharacterBody3D or node is CharacterBody2D or node is RigidBody3D or node is StaticBody3D or node is Area3D
@@ -352,18 +319,21 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 		"creator": str(_creator_by_id.get(iid, "")),
 		"animations": _node_anims(node),
 		"has_skeleton": has_skel,
-		"has_moving_limbs": has_limbs
+		"has_moving_limbs": has_limbs,
+		"has_visual": node is GeometryInstance3D or _visual_count(node) > 0
 	}
 	if node is Node3D:
-		var p: Vector3 = node.global_position
-		rec.pos = [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)]
+		rec.pos = _v3(node.global_position)
 		rec.visible = node.visible
 		if collapse_children or node is MeshInstance3D or node is MultiMeshInstance3D or node is CSGShape3D or node is Label3D:
 			var nb := _node_bounds(node)
+			if node is MultiMeshInstance3D:
+				rec.clusters = _mm_clusters(node, nb)
+				if not rec.clusters.is_empty():
+					rec.pos = _v3(nb.box.get_center())
 			if nb.found:
-				var b: AABB = nb.box
-				rec.aabb_min = [snappedf(b.position.x, 0.001), snappedf(b.position.y, 0.001), snappedf(b.position.z, 0.001)]
-				rec.aabb_max = [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)]
+				rec.aabb_min = _v3(nb.box.position)
+				rec.aabb_max = _v3(nb.box.end)
 	elif node is Node2D:
 		var p2: Vector2 = node.global_position
 		rec.pos = [snappedf(p2.x, 0.001), snappedf(p2.y, 0.001), 0.0]
@@ -377,6 +347,7 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 			rec.audio_stream = str(node.stream.resource_path)
 	if node is MultiMeshInstance3D and node.multimesh != null:
 		rec.multimesh_count = int(node.multimesh.instance_count)
+		rec.mesh_size = _v3(node.multimesh.mesh.get_aabb().size) if node.multimesh.mesh != null else []
 	if collapse_children:
 		rec.parts = _summarize_parts(node)
 	out.append(rec)
@@ -385,9 +356,9 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 		var cpath := cnm if rel_path.is_empty() else (rel_path + "/" + cnm)
 		if collapse_children:
 			if not _node_gid(ch).is_empty():
-				_collect_rich_nodes(ch, cpath, rel_path, out, skip_mm_parents)
+				_collect_rich_nodes(ch, cpath, rel_path, out)
 		else:
-			_collect_rich_nodes(ch, cpath, rel_path, out, skip_mm_parents)
+			_collect_rich_nodes(ch, cpath, rel_path, out)
 
 func _caller_frame(stack: Array) -> Dictionary:
 	if stack.is_empty():
@@ -450,164 +421,74 @@ func _cluster_aabbs(boxes: Array, pad: float) -> Array:
 	for r in comps:
 		var idxs: Array = comps[r]
 		var box: AABB = boxes[idxs[0]].aabb
-		var tags := {}
+		var piece := 0.0
 		for ii in idxs:
-			box = box.merge(boxes[ii].aabb)
-			var tg := str(boxes[ii].tag)
-			if not tg.is_empty(): tags[tg] = int(tags.get(tg, 0)) + 1
-		out.append({"n": idxs.size(), "box": box, "fn": str(boxes[idxs[0]].fn), "src": str(boxes[idxs[0]].src), "line": int(boxes[idxs[0]].line), "tags": tags})
+			var b: AABB = boxes[ii].aabb
+			box = box.merge(b)
+			piece = maxf(piece, maxf(b.size.x, b.size.z))
+		out.append({"count": idxs.size(), "box": box, "piece": piece, "frame": boxes[idxs[0]].frame})
 	return out
 
-func _extract_mm_clusters(sc: Node, skip_mm_parents: Dictionary) -> Dictionary:
-	var clusters := []
-	var needs_renderer := false
-	var is_headless := DisplayServer.get_name().to_lower() == "headless"
-	var seen_p := {}
-	for mmn in sc.find_children("*", "MultiMeshInstance3D", true, false):
-		var p := mmn.get_parent()
-		if not (p is Node3D) or seen_p.has(p.get_instance_id()):
-			continue
-		seen_p[p.get_instance_id()] = true
-		var mms := []
-		var mm_paths := []
-		for ch in p.get_children():
-			if ch is MultiMeshInstance3D and ch.multimesh != null and ch.multimesh.mesh != null and ch.multimesh.instance_count > 0:
-				mms.append(ch)
-				mm_paths.append(str(sc.get_path_to(ch)))
-		if mms.is_empty():
-			continue
-		var pid := p.get_instance_id()
-		var freed_arr: Array = _freed_meshes.get(pid, [])
-		var raw := []
-		if not is_headless:
-			var fmap := {}
-			for fm in freed_arr:
-				var fp: Vector3 = fm.xf.origin
-				var fk := "%d|%d|%d,%d,%d" % [fm.mesh_id, fm.mat_id, roundi(fp.x * 50.0), roundi(fp.y * 50.0), roundi(fp.z * 50.0)]
-				fmap[fk] = fm.stack
-			for mmc in mms:
-				var mm: MultiMesh = mmc.multimesh
-				var mat: Material = mmc.material_override if mmc.material_override != null else (mm.mesh.surface_get_material(0) if mm.mesh.get_surface_count() > 0 else null)
-				var mid := mm.mesh.get_instance_id()
-				var mat_id := mat.get_instance_id() if mat != null else 0
-				var mb: AABB = mm.mesh.get_aabb()
-				var mtag := str(mmc.name) if not str(mmc.name).begins_with("@") else mm.mesh.get_class()
-				for i in mm.instance_count:
-					var lxf := mm.get_instance_transform(i)
-					var wb: AABB = (mmc.global_transform * lxf) * mb
-					var lp: Vector3 = lxf.origin
-					var fk := "%d|%d|%d,%d,%d" % [mid, mat_id, roundi(lp.x * 50.0), roundi(lp.y * 50.0), roundi(lp.z * 50.0)]
-					var cfr := _caller_frame(fmap.get(fk, []))
-					raw.append({"aabb": wb, "fn": str(cfr.get("function", "")), "src": str(cfr.get("source", "")), "line": int(cfr.get("line", 0)), "tag": mtag})
-		elif not freed_arr.is_empty():
-			for fm in freed_arr:
-				var wb: AABB = (p.global_transform * fm.xf) * fm.mesh.get_aabb()
-				var cfr := _caller_frame(fm.stack)
-				raw.append({"aabb": wb, "fn": str(cfr.get("function", "")), "src": str(cfr.get("source", "")), "line": int(cfr.get("line", 0)), "tag": fm.mesh.get_class()})
-		else:
-			needs_renderer = true
-			continue
-		if raw.is_empty():
-			continue
-		# Bounds-relative playable span S from median center + unbounded 75th-percentile radius.
-		var xs := []; var zs := []
-		for r in raw:
-			var c: Vector3 = r.aabb.get_center()
-			xs.append(c.x); zs.append(c.z)
-		xs.sort(); zs.sort()
-		var mx: float = xs[xs.size() / 2]; var mz: float = zs[zs.size() / 2]
-		var rs := []
-		for r in raw:
-			var c: Vector3 = r.aabb.get_center()
-			rs.append(Vector2(c.x - mx, c.z - mz).length())
-		rs.sort()
-		var p75: float = rs[mini(rs.size() - 1, int(float(rs.size()) * 0.75))]
-		var span := maxf(p75 * 2.0, 12.0)
-		var buckets := {}
-		var has_terrain_slab := {}
-		for r in raw:
-			var b: AABB = r.aabb
-			var sz := b.size
-			var ctr := b.get_center()
-			var max_h := maxf(sz.x, sz.z)
-			var dist := Vector2(ctr.x - mx, ctr.z - mz).length()
-			var gk := ("%s::%s" % [r.src, r.fn]) if not str(r.fn).is_empty() else "mm"
-			if max_h > span * 0.80:
-				has_terrain_slab[gk] = true
-			if max_h > span * 0.40 or (max_h > span * 0.25 and sz.y < max_h * 0.08) or dist > span * 2.5:
-				continue
-			if not buckets.has(gk): buckets[gk] = []
-			buckets[gk].append(r)
-		var p_path := str(sc.get_path_to(p)) if p != sc else ""
-		var p_clusters := []
-		for gk in buckets:
-			var broad := bool(has_terrain_slab.get(gk, false))
-			for cl in _cluster_aabbs(buckets[gk], 0.08):
-				var b: AABB = cl.box
-				var max_h := maxf(b.size.x, b.size.z)
-				if (b.size.y < 0.08 and max_h < 2.0) or (max_h > span * 0.55 and b.position.y < 0.5):
-					continue
-				cl.broad = broad
-				p_clusters.append(cl)
-		p_clusters.sort_custom(func(a, b): return a.n > b.n)
-		if p_clusters.size() > MAX_MM_CLUSTERS_PER_PARENT:
-			p_clusters.resize(MAX_MM_CLUSTERS_PER_PARENT)
-		skip_mm_parents[pid] = true
-		for ci in p_clusters.size():
-			var cl: Dictionary = p_clusters[ci]
-			var b: AABB = cl.box
-			var ctr := b.get_center()
-			var c_fn := str(cl.fn)
-			var c_src := str(cl.src)
-			var c_line := int(cl.line)
-			var tkeys: Array = cl.tags.keys(); tkeys.sort()
-			var parts := []
-			for tk in tkeys.slice(0, 6):
-				parts.append({"name": str(tk), "type": "MultiMesh", "count": int(cl.tags[tk])})
-			var cpath := (p_path + "/" if not p_path.is_empty() else "") + "MMCluster_%d" % (ci + 1)
-			clusters.append({
-				"path": cpath,
-				"parent_path": p_path,
-				"name": c_fn if (not c_fn.is_empty() and not bool(cl.broad)) else (str(tkeys[0]) if not tkeys.is_empty() else str(p.name)),
-				"display_name": "",
-				"type": "MultiMeshCluster",
-				"scene": "",
-				"script": "",
-				"grove_id": "",
-				"creator": ("%s:%d" % [c_src, c_line]) if (not c_src.is_empty() and c_line > 0) else c_src,
-				"creator_fn": c_fn,
-				"broad_builder": bool(cl.broad),
-				"animations": [],
-				"has_skeleton": false,
-				"has_moving_limbs": false,
-				"pos": [snappedf(ctr.x, 0.001), snappedf(ctr.y, 0.001), snappedf(ctr.z, 0.001)],
-				"visible": true,
-				"aabb_min": [snappedf(b.position.x, 0.001), snappedf(b.position.y, 0.001), snappedf(b.position.z, 0.001)],
-				"aabb_max": [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)],
-				"instance_count": int(cl.n),
-				"mesh_sig": "+".join(tkeys.slice(0, 3)),
-				"parts": parts,
-				"source_nodes": mm_paths
-			})
-	return {"clusters": clusters, "needs_renderer_mm": needs_renderer}
+func _mm_clusters(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
+	var mm := node.multimesh
+	if mm == null or mm.mesh == null or mm.instance_count <= 0:
+		return []
+	var pid := node.get_parent().get_instance_id()
+	var freed: Array = _freed_meshes.get(pid, []).filter(func(fm): return fm.mesh == mm.mesh)
+	var placed := []
+	if DisplayServer.get_name().to_lower() == "headless":
+		if freed.size() != mm.instance_count:
+			_needs_renderer = true
+			return []
+		placed = freed
+		_freed_meshes[pid] = _freed_meshes[pid].filter(func(fm): return fm.mesh != mm.mesh)
+	else:
+		var stacks := {}
+		for fm in freed:
+			stacks[Vector3i((fm.xf.origin * 50.0).round())] = fm.stack
+		for i in mm.instance_count:
+			var xf := mm.get_instance_transform(i)
+			placed.append({"xf": xf, "stack": stacks.get(Vector3i((xf.origin * 50.0).round()), [])})
+	var buckets := {}
+	for pl in placed:
+		var fr := _caller_frame(pl.stack)
+		var gk := "%s::%s" % [fr.get("source", ""), fr.get("function", "")]
+		if not buckets.has(gk): buckets[gk] = []
+		buckets[gk].append({"aabb": (node.global_transform * pl.xf) * mm.mesh.get_aabb(), "frame": fr})
+	var found := []
+	for gk in buckets:
+		found.append_array(_cluster_aabbs(buckets[gk], 0.08))
+	found.sort_custom(func(a, b): return a.count > b.count)
+	while found.size() > MAX_MM_CLUSTERS:
+		var last: Dictionary = found.pop_back()
+		found[-1].box = found[-1].box.merge(last.box)
+		found[-1].count += last.count
+	var out := []
+	for cl in found:
+		var b: AABB = cl.box
+		bounds.box = bounds.box.merge(b) if bounds.found else b
+		bounds.found = true
+		var rec := {"count": cl.count, "piece": cl.piece, "creator_fn": str(cl.frame.get("function", "")), "pos": _v3(b.get_center()), "aabb_min": _v3(b.position), "aabb_max": _v3(b.end)}
+		if not cl.frame.is_empty():
+			rec.creator = "%s:%d" % [cl.frame.source, int(cl.frame.line)]
+		out.append(rec)
+	return out
 
 func _capture_level_snapshot(spec: Dictionary) -> Dictionary:
 	var sc := current_scene
 	if sc == null:
 		return {"id": str(spec.get("id", "main")), "ok": false, "error": "No active scene.", "nodes": []}
 	_compute_character_owners(sc)
-	var skip_mm_parents := {}
-	var mm_res := _extract_mm_clusters(sc, skip_mm_parents)
+	_needs_renderer = false
 	var nodes := []
-	_collect_rich_nodes(sc, "", "", nodes, skip_mm_parents)
-	nodes.append_array(mm_res.clusters)
+	_collect_rich_nodes(sc, "", "", nodes)
 	return {
 		"id": str(spec.get("id", "main")),
 		"name": str(spec.get("name", sc.name)),
 		"ok": true,
 		"scene": str(sc.scene_file_path),
 		"root_name": str(sc.name),
-		"needs_renderer_mm": bool(mm_res.needs_renderer_mm),
+		"needs_renderer_mm": _needs_renderer,
 		"nodes": nodes
 	}
 

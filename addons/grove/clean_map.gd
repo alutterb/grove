@@ -52,7 +52,7 @@ var _play_outputs := {}
 # --- Persistence, naming & utilities ---
 
 static func empty_map(title: String = "Untitled Game", main_scene: String = "") -> Dictionary:
-	return {"version": SCHEMA_VERSION, "title": title, "main_scene": main_scene, "source_fingerprint": "", "content_fingerprint": "", "built_at": "", "build_ms": 0, "probe_ms": 0, "pass1_ms": 0, "pass2_ms": 0, "model_used": "", "model_status": "none", "model_error": "", "levels": [], "items": {}, "user_renames": {}}
+	return {"version": SCHEMA_VERSION, "title": title, "main_scene": main_scene, "source_fingerprint": "", "content_fingerprint": "", "built_at": "", "build_ms": 0, "probe_ms": 0, "pass1_ms": 0, "pass2_ms": 0, "model_used": "", "model_status": "none", "levels": [], "items": {}, "user_renames": {}}
 
 static func map_path(project_dir: String) -> String: return FreeMake.layout(project_dir).root.path_join("clean_map.json")
 
@@ -457,51 +457,51 @@ static func _group_loose_shapes(loose_nodes: Array, anchors: Array, level_id: St
 			out.append(it)
 	return out
 
+static func _cluster_part(name: String, cl: Dictionary) -> Dictionary:
+	return {"name": name, "type": "MultiMeshCluster", "pos": cl.pos, "aabb_min": cl.aabb_min, "aabb_max": cl.aabb_max, "count": int(cl.count)}
+
 static func _build_mm_cluster_items(clusters: Array, anchors: Array, lid: String, lslug: String, lscene: String, entries: Array) -> Array:
 	if clusters.is_empty(): return []
-	var cx := 0.0; var cz := 0.0; var npos := 0
+	var cx := 0.0; var cz := 0.0; var n := float(clusters.size()); var sum_dx := 0.0; var sum_dz := 0.0
+	for c in clusters: cx += float(c.pos[0]) / n; cz += float(c.pos[2]) / n
+	for c in clusters: sum_dx += absf(float(c.pos[0]) - cx); sum_dz += absf(float(c.pos[2]) - cz)
+	var core_x := maxf(2.0, sum_dx / n * 0.45); var core_z := maxf(2.0, sum_dz / n * 0.45)
+	# A function that also lays the ground builds a whole place, so its name does not name the things in it.
+	var broad := {}
 	for c in clusters:
-		if c.get("pos") is Array and c.pos.size() >= 3: cx += float(c.pos[0]); cz += float(c.pos[2]); npos += 1
-	if npos > 0: cx /= float(npos); cz /= float(npos)
-	var sum_dx := 0.0; var sum_dz := 0.0
-	for c in clusters:
-		if c.get("pos") is Array and c.pos.size() >= 3: sum_dx += absf(float(c.pos[0]) - cx); sum_dz += absf(float(c.pos[2]) - cz)
-	var core_x := maxf(2.0, (sum_dx / float(maxi(1, npos))) * 0.45); var core_z := maxf(2.0, (sum_dz / float(maxi(1, npos))) * 0.45)
-	var sec_names := {"c": "Center", "w": "West", "e": "East", "n": "North", "s": "South", "main": "Main"}
+		if float(c.piece) > maxf(12.0, maxf(core_x, core_z) * 5.0): broad[str(c.creator_fn)] = true
+	var sec_names := {"c": "Center", "w": "West", "e": "East", "n": "North", "s": "South"}
 	var grouped := {}
 	for nd in clusters:
-		var pos = nd.get("pos"); var sec_k := "main"
-		if pos is Array and pos.size() >= 3:
-			var dx := float(pos[0]) - cx; var dz := float(pos[2]) - cz
-			sec_k = "c" if (absf(dx) <= core_x and absf(dz) <= core_z) else (("w" if dx < 0.0 else "e") if absf(dx) > absf(dz) * 1.15 else ("n" if dz < 0.0 else "s"))
-		var cfn := str(nd.get("creator_fn", "")); var clear_fn := (not cfn.is_empty()) and (not bool(nd.get("broad_builder", false))) and (not is_made_up_name(cfn))
-		var gk := "%s|%s|%s" % [str(nd.get("parent_path", "")), ("fn:" + cfn) if clear_fn else "scenery", sec_k]
+		var dx := float(nd.pos[0]) - cx; var dz := float(nd.pos[2]) - cz
+		var sec_k := "c" if (absf(dx) <= core_x and absf(dz) <= core_z) else (("w" if dx < 0.0 else "e") if absf(dx) > absf(dz) * 1.15 else ("n" if dz < 0.0 else "s"))
+		var cfn := str(nd.creator_fn); nd.clear_fn = not cfn.is_empty() and not broad.has(cfn) and not is_made_up_name(cfn)
+		var gk := "%s|%s|%s" % [str(nd.get("parent_path", "")), ("fn:" + cfn) if nd.clear_fn else "scenery", sec_k]
 		if not grouped.has(gk): grouped[gk] = []
 		grouped[gk].append(nd)
-	var out := []; var gkeys := grouped.keys(); gkeys.sort(); var used_disp := {}; var idx := 0
+	var out := []; var gkeys := grouped.keys(); gkeys.sort(); var used_disp := {}
 	for gk in gkeys:
-		idx += 1; var grp: Array = grouped[gk]; var first: Dictionary = grp[0]; var sec_k := str(gk).get_slice("|", 2)
-		var cfn := str(first.get("creator_fn", "")); var clear_fn := (not cfn.is_empty()) and (not bool(first.get("broad_builder", false))) and (not is_made_up_name(cfn))
-		var pleaf := str(first.get("parent_path", "")).get_slice("/", -1); var csum := Vector3.ZERO; var cnt := 0
-		for nd in grp:
-			if nd.get("pos") is Array and nd.pos.size() >= 3: csum += Vector3(float(nd.pos[0]), float(nd.pos[1]), float(nd.pos[2])); cnt += 1
-		var c := csum / float(maxi(1, cnt)); var center := [snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01)]
+		var grp: Array = grouped[gk]; var first: Dictionary = grp[0]; var sec_k := str(gk).get_slice("|", 2)
+		var cfn := str(first.creator_fn); var clear_fn: bool = first.clear_fn
+		var pleaf := str(first.get("parent_path", "")).get_slice("/", -1); var c := Vector3.ZERO
+		if pleaf.begins_with("@"): pleaf = ""
+		for nd in grp: c += Vector3(float(nd.pos[0]), float(nd.pos[1]), float(nd.pos[2])) / float(grp.size())
+		var center := [snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01)]
 		var disp := humanize_name(cfn) if clear_fn else ""
 		if disp.is_empty():
 			var nlbl := ""; var ndist := maxf(8.0, maxf(core_x, core_z) * 2.0)
 			for anc in anchors:
 				var d := _vec3_dist(center, anc.get("pos"))
 				if d < ndist: ndist = d; nlbl = str(anc.get("name", ""))
-			disp = ("Scenery near %s" % nlbl) if not nlbl.is_empty() else (("%s %s scenery" % [humanize_name(pleaf), str(sec_names.get(sec_k, ""))]).strip_edges() if not pleaf.is_empty() else ("%s scenery" % str(sec_names.get(sec_k, "Area"))))
-			if used_disp.has(disp): disp = "%s (%s)" % [disp, str(sec_names.get(sec_k, str(idx)))]
+			var sec := str(sec_names[sec_k]); disp = ("%s %s scenery" % [humanize_name(pleaf), sec]) if not pleaf.is_empty() else (("Scenery near %s" % nlbl) if not nlbl.is_empty() else ("%s scenery" % sec))
+			if used_disp.has(disp): disp = "%s (%s)" % [disp, sec]
 			used_disp[disp] = true
-		var sig := "%s|%s" % [cfn if clear_fn else str(first.get("mesh_sig", "mm")), sec_k]; var qtag := _qpos(center, 2.0)
+		var sig := "%s|%s" % [cfn if clear_fn else (str(first.name) if not str(first.name).begins_with("@") else "mm"), sec_k]; var qtag := _qpos(center, 2.0)
 		var it := _make_item("prop_%s_%s_%s" % [lslug, Index.slugify(disp), Index.slugify(qtag)], disp, "prop", "batched_scenery")
 		it.level_id = lid; it.scene = lscene; it.pos = center; it.unclear = not clear_fn; it.shape_sig = sig
 		for nd in grp:
 			_merge_aabb(it, nd.get("aabb_min"), nd.get("aabb_max")); _attach_node_files(it, nd, entries, lscene)
-			for sn in nd.get("source_nodes", []): _add_unique(it.nodes, str(sn))
-			it.parts.append({"name": disp, "type": "MultiMeshCluster", "pos": nd.get("pos"), "aabb_min": nd.get("aabb_min"), "aabb_max": nd.get("aabb_max"), "count": int(nd.get("instance_count", 1))})
+			_add_unique(it.nodes, str(nd.path)); it.parts.append(_cluster_part(disp, nd))
 		it.match_keys = ["mm|%s|%s|%s" % [lid, sig, qtag]]; out.append(it)
 	return out
 
@@ -635,7 +635,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			for rn in scenes[lscene.trim_prefix("res://")].get("nodes", []):
 				var par := str(rn.get("parent", ""))
 				if not par.is_empty():
-					snap_nodes.append({"path": str(rn.name) if par == "." else (par + "/" + str(rn.name)), "parent_path": "" if par == "." else par, "name": str(rn.name), "display_name": str(rn.get("display_name", "")), "type": str(rn.type), "scene": str(rn.get("instance", "")), "script": str(rn.get("script", "")), "grove_id": str(rn.get("grove_id", "")), "pos": rn.get("pos"), "animations": rn.get("animations", []), "has_skeleton": bool(rn.get("has_skeleton", false)), "has_moving_limbs": false, "creator": ""})
+					snap_nodes.append({"path": str(rn.name) if par == "." else (par + "/" + str(rn.name)), "parent_path": "" if par == "." else par, "name": str(rn.name), "display_name": str(rn.get("display_name", "")), "type": str(rn.type), "scene": str(rn.get("instance", "")), "script": str(rn.get("script", "")), "grove_id": str(rn.get("grove_id", "")), "pos": rn.get("pos"), "animations": rn.get("animations", []), "has_skeleton": false, "creator": ""})
 		var child_counts := {}
 		for nd in snap_nodes:
 			if nd is Dictionary and not str(nd.get("parent_path", "")).is_empty(): child_counts[str(nd.parent_path)] = int(child_counts.get(str(nd.parent_path), 0)) + 1
@@ -643,18 +643,16 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 		for nd in snap_nodes:
 			if not (nd is Dictionary) or str(nd.get("path", "")).is_empty(): continue
 			var npath := str(nd.path); var nm := str(nd.get("name", "")); var ntype := str(nd.get("type", "")); var gid := str(nd.get("grove_id", ""))
-			if ntype == "MultiMeshCluster":
-				mm_clusters.append(nd); continue
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
 			var has_skel := bool(nd.get("has_skeleton", false)); var has_limbs := bool(nd.get("has_moving_limbs", false)); var is_inst := not nscene.is_empty()
 			if ntype in SKIP_NODE_TYPES or ntype in UI_TYPES or ntype in ["Label3D", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Node"] or Index.slugify(nm) == Index.slugify(str(lv.name)): continue
-			if ntype == "StaticBody3D" and nd.get("aabb_min") == null and gid.is_empty() and nscr.is_empty() and not is_inst: continue
+			if ntype == "StaticBody3D" and not bool(nd.get("has_visual", true)) and gid.is_empty() and nscr.is_empty() and not is_inst: continue
 			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0: continue
-			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs:
+			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and not (ntype == "MultiMeshInstance3D" and not str(nd.get("display_name", "")).is_empty()):
 				if nm.begins_with("@") and ntype not in ["CharacterBody3D", "CharacterBody2D"]:
 					var cr_tag := str(nd.get("creator", "")).strip_edges(); var kin := []
 					for egk in repeated:
-						if not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype: kin = repeated[egk]; break
+						if not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype and (ntype != "MultiMeshInstance3D" or [nd.get("parent_path"), nd.get("mesh_size")] == [repeated[egk][0].get("parent_path"), repeated[egk][0].get("mesh_size")]): kin = repeated[egk]; break
 					if kin.is_empty(): loose_shapes.append(nd)
 					else: kin.append(nd)
 					continue
@@ -697,13 +695,18 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			pit.pos = first.get("pos"); pit.animations = first.get("animations", []).duplicate()
 			for nd in grp:
 				_add_unique(pit.nodes, str(nd.path)); _merge_aabb(pit, nd.get("aabb_min"), nd.get("aabb_max")); _attach_node_files(pit, nd, entries, lscene)
-				if grp.size() > 1: pit.parts.append({"name": str(nd.name), "type": str(nd.type), "pos": nd.get("pos")})
+				if not nd.get("clusters", []).is_empty():
+					for cl in nd.clusters: pit.parts.append(_cluster_part(disp, cl))
+				elif grp.size() > 1: pit.parts.append({"name": str(nd.name), "type": str(nd.type), "pos": nd.get("pos")})
 				elif nd.get("parts") is Array and not nd.parts.is_empty(): pit.parts = nd.parts.duplicate()
 			if not gid.is_empty() and declared_rel.get(gid) is Dictionary and declared_rel[gid].get("relations") is Dictionary: pit.relations = declared_rel[gid].relations.duplicate(true)
 			pit.unclear = is_made_up_name(disp) or disp.to_lower() in ["thing", "prop", "obj", "block", "shape", "piece"]
 			pit.match_keys = [("gid|" + gid) if not gid.is_empty() else ("node|%s|%s" % [lid, str(first.path)])]
 			if grp.size() > 1 or not gid.is_empty(): _add_unique(pit.match_keys, "prop|%s|%s" % [lid, Index.slugify(disp)])
 			add_item.call(pit); level_items.append(pit); anchors.append({"name": disp, "pos": pit.pos})
+		for nd in loose_shapes:
+			for cl in nd.get("clusters", []): mm_clusters.append(nd.merged(cl, true))
+		loose_shapes = loose_shapes.filter(func(nd): return nd.get("clusters", []).is_empty())
 		for cl in _build_mm_cluster_items(mm_clusters, anchors, lid, lslug, lscene, entries): add_item.call(cl); level_items.append(cl)
 		for cl in _group_loose_shapes(loose_shapes, anchors, lid, lscene): add_item.call(cl); level_items.append(cl)
 		if not snap_nodes.is_empty() or str(lv.source) != "method": _assign_places(lv, level_items, snap_nodes)
@@ -1152,10 +1155,9 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 		var it: Dictionary = items[id]
 		if str(it.get("status", "present")) != "present" or not shown_in(it, level_id): continue
 		var spot: Dictionary = it.get("also_in", {}).get(level_id, it)
-		if str(it.kind) == "batched_scenery" and it.get("parts") is Array and it.parts.any(func(p): return p is Dictionary and p.get("aabb_min") is Array and p.get("aabb_max") is Array):
+		if not it.get("parts", []).is_empty() and it.parts.all(func(p): return p.get("aabb_min") is Array):
 			for pr in it.parts:
-				if pr is Dictionary and pr.get("aabb_min") is Array and pr.get("aabb_max") is Array:
-					out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": _is_backdrop_node(pr), "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
+				out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": pr.get("pos", spot.get("pos")), "backdrop": _is_backdrop_node(pr), "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
 		elif spot.get("pos") is Array and spot.pos.size() >= 3:
 			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "pos": spot.pos, "backdrop": _is_backdrop_node(spot)}
 			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max
@@ -1259,7 +1261,6 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	var prev_st := str(prev_map.get("model_status", ""))
 	var pass2_res := {"ok": true, "called": false}
 	var status := prev_st if (same_content and prev_st in ["refined", "fallback_after_error", "fallback_invalid_reply"]) else "not_asked"
-	var model_err := str(prev_map.get("model_error", "")) if (same_content and status.begins_with("fallback_")) else ""
 	var ask_fn: Callable = opts.get("ask_fn", Callable()); var may_ask: Callable = opts.get("may_ask", Callable())
 	if ask_fn.is_valid() and (not may_ask.is_valid() or bool(may_ask.call())):
 		var shown := raw.duplicate(true); _carry_model_facts(prev_map, shown, truth, probe.ok)
@@ -1271,10 +1272,9 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 		var pj := {"ok": false, "error": str(reply.error)} if reply.has("error") else parse_model_json(str(reply.get("raw", reply.get("text", ""))))
 		if not pj.ok:
 			status = "fallback_after_error" if reply.has("error") else "fallback_invalid_reply"
-			model_err = str(pj.error).left(240)
 			pass2_res = {"ok": false, "called": true, "fallback": true, "error": str(pj.error)}
 		else:
-			doc = pj.doc; answered = true; status = "refined"; model_err = ""; var fresh_lvs := []
+			doc = pj.doc; answered = true; status = "refined"; var fresh_lvs := []
 			var cands := _new_code_levels(extract_candidate_code_levels(doc, str(raw.main_scene), truth.file_lines), raw) if can_probe else []
 			if not cands.is_empty():
 				var popts2 := opts.duplicate(); popts2.has_binary_scn = false
@@ -1296,7 +1296,7 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	if answered:
 		var applied := apply_model_answer(raw, doc, truth); raw.model_used = str(opts.get("model_label", "stand-in"))
 		pass2_res = {"ok": true, "called": true, "model": raw.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
-	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.content_fingerprint = cfp; raw.model_status = status; raw.model_error = model_err
+	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.content_fingerprint = cfp; raw.model_status = status
 	var reconciled := reconcile(prev_map, raw, probe.ok); reconciled.build_ms = Time.get_ticks_msec() - t0
 	if not bool(opts.get("no_save", false)): save_map(project_dir, reconciled)
 	return {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2_res}

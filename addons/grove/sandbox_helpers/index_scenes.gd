@@ -74,18 +74,9 @@ func _node_animations(node: Node) -> Array:
 					out.append(s)
 	return out
 
-func _has_skeleton(node: Node) -> bool:
-	for child in node.get_children():
-		if child is Skeleton3D:
-			return true
-		if child is Node3D and str(child.scene_file_path).is_empty() and _has_skeleton(child):
-			return true
-	return false
-
 func _collect_nodes(node: Node, parent_path: String, rel_scene: String, is_root: bool, out: Array) -> void:
 	var scr: Script = node.get_script()
 	var inst_path := "" if is_root else str(node.scene_file_path)
-	var has_skel := (not is_root) and (node is Node3D) and _has_skeleton(node)
 	var rec := {
 		"name": str(node.name),
 		"display_name": str(node.get_meta("display_name", "")).strip_edges() if node.has_meta("display_name") else "",
@@ -94,7 +85,6 @@ func _collect_nodes(node: Node, parent_path: String, rel_scene: String, is_root:
 		"instance": inst_path,
 		"script": str(scr.resource_path) if scr != null else "",
 		"grove_id": _node_id(node),
-		"has_skeleton": has_skel,
 		"pos": null,
 		"animations": _node_animations(node),
 		"scene": rel_scene
@@ -103,10 +93,10 @@ func _collect_nodes(node: Node, parent_path: String, rel_scene: String, is_root:
 		var p: Vector3 = node.position
 		rec.pos = [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)]
 	out.append(rec)
-	# Do not explode internal skeleton/mesh parts of an instanced child scene or skeletal character unless a child carries an explicit grove_id.
+	# Do not explode internal skeleton/mesh parts of an instanced child scene unless a child carries an explicit grove_id.
 	var next_parent := "." if is_root else (str(node.name) if parent_path == "." else (parent_path + "/" + str(node.name)))
 	for child in node.get_children():
-		if not inst_path.is_empty() or has_skel:
+		if not inst_path.is_empty():
 			if not _node_id(child).is_empty():
 				_collect_nodes(child, next_parent, rel_scene, false, out)
 		else:
