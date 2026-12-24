@@ -55,6 +55,7 @@ func _run() -> void:
 	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
 	await test_every_visible_mesh_has_one_item(host, tmp)
 	await test_animated_figure_owner(host, tmp)
+	await test_gone_items_leave_the_list(tmp)
 	await test_small_code_built_rooms_keep_their_objects(host, tmp)
 	await test_objects_and_areas_with_awkward_names_stay_listed(host, tmp)
 
@@ -1470,14 +1471,44 @@ func test_animated_figure_owner(host: Node, tmp: String) -> void:
 	var g := proj.path_join("game")
 	_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
 	_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Stage\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+	_write_text(g.path_join("model.tscn"), """[gd_scene load_steps=2 format=3]
+[sub_resource type="BoxMesh" id="1"]
+[node name="Model" type="Node3D"]
+[node name="Armature" type="Node3D" parent="."]
+[node name="Skeleton3D" type="Skeleton3D" parent="Armature"]
+[node name="Body" type="MeshInstance3D" parent="Armature/Skeleton3D"]
+mesh = SubResource("1")
+""")
+	_write_text(g.path_join("puppet_model.tscn"), """[gd_scene load_steps=2 format=3]
+[sub_resource type="BoxMesh" id="1"]
+[node name="PuppetModel" type="Node3D"]
+[node name="Torso" type="MeshInstance3D" parent="."]
+mesh = SubResource("1")
+[node name="ArmL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+mesh = SubResource("1")
+[node name="ArmR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+mesh = SubResource("1")
+""")
 	_write_text(g.path_join("main.gd"), """extends Node3D
 class Puppet extends Node3D:
 	var rig := Node3D.new()
 	func _process(dt):
 		rig.position.y += dt
-		for arm in rig.get_children(): arm.rotate_z(dt)
-func batch(parent):
+		for arm in rig.get_children():
+			if arm.name != "Torso": arm.rotate_z(dt)
+class Hero extends Node3D:
+	func _process(dt):
+		for limb in get_child(0).get_children():
+			if str(limb.name).begins_with("Arm"): limb.rotate_z(dt)
+class Mover extends Node3D:
+	func _process(dt):
+		for ch in get_children():
+			if ch.name != "Crates": ch.position.y += dt; ch.rotate_y(dt)
+func batch(parent, nm := ""):
 	var node := MultiMeshInstance3D.new()
+	if nm: node.name = nm
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = BoxMesh.new()
@@ -1485,28 +1516,104 @@ func batch(parent):
 	mm.set_instance_transform(0, Transform3D.IDENTITY)
 	node.multimesh = mm
 	parent.add_child(node)
+func shape(parent, nm, x := 0.0):
+	var node := MeshInstance3D.new()
+	node.name = nm
+	node.mesh = BoxMesh.new()
+	node.position.x = x
+	parent.add_child(node)
+func put(node, nm, x):
+	node.name = nm
+	node.position.x = x
+	add_child(node)
+	return node
 func _ready():
+	var dancer = put(Puppet.new(), "Dancer", 0)
+	dancer.rig.name = "Pivot"
+	dancer.add_child(dancer.rig)
+	shape(dancer.rig, "Torso")
+	for side in [-1, 1]:
+		var arm := Node3D.new()
+		arm.name = "Arm%d" % (side + 1)
+		arm.position.x = side
+		dancer.rig.add_child(arm)
+		shape(arm, "Hand")
+	put(Hero.new(), "Hero", 10).add_child(load("res://model.tscn").instantiate())
+	put(Hero.new(), "Acrobat", 20).add_child(load("res://puppet_model.tscn").instantiate())
+	var knight = put(Hero.new(), "Knight", 30)
+	var knight_model = load("res://model.tscn").instantiate()
+	knight_model.name = "KnightModel"
+	knight.add_child(knight_model)
+	shape(knight, "Banner", 2.0)
+	var guard := Node3D.new()
+	guard.name = "Guard"
+	guard.position.x = 3
+	put(Mover.new(), "Enemies", 40).add_child(guard)
+	var bones := Skeleton3D.new()
+	guard.add_child(bones)
+	shape(bones, "GuardBody")
+	var weather = put(Mover.new(), "Weather", 50)
+	batch(weather, "Clouds"); batch(weather, "Rain")
+	var arena = put(Mover.new(), "Arena", 60)
+	shape(arena, "BladeA", -1.0); shape(arena, "BladeB", 1.0); batch(arena, "Crates")
+	var pickups = put(Mover.new(), "Pickups", 70)
 	for i in 2:
-		var actor := Puppet.new()
-		actor.name = ["Dancer", "Juggler"][i]
-		actor.position.x = i * 4
-		add_child(actor)
-		actor.rig.name = "Pivot"
-		actor.add_child(actor.rig)
-		for side in [-1, 1]:
-			var arm := Node3D.new()
-			arm.position.x = side
-			actor.rig.add_child(arm)
-			if i: batch(arm)
-			else:
-				var shape := MeshInstance3D.new()
-				shape.mesh = BoxMesh.new()
-				arm.add_child(shape)
+		var coin := Node3D.new()
+		coin.name = ["CoinA", "CoinB"][i]
+		coin.position.x = i * 2 - 1
+		pickups.add_child(coin)
+		shape(coin, "Disc")
 	batch(self)
 """)
 	var res := await CleanMap.build_clean_map(host, proj)
 	var items: Array = res.map.items.values()
-	for actor in ["Dancer", "Juggler"]:
-		_check(items.any(func(it): return it.category == "character" and it.nodes == [actor]), "Moving rig belongs to %s" % actor)
-	_check(not items.any(func(it): return it.name == "Pivot"), "No animated torso in the top-level list")
+	var characters := []
+	for it in items:
+		if it.category == "character": characters.append_array(it.nodes)
+	characters.sort()
+	_check(characters == ["Acrobat", "Dancer", "Enemies/Guard", "Hero", "Knight/KnightModel"], "Each figure belongs to its scripted owner, and groups never become one (got %s)" % str(characters))
+	var nodes := []
+	for it in items: nodes.append_array(it.nodes)
+	for inner in ["Dancer/Pivot", "Hero/Model", "Acrobat/PuppetModel"]:
+		_check(inner not in nodes, "%s is part of its character, not an item" % inner)
+	for path in ["Knight/Banner", "Weather/Clouds", "Weather/Rain", "Arena/BladeA", "Arena/BladeB", "Arena/Crates", "Pickups/CoinA", "Pickups/CoinB"]:
+		_check(items.any(func(it): return it.category == "prop" and path in it.nodes), "%s stays its own item (got %s)" % [path, str(nodes)])
 	_check(items.any(func(it): return it.kind == "batched_scenery"), "Unlabelled scenery beside a figure stays listed")
+
+func _tree_ids(row: TreeItem) -> Array:
+	var out := []
+	while row != null:
+		if row.get_metadata(0) is String: out.append(row.get_metadata(0))
+		out.append_array(_tree_ids(row.get_first_child()))
+		row = row.get_next()
+	return out
+
+func test_gone_items_leave_the_list(tmp: String) -> void:
+	var proj := tmp.path_join("gone_items")
+	FreeMake.init_project(proj)
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, proj)
+	while board._clean_map.is_busy() or board._view_busy: await process_frame
+	var item := func(id: String, category: String, status: String) -> Dictionary:
+		return {"id": id, "name": id.capitalize(), "category": category, "kind": "prop", "level_id": "yard", "place_id": "", "status": status, "files": [], "lines": [], "nodes": [id], "parts": [], "pos": [0, 0, 0]}
+	var map := CleanMap.empty_map()
+	map.levels = [{"id": "yard", "name": "Yard", "source": "scene", "probed": true, "places": []}]
+	map.items = {"crate": item.call("crate", "prop", "present"), "barrel": item.call("barrel", "prop", "present"), "chat": item.call("chat", "conversation", "gone")}
+	board._clean_map.current_map = map
+	board._on_clean_map_updated(map)
+	_check("barrel" in _tree_ids(board._item_tree.get_root()), "A present item is listed")
+	board.selected_item = "barrel"
+	_check(board._clean_map.rename_item("barrel", "Old Barrel").ok and board.selected_item == "barrel", "A present item keeps its selection")
+	map.items.barrel.status = "gone"
+	CleanMap.save_map(proj, map)
+	board._on_clean_map_updated(map)
+	var ids := _tree_ids(board._item_tree.get_root())
+	_check("crate" in ids and "barrel" not in ids and "chat" not in ids, "Gone items leave every section (got %s)" % str(ids))
+	_check(board.selected_item.is_empty() and board._selected_item_context().is_empty() and board._rename_btn.disabled, "A gone item does not stay selected")
+	board.last_view = {"ok": true, "level_id": "yard", "items": [{"id": "barrel", "name": "Old Barrel", "clean_map_target": true, "screen_rect": [0, 0, 10, 10]}]}
+	_check(board.pick_view_pixel(Vector2(5, 5)).is_empty() and board.selected_item.is_empty(), "A click in an older picture cannot select a gone item")
+	var saved := CleanMap.load_map(proj)
+	_check(saved.ok and str(saved.map.items.barrel.status) == "gone" and str(saved.map.items.barrel.name) == "Old Barrel", "The gone item and its rename stay saved")
+	board.close_board(); studio.queue_free()
+	await process_frame

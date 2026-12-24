@@ -1153,10 +1153,6 @@ func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 	var parts: Array = it.get("parts", []) if it.get("parts") is Array else []
 	if parts.size() > 1:
 		lbl += " ×%d" % parts.size()
-	var is_gone := str(it.get("status", "present")) == "gone"
-	if is_gone:
-		lbl += " [Gone]"
-		row.set_custom_color(0, host.SOFT)
 	row.set_text(0, lbl)
 	row.set_metadata(0, id)
 	if not parts.is_empty():
@@ -1174,6 +1170,15 @@ func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 	return row
 
 func _populate_tree() -> void:
+	var cmap_items := {}
+	if _has_clean_map():
+		var saved_items: Dictionary = _clean_map_data().items
+		for iid in saved_items:
+			if str(saved_items[iid].get("status", "present")) != "gone":
+				cmap_items[iid] = saved_items[iid]
+		if saved_items.has(selected_item) and not cmap_items.has(selected_item):
+			selected_item = ""
+			_sync_selected_highlight()
 	_item_tree.clear()
 	var root_it := _item_tree.create_item()
 	var whole := _item_tree.create_item(root_it)
@@ -1183,7 +1188,6 @@ func _populate_tree() -> void:
 
 	if _has_clean_map():
 		var cm := _clean_map_data()
-		var cmap_items: Dictionary = cm.get("items", {})
 		var levels: Array = cm.get("levels", []) if cm.get("levels") is Array else []
 		# 1) Level > Place > Thing hierarchy
 		if not levels.is_empty():
@@ -1214,9 +1218,6 @@ func _populate_tree() -> void:
 							placed_here[str(iid)] = true
 					if p_items.is_empty(): continue
 					p_items.sort_custom(func(a, b):
-						var ag := 1 if str(a.get("status", "")) == "gone" else 0
-						var bg := 1 if str(b.get("status", "")) == "gone" else 0
-						if ag != bg: return ag < bg
 						return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower()
 					)
 					var pl_row := _item_tree.create_item(lv_row)
@@ -1250,9 +1251,6 @@ func _populate_tree() -> void:
 					cat_items.append(it)
 			if cat_items.is_empty(): continue
 			cat_items.sort_custom(func(a, b):
-				var ag := 1 if str(a.get("status", "")) == "gone" else 0
-				var bg := 1 if str(b.get("status", "")) == "gone" else 0
-				if ag != bg: return ag < bg
 				return str(a.get("name", "")).to_lower() < str(b.get("name", "")).to_lower()
 			)
 			var sec := _item_tree.create_item(root_it)
@@ -1516,9 +1514,8 @@ func _render_details() -> void:
 	var sel_ctx := _selected_item_context()
 	if not sel_ctx.is_empty():
 		var cm_it: Dictionary = _clean_map_data().items[selected_item]
-		var st_tag := " [GONE]" if str(sel_ctx.get("status", "present")) == "gone" else ""
-		lines.append("Item: %s (%s)%s\nCategory: %s (%s)\n" % [
-			str(sel_ctx.name), str(sel_ctx.id), st_tag, str(sel_ctx.category), str(sel_ctx.kind)
+		lines.append("Item: %s (%s)\nCategory: %s (%s)\n" % [
+			str(sel_ctx.name), str(sel_ctx.id), str(sel_ctx.category), str(sel_ctx.kind)
 		])
 		if not str(sel_ctx.get("level", "")).is_empty():
 			var pl_s := (" · " + str(sel_ctx.place)) if not str(sel_ctx.get("place", "")).is_empty() else ""

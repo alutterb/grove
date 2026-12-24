@@ -178,12 +178,18 @@ func _visual_count(node: Node) -> int:
 
 func _figure_root(near: Node3D, sc: Node) -> Node3D:
 	var cur := near
-	# Animated pivots can move off the origin. Stop at the first identified
-	# owner, even when it stands at the origin itself.
-	while not _has_identity(cur) and (cur.position.is_zero_approx() or _moved_ids.has(cur.get_instance_id())):
+	var own := near
+	var rigged := not near.find_children("*", "Skeleton3D", true, false).is_empty()
+	while cur.get_script() == null and not _has_label(cur):
+		var is_inst := not str(cur.scene_file_path).is_empty()
+		if is_inst:
+			own = cur
+		var is_pivot := _moved_ids.has(cur.get_instance_id()) and not is_inst and not rigged
+		if not cur.position.is_zero_approx() and not is_pivot:
+			return cur
 		var p := cur.get_parent()
 		if p == sc or not (p is Node3D) or _visual_count(p) != _visual_count(cur):
-			return near
+			return own
 		cur = p
 	return cur
 
@@ -194,11 +200,9 @@ func _compute_character_owners(sc: Node) -> void:
 		if sk.get_parent() is Node3D and sk.get_parent() != sc:
 			_skel_owners[_figure_root(sk.get_parent(), sc).get_instance_id()] = true
 	for node in sc.find_children("*", "Node3D", true, false):
-		if node.get_children().filter(func(ch): return _moved_ids.has(ch.get_instance_id())).size() >= 2:
+		if node.get_children().filter(func(ch): return _moved_ids.has(ch.get_instance_id())).size() >= 2 and _is_mesh_only_prop(node):
 			var own := _figure_root(node, sc)
-			# An identified figure may draw its limbs with MultiMeshes. Normal
-			# scenery still uses the stricter grouping rule in _collect_rich_nodes.
-			if _has_identity(own) and _is_mesh_only_prop(node, false, true):
+			if _has_identity(own):
 				_limb_owners[own.get_instance_id()] = true
 
 func _snapshot_local_xfs(sc: Node) -> void:
@@ -274,7 +278,7 @@ func _has_label(node: Node) -> bool:
 func _has_identity(node: Node) -> bool:
 	return node.get_script() != null or not str(node.scene_file_path).is_empty() or _has_label(node)
 
-func _is_mesh_only_prop(node: Node, labelled := false, figure := false) -> bool:
+func _is_mesh_only_prop(node: Node, labelled := false) -> bool:
 	labelled = labelled or _has_label(node)
 	if node.get_class() != "Node3D":
 		return false
@@ -283,7 +287,7 @@ func _is_mesh_only_prop(node: Node, labelled := false, figure := false) -> bool:
 		return false
 	var has_mesh := false
 	for ch in chs:
-		if not str(ch.scene_file_path).is_empty() or ch.get_script() != null or ch is Label3D or (ch is MultiMeshInstance3D and not (labelled or figure)):
+		if not str(ch.scene_file_path).is_empty() or ch.get_script() != null or ch is Label3D or (ch is MultiMeshInstance3D and not labelled):
 			return false
 		if ch is CharacterBody3D or ch is RigidBody3D or ch is Area3D or ch is StaticBody3D:
 			return false
@@ -293,11 +297,8 @@ func _is_mesh_only_prop(node: Node, labelled := false, figure := false) -> bool:
 			has_mesh = true
 		elif ch is CollisionShape3D or ch is Light3D or ch is AudioStreamPlayer3D:
 			pass
-		elif not _is_mesh_only_prop(ch, labelled, figure):
+		elif not _is_mesh_only_prop(ch, labelled):
 			return false
-		elif figure:
-			# A rig can keep all its meshes on the limbs.
-			has_mesh = true
 	return has_mesh
 
 func _name_slug(raw: String) -> String:
