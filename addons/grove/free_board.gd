@@ -8,6 +8,7 @@ extends Control
 ## an explicit inspection gate before sharing Play logs/saves with a model,
 ## and a confirmed Export dialog warning about unsandboxed player execution.
 
+const GamesPage = preload("res://addons/grove/games_page.gd")
 const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
@@ -202,12 +203,9 @@ var _item_tree: Tree
 var _view_stage: Control
 var _view_rect: TextureRect
 var _watch_overlay: WatchOverlay
-var _empty_start_box: Control
-var _start_dir_lbl: Label
-var _start_ai_lbl: Label
-var _start_ai_btn: Button
-var _start_choose_btn: Button
-var _start_new_btn: Button
+var _games: GamesPage
+var _workspace: Control
+var _drafts := {}
 var _text_preview_box: Control
 var _text_preview_hdr: Label
 var _text_preview_lbl: RichTextLabel
@@ -242,21 +240,20 @@ var _export_btn: Button
 func open(editor, dir_path: String = "") -> void:
 	host = editor
 	mouse_filter = MOUSE_FILTER_STOP
-	var sheet = host._card(self, host.INK, 10, true, true)
-	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var page = host._box(sheet, true, true, true, 6)
+	_workspace = host._card(self, host.INK, 10, true, true)
+	_workspace.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var page = host._box(_workspace, true, true, true, 6)
 
 	var top = host._box(host._card(page, host.PANEL, 8, true, false), false, true, false, 6)
 	host._label(top, "GROVE", host.MINT, 15)
-	_title_lbl = host._label(top, "/ Build game from prompt", host.TEXT, 15, true)
+	host._button(top, "Games", _request_games)
+	_title_lbl = host._label(top, "", host.TEXT, 15, true)
 	_ai_btn = host._button(top, "AI setup", _open_ai_setup, false, "Switch AI provider or model mid-build without losing unapplied changes")
-	host._button(top, "Folder...", _choose_project_dir)
-	host._button(top, "New folder...", _create_new_project_dir)
 	_undo_btn = host._button(top, "Undo", _on_undo)
 	_redo_btn = host._button(top, "Redo", _on_redo)
 	_play_btn = host._button(top, "▶ Play", _toggle_play, true, "Play inside Linux bubblewrap sandbox with piped audio")
 	_export_btn = host._button(top, "Export...", _open_export_confirm)
-	host._button(top, "Close", close_board)
+	host._button(top, "Close", _request_close)
 
 	var body = host._add(page, HSplitContainer.new(), true, true)
 	# Left: tracked item list
@@ -335,26 +332,6 @@ func open(editor, dir_path: String = "") -> void:
 	_audio_play_btn = host._button(arow, "▶ Play", _toggle_watch_audio, true, "Preview audio file created by the model")
 	_audio_status_lbl = host._label(apb_in, "", host.SOFT, 12, true)
 	_audio_preview_box.hide()
-
-	_empty_start_box = host._card(_view_stage, host.INK, 16, true, true)
-	_empty_start_box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var sb_center := CenterContainer.new()
-	_empty_start_box.add_child(sb_center)
-	sb_center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var sb_in = host._box(sb_center, true, false, false, 10)
-	sb_in.custom_minimum_size.x = 420
-	host._label(sb_in, "Build a game from a prompt", host.MINT, 17, false)
-	host._label(sb_in, "1. Choose an existing game folder or make a new one:", host.TEXT, 13, false)
-	_start_dir_lbl = host._label(sb_in, "", host.SOFT, 12, false)
-	_start_dir_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var sb_dirs = host._box(sb_in, false, false, false, 8)
-	_start_choose_btn = host._button(sb_dirs, "Choose folder...", _choose_project_dir)
-	_start_new_btn = host._button(sb_dirs, "New folder...", _create_new_project_dir, true)
-	host._label(sb_in, "2. Describe the game in the prompt box below, then click Send.", host.TEXT, 13, false)
-	var sb_ai_row = host._box(sb_in, false, false, false, 8)
-	_start_ai_lbl = host._label(sb_ai_row, "", host.AMBER, 12, true)
-	_start_ai_btn = host._button(sb_ai_row, "Open AI setup", _open_ai_setup)
-	_empty_start_box.hide()
 
 	_loading = host._label(_view_stage, "", host.MINT, 16)
 	_loading.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -444,7 +421,15 @@ func open(editor, dir_path: String = "") -> void:
 	_clean_map.map_updated.connect(_on_clean_map_updated)
 
 	_apply_watch_layout()
-	await _switch_project_dir(dir_path if not dir_path.is_empty() else OS.get_user_data_dir().path_join("grove-free-game"))
+	_games = GamesPage.new()
+	add_child(_games)
+	_games.setup(host, self)
+	_games.open_requested.connect(_open_folder)
+	_games.new_requested.connect(_new_game)
+	if dir_path.is_empty():
+		_show_games()
+	else:
+		await _switch_project_dir(dir_path)
 
 func _exit_tree() -> void:
 	_clear_move_input()
@@ -484,7 +469,7 @@ func _pause_live_view() -> void:
 		_live_view.suspend()
 
 func _resume_live_view() -> void:
-	if _closing or _live_view == null or not is_visible_in_tree() or not _play_handle.is_empty():
+	if _closing or _live_view == null or not _workspace.is_visible_in_tree() or not _play_handle.is_empty():
 		return
 	if _watch != null:
 		_watch.set_panel_visible(true)
@@ -531,8 +516,6 @@ func _can_fly_camera() -> bool:
 		return false
 	if _view_is_picture or not _play_handle.is_empty():
 		return false
-	if _empty_start_box != null and _empty_start_box.visible:
-		return false
 	if _text_preview_box != null and _text_preview_box.visible:
 		return false
 	if _audio_preview_box != null and _audio_preview_box.visible:
@@ -541,7 +524,7 @@ func _can_fly_camera() -> bool:
 
 func _sync_controls_hint() -> void:
 	if _watch_overlay == null: return
-	var showing_3d := _view_rect != null and _view_rect.visible and _view_rect.texture != null and not _view_is_picture and (_empty_start_box == null or not _empty_start_box.visible) and (_text_preview_box == null or not _text_preview_box.visible) and (_audio_preview_box == null or not _audio_preview_box.visible)
+	var showing_3d := _view_rect != null and _view_rect.visible and _view_rect.texture != null and not _view_is_picture and (_text_preview_box == null or not _text_preview_box.visible) and (_audio_preview_box == null or not _audio_preview_box.visible)
 	if not showing_3d:
 		_watch_overlay.set_controls_hint("", false)
 		return
@@ -707,7 +690,6 @@ func _sync_watch_ui() -> void:
 		_stop_watch_audio()
 		_view_rect.hide()
 		_audio_preview_box.hide()
-		if _empty_start_box: _empty_start_box.hide()
 		_text_preview_box.show()
 		_text_preview_hdr.text = "%s  (%s)" % [_watch.current_label, _watch.preview_file]
 		BoxIO.show_plain_text(_text_preview_lbl, _watch.preview_text)
@@ -715,7 +697,6 @@ func _sync_watch_ui() -> void:
 	elif mode == "audio":
 		_view_rect.hide()
 		_text_preview_box.hide()
-		if _empty_start_box: _empty_start_box.hide()
 		_audio_preview_box.show()
 		_audio_preview_hdr.text = _watch.current_label
 		_sync_audio_tracks()
@@ -729,7 +710,6 @@ func _sync_watch_ui() -> void:
 		if _watch.current_texture != null:
 			_view_rect.texture = _watch.current_texture
 			_view_is_picture = mode == "image"
-			if _empty_start_box: _empty_start_box.hide()
 		if _watch_overlay:
 			_watch_overlay.update_overlay(_watch.current_highlight_rect, _watch.current_label, _watch.quiet_notice)
 		_sync_controls_hint()
@@ -795,27 +775,72 @@ func _has_project_files() -> bool:
 		return true
 	return false
 
-func is_start_screen_visible() -> bool:
-	return _empty_start_box != null and _empty_start_box.visible
+func _confirm_leave(action: Callable, closing: bool) -> void:
+	var warnings := PackedStringArray()
+	if busy: warnings.append("Stop the running build?")
+	if not _play_handle.is_empty() or _play_waiting: warnings.append("End Play?")
+	if closing and (not _drafts.is_empty() or _prompt_edit.text or _games.prompt.text or pending_attachments or attach_view_next):
+		warnings.append("Discard unsent prompts and attachments?")
+	if warnings.is_empty():
+		action.call()
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Close Games" if closing else "Return to Games"
+	dialog.dialog_text = "\n".join(warnings) + "\nUnapplied changes stay in their game folders."
+	dialog.ok_button_text = "Close" if closing else "Return to Games"
+	dialog.confirmed.connect(action)
+	dialog.visibility_changed.connect(func(): if not dialog.visible: dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
 
-func _sync_empty_start() -> void:
-	if _empty_start_box == null:
+func _request_close() -> void:
+	_confirm_leave(close_board, true)
+
+func _request_games() -> void:
+	_confirm_leave(_show_games, false)
+
+func _show_games() -> void:
+	if busy or _view_busy or _play_waiting:
+		_on_stop()
+		while busy or _view_busy or _play_waiting:
+			await get_tree().process_frame
+	if _closing: return
+	_workspace.hide()
+	_pause_live_view()
+	_stop_watch_audio()
+	if not _play_handle.is_empty(): _finish_play()
+	if not project_dir.is_empty():
+		if _prompt_edit.text or pending_attachments or attach_view_next:
+			_drafts[project_dir] = {"text": _prompt_edit.text, "pictures": pending_attachments, "view": attach_view_next}
+		_prompt_edit.clear()
+		pending_attachments = []
+		attach_view_next = false
+	_games.show()
+	_games.refresh()
+
+func _open_folder(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path.path_join("game")):
+		_games.refresh()
+		_games.message.text = "Choose a Grove folder containing a game subfolder."
 		return
-	var show_start := (not busy) and (not _has_project_files()) and _chat_rows.is_empty() and _stream.steps.is_empty() and (_view_rect == null or _view_rect.texture == null) and (_text_preview_box == null or not _text_preview_box.visible) and (_audio_preview_box == null or not _audio_preview_box.visible)
-	_empty_start_box.visible = show_start
-	if not show_start:
-		if _view_hint and _view_hint.text == "Choose or make a game folder above, then type your prompt below.":
-			_view_hint.text = "Building the game... the 3D view appears as scenes are written." if busy else "Click any item to select, drag to orbit camera, or chat below to build a game."
+	_switch_project_dir(path)
+
+func _new_game(text: String) -> void:
+	if text.is_empty() or not _games.visible: return
+	if not ask_override.is_valid() and not ask_tools_override.is_valid() and host._configured_provider().is_empty():
+		_games.message.text = "Choose a model in AI setup to build your game."
+		_open_ai_setup()
 		return
-	if _start_dir_lbl:
-		_start_dir_lbl.text = "Current folder: " + project_dir
-	var active: String = host._configured_provider() if (host and host.has_method("_configured_provider")) else ""
-	if _start_ai_lbl:
-		_start_ai_lbl.text = "Connect an AI model in AI setup before sending a prompt." if active.is_empty() else ""
-	if _start_ai_btn:
-		_start_ai_btn.visible = active.is_empty()
-	if _view_hint:
-		_view_hint.text = "Choose or make a game folder above, then type your prompt below."
+	var root := _games.data_dir.path_join("games")
+	var path := root.path_join("game-" + Crypto.new().generate_random_bytes(6).hex_encode())
+	if DirAccess.make_dir_recursive_absolute(root) != OK or DirAccess.make_dir_absolute(path) != OK:
+		_games.message.text = "Could not create a game folder in " + root
+		return
+	await _switch_project_dir(path)
+	if project_dir != path: return
+	_prompt_edit.text = text
+	_games.prompt.clear()
+	_on_send()
 
 func _forget_live_world(keep_display: bool) -> void:
 	_end_orbit_wait()
@@ -830,8 +855,13 @@ func _switch_project_dir(p: String) -> void:
 	if busy or _view_busy or _play_waiting or not _play_handle.is_empty() or _closing: return
 	var init := FreeMake.init_project(p)
 	if not init.ok:
-		_set_status(init.error, host.RED)
+		_games.message.text = init.error
+		_games.show()
+		_workspace.hide()
 		return
+	_games.hide()
+	_workspace.show()
+	_watch.set_panel_visible(is_visible_in_tree())
 	_loading.hide()
 	_retry_btn.hide()
 	_show_plain_view()
@@ -839,7 +869,17 @@ func _switch_project_dir(p: String) -> void:
 	_forget_live_world(false)
 	_cam_ready = false
 	_cam_speed_custom = false
-	project_dir = p
+	project_dir = p.simplify_path()
+	var draft: Dictionary = _drafts.get(project_dir, {})
+	_drafts.erase(project_dir)
+	_prompt_edit.text = draft.get("text", "")
+	pending_attachments = draft.get("pictures", [])
+	attach_view_next = draft.get("view", false)
+	host._style_button(_send_view_btn, attach_view_next)
+	_update_attach_label()
+	_set_status("")
+	_view_hint.text = "Describe your game in chat to begin."
+	_view_hint.tooltip_text = ""
 	overlay = FreeMake.resume_overlay(project_dir)
 	_last_play_outputs = FreeMake.inspect_play_outputs(project_dir)
 	index_data = {}
@@ -856,85 +896,21 @@ func _switch_project_dir(p: String) -> void:
 	if _clean_map != null:
 		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 	_refresh_all()
+	if not _games.remember(project_dir, str(index_data.get("title", project_dir.get_file())) if _has_project_files() else project_dir.get_file()):
+		_set_status("Could not update recent games.", host.AMBER)
 	if _has_project_files():
 		await _on_refresh(false)
 	elif _prompt_edit != null:
 		_prompt_edit.grab_focus()
-
-func create_project_folder(parent_dir: String, folder_name: String) -> Dictionary:
-	var clean_name := folder_name.strip_edges()
-	if not BoxIO.is_safe_name_segment(clean_name):
-		return {"ok": false, "error": "Enter a simple folder name (no slashes or dots)."}
-	var base := ProjectSettings.globalize_path(parent_dir).simplify_path()
-	if base.is_empty() or not DirAccess.dir_exists_absolute(base):
-		return {"ok": false, "error": "Choose an existing parent folder."}
-	var target := base.path_join(clean_name)
-	if DirAccess.dir_exists_absolute(target) or FileAccess.file_exists(target):
-		return {"ok": false, "error": "Folder already exists: %s. Use Choose folder... to open it." % clean_name}
-	if DirAccess.make_dir_recursive_absolute(target) != OK:
-		return {"ok": false, "error": "Could not create folder %s." % target}
-	_switch_project_dir(target)
-	return {"ok": true, "path": target}
-
-func _create_new_project_dir() -> void:
-	if busy or _view_busy: return
-	var parent_box := {"dir": project_dir.get_base_dir() if not project_dir.is_empty() else OS.get_user_data_dir()}
-	var dlg := ConfirmationDialog.new()
-	dlg.title = "New game folder"
-	dlg.ok_button_text = "Create folder"
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	var parent_row := HBoxContainer.new()
-	var parent_lbl := Label.new()
-	parent_lbl.text = "Inside: " + str(parent_box.dir)
-	parent_lbl.size_flags_horizontal = SIZE_EXPAND_FILL
-	parent_lbl.clip_text = true
-	parent_row.add_child(parent_lbl)
-	var browse := Button.new()
-	browse.text = "Browse..."
-	browse.pressed.connect(func():
-		var fd := FileDialog.new()
-		fd.access = FileDialog.ACCESS_FILESYSTEM
-		fd.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-		fd.title = "Choose parent folder"
-		fd.current_dir = str(parent_box.dir)
-		add_child(fd)
-		fd.dir_selected.connect(func(p):
-			parent_box.dir = p
-			parent_lbl.text = "Inside: " + p
-		)
-		fd.visibility_changed.connect(func(): if not fd.visible: fd.queue_free())
-		fd.popup_centered_ratio(0.65)
-	)
-	parent_row.add_child(browse)
-	box.add_child(parent_row)
-	var name_lbl := Label.new()
-	name_lbl.text = "Folder name:"
-	box.add_child(name_lbl)
-	var edit := LineEdit.new()
-	edit.placeholder_text = "my-game"
-	box.add_child(edit)
-	dlg.add_child(box)
-	add_child(dlg)
-	dlg.confirmed.connect(func():
-		var r := create_project_folder(str(parent_box.dir), edit.text)
-		if r.ok:
-			_set_status("Created game folder: %s" % str(r.path), host.MINT)
-		else:
-			_set_status(str(r.error), host.AMBER)
-	)
-	dlg.visibility_changed.connect(func(): if not dlg.visible: dlg.queue_free())
-	dlg.popup_centered(Vector2i(460, 180))
-	edit.grab_focus()
 
 func _choose_project_dir() -> void:
 	if busy or _view_busy: return
 	var d := FileDialog.new()
 	d.access = FileDialog.ACCESS_FILESYSTEM
 	d.file_mode = FileDialog.FILE_MODE_OPEN_DIR
-	d.title = "Choose game folder"
+	d.title = "Open Grove game folder"
 	add_child(d)
-	d.dir_selected.connect(_switch_project_dir)
+	d.dir_selected.connect(_open_folder)
 	d.visibility_changed.connect(func(): if not d.visible: d.queue_free())
 	d.popup_centered_ratio(0.7)
 
@@ -978,7 +954,7 @@ func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 		# Without a new probe, keep the items the last one saw the game create in code.
 		var rt := Index.merge_runtime_snapshots(index_data.get("runtime_items", []), _last_play_outputs.get("runtime_items", []))
 		index_data = Index.index_project(dirs.game, upper, rt, index_data.get("sandbox_scenes", {}))
-	var title_str := str(index_data.get("title", "Build game from prompt")) if _has_project_files() else "Build game from prompt"
+	var title_str := str(index_data.get("title", "Untitled game")) if _has_project_files() else "New game"
 	_title_lbl.text = "/ %s (%s)" % [title_str, project_dir.get_file()]
 	_sync_level_picker()
 	_populate_tree()
@@ -987,7 +963,6 @@ func _refresh_all(sandbox_index: Dictionary = {}) -> void:
 	_render_details()
 	_refresh_ai_header()
 	_update_controls()
-	_sync_empty_start()
 
 # Boot the game in the sandbox so items it creates in code stay tracked.
 func _reindex() -> void:
@@ -1161,7 +1136,6 @@ func _refresh_ai_header() -> void:
 		_usage_lbl.visible = show_venice
 		if show_venice:
 			_usage_lbl.text = FreeMake.format_venice_usage(vu)
-	_sync_empty_start()
 
 func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 	var id := str(it.get("id", ""))
@@ -1693,7 +1667,6 @@ func _on_live_view_frame(info: Dictionary) -> void:
 		_stop_watch_audio()
 		_text_preview_box.hide()
 		_audio_preview_box.hide()
-		if _empty_start_box: _empty_start_box.hide()
 		_view_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_view_rect.texture = tex
 		_view_rect.show()
@@ -1856,7 +1829,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	if not FileAccess.file_exists(dirs.game.path_join("project.godot")) and (upper.is_empty() or not FileAccess.file_exists(upper.path_join("project.godot"))):
 		_view_message("No Godot project yet. Send a prompt below to build one.")
 		return
-	if not is_visible_in_tree() or not _play_handle.is_empty():
+	if not _workspace.is_visible_in_tree() or not _play_handle.is_empty():
 		_live_reload_needed = true
 		if not _play_handle.is_empty():
 			_view_hint.text = "The 3D view updates when Play ends."
@@ -2167,7 +2140,6 @@ func _on_send() -> void:
 	_stream.begin_turn()
 	_prompt_edit.clear()
 	_update_controls()
-	_sync_empty_start()
 	if _watch != null:
 		_watch.begin_build(self, project_dir, overlay)
 	var turn_ai := _naming_ai()

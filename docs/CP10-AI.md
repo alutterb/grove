@@ -39,7 +39,7 @@ Neither provider lets a third-party desktop app draw from a consumer claude.ai o
 
 ## Reasoning effort
 
-After **Test connection** loads models (or on open for a signed-in ChatGPT catalog), an **Effort** menu (`Effort: low`, `Effort: medium`, ...) appears beside the model dropdown whenever the provider documents effort levels for that model. It starts at the provider's default. Clicking **Use model** (or **Use ChatGPT plan**) keeps that level for the current editor session across normal edits, **Revise**, focused edits, **Component lab** edits, and **Build game from prompt...**.
+After **Test connection** loads models (or on open for a signed-in ChatGPT catalog), an **Effort** menu (`Effort: low`, `Effort: medium`, ...) appears beside the model dropdown whenever the provider documents effort levels for that model. It starts at the provider's default. Clicking **Use model** (or **Use ChatGPT plan**) keeps that level for the current editor session across normal edits, **Revise**, focused edits, **Component lab** edits, and **Games...**.
 
 - **ChatGPT**: sends `reasoning.effort` for 14 documented models (such as `gpt-5.2`, `gpt-5.4`, `gpt-5.5`, `gpt-5.6-sol`, `gpt-6-sol`, `gpt-6.1-sol`, and `gpt-6.3-astra`). Models without both documented levels and a default hide the menu. **Test one prompt** sends no effort.
 - **Claude**: reads each model's supported levels (`low`, `medium`, `high`, `xhigh`, `max`) from the Models API (`capabilities.effort`) and sends `output_config.effort`. `claude-opus-5-5` and `claude-haiku-5-5` default to `medium`; other Claude models with effort support default to `high`.
@@ -104,7 +104,9 @@ Grove sets no time, request-size, or reply-length limit on hosted or local build
 
 ## Free-made games
 
-**Project -> Build game from prompt...** (at the top of the **Project** menu) lets the model build an ordinary Godot project however it chooses, without Grove's record format. The project is separate from your Grove world. It starts in a `grove-free-game` folder in Grove's user data directory; click **Folder...** or **New folder...** in the top bar to use another. When opened with no game yet, the window shows a start panel where you can choose an existing folder (**Choose folder...**) or create a new one (**New folder...**), then type your prompt below.
+**Project -> Games...** opens your game library. Describe a **New game** and click **Build game** to start a separate Godot project under `games/` in Grove’s user data directory. Your earlier `grove-free-game` stays in place. Click a recent game or use **Open folder...** to select a Grove folder containing a `game/` subfolder. The world loads automatically. **Try again** retries a failed view.
+
+**Games** returns to the library. Unsent chat drafts stay with their game while the window is open. Unapplied changes stay in the game folder even after closing. Removing a missing game from the list only updates `grove-games.json` in Grove’s user data directory.
 
 Free-made games run only on Linux with bubblewrap (`/usr/bin/bwrap`). Without it, Grove refuses to run model programs. The model's game windows and the 3D view also need `mutter` and `dbus-run-session`. Internet access needs `pasta` and `nft`. **Play** needs a Wayland session.
 

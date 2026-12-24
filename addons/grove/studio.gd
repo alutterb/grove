@@ -254,7 +254,7 @@ func _ready():
 	file_menu.text = "Project ▾"
 	_style_button(file_menu)
 	var m = file_menu.get_popup()
-	m.add_item("Build game from prompt...",63)
+	m.add_item("Games...",63)
 	m.add_item("New empty scene",0)
 	m.add_item("Open sample (Last Relay)",1)
 	m.add_item("Import JSON...",2)

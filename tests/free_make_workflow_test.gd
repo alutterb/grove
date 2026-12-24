@@ -940,6 +940,8 @@ func test_board_play_waits_for_import(tmp: String) -> void:
 
 	# 3) The skipped import is still known after switching folders and after reopening the board.
 	for step in [[tmp.path_join("board_play_other_proj"), false], [proj, true]]:
+		FreeMake.init_project(step[0])
+		fb._request_games()
 		fb._choose_project_dir()
 		var picker: FileDialog = fb.find_children("*", "FileDialog", false, false).back()
 		picker.dir_selected.emit(step[0])

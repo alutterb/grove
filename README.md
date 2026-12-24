@@ -49,7 +49,7 @@ Models with documented effort levels show an **Effort** menu beside the model li
 
 ## Build a game from one prompt
 
-On Linux, choose **Project -> Build game from prompt...** (at the top of the **Project** menu), choose or create a game folder, and describe the game in chat. The model writes an ordinary Godot project with its own scenes, scripts, characters and assets, and runs it in a sandbox while it works. While each step runs, chat streams the model's thinking (or summary), text, tool calls with files or commands, and elapsed time; finished steps fold into one clickable line. **Watch** moves the 3D view to what the model is changing. Grove lists the items it finds so you can select one and ask for changes. Files stay out of the game until you click **Apply**. See [Build a game from a prompt](docs/CP10-AI.md#free-made-games) for requirements, internet access, and export.
+On Linux, choose **Project -> Games...** to open a recent game or a folder. To start a new game, describe it in **New game** and click **Build game**. The model writes an ordinary Godot project with its own scenes, scripts, characters and assets, and runs it in a sandbox while it works. While each step runs, chat streams the model's thinking (or summary), text, tool calls with files or commands, and elapsed time; finished steps fold into one clickable line. **Watch** moves the 3D view to what the model is changing. Grove lists the items it finds so you can select one and ask for changes. Files stay out of the game until you click **Apply**. See [Build a game from a prompt](docs/CP10-AI.md#free-made-games) for requirements, internet access, and export.
 
 ## Export a desktop game
 

@@ -1,0 +1,132 @@
+@tool
+extends Control
+## The library only reads game metadata. Opening a game is FreeBoard's job.
+const BoxIO = preload("res://addons/grove/box_io.gd")
+const Index = preload("res://addons/grove/free_index.gd")
+const LIST := "grove-games.json"
+
+signal open_requested(path: String)
+signal new_requested(prompt: String)
+
+var data_dir := OS.get_user_data_dir()
+var prompt: TextEdit
+var message: Label
+var _host
+var _rows: VBoxContainer
+var _build: Button
+var _recent: Array = []
+
+func setup(host, board) -> void:
+	_host = host
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var sheet = host._card(self, host.INK, 10)
+	sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var page = host._box(sheet, true, true, true, 16)
+	var top = host._box(host._card(page, host.PANEL, 8), false, true)
+	host._label(top, "GROVE", host.MINT, 15)
+	host._label(top, "/ Games", host.TEXT, 15, true)
+	host._button(top, "AI setup", board._open_ai_setup)
+	host._button(top, "Close", board._request_close)
+	var band = host._box(page, false, true, true)
+	host._add(band, Control.new(), true)
+	var content = host._box(band, true, true, true, 14)
+	content.custom_minimum_size.x = 540
+	content.size_flags_stretch_ratio = 2
+	host._add(band, Control.new(), true)
+	var start = host._box(host._card(content, host.PANEL, 18), true, true, false, 10)
+	host._label(start, "New game", host.TEXT, 21)
+	prompt = host._add(start, TextEdit.new(), true)
+	host._entry(prompt)
+	prompt.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	prompt.placeholder_text = "Describe the game you want to build…"
+	prompt.custom_minimum_size.y = 96
+	var actions = host._box(start, false, true)
+	message = host._label(actions, "", host.AMBER, 13, true)
+	_build = host._button(actions, "Build game", func(): new_requested.emit(prompt.text.strip_edges()), true)
+	_build.disabled = true
+	prompt.text_changed.connect(func(): _build.disabled = prompt.text.strip_edges().is_empty())
+	var recent_bar = host._box(content, false, true)
+	host._label(recent_bar, "Recent games", host.TEXT, 19, true)
+	host._button(recent_bar, "Open folder...", board._choose_project_dir)
+	var scroll = host._add(content, ScrollContainer.new(), true, true)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rows = host._box(scroll, true, true, false, 8)
+
+func _read() -> void:
+	_recent.clear()
+	var saved := BoxIO.read_plain_json(data_dir, LIST)
+	if saved.ok and saved.data is Array:
+		for item in saved.data:
+			if item is Dictionary and item.get("path") is String and item.path.is_absolute_path():
+				_recent.append(item)
+	var legacy := data_dir.path_join("grove-free-game")
+	if DirAccess.dir_exists_absolute(legacy.path_join("game")) and not _recent.any(func(item): return item.path == legacy):
+		_recent.append({"path": legacy, "title": _title(legacy), "opened": ""})
+		_save()
+
+func _save() -> bool:
+	return BoxIO.write_regular_text(data_dir, LIST, JSON.stringify(_recent) + "\n").ok
+
+func remember(path: String, title: String) -> bool:
+	_read()
+	_recent = _recent.filter(func(item): return item.path != path)
+	_recent.push_front({"path": path, "title": title, "opened": Time.get_datetime_string_from_system(false, true)})
+	return _save()
+
+func _remove(item: Dictionary) -> void:
+	_recent.erase(item)
+	if not _save():
+		message.text = "Could not update the list of games."
+	_draw_rows()
+
+func _title(path: String) -> String:
+	var active := BoxIO.read_plain_json(path, "active_overlay.json")
+	if active.ok and active.data is Dictionary:
+		var id := str(active.data.get("id", ""))
+		if BoxIO.is_safe_name_segment(id):
+			var pending := BoxIO.read_regular_text(path, "overlays/%s/upper/project.godot" % id)
+			if pending.ok: return Index._parse_project_godot(pending.text).title
+	var file := BoxIO.read_regular_text(path, "game/project.godot")
+	return Index._parse_project_godot(file.text).title if file.ok else path.get_file()
+
+func _picture(path: String) -> Texture2D:
+	var file := BoxIO.read_regular_bytes(path, "views/latest/view.png", BoxIO.DEFAULT_MAX_IMAGE_BYTES)
+	if not file.ok: return null
+	var header := BoxIO.probe_image_header(file.bytes, "png")
+	if not header.ok or header.width > BoxIO.MAX_IMAGE_DIM or header.height > BoxIO.MAX_IMAGE_DIM or header.width * header.height > BoxIO.MAX_IMAGE_PIXELS:
+		return null
+	var image := Image.new()
+	if image.load_png_from_buffer(file.bytes) != OK: return null
+	image.resize(128, 72, Image.INTERPOLATE_BILINEAR)
+	return ImageTexture.create_from_image(image)
+
+func refresh() -> void:
+	message.text = ""
+	_read()
+	_draw_rows()
+	if is_visible_in_tree(): prompt.grab_focus()
+
+func _draw_rows() -> void:
+	for child in _rows.get_children():
+		_rows.remove_child(child)
+		child.queue_free()
+	if _recent.is_empty():
+		_host._label(_rows, "Games you open or build will appear here.", _host.SOFT, 14)
+	for item in _recent:
+		var path: String = item.path
+		var missing := not DirAccess.dir_exists_absolute(path.path_join("game"))
+		var title := str(item.get("title", path.get_file())) if missing else _title(path)
+		var opened := str(item.get("opened", "")).left(16)
+		var stamp := "Last opened " + opened if opened else "Previous game"
+		var row = _host._box(_rows, false, true)
+		var button = _host._button(row, "%s\n%s  ·  %s" % [title, "Missing" if missing else stamp, path], func(): open_requested.emit(path), false, path)
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.custom_minimum_size.y = 88
+		button.add_theme_constant_override("h_separation", 16)
+		button.disabled = missing
+		if missing:
+			_host._button(row, "Remove from list", _remove.bind(item))
+		else:
+			button.icon = _picture(path)
