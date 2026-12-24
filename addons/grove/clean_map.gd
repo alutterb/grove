@@ -366,7 +366,8 @@ static func _absorb(keep: Dictionary, drop: Dictionary) -> void:
 	keep.parts.append_array(drop.get("parts", []))
 	for np in drop.get("nodes", []): _add_unique(keep.nodes, str(np))
 	for fp in drop.get("files", []): _add_unique(keep.files, str(fp))
-	for mk in drop.get("match_keys", []) + drop.get("absorbs", []): _add_unique(keep.absorbs, str(mk))
+	for mk in drop.get("match_keys", []) + drop.get("absorbs", []):
+		if _match_pass(str(mk)) < 3: _add_unique(keep.absorbs, str(mk))
 	_merge_aabb(keep, drop.get("aabb_min"), drop.get("aabb_max"))
 
 static func shown_in(item: Dictionary, level_id: String) -> bool:
@@ -403,6 +404,39 @@ static func _unnamed_signature(nd: Dictionary, lid: String) -> String:
 		else: look = [nd.get("creator", ""), range(3).map(func(k): return snappedf(float(hi[k]) - float(lo[k]), 0.01))]
 	return str([nd.type, look]).sha256_text().left(16)
 
+static func _look(nd: Dictionary) -> String:
+	for source in ["scene", "script"]:
+		if not str(nd.get(source, "")).is_empty(): return str(nd[source])
+	var lo = nd.get("aabb_min"); var hi = nd.get("aabb_max")
+	return "%s:%s" % [nd.type, _qpos(range(3).map(func(k): return float(hi[k]) - float(lo[k])), 0.01) if lo is Array and hi is Array else ""]
+
+static func _shared_names(snap_nodes: Array, scenes: Dictionary) -> Dictionary:
+	var out := {}; var unnamed := {}; var named := {}
+	for nd in snap_nodes:
+		if not (nd is Dictionary): continue
+		var scene := str(nd.get("scene", "")).trim_prefix("res://"); var creator := str(nd.get("creator", ""))
+		if scene.is_empty() and creator.is_empty(): continue
+		var family := "%s|%s|%s" % [nd.get("parent_path", ""), _look(nd), creator if scene.is_empty() else ""]
+		if str(nd.name).begins_with("@"): unnamed[family] = true; continue
+		var roots: Array = scenes.get(scene, {}).get("nodes", [])
+		if scene.is_empty() or str(nd.name) == (scene.get_file().get_basename() if roots.is_empty() else str(roots[0].name)): named[str(nd.path)] = family
+	for path in named:
+		if unnamed.has(named[path]): out[path] = true
+	return out
+
+static func _is_own_path(path: String, shared: Dictionary) -> bool:
+	if "@" in path: return false
+	while not path.is_empty():
+		if shared.has(path): return false
+		path = path.get_base_dir()
+	return true
+
+static func _path_keys(kind: String, lid: String, path: String, look: String, pos: Variant, shared: Dictionary) -> Array:
+	var keys := ["%s|%s|%s" % [kind, lid, path]] if _is_own_path(path, shared) else []
+	if not look.is_empty() and pos is Array: keys.append("place|%s|%s|%s" % [lid, look, _qpos(pos, 0.01)])
+	keys.append("counter|%s|%s|%s" % [lid, kind, path])
+	return keys
+
 static func _is_backdrop_node(node: Dictionary) -> bool:
 	var lo = node.get("aabb_min"); var hi = node.get("aabb_max")
 	if lo is Array and hi is Array and lo.size() >= 3 and hi.size() >= 3:
@@ -410,7 +444,7 @@ static func _is_backdrop_node(node: Dictionary) -> bool:
 		if maxf(sx, sz) > 60.0 or (maxf(sx, sz) > 28.0 and sy < 1.2): return true
 	return false
 
-static func _object_items(nodes: Array, lid: String, lscene: String) -> Array:
+static func _object_items(nodes: Array, lid: String, lscene: String, shared: Dictionary) -> Array:
 	var out := []
 	for run in Objects.groups(nodes):
 		var box: AABB = run.box
@@ -450,9 +484,9 @@ static func _object_items(nodes: Array, lid: String, lscene: String) -> Array:
 			for shape in shapes:
 				it.parts.append({"name": shape, "type": "MultiMesh", "count": shapes[shape]})
 		if it.files.is_empty(): _add_unique(it.files, lscene.trim_prefix("res://"))
-		var anchor := "object|%s|%s|%s" % [lid, run.signature, _qpos(pos, 0.01)]
+		var anchor := "place|%s|%s|%s" % [lid, run.signature, _qpos(pos, 0.01)]
 		it.match_keys = [anchor + "|" + str(first.path) + "|" + str(int(first.index)), anchor]
-		if not mm and "@" not in first.path: _add_unique(it.match_keys, "node|%s|%s" % [lid, first.path])
+		if not mm: it.match_keys.append_array(_path_keys("node", lid, str(first.path), "", null, shared))
 		out.append(it)
 	return out
 
@@ -487,7 +521,7 @@ static func _kind_key(it: Dictionary) -> String:
 	return sig if sig.is_empty() or holder.is_empty() else sig + "_" + holder.md5_text().left(8)
 
 # A holder of unnamed things is a row around everything directly below it.
-static func _add_holders(level_items: Array, folded: Array, by_path: Dictionary, lv: Dictionary, entries: Array, declared_rel: Dictionary, base_by_node: Dictionary, add_item: Callable) -> void:
+static func _add_holders(level_items: Array, folded: Array, by_path: Dictionary, lv: Dictionary, entries: Array, declared_rel: Dictionary, base_by_node: Dictionary, shared: Dictionary, add_item: Callable) -> void:
 	var rows := {}; var own_items := {}; var below := {}
 	for it in level_items:
 		if not str(it.get("holder", "")).is_empty(): rows[it.holder] = {}
@@ -506,7 +540,7 @@ static func _add_holders(level_items: Array, folded: Array, by_path: Dictionary,
 		if id.is_empty(): id = "prop_%s_%s" % [lslug, Index.slugify(nm)]
 		var row := _make_item(id if own.is_empty() else "holder_%s_%s" % [lslug, Index.slugify(path)], nm, "prop", "holder")
 		row.level_id = lid; row.scene = lscene; row.nodes = [path]; row.pos = nd.get("pos"); row.members = []
-		row.match_keys = ["holder|%s|%s" % [lid, path]]
+		row.match_keys = _path_keys("node" if own.is_empty() else "holder", lid, path, "", null, shared)
 		_attach_node_files(row, nd, entries, lscene)
 		add_item.call(row); level_items.append(row); rows[path] = row
 	for it in level_items + folded:
@@ -523,7 +557,7 @@ static func _add_holders(level_items: Array, folded: Array, by_path: Dictionary,
 			for line in it.lines: _add_span(row, line.file, line.start, line.end)
 
 # Kind rows are editable selections. Only their members own geometry.
-static func _fold_objects(level_items: Array, add_item: Callable) -> Array:
+static func _fold_objects(level_items: Array, node_keys: Callable, add_item: Callable) -> Array:
 	var folded := []
 	var kinds := {}
 	for it in level_items.duplicate():
@@ -542,7 +576,7 @@ static func _fold_objects(level_items: Array, add_item: Callable) -> Array:
 						it.copies[path].append_array(part.copies[path])
 				var member := _make_item("%s_%s" % [it.id, _qpos(pos, 0.01)], str(part.name), "prop", "instance")
 				member.merge({"level_id": it.level_id, "scene": it.scene, "files": it.files, "lines": it.lines, "nodes": part.get("nodes", []), "copies": part.get("copies", {}), "aabb_min": part.get("aabb_min"), "aabb_max": part.get("aabb_max"), "pos": pos, "kind_id": it.id}, true)
-				member.match_keys = ["node|%s|%s" % [it.level_id, member.nodes[0]] if not member.nodes.is_empty() else "instance|%s|%s" % [it.id, _qpos(pos, 0.01)]]
+				member.match_keys = node_keys.call(member.nodes[0]) if not member.nodes.is_empty() else ["place|%s|%s|%s" % [it.level_id, member.name, _qpos(pos, 0.01)]]
 				add_item.call(member)
 				it.members.append(member.id)
 				level_items.append(member)
@@ -695,6 +729,10 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			by_path[str(nd.get("path", ""))] = nd
 			var above := str(nd.get("parent_path", ""))
 			while not above.is_empty(): containers[above] = true; above = above.get_base_dir()
+		var shared := _shared_names(snap_nodes, scenes)
+		var node_keys := func(path: String) -> Array:
+			var nd: Dictionary = by_path[path]
+			return _path_keys("node", lid, path, "" if nd.get("aabb_min") == null and containers.has(path) else _look(nd), nd.get("pos"), shared)
 		var level_items := []; var loose_shapes := []; var unnamed := []; var repeated := {}
 		for nd in snap_nodes:
 			if not (nd is Dictionary) or str(nd.get("path", "")).is_empty(): continue
@@ -733,7 +771,8 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				ch.level_id = lid; ch.scene = nscene if is_inst else lscene; ch.pos = nd.get("pos"); ch.aabb_min = nd.get("aabb_min"); ch.aabb_max = nd.get("aabb_max")
 				ch.animations = nd.get("animations", []).duplicate(); ch.parts = nd.get("parts", []).duplicate()
 				_add_unique(ch.nodes, npath); _attach_node_files(ch, nd, entries, lscene); ch.unclear = engine_named or is_made_up_name(disp)
-				ch.match_keys = ["char|" + gid] if not gid.is_empty() else ["node|%s|%s" % [lid, npath], "char|%s|%s" % ["" if not origin.is_empty() else lid, akey]]
+				ch.match_keys = (["gid|" + gid] if not gid.is_empty() else []) + node_keys.call(npath)
+				if gid.is_empty() and _is_own_path(npath, shared): ch.match_keys.append("char|%s|%s" % ["" if not origin.is_empty() else lid, akey])
 				add_item.call(ch); level_items.append(ch)
 				if not dup_anon and not origin.is_empty(): seen_actors[akey] = ch.id
 				continue
@@ -770,20 +809,19 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			if not gid.is_empty() and declared_rel.get(gid) is Dictionary and declared_rel[gid].get("relations") is Dictionary: pit.relations = declared_rel[gid].relations.duplicate(true)
 			pit.unclear = is_made_up_name(disp) or disp.to_lower() in ["thing", "prop", "obj", "block", "shape", "piece"]
 			pit.match_keys = ["gid|" + gid] if not gid.is_empty() else []
-			pit.match_keys.append("node|%s|%s" % [lid, str(first.path)] if grp.size() == 1 else "fold|%s|%s" % [lid, gk])
+			pit.match_keys.append_array(node_keys.call(str(first.path)) if grp.size() == 1 else ["fold|%s|%s" % [lid, gk]])
 			if grp.size() > 1 or not gid.is_empty(): _add_unique(pit.match_keys, "prop|%s|%s" % [lid, Index.slugify(disp)])
 			if not sig.is_empty():
 				pit.shape_sig = sig; pit.unclear = true
-				pit.match_keys.push_front("object|%s|%s|%s" % [lid, sig, _qpos(first.get("pos"), 0.01)])
 				if pit.parts.is_empty(): pit.parts = first.get("pieces", []).map(func(piece): return {"name": str(piece.shape), "type": "MeshInstance3D"})
 				unnamed.append(pit)
 			add_item.call(pit); level_items.append(pit)
-		for obj in _object_items(loose_shapes, lid, lscene):
+		for obj in _object_items(loose_shapes, lid, lscene, shared):
 			add_item.call(obj); level_items.append(obj)
 			if obj.unclear: unnamed.append(obj)
 		_name_unnamed(unnamed, by_path, declared_rel)
-		var folded := _fold_objects(level_items, add_item)
-		_add_holders(level_items, folded, by_path, lv, entries, declared_rel, base_by_node, add_item)
+		var folded := _fold_objects(level_items, node_keys, add_item)
+		_add_holders(level_items, folded, by_path, lv, entries, declared_rel, base_by_node, shared, add_item)
 		if not snap_nodes.is_empty() or str(lv.source) != "method": _assign_places(lv, level_items, snap_nodes)
 		for it in level_items:
 			if it.has("members"): continue
@@ -795,7 +833,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				child.level_id = lid; child.scene = it.scene; child.nodes = [part.path]
 				child.files = it.files; child.lines = it.lines; child.pos = part.pos
 				child.aabb_min = part.aabb_min; child.aabb_max = part.aabb_max
-				child.match_keys = ["part|%s|%s" % [lid, part.path]]
+				child.match_keys = _path_keys("part", lid, part.path, "part:" + str(part.name), part.pos, shared)
 				add_item.call(child)
 				part.id = child.id
 
@@ -820,19 +858,49 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 
 # --- Stable ID Reconciliation, Gone Preservation & User Rename Precedence ---
 
-static func _by_match_key(items: Dictionary) -> Dictionary:
-	var out := {}
-	for id in items:
-		for mk in _match_keys(items[id]):
-			if not out.has(mk): out[mk] = str(id)
-	return out
-
 static func _is_row(it: Dictionary) -> bool:
-	return str(it.get("kind", "")) in ["holder", "object_kind"] or (it.get("nodes", []).size() > 1 and it.get("match_keys", []).any(func(mk): return str(mk).begins_with("prop|")))
+	return str(it.get("kind", "")) == "object_kind" or (it.get("nodes", []).size() > 1 and it.get("match_keys", []).any(func(mk): return str(mk).begins_with("prop|")))
 
-static func _match_keys(it: Dictionary) -> Array:
-	var side := "row|" if _is_row(it) else ""
-	return it.get("match_keys", []).map(func(mk): return side + str(mk))
+static func _match_pass(key: String) -> int:
+	return {"gid": 0, "place": 2, "counter": 3, "prop": 3}.get(key.get_slice("|", 0), 1)
+
+static func _pair_items(prev_items: Dictionary, items: Dictionary) -> Dictionary:
+	var by_key := {}; var pairs := {}; var claimed := {}; var fids: Array = items.keys(); fids.sort()
+	for pid in prev_items:
+		var side := "row|" if _is_row(prev_items[pid]) else ""
+		for mk in prev_items[pid].get("match_keys", []):
+			var known := str(by_key.get(side + str(mk), ""))
+			if known.is_empty() or (str(prev_items[known].get("status", "")) == "gone" and str(prev_items[pid].get("status", "")) != "gone"): by_key[side + str(mk)] = str(pid)
+	var can_resemble := func(pid: String, fit: Dictionary) -> bool:
+		var pit: Dictionary = prev_items[pid]
+		return str(pit.get("category", "")) == str(fit.get("category", "")) and _is_row(pit) == _is_row(fit) and not fit.has("members") and not pit.has("members")
+	for step in 4:
+		for fid in fids:
+			if pairs.has(fid): continue
+			var side := "row|" if _is_row(items[fid]) else ""
+			for mk in items[fid].get("match_keys", []):
+				var c := str(by_key.get(side + str(mk), ""))
+				if _match_pass(str(mk)) == step and not c.is_empty() and not claimed.has(c): claimed[c] = true; pairs[fid] = c; break
+		if step != 2: continue
+		var free := prev_items.keys().filter(func(pid): return not claimed.has(pid)); var near := []
+		for fid in fids:
+			if pairs.has(fid): continue
+			var fit: Dictionary = items[fid]
+			for pid in free:
+				var pit: Dictionary = prev_items[pid]
+				var d := _vec3_dist(fit.get("pos"), pit.get("pos"))
+				if d > RECONCILE_DIST or str(pit.get("level_id", "")) != str(fit.get("level_id", "")) or not can_resemble.call(str(pid), fit): continue
+				var sk := str(pit.get("kind", "")) == str(fit.get("kind", ""))
+				var ss := (not str(fit.get("scene", "")).is_empty()) and str(pit.get("scene", "")) == str(fit.get("scene", ""))
+				var sh := (not str(fit.get("shape_sig", "")).is_empty()) and str(pit.get("shape_sig", "")) == str(fit.get("shape_sig", ""))
+				if (str(pit.get("status", "")) == "gone" and not (sk or ss or sh)) or (not sk and not ss and not sh and d > 0.75): continue
+				near.append([d - (0.8 if ss else 0.0) - (0.6 if sh else 0.0) - (0.3 if sk else 0.0), str(fid), str(pid)])
+		near.sort()
+		for hit in near:
+			if not pairs.has(hit[1]) and not claimed.has(hit[2]): claimed[hit[2]] = true; pairs[hit[1]] = hit[2]
+	for fid in fids:
+		if not pairs.has(fid) and prev_items.has(fid) and not claimed.has(fid) and can_resemble.call(str(fid), items[fid]): claimed[fid] = true; pairs[fid] = str(fid)
+	return pairs
 
 static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: bool = true) -> Dictionary:
 	if prev_map.is_empty() or not (prev_map.get("items") is Dictionary) or prev_map.items.is_empty():
@@ -842,51 +910,16 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 	var out: Dictionary = fresh_map.duplicate(true)
 	var prev_items: Dictionary = prev_map.get("items", {}); var fresh_items: Dictionary = fresh_map.get("items", {})
 	var user_renames: Dictionary = prev_map.get("user_renames", {}).duplicate(true) if prev_map.get("user_renames") is Dictionary else {}
-	var prev_by_key := _by_match_key(prev_items); var prev_by_node := {}
 	for pid in prev_items:
 		var pit: Dictionary = prev_items[pid]
 		var un := str(pit.get("user_name", "")).strip_edges()
 		if not un.is_empty() and not user_renames.has(pid): user_renames[pid] = un
-		for np in pit.get("nodes", []):
-			var nk := str(pit.get("level_id", "")) + "|" + str(np)
-			if not _is_row(pit) and not str(np).is_empty() and "@" not in str(np) and not prev_by_node.has(nk): prev_by_node[nk] = str(pid)
 	var absorbed := {}
 	for fid in fresh_items:
 		for mk in fresh_items[fid].get("absorbs", []): absorbed[str(mk)] = true
 	var was_absorbed := func(pid) -> bool: return not user_renames.has(pid) and prev_items[pid].get("match_keys", []).any(func(mk): return absorbed.has(str(mk)))
-	var claimed := {}; var f2p := {}; var fids: Array = fresh_items.keys(); fids.sort()
-	var can_claim := func(c: String, fit: Dictionary) -> bool:
-		return (not c.is_empty()) and (not claimed.has(c)) and prev_items.has(c) and str(prev_items[c].get("category", "")) == str(fit.get("category", "")) and _is_row(prev_items[c]) == _is_row(fit)
-	var can_resemble := func(c: String, fit: Dictionary) -> bool:
-		return can_claim.call(c, fit) and not fit.has("members") and not prev_items[c].has("members")
-	for fid in fids:
-		var fit: Dictionary = fresh_items[fid]; var m := ""
-		for mk in _match_keys(fit):
-			var c := str(prev_by_key.get(str(mk), ""))
-			if not c.is_empty() and not claimed.has(c): m = c; break
-		if m.is_empty() and can_resemble.call(str(fid), fit): m = str(fid)
-		if not m.is_empty(): claimed[m] = true; f2p[fid] = m
-	for fid in fids:
-		if f2p.has(fid): continue
-		var fit: Dictionary = fresh_items[fid]
-		for np in fit.get("nodes", []):
-			var c := str(prev_by_node.get(str(fit.get("level_id", "")) + "|" + str(np), ""))
-			if can_claim.call(c, fit): claimed[c] = true; f2p[fid] = c; break
-	for fid in fids:
-		if f2p.has(fid): continue
-		var fit: Dictionary = fresh_items[fid]; var bpid := ""; var bsc := INF
-		for pid in prev_items:
-			if not can_resemble.call(str(pid), fit) or str(prev_items[pid].get("level_id", "")) != str(fit.get("level_id", "")): continue
-			var pit: Dictionary = prev_items[pid]
-			var d := _vec3_dist(fit.get("pos"), pit.get("pos"))
-			if d > RECONCILE_DIST: continue
-			var sk := str(pit.get("kind", "")) == str(fit.get("kind", ""))
-			var ss := (not str(fit.get("scene", "")).is_empty()) and str(pit.get("scene", "")) == str(fit.get("scene", ""))
-			var sh := (not str(fit.get("shape_sig", "")).is_empty()) and str(pit.get("shape_sig", "")) == str(fit.get("shape_sig", ""))
-			if (str(pit.get("status", "")) == "gone" and not (sk or ss or sh)) or (not sk and not ss and not sh and d > 0.75): continue
-			var sc := d - (0.8 if ss else 0.0) - (0.6 if sh else 0.0) - (0.3 if sk else 0.0)
-			if sc < bsc: bsc = sc; bpid = str(pid)
-		if not bpid.is_empty(): claimed[bpid] = true; f2p[fid] = bpid
+	var f2p := _pair_items(prev_items, fresh_items); var claimed := {}; var fids: Array = fresh_items.keys(); fids.sort()
+	for fid in f2p: claimed[f2p[fid]] = true
 	var reserved := {}
 	for pid in prev_items:
 		if not was_absorbed.call(pid): reserved[str(pid)] = true
@@ -1120,18 +1153,15 @@ static func _retarget_levels(map_data: Dictionary, levels: Dictionary) -> void:
 
 static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Dictionary, probe_ok: bool) -> void:
 	var prev_items: Dictionary = prev.get("items", {}); var items: Dictionary = map_data.items
-	var renames: Dictionary = prev.get("user_renames", {}); var by_key := _by_match_key(prev_items); var now := {}
-	for id in items:
-		var it: Dictionary = items[id]
-		for mk in _match_keys(it):
-			var pid := str(by_key.get(str(mk), ""))
-			if pid.is_empty() or now.has(pid): continue
-			now[pid] = id; it.user_name = str(renames.get(pid, "")); var p: Dictionary = prev_items[pid]
-			if bool(p.get("model_named", false)): _set_model_name(map_data, it, str(p.auto_name), str(p.category), str(p.kind), str(p.get("model_place", "")))
-			for sp in p.lines:
-				var kept := {"files": [str(sp.file)], "lines": [sp.duplicate()], "nodes": []}
-				if sp.has("first") and _still_there(kept, truth, probe_ok): _add_model_span(it, kept.lines[0])
-			break
+	var renames: Dictionary = prev.get("user_renames", {}); var pairs := _pair_items(prev_items, items); var now := {}
+	for id in pairs:
+		var pid: String = pairs[id]; var it: Dictionary = items[id]; var p: Dictionary = prev_items[pid]
+		if not it.match_keys.any(func(mk): return mk in p.get("match_keys", [])): continue
+		now[pid] = id; it.user_name = str(renames.get(pid, ""))
+		if bool(p.get("model_named", false)): _set_model_name(map_data, it, str(p.auto_name), str(p.category), str(p.kind), str(p.get("model_place", "")))
+		for sp in p.lines:
+			var kept := {"files": [str(sp.file)], "lines": [sp.duplicate()], "nodes": []}
+			if sp.has("first") and _still_there(kept, truth, probe_ok): _add_model_span(it, kept.lines[0])
 	var level_ids: Array = map_data.levels.map(func(lv): return str(lv.id))
 	for pid in prev_items:
 		if not str(prev_items[pid].get("match_keys", [""])[0]).begins_with("model|"): continue

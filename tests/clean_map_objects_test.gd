@@ -5,6 +5,8 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_unnamed_things_and_holders(host, tmp)
 	await test_a_new_holder_is_never_an_old_one(host, tmp)
 	await test_numbered_things_keep_their_renames(host, tmp)
+	await test_a_holder_keeps_its_rename_with_or_without_a_script(host, tmp)
+	await test_unnamed_copies_keep_their_renames_in_place(host, tmp)
 
 func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("camp")
@@ -247,6 +249,92 @@ func _piece(parent: Node3D, spot: Vector3) -> MeshInstance3D:
 		CleanMap.save_map(project, single)
 		var two: Dictionary = await build.call([1, 2])
 		_check(thing.call(two, 1).get("id") == one and thing.call(two, 1).get("name") == "Treasure" and thing.call(two, 2).get("name") == case + "2", "A second %s does not take the first one's rename (got %s)" % [case, str([thing.call(two, 1).get("name"), thing.call(two, 2).get("name")])])
+
+func test_a_holder_keeps_its_rename_with_or_without_a_script(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("scripted")
+	FreeMake.init_project(project)
+	var game := project.path_join("game")
+	_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Fort\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Fort\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	_write_text(game.path_join("walls.gd"), "extends Node3D\n")
+	var build := func(scripted: bool) -> Dictionary:
+		_write_text(game.path_join("main.gd"), """extends Node3D
+func _ready():
+	var walls := Node3D.new()
+	walls.name = "Walls"
+	if %s: walls.set_script(load("res://walls.gd"))
+	add_child(walls)
+	for x in [0, 4]:
+		var piece := MeshInstance3D.new()
+		piece.mesh = BoxMesh.new()
+		piece.position = Vector3(x, 0, 0)
+		walls.add_child(piece)
+""" % str(scripted))
+		return (await CleanMap.build_clean_map(host, project)).map
+	var walls := func(map: Dictionary) -> Array:
+		return map.items.values().filter(func(it): return it.nodes == ["Walls"] and it.status == "present")
+	for before in [false, true]:
+		CleanMap.save_map(project, CleanMap.empty_map("", ""))
+		var map: Dictionary = await build.call(before)
+		var rows: Array = walls.call(map)
+		_check(rows.size() == 1, "The holder is listed once (scripted %s)" % before)
+		if rows.size() != 1: continue
+		var id: String = rows[0].id
+		CleanMap.apply_user_rename(map, id, "Castle wall")
+		CleanMap.save_map(project, map)
+		for scripted in [not before, before]:
+			map = await build.call(scripted)
+			rows = walls.call(map)
+			_check(rows.size() == 1 and rows[0].id == id and rows[0].name == "Castle wall", "A holder keeps its ID and rename (scripted %s to %s, got %s)" % [before, scripted, str(rows.map(func(it): return [it.id, it.name]))])
+			_check(rows.size() == 1 and rows[0].members.all(func(member): return map.items[member].name == "Castle wall") and not map.items.values().any(func(it): return it.status == "gone" and it.category == "prop"), "Its pieces keep following it and nothing is gone")
+
+func test_unnamed_copies_keep_their_renames_in_place(host: Node, tmp: String) -> void:
+	for case in ["scene", "script", "body", "actor"]:
+		var project := tmp.path_join("coins_" + case)
+		FreeMake.init_project(project)
+		var game := project.path_join("game")
+		_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Vault\"\nrun/main_scene=\"res://main.tscn\"\n")
+		_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Vault\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+		_write_text(game.path_join("coin.gd"), "extends Area3D\n")
+		_write_text(game.path_join("coin.tscn"), """[gd_scene format=3]
+[sub_resource type="BoxMesh" id="1"]
+[node name="Coin" type="%s"]
+[node name="Disc" type="MeshInstance3D" parent="."]
+mesh = SubResource("1")
+""" % ("CharacterBody3D" if case == "actor" else "Area3D"))
+		var build := func(spots: Array) -> Dictionary:
+			_write_text(game.path_join("main.gd"), """extends Node3D
+func _ready():
+	for x in %s:
+		var coin: Node3D
+		if "%s" in ["scene", "actor"]: coin = load("res://coin.tscn").instantiate()
+		else:
+			coin = Area3D.new() if "%s" == "script" else StaticBody3D.new()
+			if "%s" == "script": coin.set_script(load("res://coin.gd"))
+			var disc := MeshInstance3D.new()
+			disc.mesh = BoxMesh.new()
+			coin.add_child(disc)
+		coin.position = Vector3(x, 0, 0)
+		add_child(coin)
+""" % [JSON.stringify(spots), case, case, case])
+			return (await CleanMap.build_clean_map(host, project)).map
+		var at := func(map: Dictionary, x: int) -> Dictionary:
+			var found: Array = map.items.values().filter(func(it): return it.status == "present" and it.nodes.size() == 1 and it.category in ["prop", "character"] and not it.has("members") and it.pos is Array and is_equal_approx(it.pos[0], x))
+			return found[0] if found.size() == 1 else {}
+		for renamed in [2, 4]:
+			CleanMap.save_map(project, CleanMap.empty_map("", ""))
+			var map: Dictionary = await build.call([0, 2, 4])
+			var ids := {}
+			for x in [0, 2, 4]: ids[x] = at.call(map, x).get("id", "")
+			_check("" not in ids.values(), "Three unnamed copies are listed (%s, got %s)" % [case, str(ids)])
+			if "" in ids.values(): continue
+			CleanMap.apply_user_rename(map, ids[renamed], "Golden coin")
+			CleanMap.save_map(project, map)
+			for spots in [[2, 4], [-2, 2, 4], [renamed], [-2, 0, 2, 4]]:
+				map = await build.call(spots)
+				var golden: Array = spots.filter(func(x): return at.call(map, x).get("name") == "Golden coin")
+				_check(golden == [renamed], "Only the renamed copy keeps the rename (%s, %d in %s, got %s)" % [case, renamed, str(spots), str(golden)])
+				_check([2, 4].all(func(x): return x not in spots or at.call(map, x).get("id") == ids[x]), "Copies that stay keep their IDs (%s, %d in %s)" % [case, renamed, str(spots)])
 
 func test_kinds_and_batches(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("patrol")
