@@ -8,6 +8,7 @@ extends RefCounted
 ## Draws 0 GPU frames while idle; stops both bwrap and private display when
 ## hidden, during Play, or on close/predelete.
 
+signal selection_ready(id: String, rect: Array, picked: bool)
 signal frame_ready(info: Dictionary)
 signal load_failed(reason: String, info: Dictionary)
 
@@ -47,6 +48,9 @@ var _last_good_owned_snap := ""
 var _disposed := false
 
 var _seq := 0
+var _selection_seq := 0
+var _picking := false
+var _applied_selection := 0
 var _in_flight_times := {} # seq -> sent_ms (up to MAX_MOVE_IN_FLIGHT while moving)
 var _last_move_rx_ms := 0
 var _flight_active := false
@@ -452,6 +456,10 @@ func load_scene(spec: Dictionary) -> int:
 							rx.frames.pop_front()
 						rx.frames.append(ev)
 						rx.mutex.unlock()
+				elif ln.begins_with("GROVE_LIVE_SELECT "):
+					rx.mutex.lock()
+					rx.selection = ln.trim_prefix("GROVE_LIVE_SELECT ")
+					rx.mutex.unlock()
 				elif ln.begins_with("GROVE_LIVE_ERROR "):
 					rx.mutex.lock()
 					rx.error_line = ln.substr(17).strip_edges()
@@ -566,11 +574,34 @@ func set_camera(pos: Vector3, yaw_deg: float, pitch_deg: float, dist: float, hig
 		return _send_pose(_move_size.x, _move_size.y, false)
 	return false
 
-func set_highlight(highlight_id: String) -> void:
-	if not _desired_pose.is_empty():
+func set_highlight(highlight_id: String, uv := Vector2.INF, drill := "") -> void:
+	if not is_running() or _loading: return
+	_selection_seq += 1
+	_picking = uv.is_finite()
+	var cmd := {"op": "select", "request": _selection_seq, "highlight_id": highlight_id}
+	if _picking:
+		cmd.uv = [uv.x, uv.y]
+		cmd.frame = last_meta.get("frame", -1)
+		cmd.drill = drill
+	elif not _desired_pose.is_empty():
 		_desired_pose.highlight_id = highlight_id
-	if is_running() and not _loading:
-		_send_cmd({"op": "highlight", "highlight_id": highlight_id})
+	_send_cmd(cmd)
+
+func _selection_result(line: String) -> void:
+	var result = JSON.parse_string(line)
+	if not result is Dictionary or not result.get("request") is float: return
+	if result.request != _selection_seq or _selection_seq <= _applied_selection: return
+	if not result.get("id") is String or not result.get("frame") is float: return
+	var id: String = result.id
+	var rect: Array = []
+	if result.frame == last_meta.get("frame", -1) and result.get("rect") is Array and result.rect.size() == 4:
+		for n in result.rect:
+			if not n is float or not is_finite(n) or absf(n) > 1920: return
+			rect.append(int(n))
+	if not _desired_pose.is_empty() and not id.is_empty():
+		_desired_pose.highlight_id = id
+	_applied_selection = _selection_seq
+	selection_ready.emit(id, rect, _picking)
 
 func request_crisp_now() -> int:
 	if not is_running() or _loading or _flight_active:
@@ -593,6 +624,7 @@ func _send_pose(w: int, h: int, want_items: bool) -> bool:
 	var my_seq := _seq
 	var cmd := {
 		"op": "pose",
+		"selection": _applied_selection,
 		"seq": my_seq,
 		"pos": _desired_pose.pos,
 		"yaw": float(_desired_pose.yaw),
@@ -785,6 +817,8 @@ func poll(_dt: float) -> void:
 	if not rx.frames.is_empty():
 		events = rx.frames.duplicate()
 		rx.frames.clear()
+	var selection := str(rx.get("selection", ""))
+	rx.selection = ""
 	err_line = str(rx.error_line)
 	rx.error_line = ""
 	rx.mutex.unlock()
@@ -807,6 +841,8 @@ func poll(_dt: float) -> void:
 		if not latest_move.is_empty():
 			_handle_frame_event(latest_move)
 			if _proc.is_empty(): return
+
+	if not selection.is_empty(): _selection_result(selection)
 
 	var now_ms := Time.get_ticks_msec()
 	if _loading and now_ms - _load_started_ms >= _load_timeout_ms:

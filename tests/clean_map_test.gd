@@ -746,6 +746,19 @@ func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
 	_check(str(cm.current_map.title) == "Coastal Scooter Dash" and FileAccess.get_file_as_string(CleanMap.map_path(other)) == other_saved, "A refresh of the previous project is dropped")
 	cm.dispose(); board.free()
 
+func _row_center(board, id: String) -> Vector2:
+	board._live_view.set_highlight(id)
+	var result: Array = await board._live_view.selection_ready
+	var r: Array = result[1]
+	_check(r.size() == 4, "The live view outlines row %s" % id)
+	if r.is_empty(): return Vector2.ZERO
+	return Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+
+func _click_id(board, point: Vector2) -> String:
+	board.pick_view_pixel(point)
+	var result: Array = await board._live_view.selection_ready
+	return "" if str(result[0]).is_empty() else board.selected_item
+
 func test_code_shapes_backdrops_and_shared_names(host: Node, tmp: String) -> void:
 	for real_name in ["rock_face", "wall_facade", "shop_facade"]:
 		_check(not CleanMap.is_made_up_name(real_name), "%s is a real name" % real_name)
@@ -815,18 +828,16 @@ script = ExtResource("1")
 	while board._clean_map.is_busy(): await process_frame
 	var shown: Dictionary = await board.select_level_by_id("level_coastal_loop")
 	_check(shown.ok, "Track renders (%s)" % str(board.last_view.get("error", "")))
-	var road := {}; var cone := {}
+	var road := ""; var cone := ""
 	for it in board.last_view.get("items", []):
 		if not bool(it.get("clean_map_target", false)): continue
-		if str(it.name) == "Coast Road": road = it
-		if str(it.name) == "Traffic Cone": cone = it
-	_check(road.has("screen_rect") and cone.has("screen_rect"), "The large road and the small cone are both click targets")
-	if road.has("screen_rect") and cone.has("screen_rect"):
-		var cr: Array = cone.screen_rect; var mid := Vector2(float(cr[0]) + float(cr[2]) * 0.5, float(cr[1]) + float(cr[3]) * 0.5)
-		_check(str(board.pick_view_pixel(mid).get("name", "")) == "Traffic Cone", "The road does not cover the cone")
-		_check(str(board.pick_view_pixel(Vector2(float(road.screen_rect[0]) + 4.0, float(road.screen_rect[1]) + float(road.screen_rect[3]) - 4.0)).get("name", "")) == "Coast Road", "Clicking bare road selects the road")
-		cone.screen_rect = road.screen_rect.duplicate(); road.screen_rect = [int(mid.x) - 5, int(mid.y) - 5, 10, 10]
-		_check(str(board.pick_view_pixel(mid).get("name", "")) == "Traffic Cone", "A backdrop gives way even when its box looks smaller")
+		if str(it.name) == "Coast Road": road = it.id
+		if str(it.name) == "Traffic Cone": cone = it.id
+	_check(not road.is_empty() and not cone.is_empty(), "The large road and the small cone are both click targets")
+	var mid := await _row_center(board, cone)
+	_check(await _click_id(board, mid) == cone, "The road does not cover the cone")
+	_check(await _click_id(board, Vector2(640, 670)) == road, "Clicking bare road selects the road")
+	_check(await _click_id(board, mid) == cone, "Clicking through the road outline selects the foreground cone")
 	board.close_board(); studio.queue_free()
 	await process_frame
 
@@ -929,14 +940,9 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	# Switch to Level 0 (Courtyard) and click Watchman
 	var sw0: Dictionary = await board.select_level_by_id("level_courtyard")
 	_check(sw0.ok and not board.last_view.png_bytes.is_empty(), "FreeBoard renders Courtyard inside closed read-only bwrap")
-	var w_rect := []
-	for it in board.last_view.get("items", []):
-		if it is Dictionary and str(it.get("id", "")) == "char_watchman" and it.get("screen_rect") is Array:
-			w_rect = it.screen_rect; break
-	_check(w_rect.size() == 4, "Courtyard render projects clickable screen_rect for Watchman")
-	if w_rect.size() == 4:
-		var pick0: Dictionary = board.pick_view_pixel(Vector2(float(w_rect[0]) + float(w_rect[2]) * 0.5, float(w_rect[1]) + float(w_rect[3]) * 0.5))
-		_check(str(pick0.get("id", "")) == "char_watchman" and board.selected_item == "char_watchman", "Clicking Watchman on Level 0 selects char_watchman")
+	var click0 := await _row_center(board, "char_watchman")
+	_check(await _click_id(board, click0) == "char_watchman", "Picking level 0 selects char_watchman")
+	_check(board._item_tree.get_selected().get_metadata(0) == "char_watchman", "Selected row matches the hit")
 
 	# The right-most batched block stands clear of other items: clicking it selects the scenery.
 	var batch_id := ""
@@ -951,20 +957,15 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 			if c.r > 0.8 and c.g < 0.2 and c.b > 0.8: block_px = Vector2(x - 6, y + 6); break
 		if block_px.x >= 0.0: break
 	_check(not batch_id.is_empty() and block_px.x >= 0.0, "The Courtyard picture shows a batched block")
-	_check(str(board.pick_view_pixel(block_px).get("id", "")) == batch_id and board.selected_item == batch_id, "Clicking a batched block selects its scenery item (got %s at %s)" % [board.selected_item, block_px])
-	_check(str(board.pick_view_pixel(Vector2(2, 2)).get("id", "")) != batch_id, "Clicking away from every block does not select the scenery")
+	_check(await _click_id(board, block_px) == batch_id and board.selected_item == batch_id, "Clicking a batched block selects its scenery item (got %s at %s)" % [board.selected_item, block_px])
+	_check(await _click_id(board, Vector2(2, 2)) != batch_id, "Clicking away from every block does not select the scenery")
 
 	# Switch to Level 1 (Vault) and click Archivist
 	var sw1: Dictionary = await board.select_level_by_id("level_vault")
 	_check(sw1.ok and not board.last_view.png_bytes.is_empty(), "FreeBoard renders Vault inside closed read-only bwrap")
-	var a_rect := []
-	for it in board.last_view.get("items", []):
-		if it is Dictionary and str(it.get("id", "")) == "char_archivist" and it.get("screen_rect") is Array:
-			a_rect = it.screen_rect; break
-	_check(a_rect.size() == 4, "Vault render projects clickable screen_rect for Archivist")
-	if a_rect.size() == 4:
-		var pick1: Dictionary = board.pick_view_pixel(Vector2(float(a_rect[0]) + float(a_rect[2]) * 0.5, float(a_rect[1]) + float(a_rect[3]) * 0.5))
-		_check(str(pick1.get("id", "")) == "char_archivist" and board.selected_item == "char_archivist", "Clicking Archivist on Level 1 selects char_archivist")
+	var click1 := await _row_center(board, "char_archivist")
+	_check(await _click_id(board, click1) == "char_archivist", "Picking level 1 selects char_archivist")
+	_check(board._item_tree.get_selected().get_metadata(0) == "char_archivist", "Selected row matches the hit")
 
 	# Turning the camera on a level changes the rendered angle; choosing a level resets it.
 	var cam_before: Dictionary = board.last_view.meta.camera
@@ -975,13 +976,14 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 
 	# A picture whose level was replaced by a newer map can still be clicked.
 	board.last_view.level_id = "level_replaced"
-	board.last_view.items = [{"id": "char_archivist", "name": "Archivist", "screen_rect": [10, 10, 20, 20]}]
-	_check(str(board.pick_view_pixel(Vector2(15, 15)).get("id", "")) == "char_archivist", "A picture of a replaced level still selects known items")
+	board.selected_item = ""
+	board._on_selection_ready("char_archivist", [10, 10, 20, 20], true)
+	_check(board.selected_item == "char_archivist", "A picture of a replaced level still selects known items")
 
 	# An object the map does not know says so instead of selecting a made-up ID.
 	var kept: String = board.selected_item
-	board.last_view.items = [{"id": "@MeshInstance3D@99", "name": "@MeshInstance3D@99", "path": "@MeshInstance3D@99", "screen_rect": [10, 10, 20, 20]}]
-	_check(board.pick_view_pixel(Vector2(15, 15)).is_empty() and board.selected_item == kept, "Clicking an untracked object selects nothing")
+	board._on_selection_ready("@MeshInstance3D@99", [10, 10, 20, 20], true)
+	_check(board.selected_item == kept, "Clicking an untracked object selects nothing")
 
 	# A map update while an item of another level is selected leaves the chosen level alone.
 	await board.select_level_by_id("level_courtyard")

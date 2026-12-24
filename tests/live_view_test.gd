@@ -458,7 +458,7 @@ func test_input_and_camera_ownership(tmp: String) -> void:
 	await _wait_crisp_idle(fb)
 	_check(absf(fb.view_dist - expect) < 0.01, "The sharpened frame does not roll the zoom back")
 
-	# A click on a moving frame waits for a frame with matching item rectangles.
+	# A click on a moving frame uses the camera that drew it.
 	fb.selected_item = ""
 	var f0 := int(fb._live_view.stats.frames)
 	fb._on_view_click(_key_ev(KEY_D, true))
@@ -479,7 +479,7 @@ func test_input_and_camera_ownership(tmp: String) -> void:
 	_click(fb, at)
 	_check(fb.selected_item.is_empty(), "A click on a moving frame does not use old item rectangles")
 	await _wait_until(fb, func(): return not fb.selected_item.is_empty(), 3000)
-	_check(fb.selected_item == "pillar", "The click selects the item under it once the frame is sharp (got '%s')" % fb.selected_item)
+	_check(fb.selected_item == "pillar", "The click selects the item under it using the displayed camera (got '%s')" % fb.selected_item)
 
 	# Watch updates never replace the picture, items or camera the user has taken.
 	await _wait_crisp_idle(fb)
@@ -687,6 +687,109 @@ func test_open_landscape_and_single_process(tmp: String) -> void:
 	studio.queue_free()
 	await process_frame
 
+func test_surface_picking(tmp: String) -> void:
+	var dirs: Dictionary = FreeMake.init_project(tmp.path_join("surface")).dirs
+	BoxIO.write_regular_text(dirs.game, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
+	BoxIO.write_regular_text(dirs.game, "main.tscn", """[gd_scene format=3]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[node name="Stage" type="Node3D"]
+script = ExtResource("1")
+""")
+	BoxIO.write_regular_text(dirs.game, "main.gd", """extends Node3D
+func shape(label, pos, size):
+	var n = MeshInstance3D.new()
+	n.name = label
+	n.mesh = BoxMesh.new()
+	n.mesh.size = size
+	n.position = pos
+	add_child(n)
+	return n
+
+func _ready():
+	shape("Wall", Vector3(0,0,-2), Vector3(14,5,0.1))
+	var glass = shape("Glass", Vector3(0,0,2), Vector3(10,4,0.01))
+	var mat = StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.15
+	glass.material_override = mat
+	var rod = shape("Rod", Vector3(-1.5,0,0), Vector3(1.8,0.025,0.02))
+	rod.rotation_degrees.z = 45
+	var forest = MultiMeshInstance3D.new()
+	var m = MultiMesh.new()
+	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.mesh = BoxMesh.new()
+	m.instance_count = 3
+	for i in 3: m.set_instance_transform(i, Transform3D(Basis(), Vector3(-3+i*3,0,0)))
+	m.visible_instance_count = 2
+	forest.multimesh = m
+	add_child(forest)
+	var leaf = MeshInstance3D.new()
+	leaf.name = "Leaf"
+	leaf.mesh = QuadMesh.new()
+	leaf.position = Vector3(3,0,0)
+	var image = Image.create(2,1,false,Image.FORMAT_RGBA8)
+	image.set_pixel(0,0,Color.WHITE)
+	image.set_pixel(1,0,Color.TRANSPARENT)
+	var paint = StandardMaterial3D.new()
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	paint.albedo_texture = ImageTexture.create_from_image(image)
+	leaf.material_override = paint
+	add_child(leaf)
+	var actor = Skeleton3D.new()
+	actor.name = "Actor"
+	actor.add_bone("arm")
+	add_child(actor)
+	var sleeve = MeshInstance3D.new()
+	sleeve.name = "Sleeve"
+	var arrays = BoxMesh.new().get_mesh_arrays()
+	var bones = PackedInt32Array()
+	var weights = PackedFloat32Array()
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		bones.append_array([0,0,0,0])
+		weights.append_array([1.,0.,0.,0.])
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	sleeve.mesh = ArrayMesh.new()
+	sleeve.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	sleeve.skin = Skin.new()
+	sleeve.skin.add_bind(0, Transform3D.IDENTITY)
+	sleeve.skeleton = ".."
+	actor.add_child(sleeve)
+	actor.set_bone_pose_position(0, Vector3(1.5,0,0))
+""")
+	var lv := LiveView.new()
+	lv.attach(root)
+	var targets := [
+		{"id": "actor", "nodes": ["Actor"]},
+		{"id": "sleeve", "nodes": ["Actor/Sleeve"], "parent_id": "actor"},
+		{"id": "west", "copies": {"@MultiMeshInstance3D#0": [0]}},
+		{"id": "center", "copies": {"@MultiMeshInstance3D#0": [1]}}]
+	var result := {}
+	lv.selection_ready.connect(func(id, r, _clicked): result.id = id; result.rect = r)
+	await lv.load_scene({"game_dir": dirs.game, "godot_cache_dir": dirs.godot_cache, "home_dir": dirs.root.path_join("views/latest"), "keep_camera": true, "cam_pos": [0,0,8], "yaw": 0, "pitch": 0, "pick_targets": targets})
+	while lv.is_loading():
+		lv.poll(0.01)
+		await process_frame
+	_check(lv.is_running(), "Surface picking scene loads")
+	if lv.is_running():
+		var frames: int = lv.stats.frames
+		for sample in [[502,360,"Rod"], [502,405,"Wall"], [363,360,"west"], [640,360,"center"], [895,360,"Leaf"], [942,360,"Wall"], [778,360,"actor"], [778,360,"sleeve","actor"], [0,0,"actor"]]:
+			result.clear()
+			if sample[0] == 0:
+				lv.set_highlight(sample[2])
+			else:
+				lv.set_highlight("", Vector2(sample[0],sample[1]) / Vector2(1280,720), sample[3] if sample.size() > 3 else "")
+			var deadline := Time.get_ticks_msec() + 2000
+			while result.is_empty() and Time.get_ticks_msec() < deadline:
+				lv.poll(0.01)
+				await process_frame
+			_check(result.get("id") == sample[2], "Surface pick %s returned %s" % [sample, result])
+			if sample[2] == "actor":
+				var r: Array = result.get("rect", [])
+				_check(r.size() == 4 and r[0] > 720 and r[0] < 734 and r[2] < 120, "Click and row follow posed arm, clear of bind pose")
+		_check(lv.stats.frames == frames, "Picking and changing the selection draw no extra game frames")
+	lv.dispose()
+
 func _run() -> void:
 	var tmp := OS.get_temp_dir().path_join("grove-live-view-test-%d" % OS.get_process_id())
 	Sandbox.remove_tree(tmp)
@@ -694,6 +797,7 @@ func _run() -> void:
 
 	test_raw_frame_and_box_security(tmp)
 	if not Needs.skip("live_view_test sandbox tests"):
+		await test_surface_picking(tmp)
 		await test_small_tscn_game_and_controls(tmp)
 		await test_input_and_camera_ownership(tmp)
 		await test_interrupted_and_forgotten_worlds(tmp)
