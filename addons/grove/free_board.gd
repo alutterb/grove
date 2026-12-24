@@ -1814,7 +1814,10 @@ func _level_targets(level_id: String) -> Array:
 		var item: Dictionary = _clean_map_data().items[target.id]
 		if not target.has("nodes"):
 			target.nodes = item.get("nodes", [])
-		target.places = item.get("parts", []).map(func(part): return part.get("pos")).filter(func(pos): return pos is Array)
+		var parts: Array = item.get("parts", [])
+		var nodes := parts.filter(func(part): return str(part.get("type", "")) != "MultiMeshCluster")
+		target.clustered = nodes.size() < parts.size()
+		target.places = nodes.map(func(part): return part.get("pos")).filter(func(pos): return pos is Array)
 	return targets
 
 # Watch loads worlds without a level, and the item map can arrive after any world.
@@ -1968,9 +1971,11 @@ func _clean_item_for_pick(picked: Dictionary) -> String:
 		return cm_items.has(cid) and str(cm_items[cid].get("status", "")) == "present" and (lid.is_empty() or CleanMap.shown_in(cm_items[cid], lid))
 	for cid in [raw_id, Index.resolve_view_item(index_data, picked)]:
 		if fits.call(cid): return cid
-	for cid in cm_items:
+	var owners := cm_items.keys().filter(func(cid):
 		var nodes: Array = cm_items[cid].get("nodes", [])
-		if fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes): return cid
+		return fits.call(cid) and (str(picked.get("path", raw_id)) in nodes or raw_id in nodes))
+	if owners.size() > 1 and owners.slice(1).any(func(cid): return cm_items[cid].get("level_id") == cm_items[owners[0]].get("level_id")): return ""
+	if not owners.is_empty(): return owners[0]
 	var pslug := Index.slugify(str(picked.get("name", raw_id)))
 	for cid in cm_items:
 		if fits.call(cid) and Index.slugify(str(cm_items[cid].get("name", ""))) == pslug: return cid

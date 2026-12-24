@@ -922,6 +922,39 @@ func test_pick_rules_and_bounds() -> void:
 	_check(range(4).map(func(i): return _shoot(picker, Vector3(i * 2 - 3, 0, 0))) == ["", "", "", ""], "A moved, doubly listed or doubled unnamed shape belongs to no item")
 	picker = LivePick.new(anon, targets + [{"id": "second", "nodes": ["@MeshInstance3D#1"]}], [])
 	_check(_shoot(picker, Vector3(-1, 0, 0)) == "second", "Parent path and order come before the position")
+
+	# Until the map lists copies, a batch is its node's item or nobody's.
+	var yard := Node3D.new()
+	yard.name = "Yard"
+	vp.add_child(yard)
+	var batch := MultiMeshInstance3D.new()
+	batch.multimesh = MultiMesh.new()
+	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	batch.multimesh.mesh = _box(Vector3.ONE)
+	batch.multimesh.instance_count = 1
+	batch.multimesh.set_instance_transform(0, Transform3D())
+	yard.add_child(batch)
+	var holder := {"id": "yard", "nodes": ["."]}
+	var alone := {"id": "bench", "nodes": ["@MultiMeshInstance3D@7"], "clustered": true}
+	picker = LivePick.new(yard, [holder, alone], [])
+	_check(_shoot(picker, Vector3.ZERO) == "bench", "An unnamed batch with one item selects that item")
+	var extra := MultiMeshInstance3D.new()
+	extra.multimesh = batch.multimesh
+	yard.add_child(extra)
+	picker = LivePick.new(yard, [holder, alone], [])
+	_check(picker.rect(cam, "bench").is_empty(), "With more unnamed batches than listed, none is the item's")
+	extra.free()
+	for label in ["@MultiMeshInstance3D@7", "Boxes_1"]:
+		if label == "Boxes_1": batch.name = label
+		var bench := {"id": "bench", "nodes": [label], "pos": [0, 0, 0], "clustered": true}
+		var anvil := {"id": "anvil", "nodes": [label], "pos": [3, 0, 0], "clustered": true}
+		picker = LivePick.new(yard, [holder, bench, anvil], [])
+		_check(_shoot(picker, Vector3.ZERO) == str(batch.name) and picker.rect(cam, "bench").is_empty(), "A copy in %s, shared by two items, belongs to neither (got %s)" % [label, _shoot(picker, Vector3.ZERO)])
+		anvil.copies = {"@MultiMeshInstance3D#0": [0]}
+		picker = LivePick.new(yard, [holder, bench, anvil], [])
+		_check(_shoot(picker, Vector3.ZERO) == "anvil" and picker.rect(cam, "anvil").size() == 4, "Listed copies of %s select their item" % label)
+	picker = LivePick.new(yard, [holder, {"id": "bench", "nodes": ["Boxes_1"], "clustered": true}, {"id": "bench", "nodes": ["Boxes_1"], "clustered": true}], [])
+	_check(_shoot(picker, Vector3.ZERO) == "bench", "A named batch with one item selects that item")
 	vp.free()
 
 func _unnamed_box(parent: Node, pos: Vector3) -> MeshInstance3D:
@@ -995,71 +1028,6 @@ func load_level(n):
 		var hit := await _ask(fb._live_view, "", Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) / Vector2(1280, 720))
 		_check(hit.get("id") == id, "Clicking %s selects it (got %s)" % [id, hit])
 	_check(rows.size() == 4, "The ground and three crates are listed (got %s)" % [rows])
-	await _close_board(studio)
-
-func test_batched_scenery(tmp: String) -> void:
-	var proj := tmp.path_join("batched")
-	FreeMake.init_project(proj)
-	var g := str(FreeMake.layout(proj).game)
-	BoxIO.write_regular_text(g, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n")
-	BoxIO.write_regular_text(g, "main.tscn", """[gd_scene format=3]
-[ext_resource type="Script" path="res://main.gd" id="1"]
-[node name="Stage" type="Node3D"]
-script = ExtResource("1")
-""")
-	BoxIO.write_regular_text(g, "main.gd", """extends Node3D
-var box = BoxMesh.new()
-func _ready():
-	var props = Node3D.new()
-	props.name = "Props"
-	add_child(props)
-	workbench(props)
-	anvil_stand(props)
-	var parts = props.get_children()
-	var many = MultiMeshInstance3D.new()
-	many.multimesh = MultiMesh.new()
-	many.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	many.multimesh.mesh = box
-	many.multimesh.instance_count = parts.size()
-	for i in parts.size():
-		many.multimesh.set_instance_transform(i, parts[i].transform)
-		props.remove_child(parts[i])
-		parts[i].free()
-	props.add_child(many)
-
-func _put(parent, pos, size):
-	var n = MeshInstance3D.new()
-	n.mesh = box
-	n.position = pos
-	n.scale = size
-	parent.add_child(n)
-
-func workbench(parent):
-	_put(parent, Vector3(-3, 0.5, 0), Vector3(2, 1, 1))
-	_put(parent, Vector3(-3, 1.2, 0), Vector3(1, 0.4, 1))
-
-func anvil_stand(parent):
-	_put(parent, Vector3(3, 0.5, 0), Vector3.ONE)
-""")
-	var built := await CleanMap.build_clean_map(root, proj, "")
-	var studio = await _open_board(proj)
-	var fb = studio.free_board
-	await _wait_until(fb, func(): return not fb._clean_map.is_busy(), 30000)
-	fb._clean_map.current_map = built.map
-	fb._selected_level_id = str(built.map.levels[0].id)
-	await fb._refresh_view()
-	var names := []
-	for id in built.map.items:
-		var item: Dictionary = built.map.items[id]
-		if str(item.kind) != "batched_scenery": continue
-		names.append(str(item.name))
-		var r: Array = (await _ask(fb._live_view, id)).get("rect", [])
-		_check(r.size() == 4 and r[2] < 640, "The row of batched %s outlines only its own copies (got %s)" % [item.name, r])
-		if r.size() != 4: continue
-		var hit := await _ask(fb._live_view, "", Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) / Vector2(1280, 720))
-		_check(hit.get("id") == id, "Clicking batched %s selects it (got %s)" % [item.name, hit])
-	names.sort()
-	_check(names == ["Anvil Stand", "Workbench"], "Both batched items are listed (got %s)" % [names])
 	await _close_board(studio)
 
 func _view_pids(pid: int) -> Array:
@@ -1223,7 +1191,6 @@ func _run() -> void:
 		await test_other_visuals_and_stalls(tmp)
 		await test_selection_across_worlds(tmp)
 		await test_unnamed_shapes_in_second_level(tmp)
-		await test_batched_scenery(tmp)
 		await test_small_tscn_game_and_controls(tmp)
 		await test_input_and_camera_ownership(tmp)
 		await test_interrupted_and_forgotten_worlds(tmp)

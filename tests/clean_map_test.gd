@@ -984,6 +984,11 @@ func test_free_board_levels_picking_and_async(host: Node, tmp: String) -> void:
 	var kept: String = board.selected_item
 	board._on_selection_ready("@MeshInstance3D@99", [10, 10, 20, 20], true)
 	_check(board.selected_item == kept, "Clicking an untracked object selects nothing")
+	var sharing: Array = board._clean_map_data().items.values().filter(func(it): return str(it.level_id) == "level_courtyard" and str(it.category) == "prop").slice(0, 2)
+	for it in sharing: it.nodes.append("Shared/Batch")
+	board._on_selection_ready("Shared/Batch", [10, 10, 20, 20], true)
+	_check(sharing.size() == 2 and board.selected_item == kept, "A batch listed by two items selects neither")
+	for it in sharing: it.nodes.erase("Shared/Batch")
 
 	# A map update while an item of another level is selected leaves the chosen level alone.
 	await board.select_level_by_id("level_courtyard")
