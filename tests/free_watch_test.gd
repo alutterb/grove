@@ -475,9 +475,6 @@ func test_end_to_end_watch_board(host: Node, tmp: String) -> void:
 	_check(fb._watch_btn != null and fb._watch_btn.text == "Watch: On", "Watch switch visible and On by default")
 	_check(fb._follow_btn != null and not fb._follow_btn.visible, "Follow button hidden while actively following")
 
-	var wav_b64 := Marshalls.raw_to_base64(_make_tiny_wav())
-	var png_b64 := Marshalls.raw_to_base64(_make_tiny_png(Color.ORANGE))
-
 	var step_state := {"n": 0, "saw_preboot_img": false, "saw_preboot_model": false, "saw_world1": false, "saw_world2_market": false, "saw_broken_kept": false, "saw_story": false, "saw_audio": false, "kept_tex": null}
 
 	var main_tscn_v1 := """[gd_scene load_steps=5 format=3]
@@ -515,11 +512,11 @@ metadata/grove_id = "market"
 		step_state.n += 1
 		var n: int = step_state.n
 		if n == 1:
-			# Step 1 (pre-boot picture created by run command + viewed)
+			# Write binary fixtures directly. A Python tool call opens a second display.
+			BoxIO.write_regular_bytes(fb.overlay.upper, ".build/concept.png", _make_tiny_png(Color.ORANGE))
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Sketching concept picture."],
 				"tool_calls": [
-					{"id": "c1", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64,os; os.makedirs('.build',exist_ok=True); open('.build/concept.png','wb').write(base64.b64decode('%s'))" % png_b64]}},
 					{"id": "c1b", "name": "view_images", "arguments": {"paths": [".build/concept.png"]}}
 				]
 			}
@@ -547,12 +544,11 @@ metadata/grove_id = "market"
 		if n == 4:
 			await _wait_watch_idle(fb)
 			step_state.saw_world1 = (fb._watch.active_mode == "3d" and fb._watch.stats.renders_ok >= 2 and fb._watch._flight_textures.size() >= 4)
-			# Step 4 (add Market via run command so we prove run-command file diffing + smooth camera glide!)
-			var v2_b64 := Marshalls.raw_to_base64(main_tscn_v2.to_utf8_buffer())
+			# Step 4 (add Market through a scene edit)
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Adding Market to the east plaza."],
 				"tool_calls": [
-					{"id": "c4a", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64; open('scenes/main.tscn','wb').write(base64.b64decode('%s'))" % v2_b64]}}
+					{"id": "c4a", "name": "write_file", "arguments": {"path": "scenes/main.tscn", "content": main_tscn_v2}}
 				]
 			}
 		if n == 5:
@@ -581,10 +577,10 @@ metadata/grove_id = "market"
 			}
 		if n == 7:
 			step_state.saw_story = (fb._watch.active_mode == "3d" and not fb._text_preview_box.visible and fb._watch.current_label == "Story")
-			# Step 7 (non-spatial sound file via run command)
+			BoxIO.write_regular_bytes(fb.overlay.upper, "items/sound/chime.wav", _make_tiny_wav())
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Composing harbor chime."],
-				"tool_calls": [{"id": "c7", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64,os; os.makedirs('items/sound',exist_ok=True); open('items/sound/chime.wav','wb').write(base64.b64decode('%s'))" % wav_b64]}}]
+				"tool_calls": [{"id": "c7", "name": "run", "arguments": {"argv": ["stat", "items/sound/chime.wav"]}}]
 			}
 		if n == 8:
 			step_state.saw_audio = (fb._watch.active_mode == "3d" and not fb._audio_preview_box.visible and "chime.wav" in fb._watch.current_label)

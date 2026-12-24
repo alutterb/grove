@@ -95,6 +95,7 @@ var _flight_center := Vector3.ZERO
 var _flight_dist := 6.0
 var _flight_same_spot := false
 var _flight_target_item := {}
+var _flight_focus_name := ""
 var _flight_items_cache := []
 var _final_cam_pos := Vector3.ZERO
 var _final_cam_look := Vector3.ZERO
@@ -774,7 +775,8 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 			found = true
 	if not found:
 		box = AABB(Vector3(-4, 0, -4), Vector3(8, 3, 8))
-	return {"box": box, "item": matched_item, "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
+	var named: Dictionary = group.matched[0] if not group.matched.is_empty() else matched_item
+	return {"box": box, "item": matched_item, "name": named.get("name", ""), "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
 
 func _view_vp() -> Viewport:
 	return _live_vp if _live_vp != null else root
@@ -841,6 +843,7 @@ func _prepare_flight(scene_root: Node, items: Array) -> void:
 	var box: AABB = focus.box
 	var is_whole := bool(focus.get("whole_scene", false))
 	_flight_target_item = focus.item
+	_flight_focus_name = focus.name
 	if is_whole and not _manual_orbit and _has_game_cam:
 		_flight_to_pos = _game_cam_pos
 		_flight_to_look = _game_cam_look
@@ -1305,6 +1308,7 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 		"has_items": want_items,
 		"highlight_rect": hrect,
 		"flight_step": flight_step,
+		"focus_name": _flight_focus_name if flight_total >= 2 else "",
 		"flight_total": flight_total,
 		"camera": {
 			"yaw": snappedf(_final_yaw_deg, 0.1),

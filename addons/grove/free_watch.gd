@@ -1015,11 +1015,11 @@ static func changed_live_items(before: Array, after: Array) -> Array:
 	var changed := []
 	for item in after:
 		if not item is Dictionary or not item.get("has_bounds", false): continue
-		if item.get("path", "") in ["", "."] or not item.has("name"): continue
+		if item.get("path", "") in ["", "."]: continue
 		var prev: Dictionary = old.get(item.path, {})
 		for key in ["aabb_min", "aabb_max", "pos"]:
 			if prev.get(key) != item.get(key):
-				changed.append(item)
+				changed.append(item.path)
 				break
 	return changed
 
@@ -1031,23 +1031,22 @@ func _on_live_frame(info: Dictionary) -> void:
 	if _active_job.has("flight"):
 		var spec: Dictionary = _active_job.flight
 		_active_job.erase("flight")
-		var changed := changed_live_items(last_view_result.get("items", []), info.items)
-		if not changed.is_empty() and job.target_items.is_empty():
-			var first: Dictionary = changed[0]
-			job.label = "%s · %s" % [job.action, first.name]
-			job.target_items = changed.map(func(it): return it.path)
-			job.target_id = first.path
+		if job.target_items.is_empty():
+			job.target_items = changed_live_items(last_view_result.get("items", []), info.items)
 			spec.target_items = job.target_items
-			spec.target = job.target_id
-			spec.highlight_id = job.target_id
-			if job.seq == _focus_seq:
-				latest_focus.merge({"target_items": job.target_items, "target_id": job.target_id, "label": job.label}, true)
-		if not job.target_items.is_empty() or not job.target_id.is_empty() or not job.target_scenes.is_empty():
+		if not job.target_items.is_empty() or not job.target_id.is_empty():
 			_live_view.request_frame(spec)
 			return
 	var img: Image = info.get("image")
 	var snap_tex: Texture2D = ImageTexture.create_from_image(img) if img != null else info.get("texture")
 	var meta: Dictionary = info.get("meta", {}) if info.get("meta") is Dictionary else {}
+	# The renderer can reject a backdrop and frame a nested script instead.
+	if not job.manual_orbit and not job.target_items.is_empty() and info.get("flight_step") == 1:
+		var framed := str(meta.get("focus_name", ""))
+		if not framed.is_empty():
+			job.label = "%s · %s" % [job.action, framed]
+		if job.seq == _focus_seq:
+			latest_focus.merge({"target_items": job.target_items, "label": job.label}, true)
 	var cam: Dictionary = meta.get("camera", {}) if meta.get("camera") is Dictionary else {}
 	var hrect: Array = info.get("highlight_rect", []) if info.get("highlight_rect") is Array else []
 	_active_job.frames.append(snap_tex)
@@ -1107,7 +1106,8 @@ func _run_live_attempt(lv, spec: Dictionary, job: Dictionary, is_manual: bool) -
 	# A script can build many items without any .tscn changes. Load once at the
 	# displayed pose, then use the live list to fly in that same process.
 	var launch := spec
-	if not is_manual and spec.has("from_pos") and not lv.same_world(spec) and (not job.target_script.is_empty() or job.target_id.is_empty()):
+	var needs_items: bool = job.target_id.is_empty() or not job.target_script.is_empty()
+	if needs_items and not is_manual and spec.has("from_pos") and not lv.same_world(spec):
 		launch = spec.duplicate()
 		launch.keep_camera = true
 		launch.cam_pos = spec.from_pos
