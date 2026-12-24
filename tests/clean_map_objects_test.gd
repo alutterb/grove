@@ -1,6 +1,108 @@
 extends "res://tests/clean_map_test.gd"
 
 func _run_group(host: Node, tmp: String) -> void:
+	await test_kinds_and_batches(host, tmp)
+	await test_unnamed_things_and_holders(host, tmp)
+
+func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
+	var project := tmp.path_join("camp")
+	FreeMake.init_project(project)
+	var game := project.path_join("game")
+	_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Camp\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(game.path_join("main.tscn"), """[gd_scene format=3]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[sub_resource type="BoxMesh" id="2"]
+size = Vector3(3, 1, 3)
+[node name="Camp" type="Node3D"]
+script=ExtResource("1")
+[node name="StaticBody3D" type="StaticBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 0,0,-30)
+[node name="MeshInstance3D" type="MeshInstance3D" parent="StaticBody3D"]
+mesh = SubResource("2")
+[node name="CharacterBody3D" type="CharacterBody3D" parent="."]
+transform = Transform3D(1,0,0, 0,1,0, 0,0,1, 10,0,-30)
+[node name="Body" type="MeshInstance3D" parent="CharacterBody3D"]
+mesh = SubResource("2")
+""")
+	_write_text(game.path_join("coin.gd"), "extends Area3D\n")
+	_write_text(game.path_join("main.gd"), """extends Node3D
+func _ready():
+	_group("Campfire", [Vector3(20, 0, 0), Vector3(20.9, 0, 0), Vector3(21.8, 0.5, 0), Vector3(23, 0.5, 0)])
+	_group("Props", [Vector3(0, 0, 0), Vector3(2, 0, 0), Vector3(0, 0, 2)])
+	var stock := _group("Stock", [Vector3(0, 0, 40)])
+	_piece(stock, Vector3(9, 0, 40), Vector3(1, 3, 1))
+	var room := _group("Room", [])
+	_piece(room, Vector3(0, -0.1, 60), Vector3(10, 0.2, 10))
+	for x in [-3, 3]: _piece(room, Vector3(x, 0.6, 60), Vector3.ONE)
+	var shelf := Node3D.new()
+	shelf.name = "Shelf"
+	add_child(shelf)
+	for x in [0, 2]:
+		var box := Node3D.new()
+		shelf.add_child(box)
+		_piece(box, Vector3(x, 0, 80), Vector3.ONE)
+	for z in [-10, -14]:
+		var wall := StaticBody3D.new()
+		add_child(wall)
+		wall.position.z = z
+		_piece(wall, Vector3.ZERO, Vector3(4, 2, 0.3))
+	var coin := Area3D.new()
+	coin.set_script(load("res://coin.gd"))
+	add_child(coin)
+	_piece(coin, Vector3(30, 0, 30), Vector3(0.2, 0.2, 0.1))
+	var post := CSGBox3D.new()
+	post.position = Vector3(-30, 0, 0)
+	add_child(post)
+func _group(title: String, spots: Array) -> Node3D:
+	var group := Node3D.new()
+	group.name = title
+	add_child(group)
+	for spot in spots: _piece(group, spot, Vector3.ONE)
+	return group
+func _piece(parent: Node3D, spot: Vector3, size: Vector3):
+	var piece := MeshInstance3D.new()
+	piece.mesh = BoxMesh.new()
+	piece.mesh.size = size
+	piece.position = spot
+	parent.add_child(piece)
+""")
+	var result := await CleanMap.build_clean_map(host, project)
+	var props: Array = result.map.items.values().filter(func(it): return it.category in ["prop", "character"])
+	var engine := RegEx.create_from_string("@|[23] ?D\\b")
+	_check(result.map.items.values().all(func(it): return engine.search(it.name) == null), "No engine name is listed (got %s)" % str(result.map.items.values().map(func(it): return it.name)))
+	var rows := func(start: String) -> Array:
+		var out: Array = props.filter(func(it): return it.name.begins_with(start) and not it.has("kind_id")).map(func(it): return [it.name, it.get("members", []).size()])
+		out.sort()
+		return out
+	_check(rows.call("Campfire") == [["Campfire", 0]], "Pieces that nearly touch are one item with their node's name, far from its origin (got %s)" % str(rows.call("Campfire")))
+	var fire: Array = props.filter(func(it): return it.name == "Campfire")
+	_check(fire.size() == 1 and fire[0].nodes == ["Campfire"] and fire[0].aabb_min[0] == 19.5 and fire[0].aabb_max[0] == 23.5, "The one item spans all its pieces")
+	_check(rows.call("Props") == [["Props", 3]], "Pieces that stand apart fold under their holder's name (got %s)" % str(rows.call("Props")))
+	_check(rows.call("Stock") == [["Stock 1", 0], ["Stock 2", 0]], "Different pieces are numbered under their holder's name (got %s)" % str(rows.call("Stock")))
+	_check(rows.call("Room") == [["Room 1", 0], ["Room 2", 2]], "A shared floor does not join what stands on it (got %s)" % str(rows.call("Room")))
+	_check(rows.call("Shelf") == [["Shelf", 2]], "Pieces inside unnamed nodes follow the same rule (got %s)" % str(rows.call("Shelf")))
+	_check(rows.call("Coin") == [["Coin", 0]], "An unnamed scripted node is named after its script")
+	var walls: Array = props.filter(func(it): return it.has("members") and it.nodes.any(func(n): return n.begins_with("@StaticBody3D")))
+	_check(walls.size() == 1 and walls[0].unclear and walls[0].members.size() == 2 and walls[0].name.begins_with("Unnamed kind "), "Unnamed bodies fold into one unnamed kind")
+	if walls.size() != 1: return
+	var asked := {}
+	var named := await CleanMap.build_clean_map(host, project, "", {"ask_fn": func(_sys, prompt, images):
+		var sent: Array = JSON.parse_string(prompt.get_slice("Pass-1 items: ", 1).get_slice("\nCode:", 0))
+		var names := {}
+		for row in sent:
+			if row.unclear: asked[row.id] = row; names[row.id] = "Thing %s" % str(row.id).md5_text().left(3)
+		names[walls[0].id] = "Garden Wall"
+		_check(images.size() == 1, "Unnamed kinds are sent as one picture sheet")
+		return {"raw": JSON.stringify({"names": names})}
+	})
+	_check(asked.has(walls[0].id) and asked[walls[0].id].has("picture"), "Unnamed bodies reach the naming question with a picture")
+	var unnamed: Array = named.map.items.values().filter(func(it): return it.unclear)
+	_check(unnamed.is_empty(), "One question names every unnamed kind (left %s)" % str(unnamed.map(func(it): return it.id)))
+	var again := await CleanMap.build_clean_map(host, project)
+	_check(walls[0].members.all(func(id): return again.map.items[id].name == "Garden Wall") and again.map.items[walls[0].id].name == "Garden Wall", "The model's name for unnamed bodies is accepted and kept")
+	_check(again.map.items.keys().size() == result.map.items.size() and result.map.items.keys().all(func(id): return again.map.items.has(id) and again.map.items[id].status == "present"), "Every item keeps its ID")
+
+func test_kinds_and_batches(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("patrol")
 	FreeMake.init_project(project)
 	var game := project.path_join("game")

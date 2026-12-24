@@ -72,7 +72,13 @@ static func save_map(project_dir: String, data: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "Refused writing clean_map.json inside game/ or overlays/."}
 	return BoxIO.write_host_file_safe(p, (JSON.stringify(data, "  ") + "\n").to_utf8_buffer())
 
+static func _is_engine_name(raw: String) -> bool:
+	if raw.begins_with("@"): return true
+	var cls := raw.replace(" ", "").rstrip("0123456789")
+	return (cls.ends_with("3D") or cls.ends_with("2D")) and ClassDB.class_exists(cls)
+
 static func is_made_up_name(raw: String) -> bool:
+	if _is_engine_name(raw.strip_edges()): return true
 	var low := raw.strip_edges().to_lower()
 	if low.is_empty() or low in ["unknown", "unnamed", "n/a", "null", "none", "item", "object", "prop", "mesh", "node"]: return true
 	if RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+(?:(?=[a-f]*[0-9])[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$").search(low) != null: return true
@@ -388,6 +394,15 @@ static func _resolved_name(nd: Dictionary, gid: String, declared_rel: Dictionary
 	var d := str(nd.get("display_name", "")).strip_edges()
 	if d.is_empty() and not gid.is_empty() and declared_rel.get(gid) is Dictionary: d = str(declared_rel[gid].get("name", "")).strip_edges()
 	return d if not d.is_empty() else humanize_name(fallback)
+static func _unnamed_signature(nd: Dictionary, lid: String) -> String:
+	var look: Array = nd.get("pieces", []).map(func(piece): return [int(piece.signature), piece.scale])
+	look.sort()
+	if look.is_empty():
+		var lo = nd.get("aabb_min"); var hi = nd.get("aabb_max")
+		if not (lo is Array and hi is Array): look = [lid, nd.path]
+		else: look = [nd.get("creator", ""), range(3).map(func(k): return snappedf(float(hi[k]) - float(lo[k]), 0.01))]
+	return str([nd.type, look]).sha256_text().left(16)
+
 static func _is_backdrop_node(node: Dictionary) -> bool:
 	var lo = node.get("aabb_min"); var hi = node.get("aabb_max")
 	if lo is Array and hi is Array and lo.size() >= 3 and hi.size() >= 3:
@@ -397,7 +412,6 @@ static func _is_backdrop_node(node: Dictionary) -> bool:
 
 static func _object_items(nodes: Array, lid: String, lscene: String) -> Array:
 	var out := []
-	var unknown := {}
 	for run in Objects.groups(nodes):
 		var box: AABB = run.box
 		var center := box.get_center()
@@ -405,9 +419,6 @@ static func _object_items(nodes: Array, lid: String, lscene: String) -> Array:
 		var first: Dictionary = run.parts[0]
 		var name := humanize_name(str(run.builder))
 		var unclear := is_made_up_name(name)
-		if unclear:
-			if not unknown.has(run.signature): unknown[run.signature] = unknown.size() + 1
-			name = "Unnamed kind %d" % unknown[run.signature]
 		var mm := int(first.index) >= 0
 		var centroid := Vector3.ZERO
 		for piece in run.parts: centroid += piece.box.get_center() / run.parts.size()
@@ -445,6 +456,30 @@ static func _object_items(nodes: Array, lid: String, lscene: String) -> Array:
 		out.append(it)
 	return out
 
+# The nearest node above this one that the game named itself.
+static func _holder(path: String, by_path: Dictionary) -> Dictionary:
+	var above := path.get_base_dir()
+	while not above.is_empty():
+		var nd: Dictionary = by_path.get(above, {})
+		if bool(nd.get("level_node", false)): return {}
+		if not nd.is_empty() and not _is_engine_name(str(nd.name)): return nd
+		above = above.get_base_dir()
+	return {}
+
+# Unnamed things take their holder's name, numbered when it holds several kinds.
+static func _name_unnamed(unnamed: Array, by_path: Dictionary, declared_rel: Dictionary) -> void:
+	var kinds := {}
+	for it in unnamed:
+		var holder := _holder(str(it.nodes[0] if not it.nodes.is_empty() else it.copies.keys()[0]), by_path)
+		it.holder = str(holder.get("path", ""))
+		it.name = "Unnamed kind" if holder.is_empty() else _resolved_name(holder, str(holder.get("grove_id", "")), declared_rel, str(holder.name))
+		if not kinds.has(it.holder): kinds[it.holder] = []
+		_add_unique(kinds[it.holder], it.shape_sig)
+	for it in unnamed:
+		var sigs: Array = kinds[it.holder]
+		if it.holder.is_empty() or sigs.size() > 1: it.name += " %d" % (sigs.find(it.shape_sig) + 1)
+		it.auto_name = it.name
+
 # Kind rows are editable selections. Only their members own geometry.
 static func _fold_objects(level_items: Array, add_item: Callable) -> void:
 	var kinds := {}
@@ -470,15 +505,16 @@ static func _fold_objects(level_items: Array, add_item: Callable) -> void:
 				level_items.append(member)
 			continue
 		if it.shape_sig.is_empty(): continue
-		if not kinds.has(it.shape_sig): kinds[it.shape_sig] = []
-		kinds[it.shape_sig].append(it)
-	for sig in kinds:
-		var copies: Array = kinds[sig]
+		var key: String = it.shape_sig if it.get("holder", "").is_empty() else it.shape_sig + "_" + Index.slugify(it.holder)
+		if not kinds.has(key): kinds[key] = []
+		kinds[key].append(it)
+	for key in kinds:
+		var copies: Array = kinds[key]
 		if copies.size() < 2: continue
 		var first: Dictionary = copies[0]
-		var kind := _make_item("kind_%s_%s" % [first.level_id, sig], first.name, "prop", "object_kind")
-		kind.match_keys = ["kind|%s|%s" % [first.level_id, sig]]
-		kind.level_id = first.level_id; kind.scene = first.scene; kind.shape_sig = sig
+		var kind := _make_item("kind_%s_%s" % [first.level_id, key], first.name, "prop", "object_kind")
+		kind.match_keys = ["kind|%s|%s" % [first.level_id, key]]
+		kind.level_id = first.level_id; kind.scene = first.scene; kind.shape_sig = first.shape_sig
 		kind.unclear = first.unclear; kind.members = []; kind.copies = {}
 		add_item.call(kind)
 		for member in copies:
@@ -505,7 +541,7 @@ static func _assign_places(level: Dictionary, level_items: Array, snap_nodes: Ar
 	for it in level_items:
 		for np in it.get("nodes", []):
 			var segs := str(np).split("/", false)
-			if segs.size() >= 2 and Index.slugify(str(segs[0])) != Index.slugify(str(level.name)) and not str(segs[0]).begins_with("@") and str(segs[0]).to_lower() not in ["main", "world", "root", "level"]:
+			if segs.size() >= 2 and Index.slugify(str(segs[0])) != Index.slugify(str(level.name)) and not _is_engine_name(str(segs[0])) and str(segs[0]).to_lower() not in ["main", "world", "root", "level"]:
 				parent_counts[str(segs[0])] = int(parent_counts.get(str(segs[0]), 0)) + 1
 	for pnm in parent_counts:
 		if int(parent_counts[pnm]) >= 2:
@@ -607,36 +643,40 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				var par := str(rn.get("parent", ""))
 				if not par.is_empty():
 					snap_nodes.append({"path": str(rn.name) if par == "." else (par + "/" + str(rn.name)), "parent_path": "" if par == "." else par, "name": str(rn.name), "display_name": str(rn.get("display_name", "")), "type": str(rn.type), "scene": str(rn.get("instance", "")), "script": str(rn.get("script", "")), "grove_id": str(rn.get("grove_id", "")), "pos": rn.get("pos"), "animations": rn.get("animations", []), "has_skeleton": false, "creator": ""})
-		var child_counts := {}
+		var by_path := {}; var containers := {}
 		for nd in snap_nodes:
-			if nd is Dictionary and not str(nd.get("parent_path", "")).is_empty(): child_counts[str(nd.parent_path)] = int(child_counts.get(str(nd.parent_path), 0)) + 1
-		var level_items := []; var loose_shapes := []; var repeated := {}
+			if not (nd is Dictionary): continue
+			by_path[str(nd.get("path", ""))] = nd
+			var above := str(nd.get("parent_path", ""))
+			while not above.is_empty(): containers[above] = true; above = above.get_base_dir()
+		var level_items := []; var loose_shapes := []; var unnamed := []; var repeated := {}
 		for nd in snap_nodes:
 			if not (nd is Dictionary) or str(nd.get("path", "")).is_empty(): continue
 			var npath := str(nd.path); var nm := str(nd.get("name", "")); var ntype := str(nd.get("type", "")); var gid := str(nd.get("grove_id", ""))
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
 			var has_skel := bool(nd.get("has_skeleton", false)); var has_limbs := bool(nd.get("has_moving_limbs", false)); var is_inst := not nscene.is_empty()
+			var engine_named := _is_engine_name(nm); var has_pieces: bool = ntype in ["MeshInstance3D", "MultiMeshInstance3D"] and not nd.get("pieces", []).is_empty()
 			if ntype in SKIP_NODE_TYPES or ntype in UI_TYPES or ntype in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Node"] or (bool(nd.get("level_node", false)) and nd.get("aabb_min") == null): continue
 			if ntype == "Label3D" and not str(nd.get("label_text", "")).strip_edges().is_empty():
 				nd = nd.duplicate()
 				if nd.get("display_name", "").is_empty(): nd.display_name = nd.label_text.strip_edges()
 			if ntype == "StaticBody3D" and not bool(nd.get("has_visual", true)) and gid.is_empty() and nscr.is_empty() and not is_inst: continue
-			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0: continue
+			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and containers.has(npath): continue
 			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and str(nd.get("display_name", "")).is_empty():
-				if nm.begins_with("@") and ntype not in ["CharacterBody3D", "CharacterBody2D"]:
+				if engine_named and ntype not in ["CharacterBody3D", "CharacterBody2D"]:
 					var cr_tag := str(nd.get("creator", "")).strip_edges(); var kin := []
 					for egk in repeated:
-						if not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype and (ntype != "MultiMeshInstance3D" or [nd.get("parent_path"), nd.get("mesh_size")] == [repeated[egk][0].get("parent_path"), repeated[egk][0].get("mesh_size")]): kin = repeated[egk]; break
-					if kin.is_empty() and not nd.get("pieces", []).is_empty(): loose_shapes.append(nd)
-					elif kin.is_empty(): repeated[npath] = [nd]
-					else: kin.append(nd)
+						if not repeated[egk][0].has("unnamed_sig") and not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype and (ntype != "MultiMeshInstance3D" or [nd.get("parent_path"), nd.get("mesh_size")] == [repeated[egk][0].get("parent_path"), repeated[egk][0].get("mesh_size")]): kin = repeated[egk]; break
+					if not kin.is_empty(): kin.append(nd)
+					elif has_pieces: loose_shapes.append(nd)
+					else: nd.unnamed_sig = _unnamed_signature(nd, lid); repeated[npath] = [nd]
 					continue
 				if is_made_up_name(nm) and ntype in ["MeshInstance3D", "MultiMeshInstance3D", "CSGBox3D", "CSGSphere3D", "CSGCylinder3D", "CSGMesh3D", "StaticBody3D"]:
-					if not nd.get("pieces", []).is_empty(): loose_shapes.append(nd); continue
+					if has_pieces: loose_shapes.append(nd); continue
 			if has_skel or has_limbs or ntype in ["CharacterBody3D", "CharacterBody2D"]:
-				var raw_n := nm if not nm.begins_with("@") else (nscene.get_file().get_basename() if is_inst else (nscr.get_file().get_basename() if not nscr.is_empty() else "Character"))
+				var raw_n := nm if not engine_named else (nscene.get_file().get_basename() if is_inst else (nscr.get_file().get_basename() if not nscr.is_empty() else "Character"))
 				var disp := _resolved_name(nd, gid, declared_rel, raw_n)
-				var dup_anon := nm.begins_with("@"); var ckey := (gid if not gid.is_empty() else Index.slugify(disp)) + (("_" + _qpos(nd.get("pos"), 1.0)) if dup_anon else "")
+				var dup_anon := nm.begins_with("@"); var ckey := (gid if not gid.is_empty() else Index.slugify(disp if dup_anon else _resolved_name(nd, gid, declared_rel, nm))) + (("_" + _qpos(nd.get("pos"), 1.0)) if dup_anon else "")
 				var origin := gid if not gid.is_empty() else (nscene if is_inst else nscr); var akey := ckey + "|" + origin
 				if not dup_anon and not origin.is_empty() and seen_actors.has(akey) and str(items[seen_actors[akey]].level_id) != lid:
 					var seen: Dictionary = items[seen_actors[akey]]
@@ -646,7 +686,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				var ch := _make_item(gid if not gid.is_empty() else (idx_cid if not idx_cid.is_empty() else ("char_" + ckey)), disp, "character", "actor")
 				ch.level_id = lid; ch.scene = nscene if is_inst else lscene; ch.pos = nd.get("pos"); ch.aabb_min = nd.get("aabb_min"); ch.aabb_max = nd.get("aabb_max")
 				ch.animations = nd.get("animations", []).duplicate(); ch.parts = nd.get("parts", []).duplicate()
-				_add_unique(ch.nodes, npath); _attach_node_files(ch, nd, entries, lscene); ch.unclear = dup_anon or is_made_up_name(disp)
+				_add_unique(ch.nodes, npath); _attach_node_files(ch, nd, entries, lscene); ch.unclear = engine_named or is_made_up_name(disp)
 				ch.match_keys = ["char|" + gid] if not gid.is_empty() else ["node|%s|%s" % [lid, npath], "char|%s|%s" % ["" if not origin.is_empty() else lid, akey]]
 				add_item.call(ch); level_items.append(ch)
 				if not dup_anon and not origin.is_empty(): seen_actors[akey] = ch.id
@@ -662,10 +702,16 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 		var rkeys := repeated.keys(); rkeys.sort()
 		for gk in rkeys:
 			var grp: Array = repeated[gk]; var first: Dictionary = grp[0]; var gid := str(first.get("grove_id", ""))
-			var bn := RegEx.create_from_string("[_\\- ]*[0-9]+$").sub(str(first.name), "", true).strip_edges()
-			var disp := _resolved_name(first, gid, declared_rel, bn if not bn.is_empty() else str(first.name))
+			var raw_n := str(first.name)
+			if _is_engine_name(raw_n):
+				raw_n = str(first.get("scene", "")).get_file().get_basename()
+				if raw_n.is_empty(): raw_n = str(first.get("script", "")).get_file().get_basename()
+				if raw_n.is_empty(): raw_n = gid
+			var bn := RegEx.create_from_string("[_\\- ]*[0-9]+$").sub(raw_n, "", true).strip_edges()
+			var disp := _resolved_name(first, gid, declared_rel, bn if not bn.is_empty() else raw_n)
+			var sig := str(first.get("unnamed_sig", ""))
 			var idx_pid := str(base_by_node.get("%s|%s" % [lscene, str(first.path)], "")) if (gid.is_empty() and grp.size() == 1) else ""
-			var pit := _make_item(gid if not gid.is_empty() else (idx_pid if not idx_pid.is_empty() else ("prop_%s_%s" % [lslug, Index.slugify(disp)])), disp, "prop", "scene_prop" if not str(first.get("scene", "")).is_empty() else "prop")
+			var pit := _make_item(gid if not gid.is_empty() else (idx_pid if not idx_pid.is_empty() else ("prop_%s_%s" % [lslug, Index.slugify(disp) if sig.is_empty() else Index.slugify(str(first.type)) + "_" + _qpos(first.get("pos"), 1.0)])), disp, "prop", "scene_prop" if not str(first.get("scene", "")).is_empty() else "prop")
 			pit.level_id = lid; pit.scene = str(first.scene) if not str(first.get("scene", "")).is_empty() else lscene
 			pit.pos = first.get("pos"); pit.animations = first.get("animations", []).duplicate()
 			for nd in grp:
@@ -673,22 +719,30 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				if str(nd.type) == "MultiMeshInstance3D":
 					for piece in nd.get("pieces", []):
 						pit.parts.append({"name": disp, "type": "MultiMeshCluster", "count": 1, "aabb_min": piece.lo, "aabb_max": piece.hi, "copies": {str(nd.path): [int(piece.index)]}})
-				elif grp.size() > 1: pit.parts.append({"name": str(nd.name), "type": str(nd.type), "pos": nd.get("pos"), "nodes": [nd.path], "aabb_min": nd.get("aabb_min"), "aabb_max": nd.get("aabb_max")})
+				elif grp.size() > 1: pit.parts.append({"name": disp if _is_engine_name(str(nd.name)) else str(nd.name), "type": str(nd.type), "pos": nd.get("pos"), "nodes": [nd.path], "aabb_min": nd.get("aabb_min"), "aabb_max": nd.get("aabb_max")})
 				elif nd.get("parts") is Array and not nd.parts.is_empty(): pit.parts = nd.parts.duplicate()
 			if not gid.is_empty() and declared_rel.get(gid) is Dictionary and declared_rel[gid].get("relations") is Dictionary: pit.relations = declared_rel[gid].relations.duplicate(true)
 			pit.unclear = is_made_up_name(disp) or disp.to_lower() in ["thing", "prop", "obj", "block", "shape", "piece"]
 			pit.match_keys = [("gid|" + gid) if not gid.is_empty() else ("node|%s|%s" % [lid, str(first.path)])]
 			if grp.size() > 1 or not gid.is_empty(): _add_unique(pit.match_keys, "prop|%s|%s" % [lid, Index.slugify(disp)])
+			if not sig.is_empty():
+				pit.shape_sig = sig; pit.unclear = true
+				pit.match_keys.push_front("object|%s|%s|%s" % [lid, sig, _qpos(first.get("pos"), 0.01)])
+				if pit.parts.is_empty(): pit.parts = first.get("pieces", []).map(func(piece): return {"name": str(piece.shape), "type": "MeshInstance3D"})
+				unnamed.append(pit)
 			add_item.call(pit); level_items.append(pit)
 		for obj in _object_items(loose_shapes, lid, lscene):
 			add_item.call(obj); level_items.append(obj)
+			if obj.unclear: unnamed.append(obj)
+		_name_unnamed(unnamed, by_path, declared_rel)
 		_fold_objects(level_items, add_item)
 		if not snap_nodes.is_empty() or str(lv.source) != "method": _assign_places(lv, level_items, snap_nodes)
 		for it in level_items:
 			if it.has("members"): continue
-			for part in it.parts:
+			for i in it.parts.size():
+				var part: Dictionary = it.parts[i]
 				if not part.has("path") or not part.has("aabb_min"): continue
-				var child := _make_item(it.id + "_" + Index.slugify(part.name), humanize_name(part.name), "part", "part")
+				var child := _make_item(it.id + "_" + Index.slugify(part.name), "Part %d" % (i + 1) if _is_engine_name(part.name) else humanize_name(part.name), "part", "part")
 				child.parent_id = it.id
 				child.level_id = lid; child.scene = it.scene; child.nodes = [part.path]
 				child.files = it.files; child.lines = it.lines; child.pos = part.pos

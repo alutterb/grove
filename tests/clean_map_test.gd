@@ -1375,7 +1375,7 @@ func _process(dt: float) -> void:
 	var by_name := func(nm: String) -> Array: return listed.filter(func(it): return str(it.name) == nm)
 	_check(copies.call(by_name.call("Pines")) == 300 and copies.call(by_name.call("Walls")) == 40 and copies.call(by_name.call("Crates")) == 3 and copies.call(by_name.call("Old Lamps")) == 1, "Every copy hangs below its named MultiMesh")
 	var scenery: Array = listed.filter(func(it): return str(it.kind) == "batched_scenery")
-	_check(copies.call(by_name.call("Firs")) == 3 and copies.call(by_name.call("Stones")) == 3 and copies.call(by_name.call("Shrubs")) == 2 and by_name.call("Forest").size() == 1 and by_name.call("Valley").size() == 1, "A scripted group stays listed and so does every MultiMesh below it")
+	_check(copies.call(by_name.call("Firs")) == 3 and copies.call(by_name.call("Stones")) == 3 and copies.call(by_name.call("Shrubs")) == 2 and by_name.call("Forest").filter(func(it): return str(it.kind) == "prop").size() == 1 and by_name.call("Valley").size() == 1, "A scripted group stays listed and so does every MultiMesh below it")
 	_check(copies.call(scenery) == 50, "Every copy of the nameless MultiMeshes is listed once, and none from inside another item (got %d)" % copies.call(scenery))
 	_check(copies.call(by_name.call("Market Stall")) == 2, "Copies of batched shapes keep their builder's name beside a direct MultiMesh")
 	_check(listed.size() == want.size() + 6 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
