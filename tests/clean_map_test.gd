@@ -54,6 +54,7 @@ func _run() -> void:
 	await test_part1_naming_scenery_characters_areas_and_tree(host, tmp)
 	await test_every_visible_mesh_has_one_item(host, tmp)
 	await test_small_code_built_rooms_keep_their_objects(host, tmp)
+	await test_objects_and_areas_with_awkward_names_stay_listed(host, tmp)
 
 	Sandbox.remove_tree(tmp)
 	host.queue_free()
@@ -1371,3 +1372,54 @@ func open_area(idx: int) -> void:
 		var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
 		_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "Every object in %s can be clicked (got %s)" % [str(lv.name), str(picks)])
 	_check(rooms == {"Old Cellar": ["prop:Barrel", "prop:Chest", "prop:Floor"], "Kitchen": ["prop:Stove", "prop:Table"], "Crypt": ["character:Keeper"]}, "Small code-built rooms list each of their objects (got %s)" % str(rooms))
+
+func test_objects_and_areas_with_awkward_names_stay_listed(host: Node, tmp: String) -> void:
+	var head := """extends Node3D
+var area: Node3D
+func _ready() -> void:
+	open_area(0)
+func _mesh(par: Node3D, nm: String, p: Vector3) -> void:
+	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = BoxMesh.new(); mi.position = p; par.add_child(mi)
+func _clear() -> void:
+	if area: remove_child(area); area.queue_free()
+"""
+	var games := {
+		"same_name": ["""const AREAS := ["Lighthouse", "Windmill"]
+func open_area(idx: int) -> void:
+	_clear(); area = Node3D.new(); area.name = AREAS[idx]; add_child(area)
+	_mesh(area, "Ground", Vector3.ZERO)
+	if idx == 0:
+		_mesh(area, "Lighthouse", Vector3(-3.5, 2.5, -1))
+	else:
+		var mill := Node3D.new(); mill.name = "Windmill"; mill.position.x = 4.0; area.add_child(mill)
+		_mesh(mill, "Tower", Vector3.ZERO); _mesh(mill, "Sails", Vector3.UP)
+""", {"Lighthouse": ["prop:Ground", "prop:Lighthouse"], "Windmill": ["prop:Ground", "prop:Windmill"]}],
+		"non_latin": ["""const AREAS := ["地下室", "台所"]
+func open_area(idx: int) -> void:
+	_clear(); area = Node3D.new(); area.name = AREAS[idx]; add_child(area)
+	_mesh(area, "Floor", Vector3.ZERO)
+	_mesh(area, ["宝箱", "Stove"][idx], Vector3(1.5, 0.4, 0.5))
+""", {"地下室": ["prop:Floor", "prop:宝箱"], "台所": ["prop:Floor", "prop:Stove"]}],
+		"spawned_enemies": ["""const ENEMIES := ["Goblin", "Orc"]
+func open_area(idx: int) -> void:
+	_clear(); area = CharacterBody3D.new(); area.name = ENEMIES[idx]; add_child(area)
+	_mesh(area, "Body", Vector3.ZERO)
+""", {"Main": ["character:Goblin"]}],
+	}
+	for key in games:
+		var proj := tmp.path_join(key)
+		FreeMake.init_project(proj)
+		var g := proj.path_join("game")
+		_write_text(g.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Rooms\"\nrun/main_scene=\"res://main.tscn\"\n")
+		_write_text(g.path_join("main.tscn"), "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Root\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
+		_write_text(g.path_join("main.gd"), head + str(games[key][0]))
+		# The second build reads the areas back from the saved map.
+		for pass_name in ["first build", "refresh"]:
+			var r := await CleanMap.build_clean_map(host, proj, "")
+			var rooms := {}
+			for lv in r.map.levels:
+				var names: Array = r.map.items.values().filter(func(it): return str(it.level_id) == str(lv.id)).map(func(it): return "%s:%s" % [it.category, it.name])
+				names.sort(); rooms[str(lv.name)] = names
+				var picks := CleanMap.level_pick_targets(r.map, str(lv.id)).map(func(t): return str(t.name))
+				_check(names.all(func(n): return str(n).get_slice(":", 1) in picks), "%s: every object in %s can be clicked (got %s)" % [key, str(lv.name), str(picks)])
+			_check(rooms == games[key][1], "%s, %s: every object is listed in its area (got %s)" % [key, pass_name, str(rooms)])

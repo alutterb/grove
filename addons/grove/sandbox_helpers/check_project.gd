@@ -32,8 +32,10 @@ var _level_calls_path := ""
 var _level_specs := []
 var _level_idx := -1
 var _level_wait := 0
-var _level_slug := ""
+var _level_node: Node = null
 var _rich_levels := []
+# ASCII punctuation only, so names in any script stay distinct.
+var _name_sep_re := RegEx.create_from_string("[\\x00-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7f]+")
 var _id_re := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$")
 
 func _init() -> void:
@@ -291,7 +293,22 @@ func _is_mesh_only_prop(node: Node, labelled := false) -> bool:
 	return has_mesh
 
 func _name_slug(raw: String) -> String:
-	return RegEx.create_from_string("[^a-z0-9]+").sub(raw.to_lower(), "_", true).trim_prefix("_").trim_suffix("_")
+	return _name_sep_re.sub(raw.to_lower(), "_", true).trim_prefix("_").trim_suffix("_")
+
+# The topmost node named like the level holds it; deeper matches are objects inside it.
+func _find_level_node(sc: Node, spec: Dictionary) -> Node:
+	var want := _name_slug(str(spec.get("name", "")))
+	if want.is_empty():
+		return null
+	var queue: Array = sc.get_children() if str(spec.get("source", "")) == "method" else [sc]
+	var i := 0
+	while i < queue.size():
+		var cur: Node = queue[i]
+		if _name_slug(str(cur.name)) == want and not (cur is CharacterBody3D or cur is CharacterBody2D or cur is RigidBody3D):
+			return cur
+		queue.append_array(cur.get_children())
+		i += 1
+	return null
 
 func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out: Array) -> void:
 	if out.size() >= MAX_RICH_NODES or node == null:
@@ -314,11 +331,12 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 	var is_body := node is CharacterBody3D or node is CharacterBody2D or node is RigidBody3D or node is StaticBody3D or node is Area3D
 	var is_prop_grp := (not rel_path.is_empty()) and _is_mesh_only_prop(node)
 	# The level's own node is not an item, so its children must be listed separately.
-	var is_level_node := not _level_slug.is_empty() and _name_slug(nm) == _level_slug
+	var is_level_node := node == _level_node
 	var collapse_children := (not rel_path.is_empty()) and not is_level_node and (has_skel or has_limbs or is_inst or is_body or is_prop_grp)
 	var rec := {
 		"path": rel_path,
 		"parent_path": parent_path,
+		"level_node": is_level_node,
 		"name": nm,
 		"display_name": str(node.get_meta("display_name", "")).strip_edges() if node.has_meta("display_name") else "",
 		"type": node.get_class(),
@@ -489,7 +507,7 @@ func _capture_level_snapshot(spec: Dictionary) -> Dictionary:
 		return {"id": str(spec.get("id", "main")), "ok": false, "error": "No active scene.", "nodes": []}
 	_compute_character_owners(sc)
 	_needs_renderer = false
-	_level_slug = _name_slug(str(spec.get("name", "")))
+	_level_node = _find_level_node(sc, spec)
 	var nodes := []
 	_collect_rich_nodes(sc, "", "", nodes)
 	return {

@@ -263,7 +263,10 @@ static func _extract_static_code_levels(main_scene: String, scenes: Dictionary, 
 			for cname in const_arrays:
 				if (str(cname) + "[") not in body: continue
 				var vals: Array = const_arrays[cname]; var group := []
-				for ki in vals.size(): group.append({"id": "level_" + Index.slugify(str(vals[ki])), "name": str(vals[ki]), "index": ki, "source": "method", "scene": main_scene, "loader": {"method": fname, "arg": ki, "arg_type": "int"}, "play_only": false, "probed": false, "places": []})
+				for ki in vals.size():
+					var bid := "level_" + Index.slugify(str(vals[ki])); var lid := bid; var n := 2
+					while group.any(func(lv): return lv.id == lid): lid = "%s_%d" % [bid, n]; n += 1
+					group.append({"id": lid, "name": str(vals[ki]), "index": ki, "source": "method", "scene": main_scene, "loader": {"method": fname, "arg": ki, "arg_type": "int"}, "play_only": false, "probed": false, "places": []})
 				out.append(group)
 	return out
 
@@ -645,7 +648,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			var npath := str(nd.path); var nm := str(nd.get("name", "")); var ntype := str(nd.get("type", "")); var gid := str(nd.get("grove_id", ""))
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
 			var has_skel := bool(nd.get("has_skeleton", false)); var has_limbs := bool(nd.get("has_moving_limbs", false)); var is_inst := not nscene.is_empty()
-			if ntype in SKIP_NODE_TYPES or ntype in UI_TYPES or ntype in ["Label3D", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Node"] or Index.slugify(nm) == Index.slugify(str(lv.name)): continue
+			if ntype in SKIP_NODE_TYPES or ntype in UI_TYPES or ntype in ["Label3D", "AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D", "Node"] or (bool(nd.get("level_node", false)) and nd.get("aabb_min") == null): continue
 			if ntype == "StaticBody3D" and not bool(nd.get("has_visual", true)) and gid.is_empty() and nscr.is_empty() and not is_inst: continue
 			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and ntype in ["Node3D", "Node2D"] and nd.get("aabb_min") == null and int(child_counts.get(npath, 0)) > 0: continue
 			if gid.is_empty() and not is_inst and nscr.is_empty() and not has_skel and not has_limbs and not (ntype == "MultiMeshInstance3D" and not str(nd.get("display_name", "")).is_empty()):
@@ -1245,7 +1248,7 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 			var popts_s := opts.duplicate(); popts_s.has_binary_scn = false
 			var lp_s := await probe_levels_sandboxed(host, snap_dir, grp, popts_s); probe.ms = int(probe.get("ms", 0)) + int(lp_s.get("ms", 0))
 			if stopped.call(): return stop_res
-			var ok_grp: Array = grp.filter(func(clv): return loads.call(lp_s, clv) and lp_s.levels[str(clv.id)].get("nodes", []).any(func(nd): return nd is Dictionary and Index.slugify(str(nd.get("name", ""))) == Index.slugify(str(clv.name))))
+			var ok_grp: Array = grp.filter(func(clv): return loads.call(lp_s, clv) and lp_s.levels[str(clv.id)].get("nodes", []).any(func(nd): return nd is Dictionary and bool(nd.get("level_node", false))))
 			if ok_grp.size() >= 2:
 				known = ok_grp; probe.levels.merge(lp_s.levels, true); raw = build_pass1(snap_dir, "", probe, play, known); break
 		if known.is_empty() and probe.levels.values().any(func(sn): return bool(sn.get("needs_renderer_mm", false))):
