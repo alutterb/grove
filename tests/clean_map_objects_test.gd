@@ -7,6 +7,7 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_numbered_things_keep_their_renames(host, tmp)
 	await test_a_holder_keeps_its_rename_with_or_without_a_script(host, tmp)
 	await test_unnamed_copies_keep_their_renames_in_place(host, tmp)
+	await test_a_click_selects_the_whole_thing(tmp)
 
 func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("camp")
@@ -409,3 +410,75 @@ func _process(dt):
 	var refreshed := CleanMap.reconcile(map, fresh)
 	_check(refreshed.items[picked].name == "Trapdoor" and refreshed.items[kind.id].name == "Panels", "Member and kind have separate durable names")
 	_check(kind.members.all(func(id): return id == picked or refreshed.items[id].name == "Panels"), "A kind rename leaves individual renames alone")
+
+func _outline(board, id: String) -> Array:
+	board._live_view.set_highlight(id)
+	var result: Array = await board._live_view.selection_ready
+	_check(result[1].size() == 4, "The live view outlines %s" % id)
+	return result[1]
+
+func _center(box: Array) -> Vector2:
+	return Vector2(box[0] + box[2] * 0.5, box[1] + box[3] * 0.5) if box.size() == 4 else Vector2.ZERO
+
+func _click(board, point: Vector2) -> void:
+	board.pick_view_pixel(point)
+	await board._live_view.selection_ready
+
+func test_a_click_selects_the_whole_thing(tmp: String) -> void:
+	var project := tmp.path_join("harbor_clicks")
+	FreeMake.init_project(project)
+	var game := project.path_join("game")
+	_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Harbor\"\nrun/main_scene=\"res://main.tscn\"\n")
+	_write_text(game.path_join("stall.gd"), "extends Node3D\n")
+	_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Harbor\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+	_write_text(game.path_join("main.gd"), """extends Node3D
+func _ready():
+	var captain := CharacterBody3D.new()
+	captain.name = "Captain"
+	add_child(captain)
+	_piece(captain, "Legs", Vector3(0, 0.4, 0), Vector3(0.5, 0.8, 0.4))
+	_piece(captain, "Spine2", Vector3(0, 1.2, 0), Vector3(0.6, 0.8, 0.4))
+	_piece(captain, "Head", Vector3(0, 1.8, 0), Vector3(0.4, 0.4, 0.4))
+	var stall := Node3D.new()
+	stall.name = "FishStall"
+	stall.set_script(load("res://stall.gd"))
+	stall.position.x = 4
+	add_child(stall)
+	_piece(stall, "Counter", Vector3(0, 0.5, 0), Vector3(2, 1, 1))
+	_piece(stall, "Canopy", Vector3(0, 2, 0), Vector3(2.4, 0.2, 1.4))
+	for x in [-3, -5, -7]: _piece(self, "", Vector3(x, 0.5, 0), Vector3.ONE)
+func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
+	var piece := MeshInstance3D.new()
+	if title: piece.name = title
+	piece.mesh = BoxMesh.new()
+	piece.mesh.size = size
+	piece.position = spot
+	parent.add_child(piece)
+""")
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, project)
+	while board._clean_map.is_busy() or board._view_busy: await process_frame
+	var items: Dictionary = board._clean_map_data().items
+	var shown: Dictionary = await board.select_level_by_id(str(board._clean_map_data().levels[0].id))
+	_check(shown.ok, "The harbor renders (%s)" % str(board.last_view.get("error", "")))
+	var clicked := {}
+	var crates := 0
+	for target in CleanMap.level_pick_targets(board._clean_map_data(), board._selected_level().id):
+		var item: Dictionary = items[target.id]
+		if not item.has("parent_id") and not item.has("kind_id"): continue
+		var point := _center(await _outline(board, item.id))
+		if item.has("kind_id"):
+			crates += 1
+			await _click(board, point)
+			_check(board.selected_item == item.id, "A click on one crate selects that crate (got %s)" % board.selected_item)
+			continue
+		var owner_box := await _outline(board, item.parent_id)
+		await _click(board, point)
+		clicked[item.name] = items.get(board.selected_item, {}).get("name")
+		_check(board.selected_item == item.parent_id and board._watch_overlay.highlight_rect == owner_box, "A click on %s selects and outlines its owner (got %s)" % [item.name, clicked[item.name]])
+		await _click(board, point)
+		_check(board.selected_item == item.id, "A second click on %s selects the part (got %s)" % [item.name, board.selected_item])
+	_check(crates == 3 and clicked == {"Legs": "Captain", "Spine 2": "Captain", "Head": "Captain", "Counter": "Fish Stall", "Canopy": "Fish Stall"}, "Every part was clicked (got %d crates, %s)" % [crates, clicked])
+	board.close_board(); studio.queue_free()
+	await process_frame
