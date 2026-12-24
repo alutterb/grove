@@ -64,6 +64,7 @@ var _fill_light: DirectionalLight3D
 var _live_vp: SubViewport
 var _live_has_3d := true
 var _live_items := []
+var _live_target_found := false
 var _live_slot := 0
 var _picker: RefCounted
 var _views := {}
@@ -95,6 +96,7 @@ var _flight_center := Vector3.ZERO
 var _flight_dist := 6.0
 var _flight_same_spot := false
 var _flight_target_item := {}
+var _flight_focus_name := ""
 var _flight_items_cache := []
 var _final_cam_pos := Vector3.ZERO
 var _final_cam_look := Vector3.ZERO
@@ -378,6 +380,7 @@ func _collect_items(scene_root: Node) -> Array:
 						var b: AABB = ab.box
 						item.aabb_min = [snappedf(b.position.x, 0.001), snappedf(b.position.y, 0.001), snappedf(b.position.z, 0.001)]
 						item.aabb_max = [snappedf(b.end.x, 0.001), snappedf(b.end.y, 0.001), snappedf(b.end.z, 0.001)]
+						item.backdrop = _is_backdrop_box(b.size)
 					out.append(item)
 				if is_inst or has_skel:
 					# Only inspect nested children of an instanced scene or rigged actor if they carry an explicit grove_id.
@@ -774,7 +777,8 @@ func _find_focus_box(scene_root: Node, items: Array) -> Dictionary:
 			found = true
 	if not found:
 		box = AABB(Vector3(-4, 0, -4), Vector3(8, 3, 8))
-	return {"box": box, "item": matched_item, "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
+	var named: Dictionary = group.matched[0] if not group.matched.is_empty() else matched_item
+	return {"box": box, "item": matched_item, "name": named.get("name", ""), "whole_scene": is_whole_scene, "group": group.matched.size() > 1}
 
 func _view_vp() -> Viewport:
 	return _live_vp if _live_vp != null else root
@@ -841,6 +845,7 @@ func _prepare_flight(scene_root: Node, items: Array) -> void:
 	var box: AABB = focus.box
 	var is_whole := bool(focus.get("whole_scene", false))
 	_flight_target_item = focus.item
+	_flight_focus_name = focus.name
 	if is_whole and not _manual_orbit and _has_game_cam:
 		_flight_to_pos = _game_cam_pos
 		_flight_to_look = _game_cam_look
@@ -1171,6 +1176,8 @@ func _live_read_stdin() -> void:
 			_live_mutex.unlock()
 
 func _freeze_game_rules(scene_root: Node) -> void:
+	# SceneTree timers run while paused by default. Keep timed exits out of the live preview.
+	Engine.time_scale = 0.0
 	paused = true
 	for tw in get_processed_tweens():
 		if tw != null and tw.is_valid():
@@ -1305,6 +1312,8 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 		"has_items": want_items,
 		"highlight_rect": hrect,
 		"flight_step": flight_step,
+		"target_found": _live_target_found,
+		"focus_name": _flight_focus_name if flight_total >= 2 else "",
 		"flight_total": flight_total,
 		"camera": {
 			"yaw": snappedf(_final_yaw_deg, 0.1),
@@ -1414,8 +1423,10 @@ func _live_process() -> bool:
 		_start_msec = Time.get_ticks_msec()
 		# Pause SceneTree BEFORE loading the scene so _ready() and call_deferred()
 		# build the world normally while _process() / _physics_process() / Tweens
-		# never advance even one frame of game rules.
+		# never advance even one frame of game rules. Timers ignore the pause, and the
+		# first frame's delta includes the load time, so stop the clock here too.
 		paused = true
+		Engine.time_scale = 0.0
 		if not _model_file.is_empty():
 			if not _load_standalone_model(_model_file):
 				var msg := "could not load standalone model %s." % _model_file
@@ -1469,7 +1480,9 @@ func _live_process() -> bool:
 		_cam_ready = true
 		_capture_initial_game_cam(sc)
 		_live_items = _collect_items(sc)
-		var fg_box: AABB = _find_focus_box(sc, _live_items).box
+		var focus := _find_focus_box(sc, _live_items)
+		var fg_box: AABB = focus.box
+		_live_target_found = not focus.whole_scene
 		var fg_rad := clampf(fg_box.size.length() * 0.5, 2.0, 200.0)
 		var world_rad := fg_rad
 		if sc is Node3D:

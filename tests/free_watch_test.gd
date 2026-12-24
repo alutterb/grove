@@ -4,7 +4,7 @@ extends SceneTree
 ## - Pre-boot pictures and single 3D models before project.godot exists
 ## - Smooth sandboxed 3D camera flights with highlight rects and short labels
 ## - Broken step resilience (keeps last good view quietly, build goes on untouched)
-## - Non-spatial previews (story/rules text via BoxIO plain text, sound Play button)
+## - Non-spatial captions keep the world on screen
 ## - Manual camera drag stops following; Follow button resumes it
 ## - Model gets the same prompts, turns and tools with Watch on or off; Watch switch off, hidden panel, and idle draw nothing
 
@@ -105,14 +105,14 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	var d1 := FreeWatch.diff_mtimes(before, after1)
 	_check(d1.added == ["art/concept.png"], "diff_mtimes picks up real image and skips .import noise")
 	var idx1 := Index.index_project(dirs.game, ov.upper)
-	var c1 := FreeWatch.classify_step(proj, ov.upper, d1, [], idx1, after1, false, "")
+	var c1 := FreeWatch.classify_step(proj, ov.upper, d1, [], idx1, after1, false)
 	_check(c1.kind == "image" and "concept.png" in c1.label, "Pre-boot picture classified as image preview")
 
 	# Pre-boot standalone 3D model
 	BoxIO.write_regular_text(ov.upper, "models/obelisk.obj", "v 0 0 0\nv 1 0 0\nv 0 2 0\nf 1 2 3\n")
 	var after2 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
 	var d2 := FreeWatch.diff_mtimes(after1, after2)
-	var c2 := FreeWatch.classify_step(proj, ov.upper, d2, [], idx1, after2, false, "")
+	var c2 := FreeWatch.classify_step(proj, ov.upper, d2, [], idx1, after2, false)
 	_check(c2.kind == "model" and c2.model_file == "res://models/obelisk.obj", "Pre-boot .obj classified as standalone 3D model")
 
 	# World with tracked items
@@ -122,34 +122,48 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	var after3 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
 	var d3 := FreeWatch.diff_mtimes(after2, after3)
 	var idx3 := Index.index_project(dirs.game, ov.upper)
-	var c3 := FreeWatch.classify_step(proj, ov.upper, d3, [], idx3, after3, false, "")
+	var c3 := FreeWatch.classify_step(proj, ov.upper, d3, [], idx3, after3, false)
 	_check(c3.kind == "world" and c3.target_id == "beacon" and c3.target_pos is Array, "World step maps changed item file to tracked item + 3D pos (got: %s)" % JSON.stringify(c3))
 
-	# Read-only step looking at a 3D item glides camera there; looking at SAME item is skipped.
-	var looked_calls := [{"name": "run", "arguments": {"argv": ["bash", "-lc", "cat items/beacon/beacon.tscn"]}}]
-	var d_empty := {"added": [], "modified": [], "deleted": []}
-	var c_look_new := FreeWatch.classify_step(proj, ov.upper, d_empty, looked_calls, idx3, after3, true, "other_item")
-	_check(c_look_new.kind == "world" and c_look_new.action == "Looking at" and c_look_new.target_id == "beacon", "Read-only look step targets beacon")
-	var c_look_same := FreeWatch.classify_step(proj, ov.upper, d_empty, looked_calls, idx3, after3, true, "beacon")
-	_check(c_look_same.kind == "none", "Read-only look at already-focused item skips redundant render")
+	var reads := [{"name": "run", "arguments": {"argv": ["cat", "items/beacon/beacon.tscn"]}}, {"name": "view_images", "arguments": {"paths": ["concept.png"]}}]
+	var reading := FreeWatch.classify_step(proj, ov.upper, {}, reads, idx3, after3, true)
+	_check(reading.kind == "none", "Looking at a picture leaves the camera where it is")
+	var placed := [
+		{"id": "beacon", "name": "Beacon", "path": "Beacon", "scene": "res://items/beacon/beacon.tscn", "has_bounds": true},
+		{"id": "Old Mill", "name": "Old Mill", "path": "Old Mill", "scene": "", "has_bounds": true},
+		{"id": "Palm", "name": "Palm", "path": "Palm", "scene": "res://items/palm/palm.tscn", "has_bounds": true},
+		{"id": "Palm2", "name": "Palm2", "path": "Palm2", "scene": "res://items/palm/palm.tscn", "has_bounds": true}]
+	var look := func(command: String) -> Dictionary:
+		return FreeWatch.classify_step(proj, ov.upper, {}, [{"name": "run", "arguments": {"argv": ["bash", "-lc", command]}}], idx3, after3, true, false, [], placed)
+	for c in [["cat items/beacon/beacon.tscn", "Beacon"], ["grep -n 'Old Mill' scenes/main.tscn", "Old Mill"]]:
+		var seen: Dictionary = look.call(c[0])
+		_check(seen.kind == "world" and seen.label == "Looking at " + c[1] and seen.target_items == [c[1]], "Reading about one placed item looks at it (got %s)" % JSON.stringify(seen))
+	for command in ["cat scenes/main.tscn", "cat items/palm/palm.tscn", "grep -E 'Beacon|Palm' scenes/main.tscn", "grep Beaconing scenes/main.tscn", "cat items/beacon/beacon.gd", "grep -rn Beacon --include=*.gd .", "file art/Beacon.png", "file Beacon.wav", "ls"]:
+		_check(look.call(command).kind == "none", "The view stays for: " + command)
 
 	# Non-spatial story & sound (including >16 KB scripts and non-spatial scripts inside items/game/)
-	BoxIO.write_regular_text(ov.upper, "items/game/combat.gd", "extends RefCounted\nconst HP = 100\nfunc flash(g): var fx = OmniLight3D.new()\n")
+	BoxIO.write_regular_text(ov.upper, "items/game/combat.gd", "extends RefCounted\nconst HP = 100\nfunc damage(): return 10\n")
 	var big_story := "extends RefCounted\nconst INTRO = \"The island wakes.\"\n" + ("# lore line\n".repeat(1600))
 	BoxIO.write_regular_text(ov.upper, "items/story/story.gd", big_story)
 	var after4 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
-	var c4_combat := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/game/combat.gd"], "modified": [], "deleted": []}, [], idx3, after4, true, "beacon")
-	_check(c4_combat.kind == "text" and c4_combat.label == "Rules · Combat", "Non-spatial items/game/combat.gd classified as Rules · Combat text preview (got %s)" % str(c4_combat.label))
-	var c4 := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/story/story.gd"], "modified": [], "deleted": []}, [], idx3, after4, true, "beacon")
-	_check(c4.kind == "text" and c4.label == "Story", "Non-spatial >16KB story script classified as Story text preview (got %s)" % str(c4.label))
+	var c4_combat := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/game/combat.gd"], "modified": [], "deleted": []}, [], idx3, after4, true)
+	_check(c4_combat.kind == "text" and c4_combat.label == "Rules · Combat", "Non-spatial items/game/combat.gd classified as Rules · Combat (got %s)" % str(c4_combat.label))
+	var c4 := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/story/story.gd"], "modified": [], "deleted": []}, [], idx3, after4, true)
+	_check(c4.kind == "text" and c4.label == "Story", "Non-spatial >16KB story script classified as Story (got %s)" % str(c4.label))
+	BoxIO.write_regular_text(ov.upper, "station_builder.gd", "extends RefCounted\nconst Kit = preload(\"res://kit.gd\")\n")
+	BoxIO.write_regular_text(ov.upper, "sound_player.gd", "extends AudioStreamPlayer\n")
+	var after_mix := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
+	for other in ["README.md", "data/layout.json", "items/game/combat.gd", "items/sound/chime.wav", "sound_player.gd"]:
+		var mixed := FreeWatch.classify_step(proj, ov.upper, {"added": [other, "station_builder.gd"], "modified": [], "deleted": []}, [], idx3, after_mix, true)
+		_check(mixed.kind == "world" and mixed.target_script == "res://station_builder.gd", "A builder written with %s still refreshes the world (got %s)" % [other, JSON.stringify(mixed)])
 	# Any tracked item can be the focus, whatever it is called.
 	BoxIO.write_regular_text(ov.upper, "items/lagoon/lagoon.tscn", "[gd_scene format=3]\n[node name=\"Lagoon\" type=\"Node3D\"]\nmetadata/grove_id = \"lagoon\"\n")
 	BoxIO.write_regular_text(ov.upper, "items/lagoon/main.gd", "extends Node3D\n")
 	var after4b := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
 	var idx4 := Index.index_project(dirs.game, ov.upper)
-	var c4_lagoon := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["items/lagoon/lagoon.tscn"], "deleted": []}, [], idx4, after4b, true, "beacon")
+	var c4_lagoon := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["items/lagoon/lagoon.tscn"], "deleted": []}, [], idx4, after4b, true)
 	_check(c4_lagoon.target_id == "lagoon" and c4_lagoon.label == "Editing · Lagoon", "Item named Lagoon is focused and labelled (got %s)" % JSON.stringify(c4_lagoon))
-	var c4_main := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["items/lagoon/main.gd"], "deleted": []}, [], idx4, after4b, true, "beacon")
+	var c4_main := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["items/lagoon/main.gd"], "deleted": []}, [], idx4, after4b, true)
 	_check(c4_main.target_id == "lagoon", "A script called main.gd still belongs to its own item (got %s)" % JSON.stringify(c4_main))
 	var made_by_one_script := {"items": {
 		"palm": {"id": "palm", "name": "Palm", "kind": "Node3D", "creator": "res://isle.gd:4", "files": ["isle.gd"], "pos": [1, 0, 0]},
@@ -163,7 +177,7 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	var focus_after := func(old_idx: Dictionary, main_text: String) -> Dictionary:
 		BoxIO.write_regular_text(ov.upper, "scenes/main.tscn", main_text)
 		var new_idx := Index.index_project(dirs.game, ov.upper)
-		var plan := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["scenes/main.tscn"], "deleted": []}, [], new_idx, after4b, true, "", false, FreeWatch.changed_main_items(old_idx, new_idx))
+		var plan := FreeWatch.classify_step(proj, ov.upper, {"added": [], "modified": ["scenes/main.tscn"], "deleted": []}, [], new_idx, after4b, true, false, FreeWatch.changed_main_items(old_idx, new_idx))
 		plan.idx = new_idx
 		return plan
 	var c_market: Dictionary = focus_after.call(idx4, str(main_before.text) + market_node)
@@ -177,7 +191,7 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	var before5 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
 	BoxIO.write_regular_bytes(ov.upper, "items/sound/chime.wav", wav)
 	var after5 := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
-	var c5 := FreeWatch.classify_step(proj, ov.upper, FreeWatch.diff_mtimes(before5, after5), [], idx3, after5, true, "beacon")
+	var c5 := FreeWatch.classify_step(proj, ov.upper, FreeWatch.diff_mtimes(before5, after5), [], idx3, after5, true)
 	_check(c5.kind == "audio" and "chime.wav" in c5.label, "Audio file classified as Sound preview with Play button")
 
 	# Read-only snapshot refuses symlinks and keeps regular files intact.
@@ -369,7 +383,7 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	w.stop_following()
 	_edit(fb, proj, 20, "scenes/main.tscn", main_tscn + "[node name=\"Kiosk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(4, 1.5, -6)\nmesh = SubResource(\"2\")\nmetadata/grove_id = \"kiosk\"\n")
 	_edit(fb, proj, 21, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Fountain", "scenes/main.tscn"]}}])
-	_check(w.latest_focus.action == "Looking at", "The read-only step is the newest focus")
+	_check(w.latest_focus.step == 20, "Reading does not replace a paused edit")
 	fb._on_follow()
 	await _wait_watch_idle(fb)
 	_check("kiosk" in ids.call(), "Edit skipped while paused appears after Follow (got %s)" % str(ids.call()))
@@ -401,16 +415,16 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	_edit(fb, proj, 24, "scenes/main.gd", "extends Node3D\n@@@BROKEN again\n")
 	_edit(fb, proj, 25, "items/story/story.gd", "extends RefCounted\n# newer story\n")
 	await _wait_watch_idle(fb)
-	_check(int(w.stats.renders_broken) > broken_before and w.active_mode == "text" and fb._text_preview_box.visible, "Late broken render leaves the newer story on screen")
+	_check(int(w.stats.renders_broken) > broken_before and w.active_mode == "3d" and fb._view_rect.visible and w.current_label == "Story", "A broken render keeps the world and the newer caption")
 
-	# Refresh takes the screen back from the story panel and reports the real distance.
+	# Refresh clears the story caption and reports the real distance.
 	_edit(fb, proj, 26, "scenes/main.gd", good_gd)
 	await _wait_watch_idle(fb)
 	_edit(fb, proj, 27, "items/story/story.gd", "extends RefCounted\n# newest story text\n")
 	fb.selected_item = ""
 	fb.view_dist = 0.0
 	await fb._refresh_view()
-	_check(fb._view_rect.visible and not fb._text_preview_box.visible and fb._watch_overlay.highlight_rect.is_empty(), "Refresh shows its picture instead of the story panel")
+	_check(fb._view_rect.visible and not fb._text_preview_box.visible and fb._watch_overlay.highlight_rect.is_empty(), "Refresh keeps the world on screen")
 	var cam: Dictionary = fb.last_view.get("meta", {}).get("camera", {})
 	var pos := Vector3(cam.pos[0], cam.pos[1], cam.pos[2])
 	var look := Vector3(cam.look[0], cam.look[1], cam.look[2])
@@ -435,19 +449,82 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	await fb._live_view.selection_ready
 	_check(fb.selected_item == "tower", "Clicking an item selects it (got %s)" % fb.selected_item)
 
-	# A concept picture is not a map of the world.
+	# A UI image can be named without replacing the last good world.
 	fb.selected_item = ""
 	BoxIO.write_regular_bytes(fb.overlay.upper, "ui/logo.png", _make_tiny_png(Color.TEAL))
 	w.following = true
 	_edit(fb, proj, 28, "", "")
-	_check(w.active_mode == "image", "Picture step shows the picture (got %s)" % w.active_mode)
-	for it in fb.last_view.items:
-		it.erase("screen_rect")
-		if str(it.id) == "tower": it.screen_rect = [0, 0, 32, 24]
-	var mid: Vector2 = fb._view_rect.size * 0.5
-	_mouse(fb, true, mid)
-	_mouse(fb, false, mid)
-	_check(fb.selected_item.is_empty(), "Clicking a picture selects nothing in the world (got %s)" % fb.selected_item)
+	_check(w.active_mode == "3d" and "logo.png" in w.current_label, "A UI image leaves the world on screen")
+
+	# Scripts can add a batch, then move just one item without editing the scene.
+	var builder := """extends RefCounted
+static func build(world):
+	for x in [-9, %d]:
+		var mesh := MeshInstance3D.new()
+		mesh.name = "East" if x > 0 else "West"
+		mesh.mesh = BoxMesh.new()
+		mesh.position = Vector3(x, 1, 3)
+		world.add_child(mesh)
+"""
+	# A temporary screenshot script may quit on a timer during the flight.
+	BoxIO.write_regular_text(fb.overlay.upper, "scenes/main.gd", """extends Node3D
+func _ready():
+	load("res://town.gd").build(self)
+	OS.delay_msec(600) # a big world takes a while to build
+	await get_tree().create_timer(0.2).timeout
+	get_tree().quit()
+""")
+	_edit(fb, proj, 29, "town.gd", builder % 6)
+	await _wait_watch_idle(fb)
+	_check(w.last_good_view.target_items.size() == 2 and fb._live_view.is_running(), "The live view frames the batch without advancing the exit timer")
+	_edit(fb, proj, 30, "town.gd", builder % 12)
+	await _wait_watch_idle(fb)
+	_check(w.current_label == "Editing · East" and _look(fb).distance_to(Vector3(12, 1, 3)) < 0.1 and w._flight_textures.size() >= 4, "RefCounted builder flies to the moved item and names it")
+	_edit(fb, proj, 30, "town.gd", (builder % 12).replace("extends RefCounted", "extends RefCounted\n# new paint"))
+	await _wait_watch_idle(fb)
+	_check(w._flight_textures.size() >= 4 and _look(fb).distance_to(Vector3(1.5, 1, 3)) < 0.1 and w.current_label == "Editing · Town", "An edit that moves nothing still frames what the script built (got %s at %s)" % [w.current_label, _look(fb)])
+
+	# Unnamed nodes get other numbers on every load.
+	var unnamed := builder.replace("\t\tmesh.name = \"East\" if x > 0 else \"West\"\n", "")
+	_edit(fb, proj, 30, "town.gd", unnamed % 12)
+	await _wait_watch_idle(fb)
+	_edit(fb, proj, 30, "town.gd", (unnamed % 12).replace("[-9, 12]", "[4, -9, 12]"))
+	await _wait_watch_idle(fb)
+	_check(w.last_good_view.target_items.size() == 1 and _look(fb).distance_to(Vector3(4, 1, 3)) < 0.1 and w.current_label == "Editing · Town", "Only the new unnamed item is framed, without its generated name (got %s at %s, %s)" % [w.current_label, _look(fb), w.last_good_view.target_items])
+	var still := _look(fb)
+	_edit(fb, proj, 30, "score_keeper.gd", "extends RefCounted\nvar total := 0\n")
+	await _wait_watch_idle(fb)
+	_check(_look(fb).distance_to(still) < 0.1 and w._flight_textures.size() == 1, "A script that shows nothing leaves the camera still")
+
+	# Reading about one item glides there in the running world; a change always goes first.
+	var read_tower := [{"name": "run", "arguments": {"argv": ["grep", "Tower", "scenes/main.tscn"]}}]
+	var loads := int(fb._live_view.load_gen())
+	_edit(fb, proj, 30, "", "", read_tower)
+	await _wait_watch_idle(fb)
+	_check(w.current_label == "Looking at Tower" and _look(fb).distance_to(Vector3(-7, 2, -5)) < 0.1 and w.active_mode == "3d" and fb._live_view.load_gen() == loads, "Reading about the tower glides to it (got %s at %s)" % [w.current_label, _look(fb)])
+	var held = w.current_texture
+	_edit(fb, proj, 30, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Ground", "scenes/main.tscn"]}}])
+	_check(not w.is_render_busy() and w.current_texture == held and w.current_label == "Looking at Tower", "Reading about ground too wide to frame changes nothing (got %s)" % w.current_label)
+	w.set_panel_visible(false)
+	_edit(fb, proj, 30, "town.gd", unnamed % 14)
+	w.set_panel_visible(true)
+	await _wait_watch_idle(fb)
+	_check(w.last_good_view.items.any(func(it): return it.pos == [14.0, 1.0, 3.0]), "Edits made while the panel was hidden are in the world when it returns")
+	_edit(fb, proj, 30, "town.gd", unnamed % 10)
+	_edit(fb, proj, 30, "", "", read_tower)
+	await _wait_watch_idle(fb)
+	_check(w.latest_focus.action == "Editing" and _look(fb).distance_to(Vector3(10, 1, 3)) < 0.1, "Reading does not replace a change that is still loading (got %s)" % _look(fb))
+	held = w.current_texture
+	_edit(fb, proj, 31, "rules.gd", "extends RefCounted\nconst SCORE = 10\n")
+	_check(w.active_mode == "3d" and w.current_texture == held and w.current_label == "Rules", "Rules only change the caption")
+	fb._view_rect.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_W
+	key.pressed = true
+	fb._on_view_click(key)
+	_check(not w.following and fb._follow_btn.visible, "A movement key takes control immediately")
+	key.pressed = false
+	fb._on_view_click(key)
 
 func test_end_to_end_watch_board(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("e2e_watch_proj")
@@ -456,9 +533,6 @@ func test_end_to_end_watch_board(host: Node, tmp: String) -> void:
 	_check(fb != null and fb._watch != null and fb._watch.enabled, "FreeBoard opens with Watch enabled by default")
 	_check(fb._watch_btn != null and fb._watch_btn.text == "Watch: On", "Watch switch visible and On by default")
 	_check(fb._follow_btn != null and not fb._follow_btn.visible, "Follow button hidden while actively following")
-
-	var wav_b64 := Marshalls.raw_to_base64(_make_tiny_wav())
-	var png_b64 := Marshalls.raw_to_base64(_make_tiny_png(Color.ORANGE))
 
 	var step_state := {"n": 0, "saw_preboot_img": false, "saw_preboot_model": false, "saw_world1": false, "saw_world2_market": false, "saw_broken_kept": false, "saw_story": false, "saw_audio": false, "kept_tex": null}
 
@@ -497,11 +571,11 @@ metadata/grove_id = "market"
 		step_state.n += 1
 		var n: int = step_state.n
 		if n == 1:
-			# Step 1 (pre-boot picture created by run command + viewed)
+			# Write binary fixtures directly. A Python tool call opens a second display.
+			BoxIO.write_regular_bytes(fb.overlay.upper, ".build/concept.png", _make_tiny_png(Color.ORANGE))
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Sketching concept picture."],
 				"tool_calls": [
-					{"id": "c1", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64,os; os.makedirs('.build',exist_ok=True); open('.build/concept.png','wb').write(base64.b64decode('%s'))" % png_b64]}},
 					{"id": "c1b", "name": "view_images", "arguments": {"paths": [".build/concept.png"]}}
 				]
 			}
@@ -529,12 +603,11 @@ metadata/grove_id = "market"
 		if n == 4:
 			await _wait_watch_idle(fb)
 			step_state.saw_world1 = (fb._watch.active_mode == "3d" and fb._watch.stats.renders_ok >= 2 and fb._watch._flight_textures.size() >= 4)
-			# Step 4 (add Market via run command so we prove run-command file diffing + smooth camera glide!)
-			var v2_b64 := Marshalls.raw_to_base64(main_tscn_v2.to_utf8_buffer())
+			# Step 4 (add Market through a scene edit)
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Adding Market to the east plaza."],
 				"tool_calls": [
-					{"id": "c4a", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64; open('scenes/main.tscn','wb').write(base64.b64decode('%s'))" % v2_b64]}}
+					{"id": "c4a", "name": "write_file", "arguments": {"path": "scenes/main.tscn", "content": main_tscn_v2}}
 				]
 			}
 		if n == 5:
@@ -562,19 +635,14 @@ metadata/grove_id = "market"
 				]
 			}
 		if n == 7:
-			step_state.saw_story = (fb._watch.active_mode == "text" and fb._text_preview_box.visible and not fb._text_preview_lbl.bbcode_enabled and "Welcome to the harbor." in fb._watch.preview_text)
-			# Step 7 (non-spatial sound file via run command)
+			step_state.saw_story = (fb._watch.active_mode == "3d" and not fb._text_preview_box.visible and fb._watch.current_label == "Story")
+			BoxIO.write_regular_bytes(fb.overlay.upper, "items/sound/chime.wav", _make_tiny_wav())
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Composing harbor chime."],
-				"tool_calls": [{"id": "c7", "name": "run", "arguments": {"argv": ["python3", "-c", "import base64,os; os.makedirs('items/sound',exist_ok=True); open('items/sound/chime.wav','wb').write(base64.b64decode('%s'))" % wav_b64]}}]
+				"tool_calls": [{"id": "c7", "name": "run", "arguments": {"argv": ["stat", "items/sound/chime.wav"]}}]
 			}
 		if n == 8:
-			step_state.saw_audio = (fb._watch.active_mode == "audio" and fb._audio_preview_box.visible and fb._audio_track_pick.item_count == 1)
-			# Test clicking the audio Play button safely
-			fb._toggle_watch_audio()
-			_check(fb._watch_audio_player.playing and fb._audio_play_btn.text == "■ Stop", "Audio preview Play button plays decoded WAV safely")
-			fb._toggle_watch_audio()
-			_check(not fb._watch_audio_player.playing, "Audio preview Stop button stops playback")
+			step_state.saw_audio = (fb._watch.active_mode == "3d" and not fb._audio_preview_box.visible and "chime.wav" in fb._watch.current_label)
 			# Fix main.gd so finish verifies cleanly
 			return {
 				"provider": "mock", "raw_items": [], "messages": ["Fixing main script and finishing."],
@@ -598,8 +666,8 @@ metadata/grove_id = "market"
 	_check(step_state.saw_world1, "Step 3: initial 3D world rendered as smooth multi-frame flight")
 	_check(step_state.saw_world2_market, "Step 4: newly added item (Market) appeared in 3D view")
 	_check(step_state.saw_broken_kept, "Step 5: broken step kept last good view with quiet notice and build continued")
-	_check(step_state.saw_story, "Step 6: story script shown as plain text preview (BBCode disabled)")
-	_check(step_state.saw_audio, "Step 7: sound file shown with Play button")
+	_check(step_state.saw_story, "Step 6: story caption keeps the world visible")
+	_check(step_state.saw_audio, "Step 7: sound caption keeps the world visible")
 
 	# Playback advances smoothly and stops drawing when idle (0 draws once flight ends).
 	var guard_ticks := 0

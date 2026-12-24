@@ -5,6 +5,9 @@ test:
     Use the change as a person would in the real Godot editor and game window on a private headless display.
     Give Godot its own HOME and XDG_* directories under a temporary folder because ~/.local/share/GroveGodot belongs to the person using this computer.
     Mute audio. Do not sign in or make real model calls.
+    Run only one Grove or Godot window with its own display at a time on this computer.
+    End each private display cleanly. Never kill dbus-run-session or mutter and leave services behind. Check that no dbus-daemon, gvfsd or portals remain from the run.
+    Pull requests are public. Keep details of the person’s computer, open programs and files out of evidence, reports and PR text.
 review:
   path_instructions:
     - path: "*.gd"
