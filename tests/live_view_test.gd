@@ -1131,6 +1131,11 @@ func open_pause():
 	saved_menu.match_keys = ["model|menu_named"]; saved_menu.files = ["main.gd"]; saved_menu.absorbs = ["func|main.gd|open_pause"]
 	CleanMap._carry_model_facts({"items": {"menu_named": saved_menu}}, named, truth, false)
 	_check(named.items.get("menu_named", {}).get("show", {}) == {"calls": ["open_pause"]} and not named.items.has("func_main_open_pause"), "A screen named before learns how to open on a rebuild")
+	saved_menu.show = {"calls": ["old_way"]}; saved_menu.absorbs = ["func|main.gd|open_pause", "gid|pause_menu"]
+	named = CleanMap.build_pass1(g)
+	named.items.pause_menu.show = {"calls": ["start_race", "open_pause"]}
+	CleanMap._carry_model_facts({"items": {"menu_named": saved_menu}}, named, truth, false)
+	_check(named.items.menu_named.get("show", {}) == {"calls": ["start_race", "open_pause"]}, "A changed way in replaces the saved one (got %s)" % [named.items.menu_named.get("show", {})])
 	map.levels = [{"id": "level_main", "name": "Main", "source": "scene", "scene": "res://main.tscn", "places": []}]
 	for row in [["hud", "Race HUD", "screen", {}], ["broken", "Broken", "screen", {"calls": ["nope"]}], ["ground", "Ground", "prop", {}]]:
 		var it: Dictionary = CleanMap._make_item(row[0], row[1], row[2], row[2])
@@ -1158,10 +1163,26 @@ func open_pause():
 	await _wait_crisp_idle(fb)
 	_check(fb.selected_item == "broken", "A click on a shown screen keeps it as the chat target (got %s)" % fb.selected_item)
 	var loads: int = fb._live_world_rev
-	fb._populate_tree()
+	fb._on_clean_map_updated(map)
 	await process_frame
 	await _wait_board_idle(fb)
 	_check(fb._live_world_rev == loads, "Rebuilding the item list does not load the screen again")
+	map.items.broken.show = {"calls": ["open_pause"]}
+	fb._on_clean_map_updated(map)
+	await process_frame
+	await _wait_board_idle(fb)
+	await _wait_crisp_idle(fb)
+	_check(_center_color(fb).is_equal_approx(Color.BLUE), "A changed way in shows the screen again (%s, %s)" % [_center_color(fb), fb._view_hint.text])
+	var world_spec: Dictionary = fb._live_view.last_good_spec().duplicate(true)
+	for k in ["screen", "screen_calls", "screen_id", "screen_note"]: world_spec.erase(k)
+	world_spec.hide_ui = true
+	await fb._live_view.load_scene(world_spec)
+	await _wait_until(fb, func(): return not fb._live_view.is_loading(), 30000)
+	await _wait_crisp_idle(fb)
+	fb.pick_view_pixel(fb._view_rect.texture.get_size() * 0.5)
+	await _wait_until(fb, func(): return fb.selected_item == "ground", 5000)
+	_check(fb.selected_item == "ground" and fb._screen_id.is_empty(), "A click on the world works while a screen is still picked (got %s)" % fb.selected_item)
+	await _pick_row(fb, "broken")
 	await _pick_row(fb, "ground")
 	_check(fb._screen_id.is_empty() and _center_color(fb).is_equal_approx(world), "A world item brings back the world view (%s)" % _center_color(fb))
 	_select_row(fb, "hud")

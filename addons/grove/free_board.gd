@@ -158,6 +158,7 @@ var _manual_orbit := false
 var _cam_pos := Vector3.ZERO
 var _screen_id := "" # The screen item the view shows, or empty for the world.
 var _pick_waiting := false # A picked screen, or the way back to the world, still has to load.
+var _loaded_plan := {}
 var _world_cam := {}
 const PLAY_NOTE := "This screen appears during play; Play will show it."
 var _cam_look := Vector3.ZERO
@@ -1100,6 +1101,7 @@ func _on_clean_map_updated(_map_data: Dictionary) -> void:
 	if not is_instance_valid(self) or not is_inside_tree(): return
 	_sync_level_picker()
 	_populate_tree()
+	if not _screen_id.is_empty() and _screen_plan() != _loaded_plan: _load_pick()
 	_render_details()
 	_update_controls()
 	if _sync_pick_targets() and (_watch == null or not _watch.enabled or not _watch.following): _live_view.set_highlight(_current_highlight_id())
@@ -2052,6 +2054,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	if not pick_targets.is_empty():
 		spec.pick_targets = pick_targets
 	var shown := _screen_plan()
+	_loaded_plan = shown
 	if not shown.is_empty():
 		for k in ["level_call", "hide_ui", "pick_targets", "scene"]:
 			spec.erase(k)
@@ -2158,7 +2161,7 @@ func _clean_item_for_pick(picked: Dictionary) -> String:
 	return ""
 
 func pick_view_pixel(local_px: Vector2) -> void:
-	if _live_view == null or _view_rect.texture == null or not _screen_id.is_empty(): return
+	if _live_view == null or _view_rect.texture == null or _live_view.last_good_spec().has("screen_id"): return
 	var camera: Dictionary = last_view.get("meta", {}).get("camera", {})
 	var uv := local_px / _view_rect.texture.get_size()
 	# Sharpening changes frame number and resolution without changing the view.
@@ -2170,7 +2173,7 @@ func pick_view_pixel(local_px: Vector2) -> void:
 
 func _on_selection_ready(id: String, rect: Array, picked: bool) -> void:
 	if picked:
-		if not _screen_id.is_empty(): return
+		if _live_view.last_good_spec().has("screen_id"): return
 		if id.is_empty():
 			_last_pick_camera = {}
 			return
@@ -2184,6 +2187,8 @@ func _on_selection_ready(id: String, rect: Array, picked: bool) -> void:
 			_set_status("%s is not a tracked item yet." % id, host.AMBER)
 			return
 		_view_ids[pid] = id
+		_screen_id = ""
+		_pick_waiting = false
 		if selected_item != pid:
 			selected_item = pid
 			var row := _item_tree.get_root()

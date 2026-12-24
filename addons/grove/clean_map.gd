@@ -386,7 +386,7 @@ static func _absorb(keep: Dictionary, drop: Dictionary) -> void:
 	for fp in drop.get("files", []): _add_unique(keep.files, str(fp))
 	for mk in drop.get("match_keys", []) + drop.get("absorbs", []):
 		if _match_pass(str(mk)) < 3: _add_unique(keep.absorbs, str(mk))
-	if drop.has("show") and not keep.has("show"): keep.show = drop.show
+	if drop.has("show") and (not keep.has("show") or str(drop.get("group", "")) == "grove.relations.json"): keep.show = drop.show
 	_merge_aabb(keep, drop.get("aabb_min"), drop.get("aabb_max"))
 
 static func shown_in(item: Dictionary, level_id: String) -> bool:
@@ -1293,7 +1293,7 @@ static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Di
 		var c: Dictionary = prev_items[pid].duplicate(true)
 		if items.has(pid): continue
 		if not _still_there(c, truth, probe_ok): continue
-		c.status = "present"; c.erase("gone_at"); c.place_id = ""
+		c.status = "present"; c.erase("gone_at"); c.erase("show"); c.place_id = ""
 		if str(c.level_id) not in level_ids: c.level_id = ""
 		items[pid] = c; now[pid] = pid
 		if not str(c.level_id).is_empty(): _apply_verified_place(map_data, c, str(c.get("model_place", "")))
