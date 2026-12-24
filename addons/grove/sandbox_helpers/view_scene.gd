@@ -14,6 +14,13 @@ var _level_call := ""
 var _level_call_done := false
 var _level_error := ""
 var _hide_ui := false
+var _screen := false # Show the game's own camera and menus instead of the world view.
+var _screen_calls := []
+var _screen_error := ""
+var _screen_calls_checked := false
+var _screen_call_next := 0
+var _screen_call_ms := 0
+var _screen_cam: Camera3D
 var _pick_targets_path := ""
 var _pick_targets := []
 const MAX_BLOCK_RECTS := 4096
@@ -117,6 +124,8 @@ func _init() -> void:
 			"--scene": _scene_path = v; i += 1
 			"--level-call": _level_call = v; i += 1
 			"--hide-ui": _hide_ui = true
+			"--screen": _screen = true
+			"--screen-call": _screen_calls.append(v); i += 1
 			"--pick-targets": _pick_targets_path = v; i += 1
 			"--model-file": _model_file = v; i += 1
 			"--out-png": _out_png = v; i += 1
@@ -281,7 +290,7 @@ func _scene_has_3d_geometry(scene_root: Node) -> bool:
 	return false
 
 func _hide_2d_overlays(scene_root: Node) -> void:
-	if scene_root == null or not _hide_ui:
+	if scene_root == null or not _hide_ui or _screen:
 		return
 	if not _scene_has_3d_geometry(scene_root):
 		return
@@ -297,8 +306,7 @@ func _apply_level_call(scene_root: Node) -> bool:
 	var method := parts[0].strip_edges() if parts.size() >= 1 else ""
 	var arg_type := parts[1].strip_edges() if parts.size() >= 2 else "none"
 	var raw_arg := parts[2] if parts.size() >= 3 else ""
-	var id_re := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$")
-	if method.is_empty() or id_re.search(method) == null:
+	if not _is_method_name(method):
 		_level_error = "Invalid level loader method '%s'." % method
 		return false
 	var target: Node = null
@@ -319,6 +327,50 @@ func _apply_level_call(scene_root: Node) -> bool:
 	else:
 		target.call(method)
 	return true
+
+func _is_method_name(method: String) -> bool:
+	return RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_]*$").search(method) != null
+
+# Checks the screen's calls on the scene root: every one must exist and need no arguments,
+# so a bad call leaves the game on its opening screen.
+func _check_screen_calls(scene_root: Node) -> void:
+	var needs := {}
+	for m in scene_root.get_method_list():
+		needs[str(m.name)] = m.args.size() - m.default_args.size()
+	for m in _screen_calls:
+		if not _is_method_name(str(m)) or int(needs.get(str(m), -1)) != 0:
+			_screen_error = "The game has no '%s' to open this screen." % str(m)
+			_screen_call_next = _screen_calls.size()
+			return
+
+# The view draws the game's own menus: its 2D canvas and layers, laid out at the game's size.
+func _share_screen_canvas(scene_root: Node) -> void:
+	_live_vp.world_2d = root.world_2d
+	_live_vp.size_2d_override = root.content_scale_size
+	_live_vp.size_2d_override_stretch = true
+	for layer in scene_root.find_children("*", "CanvasLayer", true, false):
+		if layer.custom_viewport == null:
+			layer.custom_viewport = _live_vp
+
+# Looks through the game's own camera.
+func _match_screen_camera() -> void:
+	if _screen_cam == null or _orbit_cam == null:
+		return
+	_orbit_cam.global_transform = _screen_cam.global_transform
+	_orbit_cam.projection = _screen_cam.projection
+	_orbit_cam.fov = _screen_cam.fov
+	_orbit_cam.size = _screen_cam.size
+	_orbit_cam.near = _screen_cam.near
+	_orbit_cam.far = _screen_cam.far
+	_orbit_cam.keep_aspect = _screen_cam.keep_aspect
+	if _screen_cam.environment != null:
+		_orbit_cam.environment = _screen_cam.environment
+	if _screen_cam.attributes != null:
+		_orbit_cam.attributes = _screen_cam.attributes
+	_orbit_cam.current = true
+	_final_cam_pos = _orbit_cam.global_position
+	_final_cam_look = _final_cam_pos - _orbit_cam.global_basis.z.normalized() * _flight_dist
+	_sync_angles_from_pose(_final_cam_pos, _final_cam_look)
 
 func _node_gid(node: Node) -> String:
 	for k in ["grove_id", "character_id", "item_id"]:
@@ -1122,6 +1174,7 @@ func _write_payload(items: Array, png_ok: bool) -> void:
 	var payload := {
 		"ok": _level_error.is_empty(),
 		"level_error": _level_error,
+		"screen_error": _screen_error,
 		"scene": sc_path,
 		"frame": _step,
 		"width": root.size.x,
@@ -1303,6 +1356,7 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 	var meta := {
 		"ok": _level_error.is_empty(),
 		"level_error": _level_error,
+		"screen_error": _screen_error,
 		"scene": sc_path,
 		"frame": _step,
 		"seq": seq,
@@ -1344,6 +1398,9 @@ func _live_apply_frame_cmd(cmd: Dictionary) -> void:
 	_live_flight_active = false
 	var seq := int(cmd.get("seq", _live_active_seq + 1))
 	_live_active_seq = seq
+	if _screen:
+		_emit_live_frame(seq, _live_w, _live_h, true, 0, 0)
+		return
 	_target_id = str(cmd.get("target", ""))
 	_target_items = cmd.get("target_items", []) if cmd.get("target_items") is Array else []
 	_target_scenes = cmd.get("target_scenes", []) if cmd.get("target_scenes") is Array else []
@@ -1454,6 +1511,38 @@ func _live_process() -> bool:
 	var sc := _active_scene()
 	if sc == null:
 		return false
+	if _screen and not _level_call_done:
+		# Lay menus out at the view size when the game sets no size of its own.
+		if root.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED or root.content_scale_size == Vector2i.ZERO:
+			root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+			root.content_scale_size = Vector2i(_live_w, _live_h)
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		# Draw text and edges for the view's size, not for this process's tiny window.
+		root.oversampling_override = float(_live_h) / root.content_scale_size.y
+		if not _screen_calls_checked:
+			_screen_calls_checked = true
+			_check_screen_calls(sc)
+			_screen_call_ms = Time.get_ticks_msec()
+			# Let the game run while its screen opens; the freeze below stops it again.
+			paused = false
+			Engine.time_scale = 1.0
+			return false
+		# Run the calls one at a time with the game drawing in between, so a screen
+		# the game fades or wipes in arrives as the game draws it, not mid-fade.
+		var now_ms := Time.get_ticks_msec()
+		if _screen_call_next < _screen_calls.size():
+			if now_ms - _screen_call_ms >= 450:
+				sc.call(str(_screen_calls[_screen_call_next]))
+				_screen_call_next += 1
+				_screen_call_ms = now_ms
+				for ci in sc.find_children("*", "CanvasItem", true, false):
+					ci.queue_redraw()
+			return false
+		if now_ms - _screen_call_ms >= 500:
+			paused = true
+			Engine.time_scale = 0.0
+			_level_call_done = true
+		return false
 	if not _level_call.is_empty() and not _level_call_done:
 		_apply_level_call(sc)
 		_has_game_cam = false
@@ -1479,6 +1568,8 @@ func _live_process() -> bool:
 		_freeze_game_rules(sc)
 		_cam_ready = true
 		_capture_initial_game_cam(sc)
+		if _screen:
+			_screen_cam = _find_game_camera(sc)
 		_live_items = _collect_items(sc)
 		var focus := _find_focus_box(sc, _live_items)
 		var fg_box: AABB = focus.box
@@ -1491,7 +1582,7 @@ func _live_process() -> bool:
 				world_rad = maxf(world_rad, all_ab.box.size.length() * 0.5)
 		_live_scene_radius = fg_rad
 		_live_has_3d = _scene_has_3d_geometry(sc)
-		if _live_has_3d:
+		if _live_has_3d or _screen:
 			var msaa := root.msaa_3d
 			_live_vp = SubViewport.new()
 			_live_vp.name = "_GroveLiveVP"
@@ -1501,9 +1592,11 @@ func _live_process() -> bool:
 			_live_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 			root.disable_3d = true
 			root.add_child(_live_vp)
+			if _screen:
+				_share_screen_canvas(sc)
 		else:
 			DisplayServer.window_set_size(Vector2i(_live_w, _live_h))
-		if _live_has_3d and sc.find_children("*", "Light3D", true, false).is_empty():
+		if _live_has_3d and not _screen and sc.find_children("*", "Light3D", true, false).is_empty():
 			_fill_light = DirectionalLight3D.new()
 			_fill_light.name = "_GrovePreviewLight"
 			_fill_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
@@ -1516,7 +1609,7 @@ func _live_process() -> bool:
 			_hide_2d_overlays(sc)
 		if _keep_camera and _has_init_cam_pos:
 			_apply_live_pose(_init_cam_pos, _yaw_deg, _pitch_deg, _dist if _dist > 0.0 else maxf(fg_rad * 1.4, 4.0))
-		elif _flight_frames >= 2:
+		elif _flight_frames >= 2 and not _screen:
 			_prepare_flight(sc, _live_items)
 			_live_flight_active = true
 			_live_flight_seq = 0
@@ -1528,6 +1621,7 @@ func _live_process() -> bool:
 			_live_flight_crisp_h = _live_h
 		else:
 			_setup_orbit_camera(sc, _live_items)
+		_match_screen_camera()
 		_freeze_game_rules(sc)
 		RenderingServer.render_loop_enabled = false
 		if _live_flight_active:
