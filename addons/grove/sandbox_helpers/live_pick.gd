@@ -19,6 +19,7 @@ var _unnamed := {}
 var _aliases := {}
 var _copies := {}
 var _surfaces := {}
+var _declared := {}
 var _split_materials := {}
 var _shared := {} # MultiMesh paths that no single item owns
 var _runtime := {}
@@ -38,6 +39,7 @@ func _init(scene: Node, targets: Array, items: Array) -> void:
 				if _paths.get_or_add(path, id) != id: _shared[path] = true
 			elif target.get("clustered", false):
 				_shared[kind] = true
+		if target.has("surfaces"): _declared[id] = true
 		for field in ["copies", "surfaces"]:
 			var owners := _copies if field == "copies" else _surfaces
 			for path in target.get(field, {}):
@@ -145,7 +147,8 @@ func _collect(scene: Node, node: Node, stable: String, ordinal: String, owner: S
 					var part := ArrayMesh.new()
 					part.add_surface_from_arrays(mesh.surface_get_primitive_type(i) if mesh is ArrayMesh else Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
 					_split_materials[part] = _material(node, mesh, i)
-					_add(surfaces.get(i, key), line, node, part, node.global_transform)
+					var id: String = surfaces.get(i, key)
+					_add(id, [] if _declared.has(id) else line, node, part, node.global_transform)
 		elif node is MultiMeshInstance3D and node.multimesh != null:
 			var mm: MultiMesh = node.multimesh
 			if mm.mesh != null and mm.transform_format == MultiMesh.TRANSFORM_3D:
@@ -153,7 +156,8 @@ func _collect(scene: Node, node: Node, stable: String, ordinal: String, owner: S
 				var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
 				var boxes = {} if _pieces.size() + count > MAX_PIECES else null
 				for i in count:
-					_add(copies.get(i, key), line, node, mm.mesh, node.global_transform * mm.get_instance_transform(i), boxes)
+					var id: String = copies.get(i, key)
+					_add(id, [] if _declared.has(id) else line, node, mm.mesh, node.global_transform * mm.get_instance_transform(i), boxes)
 				_add_boxes(line, node, boxes)
 		elif node is CSGShape3D and node.is_root_shape():
 			var meshes: Array = node.get_meshes()

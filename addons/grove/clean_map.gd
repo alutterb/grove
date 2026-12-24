@@ -502,6 +502,21 @@ static func _named_batches(declared: Dictionary, levels: Array, level_paths: Dic
 					owners[key] = id
 	return candidates.filter(func(it): return not conflicts.has(it.id))
 
+static func _unclaimed(nd: Dictionary, claimed: Dictionary) -> Dictionary:
+	if not claimed.has(nd.get("path")): return nd
+	var copied: bool = nd.type == "MultiMeshInstance3D"
+	var all: Array = nd.pieces if copied else nd.surfaces
+	var rest := range(all.size()).filter(func(i): return not claimed[nd.path].has(i)).map(func(i): return all[i])
+	var out := nd.duplicate()
+	if copied: out.pieces = rest
+	if not nd.get("parts", []).is_empty(): return out
+	if rest.is_empty(): return {}
+	out.aabb_min = null; out.aabb_max = null
+	for p in rest: _merge_aabb(out, p.lo, p.hi)
+	if copied: out.pos = range(3).map(func(i): return (out.aabb_min[i] + out.aabb_max[i]) * 0.5)
+	else: out.pieces = [nd.pieces[0].merged({"lo": out.aabb_min, "hi": out.aabb_max}, true)]
+	return out
+
 static func _object_items(nodes: Array, lid: String, lscene: String, shared: Dictionary) -> Array:
 	var out := []
 	for run in Objects.groups(nodes):
@@ -808,25 +823,9 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 					for index in batch[path]: taken[index] = true
 		for nd in snap_nodes:
 			if not (nd is Dictionary) or str(nd.get("path", "")).is_empty(): continue
-			if claimed.has(nd.path):
-				var taken: Dictionary = claimed[nd.path]
-				if nd.type == "MultiMeshInstance3D":
-					nd = nd.duplicate()
-					nd.pieces = nd.pieces.filter(func(p): return not taken.has(int(p.index)))
-					if not nd.pieces.is_empty(): loose_shapes.append(nd)
-				else:
-					# A mesh normally has one owner. Keep its remaining surfaces together.
-					var rest := range(nd.surfaces.size()).filter(func(i): return not taken.has(i))
-					if not rest.is_empty():
-						var gid := str(nd.get("grove_id", ""))
-						var name := _resolved_name(nd, gid, declared_rel, nd.name)
-						var id := gid if not gid.is_empty() else "prop_%s_%s" % [lslug, Index.slugify(nd.path)]
-						var it := _batch_item(id, {"name": name, "surfaces": {nd.path: rest}}, by_path, lv, entries)
-						if it.is_empty(): continue
-						if gid.is_empty(): it.match_keys = node_keys.call(nd.path)
-						add_item.call(it); level_items.append(it)
-				continue
 			if nd.get("batch_only", false): continue
+			nd = _unclaimed(nd, claimed)
+			if nd.is_empty(): continue
 			var npath := str(nd.path); var nm := str(nd.get("name", "")); var ntype := str(nd.get("type", "")); var gid := str(nd.get("grove_id", ""))
 			var nscr := str(nd.get("script", "")).trim_prefix("res://"); var nscene := str(nd.get("scene", ""))
 			var has_skel := bool(nd.get("has_skeleton", false)); var has_limbs := bool(nd.get("has_moving_limbs", false)); var is_inst := not nscene.is_empty()
@@ -922,7 +921,11 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			if it.has("members"): continue
 			for i in it.parts.size():
 				var part: Dictionary = it.parts[i]
-				if not part.has("path") or not part.has("aabb_min") or claimed.has(part.path): continue
+				if not part.has("path") or not part.has("aabb_min"): continue
+				if claimed.has(part.path):
+					var rest := _unclaimed(by_path[part.path], claimed)
+					if rest.is_empty(): continue
+					part.aabb_min = rest.aabb_min; part.aabb_max = rest.aabb_max
 				var child := _make_item(it.id + "_" + Index.slugify(part.name), "Part %d" % (i + 1) if _is_engine_name(part.name) else humanize_name(part.name), "part", "part")
 				child.parent_id = it.id
 				child.level_id = lid; child.scene = it.scene; child.nodes = [part.path]
@@ -1438,8 +1441,9 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 		if it.has("members"): continue
 		var spot: Dictionary = it.get("also_in", {}).get(level_id, it)
 		var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "category": str(it.category),
-			"nodes": spot.get("nodes", it.nodes), "copies": it.get("copies", {}), "surfaces": it.get("surfaces", {}),
+			"nodes": spot.get("nodes", it.nodes), "copies": it.get("copies", {}),
 			"backdrop": str(it.kind) == "batched_scenery" or _is_backdrop_node(spot)}
+		if it.has("surfaces"): rec.surfaces = it.surfaces
 		if it.has("parent_id"): rec.parent_id = it.parent_id
 		if it.get("copies", null) is Dictionary and it.copies.is_empty() and not it.parts.is_empty():
 			# Physical parts own their own paths. The picker follows parent_id
