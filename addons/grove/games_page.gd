@@ -48,11 +48,12 @@ func setup(host, board) -> void:
 	prompt.placeholder_text = "Describe any game and Grove builds the whole thing. Every item it makes stays listed so you can change it later."
 	prompt.custom_minimum_size.y = 96
 	var actions = host._box(start, false, true)
-	message = host._label(actions, "", host.AMBER, 13, true)
+	actions.alignment = BoxContainer.ALIGNMENT_END
 	host._button(actions, "Blank project", _show_blank.bind(start, board))
 	_build = host._button(actions, "Build game", func(): new_requested.emit(prompt.text.strip_edges()), true)
 	_build.disabled = true
 	prompt.text_changed.connect(func(): _build.disabled = prompt.text.strip_edges().is_empty())
+	message = host._label(content, "", host.AMBER, 13, true)
 	var recent_bar = host._box(content, false, true)
 	host._label(recent_bar, "Recent games", host.TEXT, 19, true)
 	host._button(recent_bar, "Open folder...", board._choose_project_dir)
@@ -80,7 +81,7 @@ func _show_blank(start: Control, board) -> void:
 	var back := func():
 		blank.queue_free()
 		start.show()
-		if is_visible_in_tree(): prompt.grab_focus()
+		focus_prompt()
 	_host._button(buttons, "Cancel", back)
 	var create := func():
 		problem.text = board._create_blank(folder.text, title.text.strip_edges())
@@ -158,7 +159,10 @@ func refresh() -> void:
 	message.text = ""
 	_read()
 	_draw_rows()
-	if is_visible_in_tree(): prompt.grab_focus()
+	focus_prompt()
+
+func focus_prompt() -> void:
+	if prompt.is_visible_in_tree(): prompt.grab_focus()
 
 func _draw_rows() -> void:
 	for child in _rows.get_children():

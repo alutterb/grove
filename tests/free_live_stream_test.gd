@@ -171,6 +171,15 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	var title: LineEdit = games.find_child("BlankProjectName", true, false)
 	var folder: Label = games.find_child("BlankProjectParent", true, false)
 	_check(folder.text == parent, "Blank projects default to the usual games folder")
+	title.text = "Unfinished name"
+	folder.text = tmp
+	games.find_children("*", "Button", true, false).filter(func(b): return b.text == "Open folder...").front().pressed.emit()
+	var picker: FileDialog = fb.find_children("*", "FileDialog", false, false).back()
+	picker.dir_selected.emit(taken)
+	picker.hide()
+	_check(games.message.is_visible_in_tree() and "game subfolder" in games.message.text, "A folder without a game is explained while the blank form is open")
+	_check(title.is_visible_in_tree() and title.text == "Unfinished name" and folder.text == tmp and games.prompt.text == "A new game" and not games.prompt.has_focus(), "A rejected folder keeps the blank form and the hidden game prompt untouched")
+	folder.text = parent
 	title.text = "Taken"
 	title.text_submitted.emit(title.text)
 	_check(games.visible and title.visible and DirAccess.get_directories_at(taken).is_empty() and BoxIO.read_regular_text(taken, ".keep").text == "original", "Even hidden files keep a folder off limits")

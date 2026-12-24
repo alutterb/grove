@@ -472,7 +472,7 @@ func _on_board_visibility_changed() -> void:
 	if vis:
 		_resume_live_view()
 		# The Godot editor focuses its own tab bar right after showing this screen.
-		if _games != null and _games.visible: _games.prompt.grab_focus.call_deferred()
+		if _games != null: _games.focus_prompt.call_deferred()
 	else:
 		_pause_live_view()
 	_sync_controls_hint()
