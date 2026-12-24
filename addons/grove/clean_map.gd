@@ -19,7 +19,7 @@ const FreeWatch = preload("res://addons/grove/free_watch.gd")
 const SCHEMA_VERSION := 1
 const MAX_MAP_BYTES := 256 * 1024 * 1024
 # Raise this when listing or grouping changes.
-const LIST_RULES := 2
+const LIST_RULES := 3
 const MAP_NICE := 19
 const PROBE_TIMEOUT_MS := 45000
 const RECONCILE_DIST := 2.6
