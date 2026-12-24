@@ -1174,6 +1174,8 @@ func _live_read_stdin() -> void:
 			_live_mutex.unlock()
 
 func _freeze_game_rules(scene_root: Node) -> void:
+	# SceneTree timers run while paused by default. Keep timed exits out of the live preview.
+	Engine.time_scale = 0.0
 	paused = true
 	for tw in get_processed_tweens():
 		if tw != null and tw.is_valid():

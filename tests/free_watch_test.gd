@@ -448,10 +448,16 @@ static func build(world):
 		mesh.position = Vector3(x, 1, 3)
 		world.add_child(mesh)
 """
-	BoxIO.write_regular_text(fb.overlay.upper, "scenes/main.gd", "extends Node3D\nfunc _ready(): load(\"res://town.gd\").build(self)\n")
+	# A temporary screenshot script may quit on a timer during the flight.
+	BoxIO.write_regular_text(fb.overlay.upper, "scenes/main.gd", """extends Node3D
+func _ready():
+	load("res://town.gd").build(self)
+	await get_tree().create_timer(0.2).timeout
+	get_tree().quit()
+""")
 	_edit(fb, proj, 29, "town.gd", builder % 6)
 	await _wait_watch_idle(fb)
-	_check(w.last_good_view.target_items.size() == 2, "A script-built batch is framed together")
+	_check(w.last_good_view.target_items.size() == 2 and fb._live_view.is_running(), "The live view frames the batch without advancing the exit timer")
 	_edit(fb, proj, 30, "town.gd", builder % 12)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · East" and _look(fb).distance_to(Vector3(12, 1, 3)) < 0.1 and w._flight_textures.size() >= 4, "RefCounted builder flies to the moved item and names it")
