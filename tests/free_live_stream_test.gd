@@ -89,6 +89,16 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	games.data_dir = tmp
 	games.refresh()
 	_check(games.visible and not fb._workspace.visible and fb.project_dir.is_empty(), "Games button opens Games without loading a project")
+	# Like the Godot editor, a tab bar takes focus right after its screen is shown.
+	var tab := Button.new()
+	root.add_child(tab)
+	studio.hide()
+	await process_frame
+	studio.show()
+	tab.grab_focus()
+	await process_frame
+	_check(games.prompt.has_focus(), "Returning to the Grove tab leaves the game prompt ready to type in")
+	tab.free()
 	if studio._configured_provider().is_empty():
 		var no_ai := "A small racing game"
 		games.prompt.text = no_ai
