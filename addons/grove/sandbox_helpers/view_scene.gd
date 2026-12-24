@@ -368,6 +368,9 @@ func _match_screen_camera() -> void:
 	if _screen_cam.attributes != null:
 		_orbit_cam.attributes = _screen_cam.attributes
 	_orbit_cam.current = true
+	_final_cam_pos = _orbit_cam.global_position
+	_final_cam_look = _final_cam_pos - _orbit_cam.global_basis.z.normalized() * _flight_dist
+	_sync_angles_from_pose(_final_cam_pos, _final_cam_look)
 
 func _node_gid(node: Node) -> String:
 	for k in ["grove_id", "character_id", "item_id"]:
@@ -1513,6 +1516,7 @@ func _live_process() -> bool:
 		if root.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED or root.content_scale_size == Vector2i.ZERO:
 			root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 			root.content_scale_size = Vector2i(_live_w, _live_h)
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		if not _screen_calls_checked:
 			_screen_calls_checked = true
 			_check_screen_calls(sc)

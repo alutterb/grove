@@ -1063,7 +1063,7 @@ func load_level(n):
 	_check(rows.size() == 4, "The ground and three crates are listed (got %s)" % [rows])
 	await _close_board(studio)
 
-func _pick_row(fb, id: String) -> void:
+func _select_row(fb, id: String) -> void:
 	var stack: Array = [fb._item_tree.get_root()]
 	while not stack.is_empty():
 		var row: TreeItem = stack.pop_back()
@@ -1072,6 +1072,9 @@ func _pick_row(fb, id: String) -> void:
 			row.select(0)
 			break
 		stack.append_array(row.get_children())
+
+func _pick_row(fb, id: String) -> void:
+	_select_row(fb, id)
 	await process_frame
 	await _wait_board_idle(fb)
 	await _wait_crisp_idle(fb)
@@ -1122,6 +1125,12 @@ func open_pause():
 	var map := CleanMap.build_pass1(g)
 	_check(map.items.get("func_main_open_pause", {}).get("show", {}) == {"calls": ["open_pause"]}, "A no-argument function of the main script knows how to open itself")
 	_check(map.items.get("pause_menu", {}).get("category", "") == "screen", "A declared item with a show entry is a screen")
+	var truth := {"file_lines": {"main.gd": 40, "main.tscn": 4}, "text": {}, "valid_nodes": {}}
+	var named := CleanMap.build_pass1(g)
+	var saved_menu: Dictionary = CleanMap._make_item("menu_named", "Paused", "screen", "screen")
+	saved_menu.match_keys = ["model|menu_named"]; saved_menu.files = ["main.gd"]; saved_menu.absorbs = ["func|main.gd|open_pause"]
+	CleanMap._carry_model_facts({"items": {"menu_named": saved_menu}}, named, truth, false)
+	_check(named.items.get("menu_named", {}).get("show", {}) == {"calls": ["open_pause"]} and not named.items.has("func_main_open_pause"), "A screen named before learns how to open on a rebuild")
 	map.levels = [{"id": "level_main", "name": "Main", "source": "scene", "scene": "res://main.tscn", "places": []}]
 	for row in [["hud", "Race HUD", "screen", {}], ["broken", "Broken", "screen", {"calls": ["nope"]}], ["ground", "Ground", "prop", {}]]:
 		var it: Dictionary = CleanMap._make_item(row[0], row[1], row[2], row[2])
@@ -1144,8 +1153,67 @@ func open_pause():
 	_check(_center_color(fb).is_equal_approx(Color.BLUE) and not FreeBoard.PLAY_NOTE in fb._view_hint.text, "A declared screen opens through its calls (%s, %s)" % [_center_color(fb), fb._view_hint.text])
 	await _pick_row(fb, "broken")
 	_check(_center_color(fb).is_equal_approx(Color.RED) and "nope" in fb._view_hint.text, "A missing call falls back to the opening screen (%s, %s)" % [_center_color(fb), fb._view_hint.text])
+	fb._live_view.set_camera(fb._cam_pos, fb.view_yaw, fb.view_pitch, fb.view_dist, "")
+	fb.pick_view_pixel(fb._view_rect.texture.get_size() * 0.5)
+	await _wait_crisp_idle(fb)
+	_check(fb.selected_item == "broken", "A click on a shown screen keeps it as the chat target (got %s)" % fb.selected_item)
+	var loads: int = fb._live_world_rev
+	fb._populate_tree()
+	await process_frame
+	await _wait_board_idle(fb)
+	_check(fb._live_world_rev == loads, "Rebuilding the item list does not load the screen again")
 	await _pick_row(fb, "ground")
 	_check(fb._screen_id.is_empty() and _center_color(fb).is_equal_approx(world), "A world item brings back the world view (%s)" % _center_color(fb))
+	_select_row(fb, "hud")
+	await process_frame
+	_select_row(fb, "pause_menu")
+	await _wait_until(fb, func(): return not fb._pick_waiting and not fb._view_busy, 30000)
+	await _wait_crisp_idle(fb)
+	_check(_center_color(fb).is_equal_approx(Color.BLUE) and "Pause Menu" in fb._view_hint.text, "The last of two quick picks is shown (%s, %s)" % [_center_color(fb), fb._view_hint.text])
+	_select_row(fb, "hud")
+	await process_frame
+	_select_row(fb, "ground")
+	await _wait_until(fb, func(): return not fb._pick_waiting and not fb._view_busy, 30000)
+	await _wait_crisp_idle(fb)
+	_check(fb._screen_id.is_empty() and _center_color(fb).is_equal_approx(world), "Picking a world item during a screen load brings the world back (%s)" % _center_color(fb))
+	fb._orbit(70.0, 10.0, 5.0)
+	await _wait_until(fb, func(): return not fb._view_busy, 30000)
+	await _wait_crisp_idle(fb)
+	var turned: Vector3 = fb._cam_pos
+	await _pick_row(fb, "hud")
+	_check(fb._cam_pos.distance_to(Vector3(0, 6, 10)) < 0.01 and absf(fb.view_pitch - rad_to_deg(atan2(6.0, 10.0))) < 0.2, "A screen reports the game's own camera (%s, %s)" % [fb._cam_pos, fb.view_pitch])
+	await _pick_row(fb, "ground")
+	_check(fb._cam_pos.distance_to(turned) < 0.01, "Leaving a screen brings back the turned world camera (%s, %s)" % [fb._cam_pos, turned])
+	await _pick_row(fb, "pause_menu")
+	var wide := tmp.path_join("wide_screens")
+	FreeMake.init_project(wide)
+	var wg := str(FreeMake.layout(wide).game)
+	BoxIO.write_regular_text(wg, "project.godot", "config_version=5\n[application]\nrun/main_scene=\"res://main.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"expand\"\n")
+	BoxIO.write_regular_text(wg, "main.tscn", """[gd_scene format=3]
+[node name="Menu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+[node name="Top" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 0.8
+color = Color(1, 0, 0, 1)
+[node name="Bottom" type="ColorRect" parent="."]
+anchor_top = 0.8
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 1, 1)
+""")
+	await fb._switch_project_dir(wide)
+	await _wait_until(fb, func(): return not fb._pick_waiting and not fb._view_busy and not fb._clean_map.is_busy(), 30000)
+	_check(fb._screen_id.is_empty() and fb._world_cam.is_empty() and not fb._live_view.last_good_spec().has("screen_id"), "Another game does not open on the last game's screen")
+	var wide_map := CleanMap.build_pass1(wg)
+	fb._clean_map.current_map = wide_map
+	fb._populate_tree()
+	await _pick_row(fb, "screen_main")
+	var shot: Image = fb._live_view._last_crisp_image
+	_check(shot.get_pixel(shot.get_width() / 2, int(shot.get_height() * 0.9)).is_equal_approx(Color.BLUE) and _center_color(fb).is_equal_approx(Color.RED), "A menu in an expanding window is shown whole (%s)" % fb._view_hint.text)
 	await _close_board(studio)
 
 func _view_pids(pid: int) -> Array:

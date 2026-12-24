@@ -157,7 +157,7 @@ var _manual_orbit := false
 
 var _cam_pos := Vector3.ZERO
 var _screen_id := "" # The screen item the view shows, or empty for the world.
-var _screen_note := ""
+var _pick_waiting := false # A picked screen, or the way back to the world, still has to load.
 var _world_cam := {}
 const PLAY_NOTE := "This screen appears during play; Play will show it."
 var _cam_look := Vector3.ZERO
@@ -595,6 +595,7 @@ func _process(dt: float) -> void:
 		_paint_status(_last_status[0], _last_status[1])
 	if _live_view != null:
 		_live_view.poll(dt)
+	if _pick_waiting and not _closing: _load_pick()
 	if vis and _can_fly_camera() and _has_move_keys():
 		_take_camera()
 		if _cam_ready and _live_view != null and _live_view.is_running() and not _live_view.is_loading():
@@ -936,6 +937,9 @@ func _switch_project_dir(p: String) -> void:
 	index_data = {}
 	selected_item = ""
 	_selected_level_id = ""
+	_screen_id = ""
+	_pick_waiting = false
+	_world_cam = {}
 	_manual_orbit = false
 	last_view = {}
 	_stream.clear()
@@ -1236,8 +1240,15 @@ func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 			prow.set_custom_color(0, host.SOFT)
 			prow.set_metadata(0, id)
 	if id == selected_item:
-		row.select(0)
+		_mark_row(row)
 	return row
+
+# Shows the selection in a rebuilt list, which is not a new pick.
+func _mark_row(row: TreeItem) -> void:
+	_item_tree.set_block_signals(true)
+	row.select(0)
+	_item_tree.set_block_signals(false)
+	_sync_selected_highlight()
 
 func _populate_tree() -> void:
 	var cmap_items := {}
@@ -1249,12 +1260,14 @@ func _populate_tree() -> void:
 		if saved_items.has(selected_item) and not cmap_items.has(selected_item):
 			selected_item = ""
 			_sync_selected_highlight()
+		if not _screen_id.is_empty() and str(cmap_items.get(_screen_id, {}).get("category", "")) != "screen":
+			_leave_screen()
 	_item_tree.clear()
 	var root_it := _item_tree.create_item()
 	var whole := _item_tree.create_item(root_it)
 	whole.set_text(0, "Whole game")
 	whole.set_metadata(0, "")
-	if selected_item.is_empty(): whole.select(0)
+	if selected_item.is_empty(): _mark_row(whole)
 
 	if _has_clean_map():
 		var cm := _clean_map_data()
@@ -1371,7 +1384,7 @@ func _populate_tree() -> void:
 			lbl += " [auto]"
 		row.set_text(0, lbl)
 		row.set_metadata(0, id)
-		if id == selected_item: row.select(0)
+		if id == selected_item: _mark_row(row)
 
 func _on_tree_selected() -> void:
 	var sel := _item_tree.get_selected()
@@ -1393,7 +1406,7 @@ func _on_tree_selected() -> void:
 		if _screen_id.is_empty():
 			_world_cam = {"pos": _cam_pos, "yaw": view_yaw, "pitch": view_pitch, "dist": view_dist, "manual": _manual_orbit, "ready": _cam_ready}
 		_screen_id = selected_item
-		_refresh_view()
+		_load_pick()
 	else:
 		_leave_screen()
 
@@ -1406,11 +1419,23 @@ func _screen_item(id: String) -> Dictionary:
 func _leave_screen(refresh := true) -> void:
 	if _screen_id.is_empty(): return
 	_screen_id = ""
-	_screen_note = ""
+	_restore_world_cam()
+	if refresh: _load_pick()
+
+func _restore_world_cam() -> void:
 	if not _world_cam.is_empty():
 		_cam_pos = _world_cam.pos; view_yaw = _world_cam.yaw; view_pitch = _world_cam.pitch
 		view_dist = _world_cam.dist; _manual_orbit = _world_cam.manual; _cam_ready = _world_cam.ready
-	if refresh: _refresh_view(true, _cam_ready)
+
+# Loads the picked screen or the world, once any current work has finished.
+func _load_pick() -> void:
+	_pick_waiting = busy or _view_busy
+	if _pick_waiting: return
+	if _screen_id.is_empty():
+		_restore_world_cam()
+		_refresh_view(true, _cam_ready)
+	else:
+		_refresh_view()
 
 # The game's own entry, the item's scene, or its no-argument main function; else the opening screen.
 func _screen_plan() -> Dictionary:
@@ -1420,13 +1445,14 @@ func _screen_plan() -> Dictionary:
 	var calls := []
 	if show.get("calls") is Array:
 		calls = show.calls.map(func(c): return str(c))
-	_screen_note = "" if show.has("calls") or show.has("scene") else PLAY_NOTE
-	return {"scene": str(show.get("scene", "")), "calls": calls}
+	return {"scene": str(show.get("scene", "")), "calls": calls, "note": "" if show.has("calls") or show.has("scene") else PLAY_NOTE}
 
 func _screen_caption() -> String:
+	var world := _live_view.last_good_spec()
+	var id := str(world.get("screen_id", ""))
 	var meta: Dictionary = last_view.get("meta", {}) if last_view.get("meta") is Dictionary else {}
-	var note := _screen_note if str(meta.get("screen_error", "")).is_empty() else "%s %s" % [meta.screen_error, PLAY_NOTE]
-	return "Screen · %s%s" % [str(_screen_item(_screen_id).get("name", _screen_id)), (" · " + note) if not note.is_empty() else ""]
+	var note := str(world.get("screen_note", "")) if str(meta.get("screen_error", "")).is_empty() else "%s %s" % [meta.screen_error, PLAY_NOTE]
+	return "Screen · %s%s" % [str(_screen_item(id).get("name", id)), (" · " + note) if not note.is_empty() else ""]
 
 func _sync_selected_highlight() -> void:
 	_last_pick_camera = {}
@@ -1850,7 +1876,7 @@ func _on_live_view_frame(info: Dictionary) -> void:
 	_view_hint.text = "%s%d items clickable · yaw %d° pitch %d°%s" % [lv_tag, items_arr.size(), roundi(view_yaw), roundi(view_pitch), pstr]
 	if not _live_fail_reason.is_empty():
 		_view_hint.text = "Keeping last view · " + _live_fail_reason
-	elif not _screen_id.is_empty():
+	elif world.has("screen_id"):
 		_view_hint.text = _screen_caption()
 	elif was_loading:
 		if sw:
@@ -1984,6 +2010,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		return
 	var lv := _selected_level()
 	_view_busy = true
+	_pick_waiting = false
 	_view_ids = {}
 	_live_reload_needed = false
 	_live_fail_reason = ""
@@ -2030,6 +2057,8 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 			spec.erase(k)
 		spec.screen = true
 		spec.screen_calls = shown.calls
+		spec.screen_id = _screen_id
+		spec.screen_note = shown.note
 		spec.target = ""
 		if not str(shown.scene).is_empty():
 			spec.scene = shown.scene
@@ -2129,7 +2158,7 @@ func _clean_item_for_pick(picked: Dictionary) -> String:
 	return ""
 
 func pick_view_pixel(local_px: Vector2) -> void:
-	if _live_view == null or _view_rect.texture == null: return
+	if _live_view == null or _view_rect.texture == null or not _screen_id.is_empty(): return
 	var camera: Dictionary = last_view.get("meta", {}).get("camera", {})
 	var uv := local_px / _view_rect.texture.get_size()
 	# Sharpening changes frame number and resolution without changing the view.
@@ -2141,6 +2170,7 @@ func pick_view_pixel(local_px: Vector2) -> void:
 
 func _on_selection_ready(id: String, rect: Array, picked: bool) -> void:
 	if picked:
+		if not _screen_id.is_empty(): return
 		if id.is_empty():
 			_last_pick_camera = {}
 			return
@@ -2412,12 +2442,13 @@ func _on_send() -> void:
 		if not stopped and res.get("ok", false): _request_names(turn_ai, false)
 		else: _clean_map.request_refresh(false)
 	if not stopped and res.get("ok", false) and not res.get("asked_user", false):
-		var watch_handled := _watch != null and _watch.enabled and _watch.following and _watch.panel_visible and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
+		var watch_handled := _screen_id.is_empty() and _watch != null and _watch.enabled and _watch.following and _watch.panel_visible and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
 		if not watch_handled:
 			await _refresh_view(false, _manual_orbit and _cam_ready)
 
 func _on_stop() -> void:
 	cancel_requested = true
+	if not busy: _pick_waiting = false
 	_end_orbit_wait()
 	if _watch != null:
 		_watch.cancel_pending()

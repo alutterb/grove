@@ -386,6 +386,7 @@ static func _absorb(keep: Dictionary, drop: Dictionary) -> void:
 	for fp in drop.get("files", []): _add_unique(keep.files, str(fp))
 	for mk in drop.get("match_keys", []) + drop.get("absorbs", []):
 		if _match_pass(str(mk)) < 3: _add_unique(keep.absorbs, str(mk))
+	if drop.has("show") and not keep.has("show"): keep.show = drop.show
 	_merge_aabb(keep, drop.get("aabb_min"), drop.get("aabb_max"))
 
 static func shown_in(item: Dictionary, level_id: String) -> bool:
@@ -1409,9 +1410,7 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 					var rid := str(rep_id).strip_edges()
 					if rid != raw_id and items.has(rid) and str(items[rid].get("user_name", "")).is_empty() and str(items[rid].get("kind", "")) in ["function", "script", "declared"]: replaced_funcs[rid] = raw_id
 	for rid in replaced_funcs:
-		if items.has(replaced_funcs[rid]):
-			if items[rid].has("show") and not items[replaced_funcs[rid]].has("show"): items[replaced_funcs[rid]].show = items[rid].show
-			_absorb(items[replaced_funcs[rid]], items[rid]); items.erase(rid)
+		if items.has(replaced_funcs[rid]): _absorb(items[replaced_funcs[rid]], items[rid]); items.erase(rid)
 	var already_merged := {}
 	if doc.get("merges") is Array:
 		for m in doc.merges:
