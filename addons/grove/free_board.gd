@@ -2285,6 +2285,29 @@ func _on_send() -> void:
 		var watch_handled := _watch != null and _watch.enabled and _watch.following and _watch.panel_visible and (_watch.is_render_busy() or not _watch.last_good_view.is_empty())
 		if not watch_handled:
 			await _refresh_view(false, _manual_orbit and _cam_ready)
+	_load_click_targets()
+
+# Clicks need the item map's targets in the view. Watch frames have none, and the
+# map can still change after the last step.
+func _load_click_targets() -> void:
+	var tried := []
+	while is_inside_tree() and not _closing and not busy and not cancel_requested:
+		var map_done := not _clean_map.is_busy()
+		if not _view_busy and not _watch.is_render_busy():
+			var lv := _selected_level()
+			# A name alone is no reason to load the world again.
+			var unnamed := func(t: Dictionary) -> Dictionary: return t.merged({"name": ""}, true)
+			var targets := CleanMap.level_pick_targets(_clean_map_data(), str(lv.get("id", ""))).map(unnamed)
+			var shown: Array = _live_view.last_good_spec().get("pick_targets", []).map(unnamed)
+			if _view_rect.visible and not _view_is_picture and targets != shown and targets != tried:
+				tried = targets
+				var status := _status_lbl.text
+				var color := _status_lbl.get_theme_color("font_color")
+				await _refresh_view(false, _cam_ready and _watch_drives_view())
+				if not cancel_requested:
+					_set_status(status, color)
+			if map_done: return
+		await get_tree().process_frame
 
 func _on_stop() -> void:
 	cancel_requested = true

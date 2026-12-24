@@ -8,6 +8,7 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_a_holder_keeps_its_rename_with_or_without_a_script(host, tmp)
 	await test_unnamed_copies_keep_their_renames_in_place(host, tmp)
 	await test_a_click_selects_the_whole_thing(tmp)
+	await test_clicks_work_right_after_a_watched_build(tmp)
 
 func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("camp")
@@ -480,5 +481,77 @@ func _piece(parent: Node3D, title: String, spot: Vector3, size: Vector3):
 		await _click(board, point)
 		_check(board.selected_item == item.id, "A second click on %s selects the part (got %s)" % [item.name, board.selected_item])
 	_check(crates == 3 and clicked == {"Legs": "Captain", "Spine 2": "Captain", "Head": "Captain", "Counter": "Fish Stall", "Canopy": "Fish Stall"}, "Every part was clicked (got %d crates, %s)" % [crates, clicked])
+	board.close_board(); studio.queue_free()
+	await process_frame
+
+func test_clicks_work_right_after_a_watched_build(tmp: String) -> void:
+	var files := {
+		"project.godot": "config_version=5\n[application]\nconfig/name=\"Harbor\"\nrun/main_scene=\"res://main.tscn\"\n[rendering]\nrenderer/rendering_method=\"gl_compatibility\"\n",
+		"main.tscn": "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Harbor\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n",
+		"main.gd": """extends Node3D
+func _ready():
+	_piece(self, Vector3(-6, 1, 0), Vector3(3, 2, 3), Color.WHITE)
+	_piece(self, Vector3(-6, 2.4, 0), Vector3(3.4, 0.8, 3.4), Color.RED)
+	var captain := CharacterBody3D.new()
+	captain.name = "Captain"
+	add_child(captain)
+	_piece(captain, Vector3(0, 0.4, 0), Vector3(0.5, 0.8, 0.4), Color.BLUE).name = "Legs"
+	_piece(captain, Vector3(0, 1.2, 0), Vector3(0.6, 0.8, 0.4), Color.BLUE).name = "Spine2"
+	var crates := MultiMeshInstance3D.new()
+	crates.name = "Crates"
+	crates.multimesh = MultiMesh.new()
+	crates.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	crates.multimesh.mesh = BoxMesh.new()
+	crates.multimesh.instance_count = 3
+	for i in 3: crates.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(4 + i * 2, 0.5, 0)))
+	add_child(crates)
+func _piece(parent: Node3D, spot: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = BoxMesh.new()
+	piece.mesh.size = size
+	piece.mesh.material = StandardMaterial3D.new()
+	piece.mesh.material.albedo_color = tint
+	piece.position = spot
+	parent.add_child(piece)
+	return piece
+"""}
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, tmp.path_join("harbor_build"))
+	var turns := [0]
+	board.ask_tools_override = func(_sys: String, _turns: Array, _tools: Array) -> Dictionary:
+		turns[0] += 1
+		var calls := [{"id": "end%d" % turns[0], "name": "finish", "arguments": {"summary": "Built the harbor."}}]
+		if turns[0] == 1:
+			calls = files.keys().map(func(rel): return {"id": rel, "name": "write_file", "arguments": {"path": rel, "content": files[rel]}})
+		return {"provider": "mock", "raw_items": [], "messages": ["Building."], "tool_calls": calls}
+	board._prompt_edit.text = "Build a harbor"
+	await board._on_send()
+	_check(board._watch.enabled and board._watch.following, "Watch follows the build")
+	# Settled means nothing is running for half a second; no Refresh is pressed.
+	var limit := Time.get_ticks_msec() + 90000
+	var quiet_since := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < limit and Time.get_ticks_msec() - quiet_since < 500:
+		if board._view_busy or board._clean_map.is_busy() or board._watch.is_render_busy(): quiet_since = Time.get_ticks_msec()
+		await process_frame
+	_check(int(board._watch.stats.renders_ok) > 0, "Watch showed the build")
+	_check(board._status_lbl.text.begins_with("Model finished"), "The finished message stays (got %s)" % board._status_lbl.text)
+	var items: Dictionary = board._clean_map_data().items
+	var rects := {}
+	for it in board.last_view.get("items", []):
+		if it.get("screen_rect") is Array: rects[str(it.id)] = it.screen_rect
+	var seen := {"house": 0, "captain": 0, "crate": 0}
+	for id in items:
+		var item: Dictionary = items[id]
+		if item.status != "present" or item.has("members") or not (item.has("parent_id") or item.has("kind_id")): continue
+		var what := "crate" if item.has("kind_id") else ("captain" if items[item.parent_id].name == "Captain" else "house")
+		seen[what] += 1
+		_check(rects.has(id), "%s can be clicked right after the build" % item.name)
+		if not rects.has(id): continue
+		var r: Array = rects[id]
+		board.pick_view_pixel(Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5))
+		var want: String = id if what == "crate" else item.parent_id
+		_check(board.selected_item == want and board._watch_overlay.highlight_rect == rects.get(want), "Clicking %s selects and outlines %s (got %s)" % [item.name, items[want].name, board.selected_item])
+	_check(seen == {"house": 2, "captain": 2, "crate": 3}, "Every part and crate was clicked (got %s)" % seen)
 	board.close_board(); studio.queue_free()
 	await process_frame
