@@ -477,11 +477,54 @@ static func _name_unnamed(unnamed: Array, by_path: Dictionary, declared_rel: Dic
 		_add_unique(kinds[it.holder], it.shape_sig)
 	for it in unnamed:
 		var sigs: Array = kinds[it.holder]
-		if it.holder.is_empty() or sigs.size() > 1: it.name += " %d" % (sigs.find(it.shape_sig) + 1)
+		it.suffix = " %d" % (sigs.find(it.shape_sig) + 1) if it.holder.is_empty() or sigs.size() > 1 else ""
+		it.name += it.suffix
 		it.auto_name = it.name
 
+# The same shape below another holder is another kind.
+static func _kind_key(it: Dictionary) -> String:
+	var sig := str(it.get("shape_sig", "")); var holder := str(it.get("holder", ""))
+	return sig if sig.is_empty() or holder.is_empty() else sig + "_" + holder.md5_text().left(8)
+
+# A holder of unnamed things is a row around everything directly below it.
+static func _add_holders(level_items: Array, folded: Array, by_path: Dictionary, lv: Dictionary, entries: Array, declared_rel: Dictionary, base_by_node: Dictionary, add_item: Callable) -> void:
+	var rows := {}; var own_items := {}; var below := {}
+	for it in level_items:
+		if not str(it.get("holder", "")).is_empty(): rows[it.holder] = {}
+		if it.nodes.size() == 1 and not it.has("members"): own_items[it.nodes[0]] = it
+	var paths := rows.keys()
+	paths.sort_custom(func(a, b): return a.get_slice_count("/") > b.get_slice_count("/"))
+	var lid := str(lv.id); var lslug := lid.trim_prefix("level_"); var lscene := str(lv.get("scene", ""))
+	for path in paths:
+		below[path] = []
+		var own: Dictionary = own_items.get(path, {})
+		if not own.is_empty() and own.aabb_min == null:
+			own.members = []; own.files = own.files.duplicate(); own.lines = own.lines.duplicate(); rows[path] = own; continue
+		var nd: Dictionary = by_path[path]
+		var nm := _resolved_name(nd, "", declared_rel, str(nd.name))
+		var id := str(base_by_node.get("%s|%s" % [lscene, path], ""))
+		if id.is_empty(): id = "prop_%s_%s" % [lslug, Index.slugify(nm)]
+		var row := _make_item(id if own.is_empty() else "holder_%s_%s" % [lslug, Index.slugify(path)], nm, "prop", "holder")
+		row.level_id = lid; row.scene = lscene; row.nodes = [path]; row.pos = nd.get("pos"); row.members = []
+		row.match_keys = ["%s|%s|%s" % ["node" if own.is_empty() else "holder", lid, path]]
+		_attach_node_files(row, nd, entries, lscene)
+		add_item.call(row); level_items.append(row); rows[path] = row
+	for it in level_items + folded:
+		if it.has("kind_id") or it.category != "prop": continue
+		var at := {}
+		for path in it.nodes + it.get("copies", {}).keys():
+			at[path if rows.has(path) and rows[path].kind == "holder" and it.kind != "holder" else str(_holder(path, by_path).get("path", ""))] = true
+		if at.size() == 1 and below.has(at.keys()[0]): below[at.keys()[0]].append(it)
+	for path in paths:
+		var row: Dictionary = rows[path]
+		for it in below[path]:
+			it.holder_id = row.id; row.members.append(it.id)
+			for file in it.files: _add_unique(row.files, file)
+			for line in it.lines: _add_span(row, line.file, line.start, line.end)
+
 # Kind rows are editable selections. Only their members own geometry.
-static func _fold_objects(level_items: Array, add_item: Callable) -> void:
+static func _fold_objects(level_items: Array, add_item: Callable) -> Array:
+	var folded := []
 	var kinds := {}
 	for it in level_items.duplicate():
 		if it.category != "prop": continue
@@ -505,7 +548,7 @@ static func _fold_objects(level_items: Array, add_item: Callable) -> void:
 				level_items.append(member)
 			continue
 		if it.shape_sig.is_empty(): continue
-		var key: String = it.shape_sig if it.get("holder", "").is_empty() else it.shape_sig + "_" + Index.slugify(it.holder)
+		var key := _kind_key(it)
 		if not kinds.has(key): kinds[key] = []
 		kinds[key].append(it)
 	for key in kinds:
@@ -516,7 +559,9 @@ static func _fold_objects(level_items: Array, add_item: Callable) -> void:
 		kind.match_keys = ["kind|%s|%s" % [first.level_id, key]]
 		kind.level_id = first.level_id; kind.scene = first.scene; kind.shape_sig = first.shape_sig
 		kind.unclear = first.unclear; kind.members = []; kind.copies = {}
-		add_item.call(kind)
+		kind.holder = first.get("holder", "")
+		if first.has("suffix"): kind.suffix = first.suffix
+		add_item.call(kind); folded.append(kind)
 		for member in copies:
 			member.kind_id = kind.id
 			kind.members.append(member.id)
@@ -526,6 +571,7 @@ static func _fold_objects(level_items: Array, add_item: Callable) -> void:
 			for path in member.get("copies", {}):
 				if not kind.copies.has(path): kind.copies[path] = []
 				kind.copies[path].append_array(member.copies[path])
+	return folded
 
 static func _assign_places(level: Dictionary, level_items: Array, snap_nodes: Array) -> void:
 	var places := {}; var anchors := []; var lslug := str(level.id).trim_prefix("level_")
@@ -666,7 +712,7 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 				if engine_named and ntype not in ["CharacterBody3D", "CharacterBody2D"]:
 					var cr_tag := str(nd.get("creator", "")).strip_edges(); var kin := []
 					for egk in repeated:
-						if not repeated[egk][0].has("unnamed_sig") and not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype and (ntype != "MultiMeshInstance3D" or [nd.get("parent_path"), nd.get("mesh_size")] == [repeated[egk][0].get("parent_path"), repeated[egk][0].get("mesh_size")]): kin = repeated[egk]; break
+						if not repeated[egk][0].has("unnamed_sig") and not cr_tag.is_empty() and str(repeated[egk][0].get("creator", "")) == cr_tag and str(repeated[egk][0].get("type", "")) == ntype and nd.get("parent_path") == repeated[egk][0].get("parent_path") and nd.get("mesh_size") == repeated[egk][0].get("mesh_size") and (ntype != "MeshInstance3D" or _unnamed_signature(nd, lid) == _unnamed_signature(repeated[egk][0], lid)): kin = repeated[egk]; break
 					if not kin.is_empty(): kin.append(nd)
 					elif has_pieces: loose_shapes.append(nd)
 					else: nd.unnamed_sig = _unnamed_signature(nd, lid); repeated[npath] = [nd]
@@ -735,7 +781,8 @@ static func build_pass1(base_dir: String, upper_dir: String = "", probe_data: Di
 			add_item.call(obj); level_items.append(obj)
 			if obj.unclear: unnamed.append(obj)
 		_name_unnamed(unnamed, by_path, declared_rel)
-		_fold_objects(level_items, add_item)
+		var folded := _fold_objects(level_items, add_item)
+		_add_holders(level_items, folded, by_path, lv, entries, declared_rel, base_by_node, add_item)
 		if not snap_nodes.is_empty() or str(lv.source) != "method": _assign_places(lv, level_items, snap_nodes)
 		for it in level_items:
 			if it.has("members"): continue
@@ -824,7 +871,7 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 			if pit.has("members") != fit.has("members"): continue
 			var d := _vec3_dist(fit.get("pos"), pit.get("pos"))
 			# Only a kind row can match without a position.
-			if fit.has("members") and fit.shape_sig != "" and fit.shape_sig == pit.get("shape_sig"): d = 0.0
+			if fit.has("members") and fit.shape_sig != "" and _kind_key(fit) == _kind_key(pit): d = 0.0
 			if d > RECONCILE_DIST: continue
 			var sk := str(pit.get("kind", "")) == str(fit.get("kind", ""))
 			var ss := (not str(fit.get("scene", "")).is_empty()) and str(pit.get("scene", "")) == str(fit.get("scene", ""))
@@ -856,7 +903,8 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 		for part in item.get("parts", []):
 			if part.has("id"): part.id = f2p.get(part.id, part.id)
 		if item.has("kind_id"): item.kind_id = f2p.get(item.kind_id, item.kind_id)
-		if item.has("members"): item.members = item.members.map(func(id): return f2p.get(id, id))
+		if item.has("holder_id"): item.holder_id = f2p.get(item.holder_id, item.holder_id)
+		if item.has("members"): item.members = item.members.map(func(id): return f2p.get(id, id)).filter(func(id): return final_items.has(id))
 	var blind := {}
 	for lv in out.levels:
 		if not probe_ok and str(lv.source) == "method": blind[str(lv.id)] = true
@@ -876,10 +924,13 @@ static func reconcile(prev_map: Dictionary, fresh_map: Dictionary, probe_ok: boo
 
 static func _inherit_kind_names(items: Dictionary) -> void:
 	for it in items.values():
-		if it.has("kind_id") and str(it.user_name).is_empty():
-			var kind: Dictionary = items.get(it.kind_id, {})
-			if not str(kind.get("user_name", "")).is_empty():
-				it.name = kind.name; it.unclear = false
+		if not (it.has("kind_id") or it.has("holder_id")) or not str(it.user_name).is_empty(): continue
+		var kind: Dictionary = items.get(it.get("kind_id", ""), {})
+		var holder: Dictionary = items.get((it if kind.is_empty() else kind).get("holder_id", ""), {})
+		if not str(kind.get("user_name", "")).is_empty():
+			it.name = kind.name; it.unclear = false
+		elif it.unclear and it.has("suffix") and not str(holder.get("user_name", "")).is_empty():
+			it.name = holder.name + it.suffix
 
 static func apply_user_rename(map_data: Dictionary, item_id: String, new_name: String) -> Dictionary:
 	var clean := _sanitize_label(new_name, 64)
@@ -933,8 +984,8 @@ static func build_model_packet(map_data: Dictionary, truth: Dictionary, probe_le
 	var pictures := {}; var items_summary := []; var map_items: Dictionary = map_data.get("items", {}); var ids: Array = map_items.keys(); ids.sort()
 	for id in ids:
 		var it: Dictionary = map_items[id]
-		if str(it.get("status", "present")) == "present" and not hidden.has(str(it.level_id)) and not it.has("kind_id") and not it.has("parent_id"):
-			var sig := str(it.get("shape_sig", ""))
+		if str(it.get("status", "present")) == "present" and not hidden.has(str(it.level_id)) and not it.has("kind_id") and not it.has("parent_id") and it.kind != "holder":
+			var sig := _kind_key(it)
 			if it.unclear and not sig.is_empty() and pictures.has(sig): continue
 			var row := {"id": id, "name": str(it.name), "category": str(it.category), "kind": str(it.kind), "level_id": str(it.level_id), "unclear": bool(it.unclear), "pos": it.pos, "files": it.files, "lines": it.lines, "nodes": it.nodes.slice(0, 6), "parts_n": it.parts.size()}
 			if it.unclear and not sig.is_empty():
@@ -1004,13 +1055,16 @@ static func _new_code_levels(proposed: Array, map_data: Dictionary) -> Array:
 
 static func _id_translation(shown: Dictionary, rebuilt: Dictionary) -> Dictionary:
 	var sigs := func(it: Dictionary) -> Array:
-		var s := "%s|%s" % [str(it.kind), str(it.shape_sig) if not str(it.shape_sig).is_empty() else str(it.name)]
-		return [s + "|" + _qpos(it.pos, 0.5), s]
+		var out := []
+		for look in [_kind_key(it), str(it.shape_sig)]:
+			var s := "%s|%s" % [str(it.kind), look if not look.is_empty() else str(it.name)]
+			out.append_array([s + "|" + _qpos(it.pos, 0.5), s])
+		return out
 	var by_level := {"": {}}
 	for lv in rebuilt.levels: by_level[str(lv.id)] = {}
 	for id in rebuilt.items:
 		var known: Dictionary = by_level[str(rebuilt.items[id].level_id)]
-		for s in sigs.call(rebuilt.items[id]):
+		for s in sigs.call(rebuilt.items[id]).slice(0, 2):
 			if not known.has(s): known[s] = str(id)
 	var levels := {}; var ids := {}
 	for lv in shown.levels:
@@ -1018,7 +1072,7 @@ static func _id_translation(shown: Dictionary, rebuilt: Dictionary) -> Dictionar
 		if by_level.has(old): continue
 		var best := 0
 		for lid in by_level:
-			var hits: int = shown.items.values().filter(func(it): return str(it.level_id) == old and by_level[lid].has(sigs.call(it)[0])).size()
+			var hits: int = shown.items.values().filter(func(it): return str(it.level_id) == old and (by_level[lid].has(sigs.call(it)[0]) or by_level[lid].has(sigs.call(it)[2]))).size()
 			if not str(lid).is_empty() and hits > best: best = hits; levels[old] = str(lid)
 	for id in shown.items:
 		var it: Dictionary = shown.items[id]; ids[str(id)] = ""
@@ -1047,9 +1101,14 @@ static func _translate_doc(doc: Dictionary, moved: Dictionary) -> Dictionary:
 	return out
 
 static func _retarget_levels(map_data: Dictionary, levels: Dictionary) -> void:
-	for id in map_data.get("items", {}):
+	for id in map_data.get("items", {}).keys():
 		var it: Dictionary = map_data.items[id]; var old := str(it.level_id); var now := str(levels.get(old, old))
 		if now.is_empty() or now == old: continue
+		var slug := now.trim_prefix("level_")
+		if it.kind == "holder" and Index.slugify(str(it.nodes[0])) == slug and str(it.user_name).is_empty(): map_data.items.erase(id); continue
+		if not str(it.get("holder", "")).is_empty() and Index.slugify(it.holder) == slug:
+			var key := _kind_key(it); it.holder = ""
+			it.match_keys = it.match_keys.map(func(mk): return str(mk).replace(key, it.shape_sig))
 		it.level_id = now; it.match_keys = it.match_keys.map(func(mk): return str(mk).replace("|%s|" % old, "|%s|" % now))
 
 static func _carry_model_facts(prev: Dictionary, map_data: Dictionary, truth: Dictionary, probe_ok: bool) -> void:
@@ -1099,12 +1158,12 @@ static func _still_there(item: Dictionary, truth: Dictionary, probe_ok: bool) ->
 static func _set_model_name(map_data: Dictionary, it: Dictionary, nm: String, cat: String = "", kind: String = "", place: String = "") -> void:
 	if not str(it.get("shape_sig", "")).is_empty() and not it.has("kind_id"):
 		for other in map_data.items.values():
-			if other.get("shape_sig") == it.shape_sig and other.unclear and str(other.user_name).is_empty():
+			if _kind_key(other) == _kind_key(it) and other.unclear and str(other.user_name).is_empty():
 				other.name = nm; other.auto_name = nm; other.model_named = true; other.unclear = false
 	it.auto_name = nm; it.name = nm; it.unclear = false; it.model_named = true
 	for id in it.get("members", []):
 		var member: Dictionary = map_data.items.get(id, {})
-		if member.get("unclear", false) and str(member.get("user_name", "")).is_empty():
+		if member.get("kind_id") == it.id and member.get("unclear", false) and str(member.get("user_name", "")).is_empty():
 			member.name = nm; member.auto_name = nm; member.model_named = true; member.unclear = false
 	if cat in VALID_CATEGORIES and not it.has("members") and not it.has("kind_id") and not it.has("parent_id"): it.category = cat
 	# The view finds batched scenery by its kind.
@@ -1138,6 +1197,7 @@ static func apply_model_answer(map_data: Dictionary, doc: Dictionary, truth: Dic
 			if sname.length() < 2 or is_made_up_name(sname) or (not listed and cat not in VALID_CATEGORIES): rejected.append({"name": sname, "reason": "invalid_name_or_category"}); continue
 			var lid := str(raw_it.get("level_id", "")).strip_edges()
 			if listed and not str(items[raw_id].get("user_name", "")).is_empty(): rejected.append({"id": raw_id, "reason": "user_renamed"}); continue
+			if listed and items[raw_id].kind == "holder": rejected.append({"id": raw_id, "reason": "already_clear"}); continue
 			if not listed and not lid.is_empty() and not valid_levels.has(lid): rejected.append({"name": sname, "reason": "unknown_level"}); continue
 			var ok_refs := true; var vfiles := []; var vlines := []; var vnodes := []
 			for sp in raw_it.get("lines", []):

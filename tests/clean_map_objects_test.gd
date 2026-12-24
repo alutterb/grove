@@ -33,7 +33,17 @@ func _ready():
 	_piece(stock, Vector3(9, 0, 40), Vector3(1, 3, 1))
 	var room := _group("Room", [])
 	_piece(room, Vector3(0, -0.1, 60), Vector3(10, 0.2, 10))
+	_piece(room, Vector3(10, -0.1, 60), Vector3(10, 0.2, 10))
+	for x in [-5.1, 15.1]: _piece(room, Vector3(x, 1.5, 60), Vector3(0.2, 3, 10))
 	for x in [-3, 3]: _piece(room, Vector3(x, 0.6, 60), Vector3.ONE)
+	_group("Walls", [Vector3(0, 0, 100), Vector3(3, 0, 100)])
+	_group("Platforms", [Vector3(0, 0, 110), Vector3(3, 0, 110)])
+	for title in ["城", "塔"]: _group(title, [Vector3(0, 0, 120), Vector3(3, 0, 120)])
+	var table := _group("Table", [Vector3(-0.5, 0, 130), Vector3(1.5, 0, 130)])
+	_piece(table, Vector3(0, 1, 130), Vector3(3, 0.1, 1))
+	table.get_child(2).name = "Top"
+	table.add_child(OmniLight3D.new())
+	_piece(table, Vector3(0, 0, 130), Vector3.ONE)
 	var shelf := Node3D.new()
 	shelf.name = "Shelf"
 	add_child(shelf)
@@ -70,18 +80,27 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3):
 	var props: Array = result.map.items.values().filter(func(it): return it.category in ["prop", "character"])
 	var engine := RegEx.create_from_string("@|[23] ?D\\b")
 	_check(result.map.items.values().all(func(it): return engine.search(it.name) == null), "No engine name is listed (got %s)" % str(result.map.items.values().map(func(it): return it.name)))
+	var items: Dictionary = result.map.items
 	var rows := func(start: String) -> Array:
-		var out: Array = props.filter(func(it): return it.name.begins_with(start) and not it.has("kind_id")).map(func(it): return [it.name, it.get("members", []).size()])
-		out.sort()
+		var out: Array = props.filter(func(it): return it.name.begins_with(start) and not it.has("kind_id") and not it.has("holder_id")).map(func(it): return [it.name, it.get("members", []).map(func(id): return [items[id].name, items[id].get("members", []).size()])])
+		for row in out: row[1].sort()
 		return out
-	_check(rows.call("Campfire") == [["Campfire", 0]], "Pieces that nearly touch are one item with their node's name, far from its origin (got %s)" % str(rows.call("Campfire")))
-	var fire: Array = props.filter(func(it): return it.name == "Campfire")
-	_check(fire.size() == 1 and fire[0].nodes == ["Campfire"] and fire[0].aabb_min[0] == 19.5 and fire[0].aabb_max[0] == 23.5, "The one item spans all its pieces")
-	_check(rows.call("Props") == [["Props", 3]], "Pieces that stand apart fold under their holder's name (got %s)" % str(rows.call("Props")))
-	_check(rows.call("Stock") == [["Stock 1", 0], ["Stock 2", 0]], "Different pieces are numbered under their holder's name (got %s)" % str(rows.call("Stock")))
-	_check(rows.call("Room") == [["Room 1", 0], ["Room 2", 2]], "A shared floor does not join what stands on it (got %s)" % str(rows.call("Room")))
-	_check(rows.call("Shelf") == [["Shelf", 2]], "Pieces inside unnamed nodes follow the same rule (got %s)" % str(rows.call("Shelf")))
-	_check(rows.call("Coin") == [["Coin", 0]], "An unnamed scripted node is named after its script")
+	_check(rows.call("Campfire") == [["Campfire", [["Campfire", 4]]]], "The holder is a row around its pieces, which carry its name (got %s)" % str(rows.call("Campfire")))
+	_check(rows.call("Props") == [["Props", [["Props", 3]]]], "Pieces fold under their holder's name (got %s)" % str(rows.call("Props")))
+	_check(rows.call("Stock") == [["Stock", [["Stock 1", 0], ["Stock 2", 0]]]], "Different pieces are numbered under their holder's name (got %s)" % str(rows.call("Stock")))
+	_check(rows.call("Room") == [["Room", [["Room 1", 2], ["Room 2", 2], ["Room 3", 2]]]], "Slabs, walls beyond their edge and crates stay separate (got %s)" % str(rows.call("Room")))
+	_check(rows.call("Shelf") == [["Shelf", [["Shelf", 2]]]], "Pieces inside unnamed nodes follow the same rule (got %s)" % str(rows.call("Shelf")))
+	_check(rows.call("Table") == [["Table", [["Table", 3], ["Top", 0]]]], "Unnamed pieces beside a named one and a light are listed too (got %s)" % str(rows.call("Table")))
+	_check(rows.call("城") == [["城", [["城", 2]]]] and rows.call("塔") == [["塔", [["塔", 2]]]], "Holders with other scripts stay apart")
+	var holders := {}
+	for it in props:
+		if it.kind == "holder": holders[it.name] = it
+	var picks := CleanMap.level_pick_targets(result.map, result.map.levels[0].id)
+	_check(holders.size() == 10 and not picks.any(func(t): return holders.values().any(func(it): return it.id == t.id)), "A click never returns a holder")
+	for i in 7: _check(picks.any(func(t): return "Room/@MeshInstance3D#%d" % i in t.nodes) == (i < 6), "Each room piece has its own click target (%d)" % i)
+	var chat := CleanMap.item_chat_context(result.map, holders.Room.id)
+	_check(chat.nodes == ["Room"] and chat.members.size() == 3 and "main.gd" in chat.files, "The whole holder can be taken into chat")
+	_check(rows.call("Coin") == [["Coin", []]], "An unnamed scripted node is named after its script")
 	var walls: Array = props.filter(func(it): return it.has("members") and it.nodes.any(func(n): return n.begins_with("@StaticBody3D")))
 	_check(walls.size() == 1 and walls[0].unclear and walls[0].members.size() == 2 and walls[0].name.begins_with("Unnamed kind "), "Unnamed bodies fold into one unnamed kind")
 	if walls.size() != 1: return
@@ -90,7 +109,7 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3):
 		var sent: Array = JSON.parse_string(prompt.get_slice("Pass-1 items: ", 1).get_slice("\nCode:", 0))
 		var names := {}
 		for row in sent:
-			if row.unclear: asked[row.id] = row; names[row.id] = "Thing %s" % str(row.id).md5_text().left(3)
+			if row.unclear: asked[row.id] = row; names[row.id] = "%s Block" % row.name
 		names[walls[0].id] = "Garden Wall"
 		_check(images.size() == 1, "Unnamed kinds are sent as one picture sheet")
 		return {"raw": JSON.stringify({"names": names})}
@@ -98,9 +117,32 @@ func _piece(parent: Node3D, spot: Vector3, size: Vector3):
 	_check(asked.has(walls[0].id) and asked[walls[0].id].has("picture"), "Unnamed bodies reach the naming question with a picture")
 	var unnamed: Array = named.map.items.values().filter(func(it): return it.unclear)
 	_check(unnamed.is_empty(), "One question names every unnamed kind (left %s)" % str(unnamed.map(func(it): return it.id)))
+	_check(not holders.values().any(func(it): return asked.has(it.id)), "The game's own holder names are not up for naming")
+	for title in ["Walls", "Platforms", "Campfire", "城", "塔"]:
+		var kind: Dictionary = named.map.items[holders[title].members[0]]
+		_check(named.map.items[holders[title].id].name == title and kind.name == title + " Block" and kind.members.all(func(id): return named.map.items[id].name == title + " Block"), "%s gets its own answer and keeps its row (got %s)" % [title, kind.name])
 	var again := await CleanMap.build_clean_map(host, project)
 	_check(walls[0].members.all(func(id): return again.map.items[id].name == "Garden Wall") and again.map.items[walls[0].id].name == "Garden Wall", "The model's name for unnamed bodies is accepted and kept")
 	_check(again.map.items.keys().size() == result.map.items.size() and result.map.items.keys().all(func(id): return again.map.items.has(id) and again.map.items[id].status == "present"), "Every item keeps its ID")
+
+	CleanMap.apply_user_rename(result.map, holders.Room.id, "Cellar")
+	CleanMap.save_map(project, result.map)
+	var renamed := await CleanMap.build_clean_map(host, project)
+	var inside: Array = renamed.map.items[holders.Room.id].members.map(func(id): return renamed.map.items[id].name)
+	inside.sort()
+	_check(renamed.map.items[holders.Room.id].name == "Cellar" and inside == ["Cellar 1", "Cellar 2", "Cellar 3"], "Renaming a holder renames what is called after it (got %s)" % str(inside))
+
+	var studio = Studio.new(); root.add_child(studio)
+	var board = FreeBoard.new(); root.add_child(board)
+	await board.open(studio, project)
+	while board._clean_map.is_busy() or board._view_busy: await process_frame
+	var crate: String = board._clean_map_data().items[holders.Room.members[0]].members[0]
+	board.selected_item = crate
+	board._populate_tree()
+	var row: TreeItem = board._item_tree.get_selected()
+	_check(row != null and row.get_metadata(0) == crate and not row.get_parent().collapsed and row.get_parent().get_parent().get_metadata(0) == holders.Room.id and not row.get_parent().get_parent().collapsed and row.get_parent().get_parent().get_text(0) == "Cellar", "The tree opens the holder and kind around a selected piece")
+	board._clean_map.cancel(); board.close_board(); studio.queue_free()
+	await process_frame
 
 func test_kinds_and_batches(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("patrol")

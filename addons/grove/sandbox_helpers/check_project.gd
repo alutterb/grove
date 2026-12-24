@@ -318,42 +318,6 @@ func _is_mesh_only_prop(node: Node, labelled := false) -> bool:
 func _engine_named(node: Node) -> bool:
 	return str(node.name).begins_with("@") or str(node.name).rstrip("0123456789") == node.get_class()
 
-# The visual children of a node that holds nothing but unnamed pieces.
-func _loose_pieces(node: Node) -> Array:
-	var out := []
-	for ch in node.get_children():
-		if ch is CollisionShape3D or ch is Light3D or ch is AudioStreamPlayer3D: continue
-		if not _engine_named(ch) or _has_identity(ch): return []
-		if not (ch is MeshInstance3D or ch is CSGShape3D):
-			if ch.get_class() != "Node3D" or _loose_pieces(ch).is_empty(): return []
-		out.append(ch)
-	return out
-
-# Pieces form one thing when each reaches another within a quarter of the
-# smaller one's size. A floor under all of them does not join them.
-func _stand_together(pieces: Array) -> bool:
-	var boxes: Array = pieces.map(_node_bounds).filter(func(b): return b.found).map(func(b): return b.box)
-	if boxes.size() < 2: return true
-	boxes.sort_custom(func(a, b): return a.get_center().y < b.get_center().y)
-	var base: AABB = boxes[0]
-	var on_floor: bool = boxes.slice(1).all(func(b):
-		var c: Vector3 = b.get_center()
-		return c.y > base.get_center().y and c.x >= base.position.x and c.x <= base.end.x and c.z >= base.position.z and c.z <= base.end.z)
-	return _joined(boxes) and (not on_floor or _joined(boxes.slice(1)))
-
-func _joined(boxes: Array) -> bool:
-	var waiting := boxes.duplicate()
-	var reached := [waiting.pop_back()]
-	while not reached.is_empty() and not waiting.is_empty():
-		var from: AABB = reached.pop_back()
-		var apart := []
-		for box in waiting:
-			var gap := 0.25 * minf(from.get_longest_axis_size(), box.get_longest_axis_size())
-			if from.grow(gap).intersects(box): reached.append(box)
-			else: apart.append(box)
-		waiting = apart
-	return waiting.is_empty()
-
 func _name_slug(raw: String) -> String:
 	return _name_sep_re.sub(raw.to_lower(), "_", true).trim_prefix("_").trim_suffix("_")
 
@@ -401,10 +365,10 @@ func _collect_rich_nodes(node: Node, rel_path: String, parent_path: String, out:
 	var is_inst := not rel_path.is_empty() and not sc_path.is_empty()
 	var is_body := node is CharacterBody3D or node is CharacterBody2D or node is RigidBody3D or node is StaticBody3D or node is Area3D
 	var is_prop_grp := not rel_path.is_empty() and _is_mesh_only_prop(node)
-	if not rel_path.is_empty() and node.get_class() == "Node3D" and not _has_identity(node):
-		var loose := _loose_pieces(node)
-		if loose.size() > 1:
-			is_prop_grp = not _engine_named(node) and _stand_together(loose)
+	if is_prop_grp and not _has_identity(node) and _visual_count(node) > 1:
+		# Unnamed pieces need the same grouping as a batch.
+		if node.get_children().any(func(ch): return _engine_named(ch) and (ch is GeometryInstance3D or _visual_count(ch) > 0)):
+			is_prop_grp = false
 	# The level's own node is not an item, so its children must be listed separately.
 	var is_level_node := node == _level_node
 	var collapse_children := (not rel_path.is_empty()) and not is_level_node and (has_skel or has_limbs or is_inst or is_body or is_prop_grp)

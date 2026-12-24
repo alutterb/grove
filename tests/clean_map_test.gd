@@ -1355,7 +1355,7 @@ func _process(dt: float) -> void:
 	for c in coins: c.rotate_y(maxf(dt, 0.03))
 """)
 	var r := await CleanMap.build_clean_map(host, proj, "")
-	var listed: Array = r.map.items.values().filter(func(it): return str(it.category) in ["character", "prop"] and it.kind not in ["instance", "object_kind"])
+	var listed: Array = r.map.items.values().filter(func(it): return str(it.category) in ["character", "prop"] and it.kind not in ["instance", "object_kind", "holder"])
 	var owners := func(path: String) -> Array:
 		return listed.filter(func(it): return it.nodes.any(func(n): return path == str(n) or path.begins_with(str(n) + "/"))).map(func(it): return [str(it.id), str(it.name), str(it.category)])
 	var level := str(r.map.levels[0].id).trim_prefix("level_")
@@ -1381,7 +1381,11 @@ func _process(dt: float) -> void:
 	_check(listed.size() == want.size() + 6 + scenery.size(), "Nothing else is listed (got %s)" % str(listed.map(func(it): return str(it.name))))
 	var picks := CleanMap.level_pick_targets(r.map, str(r.map.levels[0].id))
 	for it in listed:
-		var wanted: Array = it.get("members", [it.id])
+		var wanted: Array = [it.id]
+		while wanted.any(func(id): return r.map.items[id].has("members")):
+			var inside := []
+			for id in wanted: inside.append_array(r.map.items[id].get("members", [id]))
+			wanted = inside
 		_check(wanted.all(func(id): return picks.any(func(t): return t.id == id)), "Every instance of %s can be clicked" % str(it.name))
 
 func test_small_code_built_rooms_keep_their_objects(host: Node, tmp: String) -> void:
