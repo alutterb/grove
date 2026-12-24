@@ -64,6 +64,7 @@ var _fill_light: DirectionalLight3D
 var _live_vp: SubViewport
 var _live_has_3d := true
 var _live_items := []
+var _live_target_found := false
 var _live_slot := 0
 var _picker: RefCounted
 var _views := {}
@@ -1310,6 +1311,7 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 		"has_items": want_items,
 		"highlight_rect": hrect,
 		"flight_step": flight_step,
+		"target_found": _live_target_found,
 		"focus_name": _flight_focus_name if flight_total >= 2 else "",
 		"flight_total": flight_total,
 		"camera": {
@@ -1475,7 +1477,9 @@ func _live_process() -> bool:
 		_cam_ready = true
 		_capture_initial_game_cam(sc)
 		_live_items = _collect_items(sc)
-		var fg_box: AABB = _find_focus_box(sc, _live_items).box
+		var focus := _find_focus_box(sc, _live_items)
+		var fg_box: AABB = focus.box
+		_live_target_found = not focus.whole_scene
 		var fg_rad := clampf(fg_box.size.length() * 0.5, 2.0, 200.0)
 		var world_rad := fg_rad
 		if sc is Node3D:

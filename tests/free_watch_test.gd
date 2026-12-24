@@ -127,7 +127,19 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 
 	var reads := [{"name": "run", "arguments": {"argv": ["cat", "items/beacon/beacon.tscn"]}}, {"name": "view_images", "arguments": {"paths": ["concept.png"]}}]
 	var reading := FreeWatch.classify_step(proj, ov.upper, {}, reads, idx3, after3, true)
-	_check(reading.kind == "none", "Read-only steps leave the camera where it is")
+	_check(reading.kind == "none", "Looking at a picture leaves the camera where it is")
+	var placed := [
+		{"id": "beacon", "name": "Beacon", "path": "Beacon", "scene": "res://items/beacon/beacon.tscn", "has_bounds": true},
+		{"id": "Old Mill", "name": "Old Mill", "path": "Old Mill", "scene": "", "has_bounds": true},
+		{"id": "Palm", "name": "Palm", "path": "Palm", "scene": "res://items/palm/palm.tscn", "has_bounds": true},
+		{"id": "Palm2", "name": "Palm2", "path": "Palm2", "scene": "res://items/palm/palm.tscn", "has_bounds": true}]
+	var look := func(command: String) -> Dictionary:
+		return FreeWatch.classify_step(proj, ov.upper, {}, [{"name": "run", "arguments": {"argv": ["bash", "-lc", command]}}], idx3, after3, true, false, [], placed)
+	for c in [["cat items/beacon/beacon.tscn", "Beacon"], ["grep -n 'Old Mill' scenes/main.tscn", "Old Mill"]]:
+		var seen: Dictionary = look.call(c[0])
+		_check(seen.kind == "world" and seen.label == "Looking at " + c[1] and seen.target_items == [c[1]], "Reading about one placed item looks at it (got %s)" % JSON.stringify(seen))
+	for command in ["cat scenes/main.tscn", "cat items/palm/palm.tscn", "grep -E 'Beacon|Palm' scenes/main.tscn", "grep Beaconing scenes/main.tscn", "cat items/beacon/beacon.gd", "grep -rn Beacon --include=*.gd .", "file art/Beacon.png", "file Beacon.wav", "ls"]:
+		_check(look.call(command).kind == "none", "The view stays for: " + command)
 
 	# Non-spatial story & sound (including >16 KB scripts and non-spatial scripts inside items/game/)
 	BoxIO.write_regular_text(ov.upper, "items/game/combat.gd", "extends RefCounted\nconst HP = 100\nfunc damage(): return 10\n")
@@ -138,6 +150,12 @@ func test_unit_classification_and_safety(tmp: String) -> void:
 	_check(c4_combat.kind == "text" and c4_combat.label == "Rules · Combat", "Non-spatial items/game/combat.gd classified as Rules · Combat (got %s)" % str(c4_combat.label))
 	var c4 := FreeWatch.classify_step(proj, ov.upper, {"added": ["items/story/story.gd"], "modified": [], "deleted": []}, [], idx3, after4, true)
 	_check(c4.kind == "text" and c4.label == "Story", "Non-spatial >16KB story script classified as Story (got %s)" % str(c4.label))
+	BoxIO.write_regular_text(ov.upper, "station_builder.gd", "extends RefCounted\nconst Kit = preload(\"res://kit.gd\")\n")
+	BoxIO.write_regular_text(ov.upper, "sound_player.gd", "extends AudioStreamPlayer\n")
+	var after_mix := FreeWatch.scan_workspace_mtimes(dirs.game, ov.upper)
+	for other in ["README.md", "data/layout.json", "items/game/combat.gd", "items/sound/chime.wav", "sound_player.gd"]:
+		var mixed := FreeWatch.classify_step(proj, ov.upper, {"added": [other, "station_builder.gd"], "modified": [], "deleted": []}, [], idx3, after_mix, true)
+		_check(mixed.kind == "world" and mixed.target_script == "res://station_builder.gd", "A builder written with %s still refreshes the world (got %s)" % [other, JSON.stringify(mixed)])
 	# Any tracked item can be the focus, whatever it is called.
 	BoxIO.write_regular_text(ov.upper, "items/lagoon/lagoon.tscn", "[gd_scene format=3]\n[node name=\"Lagoon\" type=\"Node3D\"]\nmetadata/grove_id = \"lagoon\"\n")
 	BoxIO.write_regular_text(ov.upper, "items/lagoon/main.gd", "extends Node3D\n")
@@ -461,6 +479,32 @@ func _ready():
 	_edit(fb, proj, 30, "town.gd", builder % 12)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · East" and _look(fb).distance_to(Vector3(12, 1, 3)) < 0.1 and w._flight_textures.size() >= 4, "RefCounted builder flies to the moved item and names it")
+	_edit(fb, proj, 30, "town.gd", (builder % 12).replace("extends RefCounted", "extends RefCounted\n# new paint"))
+	await _wait_watch_idle(fb)
+	_check(w._flight_textures.size() >= 4 and _look(fb).distance_to(Vector3(1.5, 1, 3)) < 0.1 and w.current_label == "Editing · Town", "An edit that moves nothing still frames what the script built (got %s at %s)" % [w.current_label, _look(fb)])
+
+	# Unnamed nodes get other numbers on every load.
+	var unnamed := builder.replace("\t\tmesh.name = \"East\" if x > 0 else \"West\"\n", "")
+	_edit(fb, proj, 30, "town.gd", unnamed % 12)
+	await _wait_watch_idle(fb)
+	_edit(fb, proj, 30, "town.gd", (unnamed % 12).replace("[-9, 12]", "[4, -9, 12]"))
+	await _wait_watch_idle(fb)
+	_check(w.last_good_view.target_items.size() == 1 and _look(fb).distance_to(Vector3(4, 1, 3)) < 0.1 and w.current_label == "Editing · Town", "Only the new unnamed item is framed, without its generated name (got %s at %s, %s)" % [w.current_label, _look(fb), w.last_good_view.target_items])
+	var still := _look(fb)
+	_edit(fb, proj, 30, "score_keeper.gd", "extends RefCounted\nvar total := 0\n")
+	await _wait_watch_idle(fb)
+	_check(_look(fb).distance_to(still) < 0.1 and w._flight_textures.size() == 1, "A script that shows nothing leaves the camera still")
+
+	# Reading about one item glides there in the running world; a change always goes first.
+	var read_tower := [{"name": "run", "arguments": {"argv": ["grep", "Tower", "scenes/main.tscn"]}}]
+	var loads := int(fb._live_view.load_gen())
+	_edit(fb, proj, 30, "", "", read_tower)
+	await _wait_watch_idle(fb)
+	_check(w.current_label == "Looking at Tower" and _look(fb).distance_to(Vector3(-7, 2, -5)) < 0.1 and w.active_mode == "3d" and fb._live_view.load_gen() == loads, "Reading about the tower glides to it (got %s at %s)" % [w.current_label, _look(fb)])
+	_edit(fb, proj, 30, "town.gd", unnamed % 10)
+	_edit(fb, proj, 30, "", "", read_tower)
+	await _wait_watch_idle(fb)
+	_check(w.latest_focus.action == "Editing" and _look(fb).distance_to(Vector3(10, 1, 3)) < 0.1, "Reading does not replace a change that is still loading (got %s)" % _look(fb))
 	var held = w.current_texture
 	_edit(fb, proj, 31, "rules.gd", "extends RefCounted\nconst SCORE = 10\n")
 	_check(w.active_mode == "3d" and w.current_texture == held and w.current_label == "Rules", "Rules only change the caption")
