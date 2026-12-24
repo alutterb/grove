@@ -1160,7 +1160,7 @@ static func level_pick_targets(map_data: Dictionary, level_id: String) -> Array:
 		var spot: Dictionary = it.get("also_in", {}).get(level_id, it); var scenery := str(it.kind) == "batched_scenery"
 		if not it.get("parts", []).is_empty() and it.parts.all(func(p): return p.get("aabb_min") is Array):
 			for pr in it.parts:
-				out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "category": str(it.category), "pos": pr.get("pos", spot.get("pos")), "backdrop": scenery or _is_backdrop_node(pr), "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
+				out.append({"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "category": str(it.category), "pos": pr.get("pos", spot.get("pos")), "backdrop": scenery or _is_backdrop_node(pr), "copies_in_box": true, "aabb_min": pr.aabb_min, "aabb_max": pr.aabb_max})
 		elif spot.get("pos") is Array and spot.pos.size() >= 3:
 			var rec := {"id": str(it.id), "name": str(it.name), "kind": str(it.kind), "category": str(it.category), "pos": spot.pos, "backdrop": scenery or _is_backdrop_node(spot)}
 			if spot.get("aabb_min") is Array and spot.get("aabb_max") is Array: rec.aabb_min = spot.aabb_min; rec.aabb_max = spot.aabb_max

@@ -17,6 +17,7 @@ var _paths := {}
 var _unnamed := {}
 var _aliases := {}
 var _copies := {}
+var _batches := {}
 var _runtime := {}
 var _box_faces := BoxMesh.new().get_faces()
 
@@ -29,7 +30,14 @@ func _init(scene: Node, targets: Array, items: Array) -> void:
 		var id := str(target.id)
 		_categories[id] = str(target.get("category", ""))
 		for path in target.get("nodes", []):
-			if _unnumbered(path) == path and not _paths.has(path): _paths[path] = id
+			var kind := _unnumbered(path)
+			if kind == path:
+				if not _paths.has(path): _paths[path] = id
+			elif target.get("copies_in_box", false):
+				var lo: Array = target.aabb_min
+				var hi: Array = target.aabb_max
+				var from := Vector3(lo[0], lo[1], lo[2])
+				_batches.get_or_add(kind, []).append({"id": id, "box": AABB(from, Vector3(hi[0], hi[1], hi[2]) - from).grow(0.01)})
 		for path in target.get("copies", {}):
 			if _unnumbered(path) != path: continue
 			if not _copies.has(path): _copies[path] = {}
@@ -65,6 +73,7 @@ func _spot(pos) -> Vector3i:
 func _find_unnamed(scene: Node, targets: Array) -> void:
 	var saved := {}
 	for target in targets:
+		if target.get("copies_in_box", false): continue # Its position is the middle of some copies, not a node's.
 		var spots: Array = target.get("places", []).duplicate()
 		if target.get("pos") is Array and target.pos not in spots: spots.append(target.pos)
 		var kinds := {}
@@ -84,6 +93,15 @@ func _find_unnamed(scene: Node, targets: Array) -> void:
 		var ids: Dictionary = saved[key]
 		if ids.size() == 1 and live[key].size() <= ids.values()[0]:
 			for node in live[key]: _unnamed[node] = ids.keys()[0]
+
+# One unnamed MultiMesh can hold copies of several items. A copy is an item's when only that item's saved boxes hold it.
+func _batch_item(batch: Array, bounds: AABB, fallback: String) -> String:
+	var found := ""
+	for entry in batch:
+		if entry.id == found or not entry.box.encloses(bounds): continue
+		if not found.is_empty(): return fallback
+		found = entry.id
+	return fallback if found.is_empty() else found
 
 # From the whole asset down to this item. Only parts climb; characters never do.
 func _chain(id: String) -> Array:
@@ -121,10 +139,12 @@ func _collect(scene: Node, node: Node, stable: String, ordinal: String, owner: S
 			var mm: MultiMesh = node.multimesh
 			if mm.mesh != null and mm.transform_format == MultiMesh.TRANSFORM_3D:
 				var copies: Dictionary = _copies.get(ordinal, _copies.get(stable, {}))
+				var batch: Array = _batches.get(_unnumbered(path), [])
 				var count := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
 				var boxes = {} if _pieces.size() + count > MAX_PIECES else null
 				for i in count:
-					_add(copies.get(i, key), line, node, mm.mesh, node.global_transform * mm.get_instance_transform(i), boxes)
+					var at: Transform3D = node.global_transform * mm.get_instance_transform(i)
+					_add(copies.get(i, _batch_item(batch, at * mm.mesh.get_aabb(), key)), line, node, mm.mesh, at, boxes)
 				_add_boxes(line, node, boxes)
 		elif node is CSGShape3D and node.is_root_shape():
 			var meshes: Array = node.get_meshes()
