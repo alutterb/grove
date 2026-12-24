@@ -470,8 +470,12 @@ func _pause_live_view() -> void:
 	if _live_view != null:
 		_live_view.suspend()
 
+func _world_visible() -> bool:
+	# visibility_changed reaches the board before its children inherit visibility.
+	return is_visible_in_tree() and _workspace.visible
+
 func _resume_live_view() -> void:
-	if _closing or _live_view == null or not _workspace.is_visible_in_tree() or not _play_handle.is_empty():
+	if _closing or _live_view == null or not _world_visible() or not _play_handle.is_empty():
 		return
 	if _watch != null:
 		_watch.set_panel_visible(true)
@@ -803,7 +807,6 @@ func _request_games() -> void:
 
 func _show_games() -> void:
 	if busy or _view_busy or _play_waiting:
-		_end_orbit_wait()
 		_on_stop()
 		while busy or _view_busy or _play_waiting:
 			await get_tree().process_frame
@@ -1839,7 +1842,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	if not FileAccess.file_exists(dirs.game.path_join("project.godot")) and (upper.is_empty() or not FileAccess.file_exists(upper.path_join("project.godot"))):
 		_view_message("No Godot project yet. Send a prompt below to build one.")
 		return
-	if not _workspace.is_visible_in_tree() or not _play_handle.is_empty():
+	if not _world_visible() or not _play_handle.is_empty():
 		_live_reload_needed = true
 		if not _play_handle.is_empty():
 			_view_hint.text = "The 3D view updates when Play ends."
