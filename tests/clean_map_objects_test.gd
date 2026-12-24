@@ -622,6 +622,11 @@ func _box(spot: Vector3, size: Vector3):
 	var crates := "	for x in [-4, -6]: _box(Vector3(x, 0.5, -4), Vector3.ONE)\n"
 	var floor_line := "	_box(Vector3(0, -0.1, 0), Vector3(20, 0.2, 20))\n"
 	var games := {
+		"bottle": ["""extends Node3D
+func _ready():
+	_box(Vector3(0, 0.15, 0), Vector3(0.1, 0.3, 0.1))
+	_box(Vector3(0, 0.35, 0), Vector3(0.04, 0.1, 0.04))
+""" + box, [2]],
 		"room": ["extends Node3D\nfunc _ready():\n	var at := Vector3(-3, 0, 3)\n" + floor_line + stove + chest + table + crates + box, [1, 1, 1, 1, 1, 3]],
 		"helper": ["extends Node3D\nfunc _ready():\n	for one in [[0, -0.1, 0, 20, 0.2, 20], [-3, 0.4, 3, 1.6, 0.8, 0.9], [4, 0.45, 0, 0.8, 0.9, 0.7], [0, 0.3, 4, 1, 0.6, 0.6], [-4, 0.5, -4, 1, 1, 1], [-6, 0.5, -4, 1, 1, 1]]: _box(Vector3(one[0], one[1], one[2]), Vector3(one[3], one[4], one[5]))\n" + box, [1, 1, 1, 1, 1, 1]],
 		"loungers": ["""extends Node3D
