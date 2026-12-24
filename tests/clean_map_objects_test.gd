@@ -4,6 +4,7 @@ func _run_group(host: Node, tmp: String) -> void:
 	await test_kinds_and_batches(host, tmp)
 	await test_unnamed_things_and_holders(host, tmp)
 	await test_a_new_holder_is_never_an_old_one(host, tmp)
+	await test_numbered_things_keep_their_renames(host, tmp)
 
 func test_unnamed_things_and_holders(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("camp")
@@ -191,6 +192,61 @@ func _ready():
 		_check(gone.status == "gone" and gone.name == "Mine %d" % i, "%s is kept as gone with its rename" % old[i])
 	var back: Dictionary = await build.call(old)
 	_check(range(4).all(func(i): return row.call(back, old[i]).get("id") == ids[i] and back.items[ids[i]].name == "Mine %d" % i), "A returning holder gets its ID and rename back")
+
+func test_numbered_things_keep_their_renames(host: Node, tmp: String) -> void:
+	for case in ["Crate", "Tower"]:
+		var project := tmp.path_join("numbered_" + case)
+		FreeMake.init_project(project)
+		var game := project.path_join("game")
+		_write_text(game.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Yard\"\nrun/main_scene=\"res://main.tscn\"\n")
+		_write_text(game.path_join("main.tscn"), "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n[node name=\"Yard\" type=\"Node3D\"]\nscript=ExtResource(\"1\")\n")
+		_write_text(game.path_join("tower.gd"), "extends Node3D\n")
+		var build := func(numbers: Array) -> Dictionary:
+			_write_text(game.path_join("main.gd"), """extends Node3D
+func _ready():
+	for i in %s:
+		if "%s" == "Crate":
+			_piece(self, Vector3(i * 5, 0, 0)).name = "Crate%%d" %% i
+			continue
+		var tower := Node3D.new()
+		tower.set_script(load("res://tower.gd"))
+		tower.name = "Tower%%d" %% i
+		add_child(tower)
+		for y in [0, 4]: _piece(tower, Vector3(i * 5, y, 0))
+func _piece(parent: Node3D, spot: Vector3) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = BoxMesh.new()
+	piece.position = spot
+	parent.add_child(piece)
+	return piece
+""" % [JSON.stringify(numbers), case])
+			return (await CleanMap.build_clean_map(host, project)).map
+		var thing := func(map: Dictionary, number: int) -> Dictionary:
+			var found: Array = map.items.values().filter(func(it): return it.nodes == [case + str(number)] and it.status == "present")
+			return found[0] if found.size() == 1 else {}
+		for kept in [1, 2]:
+			CleanMap.save_map(project, CleanMap.empty_map("", ""))
+			var pair: Dictionary = await build.call([1, 2])
+			var id: String = thing.call(pair, kept).get("id", "")
+			_check(pair.items.values().any(func(it): return it.nodes == [case + "1", case + "2"] and it.members.has(id)), "%s1 and %s2 share a row" % [case, case])
+			if id.is_empty(): continue
+			CleanMap.apply_user_rename(pair, id, "Treasure")
+			CleanMap.save_map(project, pair)
+			var alone: Dictionary = await build.call([kept])
+			var left: Dictionary = thing.call(alone, kept)
+			_check(left.get("id") == id and left.get("name") == "Treasure", "%s%d keeps its ID and rename when the other one goes (got %s)" % [case, kept, str([left.get("id"), left.get("name")])])
+			var grown: Dictionary = await build.call([1, 2, 3])
+			var names := {}
+			for i in [1, 2, 3]: names[i] = thing.call(grown, i).get("name")
+			_check(thing.call(grown, kept).get("id") == id and names[kept] == "Treasure" and names.values().count("Treasure") == 1, "Only %s%d is renamed when more arrive (got %s)" % [case, kept, str(names)])
+			_check(grown.items.values().filter(func(it): return it.nodes == [case + "1", case + "2", case + "3"] and it.status == "present").map(func(it): return it.name) == [case], "The rename does not reach the row")
+		CleanMap.save_map(project, CleanMap.empty_map("", ""))
+		var single: Dictionary = await build.call([1])
+		var one: String = thing.call(single, 1).get("id", "")
+		CleanMap.apply_user_rename(single, one, "Treasure")
+		CleanMap.save_map(project, single)
+		var two: Dictionary = await build.call([1, 2])
+		_check(thing.call(two, 1).get("id") == one and thing.call(two, 1).get("name") == "Treasure" and thing.call(two, 2).get("name") == case + "2", "A second %s does not take the first one's rename (got %s)" % [case, str([thing.call(two, 1).get("name"), thing.call(two, 2).get("name")])])
 
 func test_kinds_and_batches(host: Node, tmp: String) -> void:
 	var project := tmp.path_join("patrol")
