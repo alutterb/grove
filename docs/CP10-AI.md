@@ -174,6 +174,8 @@ In **AI setup**, **Send preview pictures to the model** is on by default and rem
 | The connection dropped | Grove uses the reply if the model had already finished it. Otherwise it asks the model to continue. Check your connection if the message repeats. |
 | The model timed out | The local service did not answer a model lookup within six seconds. Check that it is running. During an edit or build, Grove waits and tries again until you click **Cancel**. |
 | Provider reached its output limit | Watch for the next reply. You can cancel and split the change into smaller prompts. |
+| Could not read the item list | Grove rebuilt the list and kept the unreadable file as `clean_map.json.old`, beside the project's `game/` folder. Names from **Rename** are only in that copy, so rename those items again or recover the names from it. |
+| Could not read or back up `clean_map.json` | Grove left the unreadable list untouched and did not save the new one. If `clean_map.json.old` already exists, move it elsewhere, then reopen the game. |
 
 ## Verification scope
 
