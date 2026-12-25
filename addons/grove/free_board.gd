@@ -449,10 +449,6 @@ func open(editor, dir_path: String = "") -> void:
 
 func _exit_tree() -> void:
 	_clear_move_input()
-	if _watch != null:
-		_watch.dispose()
-	if _live_view != null:
-		_live_view.dispose()
 
 func _clear_move_input() -> void:
 	_move_keys.clear()
@@ -461,6 +457,10 @@ func _clear_move_input() -> void:
 	_drag_moved = false
 
 func _notification(what: int) -> void:
+	# Not on tree exit: the Godot editor also moves this board to another dock.
+	if what == NOTIFICATION_PREDELETE:
+		if _watch != null: _watch.dispose()
+		if _live_view != null: _live_view.dispose()
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_clear_move_input()
 
@@ -472,7 +472,7 @@ func _on_board_visibility_changed() -> void:
 	if vis:
 		_resume_live_view()
 		# The Godot editor focuses its own tab bar right after showing this screen.
-		if _games != null and _games.visible: _games.prompt.grab_focus.call_deferred()
+		if _games != null: _games.focus_prompt.call_deferred()
 	else:
 		_pause_live_view()
 	_sync_controls_hint()
@@ -865,6 +865,12 @@ func _open_folder(path: String) -> void:
 		_games.message.text = "Choose a Grove folder containing a game subfolder."
 		return
 	_switch_project_dir(path)
+
+func _create_blank(parent: String, title: String) -> String:
+	var result := FreeMake.create_blank(parent, title)
+	if not result.ok: return result.error
+	_open_folder(result.path)
+	return ""
 
 func _new_game(text: String) -> void:
 	if text.is_empty() or not _games.visible: return
@@ -1773,7 +1779,7 @@ func _sync_chat_target() -> void:
 	_target_lbl.text = "·  Changing " + item_name if picked else "·  Whole game"
 	_target_lbl.tooltip_text = selected_item
 	_whole_btn.visible = picked
-	_prompt_edit.placeholder_text = "Describe a change to %s..." % item_name if picked else "Describe a whole game to build, or anything to change across it..."
+	_prompt_edit.placeholder_text = "Describe a change to %s..." % item_name if picked else "Add one thing, or describe a whole game..."
 
 func _chat_whole_game() -> void:
 	var root := _item_tree.get_root()
