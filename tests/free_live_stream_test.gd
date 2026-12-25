@@ -12,6 +12,7 @@ const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 const PlanProtocol = preload("res://addons/grove/plan_protocol.gd")
 const Model = preload("res://addons/grove/model.gd")
+const Needs = preload("res://tests/sandbox_needs.gd")
 const ModelJobs = preload("res://addons/grove/model_jobs.gd")
 
 var checks := 0
@@ -199,9 +200,10 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	# The Godot editor moves Grove's screen in the tree when its layout changes.
 	studio.remove_child(fb)
 	studio.add_child(fb)
-	fb.last_view = {}
-	await fb._refresh_view()
-	_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "The 3D view still loads after the board moves in the tree")
+	if not Needs.skip("free_live_stream_test 3D view check"):
+		fb.last_view = {}
+		await fb._refresh_view()
+		_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "The 3D view still loads after the board moves in the tree")
 	for i in 30:
 		FreeMake.append_chat(meadow, {"role": "user", "text": "Request %d" % i})
 	fb._reload_chat_rows()

@@ -107,7 +107,7 @@ const TOOLS_SYSTEM_TEMPLATE := """You are building or editing an ordinary Godot 
 Available in /work: %s.
 Network: %s.
 Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any non-headless command, not only godot). Attached reference pictures are read-only in .grove_ref/ (private to chat, never applied or exported). Long command logs are read-only under .grove_logs/.
-Use the provided tools (run, write_file, view_images, ask_user, finish). This turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
+Use the provided tools (run, write_file, view_images, ask_user, finish). Keep working until what was asked for is ready; this turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
 """ + TRACKING
 
 # Plain-text fallback for local models (Ollama / GGUF) without native tool calls.
@@ -213,9 +213,6 @@ static func create_blank(parent: String, title: String) -> Dictionary:
 [application]
 config/name=%s
 run/main_scene="res://world.tscn"
-
-[rendering]
-renderer/rendering_method="gl_compatibility"
 """ % JSON.stringify(title)
 	var scene := BoxIO.write_regular_text(game, "world.tscn", BLANK_SCENE)
 	if not scene.ok: return scene
