@@ -449,10 +449,6 @@ func open(editor, dir_path: String = "") -> void:
 
 func _exit_tree() -> void:
 	_clear_move_input()
-	if _watch != null:
-		_watch.dispose()
-	if _live_view != null:
-		_live_view.dispose()
 
 func _clear_move_input() -> void:
 	_move_keys.clear()
@@ -461,6 +457,10 @@ func _clear_move_input() -> void:
 	_drag_moved = false
 
 func _notification(what: int) -> void:
+	# Not on tree exit: the Godot editor also moves this board to another dock.
+	if what == NOTIFICATION_PREDELETE:
+		if _watch != null: _watch.dispose()
+		if _live_view != null: _live_view.dispose()
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_clear_move_input()
 
@@ -1578,6 +1578,8 @@ func _flush_chat_render(allow_follow: bool = true) -> void:
 	_chat_updating_scroll = true
 	_chat_scroll_gen += 1
 	var gen := _chat_scroll_gen
+	# Godot crashes if a shorter text is resized before it is drawn, unless it follows the end.
+	_chat_log.scroll_following = stick
 	_stream.render_into(_chat_log, _chat_rows)
 	# Lay the text out now, while scroll signals are ignored. Left to the next draw,
 	# the bar regrows line by line and each signal looks like a return to the bottom.

@@ -196,6 +196,28 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 		await process_frame
 	_check(fb._workspace.visible and fb.project_dir == meadow and fb.overlay.is_empty() and FreeMake.load_chat(meadow).is_empty(), "Retry opens an empty folder without a model turn")
 	_check(fb.index_data.main_scene == "res://world.tscn" and fb.index_data.files.size() == 2 and "one thing" in fb._prompt_edit.placeholder_text and "whole game" in fb._prompt_edit.placeholder_text, "One scene and a chat for either size of request")
+	# The Godot editor moves Grove's screen in the tree when its layout changes.
+	studio.remove_child(fb)
+	studio.add_child(fb)
+	fb.last_view = {}
+	await fb._refresh_view()
+	_check(fb.last_view.get("ok", false) and fb._view_rect.texture != null, "The 3D view still loads after the board moves in the tree")
+	for i in 30:
+		FreeMake.append_chat(meadow, {"role": "user", "text": "Request %d" % i})
+	fb._reload_chat_rows()
+	fb._render_chat(true)
+	for i in 3: await process_frame
+	fb._request_games()
+	studio.size.x -= 200
+	_check(fb._create_blank(parent, "After Chat").is_empty(), "A blank project can follow a long chat")
+	while fb._view_busy:
+		await process_frame
+	for i in 3: await process_frame
+	_check(fb._workspace.visible and fb.project_dir == parent.path_join("After Chat") and "No messages yet" in fb._chat_log.get_parsed_text(), "Grove stays open and shows the empty chat")
+	studio.size.x += 200
+	fb._switch_project_dir(meadow)
+	while fb._view_busy:
+		await process_frame
 	fb._request_games()
 	_check(games._recent.front().title == "Quiet Meadow" and games.prompt.text == "A new game", "Blank project is recent and preserves the game draft")
 	fb.ask_override = func(_s, _p, _i): return {"raw": "Ready."}
