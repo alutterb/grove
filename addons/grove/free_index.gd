@@ -280,7 +280,10 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 		var stopped := index_project(base_dir, upper_dir, runtime_items, {})
 		stopped.cancelled = true
 		return stopped
-	var entries := effective_files(base_dir, upper_dir)
+	var changes: Dictionary = opts.get("changes", {})
+	if not upper_dir.is_empty() and changes.is_empty():
+		changes = await BoxIO.in_background(host, Sandbox.overlay_changes.bind(base_dir, upper_dir))
+	var entries := effective_files(base_dir, upper_dir, changes)
 	var has_scenes := entries.any(func(e): return str(e.rel).ends_with(".tscn") or str(e.rel).ends_with(".scn"))
 	var has_proj := entries.any(func(e): return str(e.rel) == "project.godot")
 	var sandbox_scenes := {}
@@ -328,7 +331,7 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 					sandbox_scenes = ir.data.scenes
 		Sandbox.remove_tree(out_dir)
 	var merged_rt := merge_runtime_snapshots(boot_items, runtime_items)
-	var idx_out := index_project(base_dir, upper_dir, merged_rt, sandbox_scenes)
+	var idx_out: Dictionary = await BoxIO.in_background(host, index_project.bind(base_dir, upper_dir, merged_rt.duplicate(true), sandbox_scenes, changes.duplicate(true)))
 	idx_out.cancelled = was_cancelled or _is_cancelled(cancelled)
 	return idx_out
 

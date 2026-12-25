@@ -1533,9 +1533,9 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	var stopped := func() -> bool: return cancelled.is_valid() and bool(cancelled.call())
 	var stop_res := {"ok": false, "cancelled": true, "error": "Stopped.", "map": prev_map}
 	if stopped.call(): return stop_res
-	var known := []; var play := {"visited_levels": visits.duplicate()}
+	var known := []; var play := {"visited_levels": visits.duplicate(true)}
 	for plv in prev_map.get("levels", []):
-		if str(plv.get("source", "")) == "method": known.append(plv)
+		if str(plv.get("source", "")) == "method": known.append(plv.duplicate(true))
 		if bool(plv.get("play_only", false)): play.visited_levels.append(plv)
 	var can_probe := host != null and not bool(opts.get("skip_sandbox_probe", false))
 	var truth := _collect_snapshot_truth(snap_dir); var cfp := _compute_content_fingerprint(snap_dir, visits); var static_groups := []
@@ -1615,6 +1615,8 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 					moved = _id_translation(raw, rebuilt); doc = _translate_doc(doc, moved)
 					raw = rebuilt; truth.valid_nodes = _valid_nodes(raw, all_probes.levels)
 
+	var model_label := str(opts.get("model_label", "stand-in"))
+	var save := not bool(opts.get("no_save", false))
 	var result: Dictionary = await BoxIO.in_background(host, func() -> Dictionary:
 		# A rename may have landed while the game or the naming model ran.
 		var previous := _saved_map(project_dir)
@@ -1623,13 +1625,13 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 		raw.model_used = str(previous.get("model_used", ""))
 		var pass2 := pass2_res
 		if answered:
-			var applied := apply_model_answer(raw, doc, truth); raw.model_used = str(opts.get("model_label", "stand-in"))
+			var applied := apply_model_answer(raw, doc, truth); raw.model_used = model_label
 			pass2 = {"ok": true, "called": true, "model": raw.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
 		raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.content_fingerprint = cfp; raw.model_status = status
 		var reconciled := reconcile(previous, raw, probe.ok)
 		reconciled.build_ms = Time.get_ticks_msec() - t0
 		var out := {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2}
-		if not bool(opts.get("no_save", false)):
+		if save:
 			out.bytes = (JSON.stringify(reconciled) + "\n").to_utf8_buffer()
 			out.had_previous = not previous.is_empty()
 		return out
@@ -1682,7 +1684,10 @@ func is_busy() -> bool: return _running or _pending
 func cancel() -> void: _generation += 1; _pending = false; _pending_force = false; _names_ask = Callable(); _names_allowed = Callable()
 func dispose() -> void:
 	cancel()
-	if not _work_root.is_empty(): Sandbox.remove_tree(_work_root); _work_root = ""
+	_host = null
+	if not _running and not _work_root.is_empty():
+		Sandbox.remove_tree(_work_root)
+		_work_root = ""
 
 func rename_item(item_id: String, new_name: String) -> Dictionary:
 	var r := apply_user_rename(current_map, item_id, new_name)
@@ -1709,6 +1714,9 @@ func _pump() -> void:
 		var force := _pending_force; _pending_force = false
 		await _run_one_refresh(force)
 	_running = false
+	if _host == null and not _work_root.is_empty():
+		Sandbox.remove_tree(_work_root)
+		_work_root = ""
 
 func _run_one_refresh(force: bool) -> void:
 	if _project_dir.is_empty(): return
@@ -1736,8 +1744,13 @@ func _run_one_refresh(force: bool) -> void:
 	var has_scn := mtimes.keys().any(func(k): return str(k).ends_with(".scn"))
 	var res := await _map_snapshot(_host, project_dir, snap_dir, fp, has_scn, _play_outputs.get("visited_levels", []), opts, current_map)
 	if stale.call() or not bool(res.get("ok", false)): return
+	# Releasing thousands of nested arrays can cost more than drawing
+	# the new list. Drop our references away from the UI thread.
+	var retired := [current_map, res.probe]
+	res.erase("probe")
 	current_map = res.map
 	stats.runs = int(stats.runs) + 1; stats.last_ms = int(current_map.get("build_ms", 0))
 	stats.last_probe_ms = int(current_map.get("probe_ms", 0)); stats.last_pass1_ms = int(current_map.get("pass1_ms", 0)); stats.last_pass2_ms = int(current_map.get("pass2_ms", 0))
 	map_updated.emit(current_map)
 	if not str(res.get("notice", "")).is_empty(): save_notice.emit(res.notice)
+	await BoxIO.in_background(_host, func(): retired.clear())
