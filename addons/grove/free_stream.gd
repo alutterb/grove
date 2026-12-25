@@ -4,7 +4,7 @@ extends RefCounted
 ## Reuses LiveStream's palette, thinking trimmer, and partial JSON scanner so
 ## streaming thinking, prose, and tool arguments appear in plain words as they
 ## arrive, fold into one clickable line per finished step, keep bounded tails
-## for large outputs, and never parse BBCode tags.
+## for large live outputs, and never parse BBCode tags.
 
 const LiveStream = preload("res://addons/grove/live_stream.gd")
 

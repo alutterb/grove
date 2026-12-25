@@ -917,7 +917,7 @@ func has_pending_render() -> bool:
 func is_render_busy() -> bool:
 	return _render_running or not _pending_job.is_empty()
 
-# Called synchronously by FreeMake.run_turn right after each finished step.
+# Called by the board after each finished step, once ev.changes holds the overlay scan.
 # NEVER awaits or blocks the build.
 func on_step(ev: Dictionary) -> void:
 	stats.steps_seen = int(stats.steps_seen) + 1
