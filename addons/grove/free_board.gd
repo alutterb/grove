@@ -192,6 +192,7 @@ var _stream: FreeStream = FreeStream.new()
 var _chat_rows := []
 var _step_changes := {}
 var _pick_batch := {}
+var _pick_map := {} # the map object _pick_batch was made for
 var _pick_workers := 0
 var _chat_dirty := false
 var _chat_last_render_ms := 0
@@ -2025,13 +2026,16 @@ static func _level_targets(data: Dictionary, level_id: String) -> Array:
 		target.places = nodes.map(func(part): return part.get("pos")).filter(func(pos): return pos is Array)
 	return targets
 
-# Launch and later map notifications use the same batch. A replacement
+# Loaded worlds and later map notifications use the same batch. A replacement
 # map or game invalidates it, including any preparation still in flight.
 func _prepare_targets(level_id: String, scene: String) -> Dictionary:
+	var map := _clean_map_data()
+	if not is_same(map, _pick_map):
+		_pick_map = map
+		_pick_batch = {}
 	var batch := _pick_batch
 	var key := level_id if not level_id.is_empty() else "scene:" + scene
 	if batch.has(key): return batch[key]
-	var map := _clean_map_data()
 	var levels := []
 	for lv in map.get("levels", []):
 		if (str(lv.id) == level_id) if not level_id.is_empty() else (str(lv.get("scene", "")) == scene):
@@ -2049,7 +2053,7 @@ func _prepare_targets(level_id: String, scene: String) -> Dictionary:
 		return {"targets": targets, "bytes": JSON.stringify(targets).to_utf8_buffer()}
 	)
 	_pick_workers -= 1
-	if _closing or not is_same(batch, _pick_batch): return {}
+	if _closing or not is_same(batch, _pick_batch) or not is_same(map, _clean_map_data()): return {}
 	batch[key] = prepared
 	return prepared
 
@@ -2064,7 +2068,10 @@ func _sync_pick_targets() -> void:
 	if batch.is_empty() or batch.targets.is_empty() or not is_same(world, _live_view.last_good_spec()): return
 	if not _live_view.set_pick_targets(batch.targets, batch.bytes): return
 	_view_ids = {}
-	if _watch == null or not _watch.enabled or not _watch.following:
+	# A click still waiting for its answer brings its own outline.
+	if _live_view._picking and _live_view._selection_sent_ms > 0: return
+	# Between Watch jobs the user's selection still needs its outline.
+	if _watch == null or not _watch.enabled or not _watch.following or (_watch._active_job.is_empty() and not selected_item.is_empty()):
 		_live_view.set_highlight(_current_highlight_id())
 
 func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> void:
@@ -2096,18 +2103,16 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 			_view_busy = false
 			_update_controls()
 			return
+		if not _world_visible() or not _play_handle.is_empty():
+			_view_busy = false
+			_live_reload_needed = true
+			_update_controls()
+			return
 	var lv_name := str(lv.get("name", ""))
 	_view_message("Loading the world…")
 	_set_status("Loading live 3D view%s inside bwrap..." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 	var lv_call := CleanMap.level_call_arg(lv) if not lv.is_empty() else ""
 	var lv_scene := str(lv.get("scene", "")) if not lv.is_empty() else ""
-	var batch := {}
-	if not lv.is_empty() and _screen_id.is_empty():
-		batch = await _prepare_targets(str(lv.id), lv_scene)
-		if cancel_requested or _closing:
-			_view_busy = false
-			_update_controls()
-			return
 	_live_world_rev += 1
 	var spec := {
 		"level_id": str(lv.get("id", "")),
@@ -2134,13 +2139,10 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		spec.level_call = lv_call
 	if not lv.is_empty():
 		spec.hide_ui = true
-	if not batch.is_empty() and not batch.targets.is_empty():
-		spec.pick_targets = batch.targets
-		spec.pick_bytes = batch.bytes
 	var shown := _screen_plan()
 	_loaded_plan = shown
 	if not shown.is_empty():
-		for k in ["level_call", "hide_ui", "pick_targets", "scene"]:
+		for k in ["level_call", "hide_ui", "scene"]:
 			spec.erase(k)
 		spec.screen = true
 		spec.screen_calls = shown.calls
@@ -2164,7 +2166,8 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	_live_refresh_err = ""
 	_live_refresh_level_err = ""
 	var gen: int = await _live_view.load_scene(spec)
-	while not _live_refresh_done and _live_view.load_gen() == gen:
+	# The world is ready once its click targets are too.
+	while (not _live_refresh_done or _pick_workers > 0) and _live_view.load_gen() == gen:
 		if cancel_requested or _closing or not is_inside_tree():
 			_live_view.stop(true)
 			break
