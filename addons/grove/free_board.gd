@@ -1578,8 +1578,6 @@ func _flush_chat_render(allow_follow: bool = true) -> void:
 	_chat_updating_scroll = true
 	_chat_scroll_gen += 1
 	var gen := _chat_scroll_gen
-	# Godot crashes if a shorter text is resized before it is drawn, unless it follows the end.
-	_chat_log.scroll_following = stick
 	_stream.render_into(_chat_log, _chat_rows)
 	# Lay the text out now, while scroll signals are ignored. Left to the next draw,
 	# the bar regrows line by line and each signal looks like a return to the bottom.
