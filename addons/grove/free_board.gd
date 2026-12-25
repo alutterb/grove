@@ -190,6 +190,7 @@ var _wheel_pending_ms := 0
 var _view_is_picture := false
 var _stream: FreeStream = FreeStream.new()
 var _chat_rows := []
+var _step_changes := {}
 var _chat_dirty := false
 var _chat_last_render_ms := 0
 var _chat_last_tick_sec := -1
@@ -1111,9 +1112,10 @@ func _on_clean_map_updated(_map_data: Dictionary) -> void:
 	if not _screen_id.is_empty() and _screen_plan() != _loaded_plan: _load_pick()
 	_render_details()
 	_update_controls()
-	if _sync_pick_targets() and (_watch == null or not _watch.enabled or not _watch.following): _live_view.set_highlight(_current_highlight_id())
 	if str(_map_data.get("model_status", "")).begins_with("fallback_"):
 		_set_status("The model could not name the items. Click Name items to try again.", host.AMBER)
+	if await _sync_pick_targets(busy) and (_watch == null or not _watch.enabled or not _watch.following):
+		_live_view.set_highlight(_current_highlight_id())
 
 func _sync_level_picker() -> void:
 	if _level_pick == null: return
@@ -1521,7 +1523,9 @@ func _provider_display_name() -> String:
 	return str({"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini", "venice": "Venice", "ollama": "Ollama", "gguf": "local model", "local": "local model"}.get(active, "model"))
 
 func _reload_chat_rows() -> void:
-	var rows := FreeMake.load_chat(project_dir)
+	_set_chat_rows(FreeMake.load_chat(project_dir))
+
+func _set_chat_rows(rows: Array) -> void:
 	_stream.reanchor(_chat_rows, rows)
 	_chat_rows = rows
 
@@ -1569,6 +1573,11 @@ func _render_chat(immediate: bool = false) -> void:
 
 func _flush_chat_render(allow_follow: bool = true) -> void:
 	if _chat_log == null or not is_instance_valid(_chat_log):
+		return
+	# Godot deselects text on any paragraph removal. Keep a scrolled-up
+	# selection copyable while the stream continues to collect new deltas.
+	if allow_follow and not _chat_stick_to_bottom and _chat_log.get_selection_from() >= 0 and _stream.has_active_step():
+		_chat_dirty = true
 		return
 	_chat_dirty = false
 	_chat_last_render_ms = Time.get_ticks_msec()
@@ -1639,7 +1648,10 @@ func _on_live_event(ev: Dictionary) -> void:
 				_stream.set_pre_wait(det)
 			_render_chat(true)
 		"step_start":
-			_reload_chat_rows()
+			if ev.has("rows"):
+				_set_chat_rows(ev.rows)
+			else:
+				_reload_chat_rows()
 			var step_num := int(ev.get("step", 1))
 			var native := bool(ev.get("native_tools", true))
 			_stream.begin_step(step_num, _provider_display_name(), native, _chat_rows.size() - 1)
@@ -1730,7 +1742,7 @@ func _render_details() -> void:
 			lines.append("Relations: %s\n" % JSON.stringify(it.relations))
 		lines.append("Files (%d):\n  %s\n" % [it.files.size(), "\n  ".join(it.files)])
 	if not overlay.is_empty():
-		var d := FreeMake.diff_overlay(project_dir, overlay, selected_item, index_data, sel_ctx)
+		var d := FreeMake.diff_overlay(project_dir, overlay, selected_item, index_data, sel_ctx, _step_changes)
 		lines.append("\n--- UNAPPLIED CHANGES (%s) ---\n" % str(d.get("total_human", "0 B")))
 		if not d.get("unsafe_names", []).is_empty():
 			lines.append("BLOCKED unsafe filenames: %s\n" % ", ".join(d.unsafe_names))
@@ -1829,7 +1841,7 @@ func _on_live_view_frame(info: Dictionary) -> void:
 	_sync_cam_from_meta(meta, was_loading or flight_ended or not _cam_ready)
 	if was_loading or fseq >= _orbit_wait_seq:
 		_end_orbit_wait()
-	var retargeted := was_loading and _sync_pick_targets()
+	var retargeted := was_loading and await _sync_pick_targets()
 
 	# While Watch follows the build, FreeWatch updates UI via state_changed.
 	if _watch != null and _watch.following and not _watch._active_job.is_empty():
@@ -1976,10 +1988,10 @@ func _render_moved_camera() -> void:
 	if busy or _view_busy: return
 	_refresh_view()
 
-func _level_targets(level_id: String) -> Array:
-	var targets := CleanMap.level_pick_targets(_clean_map_data(), level_id)
+static func _level_targets(data: Dictionary, level_id: String) -> Array:
+	var targets := CleanMap.level_pick_targets(data, level_id)
 	for target in targets:
-		var item: Dictionary = _clean_map_data().items[target.id]
+		var item: Dictionary = data.items[target.id]
 		if not target.has("nodes"):
 			target.nodes = item.get("nodes", [])
 		var parts: Array = item.get("parts", [])
@@ -1989,18 +2001,23 @@ func _level_targets(level_id: String) -> Array:
 	return targets
 
 # Watch loads worlds without a level, and the item map can arrive after any world.
-func _sync_pick_targets() -> bool:
+func _sync_pick_targets(background := false) -> bool:
 	if _live_view == null: return false
 	var world := _live_view.last_good_spec()
 	if not _has_clean_map() or world.is_empty() or not str(world.get("model_file", "")).is_empty(): return false
 	var level_id := str(world.get("level_id", ""))
 	var scene := str(world.get("scene", ""))
 	if scene.is_empty(): scene = str(index_data.get("main_scene", ""))
-	var targets := []
-	for lv in _clean_map_data().levels:
-		if (str(lv.id) == level_id) if not level_id.is_empty() else (str(lv.get("scene", "")) == scene):
-			targets.append_array(_level_targets(str(lv.id)))
-	if targets.is_empty() or not _live_view.set_pick_targets(targets): return false
+	var data := _clean_map_data()
+	var prepare := func() -> Dictionary:
+		var targets := []
+		for lv in data.levels:
+			if (str(lv.id) == level_id) if not level_id.is_empty() else (str(lv.get("scene", "")) == scene):
+				targets.append_array(_level_targets(data, str(lv.id)))
+		return {"targets": targets, "bytes": JSON.stringify(targets).to_utf8_buffer() if background else PackedByteArray()}
+	var batch: Dictionary = await BoxIO.in_background(self, prepare) if background else prepare.call()
+	if _live_view == null or not is_same(world, _live_view.last_good_spec()) or not is_same(data, _clean_map_data()): return false
+	if batch.targets.is_empty() or not _live_view.set_pick_targets(batch.targets, batch.bytes): return false
 	_view_ids = {}
 	return true
 
@@ -2031,7 +2048,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 	_set_status("Loading live 3D view%s inside bwrap..." % ((" (" + lv_name + ")") if not lv_name.is_empty() else ""))
 	var lv_call := CleanMap.level_call_arg(lv) if not lv.is_empty() else ""
 	var lv_scene := str(lv.get("scene", "")) if not lv.is_empty() else ""
-	var pick_targets := _level_targets(str(lv.get("id", ""))) if not lv.is_empty() else []
+	var pick_targets := _level_targets(_clean_map_data(), str(lv.get("id", ""))) if not lv.is_empty() else []
 	_live_world_rev += 1
 	var spec := {
 		"level_id": str(lv.get("id", "")),
@@ -2366,12 +2383,19 @@ func _on_send() -> void:
 				_stream.set_step_wait("retry", msg)
 				_render_chat(true),
 		"on_chat": func():
-			_reload_chat_rows()
-			_render_chat(true)
+			# assistant_appended just loaded and linked this row.
+			if int(_stream.active_step().get("assistant_row", -1)) < 0:
+				_reload_chat_rows()
+				_render_chat(true)
 			_render_details()
 			_refresh_ai_header(),
 		"on_live": _on_live_event,
 		"on_step": func(ev):
+			# The preview, Watch and the index all need the same overlay scan.
+			var scan := Sandbox.overlay_changes.bind(FreeMake.layout(project_dir).game, overlay.upper)
+			_step_changes = await BoxIO.in_background(self, scan)
+			if cancel_requested: return
+			ev.changes = _step_changes
 			if _watch != null: _watch.on_step(ev)
 			if _clean_map != null: _clean_map.on_step(ev)
 	}
@@ -2423,6 +2447,7 @@ func _on_send() -> void:
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	busy = false
+	_step_changes = {}
 	_stream.set_pre_wait("")
 	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
 	if _stream.has_active_step():

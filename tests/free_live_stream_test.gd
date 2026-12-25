@@ -64,6 +64,7 @@ func _run() -> void:
 	await test_local_tools_listed_once(studio, tmp)
 	test_chatgpt_large_file_line_count()
 	test_large_output_and_literal_bbcode()
+	test_streaming_work()
 
 	studio.free()
 	Sandbox.remove_tree(tmp)
@@ -764,3 +765,50 @@ func test_large_output_and_literal_bbcode() -> void:
 	st2.render_into(lbl, [], 2000)
 	_check("ACCESS_TOKEN = $Token [url=http://evil]click[/url]" in lbl.get_parsed_text(), "Model text and BBCode tags render literally")
 	lbl.free()
+
+class CountingStream extends FreeStream:
+	var rows_drawn := 0
+	var finished_drawn := 0
+
+	func _render_step(lines: Array, step: Dictionary, now_ms: int) -> void:
+		if step.done:
+			finished_drawn += 1
+		super._render_step(lines, step, now_ms)
+
+	func _render_chat_row(lines: Array, row: Dictionary) -> void:
+		rows_drawn += 1
+		super._render_chat_row(lines, row)
+
+func test_streaming_work() -> void:
+	var stream := CountingStream.new()
+	var label := RichTextLabel.new()
+	label.scroll_following = true
+	label.size = Vector2(540, 240)
+	root.add_child(label)
+	var rows := []
+	for i in 200:
+		rows.append({"role": "user", "text": "Walkway %d → height ≈ 4 m" % i})
+	stream.begin_step(1, "Model", true, rows.size() - 1)
+	stream.finish_step()
+	stream.begin_step(2, "Model", true, rows.size() - 1)
+	stream.render_into(label, rows)
+	label.get_content_height()
+	_check(stream.rows_drawn == rows.size() and stream.finished_drawn == 1, "Initial render includes the entire chat")
+	stream.rows_drawn = 0
+	for i in 10:
+		stream.add_text("Post %d — steady.\n" % i)
+		stream.render_into(label, rows)
+		label.get_content_height()
+	var shown := label.get_parsed_text()
+	_check(stream.rows_drawn == 0 and stream.finished_drawn == 1 and shown.count("Walkway") == 200 and shown.count("Step 1") == 1 and shown.count("Post ") == 10, "Streaming adds all text without laying out finished rows again")
+	var answer := "Beginning → " + "walkway ".repeat(2000) + "end"
+	stream.add_text(answer)
+	rows.append({"role": "assistant", "text": answer})
+	stream.link_assistant_row(rows.size() - 1)
+	var uid := int(stream.active_step().uid)
+	stream.finish_step()
+	stream.render_into(label, rows)
+	stream.toggle_step(uid)
+	stream.render_into(label, rows)
+	_check(label.get_parsed_text().count(answer) == 1, "Expanding the step shows its entire saved reply once")
+	label.free()

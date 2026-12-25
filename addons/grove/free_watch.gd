@@ -116,12 +116,13 @@ static func _is_noise_file(rel: String) -> bool:
 # Skips symlinks, .godot/, .grove_logs/, .grove_ref/, __pycache__/, and nested
 # subfolders under hidden working dirs (e.g. .build/makehuman-master/) so scanning
 # stays under ~2 ms even when thousands of unpacked archive files sit in .build/.
-static func scan_workspace_mtimes(base_dir: String, upper_dir: String = "") -> Dictionary:
+static func scan_workspace_mtimes(base_dir: String, upper_dir: String = "", changes: Dictionary = {}) -> Dictionary:
 	var out := {}
 	if not base_dir.is_empty() and DirAccess.dir_exists_absolute(base_dir):
 		_walk_mtimes(base_dir.simplify_path(), "", base_dir.simplify_path(), out, 0)
 	if not upper_dir.is_empty() and DirAccess.dir_exists_absolute(upper_dir):
-		for rel in Sandbox.overlay_changes(base_dir, upper_dir).get("deleted", []):
+		var scan := Sandbox.overlay_changes(base_dir, upper_dir) if changes.is_empty() else changes
+		for rel in scan.get("deleted", []):
 			out.erase(rel)
 		_walk_mtimes(upper_dir.simplify_path(), "", upper_dir.simplify_path(), out, 0)
 	return out
@@ -927,7 +928,8 @@ func on_step(ev: Dictionary) -> void:
 	_overlay = ov
 	var dirs := FreeMake.layout(proj)
 	var upper := str(ov.get("upper", ""))
-	var after_mtimes := scan_workspace_mtimes(dirs.game, upper)
+	var changes: Dictionary = ev.get("changes", {})
+	var after_mtimes := scan_workspace_mtimes(dirs.game, upper, changes)
 	var diff := diff_mtimes(_baseline_mtimes, after_mtimes)
 	_baseline_mtimes = after_mtimes
 	if diff.values().any(func(rels): return not rels.is_empty()) or _ran_godot_import(ev.get("tool_calls", [])):
@@ -937,10 +939,10 @@ func on_step(ev: Dictionary) -> void:
 		stats.renders_skipped = int(stats.renders_skipped) + 1
 		return
 
-	var idx := Index.index_project(dirs.game, upper, _last_runtime_items)
+	var idx := Index.index_project(dirs.game, upper, _last_runtime_items, {}, changes)
 	var changed_items := []
 	if str(idx.main_scene).trim_prefix("res://") in diff.added + diff.modified:
-		var scene_index := Index.index_project(dirs.game, upper)
+		var scene_index := Index.index_project(dirs.game, upper, [], {}, changes)
 		changed_items = changed_main_items(_scene_index, scene_index)
 		_scene_index = scene_index
 	var has_good := not last_view_result.is_empty() or not last_good_view.is_empty()

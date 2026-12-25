@@ -329,8 +329,8 @@ static func load_chat_result(project_dir: String) -> Dictionary:
 		var file_len := f.get_length()
 		var rows := []
 		var bad_lines := 0
-		while not f.eof_reached():
-			var ln := f.get_line().strip_edges()
+		for line in f.get_as_text().split("\n", false):
+			var ln := line.strip_edges()
 			if ln.is_empty(): continue
 			var j := JSON.new()
 			if j.parse(ln) == OK and j.data is Dictionary:
@@ -1276,8 +1276,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		step_count += 1
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
-		if on_live.is_valid(): on_live.call({"kind": "step_start", "step": step_count, "native_tools": native_tools})
-		var wire_turns := _build_wire_turns(load_chat(project_dir), initial_extra_images)
+		var history := load_chat(project_dir)
+		if on_live.is_valid(): on_live.call({"kind": "step_start", "step": step_count, "native_tools": native_tools, "rows": history})
+		var wire_turns := _build_wire_turns(history, initial_extra_images)
 		var reply: Dictionary = await caller.call(sys_prompt, wire_turns, TOOLS)
 		if _is_cancelled(cancelled):
 			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
@@ -1349,7 +1350,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 						stop_display.call()
 						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 					if on_step.is_valid():
-						on_step.call({"step": step_count, "tool_calls": kept_calls, "results": exec_cut.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_cut.finished)})
+						await on_step.call({"step": step_count, "tool_calls": kept_calls, "results": exec_cut.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_cut.finished)})
 					if exec_cut.finished:
 						if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": true, "interrupted": false, "keep_assistant_row": not native_tools})
 						asked_user = bool(exec_cut.asked_user)
@@ -1414,7 +1415,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		if on_step.is_valid():
-			on_step.call({"step": step_count, "tool_calls": tool_calls, "results": exec_res.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_res.finished)})
+			await on_step.call({"step": step_count, "tool_calls": tool_calls, "results": exec_res.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_res.finished)})
 		if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": bool(exec_res.finished), "interrupted": false, "keep_assistant_row": bool(exec_res.finished) and not native_tools})
 		if not str(exec_res.message).is_empty():
 			last_message = str(exec_res.message)
@@ -1676,9 +1677,9 @@ static func _failed_imports(dirs: Dictionary, overlay: Dictionary) -> Array:
 # Split overlay changes into Selected item files vs Other changed files,
 # collapsing working folders (.tools/, .pylibs/, __pycache__/...) by folder so
 # helper scripts and caches are never listed one by one as game file changes.
-static func diff_overlay(project_dir: String, overlay: Dictionary, selected_item: String = "", idx_override: Dictionary = {}, selected_context: Dictionary = {}) -> Dictionary:
+static func diff_overlay(project_dir: String, overlay: Dictionary, selected_item: String = "", idx_override: Dictionary = {}, selected_context: Dictionary = {}, changes: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
-	var ov := Sandbox.overlay_changes(dirs.game, overlay.upper)
+	var ov := Sandbox.overlay_changes(dirs.game, overlay.upper) if changes.is_empty() else changes
 	if not ov.get("ok", false):
 		return {"ok": false, "error": ov.get("error", ""), "selected_changed": [], "other_changed": [], "working_summary": [], "deleted": [], "symlinks": [], "unsafe_names": [], "oversized": [], "total_bytes": 0, "total_human": "0 B"}
 	var idx := idx_override if not idx_override.is_empty() else Index.index_project(dirs.game, overlay.upper)

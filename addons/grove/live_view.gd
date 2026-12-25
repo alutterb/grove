@@ -601,10 +601,11 @@ func _cancel_selection() -> void:
 	selection_ready.emit("", [], _picking)
 
 # Tell the loaded world which nodes belong to which item, without reloading it.
-func set_pick_targets(targets: Array) -> bool:
+func set_pick_targets(targets: Array, bytes := PackedByteArray()) -> bool:
 	if not is_running() or _loading or targets == _current_spec.get("pick_targets", []): return false
 	var path := str(_proc.home_dir).path_join("pick_targets.json")
-	if not BoxIO.write_host_file_safe(path, JSON.stringify(targets).to_utf8_buffer()).ok or not _send_cmd({"op": "targets"}): return false
+	if bytes.is_empty(): bytes = JSON.stringify(targets).to_utf8_buffer()
+	if not BoxIO.write_host_file_safe(path, bytes).ok or not _send_cmd({"op": "targets"}): return false
 	_current_spec.pick_targets = targets.duplicate(true)
 	_last_good_spec.pick_targets = _current_spec.pick_targets
 	return true

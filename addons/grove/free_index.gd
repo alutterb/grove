@@ -197,14 +197,14 @@ static func scan_tscn_text(text: String, rel_path: String) -> Dictionary:
 # List all effective project files across base_dir + optional overlay upper_dir,
 # excluding .godot/, .grove_logs/, .grove_ref/, and hidden working folders
 # (.tools/, .pylibs/, __pycache__/...) and applying overlay whiteouts / opaque dirs.
-static func effective_files(base_dir: String, upper_dir: String = "") -> Array:
+static func effective_files(base_dir: String, upper_dir: String = "", changes: Dictionary = {}) -> Array:
 	var files := {} # rel -> {"root": String, "rel": String, "abs": String}
 	if not base_dir.is_empty() and DirAccess.dir_exists_absolute(base_dir):
 		var b_abs := base_dir.simplify_path()
 		_walk_files(b_abs, "", files, b_abs, true)
 	if not upper_dir.is_empty() and DirAccess.dir_exists_absolute(upper_dir):
 		var u_abs := upper_dir.simplify_path()
-		var ov := Sandbox.overlay_changes(base_dir, upper_dir)
+		var ov := Sandbox.overlay_changes(base_dir, upper_dir) if changes.is_empty() else changes
 		if ov.get("ok", false):
 			for rel in ov.get("deleted", []): files.erase(rel)
 			for rel in ov.get("added", []):
@@ -368,8 +368,8 @@ static func merge_runtime_snapshots(boot_items: Array, extra_items: Array) -> Ar
 # grove.relations.json + runtime-spawned items reported by the sandbox probe.
 # sandbox_scenes (from index_scenes.gd inside bwrap) covers binary .scn scenes
 # as well as .tscn scenes without ever calling ResourceLoader.load on the host.
-static func index_project(base_dir: String, upper_dir: String = "", runtime_items: Array = [], sandbox_scenes: Dictionary = {}) -> Dictionary:
-	var entries := effective_files(base_dir, upper_dir)
+static func index_project(base_dir: String, upper_dir: String = "", runtime_items: Array = [], sandbox_scenes: Dictionary = {}, changes: Dictionary = {}) -> Dictionary:
+	var entries := effective_files(base_dir, upper_dir, changes)
 	var file_map := {}
 	for e in entries: file_map[e.rel] = e
 	var proj := _parse_project_godot(read_effective_text(file_map, "project.godot"))
