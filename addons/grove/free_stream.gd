@@ -770,18 +770,20 @@ var _rows: Array = []
 var _next_row := 0
 var _next_step := 0
 var _live_lines := []
-var _font: Font
+var _font: FontVariation
 var _checked := {}
 var _fonts := {}
 var _non_ascii := RegEx.create_from_string("[^\\x00-\\x7f]")
 
 # Ask the OS once for a missing character. Keep the editor's font untouched
-# and never change a font already used to shape earlier paragraphs.
+# and never change a font already used to shape earlier paragraphs. A variation
+# shares the editor font's glyphs. Duplicating the font file itself makes both
+# copies draw new letters over the same glyph picture.
 func _font_for(label: RichTextLabel, text: String) -> Font:
 	if _font == null:
-		_font = label.get_theme_font("normal_font").duplicate()
-		if _font is FontFile:
-			_font.allow_system_fallback = false
+		_font = FontVariation.new()
+		_font.base_font = label.get_theme_font("normal_font")
+		_font.fallbacks = _font.base_font.fallbacks
 	for match_ in _non_ascii.search_all(text):
 		var ch: String = match_.get_string()
 		if _checked.has(ch):

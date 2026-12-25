@@ -66,6 +66,7 @@ func _run() -> void:
 	test_chatgpt_large_file_line_count()
 	test_large_output_and_literal_bbcode()
 	test_streaming_work()
+	test_chat_font_keeps_letters_intact()
 
 	studio.free()
 	Sandbox.remove_tree(tmp)
@@ -845,4 +846,40 @@ func test_streaming_work() -> void:
 	stream.toggle_step(uid)
 	stream.render_into(label, rows)
 	_check(label.get_parsed_text().count(answer) == 1, "Expanding the step shows its entire saved reply once")
+	label.free()
+
+# The picture of one letter, as the text server will draw it.
+func _letter(font: FontFile, ch: String) -> PackedByteArray:
+	var size := Vector2i(16, 0)
+	var glyph := font.get_glyph_index(size.x, ch.unicode_at(0), 0)
+	font.render_glyph(0, size, glyph)
+	var image := font.get_texture_image(0, size, font.get_glyph_texture_idx(0, size, glyph))
+	return image.get_region(Rect2i(font.get_glyph_uv_rect(0, size, glyph))).get_data()
+
+func test_chat_font_keeps_letters_intact() -> void:
+	var editor_font := FontFile.new()
+	editor_font.data = ThemeDB.fallback_font.data
+	var clean := FontFile.new()
+	clean.data = editor_font.data
+	for ch in "abcdef":
+		_letter(editor_font, ch) # The editor has already drawn some text.
+	var label := RichTextLabel.new()
+	label.add_theme_font_override("normal_font", editor_font)
+	root.add_child(label)
+	var stream := FreeStream.new()
+	stream.render_into(label, [{"role": "user", "text": "Tower → 漢 😀"}])
+	# The chat and the rest of the editor now draw new letters in turn.
+	var chat_font: Font = stream._font
+	while chat_font is FontVariation:
+		chat_font = chat_font.base_font
+	var chat_letters := "wTpm0123456789"
+	var editor_letters := "XYZKLMNOPQRSUV"
+	for i in chat_letters.length():
+		_letter(editor_font, editor_letters[i])
+		_letter(chat_font, chat_letters[i])
+	var garbled := ""
+	for ch in chat_letters + editor_letters:
+		if _letter(editor_font, ch) != _letter(clean, ch) or _letter(chat_font, ch) != _letter(clean, ch):
+			garbled += ch
+	_check(garbled.is_empty(), "Chat and editor letters are drawn without overlap (garbled: %s)" % garbled)
 	label.free()
