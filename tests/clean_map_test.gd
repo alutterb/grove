@@ -749,6 +749,27 @@ func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
 	})
 	_check(str(renamed.map.items.ferryboat.name) == "Night Ferry" and str(CleanMap.load_map(proj).map.items.ferryboat.name) == "Night Ferry", "A rename made during a refresh is kept")
 
+	# One rename lands before the reply, one while the reply is being merged.
+	var naming := CleanMap.new(); var naming_board := Node.new(); root.add_child(naming_board)
+	naming.attach(naming_board, proj)
+	naming.request_refresh(true)
+	while naming._pump_queued or naming.is_busy(): await process_frame
+	var unclear: Array = naming.current_map.items.keys().filter(func(id): return bool(naming.current_map.items[id].get("unclear", false)))
+	_check(unclear.size() >= 2, "The harbor has two unclear items to name (got %s)" % str(unclear))
+	var asked := {"n": 0}
+	naming.request_names(func(_s, _p, _i):
+		asked.n += 1
+		await process_frame
+		naming.rename_item("harbormaster", "Captain Reed")
+		naming.rename_item.call_deferred(unclear[0], "My Crate")
+		return {"raw": JSON.stringify({"names": {unclear[0]: {"name": "Model Crate"}, unclear[1]: {"name": "Mooring Post"}}})}
+	, func(): return true, true)
+	while naming._pump_queued or naming.is_busy(): await process_frame
+	for map in [naming.current_map, CleanMap.load_map(proj).map]:
+		var names := ["harbormaster", unclear[0], unclear[1]].map(func(id): return str(map.items[id].name))
+		_check(asked.n == 1 and names == ["Captain Reed", "My Crate", "Mooring Post"], "Renames during naming win and the model's other names land (asked %d, got %s)" % [asked.n, str(names)])
+	naming.dispose(); naming_board.free()
+
 	# Switching projects mid-refresh never shows or saves the old project's map.
 	var other := tmp.path_join("race_other")
 	_build_scooter_game(other)

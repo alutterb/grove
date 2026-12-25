@@ -19,6 +19,19 @@ const DEFAULT_MAX_JSON_BYTES := 16 * 1024 * 1024  # 16 MiB
 const MAX_IMAGE_DIM := 4096
 const MAX_IMAGE_PIXELS := 16777216 # 4096 x 4096 (max 64 MiB RGBA uncompressed)
 
+# Only run work on detached data here. Scene access, cancellation and
+# publishing the new item list stay on the main thread.
+static func in_background(host: Node, work: Callable) -> Variant:
+	if not is_instance_valid(host) or not host.is_inside_tree():
+		return work.call()
+	var thread := Thread.new()
+	if thread.start(work) != OK:
+		return work.call()
+	var tree := host.get_tree()
+	while thread.is_alive():
+		await tree.process_frame
+	return thread.wait_to_finish()
+
 static func is_safe_name_segment(seg: String) -> bool:
 	if seg.is_empty() or seg == "." or seg == ".." or "/" in seg or "\\" in seg:
 		return false

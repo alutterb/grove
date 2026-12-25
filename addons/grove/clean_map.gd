@@ -41,13 +41,13 @@ var stats := {"runs": 0, "skipped": 0, "coalesced": 0, "last_ms": 0, "last_probe
 var _host: Node
 var _project_dir := ""
 var _overlay := {}
-var _baseline_mtimes := {}
 var _work_root := ""
 var _snap_slot := 0
 var _running := false
 var _pending := false
 var _pending_force := false
 var _generation := 0
+var _renames := 0
 var _names_ask: Callable
 var _names_allowed: Callable
 var _pump_queued := false
@@ -70,16 +70,18 @@ static func load_map(project_dir: String) -> Dictionary:
 	return {"ok": true, "map": d}
 
 static func save_map(project_dir: String, data: Dictionary, previous: Dictionary = {}) -> Dictionary:
+	return _save_bytes(project_dir, (JSON.stringify(data) + "\n").to_utf8_buffer(), not previous.is_empty())
+
+static func _save_bytes(project_dir: String, bytes: PackedByteArray, had_previous: bool) -> Dictionary:
 	var p := map_path(project_dir); var dirs := FreeMake.layout(project_dir)
 	var g := str(dirs.game).simplify_path(); var o := str(dirs.overlays).simplify_path()
 	if p == g or p.begins_with(g + "/") or p == o or p.begins_with(o + "/"):
 		return {"ok": false, "error": "Refused writing clean_map.json inside game/ or overlays/."}
-	var bytes := (JSON.stringify(data) + "\n").to_utf8_buffer()
 	if bytes.size() > MAX_MAP_BYTES:
 		return {"ok": false, "error": "The item list exceeds the 256 MiB limit."}
 	var notice := ""
 	# Reuse the list just read for reconciliation. A rename may be saving independently.
-	if previous.is_empty() and FileAccess.file_exists(p) and not load_map(project_dir).ok:
+	if not had_previous and FileAccess.file_exists(p) and not load_map(project_dir).ok:
 		var backup := p + ".old"
 		if BoxIO.is_symlink(p) or BoxIO.is_symlink(p.get_base_dir()) or BoxIO.is_symlink(backup) or FileAccess.file_exists(backup) or DirAccess.rename_absolute(p, backup) != OK:
 			return {"ok": false, "error": "Could not read or back up clean_map.json. The saved list was left untouched."}
@@ -321,7 +323,7 @@ static func probe_levels_sandboxed(host: Node, snap_dir: String, levels: Array, 
 	var probe_run := base_run.duplicate(); probe_run.argv = argv
 	var res := await Sandbox.run_command(host, probe_run); var level_snaps := {}
 	if not res.get("cancelled", false):
-		var pr := BoxIO.read_plain_json(out_dir, "clean_probe.json", MAX_MAP_BYTES)
+		var pr: Dictionary = await BoxIO.in_background(host, BoxIO.read_plain_json.bind(out_dir, "clean_probe.json", MAX_MAP_BYTES))
 		if pr.ok and pr.data is Dictionary and pr.data.get("levels") is Array:
 			for snap in pr.data.levels:
 				if snap is Dictionary and snap.has("id"): level_snaps[str(snap.id)] = snap
@@ -1511,7 +1513,8 @@ static func build_clean_map(host: Node, project_dir: String, upper_dir: String =
 	var dirs := FreeMake.layout(project_dir); var snap_dir := str(opts.get("snap_dir", ""))
 	var play_out: Dictionary = opts.get("play_outputs", {}) if opts.get("play_outputs") is Dictionary else {}
 	if play_out.is_empty(): play_out = FreeMake.inspect_play_outputs(project_dir)
-	var mtimes := FreeWatch.scan_workspace_mtimes(dirs.game, upper_dir); var visits: Array = play_out.get("visited_levels", [])
+	var mtimes: Dictionary = await BoxIO.in_background(host, FreeWatch.scan_workspace_mtimes.bind(dirs.game, upper_dir))
+	var visits: Array = play_out.get("visited_levels", [])
 	var fp := _compute_fingerprint(mtimes, visits); var has_scn := mtimes.keys().any(func(k): return str(k).ends_with(".scn"))
 	if not snap_dir.is_empty():
 		if not DirAccess.dir_exists_absolute(snap_dir): return {"ok": false, "error": "Snapshot directory missing.", "map": _saved_map(project_dir)}
@@ -1523,18 +1526,23 @@ static func build_clean_map(host: Node, project_dir: String, upper_dir: String =
 	Sandbox.remove_tree(snap_dir)
 	return res
 
-static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp: String, has_scn: bool, visits: Array, opts: Dictionary) -> Dictionary:
-	var t0 := Time.get_ticks_msec(); var prev_map := _saved_map(project_dir); var cancelled: Callable = opts.get("cancelled", Callable())
+static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp: String, has_scn: bool, visits: Array, opts: Dictionary, prev_map: Dictionary = {}) -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	if prev_map.is_empty():
+		prev_map = await BoxIO.in_background(host, _saved_map.bind(project_dir))
+	var cancelled: Callable = opts.get("cancelled", Callable())
 	var stopped := func() -> bool: return cancelled.is_valid() and bool(cancelled.call())
 	var stop_res := {"ok": false, "cancelled": true, "error": "Stopped.", "map": prev_map}
-	var known := []; var play := {"visited_levels": visits.duplicate()}
+	if stopped.call(): return stop_res
+	var known := []; var play := {"visited_levels": visits.duplicate(true)}
 	for plv in prev_map.get("levels", []):
-		if str(plv.get("source", "")) == "method": known.append(plv)
+		if str(plv.get("source", "")) == "method": known.append(plv.duplicate(true))
 		if bool(plv.get("play_only", false)): play.visited_levels.append(plv)
 	var can_probe := host != null and not bool(opts.get("skip_sandbox_probe", false))
 	var truth := _collect_snapshot_truth(snap_dir); var cfp := _compute_content_fingerprint(snap_dir, visits); var static_groups := []
 	if known.is_empty() and can_probe:
-		var boot_p1 := build_pass1(snap_dir, "", {}, play, [])
+		var boot_p1: Dictionary = await BoxIO.in_background(host, build_pass1.bind(snap_dir, "", {}, play, []))
+		if stopped.call(): return stop_res
 		var mrel := str(boot_p1.main_scene).trim_prefix("res://")
 		if not mrel.is_empty():
 			var m_scenes := {mrel: Index.scan_tscn_text(BoxIO.read_regular_text(snap_dir, mrel).get("text", ""), mrel)}; var m_scripts := {}
@@ -1544,7 +1552,9 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	if can_probe:
 		var popts := opts.duplicate(); popts.has_binary_scn = has_scn
 		if not static_groups.is_empty(): popts.skip_renderer_fallback = true
-		probe = await probe_levels_sandboxed(host, snap_dir, build_pass1(snap_dir, "", {}, play, known).levels, popts)
+		var unprobed: Dictionary = await BoxIO.in_background(host, build_pass1.bind(snap_dir, "", {}, play, known))
+		if stopped.call(): return stop_res
+		probe = await probe_levels_sandboxed(host, snap_dir, unprobed.levels, popts)
 		if stopped.call(): return stop_res
 	var loads := func(res: Dictionary, lv: Dictionary) -> bool:
 		var sn: Dictionary = res.levels.get(str(lv.id), {})
@@ -1552,7 +1562,8 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	known = known.filter(func(lv):
 		var def := RegEx.create_from_string("^func\\s+%s\\s*\\(" % str(lv.loader.method))
 		return loads.call(probe, lv) or (not probe.ok and truth.text.values().any(func(lns): return Array(lns).any(func(ln): return def.search(ln) != null))))
-	var raw := build_pass1(snap_dir, "", probe, play, known)
+	var raw: Dictionary = await BoxIO.in_background(host, build_pass1.bind(snap_dir, "", probe, play, known))
+	if stopped.call(): return stop_res
 	if known.is_empty() and can_probe and probe.ok and not static_groups.is_empty():
 		var boot_names := {}
 		for sn in probe.levels.values():
@@ -1565,12 +1576,17 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 			if stopped.call(): return stop_res
 			var ok_grp: Array = grp.filter(func(clv): return loads.call(lp_s, clv) and lp_s.levels[str(clv.id)].get("nodes", []).any(func(nd): return nd is Dictionary and bool(nd.get("level_node", false))))
 			if ok_grp.size() >= 2:
-				known = ok_grp; probe.levels.merge(lp_s.levels, true); raw = build_pass1(snap_dir, "", probe, play, known); break
+				known = ok_grp; probe.levels.merge(lp_s.levels, true)
+				raw = await BoxIO.in_background(host, build_pass1.bind(snap_dir, "", probe, play, known))
+				if stopped.call(): return stop_res
+				break
 		if known.is_empty() and probe.levels.values().any(func(sn): return bool(sn.get("needs_renderer_mm", false))):
 			var popts_r := opts.duplicate(); popts_r.has_binary_scn = false
 			var pr_r := await probe_levels_sandboxed(host, snap_dir, raw.levels, popts_r); probe.ms = int(probe.get("ms", 0)) + int(pr_r.get("ms", 0))
 			if stopped.call(): return stop_res
-			probe.levels.merge(pr_r.levels, true); raw = build_pass1(snap_dir, "", probe, play, known)
+			probe.levels.merge(pr_r.levels, true)
+			raw = await BoxIO.in_background(host, build_pass1.bind(snap_dir, "", probe, play, known))
+			if stopped.call(): return stop_res
 	truth.valid_nodes = _valid_nodes(raw, probe.levels)
 
 	var probe_ms := int(probe.get("ms", 0)); var pass2_ms := 0; var doc := {}; var answered := false; var rej_lvs := []; var moved := {}
@@ -1604,22 +1620,43 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 					else: rej_lvs.append({"name": str(clv.name), "reason": str(lp.levels.get(str(clv.id), {}).get("error", "loader_failed_in_sandbox"))})
 				if not fresh_lvs.is_empty():
 					var all_probes := probe.duplicate(true); all_probes.levels.merge(lp.levels, true)
-					var rebuilt := build_pass1(snap_dir, "", all_probes, play, known + fresh_lvs)
+					var rebuilt: Dictionary = await BoxIO.in_background(host, build_pass1.bind(snap_dir, "", all_probes, play, known + fresh_lvs))
+					if stopped.call(): return stop_res
 					moved = _id_translation(raw, rebuilt); doc = _translate_doc(doc, moved)
 					raw = rebuilt; truth.valid_nodes = _valid_nodes(raw, all_probes.levels)
 
-	prev_map = _saved_map(project_dir)
-	if not moved.is_empty(): _retarget_levels(prev_map, moved.levels)
-	_carry_model_facts(prev_map, raw, truth, probe.ok)
-	raw.model_used = str(prev_map.get("model_used", ""))
-	if answered:
-		var applied := apply_model_answer(raw, doc, truth); raw.model_used = str(opts.get("model_label", "stand-in"))
-		pass2_res = {"ok": true, "called": true, "model": raw.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
-	raw.probe_ms = probe_ms; raw.pass2_ms = pass2_ms; raw.source_fingerprint = fp; raw.content_fingerprint = cfp; raw.model_status = status
-	var reconciled := reconcile(prev_map, raw, probe.ok); reconciled.build_ms = Time.get_ticks_msec() - t0
-	var result := {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2_res}
-	if not bool(opts.get("no_save", false)):
-		var saved := save_map(project_dir, reconciled, prev_map)
+	var model_label := str(opts.get("model_label", "stand-in"))
+	var save := not bool(opts.get("no_save", false))
+	var merge := func() -> Dictionary:
+		var merged := raw.duplicate(true)
+		# A rename may have landed while the game or the naming model ran.
+		var previous := _saved_map(project_dir)
+		if not moved.is_empty(): _retarget_levels(previous, moved.levels)
+		_carry_model_facts(previous, merged, truth, probe.ok)
+		merged.model_used = str(previous.get("model_used", ""))
+		var pass2 := pass2_res
+		if answered:
+			var applied := apply_model_answer(merged, doc, truth); merged.model_used = model_label
+			pass2 = {"ok": true, "called": true, "model": merged.model_used, "accepted": applied.accepted, "rejected": applied.rejected + rej_lvs, "merged": applied.merged}
+		merged.probe_ms = probe_ms; merged.pass2_ms = pass2_ms; merged.source_fingerprint = fp; merged.content_fingerprint = cfp; merged.model_status = status
+		var reconciled := reconcile(previous, merged, probe.ok)
+		reconciled.build_ms = Time.get_ticks_msec() - t0
+		var out := {"ok": true, "map": reconciled, "probe": probe, "pass2": pass2}
+		if save:
+			out.bytes = (JSON.stringify(reconciled) + "\n").to_utf8_buffer()
+			out.had_previous = not previous.is_empty()
+		return out
+	var renames: Callable = opts.get("renames", func() -> int: return 0)
+	var merged_at := -1
+	var result := {}
+	while merged_at != int(renames.call()):
+		merged_at = int(renames.call())
+		result = await BoxIO.in_background(host, merge)
+		if stopped.call(): return stop_res
+	if result.has("bytes"):
+		var saved := _save_bytes(project_dir, result.bytes, result.had_previous)
+		result.erase("bytes")
+		result.erase("had_previous")
 		result.notice = saved.get("notice", saved.get("error", ""))
 	return result
 
@@ -1633,9 +1670,9 @@ func attach(host_node: Node, project_dir: String, overlay: Dictionary = {}, play
 	if not same_proj: cancel()
 	_host = host_node; _project_dir = project_dir; _overlay = overlay; _play_outputs = play_outputs
 	var dirs := FreeMake.layout(project_dir); var upper := str(overlay.get("upper", ""))
-	_baseline_mtimes = FreeWatch.scan_workspace_mtimes(dirs.game, upper)
+	var mtimes := FreeWatch.scan_workspace_mtimes(dirs.game, upper)
 	if not (same_proj and _running): current_map = _saved_map(project_dir)
-	var fp := _compute_fingerprint(_baseline_mtimes, _play_outputs.get("visited_levels", []))
+	var fp := _compute_fingerprint(mtimes, _play_outputs.get("visited_levels", []))
 	if not FreeWatch.has_project_main_scene(dirs.game, upper).is_empty() and (current_map.is_empty() or str(current_map.get("source_fingerprint", "")) != fp):
 		request_refresh(false)
 	return current_map
@@ -1645,11 +1682,8 @@ func on_step(ev: Dictionary) -> void:
 	var ov: Dictionary = ev.get("overlay", _overlay) if ev.get("overlay") is Dictionary else _overlay
 	if proj.is_empty(): return
 	_project_dir = proj; _overlay = ov
-	var dirs := FreeMake.layout(proj); var upper := str(ov.get("upper", ""))
-	var after := FreeWatch.scan_workspace_mtimes(dirs.game, upper)
-	var diff := FreeWatch.diff_mtimes(_baseline_mtimes, after); _baseline_mtimes = after
-	if (diff.added.is_empty() and diff.modified.is_empty() and diff.deleted.is_empty()) or FreeWatch.has_project_main_scene(dirs.game, upper).is_empty():
-		stats.skipped = int(stats.skipped) + 1; return
+	# The refresh already compares the workspace fingerprint and coalesces
+	# pending requests. Do not scan the overlay a second time on each step.
 	request_refresh(false)
 
 func request_refresh(force: bool = false, play_outputs: Dictionary = {}) -> void:
@@ -1666,11 +1700,15 @@ func is_busy() -> bool: return _running or _pending
 func cancel() -> void: _generation += 1; _pending = false; _pending_force = false; _names_ask = Callable(); _names_allowed = Callable()
 func dispose() -> void:
 	cancel()
-	if not _work_root.is_empty(): Sandbox.remove_tree(_work_root); _work_root = ""
+	_host = null
+	if not _running and not _work_root.is_empty():
+		Sandbox.remove_tree(_work_root)
+		_work_root = ""
 
 func rename_item(item_id: String, new_name: String) -> Dictionary:
 	var r := apply_user_rename(current_map, item_id, new_name)
 	if r.ok and not _project_dir.is_empty():
+		_renames += 1
 		var saved := save_map(_project_dir, current_map)
 		map_updated.emit(current_map)
 		if not saved.ok: return saved
@@ -1689,6 +1727,9 @@ func _pump() -> void:
 		var force := _pending_force; _pending_force = false
 		await _run_one_refresh(force)
 	_running = false
+	if _host == null and not _work_root.is_empty():
+		Sandbox.remove_tree(_work_root)
+		_work_root = ""
 
 func _run_one_refresh(force: bool) -> void:
 	if _project_dir.is_empty(): return
@@ -1698,28 +1739,31 @@ func _run_one_refresh(force: bool) -> void:
 	var stale := func() -> bool: return generation != _generation
 	var dirs := FreeMake.layout(project_dir); var upper := str(_overlay.get("upper", ""))
 	if FreeWatch.has_project_main_scene(dirs.game, upper).is_empty(): return
-	var fp := _compute_fingerprint(FreeWatch.scan_workspace_mtimes(dirs.game, upper), _play_outputs.get("visited_levels", []))
+	var mtimes: Dictionary = await BoxIO.in_background(_host, FreeWatch.scan_workspace_mtimes.bind(dirs.game, upper))
+	if stale.call(): return
+	var fp := _compute_fingerprint(mtimes, _play_outputs.get("visited_levels", []))
 	var up_to_date := not current_map.is_empty() and str(current_map.get("source_fingerprint", "")) == fp and (not ask_fn.is_valid() or str(current_map.get("model_status", "")) == "refined")
 	if up_to_date and not force: stats.skipped = int(stats.skipped) + 1; return
 	if _work_root.is_empty():
 		_work_root = OS.get_temp_dir().path_join("grove-cmap-bg-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
 		DirAccess.make_dir_recursive_absolute(_work_root)
 	_snap_slot = (_snap_slot + 1) % 2; var snap_dir := _work_root.path_join("snap_%d" % _snap_slot)
-	var snap_state := {"done": false, "res": {}}; var th := Thread.new()
-	th.start(func(): snap_state.res = FreeWatch.make_readonly_snapshot(dirs.game, upper, dirs.godot_cache, snap_dir); snap_state.done = true)
-	while not bool(snap_state.done):
-		if _host == null or not is_instance_valid(_host) or not _host.is_inside_tree(): break
-		await _host.get_tree().process_frame
-	th.wait_to_finish()
+	var snapshot: Dictionary = await BoxIO.in_background(_host, FreeWatch.make_readonly_snapshot.bind(dirs.game, upper, dirs.godot_cache, snap_dir))
 	if stale.call(): Sandbox.remove_tree(snap_dir); return
-	if not bool(snap_state.res.get("ok", false)): return
-	var opts := {"snap_dir": snap_dir, "play_outputs": _play_outputs, "nice_level": MAP_NICE, "cancelled": stale, "ask_fn": ask_fn, "may_ask": may_ask}
+	if not bool(snapshot.get("ok", false)): return
+	var opts := {"nice_level": MAP_NICE, "cancelled": stale, "renames": func() -> int: return _renames, "ask_fn": ask_fn, "may_ask": may_ask}
 	if _host.get("host") != null and _host.host.has_method("_configured_provider"): opts.model_label = "%s:%s" % [str(_host.host._configured_provider()), str(_host.host.get("ai_model"))]
 	if _host.get("last_view") is Dictionary and _host.last_view.get("png_bytes") is PackedByteArray: opts.level_png_bytes = _host.last_view.png_bytes
-	var res := await build_clean_map(_host, project_dir, upper, opts)
+	var has_scn := mtimes.keys().any(func(k): return str(k).ends_with(".scn"))
+	var res := await _map_snapshot(_host, project_dir, snap_dir, fp, has_scn, _play_outputs.get("visited_levels", []), opts, current_map)
 	if stale.call() or not bool(res.get("ok", false)): return
+	# Releasing thousands of nested arrays can cost more than drawing
+	# the new list. Drop our references away from the UI thread.
+	var retired := [current_map, res.probe]
+	res.erase("probe")
 	current_map = res.map
 	stats.runs = int(stats.runs) + 1; stats.last_ms = int(current_map.get("build_ms", 0))
 	stats.last_probe_ms = int(current_map.get("probe_ms", 0)); stats.last_pass1_ms = int(current_map.get("pass1_ms", 0)); stats.last_pass2_ms = int(current_map.get("pass2_ms", 0))
 	map_updated.emit(current_map)
 	if not str(res.get("notice", "")).is_empty(): save_notice.emit(res.notice)
+	await BoxIO.in_background(_host, func(): retired.clear())

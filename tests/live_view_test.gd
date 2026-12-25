@@ -524,6 +524,16 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 	await _wait_until(fb, func(): return fb.last_view.get("ok", false) and not fb._view_busy)
 	_check(fb.last_view.get("ok", false) and fb._live_view.is_running(), "Showing the board redoes the interrupted load")
 
+	# Hidden in the frame between a finished turn and its load.
+	var loads := int(fb._live_view.stats.loads)
+	fb._refresh_view(false)
+	fb.hide()
+	await _wait_until(fb, func(): return not fb._view_busy, 3000)
+	var loaded_hidden: bool = fb._view_busy or fb._live_view.is_running() or int(fb._live_view.stats.loads) != loads
+	fb.show()
+	await _wait_until(fb, func(): return int(fb._live_view.stats.loads) > loads and not fb._view_busy)
+	_check(not loaded_hidden and int(fb._live_view.stats.loads) == loads + 1 and fb._live_view.is_running() and not fb._live_view.is_loading(), "A board hidden just before a load starts it only when shown")
+
 	# A Watch step interrupted by hiding ends too, and is redone when shown.
 	fb._watch.begin_build(fb, proj, {})
 	fb._watch._scene_index = {}

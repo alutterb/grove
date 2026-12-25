@@ -61,9 +61,12 @@ func _run() -> void:
 	await test_all_five_provider_streams(studio, tmp)
 	await test_folding_scroll_lock_quiet_wait_and_usability(studio, tmp)
 	await test_compaction_keeps_steps_in_order(studio, tmp)
+	await test_finished_turn_keeps_step_anchors(studio, tmp)
 	await test_local_tools_listed_once(studio, tmp)
 	test_chatgpt_large_file_line_count()
 	test_large_output_and_literal_bbcode()
+	test_streaming_work()
+	test_chat_font_keeps_letters_intact()
 
 	studio.free()
 	Sandbox.remove_tree(tmp)
@@ -672,6 +675,39 @@ func test_compaction_keeps_steps_in_order(studio: Control, tmp: String) -> void:
 	while studio.free_board != null:
 		await process_frame
 
+func test_finished_turn_keeps_step_anchors(studio: Control, tmp: String) -> void:
+	if Needs.skip("free_live_stream_test finished turn check"):
+		return
+	var proj := tmp.path_join("anchors_proj")
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	var state := {"n": 0}
+	fb.ask_tools_override = func(_sys: String, _turns: Array, _tools: Array) -> Dictionary:
+		state.n += 1
+		var id := "call_%d" % state.n
+		var reply := {"provider": "openai", "raw_items": [], "messages": ["Reply %d" % state.n], "usage": {"input_tokens": 50, "output_tokens": 25}}
+		if state.n % 2:
+			reply.tool_calls = [{"id": id, "name": "write_file", "arguments": {"path": "notes.txt", "content": "Plan %d" % state.n}}]
+		else:
+			reply.tool_calls = [{"id": id, "name": "finish", "arguments": {"summary": "Summary %d" % state.n, "_skip_verify": true}}]
+		return reply
+	for turn in [1, 2]:
+		fb._prompt_edit.text = "Prompt %d" % turn
+		await fb._on_send()
+		fb._flush_chat_render()
+		_check(state.n == turn * 2 and fb._chat_rows == FreeMake.load_chat(proj), "Turn %d leaves the chat equal to the saved conversation" % turn)
+		var anchors := []
+		for step in fb._stream.steps:
+			anchors.append([fb._chat_rows[step.after_row].role, fb._chat_rows[step.assistant_row].get("text", "") if step.assistant_row >= 0 else ""])
+		var expected := []
+		for i in turn:
+			expected.append_array([["user", "Reply %d" % (i * 2 + 1)], ["tool_results", "Reply %d" % (i * 2 + 2)]])
+		_check(anchors == expected, "Steps stay beside their own replies after turn %d (got: %s)" % [turn, str(anchors)])
+	fb.close_board()
+	while studio.free_board != null:
+		await process_frame
+
 func test_local_tools_listed_once(studio: Control, tmp: String) -> void:
 	var proj := tmp.path_join("local_tools_proj")
 	studio._free_make(proj)
@@ -764,3 +800,86 @@ func test_large_output_and_literal_bbcode() -> void:
 	st2.render_into(lbl, [], 2000)
 	_check("ACCESS_TOKEN = $Token [url=http://evil]click[/url]" in lbl.get_parsed_text(), "Model text and BBCode tags render literally")
 	lbl.free()
+
+class CountingStream extends FreeStream:
+	var rows_drawn := 0
+	var finished_drawn := 0
+
+	func _render_step(lines: Array, step: Dictionary, now_ms: int) -> void:
+		if step.done:
+			finished_drawn += 1
+		super._render_step(lines, step, now_ms)
+
+	func _render_chat_row(lines: Array, row: Dictionary) -> void:
+		rows_drawn += 1
+		super._render_chat_row(lines, row)
+
+func test_streaming_work() -> void:
+	var stream := CountingStream.new()
+	var label := RichTextLabel.new()
+	label.scroll_following = true
+	label.size = Vector2(540, 240)
+	root.add_child(label)
+	var rows := []
+	for i in 200:
+		rows.append({"role": "user", "text": "Walkway %d → height ≈ 4 m" % i})
+	stream.begin_step(1, "Model", true, rows.size() - 1)
+	stream.finish_step()
+	stream.begin_step(2, "Model", true, rows.size() - 1)
+	stream.render_into(label, rows)
+	label.get_content_height()
+	_check(stream.rows_drawn == rows.size() and stream.finished_drawn == 1, "Initial render includes the entire chat")
+	stream.rows_drawn = 0
+	for i in 10:
+		stream.add_text("Post %d — steady.\n" % i)
+		stream.render_into(label, rows)
+		label.get_content_height()
+	var shown := label.get_parsed_text()
+	_check(stream.rows_drawn == 0 and stream.finished_drawn == 1 and shown.count("Walkway") == 200 and shown.count("Step 1") == 1 and shown.count("Post ") == 10, "Streaming adds all text without laying out finished rows again")
+	var answer := "Beginning → " + "walkway ".repeat(2000) + "end"
+	stream.add_text(answer)
+	rows.append({"role": "assistant", "text": answer})
+	stream.link_assistant_row(rows.size() - 1)
+	var uid := int(stream.active_step().uid)
+	stream.finish_step()
+	stream.render_into(label, rows)
+	stream.toggle_step(uid)
+	stream.render_into(label, rows)
+	_check(label.get_parsed_text().count(answer) == 1, "Expanding the step shows its entire saved reply once")
+	label.free()
+
+# The picture of one letter, as the text server will draw it.
+func _letter(font: FontFile, ch: String) -> PackedByteArray:
+	var size := Vector2i(16, 0)
+	var glyph := font.get_glyph_index(size.x, ch.unicode_at(0), 0)
+	font.render_glyph(0, size, glyph)
+	var image := font.get_texture_image(0, size, font.get_glyph_texture_idx(0, size, glyph))
+	return image.get_region(Rect2i(font.get_glyph_uv_rect(0, size, glyph))).get_data()
+
+func test_chat_font_keeps_letters_intact() -> void:
+	var editor_font := FontFile.new()
+	editor_font.data = ThemeDB.fallback_font.data
+	var clean := FontFile.new()
+	clean.data = editor_font.data
+	for ch in "abcdef":
+		_letter(editor_font, ch) # The editor has already drawn some text.
+	var label := RichTextLabel.new()
+	label.add_theme_font_override("normal_font", editor_font)
+	root.add_child(label)
+	var stream := FreeStream.new()
+	stream.render_into(label, [{"role": "user", "text": "Tower → 漢 😀"}])
+	# The chat and the rest of the editor now draw new letters in turn.
+	var chat_font: Font = stream._font
+	while chat_font is FontVariation:
+		chat_font = chat_font.base_font
+	var chat_letters := "wTpm0123456789"
+	var editor_letters := "XYZKLMNOPQRSUV"
+	for i in chat_letters.length():
+		_letter(editor_font, editor_letters[i])
+		_letter(chat_font, chat_letters[i])
+	var garbled := ""
+	for ch in chat_letters + editor_letters:
+		if _letter(editor_font, ch) != _letter(clean, ch) or _letter(chat_font, ch) != _letter(clean, ch):
+			garbled += ch
+	_check(garbled.is_empty(), "Chat and editor letters are drawn without overlap (garbled: %s)" % garbled)
+	label.free()

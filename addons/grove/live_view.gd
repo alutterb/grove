@@ -231,7 +231,8 @@ func _build_launch_uargs(spec: Dictionary, home_dir: String) -> PackedStringArra
 		for call in spec.get("screen_calls", []):
 			uargs.append_array(["--screen-call", str(call)])
 	if spec.get("pick_targets") is Array and not spec.pick_targets.is_empty():
-		var wr := BoxIO.write_host_file_safe(home_dir.path_join("pick_targets.json"), JSON.stringify(spec.pick_targets).to_utf8_buffer())
+		var bytes: PackedByteArray = spec.pick_bytes if spec.has("pick_bytes") else JSON.stringify(spec.pick_targets).to_utf8_buffer()
+		var wr := BoxIO.write_host_file_safe(home_dir.path_join("pick_targets.json"), bytes)
 		if wr.ok:
 			uargs.append_array(["--pick-targets", "/home/sandbox/pick_targets.json"])
 	if not str(spec.get("model_file", "")).is_empty():
@@ -299,22 +300,10 @@ func load_scene(spec: Dictionary) -> int:
 	var overlay_upper := str(spec.get("overlay_upper", ""))
 	if not overlay_upper.is_empty():
 		owned_snap = OS.get_temp_dir().path_join("grove-lv-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
-		var snap_out := {"done": false, "res": {}}
-		var st := Thread.new()
-		st.start(func():
-			snap_out.res = FreeWatch.make_readonly_snapshot(game_ro, overlay_upper, gcache, owned_snap)
-			snap_out.done = true
-		)
-		while not bool(snap_out.done):
-			if _host != null and is_instance_valid(_host) and _host.is_inside_tree():
-				await _host.get_tree().process_frame
-			else:
-				OS.delay_msec(5)
-		st.wait_to_finish()
+		var sr: Dictionary = await BoxIO.in_background(_host, FreeWatch.make_readonly_snapshot.bind(game_ro, overlay_upper, gcache, owned_snap))
 		if my_gen != _reload_gen or _disposed:
 			Sandbox.remove_tree(owned_snap)
 			return my_gen
-		var sr: Dictionary = snap_out.res if snap_out.res is Dictionary else {"ok": false, "error": "Snapshot failed."}
 		if not sr.get("ok", false):
 			Sandbox.remove_tree(owned_snap)
 			_loading = false
@@ -421,6 +410,7 @@ func load_scene(spec: Dictionary) -> int:
 	var t_out := Thread.new()
 	t_out.start(func():
 		var line_buf := ""
+		var first_frame := true
 		while stdio != null and stdio.is_open():
 			var chunk := stdio.get_buffer(4096)
 			if chunk.is_empty():
@@ -458,6 +448,11 @@ func load_scene(spec: Dictionary) -> int:
 							"flight_total": int(toks[7]),
 							"rx_ms": Time.get_ticks_msec()
 						}
+						# The first frame includes the entire runtime item list.
+						# Decode it on the reader before publishing the event.
+						if first_frame:
+							ev.metadata = read_verified_meta(home_dir, ev.slot)
+							first_frame = false
 						rx.mutex.lock()
 						if rx.frames.size() >= 32:
 							rx.frames.pop_front()
@@ -493,7 +488,7 @@ func load_scene(spec: Dictionary) -> int:
 			rx.mutex.unlock()
 	)
 
-	var launched_spec := spec.duplicate(true)
+	var launched_spec := spec.duplicate()
 	launched_spec.home_dir = home_dir
 	launched_spec.game_dir = game_ro
 	launched_spec.godot_cache_dir = gcache
@@ -601,11 +596,15 @@ func _cancel_selection() -> void:
 	selection_ready.emit("", [], _picking)
 
 # Tell the loaded world which nodes belong to which item, without reloading it.
-func set_pick_targets(targets: Array) -> bool:
-	if not is_running() or _loading or targets == _current_spec.get("pick_targets", []): return false
+func set_pick_targets(targets: Array, bytes := PackedByteArray()) -> bool:
+	if not is_running() or _loading: return false
+	if bytes.is_empty(): bytes = JSON.stringify(targets).to_utf8_buffer()
+	if bytes == _current_spec.get("pick_bytes", PackedByteArray()): return false
 	var path := str(_proc.home_dir).path_join("pick_targets.json")
-	if not BoxIO.write_host_file_safe(path, JSON.stringify(targets).to_utf8_buffer()).ok or not _send_cmd({"op": "targets"}): return false
-	_current_spec.pick_targets = targets.duplicate(true)
+	if not BoxIO.write_host_file_safe(path, bytes).ok or not _send_cmd({"op": "targets"}): return false
+	_current_spec.pick_targets = targets
+	_current_spec.pick_bytes = bytes
+	_last_good_spec.pick_bytes = bytes
 	_last_good_spec.pick_targets = _current_spec.pick_targets
 	return true
 
@@ -709,7 +708,7 @@ func _handle_frame_event(ev: Dictionary) -> void:
 		if was_loading:
 			_fail_and_stop(str(fr.get("error", "Invalid frame from editor view.")), {})
 		return
-	var mr := read_verified_meta(home_dir, slot)
+	var mr: Dictionary = ev.metadata if ev.has("metadata") else read_verified_meta(home_dir, slot)
 	var meta: Dictionary = mr.meta if mr.ok else {}
 	var lv_err := str(meta.get("level_error", "")).strip_edges()
 	if not lv_err.is_empty():
@@ -727,7 +726,7 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	var is_crisp := bool(ev.get("has_items", false)) or (iw >= CRISP_W and ih >= CRISP_H)
 	if was_loading:
 		_loading = false
-		_last_good_spec = _current_spec.duplicate(true)
+		_last_good_spec = _current_spec.duplicate()
 		if not _last_good_owned_snap.is_empty() and _last_good_owned_snap != _active_owned_snap:
 			Sandbox.remove_tree(_last_good_owned_snap)
 		_last_good_owned_snap = _active_owned_snap

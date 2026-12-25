@@ -329,8 +329,8 @@ static func load_chat_result(project_dir: String) -> Dictionary:
 		var file_len := f.get_length()
 		var rows := []
 		var bad_lines := 0
-		while not f.eof_reached():
-			var ln := f.get_line().strip_edges()
+		for line in f.get_as_text().split("\n", false):
+			var ln := line.strip_edges()
 			if ln.is_empty(): continue
 			var j := JSON.new()
 			if j.parse(ln) == OK and j.data is Dictionary:
@@ -357,14 +357,17 @@ static func save_chat(project_dir: String, rows: Array) -> Dictionary:
 	var payload := ("\n".join(lines) + ("\n" if not lines.is_empty() else "")).to_utf8_buffer()
 	return BoxIO.write_host_file_safe(str(dirs.chat).path_join("thread.jsonl"), payload)
 
-static func append_chat(project_dir: String, entry: Dictionary) -> Dictionary:
+static func append_chat(project_dir: String, entry: Dictionary, history: Variant = null) -> Dictionary:
 	var dirs := layout(project_dir)
 	DirAccess.make_dir_recursive_absolute(dirs.chat)
 	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
 	var clean := entry.duplicate(true)
 	clean.at = Time.get_datetime_string_from_system(true, true) + "Z"
-	var line_bytes := (ModelHTTP.json_body(clean) + "\n").to_utf8_buffer()
-	return BoxIO.append_host_line_safe(jsonl_path, line_bytes)
+	var line := ModelHTTP.json_body(clean)
+	var saved := BoxIO.append_host_line_safe(jsonl_path, (line + "\n").to_utf8_buffer())
+	if saved.ok and history is Array:
+		history.append(JSON.parse_string(line))
+	return saved
 
 static func _workspace_snapshot(idx: Dictionary, selected_item: String, selected_context: Dictionary = {}) -> String:
 	var parts := PackedStringArray(["Project files (%d): %s" % [idx.files.size(), ", ".join(idx.files.slice(0, 120))]])
@@ -1000,8 +1003,7 @@ static func _reply_messages(reply: Dictionary) -> Array:
 	if not raw.is_empty() and not has_final: out.append({"phase": "", "text": raw})
 	return out
 
-static func _maybe_compact_text_chat(project_dir: String, ask_fn: Callable, max_chars: int, notify: Callable, cancelled: Callable) -> Array:
-	var rows := load_chat(project_dir)
+static func _maybe_compact_text_chat(project_dir: String, ask_fn: Callable, max_chars: int, notify: Callable, cancelled: Callable, rows: Array) -> Array:
 	if _is_cancelled(cancelled) or rows.size() <= KEEP_RECENT_TURNS + 1: return rows
 	var full := _format_transcript(rows)
 	if full.length() <= max_chars: return rows
@@ -1021,11 +1023,11 @@ static func _maybe_compact_text_chat(project_dir: String, ask_fn: Callable, max_
 		if not row is Dictionary: continue
 		for ref in row.get("image_refs", []):
 			if ref is Dictionary and str(ref.get("kind", "")) == "reference": carried_refs.append(ref)
-	var compacted := [{
+	var compacted := [JSON.parse_string(ModelHTTP.json_body({
 		"role": "assistant", "summary": true, "text": sum_text, "display_text": sum_text,
 		"summarized_count": older.size(), "image_refs": carried_refs,
 		"at": Time.get_datetime_string_from_system(true, true) + "Z"
-	}]
+	}))]
 	compacted.append_array(recent)
 	save_chat(project_dir, compacted)
 	return compacted
@@ -1037,7 +1039,9 @@ static func _make_text_adapter(project_dir: String, ask_fn: Callable, ctx: Dicti
 	var overlay: Dictionary = ctx.overlay
 	var seq := {"n": 0}
 	return func(_sys: String, wire_turns: Array, _tools: Array) -> Dictionary:
-		var rows := await _maybe_compact_text_chat(project_dir, ask_fn, ctx.max_ctx, ctx.notify, ctx.cancelled)
+		var rows: Array = ctx.history if ctx.has("history") else load_chat(project_dir)
+		ctx.history = await _maybe_compact_text_chat(project_dir, ask_fn, ctx.max_ctx, ctx.notify, ctx.cancelled, rows)
+		rows = ctx.history
 		if _is_cancelled(ctx.cancelled): return {"error": "Stopped by user."}
 		var idx := Index.index_project(dirs.game, overlay.upper)
 		var prompt := (GUIDE_TEMPLATE % [ctx.tools_summary, ctx.internet_note]) + "\n\n" + _workspace_snapshot(idx, ctx.selected_item, ctx.get("selected_context", {})) + "\n\n" + _format_transcript(rows)
@@ -1180,11 +1184,12 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			extra_notes.append("User sent the editor view they are looking at: " + lbl)
 
 	var user_display := user_text + (("\n" + "\n".join(extra_notes)) if not extra_notes.is_empty() else "")
+	var history: Array = chat_chk.rows
 	var ap_u := append_chat(project_dir, {
 		"role": "user", "orig_text": user_display, "orig_display": user_display,
 		"text": user_display, "display_text": user_display,
 		"item": selected_item, "image_refs": initial_img_refs
-	})
+	}, history)
 	if not ap_u.get("ok", false):
 		return {"ok": false, "unsent": true, "error": str(ap_u.get("error", "Could not write conversation history."))}
 	if on_chat.is_valid(): on_chat.call()
@@ -1230,6 +1235,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		"verify_boot_timeout_ms": int(opts.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
 		"skip_auto_check": bool(opts.get("skip_auto_check", false))
 	}
+	ctx.history = history
 	var native_tools := ask_tools_fn.is_valid()
 	var compact_fn: Callable = opts.get("compact_tools", Callable())
 	var caller: Callable = ask_tools_fn if native_tools else _make_text_adapter(project_dir, ask_fn, ctx)
@@ -1245,6 +1251,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var forced_token_limit := int(opts.get("max_context_tokens", 0))
 	var provider_token_limit := int(opts.get("provider_context_limit", 0))
 	var last_provider := ""
+	var last_step := {}
 	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display}
 
 	if notify.is_valid(): notify.call("Inspecting workspace..." + ref_errors)
@@ -1254,9 +1261,8 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, 0, on_chat, true, "Stopped by user.")
 
 	if native_tools:
-		var rows := load_chat(project_dir)
-		rows[-1].text = user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item, selected_context)
-		var sv_u := save_chat(project_dir, rows)
+		history[-1].text = user_display + "\n\nWorkspace state:\n" + _workspace_snapshot(init_idx, selected_item, selected_context)
+		var sv_u := save_chat(project_dir, history)
 		if not sv_u.ok:
 			return {"ok": false, "error": str(sv_u.get("error", "Could not write conversation history."))}
 	var sys_prompt := TOOLS_SYSTEM_TEMPLATE % [tools_summary, internet_note]
@@ -1270,15 +1276,19 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			if eff_limit > 0 and last_input_tokens >= int(float(eff_limit) * COMPACT_TRIGGER_RATIO):
 				if on_live.is_valid(): on_live.call({"kind": "wait", "phase": "compact", "detail": "Compacting earlier conversation steps..."})
 				if await _compact_native_chat(project_dir, caller, compact_fn, sys_prompt, ctx, KEEP_RECENT_GROUPS):
+					history = load_chat(project_dir)
+					ctx.history = history
 					last_input_tokens = 0
 				if _is_cancelled(cancelled):
 					stop_display.call()
 					return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		step_count += 1
 		if notify.is_valid(): notify.call("Model step %d..." % step_count)
-		if on_live.is_valid(): on_live.call({"kind": "step_start", "step": step_count, "native_tools": native_tools})
-		var wire_turns := _build_wire_turns(load_chat(project_dir), initial_extra_images)
+		if on_live.is_valid(): on_live.call({"kind": "step_start", "step": step_count, "native_tools": native_tools, "rows": history})
+		var wire_turns := _build_wire_turns(history, initial_extra_images)
 		var reply: Dictionary = await caller.call(sys_prompt, wire_turns, TOOLS)
+		# The text adapter can replace history with a summary.
+		history = ctx.history
 		if _is_cancelled(cancelled):
 			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 			stop_display.call()
@@ -1299,17 +1309,21 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				length_compact_streak += 1
 				var keep_g := KEEP_RECENT_GROUPS if length_compact_streak == 1 else 1
 				if await _compact_native_chat(project_dir, caller, compact_fn, sys_prompt, ctx, keep_g):
+					history = load_chat(project_dir)
+					ctx.history = history
 					if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 					last_input_tokens = 0
 					var c_note := "Conversation reached the model context limit; compacted earlier steps and continuing."
-					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": c_note, "display_text": c_note})
+					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": c_note, "display_text": c_note}, history)
 					if on_chat.is_valid(): on_chat.call()
 					continue
 			if int(reply.get("http_status", 0)) == 400 or _is_context_too_long(reply):
 				if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 				if _replace_newest_tool_result_on_400(project_dir, why_detail):
+					history = load_chat(project_dir)
+					ctx.history = history
 					var r400_note := "Provider refused the request (HTTP 400: %s). Replaced the newest tool output with a short note (see file) and retrying once." % why_detail
-					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": r400_note, "display_text": r400_note})
+					append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": r400_note, "display_text": r400_note}, history)
 					if on_chat.is_valid(): on_chat.call()
 					continue
 				stop_display.call()
@@ -1339,24 +1353,25 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 				if not str(reply.get("model", "")).is_empty(): cut_row.model = str(reply.model)
 				if reply.get("usage") is Dictionary and not reply.usage.is_empty(): cut_row.usage = reply.usage
 				if reply.get("cost") is Dictionary and not reply.cost.is_empty(): cut_row.cost = reply.cost
-				append_chat(project_dir, cut_row)
-				if on_live.is_valid(): on_live.call({"kind": "assistant_appended", "step": step_count})
+				append_chat(project_dir, cut_row, history)
+				if on_live.is_valid(): on_live.call({"kind": "assistant_appended", "step": step_count, "rows": history})
 				if not kept_calls.is_empty():
 					var exec_cut := await _execute_tool_calls(host, project_dir, kept_calls, cmd_state, ctx, runtime_items, shown_for_user)
-					append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_cut.results})
+					append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_cut.results}, history)
 					if exec_cut.cancelled:
 						if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 						stop_display.call()
 						return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 					if on_step.is_valid():
-						on_step.call({"step": step_count, "tool_calls": kept_calls, "results": exec_cut.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_cut.finished)})
+						last_step = {"step": step_count, "tool_calls": kept_calls, "results": exec_cut.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_cut.finished)}
+						await on_step.call(last_step)
 					if exec_cut.finished:
 						if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": true, "interrupted": false, "keep_assistant_row": not native_tools})
 						asked_user = bool(exec_cut.asked_user)
 						if not str(exec_cut.message).is_empty(): last_message = str(exec_cut.message)
 						break
 				elif native_tools:
-					append_chat(project_dir, {"role": "user", "text": "The connection was cut before you finished. Continue from where you left off.", "display_text": ""})
+					append_chat(project_dir, {"role": "user", "text": "The connection was cut before you finished. Continue from where you left off.", "display_text": ""}, history)
 				retry_streak = 1
 			else:
 				retry_streak += 1
@@ -1365,7 +1380,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			var kept_n := maxi(kept_items.size(), real_calls.size())
 			var notice := ("Reply interrupted (%s). Kept %d finished item(s); waiting %d s and continuing." % [err_text, kept_n, wait_s]) if (not kept_items.is_empty() or not real_calls.is_empty()) else ("Temporary model issue (%s). Waiting %d s and trying again automatically." % [err_text, wait_s])
 			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
-			append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": notice, "display_text": notice})
+			append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": notice, "display_text": notice}, history)
 			if on_chat.is_valid(): on_chat.call()
 			if not await _wait_for_retry(host, wait_s, err_text, cancelled, notify, wait_fn) or _is_cancelled(cancelled):
 				stop_display.call()
@@ -1397,29 +1412,30 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		if not str(reply.get("model", "")).is_empty(): asst_row.model = str(reply.model)
 		if not usage.is_empty(): asst_row.usage = usage
 		if reply.get("cost") is Dictionary and not reply.cost.is_empty(): asst_row.cost = reply.cost
-		append_chat(project_dir, asst_row)
-		if on_live.is_valid(): on_live.call({"kind": "assistant_appended", "step": step_count})
+		append_chat(project_dir, asst_row, history)
+		if on_live.is_valid(): on_live.call({"kind": "assistant_appended", "step": step_count, "rows": history})
 		if on_chat.is_valid(): on_chat.call()
 
 		# A reply without a tool call is NEVER an end: hand back a reminder and go on.
 		if tool_calls.is_empty():
 			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": false})
-			append_chat(project_dir, {"role": "user", "text": "You have not called finish; go on.", "display_text": ""})
+			append_chat(project_dir, {"role": "user", "text": "You have not called finish; go on.", "display_text": ""}, history)
 			continue
 
 		var exec_res := await _execute_tool_calls(host, project_dir, tool_calls, cmd_state, ctx, runtime_items, shown_for_user)
-		append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_res.results})
+		append_chat(project_dir, {"role": "tool_results", "step": step_count, "results": exec_res.results}, history)
 		if exec_res.cancelled:
 			if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": false, "interrupted": true})
 			stop_display.call()
 			return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 		if on_step.is_valid():
-			on_step.call({"step": step_count, "tool_calls": tool_calls, "results": exec_res.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_res.finished)})
+			last_step = {"step": step_count, "tool_calls": tool_calls, "results": exec_res.results, "project_dir": project_dir, "overlay": overlay, "finished": bool(exec_res.finished)}
+			await on_step.call(last_step)
 		if on_live.is_valid(): on_live.call({"kind": "step_end", "step": step_count, "finished": bool(exec_res.finished), "interrupted": false, "keep_assistant_row": bool(exec_res.finished) and not native_tools})
 		if not str(exec_res.message).is_empty():
 			last_message = str(exec_res.message)
 			if native_tools:
-				append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": last_message, "display_text": last_message})
+				append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": last_message, "display_text": last_message}, history)
 				if on_chat.is_valid(): on_chat.call()
 		if exec_res.finished:
 			asked_user = bool(exec_res.asked_user)
@@ -1427,18 +1443,20 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 	stop_display.call()
 	if cmd_state.has("finish_note"):
-		append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": cmd_state.finish_note, "display_text": cmd_state.finish_note})
+		append_chat(project_dir, {"role": "status", "step": step_count, "item": selected_item, "text": cmd_state.finish_note, "display_text": cmd_state.finish_note}, history)
 		if on_chat.is_valid(): on_chat.call()
 	if _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
-	var final_index := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin, "skip_boot_probe": not runtime_items.is_empty()})
+	var changes: Dictionary = last_step.get("changes", {})
+	var final_index := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin, "skip_boot_probe": not runtime_items.is_empty(), "changes": changes})
 	if final_index.get("cancelled", false) or _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, step_count, on_chat, true, "Stopped by user.")
 	return {
 		"ok": true, "asked_user": asked_user, "message": last_message, "images": shown_for_user,
-		"diff": diff_overlay(project_dir, overlay, selected_item, final_index, selected_context),
+		"diff": diff_overlay(project_dir, overlay, selected_item, final_index, selected_context, changes),
+		"rows": history, "selected_item": selected_item,
 		"index": final_index, "downloads": Fetch.load_ledger(dirs.downloads), "steps": step_count,
-		"venice_usage": summarize_venice_usage(load_chat(project_dir))
+		"venice_usage": summarize_venice_usage(history)
 	}
 
 static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Array, cmd_state: Dictionary, ctx: Dictionary, runtime_items: Array, shown_for_user: Array) -> Dictionary:
@@ -1676,9 +1694,9 @@ static func _failed_imports(dirs: Dictionary, overlay: Dictionary) -> Array:
 # Split overlay changes into Selected item files vs Other changed files,
 # collapsing working folders (.tools/, .pylibs/, __pycache__/...) by folder so
 # helper scripts and caches are never listed one by one as game file changes.
-static func diff_overlay(project_dir: String, overlay: Dictionary, selected_item: String = "", idx_override: Dictionary = {}, selected_context: Dictionary = {}) -> Dictionary:
+static func diff_overlay(project_dir: String, overlay: Dictionary, selected_item: String = "", idx_override: Dictionary = {}, selected_context: Dictionary = {}, changes: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
-	var ov := Sandbox.overlay_changes(dirs.game, overlay.upper)
+	var ov := Sandbox.overlay_changes(dirs.game, overlay.upper) if changes.is_empty() else changes
 	if not ov.get("ok", false):
 		return {"ok": false, "error": ov.get("error", ""), "selected_changed": [], "other_changed": [], "working_summary": [], "deleted": [], "symlinks": [], "unsafe_names": [], "oversized": [], "total_bytes": 0, "total_human": "0 B"}
 	var idx := idx_override if not idx_override.is_empty() else Index.index_project(dirs.game, overlay.upper)

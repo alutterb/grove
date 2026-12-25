@@ -4,7 +4,7 @@ extends RefCounted
 ## Reuses LiveStream's palette, thinking trimmer, and partial JSON scanner so
 ## streaming thinking, prose, and tool arguments appear in plain words as they
 ## arrive, fold into one clickable line per finished step, keep bounded tails
-## for large outputs, and never parse BBCode tags.
+## for large live outputs, and never parse BBCode tags.
 
 const LiveStream = preload("res://addons/grove/live_stream.gd")
 
@@ -57,6 +57,8 @@ func _now_ms() -> int:
 
 func clear() -> void:
 	steps.clear()
+	_label = null
+	_rows = []
 	_active_step_idx = -1
 	_wait_banner = ""
 
@@ -122,6 +124,7 @@ func _prune_old_steps() -> void:
 		for i in steps.size():
 			if bool(steps[i].done):
 				steps.remove_at(i)
+				_label = null
 				if _active_step_idx > i:
 					_active_step_idx -= 1
 				elif _active_step_idx == i:
@@ -262,6 +265,8 @@ func reanchor(old_rows: Array, new_rows: Array) -> void:
 		kept[i] = at
 		anchors[i] = last
 	for s in steps:
+		if anchors[int(s.after_row)] != s.after_row or kept[int(s.assistant_row)] != s.assistant_row:
+			_label = null
 		s.after_row = anchors[int(s.after_row)]
 		s.assistant_row = kept[int(s.assistant_row)]
 
@@ -293,6 +298,8 @@ func toggle_step(uid: int) -> bool:
 	for s in steps:
 		if int(s.uid) == uid:
 			s.expanded = not bool(s.expanded)
+			if s.done:
+				_label = null
 			return true
 	return false
 
@@ -756,48 +763,135 @@ static func step_summary_line(step: Dictionary, now_ms: int) -> String:
 
 # --- RichTextLabel renderer (stack API only: never parses BBCode on model/user text) ---
 
+# Rows and finished steps form an immutable prefix. Resume at its end, even
+# when the assistant row for the current step has just been written to disk.
+var _label: RichTextLabel
+var _rows: Array = []
+var _next_row := 0
+var _next_step := 0
+var _live_lines := []
+var _font: FontVariation
+var _checked := {}
+var _fonts := {}
+var _non_ascii := RegEx.create_from_string("[^\\x00-\\x7f]")
+
+# Ask the OS once for a missing character. Keep the editor's font untouched
+# and never change a font already used to shape earlier paragraphs. A variation
+# shares the editor font's glyphs. Duplicating the font file itself makes both
+# copies draw new letters over the same glyph picture.
+func _font_for(label: RichTextLabel, text: String) -> Font:
+	if _font == null:
+		_font = FontVariation.new()
+		_font.base_font = label.get_theme_font("normal_font")
+		_font.fallbacks = _font.base_font.fallbacks
+	for match_ in _non_ascii.search_all(text):
+		var ch: String = match_.get_string()
+		if _checked.has(ch):
+			continue
+		_checked[ch] = true
+		var code := ch.unicode_at(0)
+		if _font.has_char(code) or _font.fallbacks.any(func(f): return f.has_char(code)):
+			continue
+		var family := "emoji" if code >= 0x1f000 and code <= 0x1faff else _font.get_font_name()
+		for path in OS.get_system_font_path_for_text(family, ch):
+			if not _fonts.has(path):
+				var file := FontFile.new()
+				file.allow_system_fallback = false
+				if file.load_dynamic_font(path) != OK:
+					continue
+				_fonts[path] = file
+			if _fonts[path].has_char(code):
+				_font = _font.duplicate()
+				var fallbacks := _font.fallbacks
+				fallbacks.append(_fonts[path])
+				_font.fallbacks = fallbacks
+				break
+	return _font
+
+# The workspace snapshot changes the sent text of the newest user row,
+# while display_text (what the reader sees) stays the same.
+func _same_history(rows: Array) -> bool:
+	if rows.size() < _next_row:
+		return false
+	if is_same(rows, _rows):
+		return true
+	for i in _next_row:
+		if rows[i] == _rows[i]:
+			continue
+		if not rows[i] is Dictionary or not _rows[i] is Dictionary:
+			return false
+		if not rows[i].has("display_text") or not _rows[i].has("display_text"):
+			return false
+		for key in ["role", "item", "summary", "display_text"]:
+			if rows[i].get(key) != _rows[i].get(key):
+				return false
+	return true
+
 func render_into(label: RichTextLabel, rows: Array, now_ms: int = -1) -> void:
-	if label == null or not is_instance_valid(label):
+	if not is_instance_valid(label):
 		return
+	if _label != label or not _same_history(rows):
+		label.clear()
+		_label = label
+		_next_row = 0
+		_next_step = 0
+		_live_lines.clear()
+	_rows = rows
+
 	var ts := now_ms if now_ms >= 0 else _now_ms()
-	label.clear()
-	if rows.is_empty() and steps.is_empty() and _wait_banner.is_empty():
-		label.push_color(Color(COLOR_SOFT))
-		label.add_text("No messages yet. Describe the game you want to build, or attach reference pictures.\n")
+	var lines := []
+	var covered := {}
+	for i in range(_next_step, steps.size()):
+		var step: Dictionary = steps[i]
+		if not step.done or not step.keep_assistant_row:
+			covered[int(step.assistant_row)] = true
+
+	var step_idx := _next_step
+	var stable := 0
+	for idx in range(_next_row - 1, rows.size()):
+		if idx >= _next_row and rows[idx] is Dictionary and not covered.has(idx):
+			_render_chat_row(lines, rows[idx])
+		while step_idx < steps.size() and steps[step_idx].after_row == idx:
+			var step: Dictionary = steps[step_idx]
+			if not step.done:
+				stable = lines.size()
+				_next_row = idx + 1
+				_next_step = step_idx
+			_render_step(lines, step, ts)
+			step_idx += 1
+
+	if not has_active_step():
+		stable = lines.size()
+		_next_row = rows.size()
+		_next_step = steps.size()
+		if not _wait_banner.is_empty():
+			lines.append([_wait_banner + "\n\n", COLOR_AMBER])
+		elif rows.is_empty() and steps.is_empty():
+			lines.append(["No messages yet. Describe the game you want to build, or attach reference pictures.\n", COLOR_SOFT])
+
+	# All runs end on a paragraph boundary. Keep unchanged lines of the live
+	# step too. Removing from the back leaves the final empty paragraph ready
+	# for add_text, without invalidating layout above the edit.
+	var same := 0
+	while same < mini(lines.size(), _live_lines.size()) and lines[same] == _live_lines[same]:
+		same += 1
+	for i in range(same, _live_lines.size()):
+		for j in _live_lines[i][0].count("\n"):
+			label.remove_paragraph(label.get_paragraph_count() - 2, true)
+	for i in range(same, lines.size()):
+		var line: Array = lines[i]
+		if line.size() == 3:
+			label.push_meta(line[2])
+		label.push_font(_font_for(label, line[0]))
+		label.push_color(Color(line[1]))
+		label.add_text(line[0])
 		label.pop()
-		return
-
-	# Map live step records by their anchor row index, and note which assistant rows
-	# are already represented inside a live step block so intermediate chatter folds cleanly.
-	var steps_after := {} # int row_idx -> Array[Dictionary]
-	var covered_asst := {} # int row_idx -> true
-	for s in steps:
-		var ar := int(s.assistant_row)
-		if ar >= 0 and (not bool(s.done) or not bool(s.get("keep_assistant_row", false))):
-			covered_asst[ar] = true
-		var anchor := int(s.after_row)
-		if not steps_after.has(anchor):
-			steps_after[anchor] = []
-		steps_after[anchor].append(s)
-
-	if steps_after.has(-1):
-		for s in steps_after[-1]:
-			_render_step(label, s, ts)
-
-	for idx in rows.size():
-		var row = rows[idx]
-		if row is Dictionary and not covered_asst.has(idx):
-			_render_chat_row(label, row)
-		if steps_after.has(idx):
-			for s in steps_after[idx]:
-				_render_step(label, s, ts)
-
-	if not _wait_banner.is_empty() and not has_active_step():
-		label.push_color(Color(COLOR_AMBER))
-		label.add_text(_wait_banner + "\n\n")
 		label.pop()
+		if line.size() == 3:
+			label.pop()
+	_live_lines = lines.slice(stable)
 
-static func _render_chat_row(label: RichTextLabel, row: Dictionary) -> void:
+func _render_chat_row(lines: Array, row: Dictionary) -> void:
 	var role := str(row.get("role", ""))
 	if role == "tool_results":
 		return
@@ -807,66 +901,50 @@ static func _render_chat_row(label: RichTextLabel, row: Dictionary) -> void:
 	var is_summary := bool(row.get("summary", false))
 	var who := "Summary" if is_summary else ("You" if role == "user" else ("Grove" if role == "status" else "Model"))
 	var tag := (" [" + str(row.item) + "]") if not str(row.get("item", "")).is_empty() else ""
-	var hdr_col := Color(COLOR_MINT) if role == "user" else (Color(COLOR_AMBER) if role == "status" else Color(COLOR_SOFT))
-	label.push_color(hdr_col)
-	label.add_text("%s%s:\n" % [who, tag])
-	label.pop()
-	label.push_color(Color(COLOR_TEXT))
-	label.add_text(shown + "\n\n")
-	label.pop()
+	var hdr_col := COLOR_MINT if role == "user" else (COLOR_AMBER if role == "status" else COLOR_SOFT)
+	lines.append(["%s%s:\n" % [who, tag], hdr_col])
+	lines.append([shown + "\n\n", COLOR_TEXT])
 
-static func _render_step(label: RichTextLabel, step: Dictionary, now_ms: int) -> void:
-	var hdr_col := Color(COLOR_MINT) if not bool(step.done) else Color(COLOR_SOFT)
-	label.push_meta("step:%d" % int(step.uid))
-	label.push_color(hdr_col)
-	label.add_text(step_summary_line(step, now_ms))
-	label.pop()
-	label.pop()
-	label.add_text("\n")
-
+func _render_step(lines: Array, step: Dictionary, now_ms: int) -> void:
+	var hdr_col := COLOR_MINT if not bool(step.done) else COLOR_SOFT
+	lines.append([step_summary_line(step, now_ms) + "\n", hdr_col, "step:%d" % int(step.uid)])
 	if not bool(step.expanded):
-		label.add_text("\n")
+		lines.append(["\n", COLOR_TEXT])
 		return
 
 	var wait_msg := quiet_notice(step, now_ms)
 	if not wait_msg.is_empty():
-		label.push_color(Color(COLOR_AMBER))
-		label.add_text("  " + wait_msg + "\n")
-		label.pop()
+		lines.append(["  " + wait_msg + "\n", COLOR_AMBER])
 
 	var thought := LiveStream._trim_thinking(str(step.thinking))
 	if not thought.is_empty():
-		label.push_color(Color(COLOR_SOFT))
-		label.add_text("  Thinking\n")
+		lines.append(["  Thinking\n", COLOR_SOFT])
 		for line in thought.split("\n"):
-			label.add_text("  " + line + "\n")
-		label.pop()
+			lines.append(["  " + line + "\n", COLOR_SOFT])
 
 	var body := str(step.text).strip_edges()
+	# The live preview has a bounded tail. Expanding a saved native reply
+	# should show the whole answer, even when it spans many pages.
+	var row_idx := int(step.assistant_row)
+	if step.done and step.native_tools and not step.keep_assistant_row and row_idx >= 0 and row_idx < _rows.size():
+		var row: Dictionary = _rows[row_idx]
+		var saved := str(row.get("display_text", row.get("text", ""))).strip_edges()
+		if saved.length() > body.length():
+			body = saved
 	if not body.is_empty():
-		label.push_color(Color(COLOR_MINT))
-		label.add_text("  Text\n")
-		label.pop()
-		label.push_color(Color(COLOR_TEXT))
+		lines.append(["  Text\n", COLOR_MINT])
 		for line in body.split("\n"):
-			label.add_text("  " + line + "\n")
-		label.pop()
+			lines.append(["  " + line + "\n", COLOR_TEXT])
 
 	var tools: Array = step.tools if step.tools is Array else []
 	if not tools.is_empty():
-		label.push_color(Color(COLOR_MINT))
-		label.add_text("  Tools\n")
-		label.pop()
+		lines.append(["  Tools\n", COLOR_MINT])
 		var hidden := maxi(0, tools.size() - MAX_TOOLS_VISIBLE)
 		if hidden > 0:
-			label.push_color(Color(COLOR_SOFT))
-			label.add_text("  (+%d earlier tool %s)\n" % [hidden, "call" if hidden == 1 else "calls"])
-			label.pop()
+			lines.append(["  (+%d earlier tool %s)\n" % [hidden, "call" if hidden == 1 else "calls"], COLOR_SOFT])
 		for t in tools.slice(hidden):
 			var st := str(t.exec_state)
-			var tcol := Color(COLOR_RED) if st == "error" else (Color(COLOR_AMBER) if st == "running" else Color(COLOR_TEXT))
-			label.push_color(tcol)
-			label.add_text("  • " + describe_tool(t, bool(step.done)) + "\n")
-			label.pop()
+			var tcol := COLOR_RED if st == "error" else (COLOR_AMBER if st == "running" else COLOR_TEXT)
+			lines.append(["  • " + describe_tool(t, bool(step.done)) + "\n", tcol])
 
-	label.add_text("\n")
+	lines.append(["\n", COLOR_TEXT])
