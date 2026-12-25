@@ -61,6 +61,7 @@ func _run() -> void:
 	await test_all_five_provider_streams(studio, tmp)
 	await test_folding_scroll_lock_quiet_wait_and_usability(studio, tmp)
 	await test_compaction_keeps_steps_in_order(studio, tmp)
+	await test_finished_turn_keeps_step_anchors(studio, tmp)
 	await test_local_tools_listed_once(studio, tmp)
 	test_chatgpt_large_file_line_count()
 	test_large_output_and_literal_bbcode()
@@ -669,6 +670,39 @@ func test_compaction_keeps_steps_in_order(studio: Control, tmp: String) -> void:
 	shown = fb._chat_log.get_parsed_text()
 	missing = range(rows.size() - 1).filter(func(i): return "Fresh row %02d" % i not in shown)
 	_check(missing.is_empty(), "A same-length rewrite hides no rows (missing: %s)" % str(missing))
+	fb.close_board()
+	while studio.free_board != null:
+		await process_frame
+
+func test_finished_turn_keeps_step_anchors(studio: Control, tmp: String) -> void:
+	if Needs.skip("free_live_stream_test finished turn check"):
+		return
+	var proj := tmp.path_join("anchors_proj")
+	studio._free_make(proj)
+	await process_frame
+	var fb = studio.free_board
+	var state := {"n": 0}
+	fb.ask_tools_override = func(_sys: String, _turns: Array, _tools: Array) -> Dictionary:
+		state.n += 1
+		var id := "call_%d" % state.n
+		var reply := {"provider": "openai", "raw_items": [], "messages": ["Reply %d" % state.n], "usage": {"input_tokens": 50, "output_tokens": 25}}
+		if state.n % 2:
+			reply.tool_calls = [{"id": id, "name": "write_file", "arguments": {"path": "notes.txt", "content": "Plan %d" % state.n}}]
+		else:
+			reply.tool_calls = [{"id": id, "name": "finish", "arguments": {"summary": "Summary %d" % state.n, "_skip_verify": true}}]
+		return reply
+	for turn in [1, 2]:
+		fb._prompt_edit.text = "Prompt %d" % turn
+		await fb._on_send()
+		fb._flush_chat_render()
+		_check(state.n == turn * 2 and fb._chat_rows == FreeMake.load_chat(proj), "Turn %d leaves the chat equal to the saved conversation" % turn)
+		var anchors := []
+		for step in fb._stream.steps:
+			anchors.append([fb._chat_rows[step.after_row].role, fb._chat_rows[step.assistant_row].get("text", "") if step.assistant_row >= 0 else ""])
+		var expected := []
+		for i in turn:
+			expected.append_array([["user", "Reply %d" % (i * 2 + 1)], ["tool_results", "Reply %d" % (i * 2 + 2)]])
+		_check(anchors == expected, "Steps stay beside their own replies after turn %d (got: %s)" % [turn, str(anchors)])
 	fb.close_board()
 	while studio.free_board != null:
 		await process_frame

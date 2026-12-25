@@ -1601,11 +1601,6 @@ func _render_chat(immediate: bool = false) -> void:
 func _flush_chat_render(allow_follow: bool = true) -> void:
 	if _chat_log == null or not is_instance_valid(_chat_log):
 		return
-	# Godot deselects text on any paragraph removal. Keep a scrolled-up
-	# selection copyable while the stream continues to collect new deltas.
-	if allow_follow and not _chat_stick_to_bottom and _chat_log.get_selection_from() >= 0 and _stream.has_active_step():
-		_chat_dirty = true
-		return
 	_chat_dirty = false
 	_chat_last_render_ms = Time.get_ticks_msec()
 	var vsb := _chat_log.get_v_scroll_bar()

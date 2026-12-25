@@ -363,10 +363,10 @@ static func append_chat(project_dir: String, entry: Dictionary, history: Variant
 	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
 	var clean := entry.duplicate(true)
 	clean.at = Time.get_datetime_string_from_system(true, true) + "Z"
-	var line_bytes := (ModelHTTP.json_body(clean) + "\n").to_utf8_buffer()
-	var saved := BoxIO.append_host_line_safe(jsonl_path, line_bytes)
+	var line := ModelHTTP.json_body(clean)
+	var saved := BoxIO.append_host_line_safe(jsonl_path, (line + "\n").to_utf8_buffer())
 	if saved.ok and history is Array:
-		history.append(clean)
+		history.append(JSON.parse_string(line))
 	return saved
 
 static func _workspace_snapshot(idx: Dictionary, selected_item: String, selected_context: Dictionary = {}) -> String:
@@ -1023,11 +1023,11 @@ static func _maybe_compact_text_chat(project_dir: String, ask_fn: Callable, max_
 		if not row is Dictionary: continue
 		for ref in row.get("image_refs", []):
 			if ref is Dictionary and str(ref.get("kind", "")) == "reference": carried_refs.append(ref)
-	var compacted := [{
+	var compacted := [JSON.parse_string(ModelHTTP.json_body({
 		"role": "assistant", "summary": true, "text": sum_text, "display_text": sum_text,
 		"summarized_count": older.size(), "image_refs": carried_refs,
 		"at": Time.get_datetime_string_from_system(true, true) + "Z"
-	}]
+	}))]
 	compacted.append_array(recent)
 	save_chat(project_dir, compacted)
 	return compacted
