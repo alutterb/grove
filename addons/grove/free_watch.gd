@@ -423,7 +423,7 @@ static func _focus_target(focus_rel: String, main_rel: String, idx: Dictionary, 
 	var target_items := []
 	if item.is_empty() and not changed_items.is_empty():
 		item = idx.items[changed_items[0]]
-		target_items = changed_items.map(func(id): return Index.view_target(idx, id))
+		target_items = Index.view_targets(idx, changed_items)
 	return {
 		"target_id": str(item.get("id", "")),
 		"target_items": target_items,
