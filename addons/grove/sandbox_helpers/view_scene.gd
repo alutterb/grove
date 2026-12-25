@@ -711,9 +711,23 @@ func _target_items_box(items: Array) -> Dictionary:
 	var box := AABB()
 	var first_box := AABB()
 	var matched := []
+	if _target_items.is_empty(): return {"box": box, "matched": matched}
+	# Keep target order, then scene order, even when a path is another item's id.
+	var rows_by_target := {}
 	for want in _target_items:
-		for it in items:
-			if not it.get("has_bounds", false) or not (it.id == want or it.path == want) or it in matched: continue
+		rows_by_target[want] = []
+	for i in items.size():
+		var it: Dictionary = items[i]
+		if not it.get("has_bounds", false): continue
+		if it.id in rows_by_target: rows_by_target[it.id].append(i)
+		var path = it.get("path")
+		if path != it.id and path in rows_by_target: rows_by_target[path].append(i)
+	var seen := {}
+	for want in rows_by_target:
+		for i in rows_by_target[want]:
+			if i in seen: continue
+			seen[i] = true
+			var it: Dictionary = items[i]
 			var lo := Vector3(it.aabb_min[0], it.aabb_min[1], it.aabb_min[2])
 			var hi := Vector3(it.aabb_max[0], it.aabb_max[1], it.aabb_max[2])
 			if _is_backdrop_box(hi - lo):

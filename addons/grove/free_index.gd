@@ -738,6 +738,17 @@ static func view_target(index: Dictionary, item_id: String) -> String:
 		if by_node[key] == item_id and str(key).begins_with(prefix): return str(key).trim_prefix(prefix)
 	return item_id
 
+# Resolve a Watch batch in one pass, keeping the first main-scene path like view_target.
+static func view_targets(index: Dictionary, item_ids: Array) -> Array:
+	var prefix := str(index.get("main_scene", "")) + "|"
+	var by_node: Dictionary = index.get("by_node", {})
+	var paths := {}
+	for key in by_node:
+		var id = by_node[key]
+		if not paths.has(id) and str(key).begins_with(prefix):
+			paths[id] = str(key).trim_prefix(prefix)
+	return item_ids.map(func(id): return paths.get(id, id))
+
 # Render a safe editor view inside bwrap (private headless Wayland + renderD128).
 # Host receives only plain PNG bytes + JSON/var_to_bytes(false) picking table.
 static func render_view(host: Node, opts: Dictionary) -> Dictionary:
