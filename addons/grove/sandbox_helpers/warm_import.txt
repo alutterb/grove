@@ -71,7 +71,7 @@ def editor_is_open():
 
 def warm_import():
     # A request that is still there belongs to a command that was stopped.
-    if not editor_is_open() or os.path.exists(STALE) or os.path.exists(REQUEST):
+    if not editor_is_open() or not os.path.exists(LOG) or os.path.exists(STALE) or os.path.exists(REQUEST):
         return False
     changed = copy_changed(WORK, COPY, lambda rel: not is_result(rel))
     for rel in files(COPY).keys() - files(WORK).keys():

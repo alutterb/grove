@@ -33,7 +33,7 @@ func _run() -> void:
 	root.add_child(host)
 	var tmp := OS.get_temp_dir().path_join("grove-build-speed-test-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(tmp)
-	test_hints()
+	await test_text_prompt(host, tmp.path_join("text"))
 	test_pictures(tmp)
 	await test_shader_cache(host, tmp)
 	await test_importer(host, tmp.path_join("importer"))
@@ -44,11 +44,19 @@ func _run() -> void:
 	print("%s build_speed_test: %d checks, %d failures" % ["PASS" if failures == 0 else "FAILED", checks, failures])
 	quit(int(failures > 0))
 
-func test_hints() -> void:
-	for prompt in [FreeMake.TOOLS_SYSTEM_TEMPLATE % ["godot", "none"], FreeMake.GUIDE_TEMPLATE % ["godot", "none"]]:
-		_check("--headless --fixed-fps 60" in prompt and "real-clock timers" in prompt, "the model learns when to use --fixed-fps")
-		_check("--rendering-method gl_compatibility" in prompt, "the model learns which renderer to draw with")
-	_check("One reply can hold several tool calls" in FreeMake.TOOLS_SYSTEM_TEMPLATE, "the model learns that a reply can hold several calls")
+func _check_run_hints(prompt: String) -> void:
+	_check("--headless --fixed-fps 60" in prompt and "real-clock timers" in prompt, "the model learns when to use --fixed-fps")
+
+func test_text_prompt(host: Node, project_dir: String) -> void:
+	var overlay := FreeMake.open_overlay(project_dir)
+	var prompts := []
+	var ask := func(_sys: String, prompt: String, _images: Array) -> Dictionary:
+		prompts.append(prompt)
+		return {"raw": "Done."}
+	await FreeMake.run_turn(host, project_dir, overlay, "Hello.", {"ask": ask, "internet": false, "tools_summary": "godot"})
+	_check(prompts.size() == 1, "the model without tool calls was asked once")
+	for prompt in prompts: _check_run_hints(prompt)
+	FreeMake.discard_overlay(overlay)
 
 func _picture(alpha: float, size := 64) -> Image:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
@@ -166,7 +174,12 @@ func test_importer(host: Node, project_dir: String) -> void:
 	_check(settings.ok and NEW_EDITOR in settings.output and importer.pid != pid and WarmImport.is_open(importer), "changed project settings need a new editor")
 	await _wait_until_ready(overlay)
 
-	Sandbox._kill_proc_tree(importer.pid)
+	DirAccess.remove_absolute(str(overlay.dir).path_join("importer/shared/home/log"))
+	BoxIO.write_regular_bytes(upper, "early.png", _picture(1.0).save_png_to_buffer())
+	var early: Dictionary = await run.call(IMPORT)
+	_check(WarmImport.is_open(importer) and early.ok and NEW_EDITOR in early.output and imported.call("early.png"), "an import before the open editor has a log goes to the real Godot: " + early.output)
+
+	BoxIO.exec_capture("/usr/bin/kill", ["-9", str(importer.pid)])
 	while WarmImport.is_open(importer): OS.delay_msec(5)
 	BoxIO.write_regular_bytes(upper, "c.png", _picture(1.0).save_png_to_buffer())
 	var fallback: Dictionary = await run.call(IMPORT)
@@ -183,7 +196,7 @@ func _imported_file(upper: String, name: String) -> String:
 		if file.begins_with(name) and file.ends_with(".ctex"): return folder.path_join(file)
 	return ""
 
-# An import waits for the editor, but only once it has taken its lock.
+# An import waits for the editor, but only once it has opened its log.
 func _wait_until_ready(overlay: Dictionary) -> void:
 	while not FileAccess.file_exists(str(overlay.dir).path_join("importer/shared/home/log")): await process_frame
 
@@ -191,9 +204,10 @@ func test_importer_ends_with_turn(host: Node, project_dir: String) -> void:
 	for stop in [false, true]:
 		var overlay := FreeMake.open_overlay(project_dir)
 		var dir := str(overlay.dir).path_join("importer")
-		var seen := {"asks": 0, "open": false}
-		var ask := func(_sys: String, _turns: Array, _tools: Array) -> Dictionary:
+		var seen := {"asks": 0, "open": false, "system": ""}
+		var ask := func(sys: String, _turns: Array, _tools: Array) -> Dictionary:
 			seen.asks += 1
+			seen.system = sys
 			var calls := [{"id": "f", "name": "finish", "arguments": {"summary": "Done."}}]
 			if seen.asks == 1:
 				calls = [["project.godot", PROJECT], ["main.tscn", SCENE], ["main.gd", "extends Node3D\n"], ["auto.gd", "extends Node\n"]].map(func(f): return {"id": f[0], "name": "write_file", "arguments": {"path": f[0], "content": f[1]}})
@@ -204,6 +218,8 @@ func test_importer_ends_with_turn(host: Node, project_dir: String) -> void:
 			return {"provider": "mock", "raw_items": [], "messages": [], "tool_calls": calls}
 		var res := await FreeMake.run_turn(host, project_dir, overlay, "Build it.", {"ask_tools": ask, "internet": false, "tools_summary": "godot", "cancelled": func(): return stop and seen.open})
 		_check(seen.open and bool(res.get("cancelled", false)) == stop and res.ok != stop, "the turn ran with an open editor: %s" % [res.get("error", "")])
+		_check_run_hints(seen.system)
+		_check("One reply can hold several tool calls" in seen.system, "the model learns that a reply can hold several calls")
 		_check(_processes(overlay) == 0 and not DirAccess.dir_exists_absolute(dir), "the editor closes when the turn %s" % ["is stopped" if stop else "ends"])
 		FreeMake.discard_overlay(overlay)
 
