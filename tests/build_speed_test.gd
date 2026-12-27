@@ -167,6 +167,15 @@ func test_importer(host: Node, project_dir: String) -> void:
 	_check(not NEW_EDITOR in fixed.output and not "ERROR" in fixed.output, "fixed files import without errors: " + fixed.output)
 	var version: Dictionary = await run.call(["bash", "-lc", "godot --version; mkdir /tmp/other; cd /tmp/other; touch project.godot; godot --headless --import"])
 	_check("4." in version.output and NEW_EDITOR in version.output, "anything but an import of the game goes to the real Godot: " + version.output)
+	# The open editor saves its own files at any time, through files that exist only briefly.
+	var saved := str(overlay.dir).path_join("importer/shared/project/.godot")
+	var saving := OS.create_process("/bin/bash", ["-c", "while cd \"$0\"; do touch {.,editor}/brief-{1..300}; rm -f {.,editor}/brief-*; done", saved])
+	for i in 5:
+		BoxIO.write_regular_bytes(upper, "saving%d.png" % i, _picture(1.0).save_png_to_buffer())
+		var during: Dictionary = await run.call(IMPORT)
+		_check(during.ok and not NEW_EDITOR in during.output and not "Traceback" in during.output and imported.call("saving%d.png" % i), "an import works while the open editor saves its own files: " + during.output)
+	OS.kill(saving)
+	_check(not Array(DirAccess.get_files_at(upper.path_join(".godot/editor"))).any(func(f): return f.begins_with("brief-")), "the open editor's own files stay in its copy")
 	_check(importer.pid == pid, "one editor did all of this")
 
 	BoxIO.write_regular_text(upper, "project.godot", PROJECT.replace("Speed", "Speedy"))

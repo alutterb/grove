@@ -29,7 +29,10 @@ def files(root):
         dirs[:] = [d for d in dirs if not d.startswith(".") or (folder == root and d == ".godot")]
         for name in names:
             path = os.path.join(folder, name)
-            info = os.lstat(path)
+            try:
+                info = os.lstat(path)
+            except FileNotFoundError:  # a temporary file of the open editor
+                continue
             if stat.S_ISREG(info.st_mode):
                 found[os.path.relpath(path, root)] = (info.st_size, info.st_mtime_ns)
     return found
@@ -38,15 +41,28 @@ def files(root):
 def copy_changed(source, target, wanted):
     """Copy new and changed files that wanted() names. Returns their names."""
     old, new = files(target), files(source)
-    changed = [rel for rel in new if wanted(rel) and old.get(rel) != new[rel]]
-    for rel in changed:
+    changed = []
+    for rel in new:
+        if not wanted(rel) or old.get(rel) == new[rel]:
+            continue
         os.makedirs(os.path.dirname(os.path.join(target, rel)), exist_ok=True)
-        shutil.copy2(os.path.join(source, rel), os.path.join(target, rel))
+        try:
+            shutil.copy2(os.path.join(source, rel), os.path.join(target, rel))
+        except FileNotFoundError:  # a temporary file of the open editor
+            continue
+        changed.append(rel)
     return changed
 
 
 def is_result(rel):
     return rel.startswith(".godot/")
+
+
+def comes_back(rel):
+    """Not .godot/editor: the open editor keeps saving its own state there."""
+    if is_result(rel):
+        return not rel.startswith(".godot/editor/")
+    return rel.endswith((".import", ".uid"))
 
 
 def runs_in_editor(rel):
@@ -88,7 +104,7 @@ def warm_import():
         if not editor_is_open():
             return False
         time.sleep(0.005)
-    copy_changed(COPY, WORK, lambda rel: is_result(rel) or rel.endswith((".import", ".uid")))
+    copy_changed(COPY, WORK, comes_back)
     with open(LOG, errors="replace") as log:
         log.seek(log_start)
         for line in log:
