@@ -18,6 +18,9 @@ const DEFAULT_MAX_IMAGE_BYTES := 32 * 1024 * 1024 # 32 MiB
 const DEFAULT_MAX_JSON_BYTES := 16 * 1024 * 1024  # 16 MiB
 const MAX_IMAGE_DIM := 4096
 const MAX_IMAGE_PIXELS := 16777216 # 4096 x 4096 (max 64 MiB RGBA uncompressed)
+const MAX_MODEL_IMAGES := 16
+
+static var _model_images := {} # path -> {"stamp": [time, size], "mime_type", "data"}, oldest first
 
 # Only run work on detached data here. Scene access, cancellation and
 # publishing the new item list stay on the main thread.
@@ -246,9 +249,29 @@ static func read_verified_image(root_abs: String, rel: String, max_bytes: int = 
 		"abs": r.abs,
 		"mime_type": mime,
 		"bytes": bytes,
+		"image": img,
 		"width": img.get_width(),
 		"height": img.get_height()
 	}
+
+# A picture as it is sent to a model: PNGs without transparency as JPEG, about a
+# fifth of the size. Every step sends the newest pictures again, so keep them encoded.
+static func read_model_image(root_abs: String, rel: String) -> Dictionary:
+	var checked := safe_rel_path(root_abs, rel)
+	if not checked.ok: return checked
+	var path: String = checked.abs
+	var stamp := [FileAccess.get_modified_time(path), FileAccess.get_size(path)]
+	if not _model_images.has(path) or _model_images[path].stamp != stamp:
+		var r := read_verified_image(root_abs, rel)
+		if not r.ok: return r
+		var bytes: PackedByteArray = r.bytes
+		if r.mime_type == "image/png" and r.image.detect_alpha() == Image.ALPHA_NONE:
+			r.mime_type = "image/jpeg"
+			bytes = r.image.save_jpg_to_buffer(0.9)
+		_model_images.erase(path)
+		_model_images[path] = {"stamp": stamp, "mime_type": r.mime_type, "data": Marshalls.raw_to_base64(bytes)}
+		if _model_images.size() > MAX_MODEL_IMAGES: _model_images.erase(_model_images.keys()[0])
+	return {"ok": true, "mime_type": _model_images[path].mime_type, "data": _model_images[path].data}
 
 # Read and parse a regular UTF-8 JSON file without logging engine parse errors.
 static func read_plain_json(root_abs: String, rel: String, max_bytes: int = DEFAULT_MAX_JSON_BYTES) -> Dictionary:
