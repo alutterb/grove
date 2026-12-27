@@ -275,7 +275,7 @@ static func resume_overlay(project_dir: String) -> Dictionary:
 	var r := BoxIO.read_plain_json(dirs.root, str(dirs.active_overlay).get_file())
 	if not r.ok or not r.data is Dictionary: return {}
 	var oid := str(r.data.get("id", ""))
-	if not BoxIO.is_safe_name_segment(oid) or not DirAccess.dir_exists_absolute(str(dirs.overlays).path_join(oid).path_join("upper")): return {}
+	if not BoxIO.is_overlay_id(oid) or not DirAccess.dir_exists_absolute(str(dirs.overlays).path_join(oid).path_join("upper")): return {}
 	return _overlay_at(dirs, oid, int(r.data.get("start_rev", 0)))
 
 static func discard_overlay(overlay: Dictionary) -> void:

@@ -41,7 +41,13 @@ static func is_safe_name_segment(seg: String) -> bool:
 			return false
 	return true
 
-# Run a host executable directly without invoking /bin/sh (unlike 3-arg OS.execute).
+# The only ids Grove records in active_overlay.json (see FreeMake.open_overlay).
+# That file travels with a game folder, so any other id in it is refused.
+static func is_overlay_id(id: String) -> bool:
+	return RegEx.create_from_string("\\Ajob-[0-9]+-[0-9a-f]{8}\\z").search(id) != null
+
+# Run a host executable directly without invoking /bin/sh. On Linux every GDScript
+# OS.execute form goes through /bin/sh, which runs $(...) and backticks inside arguments.
 # Streams output with a hard memory cap so noisy processes cannot exhaust host RAM.
 static func exec_capture(exe: String, args: PackedStringArray, max_bytes: int = 1048576) -> Dictionary:
 	var info := OS.execute_with_pipe(exe, args, true)

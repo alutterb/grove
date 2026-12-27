@@ -133,7 +133,7 @@ func _title(path: String) -> String:
 	var active := BoxIO.read_plain_json(path, "active_overlay.json")
 	if active.ok and active.data is Dictionary:
 		var id := str(active.data.get("id", ""))
-		if BoxIO.is_safe_name_segment(id):
+		if BoxIO.is_overlay_id(id):
 			var pending := BoxIO.read_regular_text(path, "overlays/%s/upper/project.godot" % id)
 			if pending.ok: return Index._parse_project_godot(pending.text).title
 	var file := BoxIO.read_regular_text(path, "game/project.godot")
