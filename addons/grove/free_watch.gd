@@ -649,7 +649,7 @@ static func decode_audio_bytes(bytes: PackedByteArray, ext: String) -> Dictionar
 
 static func remove_snapshot(dir: String) -> void:
 	if not dir.is_empty():
-		OS.execute("/usr/bin/rm", ["-rf", "--", dir])
+		BoxIO.exec_capture("/usr/bin/rm", ["-rf", "--", dir])
 
 # Snapshot effective workspace (base_dir + overlay upper_dir + .godot cache)
 # into a private read-only directory using hardlinks (copy fallback), strictly

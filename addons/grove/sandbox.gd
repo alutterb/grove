@@ -351,7 +351,7 @@ static func has_cgroup_memory() -> bool:
 		"--", "/usr/bin/true"
 	]), 4096)
 	if r.ok and FileAccess.file_exists(SYSTEMCTL):
-		OS.execute(SYSTEMCTL, ["--user", "set-property", SLICE_NAME, "MemoryMax=%d" % shared_limit, "MemorySwapMax=0"])
+		BoxIO.exec_capture(SYSTEMCTL, ["--user", "set-property", SLICE_NAME, "MemoryMax=%d" % shared_limit, "MemorySwapMax=0"])
 	_cgroup_ok = r.ok
 	return _cgroup_ok
 
@@ -601,7 +601,7 @@ static func _kill_proc_tree(root_pid: int) -> void:
 	order.reverse()
 	for p in order:
 		if p != root_pid:
-			OS.execute("/usr/bin/kill", ["-9", str(p)])
+			BoxIO.exec_capture("/usr/bin/kill", ["-9", str(p)])
 	if OS.is_process_running(root_pid):
 		OS.kill(root_pid)
 
@@ -667,7 +667,7 @@ static func _prepare_private_display(tmp_dir: String) -> Dictionary:
 	var lf := BoxIO.write_host_file_safe(launcher, script.to_utf8_buffer())
 	if not lf.ok:
 		return {"error": "Could not stage private display launcher."}
-	OS.execute("/usr/bin/chmod", ["+x", launcher])
+	BoxIO.exec_capture("/usr/bin/chmod", ["+x", launcher])
 	return {"launcher": launcher, "wd": wd, "bus": bus, "wayland_socket": rt.path_join(wd), "tmp_dir": tmp_dir}
 
 # Start a reusable private headless Wayland display inside its own systemd scope
@@ -716,7 +716,7 @@ static func start_private_display(host: Node = null, watch_pid: int = 0, cancell
 		if cancelled.is_valid() and cancelled.call():
 			stop_private_display({"pid": pid, "scope_unit": scope_unit, "stdio": proc.stdio, "stderr": proc.stderr, "tmp_dir": tmp_disp})
 			return {"ok": false, "cancelled": true, "error": "Stopped by user."}
-		if OS.execute("/usr/bin/test", ["-S", disp.wayland_socket]) == 0:
+		if BoxIO.exec_capture("/usr/bin/test", ["-S", disp.wayland_socket]).ok:
 			break
 		if not OS.is_process_running(pid):
 			break
@@ -725,7 +725,7 @@ static func start_private_display(host: Node = null, watch_pid: int = 0, cancell
 			await host.get_tree().process_frame
 		else:
 			OS.delay_msec(10)
-	if OS.execute("/usr/bin/test", ["-S", disp.wayland_socket]) != 0:
+	if not BoxIO.exec_capture("/usr/bin/test", ["-S", disp.wayland_socket]).ok:
 		stop_private_display({"pid": pid, "scope_unit": scope_unit, "stdio": proc.stdio, "stderr": proc.stderr, "tmp_dir": tmp_disp})
 		return {"ok": false, "error": "Private headless Wayland display socket did not appear."}
 	var wl_proxy := _start_wayland_proxy(disp.wayland_socket, tmp_disp)
@@ -765,21 +765,21 @@ static func stop_private_display(disp: Dictionary) -> void:
 		_stop_wayland_proxy(disp.wayland_proxy)
 	var scope_unit := str(disp.get("scope_unit", ""))
 	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
-		OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+		BoxIO.exec_capture(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 	var tmp_dir := str(disp.get("tmp_dir", ""))
 	if not tmp_dir.is_empty():
 		var lp_file := tmp_dir.path_join("leader.pid")
 		if FileAccess.file_exists(lp_file):
 			var lpid := _read_proc_text(lp_file, 64).strip_edges()
 			if lpid.is_valid_int() and int(lpid) > 0:
-				OS.execute("/usr/bin/kill", ["-9", "--", "-" + lpid])
-				OS.execute("/usr/bin/kill", ["-9", lpid])
+				BoxIO.exec_capture("/usr/bin/kill", ["-9", "--", "-" + lpid])
+				BoxIO.exec_capture("/usr/bin/kill", ["-9", lpid])
 	var pid := int(disp.get("pid", -1))
 	if pid > 0:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
 	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
-		OS.execute(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
+		BoxIO.exec_capture(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 	if disp.get("stdio") is FileAccess and disp.stdio.is_open(): disp.stdio.close()
 	if disp.get("stderr") is FileAccess and disp.stderr.is_open(): disp.stderr.close()
 	if not tmp_dir.is_empty():
@@ -990,12 +990,12 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 	while OS.is_process_running(pid):
 		if cancelled.is_valid() and cancelled.call():
 			was_cancelled = true
-			if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+			if not scope_unit.is_empty(): BoxIO.exec_capture(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 			_kill_proc_tree(pid)
 			break
 		if timeout_ms > 0 and Time.get_ticks_msec() - started_ms >= timeout_ms:
 			timed_out = true
-			if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+			if not scope_unit.is_empty(): BoxIO.exec_capture(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 			_kill_proc_tree(pid)
 			break
 		var now_ms := Time.get_ticks_msec()
@@ -1004,7 +1004,7 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 			var avail_b := free_disk_bytes(disk_check_dir)
 			if avail_b >= 0 and avail_b < min_free_disk:
 				disk_full = true
-				if not scope_unit.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+				if not scope_unit.is_empty(): BoxIO.exec_capture(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 				_kill_proc_tree(pid)
 				break
 		if not scope_unit.is_empty() and bool(opts.get("gpu", false)) and now_ms - last_freeze_check >= 2000:
@@ -1071,7 +1071,7 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 							var pk := int(ln.substr(11).strip_edges())
 							if pk > 0 and mem_bytes > 0 and pk >= int(float(mem_bytes) * 0.90):
 								oom = true
-			OS.execute(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
+			BoxIO.exec_capture(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 	var err_msg := ""
 	if was_cancelled: err_msg = "Stopped by user."
 	elif disk_full: err_msg = "Process stopped: free disk space fell below the %s safety floor." % _fmt_gib(min_free_disk)
@@ -1175,12 +1175,12 @@ static func _start_wayland_proxy(upstream_sock: String, sock_dir: String, blocki
 	var pid := int(proc.pid)
 	var deadline := Time.get_ticks_msec() + 3000
 	while Time.get_ticks_msec() < deadline:
-		if OS.execute("/usr/bin/test", ["-S", filtered_sock]) == 0:
+		if BoxIO.exec_capture("/usr/bin/test", ["-S", filtered_sock]).ok:
 			break
 		if not OS.is_process_running(pid):
 			break
 		OS.delay_msec(10)
-	if OS.execute("/usr/bin/test", ["-S", filtered_sock]) != 0:
+	if not BoxIO.exec_capture("/usr/bin/test", ["-S", filtered_sock]).ok:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
 		if proc.get("stdio") is FileAccess and proc.stdio.is_open(): proc.stdio.close()
@@ -1192,7 +1192,7 @@ static func _stop_wayland_proxy(proxy: Dictionary) -> void:
 	if proxy.is_empty(): return
 	var pid := int(proxy.get("pid", -1))
 	if pid > 0 and OS.is_process_running(pid):
-		OS.execute("/usr/bin/kill", ["-TERM", str(pid)])
+		BoxIO.exec_capture("/usr/bin/kill", ["-TERM", str(pid)])
 		var dl := Time.get_ticks_msec() + 300
 		while OS.is_process_running(pid) and Time.get_ticks_msec() < dl:
 			OS.delay_msec(10)
@@ -1234,7 +1234,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		if wd.is_empty() or rt.is_empty():
 			return {"ok": false, "error": "Sandboxed Play requires a Wayland session (X11 is refused because X11 windows can read keystrokes from other apps)."}
 		wayland_sock = wd if wd.begins_with("/") else rt.path_join(wd)
-	if not FileAccess.file_exists(wayland_sock) and OS.execute("/usr/bin/test", ["-S", wayland_sock]) != 0:
+	if not FileAccess.file_exists(wayland_sock) and not BoxIO.exec_capture("/usr/bin/test", ["-S", wayland_sock]).ok:
 		return {"ok": false, "error": "Wayland socket not found: %s" % wayland_sock}
 	var sock_dir := "/tmp/gp-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
 	DirAccess.make_dir_recursive_absolute(sock_dir)
@@ -1374,7 +1374,7 @@ static func poll_play_audio(handle: Dictionary, playback: AudioStreamGeneratorPl
 				var p := int(handle.get("pid", -1))
 				if p > 0 and OS.is_process_running(p):
 					var su := str(handle.get("scope_unit", ""))
-					if not su.is_empty(): OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", su])
+					if not su.is_empty(): BoxIO.exec_capture(SYSTEMCTL, ["--user", "kill", "-s", "KILL", su])
 					_kill_proc_tree(p)
 				return 0
 	var uds: UDSServer = handle.get("audio_server")
@@ -1425,14 +1425,14 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 	var killed := false
 	if pid > 0 and OS.is_process_running(pid):
 		if not scope_unit.is_empty():
-			OS.execute(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+			BoxIO.exec_capture(SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 		_kill_proc_tree(pid)
 		killed = true
 	if not scope_unit.is_empty() and FileAccess.file_exists(SYSTEMCTL):
-		OS.execute(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
+		BoxIO.exec_capture(SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 	var wl_pid := int(handle.get("wayland_proxy", {}).get("pid", -1))
 	if wl_pid > 0 and OS.is_process_running(wl_pid):
-		OS.execute("/usr/bin/kill", ["-TERM", str(wl_pid)])  # ends its log pipe, so its thread can finish
+		BoxIO.exec_capture("/usr/bin/kill", ["-TERM", str(wl_pid)])  # ends its log pipe, so its thread can finish
 	for t in handle.get("threads", []):
 		if t is Thread and t.is_started(): t.wait_to_finish()
 	if handle.get("stdio") is FileAccess and handle.stdio.is_open(): handle.stdio.close()
@@ -1608,5 +1608,5 @@ print(json.dumps({
 static func remove_tree(abs_dir: String) -> void:
 	if abs_dir.is_empty() or not DirAccess.dir_exists_absolute(abs_dir):
 		return
-	OS.execute("/usr/bin/chmod", ["-R", "u+rwx", abs_dir])
-	OS.execute("/usr/bin/rm", ["-rf", abs_dir])
+	BoxIO.exec_capture("/usr/bin/chmod", ["-R", "u+rwx", "--", abs_dir])
+	BoxIO.exec_capture("/usr/bin/rm", ["-rf", "--", abs_dir])

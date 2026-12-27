@@ -913,10 +913,10 @@ static func _teardown(proc: Dictionary, disp: Dictionary = {}, snaps: Array = []
 				OS.delay_msec(10)
 		if pid > 0 and OS.is_process_running(pid):
 			if not scope_unit.is_empty() and FileAccess.file_exists(Sandbox.SYSTEMCTL):
-				OS.execute(Sandbox.SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
+				BoxIO.exec_capture(Sandbox.SYSTEMCTL, ["--user", "kill", "-s", "KILL", scope_unit])
 			Sandbox._kill_proc_tree(pid)
 		if not scope_unit.is_empty() and FileAccess.file_exists(Sandbox.SYSTEMCTL):
-			OS.execute(Sandbox.SYSTEMCTL, ["--user", "reset-failed", scope_unit])
+			BoxIO.exec_capture(Sandbox.SYSTEMCTL, ["--user", "reset-failed", scope_unit])
 		rx.mutex.lock()
 		rx.stop = true
 		rx.mutex.unlock()
