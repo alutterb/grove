@@ -60,7 +60,8 @@ The runner checks input, world, checks, partition page, driver, and runtime dige
 ## Continuous testing
 
 - [Private Git worker](GIT_CI.md) watches a local bare repository you control and runs checks on each push in clean checkouts (requires leaving the watcher process running; no hosted account required).
-- The optional [GitHub Actions workflow](../.github/workflows/verify.yml) keeps artifacts for seven days and calls no external AI service. Automatic pushes to `main` stay off until you set the repository variable `GROVE_ENABLE_CI` to `true`; manual workflow dispatch works on demand. GitHub-hosted runs were not verified against a live remote repository during CP10.
+- [Pull request tests](TESTING.md#saved-game-checks-and-continuous-integration) run a small set of checks on GitHub Actions.
+- The optional [Grove verification workflow](../.github/workflows/verify.yml) keeps artifacts for seven days and calls no external AI service. Automatic pushes to `main` stay off until you set the repository variable `GROVE_ENABLE_CI` to `true`; manual workflow dispatch works on demand. GitHub-hosted runs were not verified against a live remote repository during CP10.
 
 ## Recorded verification
 
