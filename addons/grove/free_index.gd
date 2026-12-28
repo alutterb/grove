@@ -220,6 +220,13 @@ static func effective_files(base_dir: String, upper_dir: String = "", changes: D
 		out.append(files[k])
 	return out
 
+# Changes when one of the effective_files does.
+static func files_key(files: Array) -> String:
+	var lines := PackedStringArray()
+	for e in files:
+		lines.append("%s %d %d" % [e.rel, FileAccess.get_modified_time(e.abs), FileAccess.get_size(e.abs)])
+	return "\n".join(lines).sha256_text()
+
 static func _walk_files(root_abs: String, rel_prefix: String, out: Dictionary, base_root: String = "", skip_working: bool = false) -> void:
 	var rroot := base_root if not base_root.is_empty() else root_abs.simplify_path()
 	var cur := root_abs if rel_prefix.is_empty() else root_abs.path_join(rel_prefix)
@@ -283,7 +290,10 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 	var changes: Dictionary = opts.get("changes", {})
 	if not upper_dir.is_empty() and changes.is_empty():
 		changes = await BoxIO.in_background(host, Sandbox.overlay_changes.bind(base_dir, upper_dir))
-	var entries := effective_files(base_dir, upper_dir, changes)
+	var listed: Dictionary = await BoxIO.in_background(host, func() -> Dictionary:
+		var files := effective_files(base_dir, upper_dir, changes)
+		return {"files": files, "key": files_key(files)})
+	var entries: Array = listed.files
 	var has_scenes := entries.any(func(e): return str(e.rel).ends_with(".tscn") or str(e.rel).ends_with(".scn"))
 	var has_proj := entries.any(func(e): return str(e.rel) == "project.godot")
 	var sandbox_scenes := {}
@@ -315,7 +325,7 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 			if boot_res.get("cancelled", false) or _is_cancelled(cancelled):
 				was_cancelled = true
 			else:
-				var br := BoxIO.read_plain_json(out_dir, "boot_items.json")
+				var br: Dictionary = await BoxIO.in_background(host, BoxIO.read_plain_json.bind(out_dir, "boot_items.json"))
 				if br.ok and br.data is Dictionary and br.data.get("runtime_items") is Array:
 					boot_items = br.data.runtime_items
 		# 2) Scene-file inspection (adds all .tscn and binary .scn scenes).
@@ -326,13 +336,14 @@ static func index_project_sandboxed(host: Node, base_dir: String, upper_dir: Str
 			if idx_res.get("cancelled", false) or _is_cancelled(cancelled):
 				was_cancelled = true
 			else:
-				var ir := BoxIO.read_plain_json(out_dir, "scene_index.json")
+				var ir: Dictionary = await BoxIO.in_background(host, BoxIO.read_plain_json.bind(out_dir, "scene_index.json"))
 				if ir.ok and ir.data is Dictionary and ir.data.get("scenes") is Dictionary:
 					sandbox_scenes = ir.data.scenes
 		Sandbox.remove_tree(out_dir)
 	var merged_rt := merge_runtime_snapshots(boot_items, runtime_items)
 	var idx_out: Dictionary = await BoxIO.in_background(host, index_project.bind(base_dir, upper_dir, merged_rt.duplicate(true), sandbox_scenes, changes.duplicate(true)))
 	idx_out.cancelled = was_cancelled or _is_cancelled(cancelled)
+	if not idx_out.cancelled: idx_out.files_key = listed.key
 	return idx_out
 
 # Combine an authoritative single-run boot snapshot with optional extra runtime

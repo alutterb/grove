@@ -37,6 +37,7 @@ const MAX_TAIL_BYTES := 16384
 var _host: Node
 var _disp := {}
 var _starting_display := false
+var _stopping_old := false
 var _proc := {}
 var _reload_gen := 0
 var _loading := false
@@ -291,7 +292,14 @@ func load_scene(spec: Dictionary) -> int:
 	_load_started_ms = Time.get_ticks_msec()
 
 	# Always stop the previous bwrap view process BEFORE starting the new one (strictly <= 1 process).
-	_stop_proc()
+	var old := _proc
+	_proc = {}
+	_selection_sent_ms = 0
+	if not old.is_empty():
+		_stopping_old = true
+		await BoxIO.in_background(_host, _teardown.bind(old))
+		_stopping_old = false
+		if my_gen != _reload_gen or _disposed: return my_gen
 
 	# Prepare read-only snapshot on a background thread if an unapplied overlay is present.
 	var game_ro := str(spec.get("game_dir", ""))
@@ -321,7 +329,8 @@ func load_scene(spec: Dictionary) -> int:
 		return my_gen
 
 	# Ensure our single private headless Wayland display is alive (serialized so at most 1 starts).
-	while _starting_display:
+	# An earlier load that was replaced may still be stopping the old view.
+	while _starting_display or _stopping_old:
 		if my_gen != _reload_gen or _disposed:
 			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
 			return my_gen
@@ -869,7 +878,9 @@ func poll(_dt: float) -> void:
 			_handle_frame_event(latest_move)
 			if _proc.is_empty(): return
 
-	if not selection.is_empty(): _selection_result(selection)
+	if not selection.is_empty():
+		_selection_result(selection)
+		if _proc.is_empty(): return
 
 	var now_ms := Time.get_ticks_msec()
 	if _loading and now_ms - _load_started_ms >= _load_timeout_ms:

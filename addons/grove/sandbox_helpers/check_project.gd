@@ -524,9 +524,8 @@ func _copies(node: MultiMeshInstance3D, bounds: Dictionary) -> Array:
 	var freed: Array = _freed_meshes.get(pid, []).filter(func(fm): return fm.mesh == mm.mesh and fm.materials == materials)
 	# A batcher may reorder the meshes. The renderer is authoritative for
 	# copy indices. Use creation records only to recover provenance.
-	if DisplayServer.get_name() == "headless":
-		_needs_renderer = true
-		return []
+	_needs_renderer = true
+	if DisplayServer.get_name() == "headless": return []
 	var by_transform := {}
 	for fm in freed:
 		if not by_transform.has(fm.xf): by_transform[fm.xf] = []

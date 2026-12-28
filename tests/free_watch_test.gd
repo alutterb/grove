@@ -294,7 +294,7 @@ func _item_view_pos(fb, id: String) -> Vector2:
 
 func _edit(fb, proj: String, step: int, rel: String, text: String, calls: Array = []) -> void:
 	if not rel.is_empty(): BoxIO.write_regular_text(fb.overlay.upper, rel, text)
-	fb._watch.on_step({"step": step, "tool_calls": calls, "project_dir": proj, "overlay": fb.overlay})
+	await fb._watch.on_step({"step": step, "tool_calls": calls, "project_dir": proj, "overlay": fb.overlay})
 
 func _look(fb) -> Vector3:
 	var l: Array = fb._watch.last_good_view.camera.look
@@ -306,10 +306,10 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	var palm := "[gd_scene format=3]\n[sub_resource type=\"BoxMesh\" id=\"1\"]\nsize = Vector3(1, %s, 1)\n[node name=\"Palm\" type=\"Node3D\"]\n[node name=\"Trunk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 2, 0)\nmesh = SubResource(\"1\")\n[node name=\"Leaves\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(0, 4, 0)\nmesh = SubResource(\"1\")\n"
 	var with_palm := main_tscn.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/palm/palm.tscn\" id=\"9\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Palm\" parent=\".\" instance=ExtResource(\"9\")]\nposition = Vector3(-12, 0, 6)\n"
 	BoxIO.write_regular_text(fb.overlay.upper, "items/palm/palm.tscn", palm % "2")
-	_edit(fb, proj, 9, "scenes/main.tscn", with_palm)
+	await _edit(fb, proj, 9, "scenes/main.tscn", with_palm)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · Palm" or w.current_label == "Added · Palm", "New untagged item is named, not its inner part (got %s)" % w.current_label)
-	_edit(fb, proj, 10, "items/palm/palm.tscn", palm % "3")
+	await _edit(fb, proj, 10, "items/palm/palm.tscn", palm % "3")
 	_check(w.latest_focus.target_pos == [-12.0, 0.0, 6.0], "Target position is the placed item's (got %s)" % str(w.latest_focus.target_pos))
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · Palm" and _look(fb).distance_to(Vector3(-12, 3, 6)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item scene focuses and highlights that item (got %s at %s)" % [w.current_label, _look(fb)])
@@ -319,9 +319,9 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	var village := "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"res://items/hut/hut.tscn\" id=\"1\"]\n[sub_resource type=\"BoxMesh\" id=\"2\"]\n[node name=\"Village\" type=\"Node3D\"]\n[node name=\"Hut\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector3(5, 0, 0)\n[node name=\"Well\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(-5, 0.5, 0)\nmesh = SubResource(\"2\")\n"
 	BoxIO.write_regular_text(fb.overlay.upper, "items/hut/hut.tscn", hut % "2")
 	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village)
-	_edit(fb, proj, 11, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/village/village.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Village\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(14, 0, -14)\n")
+	await _edit(fb, proj, 11, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://items/village/village.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Village\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(14, 0, -14)\n")
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 12, "items/hut/hut.tscn", hut % "2.5")
+	await _edit(fb, proj, 12, "items/hut/hut.tscn", hut % "2.5")
 	await _wait_watch_idle(fb)
 	var hut_at := Vector3(19, 1, -14)
 	_check(w.current_label == "Editing · Hut" and _look(fb).distance_to(hut_at) < 1.0 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing an untagged item nested in another item's scene focuses and highlights it (got %s at %s)" % [w.current_label, _look(fb)])
@@ -332,9 +332,9 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	await _wait_watch_idle(fb)
 	# A nested script whose node shows nothing falls back to the placed item that contains it.
 	BoxIO.write_regular_text(fb.overlay.upper, "items/village/village.tscn", village.replace("[sub_resource", "[ext_resource type=\"Script\" path=\"res://items/bell/bell.gd\" id=\"3\"]\n[sub_resource") + "[node name=\"Bell\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"3\")\n")
-	_edit(fb, proj, 13, "items/bell/bell.gd", "extends Node3D\n")
+	await _edit(fb, proj, 13, "items/bell/bell.gd", "extends Node3D\n")
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 14, "items/bell/bell.gd", "extends Node3D\nvar rings := 3\n")
+	await _edit(fb, proj, 14, "items/bell/bell.gd", "extends Node3D\nvar rings := 3\n")
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · Bell" and _look(fb).distance_to(Vector3(14.5, 1, -14)) < 1.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing a nested part that shows nothing shows the item around it (got %s at %s)" % [w.current_label, _look(fb)])
 
@@ -344,10 +344,10 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 	BoxIO.write_regular_text(fb.overlay.upper, "items/farm/farm.tscn", "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://items/farm/farm.gd\" id=\"1\"]\n[node name=\"Farm\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n")
 	BoxIO.write_regular_text(fb.overlay.upper, "items/shrine/shrine.gd", "extends MeshInstance3D\n")
 	BoxIO.write_regular_text(fb.overlay.upper, "zones/yard.tscn", "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" path=\"res://items/farm/farm.tscn\" id=\"1\"]\n[ext_resource type=\"Script\" path=\"res://items/shrine/shrine.gd\" id=\"2\"]\n[sub_resource type=\"PlaneMesh\" id=\"3\"]\nsize = Vector2(40, 40)\n[sub_resource type=\"BoxMesh\" id=\"4\"]\n[node name=\"Yard\" type=\"Node3D\"]\n[node name=\"Floor\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"3\")\n[node name=\"Farm\" parent=\".\" instance=ExtResource(\"1\")]\nposition = Vector3(-10, 0, 0)\n[node name=\"Shrine\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(12, 0.5, 0)\nmesh = SubResource(\"4\")\nscript = ExtResource(\"2\")\n")
-	_edit(fb, proj, 15, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://zones/yard.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Yard\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(0, 0, -10)\n")
+	await _edit(fb, proj, 15, "scenes/main.tscn", with_palm.replace("[sub_resource type=\"BoxMesh\"", "[ext_resource type=\"PackedScene\" path=\"res://zones/yard.tscn\" id=\"10\"]\n[sub_resource type=\"BoxMesh\"") + "[node name=\"Yard\" parent=\".\" instance=ExtResource(\"10\")]\nposition = Vector3(0, 0, -10)\n")
 	await _wait_watch_idle(fb)
 	for c in [[16, "Farm", "items/farm/farm.gd", farm % "0.6", Vector3(-10, 0.6, -10)], [17, "Shrine", "items/shrine/shrine.gd", "extends MeshInstance3D\nvar glow := 2\n", Vector3(12, 0.5, -10)]]:
-		_edit(fb, proj, c[0], c[2], c[3])
+		await _edit(fb, proj, c[0], c[2], c[3])
 		await _wait_watch_idle(fb)
 		_check(w.current_label == "Editing · " + c[1] and _look(fb).distance_to(c[4]) < 0.5 and w._flight_frames_meta[-1].highlight_rect.size() == 4, "Editing only the script of a nested %s focuses and highlights it (got %s at %s)" % [c[1], w.current_label, _look(fb)])
 		w.request_manual_orbit(70.0, 25.0, 0.0)
@@ -362,14 +362,14 @@ func _check_focus_on_changed_items(fb, proj: String, main_tscn: String) -> void:
 		for g in [["NorthGate", -at], ["SouthGate", at]]:
 			out += "[node name=\"%s\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(%s, 1.2, %s)\nmesh = SubResource(\"2\")\n" % [g[0], g[1], g[1]]
 		return out
-	_edit(fb, proj, 18, "scenes/main.tscn", gates.call(4.5))
+	await _edit(fb, proj, 18, "scenes/main.tscn", gates.call(4.5))
 	await _wait_watch_idle(fb)
 	var shown := {}
 	for it in w.last_good_view.items:
 		if it.has("screen_rect"): shown[str(it.id)] = it.screen_rect
 	var inside := func(r: Array) -> bool: return r.size() == 4 and r[0] > 0 and r[1] > 0 and r[0] + r[2] < 832 and r[1] + r[3] < 468
 	_check(inside.call(shown.get("NorthGate", [])) and inside.call(shown.get("SouthGate", [])), "Two items about 13 m apart are both fully in the picture (got %s, %s)" % [shown.get("NorthGate"), shown.get("SouthGate")])
-	_edit(fb, proj, 19, "scenes/main.tscn", gates.call(16.0))
+	await _edit(fb, proj, 19, "scenes/main.tscn", gates.call(16.0))
 	await _wait_watch_idle(fb)
 	var rect: Array = w._flight_frames_meta[-1].highlight_rect
 	_check(w.current_label == "Editing · NorthGate" and _look(fb).distance_to(Vector3(-16, 1.2, -16)) < 1.0 and inside.call(rect), "Items too far apart to frame show and highlight the first named one (got %s at %s, highlight %s)" % [w.current_label, _look(fb), rect])
@@ -381,8 +381,8 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 
 	# An edit made while the camera is paused shows up later, even if a read-only step came after it.
 	w.stop_following()
-	_edit(fb, proj, 20, "scenes/main.tscn", main_tscn + "[node name=\"Kiosk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(4, 1.5, -6)\nmesh = SubResource(\"2\")\nmetadata/grove_id = \"kiosk\"\n")
-	_edit(fb, proj, 21, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Fountain", "scenes/main.tscn"]}}])
+	await _edit(fb, proj, 20, "scenes/main.tscn", main_tscn + "[node name=\"Kiosk\" type=\"MeshInstance3D\" parent=\".\"]\nposition = Vector3(4, 1.5, -6)\nmesh = SubResource(\"2\")\nmetadata/grove_id = \"kiosk\"\n")
+	await _edit(fb, proj, 21, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Fountain", "scenes/main.tscn"]}}])
 	_check(w.latest_focus.step == 20, "Reading does not replace a paused edit")
 	fb._on_follow()
 	await _wait_watch_idle(fb)
@@ -390,7 +390,7 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 
 	# Moving a paused camera uses the last good world, not a half-written one that was never shown.
 	w.stop_following()
-	_edit(fb, proj, 29, "scenes/main.gd", "extends Node3D\n@@@HALF WRITTEN\n")
+	await _edit(fb, proj, 29, "scenes/main.gd", "extends Node3D\n@@@HALF WRITTEN\n")
 	var paused_ok := int(w.stats.renders_ok)
 	var paused_broken := int(w.stats.renders_broken)
 	fb._orbit(15.0, 0.0, 0.0)
@@ -400,7 +400,7 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 
 	# Two broken steps in a row keep the last good view usable.
 	for n in 2:
-		_edit(fb, proj, 22 + n, "scenes/main.gd", "extends Node3D\n@@@BROKEN%s\n" % "!".repeat(n))
+		await _edit(fb, proj, 22 + n, "scenes/main.gd", "extends Node3D\n@@@BROKEN%s\n" % "!".repeat(n))
 		await _wait_watch_idle(fb)
 	var broken_before := int(w.stats.renders_broken)
 	var ok_before := int(w.stats.renders_ok)
@@ -412,15 +412,15 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	# A slow broken render never replaces a newer story preview.
 	fb._on_follow()
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 24, "scenes/main.gd", "extends Node3D\n@@@BROKEN again\n")
-	_edit(fb, proj, 25, "items/story/story.gd", "extends RefCounted\n# newer story\n")
+	await _edit(fb, proj, 24, "scenes/main.gd", "extends Node3D\n@@@BROKEN again\n")
+	await _edit(fb, proj, 25, "items/story/story.gd", "extends RefCounted\n# newer story\n")
 	await _wait_watch_idle(fb)
 	_check(int(w.stats.renders_broken) > broken_before and w.active_mode == "3d" and fb._view_rect.visible and w.current_label == "Story", "A broken render keeps the world and the newer caption")
 
 	# Refresh clears the story caption and reports the real distance.
-	_edit(fb, proj, 26, "scenes/main.gd", good_gd)
+	await _edit(fb, proj, 26, "scenes/main.gd", good_gd)
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 27, "items/story/story.gd", "extends RefCounted\n# newest story text\n")
+	await _edit(fb, proj, 27, "items/story/story.gd", "extends RefCounted\n# newest story text\n")
 	fb.selected_item = ""
 	fb.view_dist = 0.0
 	await fb._refresh_view()
@@ -453,7 +453,7 @@ func _check_view_controls(fb, proj: String, main_tscn: String) -> void:
 	fb.selected_item = ""
 	BoxIO.write_regular_bytes(fb.overlay.upper, "ui/logo.png", _make_tiny_png(Color.TEAL))
 	w.following = true
-	_edit(fb, proj, 28, "", "")
+	await _edit(fb, proj, 28, "", "")
 	_check(w.active_mode == "3d" and "logo.png" in w.current_label, "A UI image leaves the world on screen")
 
 	# Scripts can add a batch, then move just one item without editing the scene.
@@ -474,48 +474,48 @@ func _ready():
 	await get_tree().create_timer(0.2).timeout
 	get_tree().quit()
 """)
-	_edit(fb, proj, 29, "town.gd", builder % 6)
+	await _edit(fb, proj, 29, "town.gd", builder % 6)
 	await _wait_watch_idle(fb)
 	_check(w.last_good_view.target_items.size() == 2 and fb._live_view.is_running(), "The live view frames the batch without advancing the exit timer")
-	_edit(fb, proj, 30, "town.gd", builder % 12)
+	await _edit(fb, proj, 30, "town.gd", builder % 12)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Editing · East" and _look(fb).distance_to(Vector3(12, 1, 3)) < 0.1 and w._flight_textures.size() >= 4, "RefCounted builder flies to the moved item and names it")
-	_edit(fb, proj, 30, "town.gd", (builder % 12).replace("extends RefCounted", "extends RefCounted\n# new paint"))
+	await _edit(fb, proj, 30, "town.gd", (builder % 12).replace("extends RefCounted", "extends RefCounted\n# new paint"))
 	await _wait_watch_idle(fb)
 	_check(w._flight_textures.size() >= 4 and _look(fb).distance_to(Vector3(1.5, 1, 3)) < 0.1 and w.current_label == "Editing · Town", "An edit that moves nothing still frames what the script built (got %s at %s)" % [w.current_label, _look(fb)])
 
 	# Unnamed nodes get other numbers on every load.
 	var unnamed := builder.replace("\t\tmesh.name = \"East\" if x > 0 else \"West\"\n", "")
-	_edit(fb, proj, 30, "town.gd", unnamed % 12)
+	await _edit(fb, proj, 30, "town.gd", unnamed % 12)
 	await _wait_watch_idle(fb)
-	_edit(fb, proj, 30, "town.gd", (unnamed % 12).replace("[-9, 12]", "[4, -9, 12]"))
+	await _edit(fb, proj, 30, "town.gd", (unnamed % 12).replace("[-9, 12]", "[4, -9, 12]"))
 	await _wait_watch_idle(fb)
 	_check(w.last_good_view.target_items.size() == 1 and _look(fb).distance_to(Vector3(4, 1, 3)) < 0.1 and w.current_label == "Editing · Town", "Only the new unnamed item is framed, without its generated name (got %s at %s, %s)" % [w.current_label, _look(fb), w.last_good_view.target_items])
 	var still := _look(fb)
-	_edit(fb, proj, 30, "score_keeper.gd", "extends RefCounted\nvar total := 0\n")
+	await _edit(fb, proj, 30, "score_keeper.gd", "extends RefCounted\nvar total := 0\n")
 	await _wait_watch_idle(fb)
 	_check(_look(fb).distance_to(still) < 0.1 and w._flight_textures.size() == 1, "A script that shows nothing leaves the camera still")
 
 	# Reading about one item glides there in the running world; a change always goes first.
 	var read_tower := [{"name": "run", "arguments": {"argv": ["grep", "Tower", "scenes/main.tscn"]}}]
 	var loads := int(fb._live_view.load_gen())
-	_edit(fb, proj, 30, "", "", read_tower)
+	await _edit(fb, proj, 30, "", "", read_tower)
 	await _wait_watch_idle(fb)
 	_check(w.current_label == "Looking at Tower" and _look(fb).distance_to(Vector3(-7, 2, -5)) < 0.1 and w.active_mode == "3d" and fb._live_view.load_gen() == loads, "Reading about the tower glides to it (got %s at %s)" % [w.current_label, _look(fb)])
 	var held = w.current_texture
-	_edit(fb, proj, 30, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Ground", "scenes/main.tscn"]}}])
+	await _edit(fb, proj, 30, "", "", [{"name": "run", "arguments": {"argv": ["grep", "Ground", "scenes/main.tscn"]}}])
 	_check(not w.is_render_busy() and w.current_texture == held and w.current_label == "Looking at Tower", "Reading about ground too wide to frame changes nothing (got %s)" % w.current_label)
 	w.set_panel_visible(false)
-	_edit(fb, proj, 30, "town.gd", unnamed % 14)
+	await _edit(fb, proj, 30, "town.gd", unnamed % 14)
 	w.set_panel_visible(true)
 	await _wait_watch_idle(fb)
 	_check(w.last_good_view.items.any(func(it): return it.pos == [14.0, 1.0, 3.0]), "Edits made while the panel was hidden are in the world when it returns")
-	_edit(fb, proj, 30, "town.gd", unnamed % 10)
-	_edit(fb, proj, 30, "", "", read_tower)
+	await _edit(fb, proj, 30, "town.gd", unnamed % 10)
+	await _edit(fb, proj, 30, "", "", read_tower)
 	await _wait_watch_idle(fb)
 	_check(w.latest_focus.action == "Editing" and _look(fb).distance_to(Vector3(10, 1, 3)) < 0.1, "Reading does not replace a change that is still loading (got %s)" % _look(fb))
 	held = w.current_texture
-	_edit(fb, proj, 31, "rules.gd", "extends RefCounted\nconst SCORE = 10\n")
+	await _edit(fb, proj, 31, "rules.gd", "extends RefCounted\nconst SCORE = 10\n")
 	_check(w.active_mode == "3d" and w.current_texture == held and w.current_label == "Rules", "Rules only change the caption")
 	fb._view_rect.grab_focus()
 	var key := InputEventKey.new()
@@ -704,7 +704,7 @@ metadata/grove_id = "market"
 	# Panel hidden skips Watch renders.
 	var skip_before := int(fb._watch.stats.renders_skipped)
 	fb._watch.set_panel_visible(false)
-	fb._watch.on_step({"step": 99, "tool_calls": [], "project_dir": proj, "overlay": fb.overlay})
+	await fb._watch.on_step({"step": 99, "tool_calls": [], "project_dir": proj, "overlay": fb.overlay})
 	_check(int(fb._watch.stats.renders_skipped) == skip_before + 1 and not fb._watch.is_render_busy(), "Hidden panel skips Watch rendering")
 	fb._watch.set_panel_visible(true)
 
@@ -714,7 +714,7 @@ metadata/grove_id = "market"
 	_check(not fb._watch.enabled and fb._watch_btn.text == "Watch: Off", "Watch switch turns Watch mode off")
 	_check(fb._view_card.size_flags_stretch_ratio == 1.0 and fb._right_card.custom_minimum_size.x == 270 and fb._left_card.custom_minimum_size.x == 220, "Switching Watch off restores original board layout")
 	var skip_off := int(fb._watch.stats.renders_skipped)
-	fb._watch.on_step({"step": 100, "tool_calls": [], "project_dir": proj, "overlay": fb.overlay})
+	await fb._watch.on_step({"step": 100, "tool_calls": [], "project_dir": proj, "overlay": fb.overlay})
 	_check(int(fb._watch.stats.renders_skipped) == skip_off + 1 and not fb._watch.is_render_busy(), "Switched-off Watch performs zero renders")
 
 	var work_root: String = fb._watch._work_root

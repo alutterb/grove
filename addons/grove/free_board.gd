@@ -196,6 +196,8 @@ var _step_changes := {}
 var _pick_batch := {}
 var _pick_map := {} # the map object _pick_batch was made for
 var _pick_workers := 0
+var _index_workers := 0
+var _refresh_id := 0 # Only the newest item list may be shown.
 var _chat_dirty := false
 var _chat_last_render_ms := 0
 var _chat_last_tick_sec := -1
@@ -668,7 +670,7 @@ func close_board() -> void:
 		_on_stop()
 		_set_status("Stopping before closing. Unapplied changes are kept.", host.AMBER)
 	if _clean_map != null: _clean_map.cancel()
-	while busy or _view_busy or _play_waiting or _pick_workers > 0:
+	while busy or _view_busy or _play_waiting or _pick_workers > 0 or _index_workers > 0:
 		await get_tree().process_frame
 	_stop_watch_audio()
 	_save_picture()
@@ -906,7 +908,7 @@ func _new_game(text: String) -> void:
 		_games.message.text = "Could not create a game folder in " + root
 		return
 	await _switch_project_dir(path)
-	if project_dir != path: return
+	if project_dir != path or cancel_requested or _closing: return
 	_prompt_edit.text = text
 	_games.prompt.clear()
 	_on_send()
@@ -982,13 +984,25 @@ func _switch_project_dir(p: String) -> void:
 	_watch.reset_project()
 	_watch.set_panel_visible(is_visible_in_tree())
 	_sync_controls_hint()
+	# Nothing of the previous game stays on screen while this one is read.
+	_title_lbl.text = "/ " + project_dir.get_file()
+	_chat_log.clear()
+	_details_lbl.clear()
+	_view_busy = true
+	cancel_requested = false
+	_update_controls()
 	if _clean_map != null:
-		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
-	_refresh_all()
+		await _clean_map.attach(self, project_dir, overlay, _last_play_outputs)
+	await _refresh_all()
+	_view_busy = false
+	_update_controls()
+	if _closing: return
 	var title := str(index_data.get("title", "Untitled game")) if _has_project_files() else project_dir.get_file()
 	if not _games.remember(project_dir, title):
 		_set_status("Could not update recent games.", host.AMBER)
-	if _has_project_files():
+	if cancel_requested:
+		_view_message("Loading stopped.", true)
+	elif _has_project_files():
 		await _on_refresh(false)
 	elif _prompt_edit != null:
 		_prompt_edit.grab_focus()
@@ -1039,6 +1053,7 @@ func _refresh_all(sandbox_index: Dictionary = {}, turn: Dictionary = {}) -> void
 	if turn.is_empty():
 		_step_changes = {}
 		_pick_batch = {}
+	_refresh_id += 1
 	var dirs := FreeMake.layout(project_dir)
 	var upper := str(overlay.get("upper", ""))
 	if not sandbox_index.is_empty():
@@ -1046,7 +1061,13 @@ func _refresh_all(sandbox_index: Dictionary = {}, turn: Dictionary = {}) -> void
 	else:
 		# Without a new probe, keep the items the last one saw the game create in code.
 		var rt := Index.merge_runtime_snapshots(index_data.get("runtime_items", []), _last_play_outputs.get("runtime_items", []))
-		index_data = Index.index_project(dirs.game, upper, rt, index_data.get("sandbox_scenes", {}))
+		var refresh_id := _refresh_id
+		var shown_project := project_dir
+		_index_workers += 1
+		var found: Dictionary = await BoxIO.in_background(self, Index.index_project.bind(dirs.game, upper, rt, index_data.get("sandbox_scenes", {})))
+		_index_workers -= 1
+		if refresh_id != _refresh_id or shown_project != project_dir or _closing: return
+		index_data = found
 	var title_str := str(index_data.get("title", "Untitled game")) if _has_project_files() else "New game"
 	_title_lbl.text = "/ %s (%s)" % [title_str, project_dir.get_file()]
 	# Once mapped, the item list changes only on map publication.
@@ -1074,8 +1095,9 @@ func _reindex() -> void:
 	else:
 		opts.overlay_work = overlay.work
 	var idx := await Index.index_project_sandboxed(self, dirs.game, str(overlay.get("upper", "")), _last_play_outputs.get("runtime_items", []), opts)
+	await _refresh_all({} if cancel_requested else idx)
 	_view_busy = false
-	_refresh_all({} if cancel_requested else idx)
+	_update_controls()
 	if cancel_requested:
 		_set_status("Stopped.", host.AMBER)
 
@@ -1094,8 +1116,16 @@ func _on_refresh(force_map := true) -> void:
 		_view_message(sandbox.error, true)
 		_set_status(sandbox.error, host.RED)
 		return
+	if not force_map:
+		# Opening a game: show it first, then boot it again to find every item.
+		await _refresh_view(false)
+		if cancel_requested or _closing or not is_inside_tree(): return
+		var view_status := _last_status
+		await _reindex()
+		if not cancel_requested: _set_status(view_status[0], view_status[1])
+		return
 	_view_message("Finding items in the game…")
-	if force_map and _clean_map != null: _clean_map.request_refresh(true, _last_play_outputs)
+	if _clean_map != null: _clean_map.request_refresh(true, _last_play_outputs)
 	await _reindex()
 	if not is_instance_valid(self) or _closing or not is_inside_tree(): return
 	if cancel_requested:
@@ -1553,7 +1583,7 @@ func _on_rename_item() -> void:
 	dlg.add_child(box)
 	add_child(dlg)
 	dlg.confirmed.connect(func():
-		var r := _clean_map.rename_item(selected_item, edit.text)
+		var r: Dictionary = await _clean_map.rename_item(selected_item, edit.text)
 		if not str(r.get("notice", "")).is_empty(): _show_save_notice(r.notice)
 		elif r.ok: _set_status("Renamed to %s." % str(r.name), host.MINT)
 		else: _set_status(str(r.get("error", "Rename failed.")), host.AMBER)
@@ -2145,6 +2175,7 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		"dist": view_dist if (_manual_orbit or preserve_camera) else 0.0,
 		"game_camera": not _manual_orbit,
 		"manual_orbit": _manual_orbit,
+		"files_rev": _watch._files_rev if _watch != null else 0,
 		"force_reload": true,
 		"timeout_ms": 45000
 	}
@@ -2446,12 +2477,11 @@ func _on_send() -> void:
 	_stream.begin_turn()
 	_prompt_edit.clear()
 	_update_controls()
-	if _watch != null:
-		_watch.begin_build(self, project_dir, overlay)
 	var turn_ai := _naming_ai()
 	var sel_ctx := _selected_item_context()
 	var turn_opts := {
 		"selected_item": selected_item,
+		"known_index": index_data,
 		"attachments": pending_attachments.duplicate(),
 		"internet": _internet_enabled(),
 		"provider_context_limit": int(host.model.context_limit) if (host and host.get("model") and int(host.model.get("context_limit")) > 0) else 0,
@@ -2477,8 +2507,8 @@ func _on_send() -> void:
 			if cancel_requested: return
 			_step_changes = changes
 			ev.changes = _step_changes
-			if _watch != null: _watch.on_step(ev)
 			if _clean_map != null: _clean_map.on_step(ev)
+			if _watch != null: await _watch.on_step(ev)
 	}
 	if not selected_item.is_empty() and not sel_ctx.is_empty():
 		turn_opts.selected_context = sel_ctx
@@ -2524,12 +2554,15 @@ func _on_send() -> void:
 	host._style_button(_send_view_btn, false)
 	_update_attach_label()
 
+	# Watch compares the first step with the files as they are now.
+	if _watch != null: await _watch.begin_build(self, project_dir, overlay)
 	var res := await FreeMake.run_turn(self, project_dir, overlay, text, turn_opts)
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	# Publish the completed turn separately from the final index and view.
 	await get_tree().process_frame
 	busy = false
+	_update_controls()
 	_stream.set_pre_wait("")
 	var stopped: bool = bool(res.get("cancelled", false)) or cancel_requested
 	if _stream.has_active_step():
@@ -2556,7 +2589,9 @@ func _on_send() -> void:
 		if not idx.get("runtime_items", []).is_empty():
 			index_data.runtime_items = idx.runtime_items
 		idx = {}
-	_refresh_all(idx, res if res.ok and not stopped else {})
+		# An unfinished step may have changed files the 3D view has not seen.
+		if _watch != null: _watch._files_rev += 1
+	await _refresh_all(idx, res if res.ok and not stopped else {})
 	if _closing: return
 	if _clean_map != null:
 		if not stopped and res.get("ok", false): _request_names(turn_ai, false)
@@ -2585,7 +2620,17 @@ func _on_stop() -> void:
 
 func _on_apply(allow_large: bool = false) -> void:
 	if busy or _view_busy or overlay.is_empty(): return
-	var res := FreeMake.apply_overlay(project_dir, overlay, "Edit " + (selected_item if selected_item else "game"), {"allow_large_files": allow_large})
+	_view_busy = true
+	_importing = true # Play waits until the files and their imports are in place.
+	cancel_requested = false
+	_update_controls()
+	_set_status("Applying changes...")
+	var res: Dictionary = await BoxIO.in_background(self, _apply_files.bind(project_dir, overlay, "Edit " + (selected_item if selected_item else "game"), allow_large, str(index_data.get("files_key", ""))))
+	if not res.ok:
+		_importing = false
+		_view_busy = false
+		_update_controls()
+		if _closing: return
 	if res.get("needs_confirm_large", false):
 		var dlg := ConfirmationDialog.new()
 		dlg.title = "Confirm large files"
@@ -2605,20 +2650,40 @@ func _on_apply(allow_large: bool = false) -> void:
 		return
 	overlay = {}
 	if _clean_map != null: _clean_map.set_overlay(overlay)
-	_view_busy = true
-	cancel_requested = false
-	_update_controls()
-	_set_status("Applied revision %d. Updating read-only import cache..." % int(res.rev), host.MINT)
-	await _sync_imports()
-	await _reindex()
+	if _imports_dirty:
+		_set_status("Applied revision %d. Updating read-only import cache..." % int(res.rev), host.MINT)
+		await _sync_imports()
+	_importing = false
+	if res.has("files_key"):
+		index_data.files_key = res.files_key
+		await _refresh_all(index_data)
+		_view_busy = false
+		_update_controls()
+	else:
+		await _reindex()
 	if _clean_map != null:
-		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
 		_clean_map.request_refresh(true, _last_play_outputs)
 	if not cancel_requested and _play_handle.is_empty():
-		await _refresh_view(false, _manual_orbit and _cam_ready)
+		if not _view_shows_current_files():
+			await _refresh_view(false, _manual_orbit and _cam_ready)
 		_set_status("Saved revision %d." % int(res.rev), host.MINT)
 	elif cancel_requested:
 		_set_status("Saved revision %d (preview stopped)." % int(res.rev), host.AMBER)
+
+# Runs in the background. When index_key still describes the build's files, the
+# result carries the key of the same files in the game, so the item list stays valid.
+static func _apply_files(project: String, applied: Dictionary, label: String, allow_large: bool, index_key: String) -> Dictionary:
+	var game: String = FreeMake.layout(project).game
+	var index_is_current := index_key == Index.files_key(Index.effective_files(game, applied.upper))
+	var res := FreeMake.apply_overlay(project, applied, label, {"allow_large_files": allow_large})
+	if res.ok and index_is_current: res.files_key = Index.files_key(Index.effective_files(game))
+	return res
+
+func _view_shows_current_files() -> bool:
+	if _watch == null or _watch.is_render_busy() or _live_view == null: return false
+	if not _live_view.is_running() or _live_view.is_loading() or _live_reload_needed or not _live_fail_reason.is_empty(): return false
+	var world := _live_view.last_good_spec()
+	return str(world.get("model_file", "")).is_empty() and int(world.get("files_rev", -1)) == _watch._files_rev
 
 func _sync_imports() -> Dictionary:
 	_importing = true
@@ -2643,47 +2708,47 @@ func _discard_confirmed() -> void:
 	overlay = {}
 	if _watch != null: _watch.reset_project()
 	_forget_live_world(true)
+	_view_busy = true
+	cancel_requested = false
+	_update_controls()
 	if _clean_map != null:
-		_clean_map.attach(self, project_dir, overlay, _last_play_outputs)
-	_refresh_all()
+		await _clean_map.attach(self, project_dir, overlay, _last_play_outputs)
+	await _refresh_all()
+	_view_busy = false
+	_update_controls()
+	if _closing or cancel_requested: return
 	_on_refresh()
 	_set_status("Discarded unapplied overlay changes.")
 
 func _on_undo() -> void:
-	if busy or _view_busy: return
-	var res := FreeMake.undo(project_dir)
-	if not res.ok:
-		_set_status(str(res.error), host.AMBER)
-		return
-	_view_busy = true
-	cancel_requested = false
-	_update_controls()
-	await _sync_imports()
-	await _reindex()
-	if _clean_map != null:
-		_clean_map.request_refresh(true, _last_play_outputs)
-	if not cancel_requested and _play_handle.is_empty():
-		await _refresh_view(false, _manual_orbit and _cam_ready)
-	if _play_handle.is_empty():
-		_set_status("Undid revision %d." % int(res.rev), host.MINT)
+	await _undo_or_redo(true)
 
 func _on_redo() -> void:
+	await _undo_or_redo(false)
+
+func _undo_or_redo(is_undo: bool) -> void:
 	if busy or _view_busy: return
-	var res := FreeMake.redo(project_dir)
-	if not res.ok:
-		_set_status(str(res.error), host.AMBER)
-		return
 	_view_busy = true
+	_importing = true
 	cancel_requested = false
 	_update_controls()
-	await _sync_imports()
+	var travel: Callable = FreeMake.undo if is_undo else FreeMake.redo
+	var res: Dictionary = await BoxIO.in_background(self, travel.bind(project_dir))
+	if not res.ok:
+		_importing = false
+		_view_busy = false
+		_update_controls()
+		_set_status(str(res.error), host.AMBER)
+		return
+	if _imports_dirty: await _sync_imports()
+	_importing = false
 	await _reindex()
 	if _clean_map != null:
 		_clean_map.request_refresh(true, _last_play_outputs)
 	if not cancel_requested and _play_handle.is_empty():
 		await _refresh_view(false, _manual_orbit and _cam_ready)
 	if _play_handle.is_empty():
-		_set_status("Redid revision %d." % int(res.rev), host.MINT)
+		_set_status("%s revision %d." % ["Undid" if is_undo else "Redid", int(res.rev)], host.MINT)
 
 func _toggle_play() -> void:
 	if not _play_handle.is_empty():
@@ -2750,7 +2815,7 @@ func _finish_play() -> void:
 	if _clean_map != null:
 		_clean_map.request_refresh(true, _last_play_outputs)
 	_update_controls()
-	_refresh_all()
+	if not _closing: _refresh_all()
 	_resume_live_view()
 	_set_status("Play ended (exit %d). Use 'Inspect Play log/saves' before sharing any play output with a model." % int(end_info.get("exit_code", 0)))
 

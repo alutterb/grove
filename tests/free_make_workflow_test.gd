@@ -638,6 +638,7 @@ func test_interim_messages_kept_in_chat_and_summary(host: Node, tmp: String) -> 
 	await process_frame
 	var fb = studio.free_board
 	if fb != null:
+		await _wait_idle(fb)
 		var chat_shown: String = str(fb._chat_log.get_parsed_text())
 		var s1 := chat_shown.find("SUMMARY-INTERIM")
 		var s2 := chat_shown.find("SUMMARY-FINAL")
@@ -680,7 +681,9 @@ func test_model_and_studio_ui(tmp: String) -> void:
 	if studio.free_board:
 		_check(studio.free_board._internet_enabled() == false, "013.msg: FreeBoard reads turned-off Internet access setting")
 		studio.free_board.close_board()
-	await process_frame
+	var close_dl := Time.get_ticks_msec() + 5000
+	while studio.free_board != null and Time.get_ticks_msec() < close_dl:
+		await process_frame
 	_check(studio.free_board == null, "FreeBoard closes cleanly")
 	studio.queue_free()
 	await process_frame
