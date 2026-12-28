@@ -831,7 +831,11 @@ func test_early_stop_keeps_message(host: Node, tmp: String) -> void:
 # Every sent view keeps its own picture, also after the overlay is gone.
 func test_sent_views_stay_separate(host: Node, tmp: String) -> void:
 	var proj := tmp.path_join("sent_views")
-	var views := [_png(Color.RED), _png(Color.BLUE)]
+	var views := []
+	for color in [Color.RED, Color.BLUE]:
+		var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+		img.fill(color)
+		views.append(img.save_jpg_to_buffer())
 	var st := {"turns": []}
 	var ask := func(_s: String, turns: Array, _tl: Array) -> Dictionary:
 		st.turns = turns
@@ -839,7 +843,7 @@ func test_sent_views_stay_separate(host: Node, tmp: String) -> void:
 	for i in 3:
 		var ov := FreeMake.open_overlay(proj)
 		var opts := {"ask_tools": ask, "internet": false, "tools_summary": "godot (4.8)"}
-		if i < 2: opts.sent_view = {"png_bytes": views[i], "camera": {"yaw": i * 90}}
+		if i < 2: opts.sent_view = {"jpg_bytes": views[i], "camera": {"yaw": i * 90}}
 		await FreeMake.run_turn(host, proj, ov, "Look %d" % i, opts)
 		if i > 0: FreeMake.discard_overlay(ov)
 	var sent: Array = st.turns.filter(func(x): return x.role == "user")

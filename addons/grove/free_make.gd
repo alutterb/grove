@@ -1194,13 +1194,13 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 		extra_notes.append("Attached reference picture available read-only at .grove_ref/%s." % a.rel)
 	if opts.has("sent_view") and opts.sent_view is Dictionary:
 		var sv: Dictionary = opts.sent_view
-		if sv.get("png_bytes") is PackedByteArray and not sv.png_bytes.is_empty():
+		if sv.get("jpg_bytes") is PackedByteArray and not sv.jpg_bytes.is_empty():
 			var cam: Dictionary = sv.get("camera", {})
 			var lbl := "User's current editor view (scene=%s, frame=%s, yaw=%s, pitch=%s, target=%s)" % [
 				str(sv.get("scene", "")), str(sv.get("frame", "")), str(cam.get("yaw", "")), str(cam.get("pitch", "")), str(cam.get("target", ""))]
-			var wr_sv := BoxIO.write_regular_bytes(dirs.chat_views, "v_%d_%d_sent_view.png" % [Time.get_unix_time_from_system(), Time.get_ticks_usec()], sv.png_bytes)
+			var wr_sv := BoxIO.write_regular_bytes(dirs.chat_views, "v_%d_%d_sent_view.jpg" % [Time.get_unix_time_from_system(), Time.get_ticks_usec()], sv.jpg_bytes)
 			if wr_sv.ok: initial_img_refs.append({"root": str(dirs.chat_views), "rel": str(wr_sv.rel), "label": lbl})
-			else: initial_extra_images.append({"mime_type": "image/png", "data": Marshalls.raw_to_base64(sv.png_bytes), "label": lbl})
+			else: initial_extra_images.append({"mime_type": "image/jpeg", "data": Marshalls.raw_to_base64(sv.jpg_bytes), "label": lbl})
 			extra_notes.append("User sent the editor view they are looking at: " + lbl)
 
 	var user_display := user_text + (("\n" + "\n".join(extra_notes)) if not extra_notes.is_empty() else "")
@@ -1651,30 +1651,28 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	import_errors.assign(_distinct(_error_blocks(imp.output) + unresolved))
 	if not imp.ok:
 		errors.append("Godot import failed (exit %d%s):\n%s" % [imp.exit_code, (", " + str(imp.error)) if not str(imp.get("error", "")).is_empty() else "", imp.output.right(4000)])
+	# A large game's item list is longer than the output Grove keeps, so it comes back in a file.
+	var out_dir := OS.get_temp_dir().path_join("grove-check-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	var boot := await Sandbox.run_command(host, {
-		"argv": ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/check_project.gd"],
-		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
+		"argv": ["godot", "--headless", "--path", "/work", "--script", "/opt/grove/helpers/check_project.gd", "--", "--out", "/home/sandbox/check.json"],
+		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work, "home_dir": out_dir,
 		"logs_ro_dir": logs_dir, "timeout_ms": boot_timeout, "max_inline_chars": VERIFY_OUTPUT_CHARS, "cancelled": cancelled
 	})
+	var report := BoxIO.read_plain_json(out_dir, "check.json")
+	Sandbox.remove_tree(out_dir)
 	if boot.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
 	var rt := []
-	var said := PackedStringArray()
+	if report.ok and report.data is Dictionary:
+		if not report.data.get("ok", false): errors.append(str(report.data.get("error", "Boot check failed.")))
+		if report.data.get("runtime_items") is Array: rt = report.data.runtime_items
 	var notes := PackedStringArray()
 	var quit_at: int = boot.output.find("GROVE_CHECK_QUIT\n")
 	var startup_errors := _distinct(import_errors + _error_blocks(str(boot.output).left(quit_at if quit_at >= 0 else boot.output.length())))
 	if quit_at >= 0:
 		for line in boot.output.substr(quit_at).split("\n"):
 			if line.begins_with("ERROR:") or line.begins_with("WARNING:"): notes.append(line)
-	for line in boot.output.replace("GROVE_CHECK_QUIT\n", "").split("\n"):
-		if line.begins_with("GROVE_CHECK_JSON "):
-			var parsed = JSON.parse_string(line.substr(17))
-			if parsed is Dictionary:
-				if not parsed.get("ok", false): errors.append(str(parsed.get("error", "Boot check failed.")))
-				rt = parsed.get("runtime_items", [])
-			continue
-		said.append(line)
-	var said_text := "\n".join(said)
+	var said_text: String = boot.output.replace("GROVE_CHECK_QUIT\n", "")
 	if not boot.ok or "SCRIPT ERROR" in said_text:
 		errors.append("Project boot errors (exit %d%s):\n%s" % [boot.exit_code, (", " + str(boot.error)) if not str(boot.get("error", "")).is_empty() else "", said_text.right(4000)])
 	return {"ok": errors.is_empty(), "errors": errors, "missing": idx.missing, "runtime_items": rt, "startup_errors": startup_errors, "note": "\n".join(notes).left(2000)}

@@ -20,6 +20,7 @@ const CleanMap = preload("res://addons/grove/clean_map.gd")
 const ModelJobs = preload("res://addons/grove/model_jobs.gd")
 const FreeStream = preload("res://addons/grove/free_stream.gd")
 const SAVE_NOTICE_MS := 10000
+const WORK_SLEEP_USEC := 6900 # Godot's own frame sleep for an editor window in front
 
 class WatchOverlay extends Control:
 	var highlight_rect := []
@@ -139,6 +140,7 @@ var _play_waiting := false
 var _play_wait_id := 0
 var cancel_requested := false
 var _closing := false
+var _idle_sleep_usec := 0 # the editor's frame sleep while _keep_pace replaces it, or 0
 var _active_call := {}
 var ask_override: Callable # Optional test hook replacing host.model.ask_free
 var ask_tools_override: Callable # Optional test hook replacing host.model.ask_free_tools
@@ -453,6 +455,17 @@ func open(editor, dir_path: String = "") -> void:
 
 func _exit_tree() -> void:
 	_clear_move_input()
+	_keep_pace(false)
+
+# Behind another window the Godot editor sleeps 100 ms every frame, and Grove's
+# waits take a frame per step. Work keeps the normal pace.
+func _keep_pace(working: bool) -> void:
+	if working and OS.low_processor_usage_mode_sleep_usec > WORK_SLEEP_USEC:
+		_idle_sleep_usec = OS.low_processor_usage_mode_sleep_usec
+		OS.low_processor_usage_mode_sleep_usec = WORK_SLEEP_USEC
+	elif not working and _idle_sleep_usec > 0:
+		OS.low_processor_usage_mode_sleep_usec = _idle_sleep_usec
+		_idle_sleep_usec = 0
 
 func _clear_move_input() -> void:
 	_move_keys.clear()
@@ -465,6 +478,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		if _watch != null: _watch.dispose()
 		if _live_view != null: _live_view.dispose()
+		if _clean_map != null: _clean_map.dispose()
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_idle_sleep_usec = 0 # the editor sets its own sleep again
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_clear_move_input()
 
@@ -593,6 +609,7 @@ func _push_live_camera() -> void:
 		_refresh_view(true, _cam_ready)
 
 func _process(dt: float) -> void:
+	if Engine.is_editor_hint(): _keep_pace(busy or _view_busy)
 	var vis := is_visible_in_tree()
 	if vis != _was_visible:
 		_on_board_visibility_changed()
@@ -899,7 +916,7 @@ func _needs_ai_setup() -> bool:
 
 func _save_picture() -> void:
 	if _live_view == null or not str(_live_view.last_good_spec().get("model_file", "")).is_empty(): return
-	_games.save_picture(project_dir, _live_view.ensure_crisp_png())
+	_games.save_picture(project_dir, _live_view.ensure_crisp_jpg())
 
 func _forget_live_world(keep_display: bool) -> void:
 	_end_orbit_wait()
@@ -1899,7 +1916,7 @@ func _on_live_view_frame(info: Dictionary) -> void:
 		"meta": meta,
 		"items": items_arr,
 		"runtime_items": meta.get("runtime_items", []) if meta.get("runtime_items") is Array else [],
-		"png_bytes": PackedByteArray()
+		"jpg_bytes": PackedByteArray()
 	}
 	if _watch != null and was_loading and _live_refresh_waiting:
 		_watch.show_refreshed_view(last_view, tex)
@@ -2188,11 +2205,11 @@ func _refresh_view(reset_cancel: bool = true, preserve_camera: bool = false) -> 
 		_resume_live_view()
 		return
 	if not _live_refresh_level_err.is_empty():
-		last_view = {"ok": false, "level_id": str(lv.get("id", "")), "level_error": _live_refresh_level_err, "items": [], "meta": {}, "png_bytes": PackedByteArray()}
+		last_view = {"ok": false, "level_id": str(lv.get("id", "")), "level_error": _live_refresh_level_err, "items": [], "meta": {}, "jpg_bytes": PackedByteArray()}
 		_show_level_unavailable(lv_name, _live_refresh_level_err)
 		return
 	if _live_refresh_ok:
-		last_view.png_bytes = _live_view.ensure_crisp_png()
+		last_view.jpg_bytes = _live_view.ensure_crisp_jpg()
 		_save_picture()
 		_show_plain_view()
 		_last_pick_camera = {}
@@ -2494,9 +2511,9 @@ func _on_send() -> void:
 					_live_view.poll(0.016)
 					OS.delay_msec(10)
 				await get_tree().process_frame
-		last_view.png_bytes = _live_view.ensure_crisp_png()
+		last_view.jpg_bytes = _live_view.ensure_crisp_jpg()
 		turn_opts.sent_view = {
-			"png_bytes": last_view.png_bytes,
+			"jpg_bytes": last_view.jpg_bytes,
 			"scene": str(last_view.get("meta", {}).get("scene", "")),
 			"frame": int(last_view.get("meta", {}).get("frame", 0)),
 			"camera": {"yaw": view_yaw, "pitch": view_pitch, "dist": view_dist, "target": selected_item}

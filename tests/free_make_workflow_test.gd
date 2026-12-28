@@ -228,7 +228,7 @@ func test_model_memory_summary_scripts_and_play(host: Node, tmp: String) -> void
 		"ask": edit_beacon,
 		"selected_item": "beacon",
 		"tools_summary": "godot (4.8)",
-		"sent_view": {"png_bytes": tiny_img.save_png_to_buffer(), "scene": "res://scenes/main.tscn", "frame": 6, "camera": {"yaw": 20, "pitch": 15, "target": "beacon"}}
+		"sent_view": {"jpg_bytes": tiny_img.save_jpg_to_buffer(), "scene": "res://scenes/main.tscn", "frame": 6, "camera": {"yaw": 20, "pitch": 15, "target": "beacon"}}
 	})
 	_check(r2.ok and saw_view.ok, "sent_view chat edit succeeded and model received current view")
 	_check(r2.diff.selected_changed == ["items/beacon/beacon.tscn"] and r2.diff.other_changed.is_empty(), "overlay diff proves rest of game untouched")

@@ -1316,7 +1316,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"ok": true,
 		"items": final_items,
 		"meta": meta,
-		"png_bytes": PackedByteArray()
+		"jpg_bytes": PackedByteArray()
 	}
 
 	var job_seq := int(job.get("seq", _focus_seq))
