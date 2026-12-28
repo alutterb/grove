@@ -249,7 +249,6 @@ func test_old_view_stops_in_background(host: Node) -> void:
 	while lv._stopping_old and Time.get_ticks_msec() < until: await process_frame
 	if Sandbox.available().ok:
 		_check(not lv._stopping_old and not DirAccess.dir_exists_absolute("/proc/%d" % old.pid), "The old view is gone before the next one starts")
-	else: OS.kill(old.pid)
 	lv.dispose()
 
 # --- Checks in the real sandbox ---
