@@ -96,13 +96,19 @@ static func _is_engine_name(raw: String) -> bool:
 	var cls := raw.replace(" ", "").rstrip("0123456789")
 	return (cls.ends_with("3D") or cls.ends_with("2D")) and ClassDB.class_exists(cls)
 
+static var _made_up_patterns := [
+	RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+(?:(?=[a-f]*[0-9])[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$"),
+	RegEx.create_from_string("^(node|node2d|node3d|meshinstance3d|multimeshinstance3d|staticbody3d|characterbody3d|rigidbody3d|area3d|collisionshape3d|csgbox3d|csgsphere3d|csgcylinder3d|mesh|box|cube|sphere|cylinder|prop|item|obj|object|part|group|cluster)[_\\- ]*[0-9]*$"),
+	RegEx.create_from_string("^[a-z]+_(?=[a-f]*[0-9])[0-9a-f]{6}$")
+]
+
 static func is_made_up_name(raw: String) -> bool:
 	if _is_engine_name(raw.strip_edges()): return true
 	var low := raw.strip_edges().to_lower()
 	if low.is_empty() or low in ["unknown", "unnamed", "n/a", "null", "none", "item", "object", "prop", "mesh", "node"]: return true
-	if RegEx.create_from_string("^(box|ball|sphere|cyl|cylinder|cone|tube|post|quad|plane|ring|rock|capsule|mesh|node|csg|mm|part|piece|item|prop|obj|object)[_\\- ]+(?:(?=[a-f]*[0-9])[0-9a-f]{4,8}|[0-9]+|mat[0-9]*|part[0-9]*|seg[0-9]*|inst[0-9]*)$").search(low) != null: return true
-	if RegEx.create_from_string("^(node|node2d|node3d|meshinstance3d|multimeshinstance3d|staticbody3d|characterbody3d|rigidbody3d|area3d|collisionshape3d|csgbox3d|csgsphere3d|csgcylinder3d|mesh|box|cube|sphere|cylinder|prop|item|obj|object|part|group|cluster)[_\\- ]*[0-9]*$").search(low) != null: return true
-	return RegEx.create_from_string("^[a-z]+_(?=[a-f]*[0-9])[0-9a-f]{6}$").search(low) != null
+	for pattern: RegEx in _made_up_patterns:
+		if pattern.search(low) != null: return true
+	return false
 
 static func humanize_name(raw: String) -> String:
 	var s := raw.strip_edges()
@@ -989,6 +995,22 @@ static func _is_row(it: Dictionary) -> bool:
 static func _match_pass(key: String) -> int:
 	return {"gid": 0, "place": 2, "counter": 3, "prop": 3}.get(key.get_slice("|", 0), 1)
 
+# Cells are wider than RECONCILE_DIST, so items that close are always in touching cells.
+static func _match_cell(pos: Array) -> Vector3i:
+	var size := ceilf(RECONCILE_DIST)
+	return Vector3i(floori(float(pos[0]) / size), floori(float(pos[1]) / size), floori(float(pos[2]) / size))
+
+# The ids filed in the cell around pos and the cells touching it.
+static func _ids_near(cells: Dictionary, pos: Variant) -> Array:
+	var ids := []
+	if not (pos is Array and pos.size() >= 3): return ids
+	var at := _match_cell(pos)
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]:
+			for z in [-1, 0, 1]:
+				ids.append_array(cells.get(at + Vector3i(x, y, z), []))
+	return ids
+
 static func _pair_items(prev_items: Dictionary, items: Dictionary) -> Dictionary:
 	var by_key := {}; var pairs := {}; var claimed := {}; var fids: Array = items.keys(); fids.sort()
 	for pid in prev_items:
@@ -1009,11 +1031,14 @@ static func _pair_items(prev_items: Dictionary, items: Dictionary) -> Dictionary
 				var c := str(by_key.get(side + str(mk), ""))
 				if _match_pass(str(mk)) == step and not c.is_empty() and not claimed.has(c): claimed[c] = true; pairs[fid] = c; break
 		if step != 2: continue
-		var free := prev_items.keys().filter(func(pid): return not claimed.has(pid)); var near := []
+		var cells := {}; var near := []
+		for pid in prev_items:
+			var at = prev_items[pid].get("pos")
+			if not claimed.has(pid) and at is Array and at.size() >= 3: cells.get_or_add(_match_cell(at), []).append(pid)
 		for fid in fids:
 			if pairs.has(fid): continue
 			var fit: Dictionary = items[fid]
-			for pid in free:
+			for pid in _ids_near(cells, fit.get("pos")):
 				var pit: Dictionary = prev_items[pid]
 				var d := _vec3_dist(fit.get("pos"), pit.get("pos"))
 				if d > RECONCILE_DIST or str(pit.get("level_id", "")) != str(fit.get("level_id", "")) or not can_resemble.call(str(pid), fit): continue
@@ -1494,16 +1519,19 @@ static func level_call_arg(level: Dictionary) -> String:
 	var m := str(ld.get("method", "")).strip_edges()
 	return "" if m.is_empty() else ("%s:%s:%s" % [m, str(ld.get("arg_type", "none")), str(ld.get("arg", ""))])
 
-static func summarize_counts(map_data: Dictionary) -> Dictionary:
+# The board counts at every chat update. Counting made-up names is slow, so that is only done on request.
+static func summarize_counts(map_data: Dictionary, count_made_up := false) -> Dictionary:
 	var items: Dictionary = map_data.get("items", {}); var present := 0; var gone := 0; var made_up := 0; var unclear := 0; var by_cat := {}
 	for id in items:
 		var it: Dictionary = items[id]
 		if it.has("members") or it.has("parent_id"): continue
 		if str(it.get("status", "present")) == "gone": gone += 1; continue
 		present += 1; var c := str(it.get("category", "prop")); by_cat[c] = int(by_cat.get(c, 0)) + 1
-		if is_made_up_name(str(it.get("name", ""))): made_up += 1
+		if count_made_up and is_made_up_name(str(it.get("name", ""))): made_up += 1
 		if bool(it.get("unclear", false)): unclear += 1
-	return {"levels": map_data.get("levels", []).size(), "present": present, "gone": gone, "made_up": made_up, "unclear": unclear, "by_category": by_cat}
+	var counts := {"levels": map_data.get("levels", []).size(), "present": present, "gone": gone, "unclear": unclear, "by_category": by_cat}
+	if count_made_up: counts.made_up = made_up
+	return counts
 
 static func _saved_map(project_dir: String) -> Dictionary:
 	var r := load_map(project_dir)
@@ -1599,8 +1627,8 @@ static func _map_snapshot(host: Node, project_dir: String, snap_dir: String, fp:
 	if ask_fn.is_valid() and (not may_ask.is_valid() or bool(may_ask.call())):
 		var shown := raw.duplicate(true); _carry_model_facts(prev_map, shown, truth, probe.ok)
 		var pkt := build_model_packet(shown, truth, probe.levels); var imgs := []; var p2_t0 := Time.get_ticks_msec()
-		if opts.get("level_png_bytes") is PackedByteArray and not opts.level_png_bytes.is_empty():
-			imgs.append({"mime_type": "image/png", "data": Marshalls.raw_to_base64(opts.level_png_bytes), "label": "Current 3D level overview"})
+		if opts.get("level_jpg_bytes") is PackedByteArray and not opts.level_jpg_bytes.is_empty():
+			imgs.append({"mime_type": "image/jpeg", "data": Marshalls.raw_to_base64(opts.level_jpg_bytes), "label": "Current 3D level overview"})
 		imgs.append_array(pkt.images)
 		var reply: Dictionary = await ask_fn.call(str(pkt.system), str(pkt.prompt), imgs); pass2_ms = Time.get_ticks_msec() - p2_t0
 		if stopped.call(): return stop_res
@@ -1753,7 +1781,7 @@ func _run_one_refresh(force: bool) -> void:
 	if not bool(snapshot.get("ok", false)): return
 	var opts := {"nice_level": MAP_NICE, "cancelled": stale, "renames": func() -> int: return _renames, "ask_fn": ask_fn, "may_ask": may_ask}
 	if _host.get("host") != null and _host.host.has_method("_configured_provider"): opts.model_label = "%s:%s" % [str(_host.host._configured_provider()), str(_host.host.get("ai_model"))]
-	if _host.get("last_view") is Dictionary and _host.last_view.get("png_bytes") is PackedByteArray: opts.level_png_bytes = _host.last_view.png_bytes
+	if _host.get("last_view") is Dictionary and _host.last_view.get("jpg_bytes") is PackedByteArray: opts.level_jpg_bytes = _host.last_view.jpg_bytes
 	var has_scn := mtimes.keys().any(func(k): return str(k).ends_with(".scn"))
 	var res := await _map_snapshot(_host, project_dir, snap_dir, fp, has_scn, _play_outputs.get("visited_levels", []), opts, current_map)
 	if stale.call() or not bool(res.get("ok", false)): return

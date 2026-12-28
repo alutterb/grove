@@ -71,6 +71,7 @@ var _fill_light: DirectionalLight3D
 var _live_vp: SubViewport
 var _live_has_3d := true
 var _live_items := []
+var _items_sent := false
 var _live_target_found := false
 var _live_slot := 0
 var _picker: RefCounted
@@ -391,6 +392,7 @@ func _node_anims(node: Node) -> Array:
 func _collect_items(scene_root: Node) -> Array:
 	var out := []
 	if scene_root == null: return out
+	var level_containers := {} # parent node -> bool, so its children are not scanned again for each child
 	var stack := [scene_root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -401,7 +403,9 @@ func _collect_items(scene_root: Node) -> Array:
 			var is_inst := not str(cur.scene_file_path).is_empty()
 			var has_skel := _has_skeleton_child(cur)
 			var par := cur.get_parent()
-			var par_is_level_container := par != null and par.get_parent() == scene_root and par is Node3D and not _has_skeleton_child(par) and str(par.scene_file_path).is_empty()
+			if not level_containers.has(par):
+				level_containers[par] = par != null and par.get_parent() == scene_root and par is Node3D and not _has_skeleton_child(par) and str(par.scene_file_path).is_empty()
+			var par_is_level_container: bool = level_containers[par]
 			var is_skip := cur is Camera3D or cur is Light3D or cur is WorldEnvironment or cur is GPUParticles3D or cur is CollisionShape3D or cur is AudioStreamPlayer3D
 			var is_named_item := (not gid.is_empty()) or is_inst or has_skel or (cur is Label3D) or ((par == scene_root or par_is_level_container) and not is_skip)
 			if is_named_item:
@@ -1312,6 +1316,14 @@ func _select(cmd: Dictionary) -> void:
 	var result := {"request": cmd.request, "id": id, "frame": _views.keys().back(), "rect": _picker.rect(_orbit_cam, id)}
 	print("GROVE_LIVE_SELECT " + JSON.stringify(result))
 
+# The lists stay the same once the world has loaded, so a camera stop sends them only once.
+# Watch flights always send them: they add screen boxes, and Grove skips frames of a replaced flight.
+func _item_lists(want_items: bool, flight_total: int) -> Dictionary:
+	var same := want_items and _items_sent and flight_total < 2
+	if want_items and flight_total < 2: _items_sent = true
+	if not want_items or same: return {"items_same": same, "items": [], "runtime_items": []}
+	return {"items_same": false, "items": _live_items, "runtime_items": _runtime_items}
+
 func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: int = 0, flight_total: int = 0) -> void:
 	var sc := _active_scene()
 	var t0 := Time.get_ticks_usec()
@@ -1393,10 +1405,9 @@ func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: i
 			"target": _target_id,
 			"highlight_id": _highlight_id
 		},
-		"perf": {"fps": fps, "frame_ms": frame_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren},
-		"items": _live_items if want_items else [],
-		"runtime_items": _runtime_items if want_items else []
+		"perf": {"fps": fps, "frame_ms": frame_ms, "triangles": tris, "draw_calls": draws, "adapter": adapter, "software_renderer": sw_ren}
 	}
+	meta.merge(_item_lists(want_items, flight_total))
 	var gb_tmp := "/home/sandbox/.tmp_slot_%d.gbytes" % slot
 	var gb_path := "/home/sandbox/slot_%d.gbytes" % slot
 	var bf := FileAccess.open(gb_tmp, FileAccess.WRITE)

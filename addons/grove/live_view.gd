@@ -67,7 +67,7 @@ var _fast_streak := 0
 
 var _texture: ImageTexture
 var _last_crisp_image: Image
-var _cached_crisp_png := PackedByteArray()
+var _cached_crisp_jpg := PackedByteArray()
 
 var last_frame_ms := 0.0
 var last_e2e_ms := 0.0
@@ -667,10 +667,10 @@ func _send_pose(w: int, h: int, want_items: bool) -> bool:
 		_needs_sharpen = false
 	return true
 
-func ensure_crisp_png() -> PackedByteArray:
-	if _cached_crisp_png.is_empty() and _last_crisp_image != null and not _last_crisp_image.is_empty():
-		_cached_crisp_png = _last_crisp_image.save_png_to_buffer()
-	return _cached_crisp_png
+func ensure_crisp_jpg() -> PackedByteArray:
+	if _cached_crisp_jpg.is_empty() and _last_crisp_image != null and not _last_crisp_image.is_empty():
+		_cached_crisp_jpg = _last_crisp_image.save_jpg_to_buffer(0.9)
+	return _cached_crisp_jpg
 
 func _combined_output() -> String:
 	if _proc.is_empty() or not (_proc.get("rx") is Dictionary):
@@ -782,13 +782,16 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	last_meta = meta
 	var has_items := bool(meta.get("has_items", false))
 	if has_items:
-		last_items = meta.get("items", []) if meta.get("items") is Array else []
-		var rt: Array = meta.get("runtime_items", []) if meta.get("runtime_items") is Array else []
-		if not rt.is_empty():
-			last_runtime_items = rt
+		if meta.get("items_same", false):
+			# The view sends its lists once per loaded world.
+			meta.items = last_items
+			meta.runtime_items = last_runtime_items
+		else:
+			last_items = meta.get("items", []) if meta.get("items") is Array else []
+			last_runtime_items = meta.get("runtime_items", []) if meta.get("runtime_items") is Array else []
 	if is_crisp:
 		_last_crisp_image = img
-		_cached_crisp_png = PackedByteArray()
+		_cached_crisp_jpg = PackedByteArray()
 
 	stats.frames = int(stats.frames) + 1
 	var hrect: Array = meta.get("highlight_rect", []) if meta.get("highlight_rect") is Array else []
@@ -980,7 +983,7 @@ func forget_world(keep_display: bool = false) -> void:
 	_last_good_spec = {}
 	_desired_pose = {}
 	_last_crisp_image = null
-	_cached_crisp_png = PackedByteArray()
+	_cached_crisp_jpg = PackedByteArray()
 	last_crisp = false
 	last_meta = {}
 	last_items = []

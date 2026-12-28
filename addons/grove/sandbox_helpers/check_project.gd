@@ -633,13 +633,13 @@ func _activate_level_spec(spec: Dictionary) -> Dictionary:
 
 func _emit_and_quit(payload: Dictionary, code: int) -> void:
 	var s := JSON.stringify(payload)
-	if not _out_path.is_empty():
+	if _out_path.is_empty():
+		print("GROVE_CHECK_JSON ", s)
+	else:
 		var f := FileAccess.open(_out_path, FileAccess.WRITE)
 		if f:
 			f.store_string(s)
 			f.close()
-	if not _rich_mode:
-		print("GROVE_CHECK_JSON ", s)
 	printerr("GROVE_CHECK_QUIT")
 	if _no_render_loop:
 		_quitting = true
@@ -715,16 +715,20 @@ func _process(_dt: float) -> bool:
 		return true
 	if _frames >= _max_frames:
 		# Refresh animations/positions after _ready() finishes populating children.
+		# Nodes that share a name and type all refresh the first record of that name and type.
+		var first_rec := {}
+		for rec in _runtime_items:
+			var key := "%s|%s" % [rec.node_name, rec.type]
+			if not first_rec.has(key): first_rec[key] = rec
 		for node in _seen_nodes:
 			if not is_instance_valid(node): continue
-			for rec in _runtime_items:
-				if str(rec.get("node_name", "")) == str(node.name) and str(rec.get("type", "")) == node.get_class():
-					if rec.animations.is_empty():
-						rec.animations = _node_anims(node)
-					if node is Node3D:
-						var p: Vector3 = node.global_position
-						rec.pos = [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)]
-					break
+			var rec = first_rec.get("%s|%s" % [node.name, node.get_class()])
+			if rec == null: continue
+			if rec.animations.is_empty():
+				rec.animations = _node_anims(node)
+			if node is Node3D:
+				var p: Vector3 = node.global_position
+				rec.pos = [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)]
 		_emit_and_quit({
 			"ok": true,
 			"main_scene": str(current_scene.scene_file_path) if current_scene else "",

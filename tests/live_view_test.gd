@@ -4,7 +4,7 @@ extends SceneTree
 ## - Two distinct game kinds: small .tscn game (with running rules/tween frozen in view + noisy stdout) and wide open-landscape game (dynamic speed/clip)
 ## - Click focus, WASD/Arrows/Q/E/Shift movement, editor shortcuts passing through, RMB freelook, wheel zoom & speed, left-click picking, highlight, turn buttons, one-line key hint
 ## - Typing in chat never moves the camera
-## - Crisp full-res PNG for Send view (even right after moving)
+## - Crisp full-res picture for Send view (even right after moving)
 ## - Reload keeps old picture (no blank gap) and preserves user camera; broken script keeps last good view + reason
 ## - One owner per state: stale frames, Watch and other projects never replace the user's camera or world; interrupted loads are redone
 ## - Heat & lifecycle: 0 GPU frames drawn when idle; <= 1 view process under rapid reloads; hide/Play/close/SIGKILL leave 0 orphan processes
@@ -498,7 +498,7 @@ func test_input_and_camera_ownership(tmp: String) -> void:
 	var pos: Vector3 = fb._cam_pos
 	fb._watch.active_mode = "3d"
 	fb._watch.current_texture = ImageTexture.create_from_image(Image.create(832, 468, false, Image.FORMAT_RGB8))
-	fb._watch.last_view_result = {"ok": true, "items": [], "meta": {}, "png_bytes": PackedByteArray()}
+	fb._watch.last_view_result = {"ok": true, "items": [], "meta": {}, "jpg_bytes": PackedByteArray()}
 	fb._watch.state_changed.emit()
 	_check(fb._view_rect.texture == tex and is_same(fb.last_view, view) and fb._cam_pos == pos, "Watch leaves the user's view alone while not following")
 
@@ -572,7 +572,7 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 		await _wait_until(fb, func(): return fb._live_view.is_running() and not fb._live_view.is_loading())
 		_check(fb._live_view.is_running() and has_obelisk.call() and int(fb._live_view.stats.failures) == failures_before + 1, "The last good unapplied world is live again after %s" % how)
 		_check("Keeping last view" in fb._view_hint.text, "The reason stays visible after %s (hint=%s)" % [how, fb._view_hint.text])
-	_check(not fb._live_view.ensure_crisp_png().is_empty(), "The kept view can still be sent as a picture")
+	_check(not fb._live_view.ensure_crisp_jpg().is_empty(), "The kept view can still be sent as a picture")
 
 	BoxIO.write_regular_text(fb.overlay.upper, "main.gd", "extends Node3D\n")
 	fb._retry_btn.pressed.emit()
@@ -581,7 +581,7 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 
 	# Another game folder never shows this game again.
 	fb._switch_project_dir(tmp.path_join("empty_project"))
-	_check(fb._live_view.last_good_spec().is_empty() and fb._live_view.ensure_crisp_png().is_empty(), "Switching folders forgets the previous game")
+	_check(fb._live_view.last_good_spec().is_empty() and fb._live_view.ensure_crisp_jpg().is_empty(), "Switching folders forgets the previous game")
 	fb.hide()
 	await process_frame
 	fb.show()
@@ -682,7 +682,7 @@ func _shows_current_picture(fb) -> bool:
 	var icon: Texture2D = fb._games._rows.get_child(0).get_child(0).icon
 	if icon == null: return false
 	var seen := Image.new()
-	if seen.load_png_from_buffer(fb._live_view.ensure_crisp_png()) != OK: return false
+	if seen.load_jpg_from_buffer(fb._live_view.ensure_crisp_jpg()) != OK: return false
 	seen.resize(icon.get_width(), icon.get_height(), Image.INTERPOLATE_LANCZOS)
 	var shown := icon.get_image()
 	shown.convert(seen.get_format())

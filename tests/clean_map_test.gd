@@ -429,7 +429,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	_build_code_game(pa)
 	var ra1 := await CleanMap.build_clean_map(host, pa, "")
 	_check(ra1.ok, "Game A Pass 1 builds cleanly")
-	var sa1 := CleanMap.summarize_counts(ra1.map)
+	var sa1 := CleanMap.summarize_counts(ra1.map, true)
 	_check(int(sa1.made_up) == 0, "Game A Pass 1 has 0 made-up names (got %d)" % int(sa1.made_up))
 	_check(int(sa1.levels) == 1, "Game A Pass 1 without model finds only scene level (no regex loader hunting)")
 	_check(not ra1.map.items.keys().any(func(k): return "scratch" in str(k).to_lower()), "Game A ignores .build/ scratch scene")
@@ -451,7 +451,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var ra_err := await CleanMap.build_clean_map(host, pa, "", {
 		"ask_fn": func(_s, _p, _i): return {"error": "simulated network outage"}
 	})
-	_check(ra_err.ok and str(ra_err.map.model_status) == "fallback_after_error" and CleanMap.summarize_counts(ra_err.map).made_up == 0, "Pass 2 error falls back cleanly to Pass 1")
+	_check(ra_err.ok and str(ra_err.map.model_status) == "fallback_after_error" and CleanMap.summarize_counts(ra_err.map, true).made_up == 0, "Pass 2 error falls back cleanly to Pass 1")
 	DirAccess.remove_absolute(CleanMap.map_path(pa))
 	var ra_badj := await CleanMap.build_clean_map(host, pa, "", {
 		"ask_fn": func(_s, _p, _i): return {"raw": "not json at all {{{{"}
@@ -530,7 +530,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 			]
 		})}
 	var ra2 := await CleanMap.build_clean_map(host, pa, "", {
-		"ask_fn": stand_in, "model_label": "stand-in:mock", "level_png_bytes": tiny_img.save_png_to_buffer()
+		"ask_fn": stand_in, "model_label": "stand-in:mock", "level_jpg_bytes": tiny_img.save_jpg_to_buffer()
 	})
 	_check(ra2.ok and str(ra2.map.model_status) == "refined", "Game A Pass 2 stand-in succeeds")
 	_check(captured_packet.img_count >= 2 and "picture" in captured_packet.prompt and "story.gd" in captured_packet.prompt, "Pass 2 receives verified render picture and code excerpts")
@@ -549,7 +549,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var pb := tmp.path_join("game_scenes")
 	_build_scene_game(pb)
 	var rb := await CleanMap.build_clean_map(host, pb, "")
-	var sb := CleanMap.summarize_counts(rb.map)
+	var sb := CleanMap.summarize_counts(rb.map, true)
 	_check(rb.ok and int(sb.levels) == 2 and int(sb.made_up) == 0, "Game B (scenes) finds 2 levels and 0 made-up names")
 	_check(rb.map.items.has("cargo_crate") and rb.map.items.cargo_crate.parts.size() == 2, "Game B collapses repeated CargoCrate instances with relations")
 	_check(rb.map.items.has("harbormaster") and rb.map.items.has("innkeeper"), "Game B finds scene characters")
@@ -561,7 +561,7 @@ func test_three_games_and_pass2(host: Node, tmp: String) -> void:
 	var pc := tmp.path_join("game_scooter")
 	_build_scooter_game(pc)
 	var rc := await CleanMap.build_clean_map(host, pc, "")
-	var sc := CleanMap.summarize_counts(rc.map)
+	var sc := CleanMap.summarize_counts(rc.map, true)
 	_check(rc.ok and int(sc.levels) == 2 and int(sc.made_up) == 0, "Game C (scooter race) finds 2 tracks and 0 made-up names")
 	_check(rc.map.items.has("riderscooter") and rc.map.items.riderscooter.parts.size() == 3, "Game C collapses RiderScooter's 3 sub-parts (Frame, FrontWheel, RearWheel)")
 	_check(rc.map.items.has("prop_coastal_loop_boost_pad") and rc.map.items.prop_coastal_loop_boost_pad.parts.size() == 2, "Game C groups repeated BoostPad instances")
@@ -1008,7 +1008,7 @@ func _check_board_picking(board, settle: Callable) -> void:
 
 	# Switch to Level 0 (Courtyard) and click Watchman
 	var sw0: Dictionary = await board.select_level_by_id("level_courtyard")
-	_check(sw0.ok and not board.last_view.png_bytes.is_empty(), "FreeBoard renders Courtyard inside closed read-only bwrap")
+	_check(sw0.ok and not board.last_view.jpg_bytes.is_empty(), "FreeBoard renders Courtyard inside closed read-only bwrap")
 	var click0 := await _row_center(board, "char_watchman")
 	_check(await _click_id(board, click0) == "char_watchman", "Picking level 0 selects char_watchman")
 	_check(board._item_tree.get_selected().get_metadata(0) == "char_watchman", "Selected row matches the hit")
@@ -1018,7 +1018,7 @@ func _check_board_picking(board, settle: Callable) -> void:
 	for id in board._clean_map_data().items:
 		var bit: Dictionary = board._clean_map_data().items[id]
 		if str(bit.kind) == "batched_scenery" and str(bit.level_id) == "level_courtyard" and str(bit.status) == "present": batch_ids.append(str(id))
-	var pic := Image.new(); pic.load_png_from_buffer(board.last_view.png_bytes)
+	var pic := Image.new(); pic.load_jpg_from_buffer(board.last_view.jpg_bytes)
 	var block_px := Vector2(-1, -1)
 	for x in range(pic.get_width() - 1, -1, -1):
 		for y in pic.get_height():
@@ -1031,7 +1031,7 @@ func _check_board_picking(board, settle: Callable) -> void:
 
 	# Switch to Level 1 (Vault) and click Archivist
 	var sw1: Dictionary = await board.select_level_by_id("level_vault")
-	_check(sw1.ok and not board.last_view.png_bytes.is_empty(), "FreeBoard renders Vault inside closed read-only bwrap")
+	_check(sw1.ok and not board.last_view.jpg_bytes.is_empty(), "FreeBoard renders Vault inside closed read-only bwrap")
 	var click1 := await _row_center(board, "char_archivist")
 	_check(await _click_id(board, click1) == "char_archivist", "Picking level 1 selects char_archivist")
 	_check(board._item_tree.get_selected().get_metadata(0) == "char_archivist", "Selected row matches the hit")

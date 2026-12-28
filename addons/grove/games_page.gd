@@ -139,9 +139,9 @@ func _title(path: String) -> String:
 	var file := BoxIO.read_regular_text(path, "game/project.godot")
 	return Index._parse_project_godot(file.text).title if file.ok else path.get_file()
 
-func save_picture(path: String, png: PackedByteArray) -> void:
+func save_picture(path: String, jpg: PackedByteArray) -> void:
 	var image := Image.new()
-	if png.is_empty() or image.load_png_from_buffer(png) != OK: return
+	if jpg.is_empty() or image.load_jpg_from_buffer(jpg) != OK: return
 	image.resize(PICTURE_SIZE.x, PICTURE_SIZE.y, Image.INTERPOLATE_LANCZOS)
 	BoxIO.write_regular_bytes(path, PICTURE, image.save_png_to_buffer())
 

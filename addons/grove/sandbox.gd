@@ -76,7 +76,7 @@ static func is_play_active(save_dir: String) -> bool:
 	_active_play_pids.erase(key)
 	return false
 
-# Query available bytes on the filesystem containing abs_path (no shell).
+# Query available bytes on the filesystem containing abs_path, or -1.
 static func free_disk_bytes(abs_path: String) -> int:
 	var cur := abs_path.simplify_path()
 	while not cur.is_empty() and not DirAccess.dir_exists_absolute(cur):
@@ -84,12 +84,8 @@ static func free_disk_bytes(abs_path: String) -> int:
 		if parent == cur: break
 		cur = parent
 	if cur.is_empty(): cur = "/tmp"
-	var r := BoxIO.exec_capture("/usr/bin/df", PackedStringArray(["-B1", "--output=avail", cur]), 512)
-	if not r.ok: return -1
-	var lines := str(r.output).strip_edges().split("\n", false)
-	if lines.size() < 2: return -1
-	var s := lines[-1].strip_edges()
-	return int(s) if s.is_valid_int() else -1
+	var d := DirAccess.open(cur)
+	return d.get_space_left() if d != null else -1
 
 static func helpers_dir() -> String:
 	return ProjectSettings.globalize_path(HELPERS_RES).simplify_path()

@@ -367,6 +367,13 @@ static func merge_runtime_snapshots(boot_items: Array, extra_items: Array) -> Ar
 		out.append(ex)
 	return out
 
+# The paths inside a folder ("items/hana/"). Sorted paths with the same start are neighbours.
+static func _paths_under(sorted_rels: PackedStringArray, prefix: String) -> PackedStringArray:
+	var from := sorted_rels.bsearch(prefix)
+	var to := from
+	while to < sorted_rels.size() and sorted_rels[to].begins_with(prefix): to += 1
+	return sorted_rels.slice(from, to)
+
 # Build the tracked item index straight from the project's scenes + optional
 # grove.relations.json + runtime-spawned items reported by the sandbox probe.
 # sandbox_scenes (from index_scenes.gd inside bwrap) covers binary .scn scenes
@@ -553,25 +560,24 @@ static func index_project(base_dir: String, upper_dir: String = "", runtime_item
 		if not folder.is_empty() and folder != "." and folder != "scenes":
 			if not folder_owners.has(folder): folder_owners[folder] = []
 			if id not in folder_owners[folder]: folder_owners[folder].append(id)
+	var sorted_rels := PackedStringArray()
+	for e in entries: sorted_rels.append(str(e.rel))
+	sorted_rels.sort()
 	for id in items:
 		var it: Dictionary = items[id]
 		var expanded := []
 		for fp in it.files:
 			var clean := str(fp).trim_prefix("res://")
 			if clean.ends_with("/"):
-				var prefix := clean
-				for e in entries:
-					if str(e.rel).begins_with(prefix) and e.rel not in expanded:
-						expanded.append(e.rel)
+				for rel in _paths_under(sorted_rels, clean):
+					if rel not in expanded: expanded.append(rel)
 			else:
 				if clean not in expanded: expanded.append(clean)
 		var sc_rel := str(it.get("scene", "")).trim_prefix("res://")
 		var folder := sc_rel.get_base_dir()
 		if not folder.is_empty() and folder_owners.get(folder, []).size() == 1:
-			var prefix := folder + "/"
-			for e in entries:
-				if str(e.rel).begins_with(prefix) and e.rel not in expanded:
-					expanded.append(e.rel)
+			for rel in _paths_under(sorted_rels, folder + "/"):
+				if rel not in expanded: expanded.append(rel)
 		expanded.sort()
 		it.files = expanded
 
