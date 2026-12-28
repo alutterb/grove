@@ -1729,9 +1729,9 @@ func cancel() -> void: _generation += 1; _pending = false; _pending_force = fals
 func dispose() -> void:
 	cancel()
 	_host = null
-	if not _running and not _work_root.is_empty():
+	if not _work_root.is_empty():
 		Sandbox.remove_tree(_work_root)
-		_work_root = ""
+		if not _running: _work_root = ""
 
 func rename_item(item_id: String, new_name: String) -> Dictionary:
 	var r := apply_user_rename(current_map, item_id, new_name)

@@ -329,12 +329,15 @@ func test_view_lists_and_picture(dir: String) -> void:
 	page.free()
 
 func test_map_copy_removed(copy: String) -> void:
-	BoxIO.write_regular_text(copy, "snap_1/project.godot", "x")
-	var board := FreeBoard.new()
-	board._clean_map = CleanMap.new()
-	board._clean_map._work_root = copy
-	board.free()
-	_check(not DirAccess.dir_exists_absolute(copy), "quitting removes the item list's copy of the game")
+	for refreshing in [false, true]:
+		DirAccess.make_dir_recursive_absolute(copy)
+		_check(BoxIO.write_regular_text(copy, "snap_1/project.godot", "x").ok, "the item list's copy is written")
+		var board := FreeBoard.new()
+		board._clean_map = CleanMap.new()
+		board._clean_map._work_root = copy
+		board._clean_map._running = refreshing
+		board.free()
+		_check(not DirAccess.dir_exists_absolute(copy), "quitting removes the item list's copy of the game (refreshing: %s)" % refreshing)
 
 func test_pace_while_working() -> void:
 	var before := OS.low_processor_usage_mode_sleep_usec
