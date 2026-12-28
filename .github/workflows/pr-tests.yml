@@ -3,7 +3,6 @@ name: Grove PR tests
 on:
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,7 +33,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           if [[ ! -f "$GODOT_BINARY" ]]; then
-            curl --fail --location --output godot.zip \
+            curl --fail --location --retry 3 --output godot.zip \
               "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/${GODOT_BINARY}.zip"
             unzip -q godot.zip "$GODOT_BINARY"
           fi
@@ -50,11 +49,8 @@ jobs:
         run: |
           {
             printf '%s\0' tests/host_command_test.gd tests/wayland_filter_test.gd \
-              tests/free_live_stream_test.gd tests/free_watch_test.gd tests/live_view_test.gd \
-              tests/clean_map*_test.gd tests/build_speed_test.gd
-            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-              git diff --name-only -z --diff-filter=AM --no-renames HEAD^1 HEAD -- ':(glob)tests/*_test.gd'
-            fi
+              tests/free_live_stream_test.gd tests/free_watch_test.gd tests/live_view_test.gd
+            git diff --name-only -z --diff-filter=AM --no-renames HEAD^1 HEAD -- ':(glob)tests/*_test.gd'
           } | sort -zu | while IFS= read -r -d '' path; do
             group=${path#tests/}
             python3 tools/verify.py --only="${group%.gd}"

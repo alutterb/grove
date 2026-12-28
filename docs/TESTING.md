@@ -29,7 +29,7 @@ Pass one group name to `--only` (quote names with spaces, such as `"play game pa
 
 ## Saved game checks and continuous integration
 
-The [Grove PR tests workflow](../.github/workflows/pr-tests.yml) runs the Node bridge tests and core headless Godot 4.8 groups on Ubuntu. Pull requests to `main` also run every new or modified `tests/*_test.gd` group. Without a GPU render node, Clean Map and Build Speed skip entirely, while streaming, Watch and Live View still run their checks outside the sandbox. [Grove verification](../.github/workflows/verify.yml) runs the full suite manually or on pushes to `main` when enabled.
+The [Grove PR tests workflow](../.github/workflows/pr-tests.yml) runs the Node bridge tests, core headless Godot 4.8 groups and every new or modified `tests/*_test.gd` group on Ubuntu for pull requests to `main`. The runner has no GPU render node, so streaming, Watch and Live View run only their checks outside the sandbox. The `clean_map*_test`, `free_make*_test` and `build_speed_test` groups are not core groups; if a pull request changes one, it is skipped but still listed as `PASS`, so run it locally. [Grove verification](../.github/workflows/verify.yml) runs the full suite manually or on pushes to `main` when enabled.
 
 See [Check the game after an edit](CI.md) for running saved checks and [the private Git worker](GIT_CI.md) for local push triggers. `tools/ci.py` runs your saved game checks before the engine suite (`--game-only` skips the engine suite).
 
