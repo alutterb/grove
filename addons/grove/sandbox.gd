@@ -482,7 +482,12 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 			"--overlay", str(opts.overlay_upper), str(opts.overlay_work), mount_target
 		])
 	elif opts.has("game_ro_dir"):
-		args.append_array(["--ro-bind", str(opts.game_ro_dir), mount_target])
+		if opts.get("godot_cache_rw", false):
+			# An import rewrites .import files before it records its work. Those
+			# writes go to memory and vanish with the box, so game/ never changes.
+			args.append_array(["--overlay-src", str(opts.game_ro_dir), "--tmp-overlay", mount_target])
+		else:
+			args.append_array(["--ro-bind", str(opts.game_ro_dir), mount_target])
 		var gcache := str(opts.get("godot_cache_dir", ""))
 		if not gcache.is_empty():
 			DirAccess.make_dir_recursive_absolute(gcache)
@@ -840,7 +845,7 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 		var net_av := public_internet_available(pasta_bin, nft_bin)
 		if net_av.ok:
 			tmp_net_dir = "/tmp/gn-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
-			var st := _stage_pasta_net(tmp_net_dir)
+			var st: Dictionary = await BoxIO.in_background(host, _stage_pasta_net.bind(tmp_net_dir))
 			if st.ok:
 				run_opts.pasta_net = st
 				use_pasta = true
@@ -1111,13 +1116,18 @@ static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, o
 		"log_path": log_path
 	}
 
+static var _probed_tools := {}
+
 # Probe what tools and Python packages actually work inside the closed box.
+# A complete answer holds until Grove closes.
 static func probe_tools(host: Node, internet_enabled: bool = true, pasta_bin: String = PASTA, nft_bin: String = NFT, cancelled: Callable = Callable()) -> Dictionary:
 	var av := available()
 	if not av.ok:
 		return {"ok": false, "error": av.error, "summary": av.error}
 	if cancelled.is_valid() and cancelled.call():
 		return {"ok": false, "cancelled": true, "error": "Stopped by user.", "summary": ""}
+	var probe_key := [internet_enabled, pasta_bin, nft_bin]
+	if _probed_tools.has(probe_key): return _probed_tools[probe_key]
 	var tmp := OS.get_temp_dir().path_join("grove-probe-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(tmp)
 	var py_code := "import importlib.util, json, shutil, sys\n" + \
@@ -1164,7 +1174,7 @@ static func probe_tools(host: Node, internet_enabled: bool = true, pasta_bin: St
 			net_summary = "public internet (pip, git, curl, web downloads, Godot HTTP; host & local network blocked)"
 		else:
 			net_summary = "no network (install pasta and nftables for public internet)"
-	return {
+	var found := {
 		"ok": true,
 		"godot": godot_ver,
 		"python": str(py_info.get("python", "")),
@@ -1174,6 +1184,8 @@ static func probe_tools(host: Node, internet_enabled: bool = true, pasta_bin: St
 		"internet_summary": net_summary,
 		"summary": ", ".join(parts)
 	}
+	if py_res.ok and gd_res.ok and net_ok == internet_enabled: _probed_tools[probe_key] = found
+	return found
 
 # Start default-deny Wayland protocol allowlist proxy so Play never sees
 # wl_data_device_manager (clipboard), primary selection, gtk_shell1, screencopy,
@@ -1494,7 +1506,7 @@ static func overlay_changes(base_dir: String, upper_dir: String) -> Dictionary:
 	if not DirAccess.dir_exists_absolute(upper_dir):
 		return {"ok": true, "added": [], "modified": [], "deleted": [], "symlinks": [], "unsafe_names": [], "oversized": [], "total_bytes": 0}
 	var py := """
-import json, os, stat, sys
+import filecmp, json, os, stat, sys
 base, upper = sys.argv[1], sys.argv[2]
 max_file = int(sys.argv[3])
 ignored = {'.godot', '.grove_logs', '.grove_ref'}
@@ -1602,7 +1614,8 @@ for odir in opaque_dirs:
             deleted_set.add(bf)
 
 touched_assets = set(added) | set(modified)
-modified = [r for r in modified if not (r.endswith('.import') and r[:-7] not in touched_assets)]
+skipped_imports = [r for r in modified if r.endswith('.import') and r[:-7] not in touched_assets]
+modified = [r for r in modified if r not in skipped_imports]
 print(json.dumps({
     'ok': True,
     'added': sorted(added),
@@ -1611,7 +1624,8 @@ print(json.dumps({
     'symlinks': sorted(symlinks),
     'unsafe_names': sorted(set(unsafe_names)),
     'oversized': oversized,
-    'total_bytes': total_bytes
+    'total_bytes': total_bytes,
+    'changed_import_settings': [r for r in skipped_imports if not filecmp.cmp(os.path.join(base, r), os.path.join(upper, r), shallow=False)]
 }))
 """
 	var r := BoxIO.exec_capture(PYTHON, PackedStringArray(["-c", py, base_dir, upper_dir, str(BoxIO.DEFAULT_MAX_READ_BYTES)]), 8 * 1024 * 1024)

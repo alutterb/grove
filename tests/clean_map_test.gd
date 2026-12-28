@@ -593,13 +593,14 @@ func test_stable_ids_gone_and_renames(host: Node, tmp: String) -> void:
 	_write_text(saved_path, JSON.stringify(m1, "  ") + " ".repeat(BoxIO.DEFAULT_MAX_JSON_BYTES))
 	_check(CleanMap.load_map(proj).map.items.get(ferry_id, {}).get("name") == "Old Salt Ferry", "A list over 16 MiB loads with its original ID and rename")
 	var cm := CleanMap.new()
-	cm.attach(host, proj)
+	await cm.attach(host, proj)
 	while cm.is_busy(): await process_frame
 	var reopened := CleanMap.load_map(proj)
 	_check(cm.stats.runs == 1 and reopened.map.source_fingerprint != m1.source_fingerprint, "Opening unchanged files rebuilds a list saved under old rules")
 	_check(reopened.map.items.get(ferry_id, {}).get("name") == "Old Salt Ferry", "The rebuilt list retains the renamed item under its original ID")
-	cm.attach(host, proj)
-	_check(not cm.is_busy(), "Reopening with the current listing rules reuses the saved list")
+	await cm.attach(host, proj)
+	while cm.is_busy(): await process_frame
+	_check(cm.stats.runs == 1, "Reopening with the current listing rules reuses the saved list")
 	cm.dispose()
 
 	var damaged := tmp.path_join("damaged")
@@ -699,7 +700,7 @@ func test_unsent_naming_request_is_dropped(host: Node, tmp: String) -> void:
 		var settings := proj.path_join("game/project.godot"); var ready_text := FileAccess.get_file_as_string(settings)
 		if blocked_by == "missing main scene": _write_text(settings, "config_version=5\n")
 		var cm := CleanMap.new(); var board := Node.new(); root.add_child(board)
-		cm.attach(board, proj); cm.cancel()
+		await cm.attach(board, proj); cm.cancel()
 		while cm._pump_queued: await process_frame
 		var copies := proj.path_join("copies"); var locked := [copies.path_join("snap_0"), copies.path_join("snap_1"), copies]
 		if blocked_by == "failed snapshot":
@@ -751,7 +752,7 @@ func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
 
 	# One rename lands before the reply, one while the reply is being merged.
 	var naming := CleanMap.new(); var naming_board := Node.new(); root.add_child(naming_board)
-	naming.attach(naming_board, proj)
+	await naming.attach(naming_board, proj)
 	naming.request_refresh(true)
 	while naming._pump_queued or naming.is_busy(): await process_frame
 	var unclear: Array = naming.current_map.items.keys().filter(func(id): return bool(naming.current_map.items[id].get("unclear", false)))
@@ -776,10 +777,10 @@ func test_cancel_rename_and_switch(host: Node, tmp: String) -> void:
 	await CleanMap.build_clean_map(host, other)
 	var other_saved := FileAccess.get_file_as_string(CleanMap.map_path(other))
 	var cm := CleanMap.new(); var board := Node.new(); root.add_child(board)
-	cm.attach(board, proj)
+	await cm.attach(board, proj)
 	cm.request_refresh(true)
 	while not cm._running: await process_frame
-	cm.attach(board, other)
+	await cm.attach(board, other)
 	while cm.is_busy(): await process_frame
 	_check(str(cm.current_map.title) == "Coastal Scooter Dash" and FileAccess.get_file_as_string(CleanMap.map_path(other)) == other_saved, "A refresh of the previous project is dropped")
 	cm.dispose(); board.free()
@@ -1683,7 +1684,7 @@ func test_gone_items_leave_the_list(tmp: String) -> void:
 	board._on_clean_map_updated(map)
 	_check("barrel" in _tree_ids(board._item_tree.get_root()), "A present item is listed")
 	board.selected_item = "barrel"
-	_check(board._clean_map.rename_item("barrel", "Old Barrel").ok and board.selected_item == "barrel", "A present item keeps its selection")
+	_check((await board._clean_map.rename_item("barrel", "Old Barrel")).ok and board.selected_item == "barrel", "A present item keeps its selection")
 	map.items.barrel.status = "gone"
 	CleanMap.save_map(proj, map)
 	board._on_clean_map_updated(map)

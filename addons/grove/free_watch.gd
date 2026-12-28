@@ -75,6 +75,7 @@ var _project_dir := ""
 var _overlay := {}
 var _baseline_mtimes := {}
 var _scene_index := {}
+var _scan_id := 0 # Only the newest background scan may publish its result.
 var _last_runtime_items := []
 
 var _work_root := ""
@@ -823,8 +824,6 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 	_render_cancel = false
 	_pending_job = {}
 	var dirs := FreeMake.layout(project_dir)
-	_baseline_mtimes = scan_workspace_mtimes(dirs.game, str(overlay.get("upper", "")))
-	_scene_index = Index.index_project(dirs.game, str(overlay.get("upper", "")))
 	quiet_notice = ""
 	_files_rev += 1
 	var snap_root := str(dirs.root).path_join("views/watch_snapshots")
@@ -835,6 +834,14 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 	# across refreshes (LiveView clears its frame slots before every load).
 	_home_dir = str(dirs.root).path_join("views/watch")
 	DirAccess.make_dir_recursive_absolute(_home_dir)
+	_scan_id += 1
+	var scan_id := _scan_id
+	var upper := str(overlay.get("upper", ""))
+	var found: Dictionary = await BoxIO.in_background(_host, func() -> Dictionary:
+		return {"mtimes": scan_workspace_mtimes(dirs.game, upper), "index": Index.index_project(dirs.game, upper)})
+	if scan_id != _scan_id: return
+	_baseline_mtimes = found.mtimes
+	_scene_index = found.index
 
 func set_live_view(lv) -> void:
 	if _live_view == lv: return
@@ -904,6 +911,7 @@ func resume_following() -> void:
 	state_changed.emit()
 
 func cancel_pending() -> void:
+	_scan_id += 1
 	_render_cancel = true
 	_pending_job = {}
 	_stop_playback()
@@ -918,7 +926,7 @@ func is_render_busy() -> bool:
 	return _render_running or not _pending_job.is_empty()
 
 # Called by the board after each finished step, once ev.changes holds the overlay scan.
-# NEVER awaits or blocks the build.
+# The scan runs in the background; the board waits for it before the next step.
 func on_step(ev: Dictionary) -> void:
 	stats.steps_seen = int(stats.steps_seen) + 1
 	var proj := str(ev.get("project_dir", _project_dir))
@@ -929,22 +937,38 @@ func on_step(ev: Dictionary) -> void:
 	var dirs := FreeMake.layout(proj)
 	var upper := str(ov.get("upper", ""))
 	var changes: Dictionary = ev.get("changes", {})
-	var after_mtimes := scan_workspace_mtimes(dirs.game, upper, changes)
-	var diff := diff_mtimes(_baseline_mtimes, after_mtimes)
+	var look := enabled and panel_visible
+	var before := _baseline_mtimes
+	var rt_items := _last_runtime_items.duplicate()
+	_scan_id += 1
+	var scan_id := _scan_id
+	var found: Dictionary = await BoxIO.in_background(_host, func() -> Dictionary:
+		var out := {"mtimes": scan_workspace_mtimes(dirs.game, upper, changes)}
+		out.diff = diff_mtimes(before, out.mtimes)
+		if look:
+			out.index = Index.index_project(dirs.game, upper, rt_items, {}, changes)
+			if str(out.index.main_scene).trim_prefix("res://") in out.diff.added + out.diff.modified:
+				out.scene_index = Index.index_project(dirs.game, upper, [], {}, changes)
+		return out)
+	if scan_id != _scan_id:
+		# Stopped or replaced: the next step compares with the same files as this one.
+		_files_rev += 1
+		return
+	var after_mtimes: Dictionary = found.mtimes
+	var diff: Dictionary = found.diff
 	_baseline_mtimes = after_mtimes
 	if diff.values().any(func(rels): return not rels.is_empty()) or _ran_godot_import(ev.get("tool_calls", [])):
 		_files_rev += 1
 
-	if not enabled or not panel_visible:
+	if not look or not enabled or not panel_visible:
 		stats.renders_skipped = int(stats.renders_skipped) + 1
 		return
 
-	var idx := Index.index_project(dirs.game, upper, _last_runtime_items, {}, changes)
+	var idx: Dictionary = found.index
 	var changed_items := []
-	if str(idx.main_scene).trim_prefix("res://") in diff.added + diff.modified:
-		var scene_index := Index.index_project(dirs.game, upper, [], {}, changes)
-		changed_items = changed_main_items(_scene_index, scene_index)
-		_scene_index = scene_index
+	if found.has("scene_index"):
+		changed_items = changed_main_items(_scene_index, found.scene_index)
+		_scene_index = found.scene_index
 	var has_good := not last_view_result.is_empty() or not last_good_view.is_empty()
 	var plan := classify_step(proj, upper, diff, ev.get("tool_calls", []), idx, after_mtimes, has_good, _last_step_broken, changed_items, last_view_result.get("items", []))
 	plan.step = int(ev.get("step", stats.steps_seen))
@@ -1230,6 +1254,7 @@ func _run_render_job(job: Dictionary) -> void:
 	var has_cache := DirAccess.dir_exists_absolute(_home_dir.path_join(".cache"))
 	var spec := {
 		"source_key": "%s|%d" % [snap_dir, snap_rev],
+		"files_rev": snap_rev,
 		"game_dir": snap_dir,
 		"home_dir": _home_dir,
 		"move_w": WATCH_W,

@@ -28,6 +28,8 @@ const VERIFY_BOOT_TIMEOUT_MS := 60000
 const VERIFY_OUTPUT_CHARS := 262144
 const MAX_UNKNOWN_RETRIES := 6
 const MAX_APPLY_TOTAL_BYTES := 256 * 1024 * 1024 # 256 MiB soft confirm cap per Apply
+# Files Godot reads as they are. A change to any other file needs an import.
+const NO_IMPORT_EXTS := ["gd", "tscn", "tres", "gdshader", "gdshaderinc", "json", "txt", "md", "py", "cfg"]
 const UNANSWERED_CALL := "Stopped before this finished; no result was recorded."
 const SUMMARY_PROMPT := "The conversation is nearing the context limit. Write a concise, factual working summary of everything completed and learned so far: the game plan, files created or changed, key decisions, visual and runtime findings, and exact next steps. Do not call any tools; reply with the summary text only."
 
@@ -283,6 +285,16 @@ static func resume_overlay(project_dir: String) -> Dictionary:
 	var oid := str(r.data.get("id", ""))
 	if not BoxIO.is_overlay_id(oid) or not DirAccess.dir_exists_absolute(str(dirs.overlays).path_join(oid).path_join("upper")): return {}
 	return _overlay_at(dirs, oid, int(r.data.get("start_rev", 0)))
+
+# Start a new build from the game's finished imports, so its first import only
+# converts what the build changes.
+static func _seed_imports(dirs: Dictionary, overlay: Dictionary) -> void:
+	var cache := str(dirs.godot_cache)
+	var made := str(overlay.upper).path_join(".godot")
+	if DirAccess.dir_exists_absolute(made) or BoxIO.is_symlink(made) or BoxIO.is_symlink(cache): return
+	if DirAccess.get_directories_at(cache).is_empty(): return
+	var copied := BoxIO.exec_capture("/usr/bin/cp", ["-dR", "--preserve=mode,timestamps", "--reflink=auto", "--", cache, made])
+	if not copied.ok: Sandbox.remove_tree(made)
 
 static func discard_overlay(overlay: Dictionary) -> void:
 	if not overlay.has("dir"): return
@@ -1278,7 +1290,11 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 
 	if notify.is_valid(): notify.call("Inspecting workspace..." + ref_errors)
 	if on_live.is_valid(): on_live.call({"kind": "wait", "phase": "inspect", "detail": "Inspecting workspace..."})
-	var init_idx := await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin})
+	await BoxIO.in_background(host, _seed_imports.bind(dirs, overlay))
+	var init_idx: Dictionary = opts.get("known_index", {})
+	var files_key: String = await BoxIO.in_background(host, func(): return Index.files_key(Index.effective_files(dirs.game, overlay.upper)))
+	if str(init_idx.get("files_key", "")) != files_key:
+		init_idx = await Index.index_project_sandboxed(host, dirs.game, overlay.upper, runtime_items, {"overlay_work": overlay.work, "cancelled": cancelled, "bwrap_bin": bwrap_bin})
 	if init_idx.get("cancelled", false) or _is_cancelled(cancelled):
 		return _finish_early(project_dir, dirs, overlay, selected_item, runtime_items, shown_for_user, last_message, 0, on_chat, true, "Stopped by user.")
 
@@ -1499,6 +1515,7 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 		if on_live.is_valid() and name != "_format_error":
 			on_live.call({"kind": "tool_exec_start", "id": cid, "name": name, "arguments": args})
 		var prev_res_count := results.size()
+		if name in ["run", "write_file"]: overlay.erase("imports_ready")
 		if name == "run":
 			var raw_argv = args.get("argv", [])
 			if not raw_argv is Array or raw_argv.is_empty():
@@ -1628,7 +1645,7 @@ static func sync_game_imports(host: Node, project_dir: String, cancelled: Callab
 # so a game that hangs in _ready() returns an error to the model instead of hanging).
 static func verify_project(host: Node, project_dir: String, overlay: Dictionary, cancelled: Callable = Callable(), vopts: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
-	var idx := Index.index_project(dirs.game, overlay.upper)
+	var idx: Dictionary = await BoxIO.in_background(host, Index.index_project.bind(dirs.game, overlay.upper))
 	var errors := []
 	if _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
@@ -1649,6 +1666,7 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var failed := _failed_imports(dirs, overlay) if not import_errors.is_empty() else []
 	var unresolved := import_errors.filter(func(b): return failed.any(func(rel): return "'res://%s'" % rel in b))
 	import_errors.assign(_distinct(_error_blocks(imp.output) + unresolved))
+	overlay.imports_ready = imp.ok # Apply then keeps this import instead of repeating it.
 	if not imp.ok:
 		errors.append("Godot import failed (exit %d%s):\n%s" % [imp.exit_code, (", " + str(imp.error)) if not str(imp.get("error", "")).is_empty() else "", imp.output.right(4000)])
 	# A large game's item list is longer than the output Grove keeps, so it comes back in a file.
@@ -1887,8 +1905,20 @@ static func apply_overlay(project_dir: String, overlay: Dictionary, label: Strin
 	revs.rev = next_rev; revs.undo.append(next_rev); revs.redo.clear()
 	_save_revisions(dirs.revisions, revs)
 	BoxIO.write_host_file_safe(dirs.imports_dirty, PackedByteArray())
+	if overlay.get("imports_ready", false) and ov.get("changed_import_settings", []).is_empty(): _keep_imports(dirs, overlay)
 	discard_overlay(overlay)
 	return {"ok": true, "rev": next_rev, "changed": unique_all.keys()}
+
+# Use the build's own imports for the applied game. If anything is unusual,
+# imports_dirty stays and the game is imported again.
+static func _keep_imports(dirs: Dictionary, overlay: Dictionary) -> void:
+	var made := str(overlay.upper).path_join(".godot")
+	var in_game := str(dirs.game).path_join(".godot")
+	if not DirAccess.dir_exists_absolute(made) or BoxIO.is_symlink(made) or BoxIO.is_symlink(dirs.godot_cache): return
+	# The build's folder holds only its differences from a cache kept in game/.
+	if not DirAccess.get_directories_at(in_game).is_empty() or not DirAccess.get_files_at(in_game).is_empty(): return
+	Sandbox.remove_tree(dirs.godot_cache)
+	if DirAccess.rename_absolute(made, dirs.godot_cache) == OK: DirAccess.remove_absolute(dirs.imports_dirty)
 
 static func _prune_empty_parents(root_abs: String, dir_abs: String) -> void:
 	var root_s := root_abs.simplify_path()
@@ -1915,27 +1945,50 @@ static func _travel(project_dir: String, is_undo: bool) -> Dictionary:
 	if not mr.ok or not mr.data is Dictionary: return {"ok": false, "error": "Missing or damaged history manifest for revision %d." % rev_id}
 	var next_rev := int(revs.rev) + 1
 	var restored := []
-	var src_root := snap_dir.path_join("before" if is_undo else "after")
 	var items_list: Array = mr.data.get("files", [])
+	var side := "before" if is_undo else "after"
+	if _travel_needs_import(dirs.game, snap_dir.path_join(side), items_list):
+		BoxIO.write_host_file_safe(dirs.imports_dirty, PackedByteArray())
+	var err := _put_back(dirs.game, snap_dir, items_list, side)
+	if not err.is_empty():
+		_put_back(dirs.game, snap_dir, items_list, "after" if is_undo else "before")
+		return {"ok": false, "error": err}
 	for item in items_list:
-		var rel := str(item.rel)
-		if not (bool(item.had_before) if is_undo else bool(item.has_after)):
-			var dst: String = str(dirs.game).path_join(rel)
-			if BoxIO.is_regular_non_symlink(dst):
-				DirAccess.remove_absolute(dst)
-				_prune_empty_parents(dirs.game, dst.get_base_dir())
-			revs.files[rel] = next_rev; restored.append(rel)
-	for item in items_list:
-		var rel := str(item.rel)
-		if bool(item.had_before) if is_undo else bool(item.has_after):
-			var dst: String = str(dirs.game).path_join(rel)
-			if DirAccess.dir_exists_absolute(dst) and not BoxIO.is_symlink(dst): Sandbox.remove_tree(dst)
-			BoxIO.copy_regular_file(src_root, rel, dirs.game, rel)
-			revs.files[rel] = next_rev; restored.append(rel)
+		revs.files[str(item.rel)] = next_rev; restored.append(str(item.rel))
 	src_stack.pop_back(); dst_stack.append(rev_id); revs.rev = next_rev
 	_save_revisions(dirs.revisions, revs)
-	BoxIO.write_host_file_safe(dirs.imports_dirty, PackedByteArray())
 	return {"ok": true, "rev": rev_id, "restored": restored}
+
+# Removing a script that declares a class_name matters as much as adding one,
+# so look at the copy in the game and the copy that replaces it.
+static func _travel_needs_import(game: String, src_root: String, items_list: Array) -> bool:
+	for item in items_list:
+		var rel := str(item.rel)
+		var ext := rel.get_extension().to_lower()
+		if ext not in NO_IMPORT_EXTS: return true
+		if ext != "gd": continue
+		for root in [game, src_root]:
+			if not FileAccess.file_exists(root.path_join(rel)): continue
+			var script := BoxIO.read_regular_text(root, rel)
+			if not script.ok or "class_name" in script.text: return true
+	return false
+
+# Make every file of a revision match its "before" or "after" copy. Returns what went wrong.
+static func _put_back(game: String, snap_dir: String, items_list: Array, side: String) -> String:
+	var exists := "had_before" if side == "before" else "has_after"
+	for item in items_list:
+		var dst := game.path_join(str(item.rel))
+		if bool(item[exists]) or not BoxIO.is_regular_non_symlink(dst): continue
+		if DirAccess.remove_absolute(dst) != OK: return "Could not delete %s." % str(item.rel)
+		_prune_empty_parents(game, dst.get_base_dir())
+	for item in items_list:
+		if not bool(item[exists]): continue
+		var rel := str(item.rel)
+		var dst := game.path_join(rel)
+		if DirAccess.dir_exists_absolute(dst) and not BoxIO.is_symlink(dst): Sandbox.remove_tree(dst)
+		var copied := BoxIO.copy_regular_file(snap_dir.path_join(side), rel, game, rel)
+		if not copied.ok: return "Could not restore %s: %s" % [rel, copied.error]
+	return ""
 
 # Export a free-made game with an explicit confirmation gate warning the person
 # that outside Grove the bwrap box is not around the player's process.

@@ -535,10 +535,10 @@ func test_interrupted_and_forgotten_worlds(tmp: String) -> void:
 	_check(not loaded_hidden and int(fb._live_view.stats.loads) == loads + 1 and fb._live_view.is_running() and not fb._live_view.is_loading(), "A board hidden just before a load starts it only when shown")
 
 	# A Watch step interrupted by hiding ends too, and is redone when shown.
-	fb._watch.begin_build(fb, proj, {})
+	await fb._watch.begin_build(fb, proj, {})
 	fb._watch._scene_index = {}
 	BoxIO.write_regular_text(str(FreeMake.layout(proj).game), "main.gd", "extends Node3D\nvar edited := 1\n")
-	fb._watch.on_step({"step": 1, "tool_calls": [], "project_dir": proj, "overlay": {}})
+	await fb._watch.on_step({"step": 1, "tool_calls": [], "project_dir": proj, "overlay": {}})
 	await _wait_until(fb, func(): return not fb._watch._active_job.is_empty() and fb._live_view.is_running())
 	_check(not fb._watch._active_job.is_empty(), "A Watch step is rendering when the board is hidden")
 	fb.hide()

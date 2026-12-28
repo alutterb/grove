@@ -122,6 +122,7 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	FreeMake.init_project(other)
 	games.prompt.text = "A new game"
 	fb._open_folder(first)
+	while fb._view_busy: await process_frame
 	fb._item_tree.get_root().get_child(1).select(0)
 	# Draw the scrolled chat before switching to a game with no messages.
 	for i in 3: await process_frame
@@ -140,6 +141,7 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	fb._request_games()
 	_check(games.visible and games.prompt.text == "A new game", "New game prompt survives opening a game")
 	fb._open_folder(other)
+	while fb._view_busy: await process_frame
 	# Force the layout change that hiding the Whole game button can cause.
 	chat.size.x += 1
 	await process_frame
@@ -155,6 +157,7 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	fb._request_games()
 	games._rows.get_child(1).get_child(0).pressed.emit()
 	_check(fb.project_dir == first and fb.overlay.id == ov.id and fb._prompt_edit.text == "Keep my edits" and fb.pending_attachments == ["ref.png"], "One click resumes draft, attachments and unapplied changes")
+	while fb._view_busy: await process_frame
 	fb._request_games()
 	_check(games._recent.size() == 3 and games._recent[0].path == first and games._recent[0].opened != "", "History is deduplicated, dated and most recent first")
 	var moved := tmp.path_join("moved")
@@ -228,6 +231,7 @@ func test_menu_and_start_screen(studio: Control, tmp: String) -> void:
 	fb.ask_override = func(_s, _p, _i): return {"raw": "Ready."}
 	fb._new_game("A new game")
 	var created: String = fb.project_dir
+	while fb._view_busy or fb.busy: await process_frame
 	_check(created.get_base_dir() == tmp.path_join("games") and DirAccess.dir_exists_absolute(created) and games.prompt.text.is_empty(), "New game gets its own folder and submits the prompt")
 	fb.close_board()
 	while studio.free_board != null:
@@ -428,7 +432,7 @@ func test_folding_scroll_lock_quiet_wait_and_usability(studio: Control, tmp: Str
 	await process_frame
 	var fb = studio.free_board
 	fb.size = Vector2(1280, 800)
-	var dl := Time.get_ticks_msec() + 10000
+	var dl := Time.get_ticks_msec() + 30000
 	while fb._view_busy and Time.get_ticks_msec() < dl:
 		await process_frame
 	await process_frame
@@ -682,6 +686,7 @@ func test_finished_turn_keeps_step_anchors(studio: Control, tmp: String) -> void
 	studio._free_make(proj)
 	await process_frame
 	var fb = studio.free_board
+	while fb._view_busy: await process_frame
 	var state := {"n": 0}
 	fb.ask_tools_override = func(_sys: String, _turns: Array, _tools: Array) -> Dictionary:
 		state.n += 1
