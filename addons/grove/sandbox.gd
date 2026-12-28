@@ -1501,6 +1501,7 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 # - Handles opaque directories (user.overlay.opaque / trusted.overlay.opaque = "y")
 #   created when a folder is deleted and recreated inside the box!
 # - Ignores .godot/, .grove_logs/, *.uid, and untouched *.import cache churn
+#   (changed_import_settings lists those *.import files whose contents differ)
 # - Flags any symlink or non-regular special file (FIFO/socket/device) as refused.
 static func overlay_changes(base_dir: String, upper_dir: String) -> Dictionary:
 	if not DirAccess.dir_exists_absolute(upper_dir):

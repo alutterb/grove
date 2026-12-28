@@ -5,7 +5,7 @@ extends RefCounted
 ## nothing to prompts or model traffic), snapshots a read-only copy of the
 ## workspace, and shows short smooth camera flights through the board's shared
 ## LiveView process (live_view.gd).
-## Never blocks a build step, starts its view loads at low priority (nice 19), draws
+## Holds up a build step only for its file scan, starts its view loads at low priority (nice 19), draws
 ## nothing when hidden or unchanged, and keeps the last good view quietly if
 ## a step leaves the game broken.
 

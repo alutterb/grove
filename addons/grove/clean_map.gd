@@ -81,7 +81,7 @@ static func _save_bytes(project_dir: String, bytes: PackedByteArray, had_previou
 	if bytes.size() > MAX_MAP_BYTES:
 		return {"ok": false, "error": "The item list exceeds the 256 MiB limit."}
 	var notice := ""
-	# Reuse the list just read for reconciliation. A rename may be saving independently.
+	# had_previous means the caller already read the saved list, so do not read it again.
 	if not had_previous and FileAccess.file_exists(p) and not load_map(project_dir).ok:
 		var backup := p + ".old"
 		if BoxIO.is_symlink(p) or BoxIO.is_symlink(p.get_base_dir()) or BoxIO.is_symlink(backup) or FileAccess.file_exists(backup) or DirAccess.rename_absolute(p, backup) != OK:

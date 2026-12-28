@@ -1621,7 +1621,7 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 		return {"cancelled": true, "results": results, "finished": false, "asked_user": false, "message": ""}
 	return {"cancelled": false, "results": results, "finished": finished, "asked_user": asked_user, "message": end_msg}
 
-# Refresh Godot's .godot import cache outside game/ (mounting game/ read-only)
+# Refresh Godot's .godot import cache outside game/ (what the import writes to game/ is discarded)
 # so read-only Play and Editor View load imported textures/models cleanly without
 # ever putting .godot/ into diffs, clash checks, Apply, or Undo.
 static func sync_game_imports(host: Node, project_dir: String, cancelled: Callable = Callable()) -> Dictionary:
