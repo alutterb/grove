@@ -402,6 +402,14 @@ static func _gpu_sysfs_info() -> Dictionary:
 	}
 	return _gpu_sysfs
 
+# The folder Godot names after a game's title (OS::get_safe_dir_name in Godot).
+static func _user_folder(title: String) -> String:
+	var folder := title.strip_edges()
+	if folder == ".": return "dot"
+	if folder == "..": return "twodots"
+	for c in ":*?\"<>|/\\": folder = folder.replace(c, "-")
+	return folder.rstrip(".")
+
 static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	var pasta_net: Dictionary = opts.get("pasta_net", {}) if opts.get("pasta_net") is Dictionary else {}
 	var args := PackedStringArray()
@@ -431,6 +439,14 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 		"--ro-bind", godot_binary(), "/opt/grove/godot",
 		"--ro-bind", helpers_dir(), "/opt/grove/helpers"
 	])
+	# Imports go to the editor that is kept open for this build (warm_import.gd).
+	var import_dir := str(opts.get("import_dir", ""))
+	if not import_dir.is_empty():
+		args.append_array([
+			"--ro-bind", godot_binary(), "/opt/grove/engine/godot",
+			"--ro-bind", import_dir.path_join("godot"), "/opt/grove/godot",
+			"--bind", import_dir.path_join("shared"), "/run/grove_import"
+		])
 	if not pasta_net.is_empty():
 		args.append_array([
 			"--ro-bind-try", "/etc/ssl", "/etc/ssl",
@@ -503,6 +519,12 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 		args.append_array(["--bind", home_bind, home_mount])
 	else:
 		args.append_array(["--tmpfs", home_mount])
+	# Compiled shaders are all a game keeps between commands. Its saves are in the
+	# same user folder and still start empty each time.
+	var shader_cache := str(opts.get("shader_cache_dir", ""))
+	if not shader_cache.is_empty() and not BoxIO.is_symlink(shader_cache):
+		DirAccess.make_dir_recursive_absolute(shader_cache)
+		args.append_array(["--bind", shader_cache, home_mount + "/.data/godot/app_userdata/" + _user_folder(str(opts.game_title)) + "/shader_cache"])
 	if not wayland_sock.is_empty():
 		args.append_array([
 			"--dir", "/run/user/1000",

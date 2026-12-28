@@ -13,6 +13,7 @@ const Index = preload("res://addons/grove/free_index.gd")
 const Store = preload("res://addons/grove/workspace.gd")
 const Feedback = preload("res://addons/grove/model_feedback.gd")
 const ModelHTTP = preload("res://addons/grove/model_http.gd")
+const WarmImport = preload("res://addons/grove/warm_import.gd")
 
 const MAX_CONTEXT_CHARS := 400000
 const MAX_CONTEXT_IMAGES := 8
@@ -103,11 +104,14 @@ const TOOLS := [
 
 const TRACKING := """Tracking: Please give each separate thing a clear node name or grove_id metadata, including things created in code. If you batch things for speed, please list each named item's zero-based MultiMesh copies or mesh surfaces by node path from the scene root in grove.relations.json, e.g. {"items":{"stove":{"name":"Stove","copies":{"Kitchen/Boxes":[2,3]}},"table":{"name":"Table","surfaces":{"Furniture":[0,1]}}}}. If a path exists in more than one level, please add "scene":"res://<level>.tscn" to the item. Items there can also have optional "kind":"<any words>", "relations":{...} to other items or the world, and "files":[...]. If you like, please give each menu or screen an item there with "show":{"scene":"res://<scene>.tscn","calls":["<method>"]}, naming methods on that scene's root that take no arguments and open the screen when called in order. Where practical, please keep each item's scenes and generator scripts together under items/<id>/."""
 
+const RUN_HINTS := """Run game tests that wait for game time with godot --headless --fixed-fps 60: they then finish as fast as the machine allows. Leave --fixed-fps out of tests that measure the real frame rate or use real-clock timers."""
+
 const TOOLS_SYSTEM_TEMPLATE := """You are building or editing an ordinary Godot 4.8 project inside an isolated /work folder (cwd is /work). Requests range from adding or editing one item to building a whole game. Use whatever fits — any scenes, scripts, shaders, meshes, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
 Available in /work: %s.
 Network: %s.
 Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any non-headless command, not only godot). Attached reference pictures are read-only in .grove_ref/ (private to chat, never applied or exported). Long command logs are read-only under .grove_logs/.
-Use the provided tools (run, write_file, view_images, ask_user, finish). Keep working until what was asked for is ready; this turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
+""" + RUN_HINTS + """
+Use the provided tools (run, write_file, view_images, ask_user, finish). One reply can hold several tool calls, and they run in order: for example, write files, run a test and view its pictures in the same reply. Keep working until what was asked for is ready; this turn ends ONLY when you call finish (which imports and starts the project in /work first) or ask_user.
 """ + TRACKING
 
 # Plain-text fallback for local models (Ollama / GGUF) without native tool calls.
@@ -115,6 +119,7 @@ const SYSTEM_PROMPT := "You are building or editing an ordinary Godot 4.8 projec
 const GUIDE_TEMPLATE := """/work is an ordinary Godot 4.8 project (cwd is /work). Requests range from adding or editing one item to building a whole game. Use whatever fits — any scenes, scripts, shaders, animations, audio, UI, and menus. No Grove kits or fixed node/animation names.
 Available in /work: %s.
 Network: %s. Programs see only /work and get a GPU-backed private Wayland screen (WAYLAND_DISPLAY is set for any non-headless command). Reference pictures are read-only in .grove_ref/; full command logs are read-only in .grove_logs/.
+""" + RUN_HINTS + """
 Reply in plain prose, write files as plain text blocks, and optionally include an ACTIONS block:
 === FILE: path/to/file ===
 <contents>
@@ -137,6 +142,7 @@ static func layout(project_dir: String) -> Dictionary:
 	var root := ProjectSettings.globalize_path(project_dir).simplify_path()
 	return {
 		"root": root, "game": root.path_join("game"), "godot_cache": root.path_join("godot_cache"),
+		"shader_cache": root.path_join("shader_cache"),
 		"logs": root.path_join("logs"), "overlays": root.path_join("overlays"),
 		"history": root.path_join("history"), "chat": root.path_join("chat"),
 		"chat_ref": root.path_join("chat/ref"), "chat_views": root.path_join("chat/views"),
@@ -469,17 +475,31 @@ static func _run_sandbox_cmd(host: Node, dirs: Dictionary, overlay: Dictionary, 
 	var log_name := "cmd_%03d.log" % int(state.cmd_seq)
 	var eff_timeout := timeout_ms if timeout_ms > 0 else int(ctx.get("default_run_timeout_ms", DEFAULT_RUN_TIMEOUT_S * 1000))
 	if ctx.notify.is_valid(): ctx.notify.call("Running %s..." % " ".join(argv.slice(0, 4)))
-	var rr := await Sandbox.run_command(host, {
+	var importer: Dictionary = state.get("importer", {})
+	var run_opts := {
 		"argv": argv, "base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
 		"logs_ro_dir": ctx.logs_dir, "ref_ro_dir": dirs.chat_ref,
 		"wayland_socket": wsock, "gpu": not wsock.is_empty(),
 		"internet": ctx.want_internet, "pasta_bin": ctx.pasta_bin, "nft_bin": ctx.nft_bin,
 		"log_path": str(ctx.logs_dir).path_join(log_name), "log_rel": ".grove_logs/" + log_name,
-		"timeout_ms": eff_timeout, "cancelled": ctx.cancelled, "bwrap_bin": ctx.bwrap_bin
-	})
+		"timeout_ms": eff_timeout, "cancelled": ctx.cancelled, "bwrap_bin": ctx.bwrap_bin,
+		"import_dir": str(importer.get("dir", ""))
+	}
+	if not wsock.is_empty():
+		run_opts.shader_cache_dir = dirs.shader_cache
+		run_opts.game_title = _game_title(dirs, overlay)
+	var rr := await Sandbox.run_command(host, run_opts)
 	if not rr.get("cancelled", false):
 		Fetch.record_command_if_download(dirs.downloads, argv, int(rr.exit_code))
+	if rr.get("disk_full", false): WarmImport.close(importer)
+	elif state.has("importer") and "--import" in " ".join(argv): await WarmImport.open(host, importer, dirs, overlay, ctx.cancelled)
 	return rr
+
+static func _game_title(dirs: Dictionary, overlay: Dictionary) -> String:
+	for root_dir in [overlay.upper, dirs.game]:
+		var project := BoxIO.read_regular_text(str(root_dir), "project.godot")
+		if project.ok: return Index._parse_project_godot(project.text).title
+	return ""
 
 static func is_retryable_reply(reply: Dictionary) -> bool:
 	if not reply is Dictionary or not reply.has("error"): return false
@@ -672,10 +692,10 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 				if not (ref is Dictionary and ref.has("root") and ref.has("rel")): continue
 				var key := str(ref.root) + "::" + str(ref.rel)
 				if seen.has(key): continue
-				var vr := BoxIO.read_verified_image(str(ref.root), str(ref.rel))
+				var vr := BoxIO.read_model_image(str(ref.root), str(ref.rel))
 				if vr.ok:
 					seen[key] = true
-					imgs.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": str(ref.get("label", ref.rel))})
+					imgs.append({"mime_type": vr.mime_type, "data": vr.data, "label": str(ref.get("label", ref.rel))})
 				else:
 					notes.append("[Picture not sent: %s could not be read.]" % str(ref.get("label", ref.rel)))
 			if not used_fallback and not fallback_extra_images.is_empty():
@@ -707,9 +727,9 @@ static func _build_wire_turns(rows: Array, fallback_extra_images: Array = []) ->
 					if cur_idx < keep_from:
 						notes.append("[Picture not sent: %s. Only the newest %d tool pictures are included; call view_images again (at most %d at a time) to see it.]" % [lbl, MAX_CONTEXT_IMAGES, MAX_CONTEXT_IMAGES])
 						continue
-					var vr := BoxIO.read_verified_image(str(ref.root), str(ref.rel))
+					var vr := BoxIO.read_model_image(str(ref.root), str(ref.rel))
 					if vr.ok:
-						r_imgs.append({"mime_type": vr.mime_type, "data": Marshalls.raw_to_base64(vr.bytes), "label": lbl})
+						r_imgs.append({"mime_type": vr.mime_type, "data": vr.data, "label": lbl})
 					else:
 						notes.append("[Picture not sent: %s could not be read.]" % lbl)
 				var rec := {"call_id": str(res.get("call_id", "")), "name": str(res.get("name", "")), "output": "\n".join([str(res.get("output", ""))] + notes), "is_error": bool(res.get("is_error", false))}
@@ -1218,7 +1238,9 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 			return ""
 		disp_box["active"] = started
 		return str(started.wayland_socket) if started.get("ok", false) else ""
+	var importer := {}
 	var stop_display := func() -> void:
+		WarmImport.close(importer)
 		var cur: Dictionary = disp_box["active"]
 		if not cur.is_empty(): Sandbox.stop_private_display(cur); disp_box["active"] = {}
 
@@ -1252,7 +1274,7 @@ static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_
 	var provider_token_limit := int(opts.get("provider_context_limit", 0))
 	var last_provider := ""
 	var last_step := {}
-	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display}
+	var cmd_state := {"cmd_seq": 0, "view_seq": 0, "ensure_display": ensure_display, "importer": importer}
 
 	if notify.is_valid(): notify.call("Inspecting workspace..." + ref_errors)
 	if on_live.is_valid(): on_live.call({"kind": "wait", "phase": "inspect", "detail": "Inspecting workspace..."})
@@ -1545,7 +1567,8 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 				var chk := await verify_project(host, project_dir, overlay, cancelled, {
 					"import_timeout_ms": int(ctx.get("verify_import_timeout_ms", VERIFY_IMPORT_TIMEOUT_MS)),
 					"boot_timeout_ms": int(ctx.get("verify_boot_timeout_ms", VERIFY_BOOT_TIMEOUT_MS)),
-					"import_errors": cmd_state.get_or_add("import_errors", [])
+					"import_errors": cmd_state.get_or_add("import_errors", []),
+					"import_dir": str(cmd_state.get("importer", {}).get("dir", ""))
 				})
 				if chk.get("cancelled", false):
 					results.append({"call_id": cid, "name": name, "is_error": true, "output": "Stopped by user during the import and start check."})
@@ -1617,7 +1640,8 @@ static func verify_project(host: Node, project_dir: String, overlay: Dictionary,
 	var imp := await Sandbox.run_command(host, {
 		"argv": ["godot", "--headless", "--path", "/work", "--import"],
 		"base_dir": dirs.game, "overlay_upper": overlay.upper, "overlay_work": overlay.work,
-		"logs_ro_dir": logs_dir, "timeout_ms": imp_timeout, "max_inline_chars": VERIFY_OUTPUT_CHARS, "cancelled": cancelled
+		"logs_ro_dir": logs_dir, "timeout_ms": imp_timeout, "max_inline_chars": VERIFY_OUTPUT_CHARS, "cancelled": cancelled,
+		"import_dir": str(vopts.get("import_dir", ""))
 	})
 	if imp.get("cancelled", false) or _is_cancelled(cancelled):
 		return {"ok": false, "cancelled": true, "errors": ["Stopped by user."], "missing": idx.missing, "runtime_items": []}
