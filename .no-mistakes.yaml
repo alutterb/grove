@@ -1,4 +1,3 @@
-no_ci: true
 test:
   instructions: |
     Do not run the full suite. Run one test group only if it helps demonstrate a problem.
