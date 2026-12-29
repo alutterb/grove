@@ -10,7 +10,8 @@ const ScriptOrder = preload("res://addons/grove/sandbox_helpers/script_order.gd"
 # Describes everything a running view cannot load again: all files except scripts and
 # scenes, and the scripts and scenes behind autoloads. "" when it always needs a new
 # process, because Godot keeps the old values of static variables on a reload.
-static func fingerprint(game_dir: String, cache_dir: String) -> String:
+# Adds the scripts and scenes it can load again to reloadable.
+static func fingerprint(game_dir: String, cache_dir: String, reloadable := {}) -> String:
 	var files := {}
 	Index._walk_files(game_dir, "", files)
 	var texts := {}
@@ -23,6 +24,7 @@ static func fingerprint(game_dir: String, cache_dir: String) -> String:
 			var text := FileAccess.get_file_as_string(files[rel].abs)
 			if ext == "gd" and static_var.search(text) != null: return ""
 			texts["res://" + rel] = text
+			reloadable[rel] = true
 			continue
 		if ext == "uid": texts["res://" + rel] = FileAccess.get_file_as_string(files[rel].abs)
 		kept.append("%s %s" % [rel, FileAccess.get_md5(files[rel].abs)])

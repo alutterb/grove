@@ -287,6 +287,13 @@ func test_folded_rows(project: String) -> void:
 	board._populate_tree()
 	_check(_outline(tree.get_root()) == ["?", "-Whole game", "-Rules & Code (1)", "--Box"], "Another item list replaces the rows (got %s)" % [_outline(tree.get_root())])
 	_check(board._unfilled.keys().all(func(waiting): return is_instance_valid(waiting)) and board._tree_rows.values().all(func(made): return is_instance_valid(made)), "No removed row is kept")
+	board._clean_map.current_map = CleanMap.empty_map()
+	board._clean_map.current_map.items = {"guard": CleanMap._make_item("guard", "Guard", "character", "character").merged({"parts": [{"name": "Hat", "type": "Mesh"}]}, true)}
+	board._populate_tree()
+	_check(_outline(_row(board, "Guard")) == ["Guard+", "-?"], "The next item's parts have no rows yet (got %s)" % [_outline(_row(board, "Guard"))])
+	board.last_view = {"ok": true, "items": [{"id": "guard", "name": "Guard"}]}
+	board._on_selection_ready("guard", [0, 0, 10, 10], true)
+	_check(tree.get_selected() == _row(board, "Guard") and _outline(_row(board, "Guard")) == ["Guard", "-Hat (Mesh)"], "Picking an item with parts lists them (got %s)" % [_outline(_row(board, "Guard"))])
 	await board._switch_project_dir(project.path_join("other"))
 	_check(board._unfilled.keys().all(func(waiting): return is_instance_valid(waiting)), "Another game forgets the waiting rows")
 	board.close_board(); studio.queue_free()
@@ -382,6 +389,13 @@ func test_reload_in_place(host: Node, project: String) -> void:
 		_check(next > 0 and next != pid and _gone(pid) and "Madefixed" in _names(got), "Changing %s starts a new process and ends the old one" % change[0])
 		pid = next
 	print("  in place %d ms, new process %d ms" % [in_place_ms, Time.get_ticks_msec() - t0])
+	write.call({"extra.gd": "extends Node\n"})
+	next = await _load(lv, spec)
+	_check(next == pid, "A new script loads in the same process")
+	DirAccess.remove_absolute(dirs.game.path_join("extra.gd"))
+	next = await _load(lv, spec)
+	_check(next > 0 and next != pid and _gone(pid), "Deleting a script starts a new process")
+	pid = next
 	lv._proc.reloads = LiveView.MAX_RELOADS
 	next = await _load(lv, spec)
 	_check(next > 0 and next != pid and _gone(pid), "The view starts fresh after its last allowed reload")

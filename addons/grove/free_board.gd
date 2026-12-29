@@ -2370,6 +2370,7 @@ func _on_selection_ready(id: String, rect: Array, picked: bool) -> void:
 			var row := _item_tree.get_root()
 			while row != null:
 				if row.get_metadata(0) is String and row.get_metadata(0) == pid:
+					_open_row(row)
 					_item_tree.set_block_signals(true)
 					row.uncollapse_tree()
 					row.select(0)

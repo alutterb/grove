@@ -329,7 +329,8 @@ func load_scene(spec: Dictionary) -> int:
 		return my_gen
 	spec.game_dir = game_ro
 	spec.godot_cache_dir = gcache
-	spec.fingerprint = await BoxIO.in_background(_host, ViewReload.fingerprint.bind(game_ro, gcache))
+	spec.reloadable = {}
+	spec.fingerprint = await BoxIO.in_background(_host, ViewReload.fingerprint.bind(game_ro, gcache, spec.reloadable))
 	if my_gen != _reload_gen or _disposed:
 		Sandbox.remove_tree(owned_snap)
 		return my_gen
@@ -350,6 +351,8 @@ func _can_reload(spec: Dictionary) -> bool:
 # Loads the changed game in the running process. False when only a new process will do.
 func _reload_in_place(spec: Dictionary) -> bool:
 	if not is_running() or spec.fingerprint.is_empty() or spec.fingerprint != _current_spec.fingerprint: return false
+	# Godot can still load a deleted script or scene from memory.
+	if not spec.reloadable.has_all(_current_spec.reloadable.keys()): return false
 	if spec.game_dir != _current_spec.game_dir and not ViewReload.swap_snapshots(_current_spec.game_dir, spec.game_dir): return false
 	# Output of the last world says nothing about this one.
 	_proc.rx.mutex.lock()
