@@ -1078,6 +1078,7 @@ func _select_row(fb, id: String) -> void:
 	while not stack.is_empty():
 		var row: TreeItem = stack.pop_back()
 		if row == null: continue
+		fb._open_row(row) # Folded rows are made when they are opened.
 		if not (row.get_metadata(0) is Dictionary) and str(row.get_metadata(0)) == id:
 			row.select(0)
 			break

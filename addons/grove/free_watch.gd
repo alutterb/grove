@@ -1256,6 +1256,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"source_key": "%s|%d" % [snap_dir, snap_rev],
 		"files_rev": snap_rev,
 		"game_dir": snap_dir,
+		"snapshot_of": str(dirs.game),
 		"home_dir": _home_dir,
 		"move_w": WATCH_W,
 		"move_h": WATCH_H,

@@ -1340,6 +1340,7 @@ func test_fresh_board_naming_and_tree(tmp: String) -> void:
 				if "Secret Vault" in lch.get_text(0): unopened_lbl = lch.get_text(0)
 				lch = lch.get_next()
 		ch = ch.get_next()
+	board._open_row(rules_row) # Folded rows are made when they are opened.
 	var has_script_sub := rules_row != null and rules_row.get_first_child() != null and rules_row.get_first_child().get_text(0).begins_with("logic.gd") and rules_row.get_first_child().collapsed
 	_check(rules_row != null and rules_row.collapsed and has_script_sub, "Rules & Code starts collapsed with collapsed per-script subfolders")
 	_check("not opened yet" in unopened_lbl, "Unprobed area shows 'not opened yet' in item tree (got %s)" % unopened_lbl)
