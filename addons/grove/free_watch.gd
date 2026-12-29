@@ -831,7 +831,7 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 		remove_snapshot(_work_root)
 		_work_root = snap_root
 	# Reuse per-project views/watch as sandbox home so Mesa shader cache stays warm
-	# across refreshes (LiveView clears its frame slots before every load).
+	# across refreshes (LiveView clears its frame slots before it starts a new process).
 	_home_dir = str(dirs.root).path_join("views/watch")
 	DirAccess.make_dir_recursive_absolute(_home_dir)
 	_scan_id += 1

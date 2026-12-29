@@ -1513,8 +1513,9 @@ func _live_quit() -> void:
 		_live_vp = null
 	quit(0)
 
-# Loads the changed game in this process. Nothing of the last world may be left:
-# every variable starts again, except the input from Grove and the frame numbers.
+# Loads the changed game in this process. The game's autoloads stay as the last world
+# left them. Every variable here starts again, except the input from Grove, the frame
+# numbers and the list of autoloads.
 func _live_reload(cmd: Dictionary) -> void:
 	for node in root.get_children():
 		if node not in _autoloads: node.free()
