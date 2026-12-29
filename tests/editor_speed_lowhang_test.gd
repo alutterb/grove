@@ -231,7 +231,7 @@ func _ready() -> void:
 
 func test_view_items(game: String) -> void:
 	BoxIO.write_regular_text(game, "project.godot", "config_version=5\n")
-	for file in ["view_scene.gd", "live_pick.gd"]:
+	for file in ["view_scene.gd", "live_pick.gd", "script_order.gd"]:
 		BoxIO.write_regular_text(game, file, FileAccess.get_file_as_string("res://addons/grove/sandbox_helpers/" + file))
 	BoxIO.write_regular_text(game, "probe.gd", """extends "view_scene.gd"
 var scans := 0

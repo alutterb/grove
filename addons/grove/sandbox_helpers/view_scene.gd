@@ -7,6 +7,7 @@ extends SceneTree
 ## the camera, and frames go to the slot files that live_view.gd reads.
 
 const LivePick = preload("live_pick.gd")
+const ScriptOrder = preload("script_order.gd")
 const MAX_GROUP_DIST := 24.0 # Farther away than this, a group's items are too small to see.
 
 var _scene_path := ""
@@ -114,9 +115,23 @@ var _has_game_cam := false
 var _game_cam_pos := Vector3.ZERO
 var _game_cam_look := Vector3.ZERO
 var _standalone_root: Node3D
+var _shadow_lights := [] # The world's lights that cast shadows.
+var _autoloads := []
+var _fresh := {} # Every variable as it is before a world loads.
 
 func _init() -> void:
-	var args := OS.get_cmdline_user_args()
+	for property in get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.name != "_fresh":
+			_fresh[property.name] = get(property.name)
+	_fresh = _fresh.duplicate(true)
+	_read_args(OS.get_cmdline_user_args())
+	if _live:
+		_live_mutex = Mutex.new()
+		_live_stdin_thread = Thread.new()
+		_live_stdin_thread.start(_live_read_stdin)
+	node_added.connect(_on_node_added)
+
+func _read_args(args: PackedStringArray) -> void:
 	var i := 0
 	while i < args.size():
 		var k := args[i]
@@ -170,14 +185,9 @@ func _init() -> void:
 				if cp.ok: _has_init_cam_pos = true; _init_cam_pos = cp.vec
 				i += 1
 		i += 1
-	if _live:
-		_live_mutex = Mutex.new()
-		_live_stdin_thread = Thread.new()
-		_live_stdin_thread.start(_live_read_stdin)
 	if _seq_format not in ["png", "jpg", "jpeg", "webp"]:
 		_seq_format = "png"
 	_read_pick_targets()
-	node_added.connect(_on_node_added)
 
 func _read_pick_targets() -> void:
 	if not _pick_targets_path.is_empty() and FileAccess.file_exists(_pick_targets_path):
@@ -1240,7 +1250,7 @@ func _live_read_stdin() -> void:
 			if op == "pose":
 				_live_pending_pose = parsed
 			else:
-				if op == "frame" or op == "quit":
+				if op in ["frame", "reload", "quit"]:
 					_live_pending_pose = {}
 				if _live_cmd_queue.size() < 64:
 					_live_cmd_queue.append(parsed)
@@ -1324,7 +1334,13 @@ func _item_lists(want_items: bool, flight_total: int) -> Dictionary:
 	if not want_items or same: return {"items_same": same, "items": [], "runtime_items": []}
 	return {"items_same": false, "items": _live_items, "runtime_items": _runtime_items}
 
+# Shadows cost the most of all while the camera moves, and are hardest to see then.
+func _show_shadows(on: bool) -> void:
+	for light in _shadow_lights:
+		if is_instance_valid(light) and light.shadow_enabled != on: light.shadow_enabled = on
+
 func _emit_live_frame(seq: int, w: int, h: int, want_items: bool, flight_step: int = 0, flight_total: int = 0) -> void:
+	_show_shadows(want_items or _screen)
 	var sc := _active_scene()
 	var t0 := Time.get_ticks_usec()
 	if _live_vp != null:
@@ -1497,6 +1513,45 @@ func _live_quit() -> void:
 		_live_vp = null
 	quit(0)
 
+# Loads the changed game in this process. The game's autoloads stay as the last world
+# left them. Every variable here starts again, except the input from Grove, the frame
+# numbers and the list of autoloads.
+func _live_reload(cmd: Dictionary) -> void:
+	for node in root.get_children():
+		if node not in _autoloads: node.free()
+	var fresh := _fresh.duplicate(true)
+	for key in fresh:
+		if key in ["_live_mutex", "_live_stdin_thread", "_live_pending_pose", "_live_cmd_queue", "_live_eof", "_live_slot", "_selection_request", "_step", "_autoloads"]: continue
+		set(key, fresh[key])
+	_read_args(PackedStringArray(cmd.args))
+	_live_active_seq = int(cmd.seq)
+	root.disable_3d = false
+	RenderingServer.render_loop_enabled = true
+	var files := {}
+	_read_game_files("res://", files)
+	# Scripts hold on to the scenes they preload. Forget those, and the meshes and
+	# materials inside them, so that the scripts load them again from the new files.
+	var part := RegEx.create_from_string("\\[sub_resource [^\\]]*\\bid=\"([^\"]+)\"")
+	for path in files:
+		if path.get_extension() not in ["tscn", "tres"]: continue
+		_forget_resource(path)
+		for found in part.search_all(files[path]): _forget_resource(path + "::" + found.get_string(1))
+	for path in files.keys():
+		if path.ends_with(".tres"): files.erase(path)
+	for path in ScriptOrder.parents_first(ScriptOrder.read_links(files)):
+		ResourceLoader.load(path, "GDScript", ResourceLoader.CACHE_MODE_IGNORE)
+
+func _read_game_files(dir: String, files: Dictionary) -> void:
+	for file in DirAccess.get_files_at(dir):
+		if file.get_extension() in ["gd", "uid", "tscn", "tres"]:
+			files[dir.path_join(file)] = FileAccess.get_file_as_string(dir.path_join(file))
+	for sub in DirAccess.get_directories_at(dir):
+		_read_game_files(dir.path_join(sub), files)
+
+func _forget_resource(path: String) -> void:
+	var old := ResourceLoader.get_cached_ref(path)
+	if old != null: old.resource_path = ""
+
 func _live_process() -> bool:
 	if _quitting:
 		return true
@@ -1509,6 +1564,7 @@ func _live_process() -> bool:
 		# first frame's delta includes the load time, so stop the clock here too.
 		paused = true
 		Engine.time_scale = 0.0
+		if _autoloads.is_empty(): _autoloads = root.get_children()
 		if not _model_file.is_empty():
 			if not _load_standalone_model(_model_file):
 				var msg := "could not load standalone model %s." % _model_file
@@ -1524,7 +1580,8 @@ func _live_process() -> bool:
 			printerr("GROVE_VIEW_ERROR: " + msg)
 			quit(2)
 			return true
-		var err := change_scene_to_file(target)
+		var packed: PackedScene = ResourceLoader.load(target, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE)
+		var err := change_scene_to_packed(packed) if packed != null else ERR_CANT_OPEN
 		if err != OK:
 			var msg := "could not load scene %s (err %d)." % [target, err]
 			print("GROVE_LIVE_ERROR " + msg)
@@ -1627,6 +1684,7 @@ func _live_process() -> bool:
 			_fill_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
 			_fill_light.light_energy = 1.15
 			root.add_child(_fill_light)
+		_shadow_lights = root.find_children("*", "Light3D", true, false).filter(func(light): return light.shadow_enabled)
 		var cam := _ensure_orbit_camera(sc)
 		cam.far = maxf(500.0, world_rad * 6.0)
 		cam.near = clampf(fg_rad * 0.002, 0.05, 0.35)
@@ -1637,7 +1695,7 @@ func _live_process() -> bool:
 		elif _flight_frames >= 2 and not _screen:
 			_prepare_flight(sc, _live_items)
 			_live_flight_active = true
-			_live_flight_seq = 0
+			_live_flight_seq = _live_active_seq
 			_live_flight_step = 0
 			_live_flight_total = _flight_frames
 			_live_flight_move_w = _live_flight_w
@@ -1652,7 +1710,7 @@ func _live_process() -> bool:
 		if _live_flight_active:
 			_step_live_flight()
 		else:
-			_emit_live_frame(0, _live_w, _live_h, true, 0, 0)
+			_emit_live_frame(_live_active_seq, _live_w, _live_h, true, 0, 0)
 		return false
 
 	_live_mutex.lock()
@@ -1675,6 +1733,9 @@ func _live_process() -> bool:
 		if op == "quit":
 			_live_quit()
 			return true
+		if op == "reload":
+			_live_reload(cmd)
+			return false
 		if op == "frame":
 			_live_apply_frame_cmd(cmd)
 			return false

@@ -17,6 +17,7 @@ const BoxIO = preload("res://addons/grove/box_io.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Index = preload("res://addons/grove/free_index.gd")
 const FreeWatch = preload("res://addons/grove/free_watch.gd")
+const ViewReload = preload("res://addons/grove/view_reload.gd")
 
 const RAW_MAGIC := 0x47525646 # "GRVF"
 const RAW_HEADER_BYTES := 16
@@ -31,6 +32,7 @@ const SHARPEN_DELAY_MS := 120
 const WARM_STARTUP_TIMEOUT_MS := 25000
 const COLD_STARTUP_TIMEOUT_MS := 40000
 const FRAME_RESPONSE_TIMEOUT_MS := 10000
+const MAX_RELOADS := 20 # Each reload leaves 2 to 3 MB behind, so then a new process starts.
 const MAX_LINE_BYTES := 16384
 const MAX_TAIL_BYTES := 16384
 
@@ -43,6 +45,8 @@ var _reload_gen := 0
 var _loading := false
 var _load_started_ms := 0
 var _load_timeout_ms := WARM_STARTUP_TIMEOUT_MS
+var _load_seq := 0 # The frame that shows the loading world, or -1 while nothing was asked for yet.
+var _in_place := false # The loading world runs in the process that showed the last one.
 var _current_spec := {}
 var _last_good_spec := {}
 var _active_owned_snap := ""
@@ -282,7 +286,16 @@ func load_scene(spec: Dictionary) -> int:
 
 	_reload_gen += 1
 	var my_gen := _reload_gen
+	spec = spec.duplicate()
+	if str(spec.get("home_dir", "")).is_empty():
+		spec.home_dir = OS.get_temp_dir().path_join("grove-lv-home-%d" % OS.get_process_id())
+	var overlay_upper := str(spec.get("overlay_upper", ""))
+	spec.erase("overlay_upper")
+	if not overlay_upper.is_empty(): spec.snapshot_of = spec.game_dir
+	var in_place := _can_reload(spec)
 	_loading = true
+	_load_seq = -1
+	_in_place = false
 	_flight_active = false
 	_in_flight_times.clear()
 	_last_move_rx_ms = 0
@@ -290,22 +303,14 @@ func load_scene(spec: Dictionary) -> int:
 	_needs_sharpen = false
 	_desired_pose = {}
 	_load_started_ms = Time.get_ticks_msec()
-
-	# Always stop the previous bwrap view process BEFORE starting the new one (strictly <= 1 process).
-	var old := _proc
-	_proc = {}
-	_selection_sent_ms = 0
-	if not old.is_empty():
-		_stopping_old = true
-		await BoxIO.in_background(_host, _teardown.bind(old))
-		_stopping_old = false
+	if not in_place:
+		await _stop_old()
 		if my_gen != _reload_gen or _disposed: return my_gen
 
 	# Prepare read-only snapshot on a background thread if an unapplied overlay is present.
 	var game_ro := str(spec.get("game_dir", ""))
 	var gcache := str(spec.get("godot_cache_dir", ""))
 	var owned_snap := ""
-	var overlay_upper := str(spec.get("overlay_upper", ""))
 	if not overlay_upper.is_empty():
 		owned_snap = OS.get_temp_dir().path_join("grove-lv-snap-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000])
 		var sr: Dictionary = await BoxIO.in_background(_host, FreeWatch.make_readonly_snapshot.bind(game_ro, overlay_upper, gcache, owned_snap))
@@ -314,33 +319,87 @@ func load_scene(spec: Dictionary) -> int:
 			return my_gen
 		if not sr.get("ok", false):
 			Sandbox.remove_tree(owned_snap)
-			_loading = false
-			stats.failures = int(stats.failures) + 1
-			load_failed.emit(str(sr.get("error", "Could not snapshot workspace.")), {})
+			_fail_and_stop(str(sr.get("error", "Could not snapshot workspace.")), {})
 			return my_gen
 		game_ro = owned_snap
 		gcache = ""
 
 	if game_ro.is_empty() or not DirAccess.dir_exists_absolute(game_ro):
-		if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-		_loading = false
-		stats.failures = int(stats.failures) + 1
-		load_failed.emit("Missing game folder for 3D view.", {})
+		_fail_and_stop("Missing game folder for 3D view.", {})
 		return my_gen
+	spec.game_dir = game_ro
+	spec.godot_cache_dir = gcache
+	spec.reloadable = {}
+	spec.fingerprint = await BoxIO.in_background(_host, ViewReload.fingerprint.bind(game_ro, gcache, spec.reloadable))
+	if my_gen != _reload_gen or _disposed:
+		Sandbox.remove_tree(owned_snap)
+		return my_gen
+	if not _active_owned_snap.is_empty() and _active_owned_snap != _last_good_owned_snap:
+		Sandbox.remove_tree(_active_owned_snap)
+	_active_owned_snap = game_ro if not owned_snap.is_empty() or game_ro == _last_good_owned_snap else ""
+	if not in_place or not _reload_in_place(spec):
+		await _launch(spec)
+	return my_gen
 
+# Whether the running process shows an earlier state of the same view of the same game.
+func _can_reload(spec: Dictionary) -> bool:
+	if not is_running() or _loading or int(_proc.get("reloads", MAX_RELOADS)) >= MAX_RELOADS: return false
+	for k in ["snapshot_of", "model_file", "level_call", "screen", "screen_calls", "rendering_method", "home_dir"]:
+		if str(_current_spec.get(k, "")) != str(spec.get(k, "")): return false
+	return spec.has("snapshot_of") or spec.get("game_dir", "") == _current_spec.get("game_dir", "")
+
+# Loads the changed game in the running process. False when only a new process will do.
+func _reload_in_place(spec: Dictionary) -> bool:
+	if not is_running() or spec.fingerprint.is_empty() or spec.fingerprint != _current_spec.fingerprint: return false
+	# Godot can still load a deleted script or scene from memory.
+	if not spec.reloadable.has_all(_current_spec.reloadable.keys()): return false
+	if spec.game_dir != _current_spec.game_dir and not ViewReload.swap_snapshots(_current_spec.game_dir, spec.game_dir): return false
+	# Output of the last world says nothing about this one.
+	_proc.rx.mutex.lock()
+	_proc.rx.frames.clear()
+	_proc.rx.out_tail = PackedByteArray()
+	_proc.rx.err_tail = PackedByteArray()
+	_proc.rx.mutex.unlock()
+	_seq += 1
+	if not _send_cmd({"op": "reload", "seq": _seq, "args": Array(_build_launch_uargs(spec, spec.home_dir))}): return false
+	_selection_sent_ms = 0
+	_applied_selection = _selection_seq
+	_proc.reloads += 1
+	_in_place = true
+	_track_world(spec, _seq)
+	return true
+
+func _track_world(spec: Dictionary, seq: int) -> void:
+	_current_spec = spec
+	_load_seq = seq
+	_load_started_ms = Time.get_ticks_msec()
+	_flight_active = int(spec.get("flight_frames", 0)) >= 2
+	_flight_seq = seq if _flight_active else -1
+	stats.loads = int(stats.loads) + 1
+
+# Always stops the previous view process BEFORE a new one starts (strictly <= 1 process).
+func _stop_old() -> void:
+	var old := _proc
+	_proc = {}
+	_selection_sent_ms = 0
+	if old.is_empty(): return
+	_stopping_old = true
+	await BoxIO.in_background(_host, _teardown.bind(old))
+	_stopping_old = false
+
+func _launch(spec: Dictionary) -> void:
+	var my_gen := _reload_gen
+	_load_seq = -1
+	_in_place = false
+	await _stop_old()
 	# Ensure our single private headless Wayland display is alive (serialized so at most 1 starts).
 	# An earlier load that was replaced may still be stopping the old view.
-	while _starting_display or _stopping_old:
-		if my_gen != _reload_gen or _disposed:
-			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-			return my_gen
+	while (_starting_display or _stopping_old) and my_gen == _reload_gen and not _disposed:
 		if _host != null and is_instance_valid(_host) and _host.is_inside_tree():
 			await _host.get_tree().process_frame
 		else:
 			OS.delay_msec(10)
-	if my_gen != _reload_gen or _disposed:
-		if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-		return my_gen
+	if my_gen != _reload_gen or _disposed: return
 	if _disp.is_empty() or not Sandbox.is_display_alive(_disp):
 		if not _disp.is_empty():
 			Sandbox.stop_private_display(_disp)
@@ -350,19 +409,13 @@ func load_scene(spec: Dictionary) -> int:
 		_starting_display = false
 		if my_gen != _reload_gen or _disposed:
 			if not started.is_empty(): Sandbox.stop_private_display(started)
-			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-			return my_gen
+			return
 		if not started.get("ok", false):
-			if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-			_loading = false
-			stats.failures = int(stats.failures) + 1
-			load_failed.emit(str(started.get("error", "Could not start private display.")), {})
-			return my_gen
+			_fail_and_stop(str(started.get("error", "Could not start private display.")), {})
+			return
 		_disp = started
 
-	var home_dir := str(spec.get("home_dir", ""))
-	if home_dir.is_empty():
-		home_dir = OS.get_temp_dir().path_join("grove-lv-home-%d" % OS.get_process_id())
+	var home_dir := str(spec.home_dir)
 	DirAccess.make_dir_recursive_absolute(home_dir)
 	_clear_slots(home_dir)
 	var has_cache := DirAccess.dir_exists_absolute(home_dir.path_join(".cache"))
@@ -379,8 +432,8 @@ func load_scene(spec: Dictionary) -> int:
 		raw_argv.append(a)
 
 	var b_opts := {
-		"game_ro_dir": game_ro,
-		"godot_cache_dir": gcache,
+		"game_ro_dir": spec.game_dir,
+		"godot_cache_dir": spec.godot_cache_dir,
 		"home_dir": home_dir,
 		"wayland_socket": str(_disp.wayland_socket),
 		"headless_display": true,
@@ -395,15 +448,8 @@ func load_scene(spec: Dictionary) -> int:
 
 	var info := OS.execute_with_pipe(wrapped.exe, wrapped.args, false)
 	if info.is_empty() or int(info.get("pid", -1)) <= 0:
-		if not owned_snap.is_empty(): Sandbox.remove_tree(owned_snap)
-		_loading = false
-		stats.failures = int(stats.failures) + 1
-		load_failed.emit("Could not launch sandboxed editor view.", {})
-		return my_gen
-
-	if not _active_owned_snap.is_empty() and _active_owned_snap != _last_good_owned_snap:
-		Sandbox.remove_tree(_active_owned_snap)
-	_active_owned_snap = game_ro if not owned_snap.is_empty() or game_ro == _last_good_owned_snap else ""
+		_fail_and_stop("Could not launch sandboxed editor view.", {})
+		return
 
 	var pid := int(info.pid)
 	var stdio: FileAccess = info.stdio
@@ -419,7 +465,6 @@ func load_scene(spec: Dictionary) -> int:
 	var t_out := Thread.new()
 	t_out.start(func():
 		var line_buf := ""
-		var first_frame := true
 		while stdio != null and stdio.is_open():
 			var chunk := stdio.get_buffer(4096)
 			if chunk.is_empty():
@@ -457,11 +502,9 @@ func load_scene(spec: Dictionary) -> int:
 							"flight_total": int(toks[7]),
 							"rx_ms": Time.get_ticks_msec()
 						}
-						# The first frame includes the entire runtime item list.
+						# A frame with items can include the entire runtime item list.
 						# Decode it on the reader before publishing the event.
-						if first_frame:
-							ev.metadata = read_verified_meta(home_dir, ev.slot)
-							first_frame = false
+						if ev.has_items: ev.metadata = read_verified_meta(home_dir, ev.slot)
 						rx.mutex.lock()
 						if rx.frames.size() >= 32:
 							rx.frames.pop_front()
@@ -497,12 +540,6 @@ func load_scene(spec: Dictionary) -> int:
 			rx.mutex.unlock()
 	)
 
-	var launched_spec := spec.duplicate()
-	launched_spec.home_dir = home_dir
-	launched_spec.game_dir = game_ro
-	launched_spec.godot_cache_dir = gcache
-	launched_spec.erase("overlay_upper")
-	_current_spec = launched_spec
 	_proc = {
 		"pid": pid,
 		"scope_unit": str(wrapped.scope_unit),
@@ -511,14 +548,11 @@ func load_scene(spec: Dictionary) -> int:
 		"threads": [t_out, t_err],
 		"rx": rx,
 		"home_dir": home_dir,
-		"gen": my_gen
+		"gen": my_gen,
+		"reloads": 0
 	}
-	_load_started_ms = Time.get_ticks_msec()
-	_flight_active = int(spec.get("flight_frames", 0)) >= 2
-	_flight_seq = 0 if _flight_active else -1
 	_seq = 0
-	stats.loads = int(stats.loads) + 1
-	return my_gen
+	_track_world(spec, 0)
 
 func _send_cmd(cmd: Dictionary) -> bool:
 	if not is_running(): return false
@@ -701,6 +735,7 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	var is_flight := ftotal >= 2
 	var flight_done := is_flight and fstep >= ftotal
 
+	if _loading and fseq != _load_seq: return # A late frame of the last world.
 	if is_flight and not _loading and not (_flight_active and fseq == _flight_seq):
 		return
 
@@ -735,6 +770,7 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	var is_crisp := bool(ev.get("has_items", false)) or (iw >= CRISP_W and ih >= CRISP_H)
 	if was_loading:
 		_loading = false
+		_in_place = false
 		_last_good_spec = _current_spec.duplicate()
 		if not _last_good_owned_snap.is_empty() and _last_good_owned_snap != _active_owned_snap:
 			Sandbox.remove_tree(_last_good_owned_snap)
@@ -826,6 +862,10 @@ func _handle_frame_event(ev: Dictionary) -> void:
 	})
 
 func _fail_and_stop(reason: String, extra: Dictionary) -> void:
+	if _loading and _in_place:
+		# The changed game may only need a new process.
+		_launch(_current_spec)
+		return
 	var out_txt := str(extra.get("output", _combined_output()))
 	var failed_snap := _active_owned_snap
 	_loading = false
@@ -844,7 +884,8 @@ func _fail_and_stop(reason: String, extra: Dictionary) -> void:
 	load_failed.emit(reason, info)
 
 func poll(_dt: float) -> void:
-	if _proc.is_empty():
+	# While the next world is prepared, the old one has nothing left to say.
+	if _proc.is_empty() or (_loading and _load_seq < 0):
 		return
 	var rx: Dictionary = _proc.rx
 	var events := []
@@ -895,15 +936,10 @@ func poll(_dt: float) -> void:
 
 	var pid := int(_proc.get("pid", -1))
 	if pid <= 0 or not OS.is_process_running(pid):
-		var was_busy := _loading or not _in_flight_times.is_empty() or _flight_active or _selection_sent_ms > 0
-		var out_txt := _combined_output()
-		_stop_proc()
-		_loading = false
-		_flight_active = false
-		_in_flight_times.clear()
-		if was_busy:
-			stats.failures = int(stats.failures) + 1
-			load_failed.emit("Editor view exited unexpectedly.", {"output": out_txt})
+		if _loading or not _in_flight_times.is_empty() or _flight_active or _selection_sent_ms > 0:
+			_fail_and_stop("Editor view exited unexpectedly.", {})
+		else:
+			_stop_proc()
 		return
 
 	if not _loading and not _flight_active:

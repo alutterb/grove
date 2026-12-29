@@ -831,7 +831,7 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 		remove_snapshot(_work_root)
 		_work_root = snap_root
 	# Reuse per-project views/watch as sandbox home so Mesa shader cache stays warm
-	# across refreshes (LiveView clears its frame slots before every load).
+	# across refreshes (LiveView clears its frame slots before it starts a new process).
 	_home_dir = str(dirs.root).path_join("views/watch")
 	DirAccess.make_dir_recursive_absolute(_home_dir)
 	_scan_id += 1
@@ -1256,6 +1256,7 @@ func _run_render_job(job: Dictionary) -> void:
 		"source_key": "%s|%d" % [snap_dir, snap_rev],
 		"files_rev": snap_rev,
 		"game_dir": snap_dir,
+		"snapshot_of": str(dirs.game),
 		"home_dir": _home_dir,
 		"move_w": WATCH_W,
 		"move_h": WATCH_H,

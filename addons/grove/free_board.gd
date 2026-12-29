@@ -287,6 +287,8 @@ func open(editor, dir_path: String = "") -> void:
 	_item_tree.add_theme_color_override("font_color", host.TEXT)
 	_item_tree.add_theme_color_override("font_selected_color", host.MINT)
 	_item_tree.item_selected.connect(_on_tree_selected)
+	# The tree refuses new rows while it handles the click that opens one.
+	_item_tree.item_collapsed.connect(func(row): if not row.collapsed and _unfilled.has(row): _open_row.call_deferred(row))
 
 	# Center: safe 3D view + back-and-forth chat (resizable split)
 	var center = host._add(body, VSplitContainer.new(), true, true)
@@ -954,6 +956,7 @@ func _switch_project_dir(p: String) -> void:
 	_level_pick.clear()
 	_pick_batch = {}
 	_tree_rows.clear()
+	_unfilled.clear()
 	_item_tree.clear()
 	project_dir = p.simplify_path()
 	var draft: Dictionary = _drafts.get(project_dir, {})
@@ -1274,6 +1277,9 @@ func _refresh_ai_header() -> void:
 var _tree_rows := {}
 var _old_rows := {}
 var _last_child := {}
+var _unfilled := {} # Folded row whose rows are not made yet -> {"ids": items directly in it, "fill": makes them}
+var _line := {} # The selected item and everything that holds it.
+var _selected_row: TreeItem
 
 func _tree_row(parent: TreeItem, meta: Variant, label: String, folded := false, part := -1) -> TreeItem:
 	var key := [parent, meta, part]
@@ -1293,18 +1299,48 @@ func _tree_row(parent: TreeItem, meta: Variant, label: String, folded := false, 
 	_tree_rows[key] = row
 	return row
 
+func _item_line(id: String) -> Dictionary:
+	var items: Dictionary = _clean_map_data().items
+	var line := {}
+	while items.has(id):
+		line[id] = true
+		id = str(items[id].get("parent_id", items[id].get("kind_id", items[id].get("holder_id", ""))))
+	return line
+
+# Fills a folded row only when it holds the selection or is opened. A row that was
+# filled once stays so, which keeps the reader's folds inside it.
+func _fill_row(row: TreeItem, ids: Array, fill: Callable) -> void:
+	if ids.is_empty(): return
+	var empty := row.get_first_child() == null or _old_rows.has([row, null, -1])
+	if row.collapsed and empty and not ids.any(func(id): return _line.has(id)):
+		_unfilled[row] = {"ids": ids, "fill": fill}
+		_tree_row(row, null, "").set_selectable(0, false) # Shows the fold arrow.
+	else:
+		fill.call()
+
+func _open_row(row) -> void:
+	if not is_instance_valid(row) or not _unfilled.has(row): return
+	var fill: Callable = _unfilled[row].fill
+	_unfilled.erase(row)
+	_tree_rows[[row, null, -1]].free()
+	_tree_rows.erase([row, null, -1])
+	_line = _item_line(selected_item)
+	fill.call()
+	_last_child.clear()
+
+# Makes sure the selected item has a row, also inside folded ones.
+func _open_rows_to_selection() -> void:
+	_line = _item_line(selected_item)
+	for row in _unfilled.keys():
+		if _unfilled[row].ids.any(func(id): return _line.has(id)): _open_row(row)
+
 func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 	var id := str(it.get("id", ""))
 	var lbl := str(it.get("name", id))
 	var parts: Array = it.get("parts", []) if it.get("parts") is Array else []
 	var members: Array = it.get("members", [])
 	var items: Dictionary = _clean_map_data().items
-	var above := {}
-	var cur: Dictionary = items.get(selected_item, {})
-	while not cur.is_empty():
-		var up := str(cur.get("parent_id", cur.get("kind_id", cur.get("holder_id", ""))))
-		above[up] = true
-		cur = items.get(up, {})
+	var holds_selection: bool = _line.has(id) and id != selected_item
 	if it.get("unclear", false) and str(lbl).begins_with("Unnamed kind "):
 		var sample: Dictionary = items.get(members[0], it) if not members.is_empty() else it
 		var shapes := PackedStringArray()
@@ -1316,26 +1352,29 @@ func _add_map_item_row(parent: TreeItem, it: Dictionary) -> TreeItem:
 		if items.get(members[0], {}).get("kind_id") == id: lbl += " ×%d" % members.size()
 	elif it.has("kind_id") and it.get("pos") is Array:
 		lbl += "  (%.2f, %.2f, %.2f)" % it.pos
-	var row := _tree_row(parent, id, lbl, not above.has(id))
-	if above.has(id): row.collapsed = false
+	var row := _tree_row(parent, id, lbl, not holds_selection)
+	if holds_selection: row.collapsed = false
 	if not members.is_empty():
-		for mid in members:
-			if items.has(mid) and items[mid].get("status") == "present":
-				_add_map_item_row(row, items[mid])
+		var present := members.filter(func(mid): return items.has(mid) and items[mid].get("status") == "present")
+		_fill_row(row, present, func():
+			for mid in present: _add_map_item_row(row, items[mid]))
 	elif not parts.is_empty() and (not it.has("copies") or parts[0].has("id")):
-		for i in parts.size():
-			var pt = parts[i]
-			if not (pt is Dictionary): continue
-			if pt.has("id") and items.has(pt.id):
-				_add_map_item_row(row, items[pt.id])
-				continue
-			var pnm := str(pt.get("name", ""))
-			var ptp := str(pt.get("type", ""))
-			var prow := _tree_row(row, id, "%s (%s)" % [pnm, ptp] if not ptp.is_empty() else pnm, false, i)
-			prow.set_custom_color(0, host.SOFT)
-	if id == selected_item:
-		_mark_row(row)
+		_fill_row(row, parts.map(func(pt): return pt.get("id", "") if pt is Dictionary else ""), _add_part_rows.bind(row, id, parts))
+	if id == selected_item: _selected_row = row
 	return row
+
+func _add_part_rows(row: TreeItem, id: String, parts: Array) -> void:
+	var items: Dictionary = _clean_map_data().items
+	for i in parts.size():
+		var pt = parts[i]
+		if not (pt is Dictionary): continue
+		if pt.has("id") and items.has(pt.id):
+			_add_map_item_row(row, items[pt.id])
+			continue
+		var pnm := str(pt.get("name", ""))
+		var ptp := str(pt.get("type", ""))
+		var prow := _tree_row(row, id, "%s (%s)" % [pnm, ptp] if not ptp.is_empty() else pnm, false, i)
+		prow.set_custom_color(0, host.SOFT)
 
 # Shows the selection in a rebuilt list, which is not a new pick.
 func _mark_row(row: TreeItem) -> void:
@@ -1348,7 +1387,10 @@ func _mark_row(row: TreeItem) -> void:
 func _populate_tree() -> void:
 	_old_rows = _tree_rows
 	_tree_rows = {}
+	_unfilled = {}
+	_selected_row = null
 	_fill_tree()
+	if _selected_row != null: _mark_row(_selected_row)
 	# Freeing a removed parent also frees its descendants.
 	for row in _old_rows.values():
 		if is_instance_valid(row): row.free()
@@ -1373,8 +1415,16 @@ func _fill_tree() -> void:
 	if selected_item.is_empty(): _mark_row(whole)
 
 	if _has_clean_map():
+		_line = _item_line(selected_item)
 		var cm := _clean_map_data()
 		var levels: Array = cm.get("levels", []) if cm.get("levels") is Array else []
+		var by_category := {} # Items that are not listed under another item.
+		var placeable := []
+		for it in cmap_items.values():
+			if it.has("kind_id") or it.has("holder_id"): continue
+			var category := str(it.get("category", ""))
+			by_category.get_or_add(category, []).append(it)
+			if category in ["prop", "character"]: placeable.append(it)
 		# 1) Level > Place > Thing hierarchy
 		if not levels.is_empty():
 			var lv_sec := _tree_row(root_it, {"kind": "section"}, "Levels (%d)" % levels.size())
@@ -1385,46 +1435,15 @@ func _fill_tree() -> void:
 				var lv_lbl := str(lv.get("name", lid))
 				var lv_probed := bool(lv.get("probed", true))
 				var lv_row := _tree_row(lv_sec, {"kind": "level", "id": lid}, lv_lbl, lid != _selected_level_id)
-				var places: Array = lv.get("places", []) if lv.get("places") is Array else []
-				var placed_here := {}
-				for pl in places:
-					if not (pl is Dictionary): continue
-					var pid := str(pl.get("id", ""))
-					var p_items := []
-					for iid in cmap_items:
-						var it: Dictionary = cmap_items[iid]
-						if not it.has("kind_id") and not it.has("holder_id") and str(it.get("level_id", "")) == lid and str(it.get("place_id", "")) == pid and str(it.get("category", "")) in ["prop", "character"]:
-							p_items.append(it)
-							placed_here[str(iid)] = true
-					if p_items.is_empty(): continue
-					p_items.sort_custom(func(a, b):
-						return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0
-					)
-					var pl_row := _tree_row(lv_row, {"kind": "place", "id": pid, "level_id": lid}, "%s (%d)" % [str(pl.get("name", pid)), p_items.size()])
-					pl_row.set_custom_color(0, host.SOFT)
-					for it in p_items:
-						_add_map_item_row(pl_row, it)
-				# Any spatial items in this level not assigned to a place
-				var loose_lv := []
-				for iid in cmap_items:
-					if placed_here.has(str(iid)): continue
-					var it: Dictionary = cmap_items[iid]
-					if not it.has("kind_id") and not it.has("holder_id") and CleanMap.shown_in(it, lid) and str(it.get("category", "")) in ["prop", "character"]:
-						loose_lv.append(it)
-				loose_lv.sort_custom(func(a, b): return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0)
-				for it in loose_lv:
-					_add_map_item_row(lv_row, it)
-				if not lv_probed and placed_here.is_empty() and loose_lv.is_empty():
+				var here := placeable.filter(func(it): return CleanMap.shown_in(it, lid))
+				_fill_row(lv_row, here.map(func(it): return str(it.id)), _fill_level.bind(lv_row, lv, here))
+				if not lv_probed and here.is_empty():
 					lv_row.set_text(0, "%s (not opened yet)" % lv_lbl)
 					var note_row := _tree_row(lv_row, {"kind": "level", "id": lid}, "not opened yet")
 					note_row.set_custom_color(0, host.SOFT)
 		# 2) Category sections (Characters, Fights, Conversations, Screens, Sounds, Rules & Code)
 		for cat in CleanMap.CATEGORY_ORDER:
-			var cat_items := []
-			for iid in cmap_items:
-				var it: Dictionary = cmap_items[iid]
-				if not it.has("kind_id") and not it.has("holder_id") and str(it.get("category", "")) == cat:
-					cat_items.append(it)
+			var cat_items: Array = by_category.get(cat, [])
 			if cat_items.is_empty(): continue
 			cat_items.sort_custom(func(a, b):
 				return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0
@@ -1432,30 +1451,8 @@ func _fill_tree() -> void:
 			var caption := "%s (%d)" % [str(CleanMap.CATEGORY_LABELS.get(cat, cat.capitalize())), cat_items.size()]
 			var sec := _tree_row(root_it, {"kind": "section", "category": cat}, caption, cat == "rule")
 			sec.set_custom_color(0, host.MINT)
-			var groups := {}
-			for it in cat_items:
-				var g := str(it.get("group", "")).strip_edges()
-				if not groups.has(g): groups[g] = []
-				groups[g].append(it)
-			var fold_by_group: bool = cat == "rule" or groups.size() > 1 or (groups.size() == 1 and not str(groups.keys()[0]).is_empty() and cat_items.size() > 8)
-			if fold_by_group:
-				var gkeys: Array = groups.keys(); gkeys.sort()
-				for gk in gkeys:
-					var glist: Array = groups[gk]
-					var gparent: TreeItem = sec
-					if not str(gk).is_empty():
-						gparent = _tree_row(sec, {"kind": "group", "name": str(gk)}, "%s (%d)" % [str(gk), glist.size()], true)
-						gparent.set_custom_color(0, host.SOFT)
-					for it in glist:
-						_add_map_item_row(gparent, it)
-						if str(it.get("id", "")) == selected_item:
-							if gparent != sec: gparent.collapsed = false
-							sec.collapsed = false
-			else:
-				for it in cat_items:
-					_add_map_item_row(sec, it)
-					if str(it.get("id", "")) == selected_item:
-						sec.collapsed = false
+			if cat_items.any(func(it): return str(it.id) == selected_item): sec.collapsed = false
+			_fill_row(sec, cat_items.map(func(it): return str(it.id)), _fill_section.bind(sec, cat, cat_items))
 		return
 
 	var items: Dictionary = index_data.get("items", {})
@@ -1470,6 +1467,49 @@ func _fill_tree() -> void:
 			lbl += " [auto]"
 		var row := _tree_row(root_it, id, lbl)
 		if id == selected_item: _mark_row(row)
+
+func _fill_level(lv_row: TreeItem, lv: Dictionary, here: Array) -> void:
+	var by_name := func(a, b): return str(a.get("name", "")).naturalnocasecmp_to(str(b.get("name", ""))) < 0
+	var lid := str(lv.get("id", ""))
+	var placed_here := {}
+	for pl in (lv.places if lv.get("places") is Array else []):
+		if not (pl is Dictionary): continue
+		var pid := str(pl.get("id", ""))
+		var p_items := here.filter(func(it): return str(it.get("level_id", "")) == lid and str(it.get("place_id", "")) == pid)
+		if p_items.is_empty(): continue
+		p_items.sort_custom(by_name)
+		var pl_row := _tree_row(lv_row, {"kind": "place", "id": pid, "level_id": lid}, "%s (%d)" % [str(pl.get("name", pid)), p_items.size()])
+		pl_row.set_custom_color(0, host.SOFT)
+		for it in p_items:
+			placed_here[it.id] = true
+			_add_map_item_row(pl_row, it)
+	# Any spatial items in this level not assigned to a place
+	var loose_lv := here.filter(func(it): return not placed_here.has(it.id))
+	loose_lv.sort_custom(by_name)
+	for it in loose_lv:
+		_add_map_item_row(lv_row, it)
+
+func _fill_section(sec: TreeItem, cat: String, cat_items: Array) -> void:
+	var groups := {}
+	for it in cat_items:
+		var g := str(it.get("group", "")).strip_edges()
+		if not groups.has(g): groups[g] = []
+		groups[g].append(it)
+	var fold_by_group: bool = cat == "rule" or groups.size() > 1 or (groups.size() == 1 and not str(groups.keys()[0]).is_empty() and cat_items.size() > 8)
+	if not fold_by_group:
+		for it in cat_items: _add_map_item_row(sec, it)
+		return
+	var gkeys: Array = groups.keys(); gkeys.sort()
+	for gk in gkeys:
+		var glist: Array = groups[gk]
+		if str(gk).is_empty():
+			for it in glist: _add_map_item_row(sec, it)
+			continue
+		var gparent := _tree_row(sec, {"kind": "group", "name": str(gk)}, "%s (%d)" % [str(gk), glist.size()], true)
+		gparent.set_custom_color(0, host.SOFT)
+		if glist.any(func(it): return str(it.id) == selected_item): gparent.collapsed = false
+		_fill_row(gparent, glist.map(func(it): return str(it.id)), func():
+			for it in glist: _add_map_item_row(gparent, it))
 
 func _on_tree_selected() -> void:
 	var sel := _item_tree.get_selected()
@@ -2326,9 +2366,11 @@ func _on_selection_ready(id: String, rect: Array, picked: bool) -> void:
 		_pick_waiting = false
 		if selected_item != pid:
 			selected_item = pid
+			if _has_clean_map(): _open_rows_to_selection()
 			var row := _item_tree.get_root()
 			while row != null:
 				if row.get_metadata(0) is String and row.get_metadata(0) == pid:
+					_open_row(row)
 					_item_tree.set_block_signals(true)
 					row.uncollapse_tree()
 					row.select(0)
