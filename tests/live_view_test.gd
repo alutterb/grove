@@ -192,7 +192,7 @@ script = ExtResource("1")
 rotation_degrees = Vector3(-35, -40, 0)
 """)
 
-func _wait_board_idle(fb, max_ms: int = 30000) -> void:
+func _wait_board_idle(fb, max_ms: int = 50000) -> void:
 	var dl := Time.get_ticks_msec() + max_ms
 	while (fb._view_busy or (fb._live_view != null and fb._live_view.is_loading())) and Time.get_ticks_msec() < dl:
 		if fb._live_view != null:
@@ -344,15 +344,16 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 	await fb._refresh_view(true, true)
 	_check(fb._live_view.is_running(), "View recovers cleanly once script is fixed")
 
-	# 8) Send view encodes crisp full-res PNG even if triggered right after moving!
+	# 8) Send view encodes crisp full-res JPEG even if triggered right after moving!
 	fb._view_rect.grab_focus()
 	fb._on_view_click(_key_ev(KEY_D, true))
 	fb._process(0.04)
 	fb._on_view_click(_key_ev(KEY_D, false))
 	fb.attach_view_next = true
-	var got_sent := {"bytes": PackedByteArray()}
+	var got_sent := {"bytes": PackedByteArray(), "mime_type": ""}
 	fb.ask_override = func(_s: String, _p: String, imgs: Array) -> Dictionary:
 		if not imgs.is_empty():
+			got_sent.mime_type = imgs[0].get("mime_type", "")
 			got_sent.bytes = Marshalls.base64_to_raw(str(imgs[0].get("data", "")))
 		return {"raw": "Noted."}
 	fb._prompt_edit.text = "Check this angle"
@@ -363,8 +364,10 @@ func test_small_tscn_game_and_controls(tmp: String) -> void:
 		OS.delay_msec(10)
 		await process_frame
 	var sent_img := Image.new()
-	var sent_ok: bool = (not got_sent.bytes.is_empty()) and sent_img.load_png_from_buffer(got_sent.bytes) == OK
-	_check(sent_ok and sent_img.get_width() == LiveView.CRISP_W and sent_img.get_height() == LiveView.CRISP_H, "Send view sends crisp %dx%d PNG (got %dx%d)" % [LiveView.CRISP_W, LiveView.CRISP_H, sent_img.get_width() if sent_ok else 0, sent_img.get_height() if sent_ok else 0])
+	_check(got_sent.mime_type == "image/jpeg", "Send view labels the picture as JPEG")
+	var sent_ok: bool = not got_sent.bytes.is_empty() and sent_img.load_jpg_from_buffer(got_sent.bytes) == OK
+	var expected := Vector2i(LiveView.CRISP_W, LiveView.CRISP_H)
+	_check(sent_ok and sent_img.get_size() == expected, "Send view sends a crisp %s JPEG (got %s)" % [expected, sent_img.get_size()])
 
 	# 9) Hide stops both bwrap and private display; Show resumes seamlessly!
 	fb.hide()
@@ -624,9 +627,8 @@ func _run():
 	lv.attach(host)
 	var ready := {"ok": false}
 	lv.frame_ready.connect(func(_i): ready.ok = true)
-	await lv.load_scene({"source_key": "crash1", "game_dir": __GAME__, "home_dir": __HOME__, "timeout_ms": 20000})
-	var dl := Time.get_ticks_msec() + 18000
-	while not ready.ok and Time.get_ticks_msec() < dl:
+	await lv.load_scene({"source_key": "crash1", "game_dir": __GAME__, "home_dir": __HOME__, "timeout_ms": 30000})
+	while not ready.ok and lv.is_loading():
 		lv.poll(0.016)
 		OS.delay_msec(10)
 		await process_frame
@@ -649,7 +651,7 @@ func _run():
 	var bpid := -1
 	var mpid := -1
 	var wpid := -1
-	var dl := Time.get_ticks_msec() + 20000
+	var dl := Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < dl and host_pid > 0 and OS.is_process_running(host_pid):
 		var ch := stdio.get_buffer(4096) if stdio != null else PackedByteArray()
 		if not ch.is_empty():

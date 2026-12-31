@@ -10,7 +10,8 @@ class PendingModel:
 	func request(_text: String, _w: Dictionary, _scope: Dictionary, _role: String = "auto", _model: String = "", _review: Dictionary = {}) -> Dictionary:
 		await stopped
 		return {"error": "Cancelled."}
-	func cancel_request():
+	func cancel_call(call_ctx: Dictionary):
+		super.cancel_call(call_ctx)
 		stopped.emit()
 
 var failures = 0
@@ -50,6 +51,9 @@ func _run():
 		var label = row.name + (" Shift+Delete" if row.shift else " Delete")
 		EditorInterface.set_main_screen_editor(row.screen)
 		await get_tree().process_frame
+		if row.focus == native_tree and screen.panels_hidden:
+			screen.panels_requested.emit()
+			await get_tree().process_frame
 		if row.owner == "text":
 			screen.filter.text = "Ice"
 			screen.filter.edit()
@@ -70,8 +74,7 @@ func _run():
 			screen.tree.deselect_all()
 		check(row.focus == null or (row.focus.has_focus() and row.focus.is_visible_in_tree()), label + " delivers to the expected focus")
 		if row.screen == "Grove":
-			var picked = "house" if row.has("cancelled") else "bucket"
-			check(screen.focus == {"table": "props", "id": picked}, label + " starts with the %s selected in Grove" % picked)
+			check(screen.focus == {"table": "props", "id": "bucket"}, label + " starts with the bucket selected in Grove")
 		await press_delete(row.shift)
 		var dialog = delete_dialog()
 		check((dialog != null) == (row.owner == "godot"), label + " opens confirmation only in Godot")
@@ -101,6 +104,7 @@ func pick_during_cancelled_request():
 	check(screen.busy, "The request is running when the bucket row is picked")
 	screen.row_index["props.bucket"].select(0)
 	await get_tree().process_frame
+	check(screen.focus == {"table": "props", "id": "bucket"}, "The running job allows a new selection")
 	await click(screen.cancel_plan)
 	check(not screen.busy and screen.pending.is_empty(), "Cancel ends the request without a preview")
 	check(screen.tree.get_selected() == screen.row_index["props.bucket"], "The bucket row stays highlighted after Cancel")

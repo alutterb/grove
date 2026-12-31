@@ -4,7 +4,7 @@
 
 ## Play or reproduce the test
 
-In the release, choose **Project → Scale example · Weather Archive** to preview the editable version or run `godot --main-pack weather-trial/Weather-Archive.pck` to play immediately. The two files in `weather-trial` share a base name. Keep the `.json.parts` directory beside the JSON file for editing. The preview opens in the [zone atlas](FOCUSED_EDITING.md). Choose **Use copy** for a separate editable copy or **Cancel** to keep your current workspace.
+Choose **Project → Import JSON...** and select `weather-trial/Weather-Archive.json` to preview the editable version or run `godot --main-pack weather-trial/Weather-Archive.pck` to play immediately. The two files in `weather-trial` share a base name. Keep the `.json.parts` directory beside the JSON file for editing. The preview opens in the [zone atlas](FOCUSED_EDITING.md). Choose **Use copy** for a separate editable copy or **Cancel** to keep your current workspace.
 
 Run from the folder containing `project.godot` with desktop Godot 4.8. The routine test uses a disposable directory. It leaves your current design alone.
 
@@ -21,7 +21,7 @@ godot --main-pack weather-copy/Weather-Archive.pck
 
 Face the console to your right and press **E** to read its chart. Close the display with **Esc** and use the portal ahead to reach the next station. Complete the survey by inspecting gauge 00 in stations 000, 047 and 095 in order. The last portal leads back to 000. The numbered charts are simulated observations, with no connection to real weather.
 
-For editing, keep `Weather-Archive.json` and `Weather-Archive.json.parts` together. For another copy, open the JSON via **Project → Import world or browser Grove JSON**. Review the proposal before applying it. Applying a replacement changes the current design. Export a copy first to keep both.
+For editing, keep `Weather-Archive.json` and `Weather-Archive.json.parts` together. For another copy, open the JSON via **Project → Import JSON...**. Review the proposal before applying it. Applying a replacement changes the current design. Export a copy first to keep both.
 
 ## Change the settings
 

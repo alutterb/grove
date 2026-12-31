@@ -6,7 +6,7 @@ The same game can have one scene and no characters, or many regions with convers
 
 ## Start with the playable example
 
-Open **Project → Campaign brief · Signal Atlas** to preview the [English source](../examples/signal_atlas.brief.txt). Inspect **Check campaign settings**, then **Audit campaign**. Choose **Review changes → Apply** when ready to replace the active world. Export the current world first if you want a separate copy.
+[Preview Signal Atlas](BRIEFS.md#preview-a-sample-brief) using the [English source](../examples/signal_atlas.brief.txt). Select **Campaign settings**, then **Audit campaign**. Choose **Review changes → Apply** when ready to replace the active world. Export the current world first if you want a separate copy.
 
 In **Play**, press **Esc**. Choose **Dialogue language** for Spanish subtitles. Under **Named saves and autosaves**, use **Before departure**. Back in play, speak to Pia with **E**. The second response lets you wait. The first response changes what Pia says on your next visit and opens the passage behind her. Cross the gate and activate the beacon. Restore **Before departure**, then restore the latest automatic save. Compare your location and whether you already promised to help.
 
@@ -55,7 +55,7 @@ If both specialists propose different textures, Grove keeps the later edit unles
 
 | Question | How to run it |
 | --- | --- |
-| What has to happen first? | Select **Project → Campaign tools → Trace dependencies**, or type `Audit dependencies`. |
+| What has to happen first? | In **Details**, select **Campaign tools → Trace dependencies**, or type `Audit dependencies`. |
 | Can a player strand an objective? | Type `Audit deadlocks` or `Audit goal Finish with 2500 states`. Inspect the steps leading to the finding. |
 | Can a reward be collected repeatedly? | Type `Audit rewards`. Consider whether the loop is intentional. [Audit limits](AUDIT.md) |
 | Can a player physically reach it? | [Run a 3D walkthrough](WALKTHROUGH.md) on a brief, a saved world or a new generated layout. |

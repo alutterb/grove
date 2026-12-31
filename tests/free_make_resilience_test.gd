@@ -640,8 +640,9 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 	var ov5 := FreeMake.open_overlay(p5, "ov_v5")
 	var img_red := Image.create(4, 4, false, Image.FORMAT_RGBA8); img_red.fill(Color(1.0, 0.0, 0.0, 1.0))
 	var img_blue := Image.create(4, 4, false, Image.FORMAT_RGBA8); img_blue.fill(Color(0.0, 0.0, 1.0, 1.0))
-	var b64_red := Marshalls.raw_to_base64(img_red.save_png_to_buffer())
-	var b64_blue := Marshalls.raw_to_base64(img_blue.save_png_to_buffer())
+	# The snapshots keep the original PNGs. Opaque pictures travel to the model as JPEGs.
+	var b64_red := Marshalls.raw_to_base64(img_red.save_jpg_to_buffer(0.9))
+	var b64_blue := Marshalls.raw_to_base64(img_blue.save_jpg_to_buffer(0.9))
 	BoxIO.write_regular_bytes(ov5.upper, "out/pic.png", img_red.save_png_to_buffer())
 	var st5 := {"n": 0, "step1_still_red_after_repaint_and_delete": false, "step2_is_blue": false}
 	var ask_v5 := func(_s: String, wt: Array, _tl: Array) -> Dictionary:
@@ -663,7 +664,7 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 				for tr in t.get("results", []):
 					for im in tr.get("images", []):
 						seen_imgs.append(str(im.get("data", "")))
-		if seen_imgs.size() >= 2:
+		if seen_imgs.size() == 2:
 			st5.step1_still_red_after_repaint_and_delete = (seen_imgs[0] == b64_red)
 			st5.step2_is_blue = (seen_imgs[1] == b64_blue)
 		return {"provider": "mock", "raw_items": [], "messages": [], "tool_calls": [{"id": "v4", "name": "ask_user", "arguments": {"question": "Compare red vs blue?"}}]}
@@ -671,6 +672,10 @@ func test_022_long_build_resilience(host: Node, tmp: String) -> void:
 		"ask_tools": ask_v5, "internet": false, "tools_summary": "godot (4.8)"
 	})
 	_check(r5.ok and st5.step1_still_red_after_repaint_and_delete and st5.step2_is_blue, "022 #5: viewed pictures frozen in chat/views/ stay immutable across repaint and deletion")
+	_check(r5.images.size() == 2
+		and FileAccess.get_file_as_bytes(r5.images[0].path) == img_red.save_png_to_buffer()
+		and FileAccess.get_file_as_bytes(r5.images[1].path) == img_blue.save_png_to_buffer(),
+		"Both original PNGs survive repaint and deletion in chat/views/")
 	FreeMake.discard_overlay(ov5)
 
 	# 8) Dead private display detected via Sandbox.is_display_alive!

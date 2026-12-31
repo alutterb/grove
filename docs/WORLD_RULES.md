@@ -1,10 +1,10 @@
 # World rules · Checkpoint 05B
 
-Grove opens to an empty sky. Start from an individual object or compose a game from short English instructions. Under **Project → World rules**, the editor shows the rules on the proposed revision before you apply it. Select a deadline, person or station to inspect the corresponding record. **Check routes and rewards** opens the campaign audit. Press **Discard** to leave the saved design as it was.
+Grove opens to an empty sky. Start from an individual object or compose a game from short English instructions. In the preview, select **World rules** to inspect the proposed revision before you apply it. Select a deadline, person or station to inspect the corresponding record. **Check routes and rewards** opens the campaign audit. Press **Discard** to leave the saved design as it was.
 
 ## Try one change at a time
 
-Open **Project → Crafting puzzle · Prism Garden** in a blank project and apply it. Select **English**. Try each row independently, using **Undo** between experiments. The [source brief](../examples/prism_garden.brief.txt) contains the entire game, including its meshes, colors and world settings.
+[Preview Prism Garden](BRIEFS.md#preview-a-sample-brief) using `examples/prism_garden.brief.txt` and choose **Apply**. Try each row independently, using **Undo** between experiments. The [source brief](../examples/prism_garden.brief.txt) contains the entire game, including its meshes, colors and world settings.
 
 | Type in English | Change to look for |
 | --- | --- |

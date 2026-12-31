@@ -4,8 +4,8 @@ Grove starts with an empty sky and saves small projects as one file. Turn on par
 
 ## Take the first trip
 
-1. Open the **Grove** tab in Godot 4.8. If you have work you want to keep, **Project → Export current world** first. Choose **Project → Travel brief · Sky Post**.
-2. Choose **Inspect world partitions**. Each filled square holds one or more objects. Select a square, then an object to frame it. The inspector lists the number of pages, the amount of data and the cell coordinates. **Apply** commits the whole brief.
+1. Open the **Grove** tab in Godot 4.8. If you have work you want to keep, **Project → Export JSON...** first. [Preview Sky Post](BRIEFS.md#preview-a-sample-brief) using `examples/sky_post.brief.txt`.
+2. In the preview, choose **World partitions**. Each filled square holds one or more objects. Select a square, then an object to frame it. The inspector lists the number of pages, the amount of data and the cell coordinates. **Apply** commits the whole brief.
 3. In **English**, paste these lines and press **Preview**.
 
    ```text
@@ -16,7 +16,7 @@ Grove starts with an empty sky and saves small projects as one file. Turn on par
 4. Inspect the new map. Smaller squares can group the objects differently. Click **Apply**, then **Play**. **WASD** moves, the mouse aims, **E** interacts and **Esc** closes a note.
 5. Read the console, follow the lanterns uphill and use the arch. Ring the bell at the snowy station. Watch the monitor as the game switches zones and reuses its five cache slots. Use `Hide partition stats.` before exporting a clean version.
 
-The [Sky Post brief](../examples/sky_post.brief.txt) contains the full two-zone design. Use **Project → World partitions** to inspect any saved design, including one with partitioning turned off.
+The [Sky Post brief](../examples/sky_post.brief.txt) contains the full two-zone design. Use **Project → Tools → World partitions** to inspect any saved design, including one with partitioning turned off.
 
 ## Change an existing world
 

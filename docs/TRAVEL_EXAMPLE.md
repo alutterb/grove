@@ -8,7 +8,7 @@ Ari takes an amber lantern up the stairs, across a bridge and down a ramp. Neri 
 
 ## Try it in Grove
 
-1. Open Grove Studio in a fresh project. Select **English** and enter `Open the Lantern Exchange example.` Choose **Preview**. You can also choose **Project → Route study · Lantern Exchange**. The preview replaces the whole world when you apply it.
+1. In a fresh project with no AI connected, enter `Open the Lantern Exchange example.` and choose **Preview**. The preview replaces the whole world when you apply it.
 2. Choose **Apply**, then enter `Inspect Ari's patrol.` Look for ground-level stops on opposite sides of the raised crossing. Close **Paths** and try `Inspect Neri's patrol.` to see the street-level path.
 3. Start **Play**. Stay at the starting point for the first crossing. Then follow the blue lamps through the passage. Use **WASD** to move and the mouse to look around. Leave room for Neri by moving a step to the right. Face the tall gold vase called **Bell** beyond the bridge and press **E** to finish *At dusk*.
 4. Back in the editor, enter `Set the walking speed of Ari to 1.8.` Apply and play again. Neri now passes underneath about three seconds before Ari reaches the middle. Undo the change to restore the original timing.

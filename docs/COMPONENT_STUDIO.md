@@ -11,7 +11,7 @@ Add a blue sphere named Sol at (-1.4, 0).
 Add a sphere named Luna at (1.4, 0).
 ```
 
-2. Select Sol in the world tree. Open **Project → Component lab** or preview `Inspect components.` in English or Brief. The upper left selector should show **Sol**. You can search by name, object ID or scene. The selector keeps your current target and lists up to 128 objects at a time.
+2. Select Sol in the world tree. Open **Project → Tools → Component lab** or preview `Inspect components.` in English or Brief. The upper left selector should show **Sol**. You can search by name, object ID or scene. The selector keeps your current target and lists up to 128 objects at a time.
 3. In the lab, choose **English → Try a sample**. Check the instructions and click **Preview**. In a project with no existing Prism definition, this creates the following draft.
 
 ```text
@@ -75,6 +75,6 @@ The new proposal adds moving rings to Luna. `changes` shows the new definition a
 
 ## Two more projects
 
-In a separate copy of Grove, choose **Project → Component study · Orrery** or **Project → Component study · Garden**. The corresponding requests are `Open the Orrery example.` and `Open the Garden example.` Each builds a draft from an empty world. Applying it replaces your current world. You can read the exact [Orrery instructions](../examples/components/orrery.txt) and [Borrowed Sun instructions](../examples/components/garden.txt).
+In a spare copy of Grove with no AI connected, enter `Open the Orrery example.` or `Open the Garden example.` and choose **Preview**. Each builds a draft from an empty world. Applying it replaces your current world. You can read the exact [Orrery instructions](../examples/components/orrery.txt) and [Borrowed Sun instructions](../examples/components/garden.txt).
 
 For the regression test, run `godot --headless --script tests/component_studio_test.gd` from the project directory. It opens a disposable project and exercises the panels, the sample above, both study launchers and a simulated local provider. The local-provider check verifies editor wiring. It makes no claim about a particular model’s creative quality.

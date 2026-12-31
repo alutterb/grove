@@ -1,6 +1,6 @@
 # From an empty sky to a walkable space
 
-New projects still open empty. To change an existing game, choose a zone and edit its ground or one of its objects. To try the example below, start with a fresh project. **Project → New empty sky → Apply** replaces the current world. Export an existing design first if you want a separate copy.
+New projects still open empty. To change an existing game, choose a zone and edit its ground or one of its objects. To try the example below, start with a fresh project. **Project → New empty scene → Apply** replaces the current world. Export an existing design first if you want a separate copy.
 
 ## Build a hilltop gallery
 
@@ -35,7 +35,7 @@ Set the biome of Main to snow.
 Set the LOD distances of Moon to 8 and 24 meters.
 ```
 
-To see how a moving character can use the same room, open **Project → Landscape brief · Ridge House**. The [full brief](../examples/ridge_house.brief.txt) links an object to a goal and a keeper's response. Its [walkthrough](WALKTHROUGH.md) verifies the route using player inputs. A second [navigation example](NAV_TILES.md) sends a scheduled visitor through a gallery. An [encounter example](ENCOUNTERS.md) uses the same walls and slopes for perception, projectiles and cover.
+To see how a moving character can use the same room, [preview Ridge House](BRIEFS.md#preview-a-sample-brief) using `examples/ridge_house.brief.txt`. The [full brief](../examples/ridge_house.brief.txt) links an object to a goal and a keeper's response. Its [walkthrough](WALKTHROUGH.md) verifies the route using player inputs. A second [navigation example](NAV_TILES.md) sends a scheduled visitor through a gallery. An [encounter example](ENCOUNTERS.md) uses the same walls and slopes for perception, projectiles and cover.
 
 ## Choosing how to edit
 

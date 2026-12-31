@@ -160,7 +160,7 @@ Run `python3 tools/render_checks.py --report fresh-render.json` with a desktop G
 
 ## Archived checkpoint evidence
 
-Run `python3 tools/progress.py` to validate the archived ledger ([CHECKPOINTS.md](CHECKPOINTS.md)) and rebuild `Grove-Progress.html` from stored JSON reports without rerunning Godot.
+The [checkpoint ledger](CHECKPOINTS.md) and [HTML report](Grove-Progress.html) preserve results from earlier releases. Some tests listed there have since been retired. Use `python3 tools/verify.py` for the current suite.
 
 - **CP10**: [snapshot](checks.json), [release evidence](measurements/10-evidence.json), [Linux install pilot](measurements/10-install-pilot.json), [standalone export](measurements/10-standalone.json), [starter games](measurements/10-first-games.json), [compatibility](measurements/10-compatibility.json), [memory](measurements/10-memory.json), and [graphics](measurements/10-render.json). See [PLAYTEST.md](PLAYTEST.md) for human trials and [CP10-AI.md](CP10-AI.md#verification-scope) for live provider boundaries.
 - **CP09**: [archived checks](history/CP09/checks.json), [travel studies](TRAVEL.md), [Lantern Exchange](TRAVEL_EXAMPLE.md), [route inspector](TRAVEL_STUDIO.md), [compatibility](measurements/09-compatibility.json), [render](measurements/09-render.json), and [memory](measurements/09-memory.json).

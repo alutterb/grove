@@ -544,4 +544,4 @@ The MIT source is public at https://github.com/alutterb/grove. CP10 verified a L
 
 ## Updating this ledger
 
-Keep verified entries and their dates. Record the test group, checkpoint and date for each newly verified outcome. Move a remaining item only after a passing check. Set a whole system to Closed with closed_on and closure_evidence only after its closure test passes. Reopen it if a regression invalidates that evidence. Regenerate this page with `python3 tools/progress.py`. See checks.json for the last verification snapshot.
+Keep verified entries and their dates. Record the test group, checkpoint and date for each newly verified outcome. Move a remaining item only after a passing check. Set a whole system to Closed with closed_on and closure_evidence only after its closure test passes. Reopen it if a regression invalidates that evidence. See [checks.json](checks.json) for the last verification snapshot and [Testing](TESTING.md) for current test groups.

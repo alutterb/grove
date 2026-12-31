@@ -7,7 +7,7 @@ A saved check records something that should remain true after future edits. The 
 ## Try one change
 
 1. Start with the empty sky, apply [Return Signal](PLANNING.md) from the command line, then open the full Grove editor. The sample creates a trip through two new places and back.
-2. Choose **Project → Game checks** or enter `Open game checks.` in English. Replace the list with the following lines.
+2. Choose **Project → Tools → Game checks** or enter `Open game checks.` in English. Replace the list with the following lines.
 
 ```text
 Check the world.
@@ -29,9 +29,9 @@ Checks live in `world/checks.txt`, next to `world/game.json`. Keep this text wit
 
 ## Borrow a set of checks
 
-The [example picker](Grove-Progress.html#starter-checks) contains a tested set of four lines for each of the 14 projects. It works offline. In a spare copy of Grove, use the Project menu to preview the matching example and apply it. Open Game checks and paste the four lines. Run them before saving. Applying a sample changes the working game.
+The [example picker](Grove-Progress.html#starter-checks) contains a tested set of four lines for each of the 14 projects. It works offline. In a spare copy of Grove, [preview the matching brief](BRIEFS.md#preview-a-sample-brief) and apply it. For Last Relay, choose **Project → Open sample (Last Relay)** instead. Open Game checks and paste the four lines. Run them before saving. Applying a sample changes the working game.
 
-For example, open **Crafting puzzle · Prism Garden** and try [its checks](checks/prism_garden.txt). The first line validates the world. The next two look for the Kiln console and limit the number of props in the Conservatory. The last line asks a player to complete Bloom within a minute. Rename Kiln and run the same suite again to see the name check fail. Undo the rename and run the suite once more.
+For example, apply the [Prism Garden brief](../examples/prism_garden.brief.txt) and try [its checks](checks/prism_garden.txt). The first line validates the world. The next two look for the Kiln console and limit the number of props in the Conservatory. The last line asks a player to complete Bloom within a minute. Rename Kiln and run the same suite again to see the name check fail. Undo the rename and run the suite once more.
 
 [The plain text files](checks/) use the same base names as the example briefs. One line can specify a requirement, such as `Expect an actor named Mina in Sun Court.` Change these names when adapting the checks to another game.
 
