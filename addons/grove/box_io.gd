@@ -103,6 +103,18 @@ static func is_regular_non_symlink(abs_path: String) -> bool:
 	if abs_path.is_empty() or is_symlink(abs_path): return false
 	return FileAccess.file_exists(abs_path)
 
+# Check the unsimplified absolute name, including the root's ancestors. With
+# no dot segments or links each existing component has exactly its lexical
+# location, and a missing suffix can only be created under that same parent.
+static func safe_host_path(path: String) -> bool:
+	var clean := path.trim_suffix("/")
+	if clean.is_empty() or not clean.is_absolute_path() or clean != clean.simplify_path():
+		return false
+	var root := "/"
+	if OS.get_name() == "Windows": root = clean.get_slice("/", 0) + "/"
+	if not clean.begins_with(root): return false
+	return safe_rel_path(root, clean.trim_prefix(root)).ok
+
 # Strict relative path validator: rejects absolute paths, .., backslashes,
 # control bytes, and any symlink in any existing path component under root_abs.
 static func safe_rel_path(root_abs: String, rel: String) -> Dictionary:
@@ -126,6 +138,8 @@ static func safe_rel_path(root_abs: String, rel: String) -> Dictionary:
 	for part in parts:
 		var d := DirAccess.open(cur)
 		if d == null:
+			if DirAccess.dir_exists_absolute(cur):
+				return {"ok": false, "error": "Cannot inspect folder: %s" % cur}
 			break
 		if d.is_link(part):
 			return {"ok": false, "error": "Refused symlink inside workspace: %s" % clean}

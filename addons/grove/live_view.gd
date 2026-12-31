@@ -199,7 +199,7 @@ func same_world(spec: Dictionary) -> bool:
 	return true
 
 static func _clear_slots(home_dir: String) -> void:
-	if home_dir.is_empty() or not DirAccess.dir_exists_absolute(home_dir) or BoxIO.is_symlink(home_dir):
+	if not BoxIO.safe_host_path(home_dir) or not DirAccess.dir_exists_absolute(home_dir):
 		return
 	for i in 3:
 		for fn in ["slot_%d.raw" % i, "slot_%d.gbytes" % i, ".tmp_slot_%d.raw" % i, ".tmp_slot_%d.gbytes" % i]:
@@ -273,7 +273,8 @@ func _build_launch_uargs(spec: Dictionary, home_dir: String) -> PackedStringArra
 # Serialized via _reload_gen so rapid changes can never leave 2 processes running.
 func load_scene(spec: Dictionary) -> int:
 	if _disposed: return -1
-	var av := Sandbox.available()
+	var error := Sandbox.Paths.mount_error(spec)
+	var av := Sandbox.available() if error.is_empty() else {"ok": false, "error": error}
 	if not av.ok:
 		stats.failures = int(stats.failures) + 1
 		load_failed.emit(str(av.error), {})
@@ -416,6 +417,9 @@ func _launch(spec: Dictionary) -> void:
 		_disp = started
 
 	var home_dir := str(spec.home_dir)
+	if not BoxIO.safe_host_path(home_dir):
+		_fail_and_stop(Sandbox.Paths.REFUSAL + home_dir, {})
+		return
 	DirAccess.make_dir_recursive_absolute(home_dir)
 	_clear_slots(home_dir)
 	var has_cache := DirAccess.dir_exists_absolute(home_dir.path_join(".cache"))
@@ -440,6 +444,9 @@ func _launch(spec: Dictionary) -> void:
 		"gpu": true
 	}
 	var b_args := Sandbox._base_bwrap_args(b_opts)
+	if b_args.is_empty():
+		_fail_and_stop("Unsafe sandbox mount path.", {})
+		return
 	b_args.append("--")
 	b_args.append_array(Sandbox._normalize_argv(raw_argv, true))
 	var mem_bytes := int(spec.get("memory_bytes", Sandbox.memory_limit_bytes()))
