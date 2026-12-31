@@ -103,6 +103,53 @@ static func is_regular_non_symlink(abs_path: String) -> bool:
 	if abs_path.is_empty() or is_symlink(abs_path): return false
 	return FileAccess.file_exists(abs_path)
 
+static func _fs_root(path: String) -> String:
+	return path.get_slice("/", 0) + "/" if OS.get_name() == "Windows" else "/"
+
+# Resolve every link in a trusted absolute path, keeping missing components.
+# Never use this on names a sandboxed game can change. Paths that are not
+# normalized, or loop, come back unchanged so safe_host_path refuses them.
+static func real_path(path: String) -> String:
+	var clean := path.trim_suffix("/")
+	var cur := _fs_root(clean)
+	if clean != clean.simplify_path() or not clean.begins_with(cur): return path
+	var pending := clean.trim_prefix(cur).split("/", false)
+	var links := 0
+	while not pending.is_empty():
+		var part := pending[0]
+		pending.remove_at(0)
+		if part == ".": continue
+		if part == "..":
+			cur = cur.get_base_dir()
+			continue
+		var dir := DirAccess.open(cur)
+		if dir == null or not dir.is_link(part):
+			cur = cur.path_join(part)
+			continue
+		links += 1
+		if links > 40: return path
+		var target := dir.read_link(part)
+		if target.is_absolute_path():
+			cur = _fs_root(target)
+			target = target.trim_prefix(cur)
+		pending = target.split("/", false) + pending
+	return cur
+
+# Check the unsimplified absolute name. With no dot segments or links each
+# existing component has exactly its lexical location, and a missing suffix can
+# only be created under that same parent. The system's temporary folder is
+# trusted, so it may itself be reached through a link; nothing below it may.
+static func safe_host_path(path: String) -> bool:
+	var clean := path.trim_suffix("/")
+	if clean.is_empty() or not clean.is_absolute_path() or clean != clean.simplify_path():
+		return false
+	var temp := OS.get_temp_dir().trim_suffix("/") + "/"
+	if clean.begins_with(temp):
+		return safe_rel_path(real_path(temp), clean.trim_prefix(temp)).ok
+	var root := _fs_root(clean)
+	if not clean.begins_with(root): return false
+	return safe_rel_path(root, clean.trim_prefix(root)).ok
+
 # Strict relative path validator: rejects absolute paths, .., backslashes,
 # control bytes, and any symlink in any existing path component under root_abs.
 static func safe_rel_path(root_abs: String, rel: String) -> Dictionary:
@@ -126,6 +173,8 @@ static func safe_rel_path(root_abs: String, rel: String) -> Dictionary:
 	for part in parts:
 		var d := DirAccess.open(cur)
 		if d == null:
+			if DirAccess.dir_exists_absolute(cur):
+				return {"ok": false, "error": "Cannot inspect folder: %s" % cur}
 			break
 		if d.is_link(part):
 			return {"ok": false, "error": "Refused symlink inside workspace: %s" % clean}

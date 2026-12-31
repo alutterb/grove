@@ -775,8 +775,11 @@ static func render_view(host: Node, opts: Dictionary) -> Dictionary:
 	var out_dir := str(opts.get("out_dir", ""))
 	if out_dir.is_empty():
 		out_dir = OS.get_temp_dir().path_join("grove-view-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-	DirAccess.make_dir_recursive_absolute(out_dir)
 	var seq_dir := out_dir.path_join("seq")
+	if not BoxIO.safe_host_path(seq_dir):
+		return {"ok": false, "cancelled": false, "timed_out": false, "error": Sandbox.Paths.REFUSAL + seq_dir,
+			"output": "", "png_path": "", "png_bytes": PackedByteArray(), "meta": {}, "level_error": "",
+			"items": [], "runtime_items": [], "sequence": [], "sequence_images": []}
 	DirAccess.make_dir_recursive_absolute(seq_dir)
 	# Clear stale outputs from a reused watcher cache folder while preserving .cache/.
 	if bool(opts.get("clear_outputs", false)):

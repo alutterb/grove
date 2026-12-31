@@ -12,6 +12,7 @@ extends RefCounted
 ## by any model program, and zero sound daemon sockets (piped Master audio via
 ## StreamPeerUDS for Play).
 
+const Paths = preload("res://addons/grove/sandbox_paths.gd")
 const BoxIO = preload("res://addons/grove/box_io.gd")
 
 const BWRAP := "/usr/bin/bwrap"
@@ -88,13 +89,13 @@ static func free_disk_bytes(abs_path: String) -> int:
 	return d.get_space_left() if d != null else -1
 
 static func helpers_dir() -> String:
-	return ProjectSettings.globalize_path(HELPERS_RES).simplify_path()
+	return BoxIO.real_path(ProjectSettings.globalize_path(HELPERS_RES).simplify_path())
 
 static func godot_binary() -> String:
 	var exe := OS.get_executable_path()
 	if not exe.is_empty() and FileAccess.file_exists(exe):
-		return exe.simplify_path()
-	return "/usr/bin/godot"
+		return BoxIO.real_path(exe.simplify_path())
+	return BoxIO.real_path("/usr/bin/godot")
 
 static func _decode_output_bytes(buf: PackedByteArray) -> String:
 	if buf.is_empty(): return ""
@@ -265,7 +266,7 @@ static func _host_local_prefixes() -> Dictionary:
 # addressed on-link LAN prefixes, CGNAT/Tailscale, link-local, metadata,
 # gateway, ULA, NAT64, multicast, reserved, and host IPs.
 static func _stage_pasta_net(tmp_dir: String, local_prefixes: Dictionary = {}) -> Dictionary:
-	if DirAccess.make_dir_recursive_absolute(tmp_dir) != OK:
+	if not BoxIO.safe_host_path(tmp_dir) or DirAccess.make_dir_recursive_absolute(tmp_dir) != OK:
 		return {"ok": false, "error": "Could not create pasta network staging directory."}
 	var resolv := tmp_dir.path_join("resolv.conf")
 	var hosts := tmp_dir.path_join("hosts")
@@ -398,15 +399,10 @@ static func _gpu_sysfs_info() -> Dictionary:
 	}
 	return _gpu_sysfs
 
-# The folder Godot names after a game's title (OS::get_safe_dir_name in Godot).
-static func _user_folder(title: String) -> String:
-	var folder := title.strip_edges()
-	if folder == ".": return "dot"
-	if folder == "..": return "twodots"
-	for c in ":*?\"<>|/\\": folder = folder.replace(c, "-")
-	return folder.rstrip(".")
-
 static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
+	# Recheck after async setup. Play, LiveView and WarmImport also build
+	# arguments directly and must stop on an empty result.
+	if not Paths.mount_error(opts).is_empty(): return PackedStringArray()
 	var pasta_net: Dictionary = opts.get("pasta_net", {}) if opts.get("pasta_net") is Dictionary else {}
 	var args := PackedStringArray()
 	if not pasta_net.is_empty():
@@ -502,7 +498,7 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	if not logs_ro.is_empty():
 		DirAccess.make_dir_recursive_absolute(logs_ro)
 		var upper_mp := str(opts.get("overlay_upper", opts.get("work_dir", "")))
-		if not upper_mp.is_empty() and not BoxIO.is_symlink(upper_mp.path_join(".grove_logs")):
+		if not upper_mp.is_empty():
 			DirAccess.make_dir_recursive_absolute(upper_mp.path_join(".grove_logs"))
 		args.append_array(["--ro-bind", logs_ro, mount_target + "/.grove_logs"])
 	# Mount user reference pictures READ-ONLY at /work/.grove_ref (stored in
@@ -510,7 +506,7 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	var ref_ro := str(opts.get("ref_ro_dir", ""))
 	if not ref_ro.is_empty() and DirAccess.dir_exists_absolute(ref_ro):
 		var upper_ref := str(opts.get("overlay_upper", opts.get("work_dir", "")))
-		if not upper_ref.is_empty() and not BoxIO.is_symlink(upper_ref.path_join(".grove_ref")):
+		if not upper_ref.is_empty():
 			DirAccess.make_dir_recursive_absolute(upper_ref.path_join(".grove_ref"))
 		args.append_array(["--ro-bind", ref_ro, mount_target + "/.grove_ref"])
 	var home_mount := str(opts.get("home_mount", "/home/sandbox"))
@@ -523,9 +519,9 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	# Compiled shaders are all a game keeps between commands. Its saves are in the
 	# same user folder and still start empty each time.
 	var shader_cache := str(opts.get("shader_cache_dir", ""))
-	if not shader_cache.is_empty() and not BoxIO.is_symlink(shader_cache):
+	if not shader_cache.is_empty():
 		DirAccess.make_dir_recursive_absolute(shader_cache)
-		args.append_array(["--bind", shader_cache, home_mount + "/.data/godot/app_userdata/" + _user_folder(str(opts.game_title)) + "/shader_cache"])
+		args.append_array(["--bind", shader_cache, home_mount.path_join(Paths.shader_path(opts))])
 	if not wayland_sock.is_empty():
 		args.append_array([
 			"--dir", "/run/user/1000",
@@ -662,6 +658,8 @@ static func _wrap_exec(bwrap_bin: String, bwrap_args: PackedStringArray, mem_byt
 	return {"exe": exe, "args": args, "scope_unit": scope_unit}
 
 static func _prepare_private_display(tmp_dir: String) -> Dictionary:
+	for child in ["rt", "mh", "md", "mc", "mk", "leader.pid"]:
+		if not BoxIO.safe_host_path(tmp_dir.path_join(child)): return {"error": Paths.REFUSAL + tmp_dir}
 	var rt := tmp_dir.path_join("rt")
 	var mh := tmp_dir.path_join("mh")
 	for d in [rt, mh, tmp_dir.path_join("md"), tmp_dir.path_join("mc"), tmp_dir.path_join("mk")]:
@@ -702,7 +700,8 @@ static func start_private_display(host: Node = null, watch_pid: int = 0, cancell
 	if not FileAccess.file_exists(MUTTER) or not FileAccess.file_exists(DBUS_RUN):
 		return {"ok": false, "error": "Private headless display requires mutter and dbus-run-session."}
 	var tmp_disp := "/tmp/gd-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
-	DirAccess.make_dir_recursive_absolute(tmp_disp)
+	if DirAccess.make_dir_absolute(tmp_disp) != OK:
+		return {"ok": false, "error": "Could not create private display folder."}
 	var disp := _prepare_private_display(tmp_disp)
 	if disp.has("error"):
 		remove_tree(tmp_disp)
@@ -812,6 +811,9 @@ static func stop_private_display(disp: Dictionary) -> void:
 # log file outside /work (bounded ~16 KiB RAM even under /usr/bin/yes), polls
 # cancelled() every frame, and kills the entire PID namespace / cgroup on Stop.
 static func run_command(host: Node, opts: Dictionary) -> Dictionary:
+	var error := Paths.mount_error(opts)
+	if not error.is_empty():
+		return {"ok": false, "exit_code": -1, "error": error, "output": "", "truncated": false, "log_path": ""}
 	var bwrap_bin := str(opts.get("bwrap_bin", BWRAP))
 	var av := available(bwrap_bin)
 	if not av.ok:
@@ -820,11 +822,9 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 	if raw_argv.is_empty():
 		return {"ok": false, "exit_code": -1, "error": "Empty command.", "output": "", "truncated": false, "log_path": ""}
 
-	# Refuse writing logs into a box-writable folder or through a symlink!
+	# Refuse writing logs into a box-writable folder. mount_error refused links.
 	var log_path := str(opts.get("log_path", "")).simplify_path()
 	if not log_path.is_empty():
-		if BoxIO.is_symlink(log_path) or BoxIO.is_symlink(log_path.get_base_dir()):
-			return {"ok": false, "exit_code": -1, "error": "Refused symlink log path: %s" % log_path, "output": "", "truncated": false, "log_path": ""}
 		for box_rw in [str(opts.get("overlay_upper", "")), str(opts.get("work_dir", "")), str(opts.get("home_dir", ""))]:
 			var rw_s := str(box_rw)
 			if not rw_s.is_empty():
@@ -871,6 +871,10 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 		run_opts.gpu = true
 
 	var b_args := _base_bwrap_args(run_opts)
+	if b_args.is_empty():
+		if not own_disp.is_empty(): stop_private_display(own_disp)
+		if not tmp_net_dir.is_empty(): remove_tree(tmp_net_dir)
+		return {"ok": false, "exit_code": -1, "error": "Unsafe sandbox mount path.", "output": "", "truncated": false, "log_path": ""}
 	b_args.append("--")
 	b_args.append_array(_normalize_argv(raw_argv, has_display))
 	var outer_exe := bwrap_bin
@@ -926,7 +930,7 @@ static func _driver_wait_mark(pid: String) -> String:
 static func _spawn_and_drain(host: Node, exe: String, args: PackedStringArray, opts: Dictionary, mem_bytes: int) -> Dictionary:
 	var log_path := str(opts.get("log_path", "")).simplify_path()
 	var log_file: FileAccess = null
-	if not log_path.is_empty():
+	if not log_path.is_empty() and BoxIO.safe_host_path(log_path):
 		DirAccess.make_dir_recursive_absolute(log_path.get_base_dir())
 		if not BoxIO.is_symlink(log_path):
 			log_file = FileAccess.open(log_path, FileAccess.WRITE)
@@ -1129,7 +1133,8 @@ static func probe_tools(host: Node, internet_enabled: bool = true, pasta_bin: St
 	var probe_key := [internet_enabled, pasta_bin, nft_bin]
 	if _probed_tools.has(probe_key): return _probed_tools[probe_key]
 	var tmp := OS.get_temp_dir().path_join("grove-probe-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-	DirAccess.make_dir_recursive_absolute(tmp)
+	if not BoxIO.safe_host_path(tmp) or DirAccess.make_dir_absolute(tmp) != OK:
+		return {"ok": false, "error": "Could not create sandbox probe folder.", "summary": ""}
 	var py_code := "import importlib.util, json, shutil, sys\n" + \
 		"mods = [m for m in ['numpy','scipy','PIL','cairo','trimesh','pygltflib','matplotlib','pip'] if importlib.util.find_spec(m)]\n" + \
 		"bins = [b for b in ['curl','git','ffmpeg','magick','convert','blender','gcc'] if shutil.which(b)]\n" + \
@@ -1241,20 +1246,19 @@ static func _stop_wayland_proxy(proxy: Dictionary) -> void:
 # - Play log lives strictly OUTSIDE save_dir so the game cannot symlink-overwrite host files
 # - Uses whatever renderer and frame rate the game itself asks for (no hardcoded OpenGL3/30 FPS)
 static func start_play(opts: Dictionary) -> Dictionary:
+	var error := Paths.mount_error(opts)
+	if not error.is_empty(): return {"ok": false, "error": error}
 	var bwrap_bin := str(opts.get("bwrap_bin", BWRAP))
-	var av := available(bwrap_bin)
-	if not av.ok: return {"ok": false, "error": av.error}
 	var game_dir := str(opts.get("game_dir", "")).simplify_path()
 	var save_dir := str(opts.get("save_dir", "")).simplify_path()
 	if game_dir.is_empty() or not DirAccess.dir_exists_absolute(game_dir):
 		return {"ok": false, "error": "Missing game folder for Play."}
 	if save_dir.is_empty():
 		return {"ok": false, "error": "Missing private save folder for Play."}
-	DirAccess.make_dir_recursive_absolute(save_dir)
 	var log_path := str(opts.get("log_path", "")).simplify_path()
 	if log_path.is_empty():
 		log_path = save_dir.get_base_dir().path_join("logs/play.log")
-	if log_path == save_dir or log_path.begins_with(save_dir + "/") or BoxIO.is_symlink(log_path) or BoxIO.is_symlink(log_path.get_base_dir()):
+	if log_path == save_dir or log_path.begins_with(save_dir + "/") or not BoxIO.safe_host_path(log_path):
 		return {"ok": false, "error": "Play log must live outside the sandbox-writable save folder and never be a symlink."}
 
 	var wayland_sock := str(opts.get("wayland_socket", ""))
@@ -1264,10 +1268,14 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		if wd.is_empty() or rt.is_empty():
 			return {"ok": false, "error": "Sandboxed Play requires a Wayland session (X11 is refused because X11 windows can read keystrokes from other apps)."}
 		wayland_sock = wd if wd.begins_with("/") else rt.path_join(wd)
+	wayland_sock = BoxIO.real_path(wayland_sock)
 	if not FileAccess.file_exists(wayland_sock) and not BoxIO.exec_capture("/usr/bin/test", ["-S", wayland_sock]).ok:
 		return {"ok": false, "error": "Wayland socket not found: %s" % wayland_sock}
+	var av := available(bwrap_bin)
+	if not av.ok: return {"ok": false, "error": av.error}
 	var sock_dir := "/tmp/gp-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec() % 1000000]
-	DirAccess.make_dir_recursive_absolute(sock_dir)
+	if DirAccess.make_dir_absolute(sock_dir) != OK:
+		return {"ok": false, "error": "Could not create Play socket folder."}
 	var wl_proxy := _start_wayland_proxy(wayland_sock, sock_dir, true)
 	if not wl_proxy.ok:
 		remove_tree(sock_dir)
@@ -1305,6 +1313,11 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		"audio_socket": audio_sock,
 		"pasta_net": pasta_net
 	})
+	if b_args.is_empty():
+		uds.stop()
+		_stop_wayland_proxy(wl_proxy)
+		remove_tree(sock_dir)
+		return {"ok": false, "error": "Unsafe sandbox mount path."}
 	var godot_args := PackedStringArray([
 		"/opt/grove/godot", "--path", "/game",
 		"--display-driver", "wayland",
@@ -1484,7 +1497,7 @@ static func stop_play(handle: Dictionary) -> Dictionary:
 		var raw_bytes: PackedByteArray = handle.log_state.get("tail", PackedByteArray())
 		text = _decode_output_bytes(raw_bytes)
 		# Never write to a log_path inside save_dir or through any symlink!
-		var unsafe_lp := lp.is_empty() or BoxIO.is_symlink(lp) or (not save_dir.is_empty() and (lp == save_dir or lp.begins_with(save_dir + "/")))
+		var unsafe_lp := not BoxIO.safe_host_path(lp) or (not save_dir.is_empty() and (lp == save_dir or lp.begins_with(save_dir + "/")))
 		if not unsafe_lp and handle.get("log_file") == null:
 			BoxIO.write_host_file_safe(lp, raw_bytes)
 	return {
@@ -1639,7 +1652,7 @@ print(json.dumps({
 
 # Remove a directory tree cleanly, fixing overlayfs mode-000 work/work dirs first.
 static func remove_tree(abs_dir: String) -> void:
-	if abs_dir.is_empty() or not DirAccess.dir_exists_absolute(abs_dir):
+	if not BoxIO.safe_host_path(abs_dir) or not DirAccess.dir_exists_absolute(abs_dir):
 		return
 	BoxIO.exec_capture("/usr/bin/chmod", ["-R", "u+rwx", "--", abs_dir])
 	BoxIO.exec_capture("/usr/bin/rm", ["-rf", "--", abs_dir])

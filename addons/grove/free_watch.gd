@@ -649,7 +649,7 @@ static func decode_audio_bytes(bytes: PackedByteArray, ext: String) -> Dictionar
 	return {"ok": false, "error": "Unsupported audio format: " + ext}
 
 static func remove_snapshot(dir: String) -> void:
-	if not dir.is_empty():
+	if BoxIO.safe_host_path(dir):
 		BoxIO.exec_capture("/usr/bin/rm", ["-rf", "--", dir])
 
 # Snapshot effective workspace (base_dir + overlay upper_dir + .godot cache)
@@ -657,6 +657,9 @@ static func remove_snapshot(dir: String) -> void:
 # skipping symlinks, special files, overlay whiteouts, .grove_logs, .grove_ref,
 # and heavy hidden scratch folders. Runs in ~20-230 ms without touching overlay_work.
 static func make_readonly_snapshot(base_dir: String, upper_dir: String, godot_cache_dir: String, snap_dir: String) -> Dictionary:
+	for path in [base_dir, upper_dir, godot_cache_dir, snap_dir]:
+		if not path.is_empty() and not BoxIO.safe_host_path(path):
+			return {"ok": false, "error": Sandbox.Paths.REFUSAL + path}
 	remove_snapshot(snap_dir)
 	if DirAccess.make_dir_recursive_absolute(snap_dir) != OK:
 		return {"ok": false, "error": "Could not create watch snapshot folder."}
@@ -833,7 +836,6 @@ func begin_build(host_node: Node, project_dir: String, overlay: Dictionary) -> v
 	# Reuse per-project views/watch as sandbox home so Mesa shader cache stays warm
 	# across refreshes (LiveView clears its frame slots before it starts a new process).
 	_home_dir = str(dirs.root).path_join("views/watch")
-	DirAccess.make_dir_recursive_absolute(_home_dir)
 	_scan_id += 1
 	var scan_id := _scan_id
 	var upper := str(overlay.get("upper", ""))

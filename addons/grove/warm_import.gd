@@ -32,9 +32,9 @@ static func is_open(importer: Dictionary) -> bool:
 static func open(host: Node, importer: Dictionary, dirs: Dictionary, overlay: Dictionary, cancelled: Callable) -> void:
 	var dir := str(overlay.dir).path_join("importer")
 	var home := dir.path_join("shared/home")
+	if not Sandbox.Paths.overlay_error(overlay.dir).is_empty(): return
 	if is_open(importer) and not FileAccess.file_exists(home.path_join("stale")) and not FileAccess.file_exists(home.path_join("request")): return
 	close(importer)
-	if BoxIO.is_symlink(dir): return
 	Sandbox.remove_tree(dir)
 	DirAccess.make_dir_recursive_absolute(home)
 	DirAccess.make_dir_recursive_absolute(dir.path_join("shared/project"))
@@ -49,6 +49,9 @@ static func open(host: Node, importer: Dictionary, dirs: Dictionary, overlay: Di
 		close(importer)
 		return
 	var args := Sandbox._base_bwrap_args({"work_dir": dir.path_join("shared/project"), "home_dir": home})
+	if args.is_empty():
+		close(importer)
+		return
 	args.append_array(["--", "/bin/sh", "-c", EDITOR])
 	var wrapped := Sandbox._wrap_exec(Sandbox.BWRAP, args, Sandbox.memory_limit_bytes(), true)
 	importer.merge(OS.execute_with_pipe(wrapped.exe, wrapped.args, false))

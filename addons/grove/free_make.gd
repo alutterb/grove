@@ -7,6 +7,7 @@ extends RefCounted
 ## FILE/ACTIONS form into the same single loop. All Grove metadata lives outside game/.
 
 const BoxIO = preload("res://addons/grove/box_io.gd")
+const Paths = preload("res://addons/grove/sandbox_paths.gd")
 const Sandbox = preload("res://addons/grove/sandbox.gd")
 const Fetch = preload("res://addons/grove/free_fetch.gd")
 const Index = preload("res://addons/grove/free_index.gd")
@@ -141,7 +142,7 @@ static func _is_cancelled(cb: Callable) -> bool:
 	return cb.is_valid() and bool(cb.call())
 
 static func layout(project_dir: String) -> Dictionary:
-	var root := ProjectSettings.globalize_path(project_dir).simplify_path()
+	var root := Paths.project_root(ProjectSettings.globalize_path(project_dir).simplify_path())
 	return {
 		"root": root, "game": root.path_join("game"), "godot_cache": root.path_join("godot_cache"),
 		"shader_cache": root.path_join("shader_cache"),
@@ -204,7 +205,9 @@ static func create_blank(parent: String, title: String) -> Dictionary:
 	if not BoxIO.is_safe_name_segment(title) or not title.is_valid_filename():
 		return {"ok": false, "error": "Enter a project name that works as a folder name."}
 	var path := parent.path_join(title)
-	if BoxIO.is_symlink(path) or FileAccess.file_exists(path):
+	var root := Paths.project_root(path)
+	if not BoxIO.safe_host_path(root): return {"ok": false, "error": Paths.REFUSAL + root}
+	if FileAccess.file_exists(path):
 		return {"ok": false, "error": "That name is taken. Choose another name or folder."}
 	if DirAccess.dir_exists_absolute(path):
 		var folder := DirAccess.open(path)
@@ -230,10 +233,13 @@ run/main_scene="res://world.tscn"
 
 static func init_project(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
+	var error := Paths.project_error(project_dir)
+	if not error.is_empty(): return {"ok": false, "error": error}
 	for key in ["root", "game", "godot_cache", "logs", "overlays", "history", "chat", "chat_ref", "chat_views", "saves"]:
 		if DirAccess.make_dir_recursive_absolute(dirs[key]) != OK:
 			return {"ok": false, "error": "Could not create project folder %s." % dirs[key]}
-	DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join(".godot"))
+	if DirAccess.make_dir_recursive_absolute(str(dirs.game).path_join(".godot")) != OK:
+		return {"ok": false, "error": "Could not create game import folder."}
 	var ig: String = str(dirs.root).path_join(".gdignore")
 	if not FileAccess.file_exists(ig): BoxIO.write_host_file_safe(ig, PackedByteArray())
 	if not FileAccess.file_exists(dirs.revisions):
@@ -247,14 +253,20 @@ static func _load_revisions(path: String) -> Dictionary:
 static func _save_revisions(path: String, data: Dictionary) -> void:
 	BoxIO.write_host_file_safe(path, (JSON.stringify(data, "  ") + "\n").to_utf8_buffer())
 
-static func _overlay_at(dirs: Dictionary, oid: String, start_rev: int) -> Dictionary:
+static func _overlay_at(dirs: Dictionary, oid: String, start_rev: int, resume := false) -> Dictionary:
+	if not BoxIO.is_safe_name_segment(oid):
+		return {"ok": false, "error": "Invalid overlay folder name."}
 	var odir: String = str(dirs.overlays).path_join(oid)
 	var upper := odir.path_join("upper")
+	var error := Paths.overlay_error(odir)
+	if not error.is_empty(): return {"ok": false, "error": error}
+	if resume and not DirAccess.dir_exists_absolute(upper): return {}
 	var work := odir.path_join("work")
 	var out_dir := odir.path_join("out")
 	var logs_dir := odir.path_join("logs")
 	for d in [upper, work, out_dir, logs_dir, upper.path_join(".grove_logs")]:
-		DirAccess.make_dir_recursive_absolute(d)
+		if DirAccess.make_dir_recursive_absolute(d) != OK:
+			return {"ok": false, "error": "Could not create overlay folder %s." % d}
 	return {
 		"ok": true, "id": oid, "dir": odir, "upper": upper, "work": work, "out": out_dir,
 		"logs": logs_dir, "start_rev": start_rev, "dirs": dirs
@@ -268,9 +280,10 @@ static func open_overlay(project_dir: String, job_id: String = "") -> Dictionary
 	var dirs: Dictionary = init.dirs
 	var start_rev := int(_load_revisions(dirs.revisions).get("rev", 0))
 	if not job_id.is_empty(): return _overlay_at(dirs, job_id, start_rev)
-	var kept := resume_overlay(project_dir)
+	var kept := _recorded_overlay(dirs)
 	if not kept.is_empty(): return kept
 	var ov := _overlay_at(dirs, "job-%d-%s" % [Time.get_unix_time_from_system(), Crypto.new().generate_random_bytes(4).hex_encode()], start_rev)
+	if not ov.ok: return ov
 	var wr := BoxIO.write_host_file_safe(dirs.active_overlay, (JSON.stringify({"id": ov.id, "start_rev": start_rev}) + "\n").to_utf8_buffer())
 	if not wr.ok:
 		Sandbox.remove_tree(ov.dir)
@@ -280,18 +293,25 @@ static func open_overlay(project_dir: String, job_id: String = "") -> Dictionary
 # The project's recorded unapplied overlay, or {} when there is none.
 static func resume_overlay(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
+	if not Paths.project_error(project_dir).is_empty(): return {}
+	var ov := _recorded_overlay(dirs)
+	return ov if ov.get("ok", false) else {}
+
+# Preserve unsafe state for repair. Opening a build reports the error instead
+# of silently replacing the active record with a new job.
+static func _recorded_overlay(dirs: Dictionary) -> Dictionary:
 	var r := BoxIO.read_plain_json(dirs.root, str(dirs.active_overlay).get_file())
 	if not r.ok or not r.data is Dictionary: return {}
 	var oid := str(r.data.get("id", ""))
-	if not BoxIO.is_overlay_id(oid) or not DirAccess.dir_exists_absolute(str(dirs.overlays).path_join(oid).path_join("upper")): return {}
-	return _overlay_at(dirs, oid, int(r.data.get("start_rev", 0)))
+	if not BoxIO.is_overlay_id(oid): return {}
+	return _overlay_at(dirs, oid, int(r.data.get("start_rev", 0)), true)
 
 # Start a new build from the game's finished imports, so its first import only
 # converts what the build changes.
 static func _seed_imports(dirs: Dictionary, overlay: Dictionary) -> void:
 	var cache := str(dirs.godot_cache)
 	var made := str(overlay.upper).path_join(".godot")
-	if DirAccess.dir_exists_absolute(made) or BoxIO.is_symlink(made) or BoxIO.is_symlink(cache): return
+	if not BoxIO.safe_host_path(made) or not BoxIO.safe_host_path(cache) or DirAccess.dir_exists_absolute(made): return
 	if DirAccess.get_directories_at(cache).is_empty(): return
 	var copied := BoxIO.exec_capture("/usr/bin/cp", ["-dR", "--preserve=mode,timestamps", "--reflink=auto", "--", cache, made])
 	if not copied.ok: Sandbox.remove_tree(made)
@@ -306,6 +326,8 @@ static func discard_overlay(overlay: Dictionary) -> void:
 # via BoxIO, read-only at /work/.grove_ref/, never applied or exported).
 static func attach_reference_pictures(project_dir: String, host_paths: Array) -> Dictionary:
 	var dirs := layout(project_dir)
+	if not BoxIO.safe_host_path(dirs.chat_ref):
+		return {"ok": false, "attached": [], "errors": [Paths.REFUSAL + dirs.chat_ref]}
 	DirAccess.make_dir_recursive_absolute(dirs.chat_ref)
 	var attached := []
 	var errors := []
@@ -338,9 +360,9 @@ static func attach_reference_pictures(project_dir: String, host_paths: Array) ->
 static func load_chat_result(project_dir: String) -> Dictionary:
 	var dirs := layout(project_dir)
 	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
-	if FileAccess.file_exists(jsonl_path) or BoxIO.is_symlink(jsonl_path):
-		if BoxIO.is_symlink(jsonl_path):
-			return {"ok": false, "error": "Refused symlink conversation file: thread.jsonl", "rows": []}
+	if not BoxIO.safe_host_path(jsonl_path):
+		return {"ok": false, "error": Paths.REFUSAL + jsonl_path, "rows": []}
+	if FileAccess.file_exists(jsonl_path):
 		var f := FileAccess.open(jsonl_path, FileAccess.READ)
 		if f == null:
 			return {"ok": false, "error": "Could not read conversation file chat/thread.jsonl.", "rows": []}
@@ -367,7 +389,7 @@ static func load_chat(project_dir: String) -> Array:
 
 static func save_chat(project_dir: String, rows: Array) -> Dictionary:
 	var dirs := layout(project_dir)
-	DirAccess.make_dir_recursive_absolute(dirs.chat)
+	if not BoxIO.safe_host_path(dirs.chat): return {"ok": false, "error": Paths.REFUSAL + dirs.chat}
 	var lines := PackedStringArray()
 	for row in rows:
 		if row is Dictionary:
@@ -377,7 +399,7 @@ static func save_chat(project_dir: String, rows: Array) -> Dictionary:
 
 static func append_chat(project_dir: String, entry: Dictionary, history: Variant = null) -> Dictionary:
 	var dirs := layout(project_dir)
-	DirAccess.make_dir_recursive_absolute(dirs.chat)
+	if not BoxIO.safe_host_path(dirs.chat): return {"ok": false, "error": Paths.REFUSAL + dirs.chat}
 	var jsonl_path: String = str(dirs.chat).path_join("thread.jsonl")
 	var clean := entry.duplicate(true)
 	clean.at = Time.get_datetime_string_from_system(true, true) + "Z"
@@ -1159,6 +1181,8 @@ static func _make_text_adapter(project_dir: String, ask_fn: Callable, ctx: Dicti
 # Execute one back-and-forth turn with the model using ONE unified tool loop.
 # Native-tool providers pass opts.ask_tools; local models without tools pass opts.ask.
 static func run_turn(host: Node, project_dir: String, overlay: Dictionary, user_text: String, opts: Dictionary = {}) -> Dictionary:
+	var error := Paths.build_error(project_dir, overlay)
+	if not error.is_empty(): return {"ok": false, "unsent": true, "error": error}
 	var bwrap_bin := str(opts.get("bwrap_bin", Sandbox.BWRAP))
 	var av := Sandbox.available(bwrap_bin)
 	if not av.ok: return {"ok": false, "unsent": true, "error": av.error}
@@ -1555,11 +1579,10 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 							var ext := ref_rel.get_extension().to_lower()
 							var stem := Index.slugify(ref_rel.get_file().get_basename()).left(32)
 							var snap_name := "v_%d_%04d_%s.%s" % [Time.get_unix_time_from_system(), int(cmd_state.view_seq), stem, ext]
-							DirAccess.make_dir_recursive_absolute(dirs.chat_views)
-							var sw := BoxIO.write_regular_bytes(dirs.chat_views, snap_name, im.bytes)
+							var sw := BoxIO.write_regular_bytes(dirs.root, "chat/views/" + snap_name, im.bytes)
 							if sw.ok:
 								ref_root = str(dirs.chat_views)
-								ref_rel = str(sw.rel)
+								ref_rel = snap_name
 								ref_abs = str(sw.abs)
 						img_refs.append({"root": ref_root, "rel": ref_rel, "label": str(im.image.label)})
 						shown_for_user.append({"path": ref_abs, "label": str(im.image.label)})
@@ -1627,6 +1650,8 @@ static func _execute_tool_calls(host: Node, project_dir: String, tool_calls: Arr
 static func sync_game_imports(host: Node, project_dir: String, cancelled: Callable = Callable()) -> Dictionary:
 	if _is_cancelled(cancelled): return {"ok": false, "cancelled": true, "error": "Stopped by user."}
 	var dirs := layout(project_dir)
+	var error := Paths.project_error(project_dir)
+	if not error.is_empty(): return {"ok": false, "error": error}
 	if not FileAccess.file_exists(str(dirs.game).path_join("project.godot")):
 		DirAccess.remove_absolute(dirs.imports_dirty)
 		return {"ok": true}
@@ -1645,6 +1670,8 @@ static func sync_game_imports(host: Node, project_dir: String, cancelled: Callab
 # so a game that hangs in _ready() returns an error to the model instead of hanging).
 static func verify_project(host: Node, project_dir: String, overlay: Dictionary, cancelled: Callable = Callable(), vopts: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
+	var error := Paths.build_error(project_dir, overlay)
+	if not error.is_empty(): return {"ok": false, "errors": [error], "missing": [], "runtime_items": []}
 	var idx: Dictionary = await BoxIO.in_background(host, Index.index_project.bind(dirs.game, overlay.upper))
 	var errors := []
 	if _is_cancelled(cancelled):
@@ -1791,6 +1818,8 @@ static func _belongs_to(rel: String, owned: Array, selected_item: String) -> boo
 # asking to confirm files over 64 MiB while keeping the 2 GiB free-disk floor.
 static func apply_overlay(project_dir: String, overlay: Dictionary, label: String = "Edit", opts: Dictionary = {}) -> Dictionary:
 	var dirs := layout(project_dir)
+	var error := Paths.build_error(project_dir, overlay)
+	if not error.is_empty(): return {"ok": false, "error": error}
 	if Sandbox.is_play_active(dirs.saves): return {"ok": false, "error": "Stop Play before applying changes."}
 	var ov := Sandbox.overlay_changes(dirs.game, overlay.upper)
 	if not ov.get("ok", false): return {"ok": false, "error": ov.get("error", "Could not inspect changes.")}
@@ -1841,8 +1870,10 @@ static func apply_overlay(project_dir: String, overlay: Dictionary, label: Strin
 	var snap_dir: String = str(dirs.history).path_join("rev_%06d" % next_rev)
 	var before_dir: String = snap_dir.path_join("before")
 	var after_dir: String = snap_dir.path_join("after")
-	DirAccess.make_dir_recursive_absolute(before_dir)
-	DirAccess.make_dir_recursive_absolute(after_dir)
+	for path in [before_dir, after_dir]:
+		if not BoxIO.safe_host_path(path): return {"ok": false, "error": Paths.REFUSAL + path}
+		if DirAccess.make_dir_recursive_absolute(path) != OK:
+			return {"ok": false, "error": "Could not create history folder."}
 
 	var had_before_map := {}
 	var unique_all := {}
