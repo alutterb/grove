@@ -822,7 +822,7 @@ static func run_command(host: Node, opts: Dictionary) -> Dictionary:
 	if raw_argv.is_empty():
 		return {"ok": false, "exit_code": -1, "error": "Empty command.", "output": "", "truncated": false, "log_path": ""}
 
-	# Refuse writing logs into a box-writable folder or through a symlink!
+	# Refuse writing logs into a box-writable folder. mount_error refused links.
 	var log_path := str(opts.get("log_path", "")).simplify_path()
 	if not log_path.is_empty():
 		for box_rw in [str(opts.get("overlay_upper", "")), str(opts.get("work_dir", "")), str(opts.get("home_dir", ""))]:

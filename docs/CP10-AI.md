@@ -108,7 +108,7 @@ On Linux, Grove opens on **Games**, your game library. Describe a game in the **
 
 To start with an empty world instead, click **Blank project**, enter a name, and click **Create**. Grove makes a folder with that name under the same `games/` folder, or under one you choose with **Browse...**. The project opens with only ground, sky, light and a camera, and no model runs until you send a message. In chat, ask for one thing at a time or describe a whole game, and switch between the two whenever you like.
 
-Click a recent game or use **Open folder...** to select a Grove folder containing a `game/` subfolder. The world loads automatically. **Try again** retries a failed view.
+Click a recent game or use **Open folder...** to select a Grove folder containing a `game/` subfolder. The project may sit under a linked folder, such as a `~/Games` that points to another disk, but Grove refuses to open it if the project folder itself, `game/` or a folder Grove keeps its own files in is a symbolic link. The world loads automatically. **Try again** retries a failed view.
 
 To reach the built-in world and its tools, choose **Project -> Built-in world and tools** on the **Games** page. Click **← Games** there to come back. The Welcome guide is under **Project -> Help -> Welcome guide** in the built-in world. On Windows and macOS, Grove opens on the built-in world.
 
