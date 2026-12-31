@@ -23,8 +23,15 @@ static func _children(parent: String, names: Array) -> String:
 		if not BoxIO.safe_rel_path(parent, name).ok: return REFUSAL + parent.path_join(name)
 	return ""
 
+# The user chooses where a project lives, so links above it are resolved. The
+# project folder itself and everything below it must not be links.
+static func project_root(project_dir: String) -> String:
+	var path := ProjectSettings.globalize_path(project_dir).trim_suffix("/")
+	if path != path.simplify_path(): return path
+	return BoxIO.real_path(path.get_base_dir()).path_join(path.get_file())
+
 static func project_error(project_dir: String) -> String:
-	var root := ProjectSettings.globalize_path(project_dir)
+	var root := project_root(project_dir)
 	var error := _children(root, PROJECT_PATHS)
 	if not error.is_empty(): return error
 	return _children(root.path_join("game"), MOUNT_POINTS)
@@ -39,7 +46,7 @@ static func build_error(project_dir: String, overlay: Dictionary) -> String:
 	if not error.is_empty(): return error
 	var id := str(overlay.get("id", ""))
 	if not BoxIO.is_safe_name_segment(id): return "Invalid overlay folder name."
-	var dir := ProjectSettings.globalize_path(project_dir).path_join("overlays").path_join(id)
+	var dir := project_root(project_dir).path_join("overlays").path_join(id)
 	if overlay.get("dir") != dir: return REFUSAL + dir
 	for key in ["upper", "work", "logs", "out"]:
 		if overlay.has(key) and overlay[key] != dir.path_join(key): return REFUSAL + str(overlay[key])
@@ -51,7 +58,7 @@ static func build_error(project_dir: String, overlay: Dictionary) -> String:
 static func mount_error(opts: Dictionary) -> String:
 	for key in ["base_dir", "game_ro_dir", "game_dir", "work_dir", "overlay_upper", "overlay_work",
 			"home_dir", "save_dir", "godot_cache_dir", "shader_cache_dir", "logs_ro_dir",
-			"ref_ro_dir", "log_path", "wayland_socket", "audio_socket", "import_dir"]:
+			"ref_ro_dir", "log_path", "import_dir"]:
 		var path := str(opts.get(key, ""))
 		if path.is_empty(): continue
 		var error := ""

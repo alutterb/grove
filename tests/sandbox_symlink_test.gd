@@ -42,6 +42,8 @@ func _run() -> void:
 			"/importer/shared/home", "/importer/shared/project"]:
 		await _linked_project(OVERLAY + rel)
 	await _other_mounts()
+	await _linked_parent()
+	_linked_temp()
 	await _normal_overlay()
 	_check(not FileAccess.file_exists(probe + ".called"), "no unsafe request reached bubblewrap")
 	Sandbox.remove_tree(tmp)
@@ -97,9 +99,6 @@ func _other_mounts() -> void:
 	_check(dir.create_link("plain", "alias") == OK, "in-tree link")
 	_check(dir.create_link("absent", "dangling") == OK, "dangling link")
 	var alias := tmp.path_join("alias")
-	_check(FreeMake.resume_overlay(alias.path_join("nested")).is_empty(), "refuse linked project ancestor")
-	_check(not FreeMake.init_project(alias.path_join("nested")).ok, "refuse creation through ancestor")
-	_check(not DirAccess.dir_exists_absolute(work.path_join("nested")), "no project through ancestor")
 	_check(not FreeMake.init_project(alias + "/../plain").ok, "validate raw project path")
 	_check(dir.create_link("plain", ".data") == OK, "linked shader target parent")
 	await _refused({"work_dir": work, "home_dir": tmp, "game_title": "Demo",
@@ -107,7 +106,7 @@ func _other_mounts() -> void:
 	await _refused({"work_dir": work, "pasta_net": {"resolv": alias.path_join("dns"),
 			"hosts": tmp.path_join("hosts"), "nft": tmp.path_join("rules")}}, "network staging")
 	for key in ["work_dir", "game_ro_dir", "godot_cache_dir", "shader_cache_dir", "logs_ro_dir",
-			"ref_ro_dir", "home_dir", "log_path", "import_dir", "audio_socket", "wayland_socket"]:
+			"ref_ro_dir", "home_dir", "log_path", "import_dir"]:
 		var opts := {"work_dir": work}
 		opts[key] = alias.path_join("child/leaf")
 		await _refused(opts, key)
@@ -120,6 +119,57 @@ func _other_mounts() -> void:
 	var play := Sandbox.start_play({"game_dir": work, "save_dir": alias.path_join("saves"), "bwrap_bin": probe})
 	_check(not play.ok and "symlink" in str(play.error).to_lower(), "Play rejects linked save parent")
 	_check(not DirAccess.dir_exists_absolute(work.path_join("saves")), "Play created no saves through alias")
+
+# Games may live on another disk reached through a link. Only links above the
+# project folder are followed.
+func _linked_parent() -> void:
+	var disk := tmp.path_join("disk")
+	DirAccess.make_dir_absolute(disk)
+	var dir := DirAccess.open(tmp)
+	_check(dir.create_link("disk", "hop") == OK and dir.create_link(tmp.path_join("hop"), "Games") == OK, "chained parent links")
+	var games := tmp.path_join("Games")
+	var made := FreeMake.create_blank(games, "Demo")
+	_check(made.ok, "create a game under a linked parent")
+	var project := games.path_join("Demo")
+	var ov := FreeMake.open_overlay(project)
+	_check(ov.ok and ov.dir.begins_with(BoxIO.real_path(disk).path_join("Demo") + "/"), "build uses the resolved project folder")
+	_check(FreeMake.resume_overlay(project).get("id") == ov.id, "resume under a linked parent")
+	_check(Sandbox.Paths.build_error(project, ov).is_empty(), "build under a linked parent is accepted")
+	_check(FreeMake.append_chat(project, {"role": "user", "text": "hi"}).ok and FreeMake.load_chat(project).size() == 1, "chat under a linked parent")
+	if Sandbox.available().ok:
+		var result := await Sandbox.run_command(null, {
+			"base_dir": ov.dirs.game, "overlay_upper": ov.upper, "overlay_work": ov.work,
+			"home_dir": ov.out, "argv": ["/bin/sh", "-c", "echo ok > /work/test.txt"], "use_cgroup": false
+		})
+		_check(result.ok and FileAccess.file_exists(ov.upper.path_join("test.txt")), "command runs under a linked parent")
+	_check("taken" not in str(FreeMake.create_blank(games, "Demo").error), "a used folder is not called a taken name")
+	_check(DirAccess.open(disk).create_link("Demo", "Linked") == OK, "linked project folder")
+	_check("symlink" in str(FreeMake.create_blank(games, "Linked").error), "name the link when creating a game")
+	_check(not FreeMake.init_project(games.path_join("Linked")).ok, "refuse a linked project folder under a linked parent")
+	_check(BoxIO.write_regular_text(disk, "File", "x").ok and "taken" in str(FreeMake.create_blank(games, "File").error), "a file takes the name")
+	DirAccess.rename_absolute(ov.dirs.overlays, disk.path_join("outside"))
+	DirAccess.open(disk.path_join("Demo")).create_link("../outside", "overlays")
+	_check(FreeMake.resume_overlay(project).is_empty() and not FreeMake.open_overlay(project).ok, "refuse linked overlays under a linked parent")
+	FreeMake.discard_overlay(ov)
+	_check(DirAccess.dir_exists_absolute(disk.path_join("outside").path_join(ov.id)), "discard does not follow linked overlays")
+
+# Repeat every check where /tmp itself is a link to another folder.
+func _linked_temp() -> void:
+	if BoxIO.is_symlink("/tmp") or not Sandbox.available().ok: return
+	var temp := tmp.path_join("temp")
+	DirAccess.make_dir_absolute(temp)
+	var args := PackedStringArray(["--die-with-parent"])
+	var root := DirAccess.open("/")
+	for name in root.get_directories():
+		if name == "tmp": continue
+		if root.is_link(name): args.append_array(["--symlink", root.read_link(name), "/" + name])
+		else: args.append_array(["--dev-bind", "/" + name, "/" + name])
+	args.append_array(["--bind", temp, "/scratch", "--symlink", "scratch", "/tmp",
+			OS.get_executable_path(), "--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"--script", "res://tests/sandbox_symlink_test.gd"])
+	var run := BoxIO.exec_capture(Sandbox.BWRAP, args)
+	_check(run.ok and "PASS sandbox_symlink_test" in run.output, "all checks pass when /tmp is a link: " + str(run.output).right(2000))
+	_check(DirAccess.get_files_at(temp).is_empty() and DirAccess.get_directories_at(temp).is_empty(), "nothing left in the linked temporary folder")
 
 func _normal_overlay() -> void:
 	var project := tmp.path_join("normal project")

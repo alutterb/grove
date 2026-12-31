@@ -89,13 +89,13 @@ static func free_disk_bytes(abs_path: String) -> int:
 	return d.get_space_left() if d != null else -1
 
 static func helpers_dir() -> String:
-	return ProjectSettings.globalize_path(HELPERS_RES).simplify_path()
+	return BoxIO.real_path(ProjectSettings.globalize_path(HELPERS_RES).simplify_path())
 
 static func godot_binary() -> String:
 	var exe := OS.get_executable_path()
 	if not exe.is_empty() and FileAccess.file_exists(exe):
-		return exe.simplify_path()
-	return "/usr/bin/godot"
+		return BoxIO.real_path(exe.simplify_path())
+	return BoxIO.real_path("/usr/bin/godot")
 
 static func _decode_output_bytes(buf: PackedByteArray) -> String:
 	if buf.is_empty(): return ""
@@ -403,8 +403,6 @@ static func _base_bwrap_args(opts: Dictionary) -> PackedStringArray:
 	# Recheck after async setup. Play, LiveView and WarmImport also build
 	# arguments directly and must stop on an empty result.
 	if not Paths.mount_error(opts).is_empty(): return PackedStringArray()
-	if not BoxIO.safe_host_path(helpers_dir().path_join("empty.txt")) or not BoxIO.safe_host_path(godot_binary()):
-		return PackedStringArray()
 	var pasta_net: Dictionary = opts.get("pasta_net", {}) if opts.get("pasta_net") is Dictionary else {}
 	var args := PackedStringArray()
 	if not pasta_net.is_empty():
@@ -1270,7 +1268,7 @@ static func start_play(opts: Dictionary) -> Dictionary:
 		if wd.is_empty() or rt.is_empty():
 			return {"ok": false, "error": "Sandboxed Play requires a Wayland session (X11 is refused because X11 windows can read keystrokes from other apps)."}
 		wayland_sock = wd if wd.begins_with("/") else rt.path_join(wd)
-	if not BoxIO.safe_host_path(wayland_sock): return {"ok": false, "error": Paths.REFUSAL + wayland_sock}
+	wayland_sock = BoxIO.real_path(wayland_sock)
 	if not FileAccess.file_exists(wayland_sock) and not BoxIO.exec_capture("/usr/bin/test", ["-S", wayland_sock]).ok:
 		return {"ok": false, "error": "Wayland socket not found: %s" % wayland_sock}
 	var av := available(bwrap_bin)

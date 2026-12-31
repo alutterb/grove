@@ -142,7 +142,7 @@ static func _is_cancelled(cb: Callable) -> bool:
 	return cb.is_valid() and bool(cb.call())
 
 static func layout(project_dir: String) -> Dictionary:
-	var root := ProjectSettings.globalize_path(project_dir).simplify_path()
+	var root := Paths.project_root(ProjectSettings.globalize_path(project_dir).simplify_path())
 	return {
 		"root": root, "game": root.path_join("game"), "godot_cache": root.path_join("godot_cache"),
 		"shader_cache": root.path_join("shader_cache"),
@@ -205,7 +205,9 @@ static func create_blank(parent: String, title: String) -> Dictionary:
 	if not BoxIO.is_safe_name_segment(title) or not title.is_valid_filename():
 		return {"ok": false, "error": "Enter a project name that works as a folder name."}
 	var path := parent.path_join(title)
-	if not BoxIO.safe_host_path(ProjectSettings.globalize_path(path)) or FileAccess.file_exists(path):
+	var root := Paths.project_root(path)
+	if not BoxIO.safe_host_path(root): return {"ok": false, "error": Paths.REFUSAL + root}
+	if FileAccess.file_exists(path):
 		return {"ok": false, "error": "That name is taken. Choose another name or folder."}
 	if DirAccess.dir_exists_absolute(path):
 		var folder := DirAccess.open(path)
