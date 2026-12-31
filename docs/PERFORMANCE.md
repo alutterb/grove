@@ -6,8 +6,8 @@ Open **Grove** in Godot 4.8, or run `studio.tscn` with **F6**. If the focused ob
 
 ## Hear a change before saving it
 
-1. Choose **Project → Voice study · Night Signal**. This opens a replacement preview. Export any world you want to keep before applying the sample.
-2. Select **Review performance** in the preview. Choose **Mira / Signal**, then **Compare with neutral** while she says “Three bells, then a whistle.” Her worried look disappears while her lips keep forming the same sounds. Select **Restore direction**.
+1. [Preview Night Signal](BRIEFS.md#preview-a-sample-brief) using `examples/night_signal.brief.txt`. Export any world you want to keep before applying the sample.
+2. Select **Performance review** in the preview. Choose **Mira / Signal**, then **Compare with neutral** while she says “Three bells, then a whistle.” Her worried look disappears while her lips keep forming the same sounds. Select **Restore direction**.
 3. Choose **Mira / Signal / Morning** to hear the conditional version without playing through the scene. Switch the subtitle language to **es**. The words on screen change while the original English recording and mouth timing stay together.
 4. Choose **Back**. **Discard** keeps the previous world. To continue the exercise, choose **Apply** instead.
 
@@ -15,7 +15,7 @@ The [Night Signal brief](../examples/night_signal.brief.txt) contains the whole 
 
 ## Change a single delivery
 
-In **English**, enter `Review performance for Signal.` by itself and press **Preview**. This opens the review without proposing an edit. You can also use **Project → Review performance**, or select a rigged speaker or a line and follow **Review performance** in its details.
+In **English**, enter `Review performance for Signal.` by itself and press **Preview**. This opens the review without proposing an edit. You can also use **Project → Tools → Performance review**, or select a rigged speaker or a line and follow **Review performance** in its details.
 
 Choose **Direct this line in English**. Grove selects the dialogue entry and fills in an example. Replace it with `Give Signal a curious expression at 40 percent.` Choose **Preview → Review performance** to hear the same recording with the new expression. Choose **Back → Apply** to keep the change or **Back → Discard** to abandon it. While a preview is pending, finish that decision before starting another edit.
 

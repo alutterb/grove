@@ -4,7 +4,7 @@ A brief groups edits into one revision. **Brief** reads structured English offli
 
 ## Make a two-room interaction
 
-Start with **Project → New empty sky → Apply** if the active scene contains other work. Set the mode to **Brief** and enter the following paragraph.
+Start with **Project → New empty scene → Apply** in a spare project. Use the following paragraph as the input to the [brief command](#preview-a-sample-brief).
 
 > Link Main (oasis) to Studio (industrial). Add a lantern named Signal in Main at (2, 2). Add a console named Mixer in Studio at (0, 1). Add a goal named Warmup: use Signal. Unlock main_to_studio after Warmup. To win, enter Studio then use Mixer.
 
@@ -29,7 +29,7 @@ Use [the living regions commands](LIVING.md) for schedules, gates, streaming, mo
 
 ### Direct a conversation
 
-Choose **Project → Voice study · Night Signal** to inspect [a complete English brief](../examples/night_signal.brief.txt). Apply it to an empty project. Mira normally looks curious. She looks worried for Signal, Bruno looks surprised for Reply and Mira smiles for Home. The scene works with all four RPG modules disabled.
+[Preview](#preview-a-sample-brief) the [Night Signal brief](../examples/night_signal.brief.txt) and apply it to an empty project. Mira normally looks curious. She looks worried for Signal, Bruno looks surprised for Reply and Mira smiles for Home. The scene works with all four RPG modules disabled.
 
 Try the following in **Brief** on the applied example.
 
@@ -39,7 +39,7 @@ Preview and apply. Enter `Review performance for Signal.` separately to inspect 
 
 ### Assets, voices and player builds
 
-Try [Sun Archive](../examples/sun_archive.brief.txt) via **Project → Voiced scene · Sun Archive**. It runs with combat, inventory, journal and progression disabled. Open **Inspect assets and builds** in the preview. Select Vessel to inspect its geometry and material maps or Mina to preview animation clips and audition her lines. Audio preparation can write a local cache even before **Apply**. The saved design changes only when you accept the preview.
+[Preview](#preview-a-sample-brief) the [Sun Archive brief](../examples/sun_archive.brief.txt). It runs with combat, inventory, journal and progression disabled. Open **Assets and builds** in the preview. Select Vessel to inspect its geometry and material maps or Mina to preview animation clips and audition her lines. Audio preparation can write a local cache even before **Apply**. The saved design changes only when you accept the preview.
 
 After applying, try this revision in **Brief**.
 
@@ -47,7 +47,7 @@ After applying, try this revision in **Brief**.
 
 Review the changed records and click **Apply**. Choose **Project → Prepare voices** for the new pitch, then **Play**. Ask Mina for Otis’s hint and inspect the vessel. Check that the new shape still leaves a clear path. See [production tools](PRODUCTION.md) for the supported assets and [speech](SPEECH.md) for generating new recordings.
 
-For an example with optional progression and combat, choose **Project → Combat brief · Relay Arena**. Compare Pilot and Warden or adjust the starting points. Collect Arc, equip it from the pack and test both enemies. The [build guide](BUILDS.md) also shows how to use the same progression rules in a project without combat.
+For an example with optional progression and combat, [preview](#preview-a-sample-brief) the [Relay Arena brief](../examples/relay_arena.brief.txt). Compare Pilot and Warden or adjust the starting points. Collect Arc, equip it from the pack and test both enemies. The [build guide](BUILDS.md) also shows how to use the same progression rules in a project without combat.
 
 ### What is verified
 
@@ -103,9 +103,20 @@ One assignment owns the entire build configuration. If the structured part of a 
 
 ## Use the same workflow from a terminal
 
+### Preview a sample brief
+
+Start in a spare copy of Grove with an empty scene. From its project root, run the first command below, replacing `examples/salt_line.brief.txt` with the path to your chosen brief. Review the changes in the JSON output. To save them in the spare copy, run the second command with the same file and replace `HASH_FROM_PREVIEW` with the value of `preview`.
+
 ```sh
 godot --headless --no-header --script tools/direct.gd -- --mode brief --input examples/salt_line.brief.txt
 godot --headless --no-header --script tools/direct.gd -- --mode brief --input examples/salt_line.brief.txt --apply HASH_FROM_PREVIEW
+```
+
+In the editor where you want to try the sample, choose **Project → Import JSON...** and select the spare copy’s `world/game.json`. Keep any adjacent `game.json.parts` folder with it. You can inspect the preview and choose **Discard** or **Apply**. Applying replaces the current world, so use **Project → Export JSON...** first if you want to keep a copy.
+
+After applying Salt Line, try a separate edit to Ada.
+
+```sh
 godot --headless --no-header --script tools/direct.gd -- --select actors.ada --text "Color it teal" --keep-saves yes
 ```
 

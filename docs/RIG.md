@@ -47,7 +47,7 @@ The optional `rig` object on an actor accepts `style`, `body`, `height`, `skin`,
 
 The optional `expression` field belongs to the actor or dialogue line, alongside fields such as `rig` or `speaker`. Its `mood` names an expression and its optional `intensity` is a number from 0 to 1. A line with a neutral expression suppresses the actor’s usual mood. Clearing that line’s expression lets the actor’s mood show through again. A line with alternate speakers requires a rig for every possible speaker if the line specifies an expression.
 
-For a ready-made conversation, open **Project → Voice study · Night Signal**. After applying the example, enter `Review performance for Signal.` in **English** and preview the line. The [performance guide](PERFORMANCE.md) shows how to inspect the face at a particular moment. The [Sun Archive trial](PERFORMANCE_TRIAL.md) combines acting direction with different bodies, movements and attachments.
+For a ready-made conversation, [preview the sample](BRIEFS.md#preview-a-sample-brief) using the [Night Signal brief](../examples/night_signal.brief.txt). After applying the example, enter `Review performance for Signal.` in **English** and preview the line. The [performance guide](PERFORMANCE.md) shows how to inspect the face at a particular moment. The [Sun Archive trial](PERFORMANCE_TRIAL.md) combines acting direction with different bodies, movements and attachments.
 
 ## What the runtime does
 

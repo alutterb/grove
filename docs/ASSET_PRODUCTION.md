@@ -55,4 +55,4 @@ The [tracker](Grove-Progress.html#artwork) embeds the actual GLBs in compressed 
 
 ## Reading the tracker
 
-05K adds G14 for production-scale art and G15 for long campaign consistency. They extend the earlier modeling and quest tests. Earlier acceptance records remain in place. The 05K test total combines the current engine run with current rendering, memory, pack compatibility, Git worker and asset studies. Archived records from 05J remain labeled and excluded from the count. Regenerating with `python3 tools/progress.py` checks the stored evidence and creates the HTML and Markdown views. Run the experiments again to collect fresh measurements.
+05K adds G14 for production-scale art and G15 for long campaign consistency. They extend the earlier modeling and quest tests. Earlier acceptance records remain in place. The 05K test total combines the current engine run with current rendering, memory, pack compatibility, Git worker and asset studies. Archived records from 05J remain labeled and excluded from the count. The HTML and Markdown views preserve the results of those runs. Run the experiments again to collect fresh measurements.

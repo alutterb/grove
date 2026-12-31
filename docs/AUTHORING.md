@@ -2,7 +2,7 @@
 
 ## Run from a coding assistant
 
-Use Godot 4.8 from the project root. The commands targeting named records below assume **Project → Open Last Relay sample → Apply**. For a blank starting world, see [brief commands](BRIEFS.md). The CLI reads `world/game.json` and prints JSON to standard output. It exits with code 1 on rejected edits. Preview first. `--apply` requires a hash bound to both the starting revision and the exact output. It will fail after any intervening edit, including a different model completion.
+Use Godot 4.8 from the project root. The commands targeting named records below assume **Project → Open sample (Last Relay) → Apply**. For a blank starting world, see [brief commands](BRIEFS.md). The CLI reads `world/game.json` and prints JSON to standard output. It exits with code 1 on rejected edits. Preview first. `--apply` requires a hash bound to both the starting revision and the exact output. It will fail after any intervening edit, including a different model completion.
 
 ```sh
 godot --headless --no-header --script tools/direct.gd
@@ -90,12 +90,11 @@ The editor and player instantiate the same art definitions. Preview replays logi
 
 ```sh
 python3 tools/verify.py --scale --report /tmp/grove-checks.json
-python3 tools/progress.py
 ```
 
 Python 3 and Godot 4.8 run the core offline checks. Node.js enables the bridge tests. FFmpeg with the Flite filter enables the live synthesis portion of the speech checks. To repeat the full local-model run, start the GGUF bridge per [MODELS.md](MODELS.md) and pass `--live writer.gguf artist.gguf` to the verifier. Use the names the bridge prints. The captured run used Qwen 1.5B and 0.5B local GGUF files on CPU. A compatible but different model can produce different answers. The report includes model replies, so review it before publishing your own.
 
-`docs/checkpoints.json` is the tracked source for all 16 systems. Each specific achievement has a checkpoint and date. Each full system needs a separate passing acceptance test, an entry in `closure_evidence`, no remaining items and an ISO date in `closed_on` before it can be marked Closed. The proposed next checkpoints have no scheduled date. To update the tracker, edit the ledger, run `python3 tools/verify.py --scale --live writer.gguf artist.gguf --report docs/checks.json` using your local model names and run `python3 tools/progress.py`. This release requires the live report for results claiming live inference. Normal offline verification needs no models. Maintain the baseline counts and archive each prior ledger and report when advancing a checkpoint. The Godot view reads the ledger directly. The Markdown and HTML reports are snapshots.
+`docs/checkpoints.json` is the tracked source for all 16 systems. Each specific achievement has a checkpoint and date. Each full system needs a separate passing acceptance test, an entry in `closure_evidence`, no remaining items and an ISO date in `closed_on` before it can be marked Closed. The proposed next checkpoints have no scheduled date. For current results, [run the verifier](TESTING.md) and save the report separately from the archived checks. This release requires the live report for results claiming live inference. Normal offline verification needs no models. Maintain the baseline counts and archive each prior ledger and report when advancing a checkpoint. The [Markdown ledger](CHECKPOINTS.md) and [HTML report](Grove-Progress.html) are snapshots.
 
 [Fitted gestures](MOTION.md) are optional. Triangle totals help estimate rendering cost. You can save and export a world above a zone’s chosen budget.
 

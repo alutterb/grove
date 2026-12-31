@@ -1,8 +1,8 @@
 # Direct a changing world in English
 
-Use [world partitions](WORLD_PARTITIONING.md) to store large worlds in pages. **Project → Travel brief · Sky Post** demonstrates loading, travel and the in-game page monitor. Enter `Show partition stats.` in English to see reads and cache usage. Model streaming controls which objects appear on screen independently of page size.
+Use [world partitions](WORLD_PARTITIONING.md) to store large worlds in pages. The [Sky Post brief](../examples/sky_post.brief.txt) demonstrates loading, travel and the in-game page monitor. Enter `Show partition stats.` in English to see reads and cache usage. Model streaming controls which objects appear on screen independently of page size.
 
-Open **Project → New empty sky**. Select **English** and **Auto**, paste one instruction per line, then **Preview**. Inspect the proposed settings and records before **Apply** and **Play**. The same examples work in **Brief**, where periods can separate instructions. Both modes understand the patterns below offline. They resolve names without regard to case. Create a record before referring to it. For ambiguous names, use the full ID such as `actors.ada`.
+Choose **Project → New empty scene**, then **Apply**. With no AI connected, paste one instruction per line and choose **Preview**. Inspect the proposed settings and records before **Apply** and **Play**. The same examples work in **Brief**, where periods can separate instructions. Both modes understand the patterns below offline. They resolve names without regard to case. Create a record before referring to it. For ambiguous names, use the full ID such as `actors.ada`.
 
 ## Watch a routine change
 

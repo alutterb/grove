@@ -24,6 +24,7 @@ class Local extends Model:
 
 class Cloud:
 	var enabled=true
+	var _next_call := {}
 	var sent=[]
 	func ask(_node,system:String,query:String,_effort:="",_images:Array=[])->Dictionary:
 		sent.append([system,query])
@@ -63,7 +64,9 @@ func _run():
 	check(await local.request("@structures "+REQUEST,w,FOCUS)==result,"automatic Ollama proposal")
 	check(await local.request(REQUEST,w,FOCUS,"structures","fixture.gguf")==result,"explicit GGUF proposal")
 	var query=local.sent[0].messages[1].content
-	check(query in external and query==local.sent[1].prompt,"shared design schema")
+	# Only a connected model can look up more records during a request.
+	var schema=query.trim_prefix(Model.Lookup.GUIDE+"\n")
+	check(REQUEST in schema and external.ends_with(schema) and query==local.sent[1].prompt,"shared design schema")
 	local.plan_account=Cloud.new()
 	check(await local.request("@structures "+REQUEST,w,FOCUS)==result,"ChatGPT proposal")
 	check(local.plan_account.sent[0][1]==query,"shared ChatGPT prompt")

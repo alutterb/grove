@@ -1,10 +1,10 @@
 # Floor inspector
 
-Open **Floors** above the viewport in the full Studio editor. The same view opens from **Project → Floor inspector** or the **Inspect floors** link on a proposed change. The inspector uses the current project or the open proposal. Its camera, visibility settings and floor selection are local to the editor.
+Open **Floors** above the viewport in the full Studio editor. The same view opens from **Project → Tools → Floor inspector** or the **Inspect floors** link on a proposed change. The inspector uses the current project or the open proposal. Its camera, visibility settings and floor selection are local to the editor.
 
 ## Try it in Tides
 
-1. In **English** or **Brief**, send `Open the Tides example.` as a single request. You can also choose **Project → Floor study · Tides**.
+1. With no AI connected, enter `Open the Tides example.` and choose **Preview**.
 2. Open **Floors** before applying the proposal. Pick **Crossing** in the list. In the X elevation view the bridge spans **Passage** at the same horizontal position, four meters above its floor.
 3. Choose **Steps**, then **Frame**. Its entry and exit read **Ground → Sunrise**. The arrow on **Plan** points uphill.
 4. Choose **Review changes**. Applying the study replaces the current world. Choose **Discard** to leave your world as it was, or **Apply** in a scratch project to try editing it.

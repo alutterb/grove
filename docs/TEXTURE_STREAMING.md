@@ -4,7 +4,7 @@ Use one finish on any number of props. Change one prop through an event, move th
 
 ## See a shared material change
 
-1. Open the project in Godot 4.8. Choose **Grove → Project → Texture study · Glaze Study**. Review the [English brief](../examples/glaze_study.brief.txt). Applying an example replaces the current project, so export a copy of your design first.
+1. Open the project in Godot 4.8. [Preview Glaze Study](BRIEFS.md#preview-a-sample-brief) using the [English brief](../examples/glaze_study.brief.txt). Applying an example replaces the current project, so export a copy of your design first.
 2. Choose **Apply**, then **Play**. The new game starts facing Bloom. The bottle to its left, Echo, shares the same blue ceramic. The live meter shows nine bound props and four active layers after loading.
 3. Press **E**. Bloom changes to brushed brass. Echo keeps the original ceramic slot. Four materials become five. Look for 853.3 KiB on the meter. The standalone pack uses the same scene and interaction.
 
@@ -23,7 +23,7 @@ Full editing accepts one command per line in **English**. **Brief** also accepts
 | What you want | Write this | Effect |
 | --- | --- | --- |
 | Opt in | `Enable texture streaming.` | Creates project settings with the defaults below. |
-| Inspect the project | `Show texture atlas.` | Opens the Studio meter without modifying the project. Use this on its own, or choose **Project → Texture atlas**. |
+| Inspect the project | `Show texture atlas.` | Opens the Studio meter without modifying the project. Use this on its own, or choose **Project → Tools → Texture atlas**. |
 | Budget the atlas | `Set the texture budget to 2 MiB.` | Default 2,048 KiB. |
 | Limit resolution | `Set texture resolution to 128 pixels.` | Default 128. The tile reader also supports 32, 64 and 256. A smaller source keeps its original size. |
 | Set page width in layers | `Use 4 layers per atlas.` | Default 4. Pages can be smaller when demand is lower. |

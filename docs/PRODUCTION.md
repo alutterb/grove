@@ -22,7 +22,7 @@ Make Vessel say "A chorus rises from the green copper."
 Require listening is true for Vessel. To finish, use Vessel.
 ```
 
-Open **Project → Assets and builds** to inspect the proposed geometry, materials and actors. After applying, select Mina and try **Walk**, **Talk** and **Guard**. In **Play**, approach Mina, press **E**, choose the first reply and listen to Otis. Finish by using the vase. Try saving with **F5** while Otis speaks and restoring with **F9**. His line restarts and the material stays green.
+In the preview, open **Assets and builds** to inspect the proposed geometry, materials and actors. After applying, select Mina and try **Walk**, **Talk** and **Guard**. In **Play**, approach Mina, press **E**, choose the first reply and listen to Otis. Finish by using the vase. Try saving with **F5** while Otis speaks and restoring with **F9**. His line restarts and the material stays green.
 
 The longer [Sun Archive](../examples/sun_archive.brief.txt) example includes an original armillary sphere, additional vessels and a second clue. Its three recordings ship in `voice/`. Use **Project → Prepare voices** after adding or changing a line, profile, pitch or speaking rate. New audio needs [FFmpeg with Flite](SPEECH.md). The game can display subtitles if speech is unavailable. Export of a voiced game requires every referenced clip.
 
@@ -44,7 +44,7 @@ For a static model of your own, select an eligible ordinary prop, choose **Impor
 
 ## Design different play styles
 
-Choose **Project → Combat brief · Relay Arena** to preview the [arena](../examples/relay_arena.brief.txt). Compare Pilot’s damage with Warden’s armor, then redistribute points and test again. **Check routes** considers preset builds. Run physical encounters yourself to check lines of sight, obstacles, actual shots and custom allocations. For a peaceful setting, the [skill gate example](BUILDS.md) uses progression without combat, inventory or a journal.
+[Preview Relay Arena](BRIEFS.md#preview-a-sample-brief) using the [arena brief](../examples/relay_arena.brief.txt). Compare Pilot’s damage with Warden’s armor, then redistribute points and test again. **Check routes** considers preset builds. Run physical encounters yourself to check lines of sight, obstacles, actual shots and custom allocations. For a peaceful setting, the [skill gate example](BUILDS.md) uses progression without combat, inventory or a journal.
 
 With a [local bridge and models](MODELS.md), **AI team** can target two specialists in one review. On Sun Archive, try the following lines together.
 

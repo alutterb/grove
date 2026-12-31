@@ -14,6 +14,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FAILURE = re.compile(r"SCRIPT ERROR|(?:^|\n)ERROR:|Grove could not load|FAILED:")
 LIVE_TESTS = {"plan_model_test", "planner_test", "model_test", "brief_test", "config_test", "production_test", "campaign_test", "specialists_test", "site_roles_test", "partition_language_test", "focus_english_test", "focus_plan_test", "rig_specialist_test", "atlas_specialist_test", "acting_specialist_test"}
+# The sandbox groups launch multiple Godot imports, games or live views in sequence.
+LONG_TESTS = {
+    "partition_scale_test", "free_make_workflow_test", "free_make_finish_check_test",
+    "free_make_resilience_test", "live_view_test",
+}
 FIXTURE = "examples/last_relay.json"
 PACK = "build game pack"
 PLAY = "play game pack"
@@ -219,7 +224,8 @@ class Suite:
                 flags = ["--large"]
             if self.args.live and name in LIVE_TESTS:
                 flags = ["--live", *self.args.live]
-            self.command(script(f"tests/{name}.gd", flags), marker="checks", timeout=1600 if flags else (300 if name in {"partition_scale_test", "free_make_workflow_test"} else 120))
+            timeout = 1600 if flags else (300 if name in LONG_TESTS else 120)
+            self.command(script(f"tests/{name}.gd", flags), marker="checks", timeout=timeout)
 
     def prepare(self):
         args = self.args
